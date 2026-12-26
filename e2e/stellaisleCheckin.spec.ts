@@ -44,6 +44,63 @@ const origin = "https://token.stellaisle.com"
 const methodId = AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn
 const manualSelection = { mode: CHECK_IN_SELECTION_MODES.Manual, methodId }
 const calendarRoute = origin + "/api/user/checkin*"
+const turnstileScriptUrl =
+  "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
+
+function nativePageHtml(
+  options: { userId?: number; autoToken?: boolean } = {},
+) {
+  const userId = options.userId ?? 1
+  const autoToken = options.autoToken === true
+  return `<!doctype html><html><head><title>Daily check-in</title></head><body>
+<script>
+  localStorage.setItem('user', JSON.stringify({id: ${userId}, username: 'fixture'}))
+  localStorage.setItem('uid', '${userId}')
+</script>
+<section id="checkin"><header><h2>每日签到</h2><div><button id="claim" disabled>签到</button></div></header>
+<button id="verify" type="button">Verify</button></section>
+<script src="${turnstileScriptUrl}"></script>
+<script>
+  let token = ${autoToken ? "'fixture-token'" : "''"}
+  window.turnstile = { getResponse: () => token || null }
+  const claim = document.getElementById('claim')
+  const setToken = (value) => { token = value; claim.disabled = !value }
+  if (${autoToken ? "true" : "false"}) setToken('fixture-token')
+  document.getElementById('verify').addEventListener('click', () => setToken('fixture-token'))
+  claim.addEventListener('click', async () => {
+    await fetch('/api/user/checkin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Turnstile-Token': token },
+      body: '{}',
+    })
+  })
+</script>
+</body></html>`
+}
+
+async function stubStellaisleNativePage(
+  context: BrowserContext,
+  options: { userId?: number; autoToken?: boolean } = {},
+) {
+  await context.route("https://challenges.cloudflare.com/**", (route) =>
+    route.fulfill({ contentType: "application/javascript", body: "" }),
+  )
+  await context.route(origin + "/api/user/self", (route) =>
+    route.fulfill({
+      json: {
+        success: true,
+        message: "",
+        data: { id: options.userId ?? 1, username: "fixture" },
+      },
+    }),
+  )
+  await context.route(origin + "/start", (route) =>
+    route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      body: nativePageHtml(options),
+    }),
+  )
+}
 
 async function prepareStellaisle(context: BrowserContext) {
   await stubLlmMetadataIndex(context)
@@ -51,7 +108,11 @@ async function prepareStellaisle(context: BrowserContext) {
   const worker = await getServiceWorker(context)
   await seedUserPreferences(worker, {
     refreshOnOpen: false,
-    autoCheckin: { globalEnabled: false, pretriggerDailyOnUiOpen: false },
+    autoCheckin: {
+      globalEnabled: false,
+      pretriggerDailyOnUiOpen: false,
+      continueWhenVerificationRequired: true,
+    },
   })
   return worker
 }
@@ -77,10 +138,27 @@ test("Stellaisle keeps website claims and saved credential failures separate", a
   page,
 }) => {
   const calls: string[] = []
+  const claimPosts: Array<{ frame: string; token: string | undefined }> = []
+  let checked = false
   let eligibleReads = 0
   const worker = await prepareStellaisle(context)
+  await stubStellaisleNativePage(context, { autoToken: true })
   await context.route(calendarRoute, (route) => {
     const request = route.request()
+    if (request.method() === "POST") {
+      claimPosts.push({
+        frame: request.frame().url(),
+        token: request.headers()["x-turnstile-token"],
+      })
+      checked = true
+      return route.fulfill({
+        json: {
+          success: true,
+          message: "",
+          data: { month: { today: "2026-12-27" }, cents: 100, milestones: [] },
+        },
+      })
+    }
     calls.push(request.method())
     const authorization = request.headers().authorization
     if (authorization === "Bearer expired")
@@ -89,7 +167,6 @@ test("Stellaisle keeps website claims and saved credential failures separate", a
         json: { success: false, message: "Unauthorized" },
       })
     expect(authorization).toBe("Bearer eligible")
-    // A later read sees completion on the website, without an extension claim.
     eligibleReads += 1
     return route.fulfill({
       json: {
@@ -97,7 +174,7 @@ test("Stellaisle keeps website claims and saved credential failures separate", a
         message: "",
         data: {
           enabled: true,
-          checked_today: eligibleReads > 1,
+          checked_today: checked,
           recharge_required: false,
           recharged: false,
         },
@@ -146,9 +223,11 @@ test("Stellaisle keeps website claims and saved credential failures separate", a
   for (const id of ["eligible", "expired", "missing"])
     await expect(row(id)).toBeVisible()
   await expect(run).toBeEnabled()
-  await expect(
-    row("eligible").getByRole("button", { name: "Open account check-in page" }),
-  ).toBeVisible()
+  await expect
+    .poll(async () => (await readResults(worker))?.eligible?.status, {
+      timeout: 20000,
+    })
+    .toBe("success")
   await expect(row("expired")).toContainText(
     "Your sign-in has expired or is missing",
   )
@@ -160,16 +239,15 @@ test("Stellaisle keeps website claims and saved credential failures separate", a
     id: "handoff-auth",
   })
   const results = await readResults(worker)
-  expect(results?.eligible).toMatchObject({
-    status: "failed",
-    reasonCode: "manual_verification_required",
-  })
-  expect(results?.eligible?.reward).toBeUndefined()
-  expect(results?.eligible?.awards).toBeUndefined()
+  expect(results?.eligible).toMatchObject({ status: "success" })
+  expect(results?.eligible?.reasonCode).toBeUndefined()
   expect(results?.expired?.reasonCode).toBe("authentication_required")
   expect(results?.missing?.reasonCode).toBe("credentials_missing")
-  expect(eligibleReads).toBe(1)
-  expect(calls).toEqual(["GET", "GET"])
+  expect(eligibleReads).toBeGreaterThanOrEqual(2)
+  expect(calls.every((method) => method === "GET")).toBe(true)
+  expect(claimPosts).toEqual([
+    { frame: origin + "/start", token: "fixture-token" },
+  ])
   for (const id of ["expired", "missing"]) {
     await expect(
       row(id).getByRole("button", { name: "Set up login" }),
@@ -199,7 +277,7 @@ test("Stellaisle keeps website claims and saved credential failures separate", a
   })
 })
 
-test("Stellaisle preserves manual selection and leaves eligible check-in to the native page", async ({
+test("Stellaisle preserves the monthly gate and completes eligible check-in through the native page with verification help", async ({
   context,
   extensionDir,
   extensionId,
@@ -213,12 +291,14 @@ test("Stellaisle preserves manual selection and leaves eligible check-in to the 
     recharged: false,
   }
   const calls: string[] = []
+  const claimPosts: Array<{ frame: string; token: string | undefined }> = []
   const worker = await prepareStellaisle(context)
   await stubNewApiSiteRoutes(context, {
     baseUrl: origin,
     systemName: "Star API",
     userId: 1,
   })
+  await stubStellaisleNativePage(context, { autoToken: false })
   await context.route(origin + "/api/status", (route) =>
     route.fulfill({
       json: {
@@ -230,17 +310,26 @@ test("Stellaisle preserves manual selection and leaves eligible check-in to the 
   )
   await context.route(calendarRoute, (route) => {
     const request = route.request()
-    calls.push(request.method())
-    expect(request.method()).toBe("GET")
+    if (request.method() === "POST") {
+      claimPosts.push({
+        frame: request.frame().url(),
+        token: request.headers()["x-turnstile-token"],
+      })
+      status.checked_today = true
+      return route.fulfill({
+        json: {
+          success: true,
+          message: "",
+          data: { month: { today: "2026-12-27" }, cents: 100, milestones: [] },
+        },
+      })
+    }
+    calls.push("GET")
     expect(request.headers().authorization).toBeTruthy()
-    return route.fulfill({ json: { success: true, message: "", data: status } })
+    return route.fulfill({
+      json: { success: true, message: "", data: status },
+    })
   })
-  await context.route(origin + "/start", (route) =>
-    route.fulfill({
-      contentType: "text/html",
-      body: "<title>Daily check-in</title>",
-    }),
-  )
   await seedStoredAccounts(worker, [
     createStoredAccount({
       id,
@@ -296,7 +385,7 @@ test("Stellaisle preserves manual selection and leaves eligible check-in to the 
   }
   await expect(
     dialog.getByText("When manual verification is needed", { exact: true }),
-  ).toHaveCount(0)
+  ).toBeVisible()
   await save()
   const saved = async () => (await readStoredAccounts(worker))[0]?.checkIn
   await expect.poll(saved).toMatchObject({
@@ -337,25 +426,6 @@ test("Stellaisle preserves manual selection and leaves eligible check-in to the 
     id: "locked-result",
   })
   status.recharged = true
-  await runAndExpect(AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED)
-  const manual = page
-    .getByRole("button", { name: "Open account check-in page" })
-    .first()
-  await expect(manual).toBeVisible()
-  await captureVisualViews({
-    page,
-    ready: manual,
-    extensionDir,
-    id: "manual-result",
-  })
-  await expect(
-    page.getByText(/Complete verification on the check-in page/).first(),
-  ).toBeVisible()
-  const opened = context.waitForEvent("page")
-  await manual.click()
-  const native = await opened
-  await expect(native).toHaveURL(origin + "/start")
-  await native.close()
   await page.evaluate((hash) => {
     location.hash = hash
   }, MENU_ITEM_IDS.ACCOUNT)
@@ -370,9 +440,44 @@ test("Stellaisle preserves manual selection and leaves eligible check-in to the 
   await page.evaluate((hash) => {
     location.hash = hash
   }, MENU_ITEM_IDS.AUTO_CHECKIN)
-  // Simulate a subsequent status read after the user completed the site flow.
-  status.checked_today = true
-  await runAndExpect(AUTO_CHECKIN_SKIP_REASON.ALREADY_CHECKED_TODAY)
+  await run.click()
+  await expect
+    .poll(
+      () =>
+        context.pages().some((tab) => tab.url().startsWith(origin + "/start")),
+      { timeout: 15000 },
+    )
+    .toBe(true)
+  const native = context
+    .pages()
+    .find((tab) => tab.url().startsWith(origin + "/start"))
+  if (!native) throw new Error("Missing native check-in page")
+  await expect(native.getByRole("button", { name: "Verify" })).toBeVisible()
+  expect(claimPosts).toHaveLength(0)
+  await native.getByRole("button", { name: "Verify" }).click()
+  await expect
+    .poll(async () => (await readResults(worker))?.[id]?.status, {
+      timeout: 20000,
+    })
+    .toBe("success")
+  expect(claimPosts).toEqual([
+    { frame: origin + "/start", token: "fixture-token" },
+  ])
+  await expect(run).toBeEnabled()
+  await captureVisualViews({
+    page,
+    ready: run,
+    extensionDir,
+    id: "assisted-result",
+  })
+  // The site's own claim made the next readback show completion.
+  await run.click()
+  await expect
+    .poll(async () => (await readResults(worker))?.[id], { timeout: 15000 })
+    .toMatchObject({
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.ALREADY_CHECKED_TODAY,
+    })
+  await expect(run).toBeEnabled()
   await expect(
     page.getByText("Already checked today", { exact: true }).first(),
   ).toBeVisible()
@@ -383,4 +488,5 @@ test("Stellaisle preserves manual selection and leaves eligible check-in to the 
     id: "checked-result",
   })
   expect(calls.every((method) => method === "GET")).toBe(true)
+  expect(claimPosts).toHaveLength(1)
 })

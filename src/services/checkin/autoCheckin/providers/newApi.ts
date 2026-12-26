@@ -373,33 +373,6 @@ function isStellaisleCheckIn(account: SiteAccount) {
   return isStellaisleDeployment(account.site_url)
 }
 
-/** Only the website can verify the user and submit this claim. */
-async function handOffStellaisleCheckIn(
-  account: SiteAccount,
-  proof: AutoCheckinProviderContext["statusProof"],
-): Promise<CheckinResult> {
-  if (!proof?.requiresManualVerification)
-    return {
-      status: CHECKIN_RESULT_STATUS.SKIPPED,
-      reasonCode: AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE,
-    }
-  return withCheckInConfirmation(
-    account,
-    {
-      status: CHECKIN_RESULT_STATUS.FAILED,
-      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
-      messageKey:
-        AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.checkinVerificationRequired,
-      messageParams: {
-        checkInUrl: (await resolveCheckInUrl(account)) ?? account.site_url,
-      },
-    },
-    // Nothing was submitted. A later positive read belongs to the website,
-    // and can only establish "already checked" on the next run.
-    { kind: CHECK_IN_CONFIRMATION_KINDS.NotRequired },
-  )
-}
-
 /** Route deployment-specific check-ins before attempting the generic claim. */
 async function checkinNewApi(
   account: SiteAccount,
@@ -407,12 +380,31 @@ async function checkinNewApi(
 ): Promise<CheckinResult> {
   if (isQulinkCheckInAccount(account))
     return performQulinkCheckIn(account, context)
-  if (isStellaisleCheckIn(account))
-    return handOffStellaisleCheckIn(account, context.statusProof)
 
   const tempWindowRequestSource = normalizeTempWindowRequestSource(
     context.tempWindowRequestSource,
   )
+  const nativeFallback = (responseMessage: string) =>
+    resolveNativePageCheckinResult({
+      account,
+      responseMessage,
+      tempWindowRequestSource,
+      protectionBypassExecution: context.protectionBypassExecution,
+      mutationLifecycle: context.mutationLifecycle,
+      beforeRecoveredMutation: context.beforeRecoveredMutation,
+    })
+
+  if (isStellaisleCheckIn(account)) {
+    if (!context.statusProof?.requiresManualVerification)
+      return {
+        status: CHECKIN_RESULT_STATUS.SKIPPED,
+        reasonCode: AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE,
+      }
+    // The /start page owns Turnstile and its own POST; the extension verifies
+    // the page identity, assists verification and clicks the native control.
+    return await nativeFallback("")
+  }
+
   const readStatus = (strictResponse = false) =>
     fetchCheckedInTodayStatus(
       account,
@@ -429,15 +421,6 @@ async function checkinNewApi(
     configuredLogin,
     readStatus,
   )
-  const nativeFallback = (responseMessage: string) =>
-    resolveNativePageCheckinResult({
-      account,
-      responseMessage,
-      tempWindowRequestSource,
-      protectionBypassExecution: context.protectionBypassExecution,
-      mutationLifecycle: context.mutationLifecycle,
-      beforeRecoveredMutation: context.beforeRecoveredMutation,
-    })
   if (configuredLogin) {
     // This provider owns status admission when it can prepare a login session.
     try {

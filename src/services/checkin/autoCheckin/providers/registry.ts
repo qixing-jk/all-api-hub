@@ -1455,8 +1455,8 @@ export function supportsCheckInStatusReadback(
   )
 }
 
-/** On this console the user handles both login and verification on the site. */
-function requiresManualCheckInPage(
+/** This console uses its saved credential; browser login is not part of its check-in path. */
+function disablesConfiguredCheckInLogin(
   methodId: string | null | undefined,
   siteUrl?: string,
 ) {
@@ -1466,15 +1466,12 @@ function requiresManualCheckInPage(
   )
 }
 
-/** A user can open a verification page even when the extension cannot assist there. */
+/** A user can complete verification in the extension's assisted check-in window. */
 export function supportsCheckInWebAssist(
   methodId: string | null | undefined,
   siteUrl?: string,
 ): boolean {
-  return (
-    supportsManualCheckInRecovery(methodId, siteUrl) &&
-    !requiresManualCheckInPage(methodId, siteUrl)
-  )
+  return supportsManualCheckInRecovery(methodId, siteUrl)
 }
 
 /** Qulink uses a points API even though it shares the New API method ID. */
@@ -1513,7 +1510,7 @@ export function getCheckInAccountLoginMode(
   methodId: string | null | undefined,
   siteUrl?: string,
 ) {
-  if (requiresManualCheckInPage(methodId, siteUrl)) return undefined
+  if (disablesConfiguredCheckInLogin(methodId, siteUrl)) return undefined
   if (!isCheckInMethodId(methodId)) return undefined
   const definition: AutoCheckinMethodDefinition =
     AUTO_CHECKIN_METHOD_DEFINITIONS[methodId]

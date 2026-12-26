@@ -1,4 +1,5 @@
 import { isAccountSiteType } from "~/constants/siteType"
+import { TURNSTILE_DEFAULT_WAIT_TIMEOUT_MS } from "~/constants/turnstile"
 import {
   consumePreparedBrowserIdentity,
   verifyAccountBrowserIdentity,
@@ -26,14 +27,17 @@ import { TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS } from "~/types/tempWindowFetch
 import {
   CHECKIN_PAGE_ACTION_REASONS,
   CHECKIN_PAGE_ACTION_STATUSES,
+  PAGE_VERIFICATION_PROVIDERS,
   PAGE_VERIFICATION_STATUSES,
   TURNSTILE_PRE_TRIGGER_KINDS,
+  TURNSTILE_TOKEN_WAIT_STATUSES,
   type PageVerificationResult,
   type TurnstilePreTrigger,
 } from "~/types/turnstile"
 import { getErrorMessage } from "~/utils/core/error"
 import { createLogger } from "~/utils/core/logger"
 
+import { waitForTurnstileToken } from "../utils/turnstileGuard"
 import { createTurnstileUserAssist } from "../utils/turnstileUserAssist"
 
 const HYDRATION_WAIT_MS = 1_500
@@ -105,6 +109,42 @@ export function handleTriggerCheckinPageAction(
           return
         }
         preparedVerificationProviders = inspection.completedProviders
+        // A Turnstile widget rendered in a closed shadow root exposes only its
+        // API script to the DOM. Wait for the page's own widget token through
+        // the official page API; the page keeps the token and submits itself.
+        const detection = detectTurnstileWidget()
+        if (
+          verification.status === PAGE_VERIFICATION_STATUSES.NotPresent &&
+          detection.hasTurnstile &&
+          detection.reasons.every((reason) => reason === "turnstile-script")
+        ) {
+          const turnstile = await waitForTurnstileToken({
+            requestId: request.requestId,
+            timeoutMs: TURNSTILE_DEFAULT_WAIT_TIMEOUT_MS,
+            preTrigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.None },
+            allowManualVerification: request.allowManualVerification,
+            expectTurnstile: true,
+            userAssist: assist,
+          })
+          if (
+            turnstile.status !== TURNSTILE_TOKEN_WAIT_STATUSES.TokenObtained
+          ) {
+            verificationRequired({
+              status: PAGE_VERIFICATION_STATUSES.Required,
+              provider: PAGE_VERIFICATION_PROVIDERS.Turnstile,
+            })
+            return
+          }
+          // The site enables its native control only after its widget callback.
+          if (
+            request.trigger?.kind === TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector
+          ) {
+            await waitForCheckinPageActionTarget(
+              request.trigger,
+              CHECKIN_ACTION_TARGET_READINESS.Actionable,
+            )
+          }
+        }
       }
       if (request.prepareOnly === true) {
         sendResponse({

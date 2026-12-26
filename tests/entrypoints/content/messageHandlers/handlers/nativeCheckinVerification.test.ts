@@ -2763,4 +2763,81 @@ describe("native check-in verification", () => {
     document.querySelector(".cf-turnstile")!.remove()
     await vi.advanceTimersByTimeAsync(500)
   })
+
+  it("waits for a closed-shadow Turnstile through the page API before preparing the native action", async () => {
+    document.body.innerHTML =
+      '<section id="checkin"><header><button disabled>签到</button></header><script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"></script></section>'
+    let token: string | null = null
+    vi.mocked(sendRuntimeMessage).mockImplementation(async (message: any) => {
+      if (message?.action === RuntimeActionIds.TurnstileReadPageApi) {
+        return { success: true, token }
+      }
+      return { presented: true }
+    })
+    const response = vi.fn()
+    handleTriggerCheckinPageAction(
+      {
+        requestId: "closed-shadow-turnstile",
+        waitForVerificationBeforeClick: true,
+        prepareOnly: true,
+        trigger: {
+          kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
+          selector: "#checkin header button",
+          targetWaitMs: 10_000,
+        },
+      },
+      response,
+    )
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(response).not.toHaveBeenCalled()
+
+    token = "fixture-page-token"
+    document.querySelector<HTMLButtonElement>("button")!.disabled = false
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(response).toHaveBeenCalledExactlyOnceWith({
+      success: true,
+      clicked: false,
+      preparedVerificationProviders: [],
+    })
+  })
+
+  it("reports closed-shadow Turnstile as required without asking for assistance when it is off", async () => {
+    document.body.innerHTML =
+      '<section id="checkin"><header><button disabled>签到</button></header><script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"></script></section>'
+    vi.mocked(sendRuntimeMessage).mockImplementation(async (message: any) => {
+      if (message?.action === RuntimeActionIds.TurnstileReadPageApi) {
+        return { success: true, token: null }
+      }
+      return { presented: true }
+    })
+    const response = vi.fn()
+    handleTriggerCheckinPageAction(
+      {
+        requestId: "closed-shadow-turnstile-required",
+        waitForVerificationBeforeClick: true,
+        prepareOnly: true,
+        allowManualVerification: false,
+        trigger: {
+          kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
+          selector: "#checkin header button",
+          targetWaitMs: 1_000,
+        },
+      },
+      response,
+    )
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(response).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        success: true,
+        clicked: false,
+        reason: "verificationRequired",
+        verification: { status: "required", provider: "turnstile" },
+      }),
+    )
+    expect(sendRuntimeMessage).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: RuntimeActionIds.TurnstileRequestUserAssist,
+      }),
+    )
+  })
 })

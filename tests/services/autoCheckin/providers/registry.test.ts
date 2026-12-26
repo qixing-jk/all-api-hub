@@ -79,7 +79,7 @@ const getAnyrouterRegistration = () =>
   registrationFor(AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn)
 
 describe("autoCheckinMethodRegistry", () => {
-  it("does not advertise automatic login for Stellaisle's manual page", () => {
+  it("does not advertise browser login for Stellaisle's saved-credential page", () => {
     expect(
       getCheckInAccountLoginMode(
         AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
@@ -122,7 +122,7 @@ describe("autoCheckinMethodRegistry", () => {
         AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
         STELLAISLE_ORIGIN,
       ),
-    ).toBe(false)
+    ).toBe(true)
     expect(supportsCheckInWebAssist("unknown-method")).toBe(false)
   })
 
