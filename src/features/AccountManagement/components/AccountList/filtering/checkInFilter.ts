@@ -13,6 +13,7 @@ export const ACCOUNT_CHECK_IN_FILTER_VALUES = {
   Manual: "manual",
   Configuration: "configuration",
   SiteDisabled: "site-disabled",
+  RewardUnavailable: "reward-unavailable",
   Unsupported: "unsupported",
 } as const
 export type AccountCheckInFilterValue =
@@ -28,6 +29,7 @@ export const ACCOUNT_CHECK_IN_FILTER_OPTION_ORDER: AccountCheckInFilterValue[] =
     ACCOUNT_CHECK_IN_FILTER_VALUES.Manual,
     ACCOUNT_CHECK_IN_FILTER_VALUES.Configuration,
     ACCOUNT_CHECK_IN_FILTER_VALUES.SiteDisabled,
+    ACCOUNT_CHECK_IN_FILTER_VALUES.RewardUnavailable,
     ACCOUNT_CHECK_IN_FILTER_VALUES.Unsupported,
   ]
 
@@ -59,6 +61,8 @@ export function getAccountCheckInFilterValue(
       return ACCOUNT_CHECK_IN_FILTER_VALUES.Manual
     case SITE_CHECK_IN_DISPLAY_KINDS.Configuration:
       return ACCOUNT_CHECK_IN_FILTER_VALUES.Configuration
+    case SITE_CHECK_IN_DISPLAY_KINDS.RewardUnavailable:
+      return ACCOUNT_CHECK_IN_FILTER_VALUES.RewardUnavailable
     case SITE_CHECK_IN_DISPLAY_KINDS.SiteDisabled:
       return ACCOUNT_CHECK_IN_FILTER_VALUES.SiteDisabled
   }

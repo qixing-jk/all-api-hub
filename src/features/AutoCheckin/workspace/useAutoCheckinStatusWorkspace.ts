@@ -1,9 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { RuntimeActionIds } from "~/constants/runtimeActions"
+import {
+  getManualCheckInTimeZone,
+  useManualCheckInDayChange,
+} from "~/features/CheckIn/useManualCheckInDayChange"
 import { loginProviderEvidence } from "~/services/accountLogin/providerEvidence"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
-import { refreshAutoCheckinAccountSnapshots } from "~/services/checkin/autoCheckin/accountSnapshot"
+import {
+  refreshAutoCheckinAccountSnapshots,
+  withoutManualRewardObservation,
+} from "~/services/checkin/autoCheckin/accountSnapshot"
 import { isAutomaticCheckInConfiguredForAccount } from "~/services/checkin/autoCheckin/discovery/inspection"
 import { sendAutoCheckinMessage } from "~/services/checkin/autoCheckin/messaging"
 import { AutoCheckinMessageTypes } from "~/services/runtimeMessaging/messageTypes"
@@ -166,6 +173,25 @@ export function useAutoCheckinStatusWorkspace(autoCheckinEnabled: boolean) {
       }
     })
   }, [loadStatus])
+
+  // Expire only the current guidance. The last run and its timestamps stay fixed.
+  useManualCheckInDayChange(
+    status?.accountsSnapshot?.map((row) => row.disabledMethodId) ?? [],
+    (zone) => {
+      setStatus((current) =>
+        current?.accountsSnapshot
+          ? {
+              ...current,
+              accountsSnapshot: current.accountsSnapshot.map((row) =>
+                getManualCheckInTimeZone(row.disabledMethodId) === zone
+                  ? withoutManualRewardObservation(row)
+                  : row,
+              ),
+            }
+          : current,
+      )
+    },
+  )
 
   const accountResultIds = useMemo(
     () =>

@@ -290,6 +290,8 @@ export function useAccountListViewModel({
           return t("filter.checkIn.manual")
         case ACCOUNT_CHECK_IN_FILTER_VALUES.Configuration:
           return t("filter.checkIn.configuration")
+        case ACCOUNT_CHECK_IN_FILTER_VALUES.RewardUnavailable:
+          return t("filter.checkIn.reward-unavailable")
         case ACCOUNT_CHECK_IN_FILTER_VALUES.SiteDisabled:
           return t("filter.checkIn.site-disabled")
         case ACCOUNT_CHECK_IN_FILTER_VALUES.Unsupported:
@@ -307,13 +309,18 @@ export function useAccountListViewModel({
           0,
         ),
       },
-      ...ACCOUNT_CHECK_IN_FILTER_OPTION_ORDER.map((checkInStatus) => ({
+      ...ACCOUNT_CHECK_IN_FILTER_OPTION_ORDER.filter(
+        (value) =>
+          value !== ACCOUNT_CHECK_IN_FILTER_VALUES.RewardUnavailable ||
+          checkInFilter === value ||
+          filterAggregation.checkInCounts.has(value),
+      ).map((checkInStatus) => ({
         value: checkInStatus,
         label: getCheckInFilterLabel(checkInStatus),
         count: filterAggregation.checkInCounts.get(checkInStatus) ?? 0,
       })),
     ]
-  }, [filterAggregation.checkInCounts, t])
+  }, [checkInFilter, filterAggregation.checkInCounts, t])
 
   const disabledFilterOptions = useMemo(() => {
     return [

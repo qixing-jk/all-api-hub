@@ -286,6 +286,7 @@
       "pending": "Ainda não consultado",
       "placeholder": "Status do check-in",
       "query-failed": "Falha na consulta",
+      "reward-unavailable": "Recompensa indisponível",
       "site-disabled": "Desativado pelo site",
       "unsupported": "Não suportado"
     },
@@ -571,6 +572,8 @@
       "lastSync": "Última sincronização",
       "notAvailable": "N/D",
       "notCheckedInToday": "Não fez check-in hoje, clique para ir",
+      "openCheckInPage": "Clique para abrir a página de check-in",
+      "openCustomCheckInPage": "Abre sua página de check-in personalizada",
       "openTabsBoost": "Página relacionada aberta",
       "openTabsBoostHint": "O site desta conta ou sua página configurada de check-in ou resgate está aberto. A conta aparece antes de contas fixadas não relacionadas, após a conta do site atual. Contas desativadas ficam no final.",
       "reason": "Motivo",

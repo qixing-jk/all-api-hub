@@ -36,6 +36,11 @@ import {
   FREEGG_DAILY_ALLOWANCE_ORIGINS,
 } from "~/services/apiService/newApiFamily/variants/freeggDailyAllowanceConfig"
 import {
+  INFISTAR_REWARDS_ORIGIN,
+  INFISTAR_REWARDS_PAGE,
+  INFISTAR_REWARDS_STATUS,
+} from "~/services/apiService/newApiFamily/variants/infistarRewardsProtocol"
+import {
   XINGYA_CHECK_IN_ORIGINS,
   XINGYA_CHECK_IN_STATUS_ENDPOINT,
 } from "~/services/apiService/newApiFamily/variants/xingyaCheckInProtocol"
@@ -198,6 +203,7 @@ type CheckInMethodDisclosureKey =
   | "methods.freeGgAllowance.description"
   | "methods.kakouAi.description"
   | "methods.wuxiankeneng.description"
+  | "methods.infistar.description"
   | "methods.vcGift.description"
 type CheckInMethodSourceNameKey = `methods.sources.${
   | "geniusProgrammer"
@@ -229,6 +235,7 @@ type CheckInMethodSourceNameKey = `methods.sources.${
   | "jarvisAi"
   | "sidrune"
   | "nexavlinks"
+  | "infistar"
   | "xingya"
   | "linxi"
   | "gogogo"
@@ -243,6 +250,14 @@ export type CheckInMethodPresentationMetadata = {
   readonly accountRefreshMayGrant?: boolean
   /** A finished campaign cannot resume when the site re-enables check-in. */
   readonly oneTimeCampaign?: boolean
+  /** The extension reads status and opens the native page for manual claims. */
+  readonly manualOnly?: boolean
+  /**
+   * Disabled statuses carry this account's reward restriction (payment,
+   * restriction, exhausted pool) instead of a site-wide method switch. The
+   * method can still claim when its status reports `enabled`.
+   */
+  readonly rewardStates?: boolean
   readonly kind: "daily" | "login"
   readonly labelKey: CheckInMethodLabelKey
   readonly disclosureKey?: CheckInMethodDisclosureKey
@@ -1293,6 +1308,26 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     legacy: false,
     newAccountCompatibility: false,
   },
+  [AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn]: {
+    id: AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn,
+    siteTypes: [SITE_TYPES.NEW_API],
+    origins: [INFISTAR_REWARDS_ORIGIN],
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "Infistar",
+    },
+    presentation: {
+      sourceNameKey: "methods.sources.infistar",
+      rewardStates: true,
+      disclosureKey: "methods.infistar.description",
+    },
+    nativePagePath: INFISTAR_REWARDS_PAGE,
+    resetTimeZone: "Asia/Shanghai",
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: [{ path: INFISTAR_REWARDS_STATUS }],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
   [AUTO_CHECKIN_METHOD_IDS.XingyaDailyCheckIn]: {
     presentation: { sourceNameKey: "methods.sources.xingya" },
     accountLogin: CHECK_IN_ACCOUNT_LOGIN_MODES.Session,
@@ -1442,6 +1477,26 @@ export function reportsCheckInResetTimeZone(
   const definition: AutoCheckinMethodDefinition =
     AUTO_CHECKIN_METHOD_DEFINITIONS[methodId]
   return definition.reportsResetTimeZone === true
+}
+
+/** Read-only methods expose eligibility even though automatic execution is disabled. */
+export function isManualOnlyCheckInMethod(
+  methodId: string | undefined,
+): boolean {
+  if (!isCheckInMethodId(methodId)) return false
+  const definition: AutoCheckinMethodDefinition =
+    AUTO_CHECKIN_METHOD_DEFINITIONS[methodId]
+  return definition.presentation?.manualOnly === true
+}
+
+/** Reads a per-account reward state whose disabled status is not a site switch. */
+export function isRewardStateCheckInMethod(
+  methodId: string | undefined,
+): boolean {
+  if (!isCheckInMethodId(methodId)) return false
+  const definition: AutoCheckinMethodDefinition =
+    AUTO_CHECKIN_METHOD_DEFINITIONS[methodId]
+  return definition.presentation?.rewardStates === true
 }
 
 /** Returns whether the selected method can verify today without posting. */

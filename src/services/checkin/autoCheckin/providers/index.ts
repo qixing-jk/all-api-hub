@@ -27,6 +27,7 @@ import { hanhegufeiProvider } from "./hanhegufei"
 import { hiyoProvider } from "./hiyo"
 import { hubwayProvider } from "./hubway"
 import { huihuiProvider } from "./huihui"
+import { infistarProvider } from "./infistar"
 import { jarvisAiProvider } from "./jarvisAi"
 import { kakouAiProvider } from "./kakouAi"
 import { linxiProvider } from "./linxiCheckIn"
@@ -62,6 +63,7 @@ import { xishuApiProvider } from "./xishuApi"
 import { yboProvider } from "./ybo"
 
 const PROVIDER_BY_METHOD_ID = {
+  [AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn]: infistarProvider,
   [AUTO_CHECKIN_METHOD_IDS.PmplanDailyCheckIn]: pmplanProvider,
   [AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn]: loxoProvider,
   [AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn]: jarvisAiProvider,

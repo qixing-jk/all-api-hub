@@ -267,6 +267,7 @@
       "pending": "Not queried yet",
       "placeholder": "Check-in status",
       "query-failed": "Query failed",
+      "reward-unavailable": "Reward unavailable",
       "site-disabled": "Disabled by site",
       "unsupported": "Unsupported"
     },
@@ -536,6 +537,8 @@
       "lastSync": "Last Sync",
       "notAvailable": "N/A",
       "notCheckedInToday": "Not checked in today, click to go",
+      "openCheckInPage": "Click to open the check-in page",
+      "openCustomCheckInPage": "Opens your custom check-in page",
       "openTabsBoost": "Related page open",
       "openTabsBoostHint": "This account’s site or configured check-in or redeem page is open, so it appears before unrelated pinned accounts, after the current site account. Disabled accounts stay last.",
       "reason": "Reason",

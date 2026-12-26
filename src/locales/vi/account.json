@@ -251,6 +251,7 @@
       "pending": "Chưa truy vấn",
       "placeholder": "Trạng thái điểm danh",
       "query-failed": "Truy vấn thất bại",
+      "reward-unavailable": "Chưa thể nhận thưởng",
       "site-disabled": "Trang web đã tắt",
       "unsupported": "Không hỗ trợ"
     },
@@ -504,6 +505,8 @@
       "lastSync": "Đồng bộ lần cuối",
       "notAvailable": "Không khả dụng",
       "notCheckedInToday": "Hôm nay chưa điểm danh, nhấp vào tôi để điểm danh",
+      "openCheckInPage": "Nhấp để mở trang điểm danh",
+      "openCustomCheckInPage": "Mở trang điểm danh tùy chỉnh của bạn",
       "openTabsBoost": "Trang liên quan đang mở",
       "openTabsBoostHint": "Trang web hoặc trang điểm danh hay đổi mã đã cấu hình đang mở, nên tài khoản xuất hiện trước các tài khoản ghim không liên quan, sau tài khoản của trang hiện tại. Tài khoản bị vô hiệu hóa vẫn ở cuối.",
       "reason": "Lý do",

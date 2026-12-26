@@ -9,8 +9,12 @@ import {
   resolveLoginProviderOwners,
 } from "~/services/accountLogin/providerClaims"
 import { buildAccountDisplayNameMap } from "~/services/accounts/utils/accountDisplayName"
-import { isCheckInMethodStatusCurrent } from "~/services/checkin/autoCheckin/domain"
+import {
+  getCheckInStatusForDisplay,
+  isCheckInMethodStatusCurrent,
+} from "~/services/checkin/autoCheckin/domain"
 import { inspectSelectedCheckInCompatibility } from "~/services/checkin/autoCheckin/methods"
+import { isRewardStateCheckInMethod } from "~/services/checkin/autoCheckin/providers/registry"
 import { toAutoCheckinSkipReason } from "~/services/checkin/autoCheckin/skipReasons"
 import type { SiteAccount } from "~/types"
 import {
@@ -42,8 +46,10 @@ export function buildAutoCheckinAccountSnapshot(
   const detectionEnabled =
     selectionState.status === CHECK_IN_SELECTION_STATUSES.Selected
   const autoCheckinEnabled = account.checkIn.automaticExecutionEnabled
-  const selectedStatus = detectionEnabled
-    ? account.checkIn.methodKnowledge.methods[selectionState.methodId]?.status
+  const methodId = detectionEnabled ? selectionState.methodId : undefined
+  const rewardStates = isRewardStateCheckInMethod(methodId)
+  const selectedStatus = methodId
+    ? getCheckInStatusForDisplay(account.checkIn, methodId)
     : undefined
 
   const executionEligibility = compatibility.state.executionEligibility
@@ -60,15 +66,17 @@ export function buildAutoCheckinAccountSnapshot(
         : AUTO_CHECKIN_SKIP_REASON.NO_PROVIDER
   }
 
+  const checkInStatusIsCurrent =
+    methodId !== undefined &&
+    selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
+    isCheckInMethodStatusCurrent(methodId, selectedStatus)
+  // A saved match can still block execution after its reward evidence expires.
   const disabledStatus =
     skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED &&
-    selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known
+    selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
+    (!rewardStates || checkInStatusIsCurrent)
       ? selectedStatus
       : undefined
-  const checkInStatusIsCurrent =
-    selectionState.status === CHECK_IN_SELECTION_STATUSES.Selected &&
-    selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
-    isCheckInMethodStatusCurrent(selectionState.methodId, selectedStatus)
 
   return {
     accountId: account.id,
@@ -89,9 +97,8 @@ export function buildAutoCheckinAccountSnapshot(
         ? selectedStatus.evidence.legacyDayKey
         : undefined,
     skipReason,
-    ...(skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED &&
-    detectionEnabled
-      ? { disabledMethodId: selectionState.methodId }
+    ...(methodId && skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED
+      ? { disabledMethodId: methodId }
       : {}),
     ...(disabledStatus?.campaignEnd
       ? { campaignEnd: disabledStatus.campaignEnd }
@@ -100,6 +107,13 @@ export function buildAutoCheckinAccountSnapshot(
       ? { skipMessage: disabledStatus.availabilityMessage }
       : {}),
   }
+}
+
+/** A run's reward message and check-in flag cannot confirm current eligibility. */
+export function withoutManualRewardObservation(
+  snapshot: AutoCheckinAccountSnapshot,
+): AutoCheckinAccountSnapshot {
+  return { ...snapshot, skipMessage: undefined, isCheckedInToday: undefined }
 }
 
 /** Reprojects current setup while preserving the historical execution result. */
@@ -114,16 +128,17 @@ export function refreshAutoCheckinAccountSnapshots(
   const owners = resolveLoginProviderOwners(accounts, evidence)
   return snapshots.map((snapshot) => {
     const account = accountsById.get(snapshot.accountId)
-    return account
-      ? {
-          ...buildAutoCheckinAccountSnapshot(
-            account,
-            names.get(account.id) ?? account.id,
-            owners,
-            globalAutomaticExecutionEnabled,
-          ),
-          lastResult: snapshot.lastResult,
-        }
-      : snapshot
+    if (!account) {
+      return isRewardStateCheckInMethod(snapshot.disabledMethodId)
+        ? withoutManualRewardObservation(snapshot)
+        : snapshot
+    }
+    const current = buildAutoCheckinAccountSnapshot(
+      account,
+      names.get(account.id) ?? account.id,
+      owners,
+      globalAutomaticExecutionEnabled,
+    )
+    return { ...current, lastResult: snapshot.lastResult }
   })
 }
