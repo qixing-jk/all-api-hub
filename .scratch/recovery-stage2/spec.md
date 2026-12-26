@@ -9,6 +9,59 @@ different users, rejected reads, challenge and cancellation, status and history.
 Use isolated Chromium fixtures for login and renewal. Record live coverage
 separately. No migration of existing storage or new permissions.
 
+## AnyRouter incremental review, d483fafaea
+
+Recommend S2 re-review of `34be9843fc..d483fafaea`. The branch baseline remains
+`4fae0c7c21`. The new checks cover the Cookie login editor only. Item 241's
+first-choice suggestion still requires explicit inline setup, no existing
+login or prior edit, and an eligible method. The suggestion previously survived
+until any subsequent choice. AccountForm now drops it on collapse and when
+AccountLoginSection reports leaving the selector or closing its menu.
+Opening the menu itself moves focus into the list and preserves the suggestion.
+
+| Scenario | Before this fix | Verified result |
+| --- | --- | --- |
+| Follow setup directly and select password | On, missing disclosure | On, with web page, OAuth, verification and possible site check-in explained beside the switch. Can turn off. No login or stored choice before save. [Browser](artifacts/s1c/chromium-confirm.log) |
+| Collapse and reopen before selecting | Later selection turned it on | Ordinary password draft, no automatic recovery flag. [Failing component test](artifacts/s1c/red-exit-real.log) and [passing tests](artifacts/s1c/unit-confirm.log). |
+| Escape out of the menu, then select | Same stale suggestion | No automatic recovery flag. [Before](artifacts/s1c/red-cancel.log) and [after](artifacts/s1c/unit-confirm.log). |
+| Navigate to authentication and back before selecting | On | Off. Canceling the editor leaves storage unchanged. [Browser before](artifacts/s1c/red-browser.log) and [after](artifacts/s1c/chromium-confirm.log). |
+| Reopen saved enabled or disabled login | Preserved choice, limited copy | Preserved choice, full disclosure. English desktop and 390×844 Chinese verified. [Scenario](../../e2e/dnrRequired/accountCredentialRecovery.spec.ts) |
+
+### Inspected comparisons
+
+English desktop first setup. The expanded description fits in two lines.
+
+![Direct setup](artifacts/s1c/pairs/first-setup/run-RvLqG0/comparison.png)
+
+Directory exit and return. Required field warnings remain the same.
+
+![After leaving](artifacts/s1c/pairs/exit-confirm/run-9WN4ik/comparison.png)
+
+Saved enabled. The switch and form controls retain their positions.
+
+![Saved enabled](artifacts/s1c/pairs/login-recovery/run-lJDIrY/comparison.png)
+
+Saved disabled. Chinese wraps to one additional line without clipping.
+
+![Saved disabled](artifacts/s1c/pairs/login-recovery-zh-narrow/run-fHVy8o/comparison.png)
+
+The saved-state baselines reuse s1b. The new interaction baselines use the
+[red Chromium run](artifacts/s1c/red-browser.log) after only the collapsible
+layout fix, which does not affect continuous desktop sections. All four
+comparisons were inspected. After moving the site check into AccountForm,
+three images matched the [final run](artifacts/s1c/confirm/) byte for byte.
+The directory exit comparison was regenerated and inspected again.
+The collapsible and Escape paths have component assertions only. The site
+is simulated. No live login, other browsers or remote CI were tested here.
+
+### Reproduction
+
+- [156 component tests](artifacts/s1c/unit-confirm.log) passed via
+  `pnpm exec vitest run tests/features/AccountManagement/components/AccountDialogForm.credentials.test.tsx tests/features/AccountManagement/components/AccountLoginSection.test.tsx`.
+- [Build and one scenario](artifacts/s1c/chromium-confirm.log) passed via
+  `$env:AAH_E2E_BUILD_VARIANT='dnr-required'; pnpm exec playwright test e2e/dnrRequired/accountCredentialRecovery.spec.ts --project=chromium --workers=1 --timeout=150000 --output=.scratch/recovery-stage2/artifacts/s1c/rerun`.
+- [pnpm compile](artifacts/s1c/compile-confirm.log) and [commit checks](artifacts/s1c/commit-confirm.log) passed. Nine locales each gained one key. The initial [lint failure](artifacts/s1c/commit.log) was resolved by keeping the site decision in AccountForm. Earlier 592-test evidence below remains historical.
+
 ## Coverage and follow-up
 
 The [registry snapshot](../../tests/services/accounts/__snapshots__/savedRefreshInventory.test.ts.snap)
@@ -52,3 +105,13 @@ operation before introducing another session source. Keep Sub2API rotation
 under the native owner because renewal can consume a single-use token before
 statistics complete. Separate follow-ups cover page consistency, opt-in login
 setup in the editor and handling uncertain write outcomes without duplication.
+
+## Stage 2 next batch, Cookie saved-read sites
+
+The shared saved-read refresh now also owns Dahl, Foxcode, Xiaoen, Weiwan, Routerpark and PM-Plan saved Cookie refreshes. Each migration keeps direct `fetchAccountData` reads unchanged, verifies one live identity before reading the balance from the same operation snapshot, and reuses the shared same-account browser-Cookie borrow only after an attributed provider rejection. The 24 new checks in [cookieSavedReadSites.test.ts](../../tests/services/accounts/cookieSavedReadSites.test.ts) cover the borrow, another user, challenge/forbidden and cancellation paths for every site; [unit.log](artifacts/s2/unit.log) records 653 passing checks across 43 files, and [compile.log](artifacts/s2/compile.log) passed.
+
+Saved-refresh rejections require a provider-attributed signed-out answer rather than any HTTP 401. The verified shapes are Dahl `401 {error:{type:"authentication_error",...}}`, Xiaoen `401 {success:false,message}`, Foxcode Nuxt `401 {error:true,statusCode:401,...}`, Routerpark `200 null` on `/api/auth/session`, and Weiwan `200 {success:true,data:{authenticated:false}}` handled only by the saved-refresh identity read. PM-Plan accepts its `{error:...}` message envelope in fixtures (its public origin answered 530). Anonymous live probes are in [probe-signedout-body.json](artifacts/s2/probe-signedout-body.json) and [probe-invalid-cookie.json](artifacts/s2/probe-invalid-cookie.json).
+
+Live verification used the daily Edge bridge only to read the selected site Cookies in memory and forward them to a loopback receiver; no provider or refresh request ran in the daily browser. An isolated Chromium 156 profile with the production build (`pnpm build`) granted the optional `cookies` permission, injected the transferred Cookies, and seeded accounts whose saved Cookie was invalid. [live-report.json](artifacts/s2/live-report.json) shows for Daya, Weiwan and Routerpark: borrowed live read (saved Cookie 401 or signed-out 200, browser-Cookie identity and balance 200) healthy with the saved Cookie unchanged and one history snapshot; after removing the browser Cookie the same refresh failed with `authentication_required`, positions marked stale and history unchanged; after restoring the browser Cookie the refresh succeeded healthy and recorded a second snapshot. The browser context closed and the temporary profile was removed. The same run also showed the pre-existing usage-history follow-up probing `/api/log/self` (404, ignored) after a successful refresh for these sites.
+
+Not migrated in this batch: Cubence (Firefox-specific Cookie transport), Krill (derived Bearer and partial today statistics), GptGod/WorkBuddy (backup-key and enterprise/redirect branches), Freemodel, Sharedchat, Nofxone (native signed-out operation owner) and Refable (rotation owner). Sub2API renewal stays with its native owner; pagination consistency, opt-in active login setup and uncertain write retries remain for later batches. Dahl, Foxcode, Xiaoen and PM-Plan did not have a usable daily Edge login for borrow/recovery live checks (PM-Plan's public origin answered 530); their signed-out classification rests on the anonymous probes and fixtures.

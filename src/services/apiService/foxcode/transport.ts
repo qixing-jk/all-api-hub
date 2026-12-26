@@ -5,13 +5,20 @@ import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { isSafeHttpMethod } from "~/services/apiTransport/httpMethods"
 import { fetchApi } from "~/services/apiTransport/request"
 import { notifyApiTransportObserver } from "~/services/apiTransport/requestExecution"
-import type { ApiServiceRequest } from "~/services/apiTransport/type"
+import type {
+  ApiResponseErrorDecoder,
+  ApiServiceRequest,
+} from "~/services/apiTransport/type"
 import { isRecord } from "~/utils/core/object"
 
 import { FOXCODE_ENDPOINTS } from "./constants"
 
 export const FOXCODE_CONSOLE_ORIGIN = FOXCODE_WEB_ORIGIN
 const session = createCookieOperationSession(CONSOLE_COOKIE_SESSIONS.foxcode)
+export const foxcodeSession = {
+  withSession: session.withSession,
+  forFollowUp: session.forFollowUp,
+}
 /** Reads one non-blank string field off a failure envelope. */
 function readNonBlankString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value : undefined
@@ -51,6 +58,20 @@ export const invalidFoxCodeResponse = (endpoint: string) =>
     API_ERROR_CODES.JSON_PARSE_ERROR,
   )
 
+/** Signed-out console answers use the Nuxt 401 error envelope. */
+const decodeFoxCodeResponseError: ApiResponseErrorDecoder = (response) => {
+  if (response.ok || !isRecord(response.body)) return null
+  const body = response.body
+  if (body.error !== true || body.statusCode !== 401) return null
+  const message =
+    typeof body.statusMessage === "string" && body.statusMessage.trim()
+      ? body.statusMessage.trim()
+      : typeof body.message === "string" && body.message.trim()
+        ? body.message.trim()
+        : undefined
+  return { kind: "http", ...(message ? { message } : {}) }
+}
+
 /** Bind the HttpOnly console login across identity checks, native writes and readback. */
 async function readFoxCodeUncached(
   request: ApiServiceRequest,
@@ -71,6 +92,7 @@ async function readFoxCodeUncached(
       {
         endpoint,
         options: { cache: "no-store", ...options },
+        errorResponseDecoder: decodeFoxCodeResponseError,
         ...prepared.transport,
       },
       true,

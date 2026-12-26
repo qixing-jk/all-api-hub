@@ -4,12 +4,19 @@ import { createCookieOperationSession } from "~/services/apiTransport/cookieOper
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { isSafeHttpMethod } from "~/services/apiTransport/httpMethods"
 import { fetchApi } from "~/services/apiTransport/request"
-import type { ApiServiceRequest } from "~/services/apiTransport/type"
+import type {
+  ApiResponseErrorDecoder,
+  ApiServiceRequest,
+} from "~/services/apiTransport/type"
 import { isRecord } from "~/utils/core/object"
 
 import { XIAOEN_ENDPOINTS } from "./constants"
 
 const session = createCookieOperationSession(CONSOLE_COOKIE_SESSIONS.xiaoen)
+export const xiaoenSession = {
+  withSession: session.withSession,
+  forFollowUp: session.forFollowUp,
+}
 const operationReads = new WeakMap<
   ApiServiceRequest,
   Map<string, Promise<Record<string, unknown>>>
@@ -43,6 +50,17 @@ export const invalidXiaoenResponse = (endpoint: string) =>
     API_ERROR_CODES.JSON_PARSE_ERROR,
   )
 
+/** Signed-out console answers keep the site's `{success:false,message}` envelope. */
+const decodeXiaoenResponseError: ApiResponseErrorDecoder = (response) => {
+  if (response.ok || !isRecord(response.body)) return null
+  if (response.body.success !== false) return null
+  const message =
+    typeof response.body.message === "string" && response.body.message.trim()
+      ? response.body.message.trim()
+      : undefined
+  return message ? { kind: "business", message } : null
+}
+
 /** Bind the HttpOnly console login across identity checks, native writes and readback. */
 export async function fetchXiaoenRaw(
   request: ApiServiceRequest,
@@ -63,6 +81,7 @@ export async function fetchXiaoenRaw(
       {
         endpoint,
         options: { cache: "no-store", ...options },
+        errorResponseDecoder: decodeXiaoenResponseError,
         ...prepared.transport,
       },
       false,

@@ -10,7 +10,7 @@ import {
 import { readRouterPark, withRouterParkSession } from "./transport"
 
 /** Verify the live session before any account read or mutation. */
-async function fetchRouterParkIdentity(
+export async function fetchRouterParkIdentity(
   request: ApiServiceRequest,
 ): Promise<RouterParkIdentity> {
   const user = parseRouterParkIdentity(
