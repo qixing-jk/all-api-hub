@@ -71,11 +71,13 @@ export async function readAllAccountKeyResourceInventories({
 
 /** Coalesce intermediate responses without delaying the first keys or completion. */
 export async function readAccountInventoryBatches({
+  registerFlush,
   hasSettledAccounts,
   onScopeRead,
   onBatch,
   ...options
 }: InventoryReadOptions & {
+  registerFlush: (flush: () => void) => void
   hasSettledAccounts: () => boolean
   onScopeRead: (
     account: DisplaySiteData,
@@ -95,6 +97,7 @@ export async function readAccountInventoryBatches({
     pending = []
   }
 
+  registerFlush(publish)
   try {
     await readAllAccountKeyResourceInventories({
       ...options,

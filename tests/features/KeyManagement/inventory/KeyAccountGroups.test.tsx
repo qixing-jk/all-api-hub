@@ -1,8 +1,13 @@
-import { fireEvent, render, screen } from "@testing-library/react"
 import { VirtuosoMockContext } from "react-virtuoso"
 import { describe, expect, it, vi } from "vitest"
 
 import { KeyAccountGroups } from "~/features/KeyManagement/inventory/KeyAccountGroups"
+import { fireEvent, render, screen } from "~~/tests/test-utils/render"
+
+const isolated = {
+  withUserPreferencesProvider: false,
+  withThemeProvider: false,
+}
 
 describe("KeyAccountGroups", () => {
   it.each([
@@ -26,6 +31,7 @@ describe("KeyAccountGroups", () => {
             hasNavigationTarget={false}
             renderGroup={({ account }) => <button>{account.id}</button>}
           />,
+          isolated,
         )
         fireEvent.resize(window)
         expect(await screen.findAllByRole("button")).toHaveLength(mounted)
@@ -52,7 +58,7 @@ describe("KeyAccountGroups", () => {
         />
       </VirtuosoMockContext.Provider>
     )
-    const { rerender } = render(view(groups))
+    const { rerender } = render(view(groups), isolated)
     expect(
       await screen.findByRole("button", { name: "account-0" }),
     ).toBeVisible()
@@ -81,6 +87,7 @@ describe("KeyAccountGroups", () => {
           hasNavigationTarget={hasNavigationTarget}
           renderGroup={({ account }) => <button>{account.id}</button>}
         />,
+        isolated,
       )
       expect(screen.getAllByRole("button")).toHaveLength(count)
       expect(

@@ -3736,6 +3736,46 @@ describe("useAccountKeyResourceController", () => {
     return { accounts, pages, settle }
   }
 
+  it("keeps a settled removal when another refresh interrupts the batch and fails", async () => {
+    const ids = ["first", "target", "last"]
+    const original = setupInventoryPages(ids)
+    const { result } = renderHook(() =>
+      useAccountKeyResourceController({
+        accounts: original.accounts,
+        selectedAccount: KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE,
+      }),
+    )
+    for (const i of [0, 1, 2]) await original.settle(i)
+    const removed = atIndex(result.current.rows, 1).ref
+    vi.useFakeTimers()
+    try {
+      const refresh = setupInventoryPages(ids)
+      await act(async () => {
+        void result.current.refresh()
+      })
+      await refresh.settle(0)
+      await act(async () => atIndex(refresh.pages, 1).resolve({ items: [] }))
+      expect(result.current.settledAccountIds).toEqual(["first"])
+      const next = setupInventoryPages(ids)
+      await act(async () => {
+        void result.current.refresh()
+      })
+      await next.settle(0)
+      await act(async () =>
+        atIndex(next.pages, 1).reject(new Error("Unavailable")),
+      )
+      await next.settle(2)
+      expect(result.current.isLoading).toBe(false)
+      expect(result.current.progress.error).toBe(1)
+      expect(result.current.rows.map((row) => row.ref)).not.toContainEqual(
+        removed,
+      )
+      expect(result.current.openDelete(removed)).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it("keeps a newer uncertain delete locked when an earlier inventory batch publishes", async () => {
     const deletion = deferred<void>()
     const deleteKey = vi.fn(() => deletion.promise)

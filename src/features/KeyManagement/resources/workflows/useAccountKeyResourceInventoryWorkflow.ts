@@ -1,4 +1,4 @@
-import { useCallback } from "react"
+import { useCallback, useRef } from "react"
 import type { Dispatch, SetStateAction } from "react"
 
 import {
@@ -112,6 +112,7 @@ export function useAccountKeyResourceInventoryWorkflow({
     rememberResourceScopes,
   } = inventoryState
 
+  const flushPendingInventory = useRef<(() => void) | null>(null)
   const load = useCallback(
     async (
       options: {
@@ -124,6 +125,10 @@ export function useAccountKeyResourceInventoryWorkflow({
         routeTransitionId?: string
       } = {},
     ) => {
+      // A preserving refresh must inherit successful reads even if the UI
+      // timer has not fired yet. Context changes still discard old batches.
+      if (options.preserveRows) flushPendingInventory.current?.()
+      flushPendingInventory.current = null
       requests.cancel(requestSlots.Inventory)
       requests.cancel(requestSlots.Scopes)
       requests.release(requestSlots.Scopes)
@@ -236,6 +241,9 @@ export function useAccountKeyResourceInventoryWorkflow({
             openSession: (account, signal) =>
               openSession(account, signal, options.protectionBypassExecution),
             hasSettledAccounts: () => settledAccounts.size > 0,
+            registerFlush: (flush) => {
+              flushPendingInventory.current = flush
+            },
             onScopeRead: (account, scope, rows) => {
               accountRuntimeKeySecretCache.syncInventory(
                 account,
@@ -460,6 +468,7 @@ export function useAccountKeyResourceInventoryWorkflow({
         return false
       } finally {
         if (current === requests.version()) {
+          flushPendingInventory.current = null
           requests.setInventoryLoading(false)
           setLoadingResourceBoundary(null)
           setIsLoading(false)
