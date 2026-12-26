@@ -230,6 +230,38 @@ const buildSite = (overrides: Partial<DisplaySiteData> = {}) =>
   })
 
 describe("SiteInfo", () => {
+  it("distinguishes matching Xiaoen identities without changing their labels", () => {
+    const common = {
+      siteType: SITE_TYPES.XIAOEN,
+      name: "My Xiaoen",
+      username: "member",
+      userId: "123",
+    }
+    render(
+      <>
+        <SiteInfo
+          site={buildSite({
+            ...common,
+            id: "free",
+            baseUrl: "https://free.supxh.xin/dashboard",
+          })}
+        />
+        <SiteInfo
+          site={buildSite({
+            ...common,
+            id: "go",
+            baseUrl: "https://go.toter.me",
+          })}
+        />
+      </>,
+    )
+    expect(screen.getAllByText("My Xiaoen")).toHaveLength(2)
+    expect(screen.getByTitle(/My Xiaoen.*free\.supxh\.xin/)).toBeVisible()
+    expect(screen.queryByText("free.supxh.xin")).toBeNull()
+    expect(screen.getByTitle(/My Xiaoen.*go\.toter\.me/)).toBeVisible()
+    expect(screen.queryByText("go.toter.me")).toBeNull()
+  })
+
   it("offers a refresh for a stale migrated check-in", async () => {
     const user = userEvent.setup()
     const checkIn = createCheckIn({ checked: true, observedAt: 1 })
