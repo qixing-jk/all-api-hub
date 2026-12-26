@@ -954,6 +954,47 @@ describe("AutoCheckin ResultsTable", () => {
     )
   })
 
+  it("removes the website action when the saved method changes", async () => {
+    const result = {
+      accountId: "website",
+      accountName: "Website",
+      timestamp: 1700000000000,
+      status: CHECKIN_RESULT_STATUS.SKIPPED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_CHECKIN_REQUIRED,
+      methodId: AUTO_CHECKIN_METHOD_IDS.NbapiDailyCheckIn,
+      messageKey: "autoCheckin:skipReasons.manual_checkin_required",
+    } as const
+    const account = buildDisplaySiteData({
+      id: result.accountId,
+      checkIn: buildCheckInConfig({
+        selection: {
+          mode: "manual",
+          methodId: AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+        },
+      }),
+    })
+    const props = {
+      results: [result],
+      onOpenManualSignIn: vi.fn(),
+      onVerifyAccountStatus: vi.fn(),
+    }
+    const { rerender } = render(<ResultsTable {...props} />)
+    const title = "autoCheckin:execution.actions.continueOnPage"
+    expect(await screen.findByTitle(title)).toBeVisible()
+    rerender(
+      <ResultsTable {...props} accountInfoById={{ [account.id]: account }} />,
+    )
+    expect(
+      await screen.findByText(
+        "autoCheckin:messages.error.statusVerificationMethodChanged",
+      ),
+    ).toBeVisible()
+    expect(screen.queryByTitle(title)).not.toBeInTheDocument()
+    expect(
+      screen.queryByTitle("autoCheckin:execution.actions.verifyStatus"),
+    ).not.toBeInTheDocument()
+  })
+
   it("offers direct web recovery for a supported verification failure", async () => {
     const account = buildDisplaySiteData({
       id: failedResult.accountId,

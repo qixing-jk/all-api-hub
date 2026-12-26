@@ -12,6 +12,7 @@ import { getCheckInSiteAttribution } from "~/services/checkin/autoCheckin/domain
 import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
 import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers"
 import { getCheckInFeedbackStatusRoutes } from "~/services/checkin/autoCheckin/providers/feedbackRoutes"
+import { nbapiProvider } from "~/services/checkin/autoCheckin/providers/nbapi"
 import {
   AUTO_CHECKIN_METHOD_DEFINITIONS,
   getAutoCheckinCandidateMethodIds,
@@ -375,6 +376,58 @@ function claimScenario({
 }
 
 describe("NBAPI check-in execution", () => {
+  it("requires admission before claiming even when called directly", async () => {
+    const { account, calls } = claimScenario()
+    const context = {
+      tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
+      protectionBypassExecution: userCommandExecution(
+        PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
+      ),
+    }
+    await expect(
+      nbapiProvider.checkIn(account, context),
+    ).resolves.toMatchObject({
+      status: "failed",
+      reasonCode: "status_unavailable",
+    })
+    expect(calls).toEqual([])
+    await expect(
+      nbapiProvider.checkIn(account, {
+        ...context,
+        statusProof: {
+          outcome: "known",
+          availability: "enabled",
+          today: "not_checked",
+          evidence: { source: "probe", observedAt: Date.now() },
+        },
+      }),
+    ).resolves.toMatchObject({ status: "success" })
+    expect(calls.map((call) => call.method)).toEqual(["POST", "GET"])
+  })
+
+  it.each([true, false])(
+    "confirms an undated receipt without inventing a day (claimed %s)",
+    async (claimed) => {
+      const { run, claims } = claimScenario({
+        status: (checked) => ({
+          ...memberStatus(checked),
+          checkin_date: undefined,
+        }),
+        receipt: () =>
+          claimReceipt({
+            claimed,
+            already_checked_in: !claimed,
+            checked_in_at: undefined,
+          }),
+      })
+      expect(await run()).toMatchObject({
+        kind: "executed",
+        result: { status: claimed ? "success" : "already_checked" },
+      })
+      expect(claims()).toBe(1)
+    },
+  )
+
   it.each([true, false])(
     "submits the native claim once with the saved access token and reads back (scheduled=%s)",
     async (scheduled) => {
@@ -448,6 +501,7 @@ describe("NBAPI check-in execution", () => {
     [undefined, undefined],
     [-1, undefined],
     ["invalid", undefined],
+    ["9".repeat(257), undefined],
   ])(
     "keeps only an authoritative reward amount (%j -> %j)",
     async (reward, expected) => {

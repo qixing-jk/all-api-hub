@@ -273,6 +273,25 @@ describe("NBAPI daily check-in claim", () => {
     expect(calls.map((call) => call.method)).toEqual(["POST", "GET"])
   })
 
+  it("accepts an unwrapped claim only after the status confirms it", async () => {
+    server.use(
+      http.post(request.baseUrl + NBAPI_DAILY_CHECK_IN_CLAIM_ENDPOINT, () =>
+        HttpResponse.json({ claimed: true, reward: "2.50" }),
+      ),
+      http.get(request.baseUrl + statusPath, () =>
+        HttpResponse.json({
+          code: 0,
+          message: "ok",
+          data: { checked_in: true },
+        }),
+      ),
+    )
+    await expect(performNbapiDailyCheckIn(request)).resolves.toEqual({
+      kind: NBAPI_DAILY_CHECK_IN_RESULT_KINDS.Applied,
+      rewardAmount: "2.50",
+    })
+  })
+
   it("propagates a rejected access token from the claim", async () => {
     server.use(
       http.get(request.baseUrl + statusPath, () =>
