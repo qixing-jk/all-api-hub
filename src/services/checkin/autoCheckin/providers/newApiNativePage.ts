@@ -456,7 +456,12 @@ export async function resolveNativePageCheckinResult(
   }
   const localHooks =
     isStellaisle || params.beforeRecoveredMutation
-      ? { beforeNativePageAction }
+      ? {
+          beforeNativePageAction,
+          ...(trigger.kind === TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector
+            ? { waitForTargetBeforeGuard: true }
+            : {}),
+        }
       : undefined
   let action: TempWindowCheckinPageAction
   try {

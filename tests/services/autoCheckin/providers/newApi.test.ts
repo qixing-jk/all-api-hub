@@ -433,6 +433,7 @@ describe("newApiProvider", () => {
         }),
         expect.objectContaining({
           beforeNativePageAction: expect.any(Function),
+          waitForTargetBeforeGuard: true,
         }),
       )
       expect(newApiFamilyRequests.data).toHaveBeenCalledTimes(2)
@@ -497,18 +498,22 @@ describe("newApiProvider", () => {
       expect(newApiFamilyRequests.envelope).not.toHaveBeenCalled()
     })
 
-    it("blocks the native click when admission is revoked during the wait", async () => {
+    it("blocks the native click when admission is revoked during the final identity read", async () => {
       vi.mocked(newApiFamilyRequests.data).mockResolvedValueOnce(eligible)
       vi.mocked(resolveAccountSiteRouteUrl).mockResolvedValue(siteStart)
-      const guard = vi.fn(async () => false)
-      const hookResult = vi.fn()
+      let admitted = true
+      const guard = vi.fn(async () => admitted)
+      const hookResults: unknown[] = []
       vi.mocked(tempWindowTriggerCheckinPageAction).mockImplementationOnce(
         async (_params, hooks) => {
-          hookResult(await hooks?.beforeNativePageAction?.())
-          return {
-            success: false,
-            reason: TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.AccountUnavailable,
-          }
+          expect(hooks?.waitForTargetBeforeGuard).toBe(true)
+          hookResults.push(await hooks?.beforeNativePageAction?.())
+          // The final identity GET completes; the user then disables automatic
+          // check-in, removes the account, or changes the selected method.
+          admitted = false
+          const blocked = await hooks?.beforeNativePageAction?.()
+          hookResults.push(blocked)
+          return blocked ? { success: false, reason: blocked } : clickedAction()
         },
       )
       await expect(
@@ -526,33 +531,8 @@ describe("newApiProvider", () => {
         },
         confirmation: { kind: "not_required" },
       })
-      expect(hookResult).toHaveBeenCalledExactlyOnceWith("account_unavailable")
-      expect(guard).toHaveBeenCalledOnce()
-      expect(newApiFamilyRequests.envelope).not.toHaveBeenCalled()
-    })
-
-    it("stops the native click when admission is revoked without a fresh account", async () => {
-      vi.mocked(newApiFamilyRequests.data).mockResolvedValueOnce(eligible)
-      vi.mocked(resolveAccountSiteRouteUrl).mockResolvedValue(siteStart)
-      const hookResult = vi.fn()
-      vi.mocked(tempWindowTriggerCheckinPageAction).mockImplementationOnce(
-        async (_params, hooks) => {
-          hookResult(await hooks?.beforeNativePageAction?.())
-          return {
-            success: false,
-            reason: TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.AccountUnavailable,
-          }
-        },
-      )
-      await expect(runStellaisle()).resolves.toMatchObject({
-        kind: "executed",
-        result: {
-          status: "skipped",
-          reasonCode: "account_unavailable",
-        },
-        confirmation: { kind: "not_required" },
-      })
-      expect(hookResult).toHaveBeenCalledExactlyOnceWith(undefined)
+      expect(hookResults).toEqual([undefined, "account_unavailable"])
+      expect(guard).toHaveBeenCalledTimes(2)
       expect(newApiFamilyRequests.envelope).not.toHaveBeenCalled()
     })
 
