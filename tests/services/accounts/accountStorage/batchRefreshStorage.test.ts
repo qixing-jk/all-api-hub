@@ -6,6 +6,7 @@ import { SITE_TYPES } from "~/constants/siteType"
 import { accountMutations } from "~/services/accounts/accountStorage/accountMutations"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { accountRefresh } from "~/services/accounts/accountStorage/accountRefresh"
+import { createRefreshStorageBatch } from "~/services/accounts/accountStorage/refreshStorageBatch"
 import {
   AccountUpdateUserTimestampMode,
   createDefaultAccountStorageConfig,
@@ -80,6 +81,64 @@ it("shares envelope IO for concurrent refreshes while reserving distinct generat
   expect(
     saved.every((account) => account.last_sync_time > originalSyncTime),
   ).toBe(true)
+})
+
+it("keeps reservation results aligned when a disabled account is skipped in the middle", async () => {
+  const accounts = (await accountQueries.getAllAccounts()).slice(0, 3)
+  await accountMutations.setAccountDisabled("two", true)
+  const batch = createRefreshStorageBatch()
+  const generations = await Promise.all(
+    accounts.map((account) =>
+      accountMutations.beginBalanceRefresh(account.id, account, {
+        requireEnabled: true,
+        batch,
+      }),
+    ),
+  )
+  expect(generations).toEqual([expect.any(Number), null, expect.any(Number)])
+  expect(generations[2]).toBe(generations[0]! + 1)
+  const saved = await accountQueries.getAllAccounts()
+  expect(saved[0]!.balanceRefreshGeneration).toBe(generations[0])
+  expect(saved[1]!.balanceRefreshGeneration).toBe(
+    accounts[1]!.balanceRefreshGeneration,
+  )
+  expect(saved[2]!.balanceRefreshGeneration).toBe(generations[2])
+})
+
+it("skips the result write when every refresh has been superseded", async () => {
+  const release = createDeferred<void>()
+  const respond = refresh.getMockImplementation()!
+  refresh.mockImplementation(async () => {
+    await release.promise
+    return respond()
+  })
+  const batch = accountRefresh.refreshAllAccounts(true)
+  const writes = vi.spyOn(browser.storage.local, "set")
+  try {
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(ids.length))
+    for (const account of await accountQueries.getAllAccounts()) {
+      await accountMutations.beginBalanceRefresh(account.id, account)
+    }
+    writes.mockClear()
+    release.resolve()
+    expect(await batch).toMatchObject({
+      success: 0,
+      failed: ids.length,
+      refreshedCount: 0,
+    })
+    expect(
+      writes.mock.calls.some(
+        ([values]) => ACCOUNT_STORAGE_KEYS.ACCOUNTS in values,
+      ),
+    ).toBe(false)
+    const saved = await accountQueries.getAllAccounts()
+    expect(
+      saved.every((account) => account.last_sync_time === originalSyncTime),
+    ).toBe(true)
+  } finally {
+    release.resolve()
+    writes.mockRestore()
+  }
 })
 
 it("merges against edits, deletion, disablement, supersession and a failed site while requests are pending", async () => {
