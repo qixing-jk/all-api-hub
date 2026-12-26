@@ -19,6 +19,12 @@ export function isQulinkBaseUrl(baseUrl: string): boolean {
   }
 }
 
+/** Browser home paths keyed by exact console origin. */
+export const DEPLOYMENT_HOME_PATHS: ReadonlyMap<string, string> = new Map([
+  // CubeAI links here from https://cubeai.chat. The console root returns 404 (#1786).
+  ["https://c.icooku.com", "/dashboard"],
+])
+
 /** The hosted console verified against New API rc.52. */
 export const ANYROUTER_CONSOLE = {
   origin: "https://anyrouter.top",

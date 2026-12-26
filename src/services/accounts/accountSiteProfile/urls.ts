@@ -1,5 +1,6 @@
 import { resolveDeploymentApiOrigin } from "~/constants/deploymentApiOrigins"
 import { isAccountSiteType, type AccountSiteType } from "~/constants/siteType"
+import { DEPLOYMENT_HOME_PATHS } from "~/services/accountSiteDefinitions/deployments"
 import { getAccountSiteDefinitions } from "~/services/accountSiteDefinitions/registry"
 import { getAccountSiteRouteMetadata } from "~/services/accountSiteOnboarding/metadata"
 import { sanitizeOriginUrl } from "~/utils/core/url"
@@ -8,18 +9,11 @@ import { normalizeUrlForOriginKey } from "~/utils/core/urlParsing"
 import type { AccountSiteProductProfile } from "./contracts"
 import { getAccountSiteProductProfile } from "./registry"
 
-// CubeAI links to the dashboard from https://cubeai.chat. The console root returns 404 (#1786).
-const CUBEAI_CONSOLE = {
-  origin: "https://c.icooku.com",
-  homePath: "/dashboard",
-} as const
-
 /** Resolve the browser entry point without changing the saved API base URL. */
 export function resolveAccountSiteHomeUrl(baseUrl: string): string {
   const root = baseUrl.replace(/\/$/, "").toLowerCase()
-  return root === CUBEAI_CONSOLE.origin
-    ? `${root}${CUBEAI_CONSOLE.homePath}`
-    : baseUrl
+  const homePath = DEPLOYMENT_HOME_PATHS.get(root)
+  return homePath ? `${root}${homePath}` : baseUrl
 }
 
 /** Resolves a verified pricing page on the account's deployment, preserving subpaths. */
