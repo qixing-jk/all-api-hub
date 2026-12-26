@@ -14,7 +14,13 @@
  * - The Web Locks API coordinates across contexts for the same `lockName`.
  */
 
-const inMemoryQueues = new Map<string, Promise<void>>()
+type QueueTail = { done: Promise<void>; pending?: symbol }
+const inMemoryQueues = new Map<string, QueueTail>()
+
+/** Only the local queue tail can grow, and only until it requests the Web Lock. */
+export function getPendingStorageWrite(lockName: string) {
+  return inMemoryQueues.get(lockName)?.pending
+}
 
 /** The caller requires coordination that a context-local queue cannot provide. */
 export class CrossContextStorageLockUnavailableError extends Error {
@@ -37,15 +43,19 @@ export async function withExtensionStorageWriteLock<T>(
   options: { requireCrossContext?: boolean } = {},
 ): Promise<T> {
   const runWithInMemoryQueue = async (queuedWork: () => Promise<T>) => {
-    const previous = inMemoryQueues.get(lockName) ?? Promise.resolve()
-    const run = previous.then(() => queuedWork())
-    inMemoryQueues.set(
-      lockName,
-      run.then(
+    const previous = inMemoryQueues.get(lockName)?.done ?? Promise.resolve()
+    const run = previous.then(() => {
+      tail.pending = undefined
+      return queuedWork()
+    })
+    const tail: QueueTail = {
+      pending: Symbol(),
+      done: run.then(
         () => undefined,
         () => undefined,
       ),
-    )
+    }
+    inMemoryQueues.set(lockName, tail)
     return run
   }
 

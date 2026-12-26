@@ -80,8 +80,10 @@ import { safeRandomUUID } from "~/utils/core/identifier"
 import { createLogger } from "~/utils/core/logger"
 import { t } from "~/utils/i18n/core"
 
+import type { AccountMutation } from "./accountConfigStore"
 import { accountConfigStore } from "./accountConfigStore"
 import { createAccountDeletedEntryRecord } from "./configPolicies"
+import type { RefreshStorageBatch } from "./refreshStorageBatch"
 
 const logger = createLogger("AccountMutations")
 
@@ -376,15 +378,17 @@ class AccountMutations {
   async beginBalanceRefresh(
     id: string,
     requestSnapshot: SiteAccount,
-    options?: { requireEnabled: boolean },
+    options?: { requireEnabled: boolean; batch?: RefreshStorageBatch },
   ): Promise<number | null> {
+    // The account can be disabled while site detection is in flight.
+    const accepts = (account: SiteAccount) =>
+      !(options?.requireEnabled && account.disabled) &&
+      hasSameAccountRequestIdentity(account, requestSnapshot)
+    if (options?.batch) return options.batch.reserve({ id, accepts })
     return accountConfigStore.runExclusive(async (transaction) => {
       const config = await transaction.read()
       const account = config.accounts.find((item) => item.id === id)
-      if (!account) return null
-      // The account can be disabled while site detection is in flight.
-      if (options?.requireEnabled && account.disabled) return null
-      if (!hasSameAccountRequestIdentity(account, requestSnapshot)) return null
+      if (!account || !accepts(account)) return null
       const generation = await transaction.reserveFinancialGeneration(config)
       account.balanceRefreshGeneration = generation
       await transaction.write(config)
@@ -664,12 +668,13 @@ class AccountMutations {
           disabled: boolean
           requireSameCredentials: boolean
         },
+    batch?: RefreshStorageBatch,
   ): Promise<SiteAccount | null> {
     const savedRead = typeof reservation === "object" ? reservation : undefined
     const balanceGeneration =
       typeof reservation === "number" ? reservation : savedRead?.generation
     try {
-      return await accountConfigStore.mutateAccount(id, (account) => {
+      const mutation: AccountMutation<SiteAccount | null> = (account) => {
         if (
           (balanceGeneration !== undefined &&
             account.balanceRefreshGeneration !== balanceGeneration) ||
@@ -798,7 +803,10 @@ class AccountMutations {
           result: nextAccount,
           changed: true,
         }
-      })
+      }
+      return await (batch
+        ? batch.commit({ id, mutation })
+        : accountConfigStore.mutateAccount(id, mutation))
     } catch (error) {
       logger.error(t("messages:storage.updateFailed", { error: "" }), error)
       return null
