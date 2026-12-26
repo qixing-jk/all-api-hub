@@ -167,6 +167,17 @@ GitHub Stable 和 Nightly 属于手动安装通道。必须从 GitHub 安装时�
 <hr>
 
 <div>
+  <a href="https://apione.ai/?source=all-api-hub">
+    <img src="resources/partners/apione.png" alt="APIONE" width="128" align="left" hspace="10" vspace="4">
+  </a>
+  <p>
+    感谢 <a href="https://apione.ai/?source=all-api-hub">APIONE</a> 对本项目的赞助！还在为模型掺水、提示词注入、上游不稳定而烦恼？APIONE 坚持 0 掺水、0 注入，支持 Claude、GPT、Gemini 等主流模型，兼容 Claude Code、Codex 等 AI 编程工具。欢迎各大中转站个人用户接入，提供专属代理价格，量大更优惠！
+  </p>
+</div>
+
+<hr>
+
+<div>
   <a href="https://sui-xiang.com/">
     <img src="resources/partners/suixiang.jpg" alt="随想AI中转站" width="128" align="left" hspace="10" vspace="4">
   </a>

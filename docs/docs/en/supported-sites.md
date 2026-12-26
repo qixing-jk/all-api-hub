@@ -97,6 +97,17 @@ If you are looking for stable, efficient, and highly compatible AI relay service
   <hr>
 
   <section class="sponsor-item">
+    <a class="sponsor-logo" href="https://apione.ai/?source=all-api-hub">
+      <img src="../../../resources/partners/apione.png" alt="APIONE">
+    </a>
+    <p>
+      Thank you to <strong><a href="https://apione.ai/?source=all-api-hub">APIONE</a></strong> for sponsoring this project! Worried about model substitution, prompt injection or unreliable upstream providers? APIONE pledges zero model substitution and zero prompt injection. It supports Claude, GPT, Gemini and other major models and works with AI coding tools such as Claude Code and Codex. API relay operators and individual users are welcome. APIONE offers special reseller rates and volume discounts.
+    </p>
+  </section>
+
+  <hr>
+
+  <section class="sponsor-item">
     <a class="sponsor-logo" href="https://sui-xiang.com/">
       <img src="../../../resources/partners/suixiang.jpg" alt="Suixiang AI Relay">
     </a>
