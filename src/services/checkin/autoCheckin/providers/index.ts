@@ -33,6 +33,7 @@ import { linxiProvider } from "./linxiCheckIn"
 import { loxoProvider } from "./loxo"
 import { lunaAiProvider } from "./lunaAi"
 import { nexavlinksProvider } from "./nexavlinks"
+import { omniAiProvider } from "./omniAi"
 import { openMindsProvider } from "./openMinds"
 import { pmApiProvider } from "./pmapi"
 import { pmplanProvider } from "./pmplan"
@@ -97,6 +98,7 @@ const PROVIDER_BY_METHOD_ID = {
   [AUTO_CHECKIN_METHOD_IDS.TokenFutureDailyCheckIn]: tokenFutureProvider,
   [AUTO_CHECKIN_METHOD_IDS.NexaVlinksDailyCheckIn]: nexavlinksProvider,
   [AUTO_CHECKIN_METHOD_IDS.ChatflowsDailyCheckIn]: chatflowsProvider,
+  [AUTO_CHECKIN_METHOD_IDS.OmniAiDailyCheckIn]: omniAiProvider,
   [AUTO_CHECKIN_METHOD_IDS.WorkBuddyDailyCheckIn]: workBuddyProvider,
   [AUTO_CHECKIN_METHOD_IDS.EmrankDailyCheckIn]: emRankProvider,
   [AUTO_CHECKIN_METHOD_IDS.RelayForDailyCheckIn]: relayForProvider,

@@ -43,6 +43,7 @@ type ConfirmedCheckInResult = Extract<
 /** These sites confirm the day's completion without identifying which request earned the grant. */
 export function getObservedCompletionStatus(methodId?: CheckInMethodId) {
   return methodId === AUTO_CHECKIN_METHOD_IDS.WorkBuddyDailyCheckIn ||
+    methodId === AUTO_CHECKIN_METHOD_IDS.OmniAiDailyCheckIn ||
     methodId === AUTO_CHECKIN_METHOD_IDS.XishuApiDailyCheckIn ||
     methodId === AUTO_CHECKIN_METHOD_IDS.HanhegufeiDailyCheckIn
     ? CHECKIN_RESULT_STATUS.ALREADY_CHECKED
