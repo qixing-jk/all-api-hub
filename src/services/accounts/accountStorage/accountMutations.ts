@@ -596,6 +596,7 @@ class AccountMutations {
           ) {
             nextAccount.checkIn.methodKnowledge = getOriginCheckInKnowledge(
               hasFreshDraftDiscovery ? draft.methodKnowledge : undefined,
+              mutationOptions.refreshed,
             )
             // A save-time refresh can be newer than destination discovery.
             // Never reintroduce a previous console's status after a failed probe.

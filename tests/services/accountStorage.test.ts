@@ -6131,10 +6131,28 @@ describe("accountStorage core behaviors", () => {
         })
         expect(await edit(go, free, checkIn, draft, refreshed)).toEqual({
           ...checkIn,
-          methodKnowledge: confirmed
-            ? refreshed.methodKnowledge
-            : { methods: {} },
+          methodKnowledge: {
+            lastFullDiscoveryAt: 200,
+            methods: {
+              [methodId]: {
+                detection: {
+                  outcome: "matched",
+                  evidence: {
+                    source: "probe",
+                    observedAt: confirmed ? 200 : 300,
+                  },
+                },
+                status: refreshed.methodKnowledge.methods[methodId]?.status,
+              },
+            },
+          },
         })
+        if (!confirmed) {
+          expect(await edit(go, free, checkIn, draft, checkIn)).toEqual({
+            ...checkIn,
+            methodKnowledge: { methods: {} },
+          })
+        }
         expect(await edit(go, free, checkIn, draft)).toEqual({
           ...checkIn,
           methodKnowledge: confirmed ? draft.methodKnowledge : { methods: {} },
