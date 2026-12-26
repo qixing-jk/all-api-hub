@@ -82,7 +82,7 @@ export function loadLocalEnv(options = {}) {
  * @param cwd Checkout whose worktree list should be inspected.
  * @returns Primary checkout path, or null for unavailable or bare repositories.
  */
-function findPrimaryWorktree(cwd) {
+export function findPrimaryWorktree(cwd) {
   try {
     // Hooks export repository-local Git variables. Clear Git's own list before
     // using -C, so a caller's repository/index cannot redirect this lookup.
