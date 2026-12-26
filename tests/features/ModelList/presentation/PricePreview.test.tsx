@@ -73,7 +73,14 @@ function previewTimeInput() {
 
 function setTime(value: string) {
   expandClock()
-  fireEvent.change(previewTimeInput(), { target: { value } })
+  const input = previewTimeInput()
+  // React ignores unchanged input values when the live clock matches the preview.
+  if (input instanceof HTMLInputElement && input.value === value) {
+    fireEvent.change(input, {
+      target: { value: value === "00:00" ? "00:01" : "00:00" },
+    })
+  }
+  fireEvent.change(input, { target: { value } })
 }
 
 it("offers manual preview on demand without inventing list-wide periods", async () => {

@@ -3707,6 +3707,262 @@ describe("useAccountKeyResourceController", () => {
     expect(maximumActive).toBe(32)
   })
 
+  function setupInventoryPages(ids: string[], deleteKey?: () => Promise<void>) {
+    const accounts = ids.map(createAccount)
+    const pages = ids.map(() =>
+      deferred<{ items: ReturnType<typeof createFacts>[] }>(),
+    )
+    mockNativeResourceSession(
+      vi.fn(async ({ account }: { account: { id: string } }) => ({
+        resolveDefaultScope: async () => ({
+          scopeKey: "default",
+          routeKey: "default",
+          displayName: "Default",
+          isDefault: true,
+        }),
+        openCollection: async () => ({
+          list: () => atIndex(pages, ids.indexOf(account.id)).promise,
+          delete: deleteKey,
+        }),
+      })),
+    )
+    const settle = async (index: number) => {
+      const facts = createFacts("default", "key")
+      facts.ref.accountId = atIndex(ids, index)
+      await act(async () => {
+        atIndex(pages, index).resolve({ items: [facts] })
+      })
+    }
+    return { accounts, pages, settle }
+  }
+
+  it("keeps a settled removal when another refresh interrupts the batch and fails", async () => {
+    const ids = ["first", "target", "last"]
+    const original = setupInventoryPages(ids)
+    const { result } = renderHook(() =>
+      useAccountKeyResourceController({
+        accounts: original.accounts,
+        selectedAccount: KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE,
+      }),
+    )
+    for (const i of [0, 1, 2]) await original.settle(i)
+    const removed = atIndex(result.current.rows, 1).ref
+    vi.useFakeTimers()
+    try {
+      const refresh = setupInventoryPages(ids)
+      await act(async () => {
+        void result.current.refresh()
+      })
+      await refresh.settle(0)
+      await act(async () => atIndex(refresh.pages, 1).resolve({ items: [] }))
+      // Consumers such as a pending batch import must see the removal now.
+      expect(result.current.rows.map((row) => row.ref)).not.toContainEqual(
+        removed,
+      )
+      const next = setupInventoryPages(ids)
+      await act(async () => {
+        void result.current.refresh()
+      })
+      await next.settle(0)
+      await act(async () =>
+        atIndex(next.pages, 1).reject(new Error("Unavailable")),
+      )
+      await next.settle(2)
+      expect(result.current.isLoading).toBe(false)
+      expect(result.current.progress.error).toBe(1)
+      expect(result.current.rows.map((row) => row.ref)).not.toContainEqual(
+        removed,
+      )
+      expect(result.current.openDelete(removed)).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("keeps a newer uncertain delete locked when an earlier inventory batch publishes", async () => {
+    const deletion = deferred<void>()
+    const deleteKey = vi.fn(() => deletion.promise)
+    const original = setupInventoryPages(["target"], deleteKey)
+    const { result, rerender } = renderHook(
+      (accounts) =>
+        useAccountKeyResourceController({
+          accounts,
+          selectedAccount: KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE,
+        }),
+      { initialProps: original.accounts },
+    )
+    await original.settle(0)
+    const ref = atIndex(result.current.rows, 0).ref
+    act(() => {
+      expect(result.current.openDelete(ref)).toBe(true)
+    })
+    let pending!: Promise<unknown>
+    await act(async () => {
+      pending = result.current.confirmDelete()
+    })
+    expect(deleteKey).toHaveBeenCalledOnce()
+
+    const replacement = setupInventoryPages(["first", "target", "last"])
+    vi.useFakeTimers()
+    try {
+      rerender(replacement.accounts)
+      await replacement.settle(0)
+      await replacement.settle(1)
+      expect(result.current.settledAccountIds).toEqual(["first"])
+      await act(async () => {
+        deletion.reject(
+          new AccountKeyResourceError({
+            code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.MutationStateUncertain,
+          }),
+        )
+        await pending
+      })
+      await replacement.settle(2)
+      expect(result.current.isLoading).toBe(false)
+      expect(result.current.rows.map((row) => row.ref)).toContainEqual(ref)
+      act(() => {
+        expect(result.current.openDelete(ref)).toBe(false)
+      })
+      await act(async () => result.current.refresh())
+      act(() => {
+        expect(result.current.openDelete(ref)).toBe(true)
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("skips an aborted account without reporting a failed key read", async () => {
+    const { accounts, pages, settle } = setupInventoryPages([
+      "cancelled",
+      "healthy",
+    ])
+    const { result } = renderHook(() =>
+      useAccountKeyResourceController({
+        accounts,
+        selectedAccount: KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE,
+      }),
+    )
+    await act(async () =>
+      atIndex(pages, 0).reject(
+        new AccountKeyResourceError({
+          code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.Aborted,
+        }),
+      ),
+    )
+    await settle(1)
+    expect(result.current.settledAccountIds).toEqual(["healthy"])
+    expect(result.current.progress.error).toBe(0)
+    expect(result.current.isLoading).toBe(false)
+  })
+
+  it("batches early empty and failed retries but shows the first recovered key immediately", async () => {
+    const ids = ["healthy", "empty", "failed", "recovered", "last"]
+    const { accounts, pages, settle } = setupInventoryPages(ids)
+    const { result } = renderHook(() =>
+      useAccountKeyResourceController({
+        accounts,
+        selectedAccount: KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE,
+      }),
+    )
+    await settle(0)
+    for (const page of pages.slice(1)) {
+      await act(async () => page.reject(new Error("Unavailable")))
+    }
+    expect(result.current.progress.error).toBe(4)
+    const retry = setupInventoryPages(ids.slice(1))
+    vi.useFakeTimers()
+    try {
+      await act(async () => {
+        void result.current.retryFailed()
+      })
+      await act(async () => atIndex(retry.pages, 0).resolve({ items: [] }))
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(99)
+      })
+      await act(async () =>
+        atIndex(retry.pages, 1).reject(new Error("Unavailable")),
+      )
+      expect(result.current.settledAccountIds).toEqual(["healthy"])
+      expect(result.current.progress.error).toBe(0)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1)
+      })
+      expect(result.current.settledAccountIds).toEqual(ids.slice(0, 3))
+      expect(result.current.progress.error).toBe(1)
+      await retry.settle(2)
+      expect(result.current.rows.map((row) => row.ref.accountId)).toEqual([
+        "healthy",
+        "recovered",
+      ])
+      await retry.settle(3)
+      expect(result.current.isLoading).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it.each([{ cancel: false }, { cancel: true }])(
+    "shows the first key promptly and coalesces burst results (cancel=$cancel)",
+    async ({ cancel }) => {
+      const { accounts, settle } = setupInventoryPages([
+        "one",
+        "two",
+        "three",
+        "four",
+        "five",
+      ])
+      vi.useFakeTimers()
+      try {
+        const { result, rerender } = renderHook(
+          (selectedAccount: string) =>
+            useAccountKeyResourceController({
+              accounts,
+              selectedAccount,
+            }),
+          { initialProps: String(KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE) },
+        )
+        await settle(0)
+        expect(result.current.rows).toHaveLength(1)
+        // A slow first paint can occupy more than an entire update interval.
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(200)
+        })
+        await settle(1)
+        await settle(2)
+        expect(result.current.rows).toHaveLength(1)
+        expect(result.current.progress.loaded).toBe(1)
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(250)
+        })
+        expect(result.current.rows).toHaveLength(3)
+        expect(result.current.settledAccountIds).toEqual([
+          "one",
+          "two",
+          "three",
+        ])
+        expect(result.current.progress.loading).toBe(2)
+        await settle(3)
+        if (cancel) {
+          rerender("")
+          await settle(4)
+          await act(async () => {
+            await vi.advanceTimersByTimeAsync(250)
+          })
+          expect(result.current.rows).toEqual([])
+          expect(result.current.settledAccountIds).toEqual([])
+          expect(result.current.progress.total).toBe(0)
+          return
+        }
+        await settle(4)
+        expect(result.current.rows).toHaveLength(5)
+        expect(result.current.isLoading).toBe(false)
+      } finally {
+        vi.useRealTimers()
+      }
+    },
+  )
+
   it("isolates all-account failures and reports completion progress", async () => {
     const finalList = deferred<any>()
     const accounts = [
