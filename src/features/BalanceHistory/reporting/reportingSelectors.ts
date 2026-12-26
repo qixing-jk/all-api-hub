@@ -28,6 +28,22 @@ type PerAccountSeries = ReturnType<
 >
 type RangeSummaries = ReturnType<typeof buildAccountRangeSummaries>
 
+/** Report each source's actual dates, including isolated observations. */
+export function observedTrendRange(
+  dayKeys: string[],
+  series: { values: (number | null)[] }[],
+) {
+  const first = dayKeys.findIndex((_, index) =>
+    series.some(({ values }) => Number.isFinite(values[index])),
+  )
+  if (first < 0) return
+  const last = series.reduce(
+    (end, { values }) => Math.max(end, lastObservedIndex(values)),
+    first,
+  )
+  return { start: dayKeys[first]!, end: dayKeys[last]!, first, last }
+}
+
 /** Empty account buckets can survive pruning without any actual records. */
 export function isHistoryStoreEmpty(
   store: DailyBalanceHistoryStore | null,

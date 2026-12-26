@@ -40,6 +40,7 @@ import {
   FINANCIAL_SUBJECT_KINDS,
   SCOPE_SELECTION_KINDS,
 } from "~/services/amounts/financialConstants"
+import { mergeCheckInDiscoveryResults } from "~/services/checkin/autoCheckin/domain"
 import { publicSiteDayUsage } from "~/services/sharing/shareSnapshots/consumptionSummary"
 import type { AccountStorageConfig, SiteAccount } from "~/types"
 import { AuthTypeEnum, SiteHealthStatus } from "~/types"
@@ -49,6 +50,63 @@ import {
 } from "~/types/accountTodayStats"
 
 describe("accountDefaults", () => {
+  it.each(["matched", "unsupported"] as const)(
+    "keeps a definitive %s recheck after saving and reopening a manual choice",
+    (outcome) => {
+      const methodId = AUTO_CHECKIN_METHOD_IDS.VeloeraDailyCheckIn
+      const account = createSiteAccount({ site_type: SITE_TYPES.VELOERA })
+      const selection = { mode: CHECK_IN_SELECTION_MODES.Manual, methodId }
+      const status = {
+        outcome: "known",
+        availability: "enabled",
+        today: "checked",
+        evidence: { source: "probe", observedAt: 400 },
+      } as const
+      account.checkIn = {
+        automaticExecutionEnabled: false,
+        selection,
+        methodKnowledge: {
+          methods: {
+            [methodId]: {
+              detection: {
+                outcome: "matched",
+                evidence: { source: "probe", observedAt: 100 },
+                lastUnknownAttempt: { reason: "timeout", attemptedAt: 200 },
+              },
+              status,
+            },
+          },
+        },
+      }
+      const detection = {
+        outcome,
+        evidence: { source: "probe", observedAt: 300 },
+      } as const
+      const checkIn = mergeCheckInDiscoveryResults({
+        config: account.checkIn,
+        candidateMethodIds: [methodId],
+        detections: { [methodId]: detection },
+        completedAt: 300,
+      })
+      const saved = applySiteAccountUpdates({
+        account,
+        updates: { checkIn },
+        now: 500,
+        userTimestampMode: AccountUpdateUserTimestampMode.Touch,
+      })
+      const reopened = normalizeAccountStorageConfigForRead(
+        JSON.parse(JSON.stringify({ accounts: [saved] })),
+        600,
+      ).accounts[0]?.checkIn
+      expect(reopened?.methodKnowledge.methods[methodId]).toEqual({
+        detection,
+        status,
+      })
+      expect(reopened?.selection).toEqual(selection)
+      expect(reopened?.automaticExecutionEnabled).toBe(false)
+    },
+  )
+
   it("upgrades a saved hosted check-in selection and keeps the manual mode", () => {
     const legacyMethod = AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn
     const method = AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn

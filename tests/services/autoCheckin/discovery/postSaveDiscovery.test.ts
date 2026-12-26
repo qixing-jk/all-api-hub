@@ -229,6 +229,29 @@ describe("post-save check-in discovery", () => {
     },
   )
 
+  it.each([
+    [1, true],
+    [2, false],
+    [3, false],
+  ] as const)(
+    "checks probe freshness before accepting a saved choice with a failed attempt at %i",
+    async (attemptedAt, applied) => {
+      const account = createAccount()
+      account.checkIn.methodKnowledge.methods[GENIUS] = {
+        detection: {
+          outcome: "matched",
+          evidence: { source: "probe", observedAt: 2 },
+          lastUnknownAttempt: { reason: "timeout", attemptedAt },
+        },
+      }
+      const selected = await accountCheckInState.selectDetectedCheckInMethod(
+        saveAccount(account),
+        GENIUS,
+      )
+      expect(selected?.applied).toBe(applied)
+    },
+  )
+
   it("preserves unrelated settings edited while a method choice is open", async () => {
     saveAccount()
     detectorFor(GENIUS).mockResolvedValue(detection("matched"))

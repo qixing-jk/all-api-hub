@@ -51,6 +51,8 @@ import {
 import { SITE_TYPE_MISMATCH_OUTCOMES } from "~/services/siteDetection/siteTypeMismatch"
 import { AuthTypeEnum, type CheckInConfig, type Tag } from "~/types"
 import type { AccountLoginConfiguration } from "~/types/accountLogin"
+import type { CheckinAccountResult } from "~/types/autoCheckin"
+import type { LoginProviderEvidenceMap } from "~/types/loginProviderEvidence"
 
 import {
   AccountAccessTokenField,
@@ -142,6 +144,10 @@ interface AccountFormProps {
   sitePolicy: AccountFormPresentationSitePolicy
   /** Conflicts resolved for this draft's deployment and automatic login intent. */
   claimedLoginProviders?: readonly LoginProviderClaimConflict[]
+  savedLogin?: AccountLoginConfiguration
+  loginProviderEvidence?: LoginProviderEvidenceMap
+  checkInResult?: CheckinAccountResult
+  onEditClaimOwner?: (accountId: string) => void
   isDetected: boolean
   /** A recovery guide already owns the full credential instructions. */
   showAccessTokenGuidance?: boolean
@@ -228,6 +234,10 @@ export default function AccountForm({
   draft,
   sitePolicy,
   claimedLoginProviders,
+  savedLogin,
+  loginProviderEvidence,
+  checkInResult,
+  onEditClaimOwner,
   isDetected,
   showAccessTokenGuidance = true,
   isManualBalanceUsdInvalid,
@@ -359,10 +369,13 @@ export default function AccountForm({
   }
   const supportsCookieRecovery = supportsAccountCookieRecovery(loginTarget)
   const loginMethods = getAccountLoginMethods(loginTarget)
+  const checkInMethod = resolveSelectedCheckInMethod({
+    config: checkIn,
+    siteType,
+    siteUrl,
+  })
   const usesLoginCheckIn = Boolean(
-    getCheckInAccountLoginMode(
-      resolveSelectedCheckInMethod({ config: checkIn, siteType, siteUrl }),
-    ) && loginMethods.length,
+    getCheckInAccountLoginMode(checkInMethod) && loginMethods.length,
   )
   const usesAccountLogin =
     usesLoginCheckIn || supportsAccountCredentialRecovery(loginTarget)
@@ -853,10 +866,25 @@ export default function AccountForm({
           sub2apiSession={
             sub2apiUseRefreshToken && sub2apiSessionAction
               ? sub2apiRefreshToken.trim()
-                ? { configured: true }
+                ? {
+                    configured: true,
+                    tokenExpiresAt: sub2apiTokenExpiresAt,
+                  }
                 : { configured: false, action: sub2apiSessionAction }
               : undefined
           }
+          savedLogin={savedLogin}
+          userId={userId}
+          loginEvidence={loginProviderEvidence?.[feedbackAccountId ?? ""]}
+          checkInResult={
+            usesLoginCheckIn &&
+            feedbackAccountId === checkInResult?.accountId &&
+            (!checkInResult?.methodId ||
+              checkInResult.methodId === checkInMethod)
+              ? checkInResult
+              : undefined
+          }
+          onEditClaimOwner={onEditClaimOwner}
         />
       )}
 

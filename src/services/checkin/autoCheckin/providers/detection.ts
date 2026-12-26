@@ -27,6 +27,16 @@ const getHttpStatusCode = (error: unknown): number | undefined =>
       : undefined
     : undefined
 
+const MISSING_ROUTE_STATUS = {
+  NotFound: 404,
+  MethodNotAllowed: 405,
+} as const
+
+/** A missing endpoint or an unsupported read method rules out this probe. */
+export const isMissingCheckInRoute = (status: number | undefined) =>
+  status === MISSING_ROUTE_STATUS.NotFound ||
+  status === MISSING_ROUTE_STATUS.MethodNotAllowed
+
 /** Separates a provider detect result from an optional status observation. */
 export const readProviderDetectResult = (
   value: AutoCheckinProviderDetectResult,
@@ -81,7 +91,7 @@ export async function detectWithStatusReadback(
     }
   } catch (error) {
     const statusCode = getHttpStatusCode(error)
-    if (statusCode === 404 || statusCode === 405 || isAbsent(error)) {
+    if (isMissingCheckInRoute(statusCode) || isAbsent(error)) {
       return {
         outcome: CHECK_IN_METHOD_DETECTION_OUTCOMES.Unsupported,
         evidence: {

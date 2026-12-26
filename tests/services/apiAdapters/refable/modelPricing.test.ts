@@ -85,6 +85,22 @@ const catalog = (...rows: unknown[]) =>
   )
 
 describe("Refable model pricing", () => {
+  it("observes pricing reads without reporting writes", async () => {
+    catalog(tokenPricedRow)
+    const observer = { onDispatch: vi.fn(), onResponse: vi.fn() }
+    const fetchObserver = { onDispatch: vi.fn(), onSettled: vi.fn() }
+    await refableModelPricing.fetchPricing({
+      ...request,
+      observer,
+      fetchObserver,
+    })
+    // Identity, available models and display currency.
+    expect(fetchObserver.onDispatch).toHaveBeenCalledTimes(3)
+    expect(fetchObserver.onSettled).toHaveBeenCalledTimes(3)
+    expect(observer.onDispatch).not.toHaveBeenCalled()
+    expect(observer.onResponse).not.toHaveBeenCalled()
+  })
+
   it("only advertises chat for rows without media generation flags", async () => {
     catalog(
       tokenPricedRow,

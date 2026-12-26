@@ -30,7 +30,6 @@ import type {
   AutoCheckinProvider,
   AutoCheckinProviderReadContext,
 } from "./contracts"
-import { detectWithStatusReadback } from "./detection"
 import { AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS as messages } from "./shared"
 import { withSub2ApiCheckInExecution } from "./sub2apiExecution"
 import {
@@ -80,8 +79,6 @@ const rewardSource = {
 export const linxiProvider: AutoCheckinProvider = withSub2ApiCheckInExecution({
   requiresAuthoritativeStatusBeforeMutation: true,
   getReadiness: getSub2ApiCheckInReadiness,
-  detect: (context, auth) =>
-    detectWithStatusReadback(context, (input) => readStatus(input, auth)),
   getStatus: readStatus,
   async checkIn(account, context, attempt) {
     const status = context.statusProof

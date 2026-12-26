@@ -457,9 +457,10 @@ body:has([data-slot="selection-dock-hint"]) {
   --selection-dock-clearance: 7rem;
 }
 
-body:has([data-slot="selection-dock"])
-  .app-toaster:not([data-slot="toaster-portal-host"] *) {
-  margin-bottom: var(--selection-dock-clearance);
+/* Inherit the clearance directly. A descendant selector on body:has()
+   makes Chromium invalidate the entire page as virtual rows change. */
+.app-toaster:not([data-slot="toaster-portal-host"] *) {
+  margin-bottom: var(--selection-dock-clearance, 0px);
 }
 
 /* 禁用 Edge / IE 的密码显示按钮 */

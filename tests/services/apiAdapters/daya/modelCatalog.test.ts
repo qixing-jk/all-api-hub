@@ -39,6 +39,25 @@ describe("Daya model pricing", () => {
       ),
     )
   })
+  it("observes pricing reads without reporting writes", async () => {
+    server.use(
+      http.get(`${origin}/api/v1/catalog/models`, () =>
+        HttpResponse.json(envelope([model])),
+      ),
+    )
+    const observer = { onDispatch: vi.fn(), onResponse: vi.fn() }
+    const fetchObserver = { onDispatch: vi.fn(), onSettled: vi.fn() }
+    await dayaCapabilities.account!.modelPricing!.fetchPricing({
+      ...request,
+      observer,
+      fetchObserver,
+    })
+    // Identity and catalog.
+    expect(fetchObserver.onDispatch).toHaveBeenCalledTimes(2)
+    expect(fetchObserver.onSettled).toHaveBeenCalledTimes(2)
+    expect(observer.onDispatch).not.toHaveBeenCalled()
+    expect(observer.onResponse).not.toHaveBeenCalled()
+  })
   it("loads provider-wide published prices without applying the discount twice", async () => {
     server.use(
       http.get(`${origin}/api/v1/catalog/models`, () =>
