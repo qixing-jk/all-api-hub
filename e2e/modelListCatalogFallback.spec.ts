@@ -18,8 +18,8 @@ test("identifies full-site catalog accounts and rows at desktop and narrow width
   extensionId,
 }, testInfo) => {
   installExtensionPageGuards(page)
-  await forceExtensionLanguage(page, "zh-CN")
   await stubLlmMetadataIndex(context)
+  await forceExtensionLanguage(page, "zh-CN")
   await seedStoredAccounts(await getServiceWorker(context), [
     createStoredAccount({
       id: "fallback-account",
@@ -129,10 +129,10 @@ test("scrolls long account names both ways and retries failures outside the erro
   extensionId,
 }) => {
   installExtensionPageGuards(page)
+  await stubLlmMetadataIndex(context)
   await page.setViewportSize({ width: 390, height: 960 })
   await page.emulateMedia({ reducedMotion: "reduce" })
   await forceExtensionLanguage(page, "zh-CN")
-  await stubLlmMetadataIndex(context)
   const accounts = Array.from({ length: 6 }, (_, index) =>
     createStoredAccount({
       id: "catalog-" + index,
