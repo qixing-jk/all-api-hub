@@ -97,6 +97,17 @@
   <hr>
 
   <section class="sponsor-item">
+    <a class="sponsor-logo" href="https://apione.ai/?source=all-api-hub">
+      <img src="../../../resources/partners/apione.png" alt="APIONE">
+    </a>
+    <p>
+      本プロジェクトをご支援いただいた <strong><a href="https://apione.ai/?source=all-api-hub">APIONE</a></strong> に感謝します！モデルのすり替えやプロンプトインジェクション、上流サービスの不安定さにお悩みですか？APIONE はモデルのすり替えゼロ、プロンプト注入ゼロを掲げ、Claude、GPT、Gemini などの主要モデルに対応。Claude Code や Codex などの AI コーディングツールでも利用できます。API 中継サービスの運営者も個人の方も歓迎します。代理店向けの特別料金や大口割引もご用意しています。
+    </p>
+  </section>
+
+  <hr>
+
+  <section class="sponsor-item">
     <a class="sponsor-logo" href="https://sui-xiang.com/">
       <img src="../../../resources/partners/suixiang.jpg" alt="Suixiang AI Relay">
     </a>
