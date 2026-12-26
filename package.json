@@ -30,7 +30,7 @@
     "zip:firefox": "wxt zip -b firefox",
     "zip:safari": "wxt zip -b safari",
     "zip:all": "pnpm run zip && pnpm run zip:firefox && pnpm run zip:safari",
-    "compile": "node node_modules/@typescript/native/bin/tsc --noEmit --incremental --types \"*\" --checkers 1",
+    "compile": "node --import ./scripts/warm-compile.mjs node_modules/@typescript/native/bin/tsc --noEmit --incremental --types \"*\" --checkers 1",
     "commitlint": "commitlint",
     "postinstall": "wxt prepare",
     "lint": "eslint . --cache --cache-strategy content && pnpm lint:colors && pnpm lint:typography && pnpm lint:pricing",

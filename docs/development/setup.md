@@ -120,7 +120,11 @@ pnpm compile
 
 `noUncheckedIndexedAccess` is enabled for `src/**`, `tests/**`, and `e2e/**`.
 
-`pnpm compile` invokes the stable TypeScript 7 native compiler through the `@typescript/native` package alias. It uses one checker to limit parallel memory use, retains incremental results in `tsconfig.tsbuildinfo`, and explicitly keeps the previous automatic ambient-type discovery with `--types "*"`. The `typescript` dependency aliases the official TypeScript 6 compatibility package for the JavaScript compiler API used by ESLint and source-analysis scripts. Use `pnpm compile` for the native checker; `tsc6` remains available for API compatibility diagnostics. This follows the [official side-by-side setup](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-60). ESLint's current rules need syntax only, so its parser does not construct a second semantic TypeScript project.
+`pnpm compile` invokes the stable TypeScript 7 native compiler through the `@typescript/native` package alias. It uses one checker to limit parallel memory use, retains incremental results in `tsconfig.tsbuildinfo`, and explicitly keeps the previous automatic ambient-type discovery with `--types "*"`.
+
+In a linked Git worktree with no local `tsconfig.tsbuildinfo`, `pnpm compile` tries to copy the primary checkout's cache for the same compiler version. Each checkout then updates its own file. TypeScript still checks changed files and their dependents. This runs locally without reading environment files. CI skips the copy, and compilation proceeds normally if no usable copy is available.
+
+The `typescript` dependency aliases the official TypeScript 6 compatibility package for the JavaScript compiler API used by ESLint and source-analysis scripts. Use `pnpm compile` for the native checker; `tsc6` remains available for API compatibility diagnostics. This follows the [official side-by-side setup](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-60). ESLint's current rules need syntax only, so its parser does not construct a second semantic TypeScript project.
 
 ## Project structure
 
