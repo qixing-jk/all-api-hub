@@ -1,6 +1,6 @@
 # Sub2API read-only check-in discovery and missing routes
 
-2026-12-26 · Baseline `9a5778dc213dc6e82d4f5ba7f8c012b2b8ec6a11` · [Local acceptance and visual comparison](artifacts/s3/report.md)
+2026-12-26 · Baseline `9a5778dc213dc6e82d4f5ba7f8c012b2b8ec6a11` · [Chromium results](#chromium-results)
 
 A controlled OmniAi investigation found that changing a sibling GET
 from text 404 to JSON 404 could leave a valid calendar unselected. The
@@ -47,3 +47,16 @@ Both use synthetic accounts. The browser compares a malformed 200 against
 an empty-object 404 in the same editor, then checks saved state. Establishing
 the cause on a particular deployment still requires its authorized signed-in
 status responses from the affected discovery round.
+
+## Chromium results
+
+The [account editor test](../../e2e/sub2apiCheckinDiscovery.spec.ts) used a
+synthetic Sub2API account with automatic execution off. ChatflowsAI returned
+a valid calendar in both rounds. Only the HTTP status of Denxio's empty
+JSON object changed. All requests to the simulated site were GETs.
+
+| Step | Baseline `9a5778dc21` | Fix `6251a18e95` |
+| --- | --- | --- |
+| Detect with HTTP 200 | Waiting to confirm an available method | Waiting to confirm an available method |
+| Retry with HTTP 404 | Still waiting | Automatic selection: ChatflowsAI |
+| Save and reopen | Test stopped at the failed selection assertion | ChatflowsAI stayed selected and automatic execution stayed off |
