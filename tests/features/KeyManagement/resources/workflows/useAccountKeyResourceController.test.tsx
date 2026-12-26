@@ -3755,7 +3755,10 @@ describe("useAccountKeyResourceController", () => {
       })
       await refresh.settle(0)
       await act(async () => atIndex(refresh.pages, 1).resolve({ items: [] }))
-      expect(result.current.settledAccountIds).toEqual(["first"])
+      // Consumers such as a pending batch import must see the removal now.
+      expect(result.current.rows.map((row) => row.ref)).not.toContainEqual(
+        removed,
+      )
       const next = setupInventoryPages(ids)
       await act(async () => {
         void result.current.refresh()

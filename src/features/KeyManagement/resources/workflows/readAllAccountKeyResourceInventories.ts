@@ -73,12 +73,14 @@ export async function readAllAccountKeyResourceInventories({
 export async function readAccountInventoryBatches({
   registerFlush,
   hasSettledAccounts,
+  hasRetainedRows,
   onScopeRead,
   onBatch,
   ...options
 }: InventoryReadOptions & {
   registerFlush: (flush: () => void) => void
   hasSettledAccounts: () => boolean
+  hasRetainedRows: (accountId: string) => boolean
   onScopeRead: (
     account: DisplaySiteData,
     scope: AccountKeyScope,
@@ -115,7 +117,11 @@ export async function readAccountInventoryBatches({
         hasRows ||= firstRows
         // Retried lists can already contain settled accounts. Start a fixed
         // window at the next response, even after a slow initial render.
-        if (firstRows || !hasSettledAccounts()) publish()
+        // Existing rows can feed actions in an open batch import. Replace
+        // them immediately, including when a successful read returns no keys.
+        const replacesRows =
+          result.status === INVENTORY_FULFILLED && hasRetainedRows(account.id)
+        if (firstRows || replacesRows || !hasSettledAccounts()) publish()
         else timer ??= setTimeout(publish, INVENTORY_UPDATE_INTERVAL_MS)
       },
     })

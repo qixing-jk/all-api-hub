@@ -241,6 +241,7 @@ export function useAccountKeyResourceInventoryWorkflow({
             openSession: (account, signal) =>
               openSession(account, signal, options.protectionBypassExecution),
             hasSettledAccounts: () => settledAccounts.size > 0,
+            hasRetainedRows: (accountId) => rowsByAccount.has(accountId),
             registerFlush: (flush) => {
               flushPendingInventory.current = flush
             },
