@@ -3707,6 +3707,141 @@ describe("useAccountKeyResourceController", () => {
     expect(maximumActive).toBe(32)
   })
 
+  function setupInventoryPages(ids: string[]) {
+    const accounts = ids.map(createAccount)
+    const pages = ids.map(() =>
+      deferred<{ items: ReturnType<typeof createFacts>[] }>(),
+    )
+    mockNativeResourceSession(
+      vi.fn(async ({ account }: { account: { id: string } }) => ({
+        resolveDefaultScope: async () => ({
+          scopeKey: "default",
+          routeKey: "default",
+          displayName: "Default",
+          isDefault: true,
+        }),
+        openCollection: async () => ({
+          list: () => atIndex(pages, ids.indexOf(account.id)).promise,
+        }),
+      })),
+    )
+    const settle = async (index: number) => {
+      const facts = createFacts("default", "key")
+      facts.ref.accountId = atIndex(ids, index)
+      await act(async () => {
+        atIndex(pages, index).resolve({ items: [facts] })
+      })
+    }
+    return { accounts, pages, settle }
+  }
+
+  it("batches early empty and failed retries but shows the first recovered key immediately", async () => {
+    const ids = ["healthy", "empty", "failed", "recovered", "last"]
+    const { accounts, pages, settle } = setupInventoryPages(ids)
+    const { result } = renderHook(() =>
+      useAccountKeyResourceController({
+        accounts,
+        selectedAccount: KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE,
+      }),
+    )
+    await settle(0)
+    for (const page of pages.slice(1)) {
+      await act(async () => page.reject(new Error("Unavailable")))
+    }
+    expect(result.current.progress.error).toBe(4)
+    const retry = setupInventoryPages(ids.slice(1))
+    vi.useFakeTimers()
+    try {
+      await act(async () => {
+        void result.current.retryFailed()
+      })
+      await act(async () => atIndex(retry.pages, 0).resolve({ items: [] }))
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(99)
+      })
+      await act(async () =>
+        atIndex(retry.pages, 1).reject(new Error("Unavailable")),
+      )
+      expect(result.current.settledAccountIds).toEqual(["healthy"])
+      expect(result.current.progress.error).toBe(0)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1)
+      })
+      expect(result.current.settledAccountIds).toEqual(ids.slice(0, 3))
+      expect(result.current.progress.error).toBe(1)
+      await retry.settle(2)
+      expect(result.current.rows.map((row) => row.ref.accountId)).toEqual([
+        "healthy",
+        "recovered",
+      ])
+      await retry.settle(3)
+      expect(result.current.isLoading).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it.each([{ cancel: false }, { cancel: true }])(
+    "shows the first key promptly and coalesces burst results (cancel=$cancel)",
+    async ({ cancel }) => {
+      const { accounts, settle } = setupInventoryPages([
+        "one",
+        "two",
+        "three",
+        "four",
+        "five",
+      ])
+      vi.useFakeTimers()
+      try {
+        const { result, rerender } = renderHook(
+          (selectedAccount: string) =>
+            useAccountKeyResourceController({
+              accounts,
+              selectedAccount,
+            }),
+          { initialProps: String(KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE) },
+        )
+        await settle(0)
+        expect(result.current.rows).toHaveLength(1)
+        // A slow first paint can occupy more than an entire update interval.
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(200)
+        })
+        await settle(1)
+        await settle(2)
+        expect(result.current.rows).toHaveLength(1)
+        expect(result.current.progress.loaded).toBe(1)
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(250)
+        })
+        expect(result.current.rows).toHaveLength(3)
+        expect(result.current.settledAccountIds).toEqual([
+          "one",
+          "two",
+          "three",
+        ])
+        expect(result.current.progress.loading).toBe(2)
+        await settle(3)
+        if (cancel) {
+          rerender("")
+          await settle(4)
+          await act(async () => {
+            await vi.advanceTimersByTimeAsync(250)
+          })
+          expect(result.current.rows).toEqual([])
+          expect(result.current.settledAccountIds).toEqual([])
+          expect(result.current.progress.total).toBe(0)
+          return
+        }
+        await settle(4)
+        expect(result.current.rows).toHaveLength(5)
+        expect(result.current.isLoading).toBe(false)
+      } finally {
+        vi.useRealTimers()
+      }
+    },
+  )
+
   it("isolates all-account failures and reports completion progress", async () => {
     const finalList = deferred<any>()
     const accounts = [

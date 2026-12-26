@@ -20,7 +20,10 @@ import {
   readScopeInventory,
   toFailure,
 } from "~/features/KeyManagement/resources/workflows/accountKeyResourceWorkflowSupport"
-import { readAllAccountKeyResourceInventories } from "~/features/KeyManagement/resources/workflows/readAllAccountKeyResourceInventories"
+import {
+  INVENTORY_FULFILLED,
+  readAccountInventoryBatches,
+} from "~/features/KeyManagement/resources/workflows/readAllAccountKeyResourceInventories"
 import type { AccountKeyResourceEditorStateOwner } from "~/features/KeyManagement/resources/workflows/useAccountKeyResourceEditorState"
 import type { AccountKeyResourceInventoryStateOwner } from "~/features/KeyManagement/resources/workflows/useAccountKeyResourceInventoryState"
 import type { AccountKeyResourceRequestLifecycle } from "~/features/KeyManagement/resources/workflows/useAccountKeyResourceRequestLifecycle"
@@ -30,12 +33,10 @@ import {
   ACCOUNT_KEY_RESOURCE_FAILURE_CODES,
   AccountKeyResourceError,
   type AccountKeyResourceFacts,
-  type AccountKeyScope,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
 import { collectAccountKeyResourceInventory } from "~/services/apiAdapters/nativeResources/accountKeyResourceInventory"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { type ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
-import type { DisplaySiteData } from "~/types"
 
 type WorkflowInputs = {
   state: {
@@ -229,66 +230,64 @@ export function useAccountKeyResourceInventoryWorkflow({
             }
           }
           const settledAccounts = new Set(retainedAccountIds)
-          const acceptAccountResult = (
-            account: DisplaySiteData,
-            result: PromiseSettledResult<{
-              rows: AccountKeyResourceFacts[]
-              scope: AccountKeyScope | null
-            }>,
-          ) => {
-            if (current !== requests.version() || controller.signal.aborted)
-              return
-            if (result.status === "fulfilled") {
-              if (result.value.scope) {
-                const scope = result.value.scope
-                accountRuntimeKeySecretCache.syncInventory(
-                  account,
-                  scope.scopeKey,
-                  result.value.rows,
-                )
-                rememberResourceScopes(
-                  { accountId: account.id, siteType: account.siteType },
-                  [scope],
-                )
-                acceptFreshRead({
-                  accountId: account.id,
-                  siteType: account.siteType,
-                  scopeKey: scope.scopeKey,
-                  routeKey: scope.routeKey,
-                })
-              }
-              rowsByAccount.set(account.id, result.value.rows)
-              replaceAcceptedRows(
-                activeAccounts.flatMap(
-                  (candidate) => rowsByAccount.get(candidate.id) ?? [],
-                ),
-              )
-              acceptProgress(true)
-            } else {
-              const failure = toFailure(result.reason)
-              if (isAborted(failure)) return
-              setFailures((currentFailures) => ({
-                ...currentFailures,
-                [account.id]: failure,
-              }))
-              acceptProgress(false)
-            }
-            settledAccounts.add(account.id)
-            setSettledAccountIds(
-              activeAccounts
-                .filter((candidate) => settledAccounts.has(candidate.id))
-                .map((candidate) => candidate.id),
-            )
-          }
-          await readAllAccountKeyResourceInventories({
+          await readAccountInventoryBatches({
             accounts: loadingAccounts,
             signal: controller.signal,
             openSession: (account, signal) =>
               openSession(account, signal, options.protectionBypassExecution),
-            onSettled: acceptAccountResult,
+            hasSettledAccounts: () => settledAccounts.size > 0,
+            onBatch: (batch) => {
+              if (current !== requests.version()) return
+              let rowsChanged = false
+              for (const { account, result } of batch) {
+                if (result.status === INVENTORY_FULFILLED) {
+                  if (result.value.scope) {
+                    const scope = result.value.scope
+                    accountRuntimeKeySecretCache.syncInventory(
+                      account,
+                      scope.scopeKey,
+                      result.value.rows,
+                    )
+                    rememberResourceScopes(
+                      { accountId: account.id, siteType: account.siteType },
+                      [scope],
+                    )
+                    acceptFreshRead({
+                      accountId: account.id,
+                      siteType: account.siteType,
+                      scopeKey: scope.scopeKey,
+                      routeKey: scope.routeKey,
+                    })
+                  }
+                  rowsByAccount.set(account.id, result.value.rows)
+                  rowsChanged = true
+                  acceptProgress(true)
+                } else {
+                  const failure = toFailure(result.reason)
+                  if (isAborted(failure)) continue
+                  setFailures((currentFailures) => ({
+                    ...currentFailures,
+                    [account.id]: failure,
+                  }))
+                  acceptProgress(false)
+                }
+                settledAccounts.add(account.id)
+              }
+              if (rowsChanged) {
+                replaceAcceptedRows(
+                  activeAccounts.flatMap(
+                    (candidate) => rowsByAccount.get(candidate.id) ?? [],
+                  ),
+                )
+              }
+              setSettledAccountIds(
+                activeAccounts
+                  .filter((candidate) => settledAccounts.has(candidate.id))
+                  .map((candidate) => candidate.id),
+              )
+            },
           })
-          if (current !== requests.version()) return false
-          return true
+          return current === requests.version()
         }
 
         const account = activeAccounts[0]

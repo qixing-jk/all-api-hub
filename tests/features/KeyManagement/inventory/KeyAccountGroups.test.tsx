@@ -15,6 +15,7 @@ describe("KeyAccountGroups", () => {
       >
         <KeyAccountGroups
           groups={items}
+          allExpanded={false}
           hasNavigationTarget={false}
           renderGroup={({ account }) => <button>{account.id}</button>}
         />
@@ -45,6 +46,7 @@ describe("KeyAccountGroups", () => {
       render(
         <KeyAccountGroups
           groups={groups}
+          allExpanded
           hasNavigationTarget={hasNavigationTarget}
           renderGroup={({ account }) => <button>{account.id}</button>}
         />,
