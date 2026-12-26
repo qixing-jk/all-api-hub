@@ -1,18 +1,18 @@
 # 模型列表操作占用与重复计算
 
-2026-12-26。独立交付基线为 main d744374fac。搜索结果未变时复用排名，清空或重置时复用当前目录和定价条件下的报价，打开比价时按组重新测量高度。保留现有请求、存储、默认值与输入响应方式。普通和跨组滚动仍有耗时上升风险。见[本地验收与对照](artifacts/acceptance.md)和[复跑命令](#证据与复跑)。
+2026-12-26。独立交付基线为 main d744374fac。搜索结果未变时复用排名，清空或重置时复用当前目录和定价条件下的报价，打开比价时按组重新测量高度。保留现有请求、存储、默认值与输入响应方式。普通和跨组滚动仍有耗时上升风险。见[验收与对照](comparison.md)和[复跑命令](#证据与复跑)。
 
 ## 历史诊断 S0
 
-下文 S0、S1 和统计更正均基于 #2198 的 046eda0bbf7800cfda55d00b6b5d4ba7cbf68bc2。账号切换和存储策略独立跟进。下方 artifacts 链接指向本地记录，复跑会生成自己的运行目录。
+下文 S0、S1 和统计更正均基于 #2198 的 046eda0bbf7800cfda55d00b6b5d4ba7cbf68bc2。账号切换和存储策略独立跟进。下方 artifacts 路径仅标记本地原件，复跑会生成自己的运行目录。
 
 **先稳定全部账号的输入数据和筛选结果，再单独控制比价切换时挂载的卡片数。** 4000 条报价全匹配，连打三个字母仍占主线程约 365 ms，脚本约 353 ms。打开比价约 495 ms，出现 282 ms 的帧间隔，期间一度挂载 80 条报价。数字均为各列独立中位数。
 
-[默认列表](artifacts/main/09-20x200-shots/loaded.png) · [搜索后](artifacts/main/09-20x200-shots/paste.png) · [展开分组](artifacts/main/09-20x200-shots/expanded.png) · [比价](artifacts/main/09-20x200-shots/comparison.png) · [比价内搜索](artifacts/main/09-20x200-shots/comparison-target.png) · [五处截图选区](artifacts/main/09-20x200-shots/review.png)
+默认列表 `artifacts/main/09-20x200-shots/loaded.png` · 搜索后 `artifacts/main/09-20x200-shots/paste.png` · 展开分组 `artifacts/main/09-20x200-shots/expanded.png` · 比价 `artifacts/main/09-20x200-shots/comparison.png` · 比价内搜索 `artifacts/main/09-20x200-shots/comparison-target.png` · 五处截图选区 `artifacts/main/09-20x200-shots/review.png`
 
 ## S1 本地验收
 
-[完整验收、对照图与复跑入口](artifacts/acceptance.md) · [三轮逐项中位数](artifacts/paired.md) · [比价挂载断言](check-mounts.mjs)
+[历史三轮逐项中位数](comparison.md#历史复算) · [比价挂载断言](check-mounts.mjs)
 
 2026-12-26。固定上述产品基线，生产 Chromium 交替各三轮，宿主负载不同。4000 条续输 erf 的线程 CPU 中位数 283 → 35 ms，来源准备与排名均从六次变为零。清空精确搜索不再重新计算被隐藏的 3980 条，目标帧 246 → 78 ms。比价先按新组高度测量，挂载峰值 80 → 20，CPU 731 → 241 ms。普通滚动和跨组滚动的 CPU 中位数升高，未证明优化。结果只覆盖合成账号。
 
@@ -20,7 +20,7 @@
 
 ### R1 统计修正
 
-固定上述基线和 S1 产品代码，复算同一批生产 Chromium 合成账号记录。30 场 234 步中 40 个最大帧间隔、3 个最终就绪时刻有更正。续输 CPU、挂载峰值和目标帧等其他原指标不变。下文 S0 数据与清单保留为历史记录，S1 以[复算全表](artifacts/paired.md)为准。
+固定上述基线和 S1 产品代码，复算同一批生产 Chromium 合成账号记录。30 场 234 步中 40 个最大帧间隔、3 个最终就绪时刻有更正。续输 CPU、挂载峰值和目标帧等其他原指标不变。下文 S0 数据与清单保留为历史记录，S1 以[复算全表](comparison.md#历史复算)为准。
 
 | 三轮中位数，单位 ms | 原统计，基线 → S1 | 修正后，基线 → S1 |
 |---|---:|---:|
@@ -30,7 +30,7 @@
 
 先计算完整序列的相邻帧间隔，再按后帧时间落在步骤起止之间（含两端）归入窗口。加载结束 `loadReady` 取首次有行且非忙。普通轮 `ready` 沿用该值。并发轮 `ready` 取输入后首次同时满足 1 个模型、每账号 1 条报价、首行为输入目标且非忙的时刻，可晚于操作窗口。缺输入或未达到该状态就留空。两列都从页面时间原点起算。固定 2400 条的忙时与安静组最终就绪仍分别为 2961 → 2299 和 9611 → 9974 ms。
 
-在本目录执行 `python -X utf8 check-analyze.py` 验证[统计回归](check-analyze.py)。本地保留[红灯](artifacts/r1/red.log)、[绿灯](artifacts/r1/green.log)和[原始事件独立核验](artifacts/r1/verify.log)。持有原始记录时，可依次对 b1、c1、b2、c2、b3、c3 执行 `node analyze.mjs <运行名>`，再用 `python -X utf8 artifacts/summary.py` 汇总。
+在本目录执行 `python -X utf8 check-analyze.py` 验证[统计回归](check-analyze.py)。本地保留红灯 `artifacts/r1/red.log`、绿灯 `artifacts/r1/green.log`和原始事件独立核验 `artifacts/r1/verify.log`。持有原始记录时，可依次对 b1、c1、b2、c2、b3、c3 执行 `node analyze.mjs <运行名>`，再用 `python -X utf8 summary.py` 汇总。
 
 ## 数据已齐时的体感
 
@@ -61,7 +61,7 @@
 
 ## 重复发生在哪里
 
-[独立调用计数](artifacts/main/calls.csv)和[独立采样](artifacts/main/samples.csv)各一轮。V8 函数级 precise coverage 用起始偏移映射源码，记录调用含被中断的渲染，不等于提交次数。抽样按调用栈去重统计每个文件，父子层互相包含，不能累加或直接换算节省的毫秒。
+独立调用计数 `artifacts/main/calls.csv`和独立采样 `artifacts/main/samples.csv`各一轮。V8 函数级 precise coverage 用起始偏移映射源码，记录调用含被中断的渲染，不等于提交次数。抽样按调用栈去重统计每个文件，父子层互相包含，不能累加或直接换算节省的毫秒。
 
 | 操作 | 来源准备次数 | 元数据候选行 | 价格缓存逐行检查 | 新算行 | 排名次数 | ModelItemContent 调用 |
 |---|---:|---:|---:|---:|---:|---:|
@@ -79,7 +79,7 @@
 2. [价格计算器](../../src/features/ModelList/pricing/priceEvaluation.ts#L837)逐行构造输入，深比较命中后仍会再做[排名和最低价](../../src/features/ModelList/pricing/priceEvaluation.ts#L928)。续输时排名键取了 24000 次。精确搜索后计算器仅保留当前 20 条，所以清空需重新计算 3980 条。降序和比价会改变计算条件，不能把 4000 次新算一律判成浪费。
 3. [列表](../../src/features/ModelList/presentation/ModelDisplay.tsx#L141)推迟整套 props，按普通报价或比价组虚拟化。比价从 4 行过渡到峰值中位数 80 行，稳定为 20 行。首段滚动仍在首组内，第二段触及下一组挂载 40 行。2 账号时组更短，第一段滚动反而更费 CPU。普通滚动消耗较多样式与布局时间，探针对滚动也有开销。展开时只调用一次卡片内容，但第 598 行仍遍历 4000 行收集时间规则，采样中该模块成本较小。
 
-[内存](artifacts/main/heap.csv)单独强制 GC，列表初始 JS 堆 59.6 MiB，一次预热往返后再做六次搜索和清空，各轮为 60.4 至 60.9 MiB，监听器稳定在 1237。探针自身持续保留事件，短跑无法判断泄漏。截图轮从普通到比价 59.7 至 75.7 MiB、节点 2587 至 4437，含中间操作，无法将差值全归给比价。没有测进程常驻内存或 GPU。
+内存 `artifacts/main/heap.csv`单独强制 GC，列表初始 JS 堆 59.6 MiB，一次预热往返后再做六次搜索和清空，各轮为 60.4 至 60.9 MiB，监听器稳定在 1237。探针自身持续保留事件，短跑无法判断泄漏。截图轮从普通到比价 59.7 至 75.7 MiB、节点 2587 至 4437，含中间操作，无法将差值全归给比价。没有测进程常驻内存或 GPU。
 
 ## 与原项 293 的关系
 
@@ -96,7 +96,7 @@
 
 ## 证据与复跑
 
-[构建](artifacts/s0/build.log) · [19 场执行](artifacts/main.log) · [逐操作](artifacts/main/steps.csv) · [中位数](artifacts/main/medians.csv) · [原始事件示例](artifacts/main/00-20x200-time/data.json) · [并发记录示例](artifacts/main/10-20x200-time-both/data.json) · [函数计数原件](artifacts/main/06-20x200-calls/type.json.gz) · [CPU 采样原件](artifacts/main/07-20x200-profile/type.json.gz) · [清单](artifacts/main.sha256)
+构建 `artifacts/s0/build.log` · 19 场执行 `artifacts/main.log` · 逐操作 `artifacts/main/steps.csv` · 中位数 `artifacts/main/medians.csv` · 原始事件示例 `artifacts/main/00-20x200-time/data.json` · 并发记录示例 `artifacts/main/10-20x200-time-both/data.json` · 函数计数原件 `artifacts/main/06-20x200-calls/type.json.gz` · CPU 采样原件 `artifacts/main/07-20x200-profile/type.json.gz` · 清单 `artifacts/main.sha256`
 
 本地原件在 artifacts/main 下按编号保存。预跑 sample 中重置定位失败并观察到空闲帧间隔约一秒，check 中漏计后台日志请求使安静判定失败，均排除。正式版使用页面重置、核对全部非定价请求结束间隔，前置标签并禁用 GPU，空闲最大帧间隔中位数 18 ms。生产压缩构建启用外部 source map，ModelList-BJplPUbH.js SHA256 为 82EE708A383FDA1233F82C6720FE943E827D0B56859079BE6C4BB981FCB3739D。Chromium 156.0.8078.4 headless，1440×1000，英文、减少动态，Ultra 9 275HX，Node 24.22.2，pnpm 12.6.0，单 worker，无重试。页面注入只观察 DOM、事件和帧。使用仓库测试夹具和隔离网络，未连接真实站点。
 
@@ -113,3 +113,11 @@ pnpm exec playwright test -c "$s/lab.config.ts" --output="$s/artifacts/$env:RUN-
 if ($LASTEXITCODE) { throw 'Inspect failed runs before summarizing' }
 node "$s/analyze.mjs" $env:RUN
 ~~~
+
+### 六轮对照
+
+在仓库根目录用上方命令分别构建基线与候选，保留两份独立的扩展目录。用候选分支中的实验脚本，轮流将 `$env:EXT` 指向对应的构建。每次运行上方 Playwright 和分析命令前覆盖 RUN 和 PLAN。单次诊断的 19 场组合不能用于六轮汇总。
+
+- 将 `$env:RUN` 依次设为 `b1`、`c1`、`b2`、`c2`、`b3`、`c3`，b 代表基线，c 代表候选。使用未占用的目录，例如统一加上 `trial/` 前缀。
+- 历史对照每轮使用 S1 五场计时 PLAN。独立交付的第一轮两版也用该 PLAN，后两轮仅用 `20x200:time`。
+- 每次执行 `node "$s/analyze.mjs" $env:RUN` 生成各自的 steps.csv。六次完成后运行 `python -X utf8 "$s/summary.py" "$s/artifacts/trial"`，若没加前缀可省略目录参数。独立交付需追加 `--large-only`，只汇总六次共有的 20 账号普通操作。脚本将 Markdown 中位数表写到标准输出，逐次读数见各自的 CSV。
