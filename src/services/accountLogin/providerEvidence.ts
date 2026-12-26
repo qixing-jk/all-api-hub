@@ -56,8 +56,8 @@ function normalizeEvidence(value: unknown): LoginProviderEvidence | null {
 class LoginProviderEvidenceStore {
   private storage = new Storage({ area: "local" })
 
-  /** Writes must distinguish a failed read from an empty store. */
-  private async readStored(): Promise<LoginProviderEvidenceMap> {
+  /** Writes and draft-discard navigation must distinguish a failed read from an empty store. */
+  async readAllOrThrow(): Promise<LoginProviderEvidenceMap> {
     const stored = await this.storage.get(STORAGE_KEY)
     if (!isPlainObject(stored)) return EMPTY_EVIDENCE
     const evidence: Record<string, LoginProviderEvidence> = {}
@@ -74,7 +74,7 @@ class LoginProviderEvidenceStore {
    */
   async readAll(): Promise<LoginProviderEvidenceMap> {
     try {
-      return await this.readStored()
+      return await this.readAllOrThrow()
     } catch (error) {
       logger.warn("Login provider evidence could not be read", { error })
       return EMPTY_EVIDENCE
@@ -94,7 +94,7 @@ class LoginProviderEvidenceStore {
       await withExtensionStorageWriteLock(
         LOGIN_PROVIDER_EVIDENCE_STORAGE_LOCK,
         async () => {
-          const current = await this.readStored()
+          const current = await this.readAllOrThrow()
           await this.storage.set(STORAGE_KEY, {
             ...current,
             [input.accountId]: {

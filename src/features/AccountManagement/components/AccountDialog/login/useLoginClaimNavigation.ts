@@ -78,7 +78,7 @@ export function useLoginClaimNavigation({
     try {
       const [accounts, evidence] = await Promise.all([
         accountQueries.getAllAccountsOrThrow(),
-        loginProviderEvidence.readAll(),
+        loginProviderEvidence.readAllOrThrow(),
       ])
       if (request.current !== token) return
       const current = resolveLoginProviderClaims({

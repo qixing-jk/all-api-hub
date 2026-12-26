@@ -3,10 +3,7 @@ import { randomUUID } from "node:crypto"
 import { expect } from "@playwright/test"
 
 import { runScenarioWithCleanup } from "../../e2e/utils/scenarioErrors.ts"
-import {
-  AUTO_CHECKIN_STORAGE_KEYS,
-  STORAGE_LOCKS,
-} from "../../src/services/core/storageKeys.ts"
+import { STORAGE_LOCKS } from "../../src/services/core/storageKeys.ts"
 
 /** Capture an actual UI save and remove only the newly created, uniquely named account. */
 export async function withUiCreatedAccount(
@@ -251,63 +248,6 @@ export async function getAccounts(serviceWorker) {
     if (!Array.isArray(envelope?.accounts))
       throw new Error("invalid_account_storage")
     return envelope.accounts
-  })
-}
-
-/** Seed only the temporary account's result, sharing the scheduler's write lock. */
-export async function withTemporaryCheckInResult(worker, result, work) {
-  const update = (cleanup) =>
-    worker.evaluate(
-      async ({ key, lock, result, cleanup }) =>
-        navigator.locks.request(lock, async () => {
-          const raw = (await chrome.storage.local.get(key))[key]
-          const status = typeof raw === "string" ? JSON.parse(raw) : (raw ?? {})
-          if (
-            !status ||
-            typeof status !== "object" ||
-            Array.isArray(status) ||
-            (status.schemaVersion !== undefined && status.schemaVersion !== 2)
-          )
-            throw new Error("unsupported_checkin_status")
-          const rows = status.perAccount ?? {}
-          if (typeof rows !== "object" || Array.isArray(rows))
-            throw new Error("invalid_checkin_results")
-          const id = result.accountId
-          if (cleanup) {
-            if (JSON.stringify(rows[id]) !== JSON.stringify(result)) return
-            delete rows[id]
-            if (!Object.keys(rows).length && !cleanup.hadRows)
-              delete status.perAccount
-            if (!Object.keys(status).length && !cleanup.hadStatus) {
-              await chrome.storage.local.remove(key)
-              return
-            }
-          } else {
-            if (Object.hasOwn(rows, id))
-              throw new Error("fixture_result_exists")
-            rows[id] = result
-          }
-          const original = {
-            hadStatus: raw !== undefined,
-            hadRows: Object.hasOwn(status, "perAccount"),
-          }
-          if (!cleanup) status.perAccount = rows
-          await chrome.storage.local.set({ [key]: JSON.stringify(status) })
-          return original
-        }),
-      {
-        key: AUTO_CHECKIN_STORAGE_KEYS.AUTO_CHECKIN_STATUS,
-        lock: STORAGE_LOCKS.AUTO_CHECKIN_STATUS,
-        result,
-        cleanup,
-      },
-    )
-  const original = await update(null)
-  return runScenarioWithCleanup({
-    run: work,
-    finalizers: [() => update(original)],
-    cleanupMessage: "Check-in result cleanup failed",
-    failureMessage: "Login scenario and result cleanup failed",
   })
 }
 

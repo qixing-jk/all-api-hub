@@ -545,7 +545,7 @@
     "sub2apiDescription": "設定帳號登入後即可取得獨立背景工作階段。開啟「自動恢復登入」後，工作階段失效時會在背景重新登入。",
     "sub2apiSessionPrompt": "登入資訊已就緒，可以直接取得獨立背景工作階段。",
     "sub2apiSessionReady": "獨立背景工作階段已就緒",
-    "sub2apiSessionSettings": "請在上方的「帳號驗證」中選擇工作階段模式並管理更新權杖。",
+    "sub2apiSessionSettings": "請在上方的「帳號認證」中選擇工作階段模式並管理更新權杖。",
     "title": "帳號登入",
     "username": "登入使用者名稱",
     "usernameOrEmail": "登入使用者名稱或電子郵件",

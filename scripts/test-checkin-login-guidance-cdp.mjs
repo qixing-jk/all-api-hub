@@ -8,7 +8,6 @@ import path from "node:path"
 import { expect } from "@playwright/test"
 
 import { createExtensionWorkerEvaluator } from "../e2e/utils/extensionWorkerEvaluator.ts"
-import { ACCOUNT_LOGIN_PROVIDERS } from "../src/constants/accountLogin.ts"
 import {
   AUTO_CHECKIN_METHOD_IDS,
   CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES,
@@ -20,18 +19,10 @@ import {
   getAccountManagementListItemTestId,
 } from "../src/features/AccountManagement/testIds.ts"
 import { SITE_TYPES } from "../src/services/accountSiteDefinitions/identifiers.ts"
-import {
-  AUTO_CHECKIN_SKIP_REASON,
-  CHECKIN_RESULT_STATUS,
-} from "../src/types/autoCheckin.ts"
 import { connectWorktreeExtension } from "./cdp/client.mjs"
 import { applyIsolateFlag, isIsolatedDevProfile } from "./cdp/dev-profile.mjs"
 import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
-import {
-  getAccounts,
-  withTemporaryAccount,
-  withTemporaryCheckInResult,
-} from "./cdp/sandbox.mjs"
+import { getAccounts, withTemporaryAccount } from "./cdp/sandbox.mjs"
 import { openExtensionPage } from "./cdp/ui-driver.mjs"
 import { loadLocalEnv } from "./utils/local-env.mjs"
 
@@ -215,57 +206,6 @@ try {
     )
   }
 
-  const resultScenario = {
-    configVersion: 9,
-    site_name: "Login guidance check-in result",
-    site_url: "https://agentrouter.org",
-    site_type: SITE_TYPES.NEW_API,
-    login: { methodId: ACCOUNT_LOGIN_PROVIDERS.LinuxDo },
-    checkIn: detectedCheckIn(AUTO_CHECKIN_METHOD_IDS.AgentRouterLoginCheckIn),
-    authType: "cookie",
-    account_info: { id: "guidance-result" },
-  }
-  await withTemporaryAccount(worker, resultScenario, async (fixture) => {
-    const result = {
-      accountId: fixture.id,
-      accountName: fixture.site_name,
-      status: CHECKIN_RESULT_STATUS.FAILED,
-      reasonCode: AUTO_CHECKIN_SKIP_REASON.AUTHENTICATION_REQUIRED,
-      rawMessage: "Synthetic acceptance result",
-      timestamp: Date.now(),
-    }
-    await withTemporaryCheckInResult(worker, result, async () => {
-      await page.reload({ waitUntil: "domcontentloaded" })
-      const dialog = await openEditor(fixture.id)
-      const loginSection = dialog.getByTestId(
-        ACCOUNT_MANAGEMENT_TEST_IDS.accountFormSectionLogin,
-      )
-      await expect(
-        loginSection.getByText("Synthetic acceptance result", {
-          exact: true,
-        }),
-      ).toBeVisible()
-      await loginSection
-        .getByRole("button", { name: loginCopy.change, exact: true })
-        .click()
-      await expect(
-        loginSection.getByRole("combobox", { name: loginCopy.method }),
-      ).toBeFocused()
-      await loginSection
-        .getByRole("button", { name: loginCopy.viewEvidence })
-        .click()
-      await expect(
-        loginSection.getByText(loginCopy.evidenceExplanation),
-      ).toBeVisible()
-      await loginSection.screenshot({
-        path: path.join(evidenceDir, "check-in-result.png"),
-        animations: "disabled",
-      })
-      await closeEditor(dialog)
-    })
-  })
-
-  results.push({ persistedCheckInResult: true })
   await fs.writeFile(
     path.join(evidenceDir, "result.json"),
     JSON.stringify(

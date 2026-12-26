@@ -31,6 +31,7 @@ import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testId
 import { TOKEN_PROVISIONING_TEST_IDS } from "~/features/TokenProvisioning/testIds"
 import toast from "~/lib/notify"
 import enAccountDialog from "~/locales/en/accountDialog.json"
+import { loginProviderEvidence } from "~/services/accountLogin/providerEvidence"
 import { ACCOUNT_POST_SAVE_WORKFLOW_STEPS } from "~/services/accounts/accountPostSaveWorkflow"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { getAccountFormIssues } from "~/services/accounts/editing/accountFormValidation"
@@ -510,6 +511,7 @@ describe("AccountDialog", () => {
     "released",
     "deleted",
     "read-error",
+    "evidence-error",
     "new-edits",
     "late-error",
   ])(
@@ -649,6 +651,14 @@ describe("AccountDialog", () => {
           read.mockResolvedValue(
             claimOwners.map((account) => ({ ...account, login: undefined })),
           )
+        if (scenario === "evidence-error") {
+          const strictRead = vi
+            .spyOn(loginProviderEvidence, "readAllOrThrow")
+            .mockRejectedValue(new Error("evidence unavailable"))
+          onTestFinished(() => {
+            strictRead.mockRestore()
+          })
+        }
         if (scenario === "read-error")
           read.mockRejectedValue(new Error("storage unavailable"))
         await user.click(
