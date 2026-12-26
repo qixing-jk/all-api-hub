@@ -811,14 +811,12 @@ export function calculateModelListPrices(params: {
   })
 }
 
-/** Reuses unchanged offers while retaining only the current filtered inventory. */
+/** Reuses unchanged offers while retaining one entry per key in the current catalog. */
 export function createModelListPriceCalculator() {
   type Input = Parameters<typeof calculateModelListPrices>[0]
+  type Options = Omit<Input, "rawItems">
   type Entry = {
-    input: Omit<
-      Input,
-      "rawItems" | "getGroupCandidates" | "getOfferGroupCandidates"
-    > & {
+    input: Omit<Options, "getGroupCandidates" | "getOfferGroupCandidates"> & {
       item: ModelListItem
       groups: string[] | undefined
       offerGroups: string[] | undefined
@@ -826,23 +824,30 @@ export function createModelListPriceCalculator() {
     result: CalculatedModelItem[]
   }
   let previous = new Map<string, Entry>()
+  let previousCatalog: ModelListItem[] | undefined
+  let previousOptions: Options | undefined
 
-  return ({
-    rawItems,
-    getGroupCandidates,
-    getOfferGroupCandidates,
-    ...options
-  }: Input) => {
-    const next = new Map<string, Entry>()
+  return (
+    rawItems: ModelListItem[],
+    pricing: Options,
+    catalog: ModelListItem[],
+  ) => {
+    const { getGroupCandidates, getOfferGroupCandidates, ...options } = pricing
+    // Search and account filters can hide offers temporarily. Drop hidden
+    // entries when the catalog or pricing changes, including progressive loads.
+    const unchanged = previousCatalog === catalog && previousOptions === pricing
+    const next = unchanged ? previous : new Map<string, Entry>()
     const results = rawItems.flatMap((item) => {
       const key = getModelItemKey(item)
+      const cached = previous.get(key)
+      if (unchanged && cached?.input.item === item) return cached.result
+
       const input = {
         ...options,
         item,
         groups: getGroupCandidates(item),
         offerGroups: getOfferGroupCandidates?.(item),
       }
-      const cached = previous.get(key)
       const entry =
         cached && isEqual(cached.input, input)
           ? cached
@@ -858,8 +863,8 @@ export function createModelListPriceCalculator() {
       next.set(key, entry)
       return entry.result
     })
-    // A superseded React render may reduce cache hits, but cannot change the
-    // result: every reuse compares the complete row and pricing inputs.
+    previousCatalog = catalog
+    previousOptions = pricing
     previous = next
     return results
   }

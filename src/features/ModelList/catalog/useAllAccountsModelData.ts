@@ -28,6 +28,7 @@ import {
   accountCatalogQueryOptions,
   useObservedPricingTargets,
 } from "~/features/ModelList/catalog/useModelQueryLifecycle"
+import { useStableSequence } from "~/features/ModelList/catalog/useStableSequence"
 import { isAccountVisiblePlazaModelList } from "~/services/accounts/accountSiteProfile/modelList"
 import { MODEL_LIST_DATA_ERROR_CODES } from "~/services/modelCatalog/errors"
 import type { AccountPricingContext } from "~/services/modelCatalog/loader"
@@ -205,14 +206,19 @@ export function useAllAccountsModelData(
     })
   }, [enabled, loadTargets, queries, safeDisplayData])
 
+  // Observer wrappers change on render. Only ordered snapshots and current
+  // targets affect the projection. Status and retry paths still use live queries.
+  const snapshots = useStableSequence(
+    queries.map((query) => query.data?.contexts),
+  )
   const pricingContexts: AccountPricingContext[] = useMemo(() => {
     const contexts: AccountPricingContext[] = []
     const representedProviderCatalogs = new Set<string>()
 
-    for (const [index, query] of queries.entries()) {
+    for (const [index, snapshot] of snapshots.entries()) {
       const account = loadTargets[index]?.account
       if (!account) continue
-      for (const context of query.data?.contexts ?? []) {
+      for (const context of snapshot ?? []) {
         if (
           context.sourceIdentity?.kind ===
           MODEL_LIST_SOURCE_IDENTITY_KINDS.PROVIDER_CATALOG
@@ -226,7 +232,7 @@ export function useAllAccountsModelData(
     }
 
     return contexts
-  }, [loadTargets, queries])
+  }, [loadTargets, snapshots])
 
   const isLoading = queries.some((query) => query.isFetching)
 
