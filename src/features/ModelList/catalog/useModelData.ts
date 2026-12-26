@@ -6,6 +6,7 @@ import type {
 } from "~/features/ModelList/catalog/modelDataTypes"
 import { MODEL_MANAGEMENT_SOURCE_KINDS } from "~/features/ModelList/catalog/modelManagementSources"
 import { useAllAccountsModelData } from "~/features/ModelList/catalog/useAllAccountsModelData"
+import { useCancelUnobservedModelQueries } from "~/features/ModelList/catalog/useModelQueryLifecycle"
 import { useProfileModelData } from "~/features/ModelList/catalog/useProfileModelData"
 import { useSingleAccountModelData } from "~/features/ModelList/catalog/useSingleAccountModelData"
 
@@ -32,11 +33,15 @@ export function useModelData(params: UseModelDataProps): UseModelDataReturn {
   const allAccountsResult = useAllAccountsModelData(
     safeDisplayData,
     isAllAccounts,
+    selectedSource?.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT
+      ? selectedSource.account.id
+      : undefined,
   )
 
   const profileResult = useProfileModelData(
     isProfileSource ? selectedSource : null,
   )
+  useCancelUnobservedModelQueries()
 
   if (isAllAccounts) return allAccountsResult
   if (isProfileSource) return profileResult

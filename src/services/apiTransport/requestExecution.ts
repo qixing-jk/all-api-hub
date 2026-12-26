@@ -35,6 +35,7 @@ type RequestExecutionControls = Pick<
   | "isRequestCurrent"
   | "beforeDispatch"
   | "observer"
+  | "fetchObserver"
   | "requestHeaders"
   | "cookieSession"
   | "firefoxCookieBinding"
@@ -118,17 +119,32 @@ export async function executePreparedRequest<T>(
     let taskFailure: { error: unknown } | undefined
     const execution = startAbortableTask(
       async (signal) => {
+        // Each replay can start a new wait within the same operation. Pair
+        // dispatch with the first response or the end of a failed execution.
+        let pending = false
+        const setPending = (next: boolean) => {
+          if (!request.fetchObserver || pending === next) return
+          pending = next
+          try {
+            if (pending) request.fetchObserver.onDispatch()
+            else request.fetchObserver.onSettled()
+          } catch {
+            logger.warn("Fetch observer callback failed")
+          }
+        }
         try {
           beforeHandoff?.()
           request.abortDeadline?.start()
           let dispatchObserved = false
           const onDispatch = () => {
+            setPending(true)
             if (dispatchObserved) return
             dispatchObserved = true
             notifyApiTransportObserver(request.observer, "onDispatch")
           }
           let responseObserved = false
           const onResponse = () => {
+            setPending(false)
             if (responseObserved) return
             responseObserved = true
             notifyApiTransportObserver(request.observer, "onResponse")
@@ -185,16 +201,20 @@ export async function executePreparedRequest<T>(
                       )
                     : undefined)
                 if (binding) signal?.throwIfAborted()
-                return fetchWithHeaderOverrides(
-                  prepared.url,
-                  requestOptions,
-                  finalOverrides,
-                  {
-                    cookieSession,
-                    beforeDispatch: beforeLocalDispatch,
-                    onDispatch,
-                  },
-                )
+                try {
+                  return await fetchWithHeaderOverrides(
+                    prepared.url,
+                    requestOptions,
+                    finalOverrides,
+                    {
+                      cookieSession,
+                      beforeDispatch: beforeLocalDispatch,
+                      onDispatch,
+                    },
+                  )
+                } finally {
+                  setPending(false)
+                }
               }
               const effectiveHeaders = new Headers(options.headers)
               for (const [name, value] of Object.entries(overrides))
@@ -216,6 +236,8 @@ export async function executePreparedRequest<T>(
         } catch (error) {
           taskFailure = { error }
           throw error
+        } finally {
+          setPending(false)
         }
       },
       {

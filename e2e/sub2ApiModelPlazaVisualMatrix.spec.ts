@@ -56,6 +56,8 @@ async function routePlaza(
     failAfterFirst?: boolean
     failStatus?: number
     priced?: boolean
+    standardName?: string
+    standardInputPrice?: number
   } = {},
 ) {
   let reads = 0
@@ -82,12 +84,12 @@ async function routePlaza(
               rate_multiplier: 1,
               models: [
                 {
-                  name: "model-standard",
+                  name: options.standardName ?? "model-standard",
                   ...(options.priced
                     ? {
                         pricing: {
                           billing_mode: "token",
-                          input_price: 0.00000025,
+                          input_price: options.standardInputPrice ?? 0.00000025,
                           output_price: 0.00000125,
                         },
                       }
@@ -125,13 +127,15 @@ async function routePlaza(
   return () => reads
 }
 
-for (const direction of ["Low to High", "High to Low"]) {
-  test(`keeps the selected Price: ${direction} label when Router Park loads first`, async ({
-    context,
-    page,
-    extensionDir,
-    extensionId,
-  }) => {
+for (const { direction, retained } of [
+  { direction: "Low to High", retained: false },
+  { direction: "High to Low", retained: false },
+  { direction: "Low to High", retained: true },
+]) {
+  const title = retained
+    ? "shows the last plaza quote while All accounts refreshes an expired price"
+    : `keeps the selected Price: ${direction} label when Router Park loads first`
+  test(title, async ({ context, page, extensionDir, extensionId }) => {
     await stubLlmMetadataIndex(context)
     await forceExtensionLanguage(page, "en")
     await page.emulateMedia({ reducedMotion: "reduce" })
@@ -155,7 +159,13 @@ for (const direction of ["Low to High", "High to Low"]) {
     await context.route("https://routerpark.com/v1/models", (route) =>
       route.fulfill({ json: routerPark }),
     )
-    await routePlaza(context, { priced: true })
+    const plaza = {
+      priced: true,
+      standardName: "model-standard",
+      standardInputPrice: 0.00000025,
+    }
+    await routePlaza(context, plaza)
+    await page.clock.install()
     await page.goto(
       `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}?accountId=${account.id}#models`,
     )
@@ -170,8 +180,31 @@ for (const direction of ["Low to High", "High to Low"]) {
       .click()
     await page.getByRole("option", { name: priceLabel, exact: true }).click()
     await expect(selectedSort).toBeVisible()
-    // Expire the single-account quote before opening the aggregate catalog.
-    await page.clock.setFixedTime(new Date(Date.now() + 60 * 60 * 1000))
+    const selector = page.getByTestId(MODEL_LIST_TEST_IDS.sourceSelector)
+    const display = page.getByTestId(MODEL_LIST_TEST_IDS.modelDisplay)
+    const pricedRows = display.getByRole("heading", { name: /^model-/ })
+    const previous = page.getByRole("heading", {
+      name: plaza.standardName,
+      exact: true,
+    })
+    await expect(previous).toBeVisible()
+    if (!retained) {
+      // Let the inactive quote be collected. Keep Router Park offline until
+      // the aggregate load so an unpriced single source cannot reset the sort.
+      await context.setOffline(true)
+      await page.waitForFunction(() => !navigator.onLine)
+      await selector.click()
+      await page
+        .getByRole("option", { name: "Router Park", exact: true })
+        .click()
+      await expect(selector).toContainText("Router Park")
+    }
+    await page.clock.fastForward(60 * 60 * 1000)
+    if (retained) {
+      plaza.standardName = "model-refreshed"
+      // Equal input and output rates put this offer above Research at $1.25/M.
+      plaza.standardInputPrice = 0.00000125
+    }
     let release!: () => void
     const pending = new Promise<void>((resolve) => {
       release = resolve
@@ -181,29 +214,48 @@ for (const direction of ["Low to High", "High to Low"]) {
       await route.fallback()
     })
     try {
-      await page.getByTestId(MODEL_LIST_TEST_IDS.sourceSelector).click()
+      await selector.click()
       await page
         .getByRole("option", { name: "All accounts", exact: true })
         .click()
+      await expect(selector).toContainText("All accounts")
+      if (!retained) await context.setOffline(false)
       await expect(
         page.getByRole("heading", { name: "park-chat", exact: true }),
       ).toBeVisible()
-      await expect(
-        page.getByRole("heading", { name: "model-standard", exact: true }),
-      ).toHaveCount(0)
+      await expect(page.getByTestId(MODEL_LIST_TEST_IDS.page)).toHaveAttribute(
+        "aria-busy",
+        "true",
+      )
+      if (retained) {
+        await expect(previous).toBeVisible()
+        await expect(pricedRows).toHaveText([
+          "model-standard",
+          "model-research",
+        ])
+        await expect(display).toContainText("$0.4046")
+      } else await expect(previous).toHaveCount(0)
       await captureVisualViews({
         page,
         extensionDir,
         ready: page.getByTestId(MODEL_LIST_TEST_IDS.page),
-        id: `plaza-matrix-park-first-${direction === "Low to High" ? "asc" : "desc"}`,
+        id: retained
+          ? "plaza-matrix-refreshing"
+          : `plaza-matrix-park-first-${direction === "Low to High" ? "asc" : "desc"}`,
       })
       await expect(selectedSort).toBeVisible()
     } finally {
       release()
     }
     await expect(
-      page.getByRole("heading", { name: "model-standard", exact: true }),
+      page.getByRole("heading", { name: plaza.standardName, exact: true }),
     ).toBeVisible()
+    if (retained) {
+      await expect(previous).toHaveCount(0)
+      await expect(display).toContainText("$1.25")
+      await expect(display).not.toContainText("$0.4046")
+      await expect(pricedRows).toHaveText(["model-research", "model-refreshed"])
+    }
     await expect(selectedSort).toBeVisible()
   })
 }
