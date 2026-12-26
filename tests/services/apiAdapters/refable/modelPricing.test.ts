@@ -88,7 +88,7 @@ describe("Refable model pricing", () => {
   it("observes pricing reads without reporting writes", async () => {
     catalog(tokenPricedRow)
     const observer = { onDispatch: vi.fn(), onResponse: vi.fn() }
-    const fetchObserver = { onDispatch: vi.fn(), onResponse: vi.fn() }
+    const fetchObserver = { onDispatch: vi.fn(), onSettled: vi.fn() }
     await refableModelPricing.fetchPricing({
       ...request,
       observer,
@@ -96,7 +96,7 @@ describe("Refable model pricing", () => {
     })
     // Identity, available models and display currency.
     expect(fetchObserver.onDispatch).toHaveBeenCalledTimes(3)
-    expect(fetchObserver.onResponse).toHaveBeenCalledTimes(3)
+    expect(fetchObserver.onSettled).toHaveBeenCalledTimes(3)
     expect(observer.onDispatch).not.toHaveBeenCalled()
     expect(observer.onResponse).not.toHaveBeenCalled()
   })

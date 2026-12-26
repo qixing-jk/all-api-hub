@@ -142,7 +142,7 @@ export function accountCatalogQueryOptions(
               if (query && !signal.aborted)
                 dispatchedPricing.set(query, attempt)
             },
-            onResponse() {
+            onSettled() {
               // Keep the result through validation and persistence, but it
               // no longer represents a stalled network request.
               attempt.inFlight--

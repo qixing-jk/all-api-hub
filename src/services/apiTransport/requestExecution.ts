@@ -119,22 +119,35 @@ export async function executePreparedRequest<T>(
     let taskFailure: { error: unknown } | undefined
     const execution = startAbortableTask(
       async (signal) => {
+        // Each replay can start a new wait within the same operation. Pair
+        // dispatch with the first response or the end of a failed execution.
+        let pending = false
+        const setPending = (next: boolean) => {
+          if (!request.fetchObserver || pending === next) return
+          pending = next
+          try {
+            if (pending) request.fetchObserver.onDispatch()
+            else request.fetchObserver.onSettled()
+          } catch {
+            logger.warn("Fetch observer callback failed")
+          }
+        }
         try {
           beforeHandoff?.()
           request.abortDeadline?.start()
           let dispatchObserved = false
           const onDispatch = () => {
+            setPending(true)
             if (dispatchObserved) return
             dispatchObserved = true
             notifyApiTransportObserver(request.observer, "onDispatch")
-            notifyApiTransportObserver(request.fetchObserver, "onDispatch")
           }
           let responseObserved = false
           const onResponse = () => {
+            setPending(false)
             if (responseObserved) return
             responseObserved = true
             notifyApiTransportObserver(request.observer, "onResponse")
-            notifyApiTransportObserver(request.fetchObserver, "onResponse")
           }
           let rateLimitObserved = false
           const onRateLimit = (retryAfter?: string) => {
@@ -219,6 +232,8 @@ export async function executePreparedRequest<T>(
         } catch (error) {
           taskFailure = { error }
           throw error
+        } finally {
+          setPending(false)
         }
       },
       {

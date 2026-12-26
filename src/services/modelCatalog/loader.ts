@@ -12,7 +12,7 @@ import {
   fetchApiCredentialModelIds,
 } from "~/services/apiCredentialProfiles/modelCatalog"
 import { API_ERROR_CODES } from "~/services/apiTransport/errors"
-import type { ApiTransportRequestObserver } from "~/services/apiTransport/type"
+import type { ApiTransportRequest } from "~/services/apiTransport/type"
 import { MODEL_GROUP_ACCESS_EVIDENCE_KINDS } from "~/services/modelCatalog/snapshot"
 import {
   loadAccountRuntimeKeyFallbackPricingResponse,
@@ -50,7 +50,7 @@ export async function loadAccountModelCatalog(params: {
   account: DisplaySiteData
   capability: ModelPricingCapability
   abortSignal?: AbortSignal
-  pricingObserver?: ApiTransportRequestObserver
+  pricingObserver?: ApiTransportRequest["fetchObserver"]
   bypassPricingCache?: boolean
 }): Promise<{ pricing: ModelCatalogSnapshot; cacheHit: boolean }> {
   throwIfCatalogLoadAborted(params.abortSignal)
@@ -496,7 +496,7 @@ export async function loadAccountCatalogSource(params: {
   account: DisplaySiteData
   loadScope: object
   abortSignal?: AbortSignal
-  pricingObserver?: ApiTransportRequestObserver
+  pricingObserver?: ApiTransportRequest["fetchObserver"]
   bypassPricingCache?: boolean
   includeRuntimeKeyCatalogs?: boolean
   forSelectedAccount?: boolean

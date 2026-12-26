@@ -84,7 +84,7 @@ it("does not start a refresh for a caller that already canceled", async () => {
 })
 
 it("starts the caller's deadline without attaching it to the shared refresh", async () => {
-  const fetchObserver = { onDispatch: vi.fn(), onResponse: vi.fn() }
+  const fetchObserver = { onDispatch: vi.fn(), onSettled: vi.fn() }
   const start = vi.fn()
   const abortDeadline = {
     signal: new AbortController().signal,

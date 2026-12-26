@@ -46,7 +46,7 @@ describe("Daya model pricing", () => {
       ),
     )
     const observer = { onDispatch: vi.fn(), onResponse: vi.fn() }
-    const fetchObserver = { onDispatch: vi.fn(), onResponse: vi.fn() }
+    const fetchObserver = { onDispatch: vi.fn(), onSettled: vi.fn() }
     await dayaCapabilities.account!.modelPricing!.fetchPricing({
       ...request,
       observer,
@@ -54,7 +54,7 @@ describe("Daya model pricing", () => {
     })
     // Identity and catalog.
     expect(fetchObserver.onDispatch).toHaveBeenCalledTimes(2)
-    expect(fetchObserver.onResponse).toHaveBeenCalledTimes(2)
+    expect(fetchObserver.onSettled).toHaveBeenCalledTimes(2)
     expect(observer.onDispatch).not.toHaveBeenCalled()
     expect(observer.onResponse).not.toHaveBeenCalled()
   })

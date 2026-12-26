@@ -773,14 +773,14 @@ describe("useModelData all-accounts loading", () => {
         // BananaRouter reads the model list and account groups concurrently.
         if (accountId === "stalled" && state.startsWith("parallel")) {
           fetchObserver.onDispatch()
-          if (state === "parallel one received") fetchObserver.onResponse()
+          if (state === "parallel one received") fetchObserver.onSettled()
         }
         if (accountId === "stalled" && state === "retry stalled") {
-          fetchObserver.onResponse()
+          fetchObserver.onSettled()
           fetchObserver.onDispatch()
         }
         if (accountId === "stalled" && state === "responded")
-          fetchObserver.onResponse()
+          fetchObserver.onSettled()
         await (accountId === "shared" ? shared : pending).promise
         return pricedCatalog(accountId)
       })
