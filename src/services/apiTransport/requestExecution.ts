@@ -201,16 +201,20 @@ export async function executePreparedRequest<T>(
                       )
                     : undefined)
                 if (binding) signal?.throwIfAborted()
-                return fetchWithHeaderOverrides(
-                  prepared.url,
-                  requestOptions,
-                  finalOverrides,
-                  {
-                    cookieSession,
-                    beforeDispatch: beforeLocalDispatch,
-                    onDispatch,
-                  },
-                )
+                try {
+                  return await fetchWithHeaderOverrides(
+                    prepared.url,
+                    requestOptions,
+                    finalOverrides,
+                    {
+                      cookieSession,
+                      beforeDispatch: beforeLocalDispatch,
+                      onDispatch,
+                    },
+                  )
+                } finally {
+                  setPending(false)
+                }
               }
               const effectiveHeaders = new Headers(options.headers)
               for (const [name, value] of Object.entries(overrides))

@@ -1,9 +1,40 @@
 import { expect, it, vi } from "vitest"
 
+import * as protocols from "~/services/apiAdapters/requestProtocol"
 import { executePreparedRequest } from "~/services/apiTransport/requestExecution"
 
 const baseUrl = "https://pricing.example"
 const prepared = { url: baseUrl, options: {} }
+
+it("excludes local preparation between protocol fetches from pending work", async () => {
+  const events: string[] = []
+  const fetchObserver = {
+    onDispatch: () => events.push("start"),
+    onSettled: () => events.push("end"),
+  }
+  const network = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async () => new Response())
+  const protocol = vi.spyOn(protocols, "getRequestProtocol").mockResolvedValue({
+    requiresExtensionContext: async () => false,
+    async fetch(_url, options, send) {
+      await send(options)
+      events.push("prepare")
+      return send(options)
+    },
+  })
+  try {
+    await executePreparedRequest(
+      { baseUrl, fetchObserver },
+      prepared,
+      ({ dispatch }) => dispatch(),
+    )
+    expect(events).toEqual(["start", "end", "prepare", "start", "end"])
+  } finally {
+    network.mockRestore()
+    protocol.mockRestore()
+  }
+})
 
 it("keeps the transport result when fetch observation fails", async () => {
   const fail = () => {

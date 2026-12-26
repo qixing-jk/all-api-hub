@@ -76,13 +76,21 @@ class ModelPricingCacheService {
       this.pendingWrite.updates.push(update)
       return this.pendingWrite.done
     }
-    // Combine work waiting for the lock, without a timer. Once admitted,
-    // later callers must queue behind this transaction and read its result.
+    // Close the local batch before requesting its place in the cross-page
+    // queue. Later writes must not jump ahead of another page's invalidation.
     const updates = [update]
-    const done = withExtensionStorageWriteLock(
+    const done = Promise.resolve().then(() => {
+      this.pendingWrite = undefined
+      return this.commitUpdates(updates)
+    })
+    this.pendingWrite = { updates, done }
+    return done
+  }
+
+  private commitUpdates(updates: PricingCacheMutation[]) {
+    return withExtensionStorageWriteLock(
       STORAGE_LOCKS.MODEL_PRICING_CACHE,
       async () => {
-        this.pendingWrite = undefined
         const cache =
           (await this.storage.get<PricingCacheMap>(
             STORAGE_KEYS.PRICING_CACHE,
@@ -104,12 +112,7 @@ class ModelPricingCacheService {
         await this.storage.set(STORAGE_KEYS.PRICING_CACHE, cache)
         this.pendingRead = undefined
       },
-    ).finally(() => {
-      // A failed lock request may never enter the callback.
-      if (this.pendingWrite?.updates === updates) this.pendingWrite = undefined
-    })
-    this.pendingWrite = { updates, done }
-    return done
+    )
   }
 
   async set(

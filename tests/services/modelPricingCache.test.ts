@@ -129,6 +129,41 @@ describe("modelPricingCache", () => {
     await expect(modelPricingCache.get("b")).resolves.toBeNull()
   })
 
+  it("queues a later quote behind an invalidation already waiting in another page", async () => {
+    const { modelPricingCache: first } =
+      await import("~/services/models/modelPricingCache")
+    vi.resetModules()
+    const { modelPricingCache: second } =
+      await import("~/services/models/modelPricingCache")
+    const release = createDeferred<void>()
+    const queued = createDeferred<void>()
+    let tail = release.promise
+    let count = 0
+    const request = (
+      _name: string,
+      _options: LockOptions,
+      work: () => Promise<void>,
+    ) => {
+      tail = tail.then(work)
+      if (++count === 2) queued.resolve()
+      return tail
+    }
+    vi.stubGlobal("navigator", { locks: { request } })
+    try {
+      const old = first.set("a", createPricingResponse("old"))
+      const clear = second.invalidate("a")
+      await queued.promise
+      const fresh = createPricingResponse("fresh")
+      const latest = first.set("a", fresh)
+      release.resolve()
+      await Promise.all([old, clear, latest])
+      await expect(second.get("a")).resolves.toEqual(fresh)
+    } finally {
+      release.resolve()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it("skips a canceled result during the locked read without losing other updates", async () => {
     const { modelPricingCache } =
       await import("~/services/models/modelPricingCache")
