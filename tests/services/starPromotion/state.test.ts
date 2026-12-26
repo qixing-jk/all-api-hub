@@ -123,6 +123,20 @@ describe("starPromotionState", () => {
     )
   })
 
+  it("honors a stored completion while the initial count is unavailable", async () => {
+    mocks.get.mockResolvedValue({ status: "completed" })
+    mocks.getManagedAccountCount.mockRejectedValueOnce(new Error("unavailable"))
+
+    await expect(starPromotionState.getState()).resolves.toMatchObject({
+      status: "completed",
+    })
+    expect(mocks.set).not.toHaveBeenCalled()
+    await expect(starPromotionState.getState()).resolves.toMatchObject({
+      status: "completed",
+      baselineAccountCount: 7,
+    })
+  })
+
   it("preserves an existing stored account baseline", async () => {
     mocks.get.mockResolvedValue({
       status: "active",
@@ -172,15 +186,21 @@ describe("starPromotionState", () => {
     )
   })
 
-  it("rejects a first mutation when the account baseline cannot be read", async () => {
+  it("persists confirmation without inventing a baseline during an outage", async () => {
     mocks.getManagedAccountCount.mockRejectedValue(
       new Error("accounts unavailable"),
     )
 
-    await expect(starPromotionState.markCompleted()).rejects.toThrow(
-      "Account count unavailable",
+    await starPromotionState.markCompleted()
+
+    expect(mocks.set).toHaveBeenCalledWith(
+      STORAGE_KEYS.STAR_PROMOTION_STATE,
+      expect.objectContaining({
+        status: "completed",
+        completionSource: STAR_PROMOTION_COMPLETION_SOURCES.Confirmed,
+      }),
     )
-    expect(mocks.set).not.toHaveBeenCalled()
+    expect(mocks.set.mock.calls[0]?.[1].baselineAccountCount).toBeUndefined()
   })
 
   it("lowers a stale account baseline before evaluating the prompt", async () => {

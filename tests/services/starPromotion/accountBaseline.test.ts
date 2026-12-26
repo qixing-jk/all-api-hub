@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from "vitest"
 
 import { accountConfigStore } from "~/services/accounts/accountStorage/accountConfigStore"
 import { createDefaultAccountStorageConfig } from "~/services/accounts/editing/accountDefaults"
-import { STAR_PROMOTION_INITIAL_ACCOUNT_THRESHOLD } from "~/services/starPromotion/contracts"
+import {
+  STAR_PROMOTION_INITIAL_ACCOUNT_THRESHOLD,
+  STAR_PROMOTION_INITIAL_THRESHOLD,
+} from "~/services/starPromotion/contracts"
 import { starPromotionState } from "~/services/starPromotion/state"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
@@ -46,6 +49,40 @@ describe("star promotion account baseline", () => {
 
     await expect(starPromotionState.isThresholdPromptDue()).resolves.toBe(false)
     expect((await starPromotionState.getState()).baselineAccountCount).toBe(7)
+  })
+
+  it("preserves earned check-ins even before the first successful count", async () => {
+    const read = vi
+      .spyOn(accountConfigStore, "read")
+      .mockRejectedValue(new Error("account storage unavailable"))
+
+    await starPromotionState.addCheckinSuccesses(
+      STAR_PROMOTION_INITIAL_THRESHOLD,
+    )
+    await expect(starPromotionState.isThresholdPromptDue()).resolves.toBe(true)
+
+    read.mockResolvedValue(accounts(7))
+    await expect(starPromotionState.getState()).resolves.toMatchObject({
+      baselineAccountCount: 7,
+      lifetimeCheckinSuccesses: STAR_PROMOTION_INITIAL_THRESHOLD,
+    })
+  })
+
+  it("keeps a deferral through an outage and initializes the count on recovery", async () => {
+    const read = vi
+      .spyOn(accountConfigStore, "read")
+      .mockRejectedValue(new Error("account storage unavailable"))
+
+    await starPromotionState.deferThresholdPrompt()
+
+    read.mockResolvedValue(accounts(7))
+    const recovered = await starPromotionState.getState()
+    expect(recovered.deferredUntil).toBeGreaterThan(Date.now())
+    expect(recovered).toMatchObject({
+      baselineAccountCount: 7,
+      nextThreshold: STAR_PROMOTION_INITIAL_THRESHOLD * 2,
+      nextAccountThreshold: STAR_PROMOTION_INITIAL_ACCOUNT_THRESHOLD * 2,
+    })
   })
 
   it("counts growth from a genuinely empty list", async () => {
