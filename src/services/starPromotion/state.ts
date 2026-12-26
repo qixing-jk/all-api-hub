@@ -127,10 +127,13 @@ class StarPromotionStateService {
             snapshot.hasBaseline && this.hasStoredAccountBaseline(raw)
               ? liveCount
               : undefined
-          // Only a decrease can write a new baseline. Confirm it under the lock.
+          // Never compare a pre-lock total with a different baseline.
+          // Also confirm any decrease before writing it back.
           if (
             accountCount !== undefined &&
-            accountCount < state.baselineAccountCount
+            (snapshot.state.baselineAccountCount !==
+              state.baselineAccountCount ||
+              accountCount < state.baselineAccountCount)
           ) {
             accountCount = await this.readAccountCount()
           }

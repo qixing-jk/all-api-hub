@@ -217,6 +217,23 @@ describe("starPromotionState", () => {
     expect(mocks.set).not.toHaveBeenCalled()
   })
 
+  it.each([9, 10, 12])(
+    "does not count an older total of %i as growth after another evaluation lowers the baseline",
+    async (olderCount) => {
+      mocks.get
+        .mockResolvedValueOnce({ baselineAccountCount: 10 })
+        .mockResolvedValue({ baselineAccountCount: 3 })
+      mocks.getManagedAccountCount
+        .mockResolvedValueOnce(olderCount)
+        .mockResolvedValue(3)
+
+      await expect(starPromotionState.isThresholdPromptDue()).resolves.toBe(
+        false,
+      )
+      expect(mocks.set).not.toHaveBeenCalled()
+    },
+  )
+
   it("honors a deferral saved while waiting to lower the account baseline", async () => {
     mocks.get
       .mockResolvedValueOnce({
