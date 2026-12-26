@@ -1,4 +1,4 @@
-import { XIAOEN_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
+import { parseConsoleCookieUrl } from "~/services/accountSiteDefinitions/cookieSessions"
 import { fetchApi } from "~/services/apiTransport/request"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import { AuthTypeEnum } from "~/types"
@@ -11,7 +11,7 @@ export async function fetchPublicEnvelope(
   request: ApiServiceRequest,
   endpoint: string,
 ) {
-  if (new URL(request.baseUrl).origin !== XIAOEN_WEB_ORIGIN)
+  if (!parseConsoleCookieUrl(request.baseUrl))
     throw invalidXiaoenResponse(endpoint)
   const body = await fetchApi<unknown>(
     {
@@ -20,7 +20,7 @@ export async function fetchPublicEnvelope(
       cookieAuthSessionCookie: undefined,
       cookieSession: undefined,
     },
-    { endpoint, options: { cache: "no-store" } },
+    { endpoint, options: { cache: "no-store", redirect: "error" } },
     false,
   )
   if (!isRecord(body) || body.success !== true)
