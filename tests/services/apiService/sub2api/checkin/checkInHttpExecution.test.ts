@@ -5,8 +5,10 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
   AUTO_CHECKIN_METHOD_IDS,
+  CHECK_IN_DISCOVERY_DECISION_OUTCOMES,
   CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES,
   CHECK_IN_METHOD_DETECTION_OUTCOMES,
+  CHECK_IN_METHOD_STATUS_OUTCOMES,
   CHECK_IN_SELECTION_MODES,
   CHECK_IN_METHOD_EXECUTION_RESULT_KINDS as resultKinds,
   CHECK_IN_EXECUTION_SKIP_REASONS as skipReasons,
@@ -54,6 +56,8 @@ import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
 import { installCheckInPageFetch } from "~~/tests/test-utils/checkInPageFetch"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
+type HttpReply = { status: number; body: unknown }
+
 type HttpCheckInProtocol = {
   name: string
   methodId: CheckInMethodId
@@ -62,10 +66,11 @@ type HttpCheckInProtocol = {
   routedHosts?: string[]
   unwrapped?: boolean
   status: (checked: boolean) => unknown
-  statusFailure?: { status: number; body: unknown }
+  statusFailure?: HttpReply
+  siblingResponse?: HttpReply & { path?: string }
   claimPath?: string
   receipt?: () => unknown
-  claimFailure?: { status: number; body: unknown }
+  claimFailure?: HttpReply
 }
 
 // Sanitized status and receipt fields. The fixture controls the day and grant amount.
@@ -593,6 +598,13 @@ const statusProtocols: HttpCheckInProtocol[] = [
   },
 ]
 
+function getStatusProtocol(methodId: CheckInMethodId): HttpCheckInProtocol {
+  const protocol = statusProtocols.find((entry) => entry.methodId === methodId)
+  if (!protocol)
+    throw new Error(`Missing HTTP check-in fixture for ${methodId}`)
+  return protocol
+}
+
 const SCENARIOS = {
   Renew: "renew",
   PostUnauthorized: "postUnauthorized",
@@ -746,6 +758,13 @@ async function withHttpSite<T>(
         return void reply(200, { code: 0, data: protocol.receipt() })
       return void nativeReply(protocol.receipt())
     }
+    const sibling = protocol.siblingResponse
+    if (
+      req.method === "GET" &&
+      sibling &&
+      (!sibling.path || path === sibling.path)
+    )
+      return void reply(sibling.status, sibling.body)
     res.writeHead(404).end()
   })
   server.listen(0, "127.0.0.1")
@@ -2773,6 +2792,138 @@ describe("Gogogo daily check-in over HTTP", () => {
   )
 })
 
+describe("Sub2API sibling status routes", () => {
+  const chatflows = getStatusProtocol(
+    AUTO_CHECKIN_METHOD_IDS.ChatflowsDailyCheckIn,
+  )
+  const denxio = getStatusProtocol(AUTO_CHECKIN_METHOD_IDS.DenxioDailyCheckIn)
+  const path = denxio.statusPath
+
+  it.each([
+    { path, status: 404, body: {} },
+    { path, status: 404, body: { message: "Not found" } },
+    { path, status: 404, body: { code: 404, message: "Not found" } },
+    { path, status: 405, body: { message: "Not allowed" } },
+    { status: 404, body: {} },
+    { status: 405, body: { message: "Not allowed" } },
+  ])(
+    "selects the confirmed calendar with sibling response %j",
+    async (siblingResponse) => {
+      const { trace, result, browserRecovery } = await withHttpSite(
+        { ...chatflows, siblingResponse },
+        SCENARIOS.Healthy,
+        discover,
+      )
+      expect(trace).toContain(`GET ${path}`)
+      expect(trace.every((request) => request.startsWith("GET "))).toBe(true)
+      expect(browserRecovery).not.toHaveBeenCalled()
+      expect(result.detections[denxio.methodId]?.outcome).toBe(
+        CHECK_IN_METHOD_DETECTION_OUTCOMES.Unsupported,
+      )
+      expect(result.decision).toEqual({
+        outcome: CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Resolved,
+        methodId: chatflows.methodId,
+      })
+      expect(result.config.selection.methodId).toBe(chatflows.methodId)
+    },
+  )
+
+  it("rejects every missing route even when none matches", async () => {
+    const missing = { status: 404, body: {} }
+    const { result } = await withHttpSite(
+      { ...chatflows, statusFailure: missing, siblingResponse: missing },
+      SCENARIOS.Healthy,
+      discover,
+    )
+    for (const [id, detection] of Object.entries(result.detections))
+      expect(detection.outcome, id).toBe(
+        CHECK_IN_METHOD_DETECTION_OUTCOMES.Unsupported,
+      )
+    expect(result.decision.outcome).toBe(
+      CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Unsupported,
+    )
+    expect(result.config.selection.methodId).toBeUndefined()
+  })
+
+  it.each([
+    { status: 200, body: {} },
+    { status: 200, body: { code: 404, message: "Not found" } },
+    { status: 401, body: { code: "INVALID_TOKEN", message: "Invalid token" } },
+    { status: 403, body: {} },
+    { status: 429, body: {} },
+    { status: 503, body: { message: "404" } },
+  ])(
+    "keeps a genuinely inconclusive sibling unresolved for %j",
+    async (response) => {
+      const { result, trace, browserRecovery } = await withHttpSite(
+        { ...chatflows, siblingResponse: { path, ...response } },
+        SCENARIOS.Healthy,
+        discover,
+      )
+      expect(result.decision).toEqual({
+        outcome: CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Unknown,
+        matchedMethodIds: [chatflows.methodId],
+        unknownMethodIds: [denxio.methodId],
+      })
+      expect(result.config.selection.methodId).toBeUndefined()
+      expect(trace.every((request) => request.startsWith("GET "))).toBe(true)
+      expect(browserRecovery).not.toHaveBeenCalled()
+    },
+  )
+
+  it("preserves a manual choice even when its route is absent and a sibling matches", async () => {
+    const config = buildCheckInConfig({
+      automaticExecutionEnabled: true,
+      selection: {
+        mode: CHECK_IN_SELECTION_MODES.Manual,
+        methodId: denxio.methodId,
+      },
+    })
+    const { result } = await withHttpSite(
+      { ...chatflows, siblingResponse: { status: 404, body: {} } },
+      SCENARIOS.Healthy,
+      (account) => discoverCheckInMethods({ account, config }),
+    )
+    expect(result.decision).toMatchObject({ methodId: chatflows.methodId })
+    expect(result.config.selection).toEqual(config.selection)
+    expect(result.config.automaticExecutionEnabled).toBe(true)
+  })
+
+  it("reconciles a JSON 404 after a claim even when GET and POST share the path", async () => {
+    const loxo = getStatusProtocol(AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn)
+    const { result, trace } = await executeHttpScenario(
+      { ...loxo, claimFailure: { status: 404, body: {} } },
+      SCENARIOS.Healthy,
+    )
+    expect(trace).toEqual([
+      "GET /api/v1/user/check-in",
+      "POST /api/v1/user/check-in",
+      "GET /api/v1/user/check-in",
+    ])
+    expect(result).toMatchObject({
+      kind: resultKinds.Executed,
+      result: { status: "failed", reconciliation: "not_checked" },
+    })
+  })
+
+  it("keeps a malformed 404 inconclusive during a selected status refresh", async () => {
+    const { result } = await withHttpSite(
+      { ...denxio, statusFailure: { status: 404, body: {} } },
+      SCENARIOS.Healthy,
+      (account) =>
+        refreshSelectedStatus({
+          account,
+          config: account.checkIn,
+          siteType: account.site_type,
+        }),
+    )
+    expect(result.methodKnowledge.methods[denxio.methodId]).toMatchObject({
+      detection: { outcome: CHECK_IN_METHOD_DETECTION_OUTCOMES.Matched },
+      status: { outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Unknown },
+    })
+  })
+})
+
 describe("Linxi protocol discovery over HTTP", () => {
   it("selects Linxi by its status response on a new origin", async () => {
     const { trace, result } = await withHttpSite(
@@ -2872,9 +3023,7 @@ describe("TokenFuture protocol discovery over HTTP", () => {
     SCENARIOS.UnrelatedTokenFutureStatus,
     SCENARIOS.UnavailableTokenFutureStatus,
   ] as const)("keeps verified Loxo selectable with %s", async (scenario) => {
-    const loxo = statusProtocols.find(
-      ({ methodId }) => methodId === AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn,
-    )!
+    const loxo = getStatusProtocol(AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn)
     const { trace, result } = await withHttpSite(loxo, scenario, discover)
 
     expect(trace).toContain("GET /api/v1/user/checkin")

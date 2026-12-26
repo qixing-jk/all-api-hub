@@ -1,11 +1,26 @@
 import { readSub2ApiFailureEnvelope } from "~/services/apiService/sub2api/responseError"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import type { ApiTransportResponse } from "~/services/apiTransport/type"
+import { isRecord } from "~/utils/core/object"
 
-const toRecord = (value: unknown): Record<string, unknown> | null =>
-  value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
+/**
+ * Only detection interprets a missing route from an unrecognized envelope.
+ * Keep ApiError.statusCode unset so a malformed claim still requires reconciliation.
+ */
+export class InvalidCheckInResponseError extends ApiError {
+  constructor(
+    sourceName: string,
+    endpoint: string,
+    readonly responseStatus?: number,
+  ) {
+    super(
+      `Invalid ${sourceName} daily check-in response`,
+      undefined,
+      endpoint,
+      API_ERROR_CODES.JSON_PARSE_ERROR,
+    )
+  }
+}
 
 export const getHttpErrorCode = (status: number) => {
   if (status === 401) return API_ERROR_CODES.HTTP_401
@@ -40,12 +55,7 @@ export function createCheckInCodeEnvelopeParser(
   { preserveHttpStatusForUnknownEnvelope = false } = {},
 ) {
   const invalidResponse = (endpoint: string) =>
-    new ApiError(
-      `Invalid ${sourceName} daily check-in response`,
-      undefined,
-      endpoint,
-      API_ERROR_CODES.JSON_PARSE_ERROR,
-    )
+    new InvalidCheckInResponseError(sourceName, endpoint)
 
   const parseEnvelopeData = (
     response: ApiTransportResponse<unknown>,
@@ -61,7 +71,7 @@ export function createCheckInCodeEnvelopeParser(
       ) => string | undefined
     } = {},
   ): Record<string, unknown> => {
-    const envelope = toRecord(response.body)
+    const envelope = isRecord(response.body) ? response.body : null
     if (!response.ok || envelope?.code !== 0) {
       const failure =
         (!response.ok ? readSub2ApiFailureEnvelope(envelope) : null) ??
@@ -70,7 +80,11 @@ export function createCheckInCodeEnvelopeParser(
         !failure &&
         (response.ok || (envelope && !preserveHttpStatusForUnknownEnvelope))
       )
-        throw invalidResponse(endpoint)
+        throw new InvalidCheckInResponseError(
+          sourceName,
+          endpoint,
+          response.status,
+        )
       const code = failure?.reason ?? failure?.upstreamCode
       // An explicit empty string lets the caller localize the known reason.
       const message =
@@ -94,9 +108,8 @@ export function createCheckInCodeEnvelopeParser(
       !(allowMissingSuccessMessage && envelope.message === undefined)
     )
       throw invalidResponse(endpoint)
-    const data = toRecord(envelope.data)
-    if (!data) throw invalidResponse(endpoint)
-    return data
+    if (!isRecord(envelope.data)) throw invalidResponse(endpoint)
+    return envelope.data
   }
 
   return { parseEnvelopeData, invalidResponse }
