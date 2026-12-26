@@ -4,21 +4,19 @@ import {
   CHECK_IN_METHOD_TODAY_STATUSES,
 } from "~/constants/checkIn"
 import {
-  ASSET_KINDS,
-  AWARD_FULFILLMENT,
-  AWARD_TARGETS,
-} from "~/services/amounts/financialConstants"
-import {
   fetchChatflowsCheckInStatus,
   performChatflowsCheckIn,
 } from "~/services/apiService/sub2api/checkin/chatflowsCheckIn"
 import {
-  CHATFLOWS_CHECK_IN_ENDPOINT,
   getChatflowsCheckInPeriodBounds,
   getChatflowsCheckInPeriodStartAt,
 } from "~/services/apiService/sub2api/checkin/chatflowsCheckInProtocol"
+import { isForeignCheckInContract } from "~/services/apiService/sub2api/checkin/foreignCheckInContract"
+import {
+  STANDALONE_CLAIM_KINDS as claims,
+  STANDALONE_CALENDARS,
+} from "~/services/apiService/sub2api/checkin/standaloneCheckInProtocol"
 import type { Sub2ApiCheckInStatusAuth } from "~/services/apiService/sub2api/checkin/statusAuthentication"
-import { accountAward } from "~/services/checkin/autoCheckin/awards"
 import {
   CHECK_IN_CONFIRMATION_KINDS,
   createUnconfirmedCheckInResult,
@@ -38,6 +36,7 @@ import {
 } from "~/types/autoCheckin"
 
 import type { AutoCheckinProviderReadContext } from "./contracts"
+import { standaloneWalletCredit } from "./standaloneWalletCredit"
 import {
   createSub2ApiCheckInMutationRequest,
   createSub2ApiCheckInReadRequest,
@@ -59,6 +58,7 @@ const fetchStatus = async (
         authentication?.allowAuthenticationRecovery ??
         !!context.authenticationRecovery,
     },
+    context.discoveryReads,
   )
   return toSub2ApiCheckInStatus(status, status.observedAt)
 }
@@ -81,8 +81,10 @@ const readStatus = async (
 export const chatflowsProvider = withSub2ApiCheckInExecution({
   requiresAuthoritativeStatusBeforeMutation: true,
   getReadiness: getSub2ApiCheckInReadiness,
-  detect: createSub2ApiStatusDetector((context, auth) =>
-    fetchStatus({ ...context, authenticationRecovery: undefined }, auth),
+  detect: createSub2ApiStatusDetector(
+    (context, auth) =>
+      fetchStatus({ ...context, authenticationRecovery: undefined }, auth),
+    isForeignCheckInContract,
   ),
   getStatus: readStatus,
 
@@ -125,7 +127,7 @@ export const chatflowsProvider = withSub2ApiCheckInExecution({
           ? { ...attempt.request, observer: undefined }
           : undefined,
       }
-      if (result.kind === "already_checked") {
+      if (result.kind === claims.AlreadyChecked) {
         // The native page re-reads after 409. Never assume a conflict proves
         // the currently active period when it may have crossed noon in flight.
         const status = await readStatus(readbackContext)
@@ -177,21 +179,11 @@ export const chatflowsProvider = withSub2ApiCheckInExecution({
             AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.checkinSuccessful,
           data: result,
           awards: [
-            accountAward(siteAccount, {
-              id: "amount",
-              operation: CHATFLOWS_CHECK_IN_ENDPOINT,
-              field: "amount",
-              value: result.amount,
-              asset: {
-                kind: ASSET_KINDS.Quota,
-                id: `chatflows:${new URL(siteAccount.site_url).origin}:credits`,
-                label: "credits",
-                displayScale: 1,
-                displayLabel: "credits",
-              },
-              target: AWARD_TARGETS.Wallet,
-              fulfillment: AWARD_FULFILLMENT.Credited,
-            }),
+            standaloneWalletCredit(
+              siteAccount,
+              STANDALONE_CALENDARS.Chatflows,
+              result.amount,
+            ),
           ],
         },
         { timestamp: new Date(checkedInAt).toISOString() },

@@ -49,10 +49,7 @@ import {
   createBaiApiCheckInStatusEndpoint,
   resolveBaiApiCheckInTimezone,
 } from "~/services/apiService/sub2api/checkin/baiApiCheckInProtocol"
-import {
-  CHATFLOWS_CHECK_IN_STATUS_ENDPOINT,
-  getChatflowsCheckInPeriod,
-} from "~/services/apiService/sub2api/checkin/chatflowsCheckInProtocol"
+import { getChatflowsCheckInPeriod } from "~/services/apiService/sub2api/checkin/chatflowsCheckInProtocol"
 import {
   createDaiguaCheckInStatusEndpoint,
   DAIGUA_CHECK_IN_PAGE_PATH,
@@ -100,6 +97,10 @@ import {
   rootCheckInStatusRoute,
   YBO_CHECK_IN_RESET_TIME_ZONE,
 } from "~/services/apiService/sub2api/checkin/rootCheckInProtocol"
+import {
+  OMNIAI_RESET_TIME_ZONE,
+  STANDALONE_CHECK_IN_STATUS_ENDPOINT,
+} from "~/services/apiService/sub2api/checkin/standaloneCheckInProtocol"
 import {
   SUIXIANG_CHECK_IN_RESET_TIME_ZONE,
   SUIXIANG_CHECK_IN_STATUS,
@@ -233,6 +234,7 @@ type CheckInMethodSourceNameKey = `methods.sources.${
   | "gogogo"
   | "apiKeyCasa"
   | "chatflows"
+  | "omniAi"
   | "hubway"
   | "agentRouter"}`
 
@@ -288,6 +290,7 @@ export const NON_REPEAT_SAFE_CHECKIN_METHOD_IDS: ReadonlySet<CheckInMethodId> =
     AUTO_CHECKIN_METHOD_IDS.BizDecipherFreeCheckIn,
     AUTO_CHECKIN_METHOD_IDS.HiyoDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.YboDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.OmniAiDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.DaiguaDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn,
@@ -1198,7 +1201,22 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
       sourceName: "ChatflowsAI",
     },
     supportsStatusReadback: true,
-    feedbackStatusRoutes: [{ path: CHATFLOWS_CHECK_IN_STATUS_ENDPOINT }],
+    feedbackStatusRoutes: [{ path: STANDALONE_CHECK_IN_STATUS_ENDPOINT }],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
+  [AUTO_CHECKIN_METHOD_IDS.OmniAiDailyCheckIn]: {
+    id: AUTO_CHECKIN_METHOD_IDS.OmniAiDailyCheckIn,
+    presentation: { sourceNameKey: "methods.sources.omniAi" },
+    siteTypes: [SITE_TYPES.SUB2API],
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "OmniAi",
+    },
+    resetTimeZone: OMNIAI_RESET_TIME_ZONE,
+    nativePagePath: "/checkin/",
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: [{ path: STANDALONE_CHECK_IN_STATUS_ENDPOINT }],
     legacy: false,
     newAccountCompatibility: false,
   },

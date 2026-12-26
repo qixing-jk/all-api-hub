@@ -476,6 +476,27 @@ const statusProtocols: HttpCheckInProtocol[] = [
     receipt: () => ({ code: 0, data: { amount: 50 } }),
   },
   {
+    name: "OmniAi",
+    methodId: AUTO_CHECKIN_METHOD_IDS.OmniAiDailyCheckIn,
+    statusPath: "/api/checkin/status",
+    status: (checked) => {
+      const day = getDayKeyFromUnixSeconds(Date.now() / 1000, "Asia/Shanghai")
+      return {
+        enabled: true,
+        checked_in: checked,
+        can_checkin: !checked,
+        period_key: day,
+        month: day.slice(0, 7),
+        next_reset_at: new Date(
+          Date.parse(day + "T00:00:00+08:00") + 86_400_000,
+        ).toISOString(),
+        history: checked
+          ? [{ date: day, at: new Date().toISOString(), amount: 8.75 }]
+          : [],
+      }
+    },
+  },
+  {
     name: "Genius Programmer",
     methodId: AUTO_CHECKIN_METHOD_IDS.GeniusProgrammerDailyCheckIn,
     statusPath: "/api/v1/user/checkin/status",
