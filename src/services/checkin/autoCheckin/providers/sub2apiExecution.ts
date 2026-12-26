@@ -1,3 +1,4 @@
+import { InvalidCheckInResponseError } from "~/services/apiService/sub2api/checkin/codeEnvelope"
 import type {
   CheckInBrowserBinding,
   Sub2ApiCheckInStatusAuth,
@@ -19,7 +20,7 @@ import type {
   AutoCheckinProviderContext,
   AutoCheckinProviderReadContext,
 } from "./contracts"
-import { detectWithStatusReadback } from "./detection"
+import { detectWithStatusReadback, isMissingCheckInRoute } from "./detection"
 import {
   createSub2ApiCheckInMutationRequest,
   createSub2ApiCheckInReadRequest,
@@ -87,7 +88,10 @@ export const createSub2ApiStatusDetector =
       context,
       (context) => read(context, auth),
       undefined,
-      isAbsent,
+      (error) =>
+        (error instanceof InvalidCheckInResponseError &&
+          isMissingCheckInRoute(error.responseStatus)) ||
+        (isAbsent?.(error) ?? false),
     )
 
 /** Only the first admission read can recover auth. Keep follow-up reads bound to the admitted browser. */
