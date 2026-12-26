@@ -502,6 +502,37 @@ describe("useModelData all-accounts loading", () => {
     },
   })
 
+  it("keeps a stable aggregate across observer renders and rebinds edited accounts in order", async () => {
+    const accounts = ["first", "second"].map((id) =>
+      createDisplayAccount({ id }),
+    )
+    const fetchPricing = vi.fn().mockResolvedValue(pricedCatalog("original"))
+    vi.mocked(getSiteTypeCapabilities).mockReturnValue(
+      createMockSiteTypeCapabilities(fetchPricing),
+    )
+    const { result, rerender } = renderHook(
+      (current: DisplaySiteData[]) =>
+        useModelData({
+          selectedSource: createAllAccountsSource(),
+          accounts: current,
+        }),
+      { initialProps: accounts, wrapper: createWrapper() },
+    )
+    await waitFor(() => expect(result.current.pricingContexts).toHaveLength(2))
+    const initial = result.current.pricingContexts
+    rerender(accounts)
+    expect(result.current.pricingContexts).toBe(initial)
+
+    const edited = accounts
+      .map((account) => ({ ...account, name: account.id, exchangeRate: 4 }))
+      .reverse()
+    rerender(edited)
+    expect(
+      result.current.pricingContexts.map(({ account }) => account),
+    ).toEqual(edited)
+    expect(fetchPricing).toHaveBeenCalledTimes(2)
+  })
+
   it.each(["single", "all"] as const)(
     "refreshes the inactive %s catalog when its source is selected again",
     async (scope) => {

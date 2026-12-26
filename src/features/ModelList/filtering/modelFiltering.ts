@@ -399,10 +399,12 @@ export function createModelListFilterPipeline(params: {
     }
   }
   const forVendor = (selectedProvider: ModelVendorFilterValue) => {
-    const currentVendorRows = projectModelListVendorFilter(
-      accountFilteredBaseRawModels,
-      selectedProvider,
-    ).items
+    // Previews need rows only. The display catalog is counted on priced offers.
+    const previewRows = (items: ModelListItem[]) =>
+      selectedProvider === MODEL_VENDOR_FILTER_VALUES.All
+        ? items
+        : projectModelListVendorFilter(items, selectedProvider).items
+    const currentVendorRows = previewRows(accountFilteredBaseRawModels)
     const getFilteredModels = (overrides: FilterOverrides = {}) => {
       const unchanged =
         (overrides.showUnavailableModels ?? showUnavailableModels) ===
@@ -417,10 +419,7 @@ export function createModelListFilterPipeline(params: {
           selectedModelCapabilities
       return unchanged
         ? currentVendorRows
-        : projectModelListVendorFilter(
-            filterAccounts(filterBase(overrides)),
-            selectedProvider,
-          ).items
+        : previewRows(filterAccounts(filterBase(overrides)))
     }
     const getFilteredResultCount = (overrides: FilterOverrides = {}) =>
       getFilteredModels(overrides).length
