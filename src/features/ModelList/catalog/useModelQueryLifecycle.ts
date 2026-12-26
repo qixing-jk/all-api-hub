@@ -32,7 +32,7 @@ const PRICING_RETRIES = 1
 // limiter queue entry, or an earlier request superseded by a refresh.
 const dispatchedPricing = new WeakMap<
   Query,
-  { signal: AbortSignal; responded: boolean }
+  { signal: AbortSignal; inFlight: number }
 >()
 
 /** Capture only direct requests already dispatched at the time of selection. */
@@ -83,20 +83,21 @@ function yieldPricingSlot(
 
   const origin = resolveSiteRequestLimitKey(selected.account.baseUrl)
   const budget = getSiteRequestBudget(selected.account.siteType, origin)
-  const stalled = retained.flatMap((item) => {
+  let occupied = 0
+  let candidate: Query | undefined
+  for (const item of retained) {
     if (
-      item.attempt.responded ||
+      !item.attempt.inFlight ||
       resolveSiteRequestLimitKey(item.target.account.baseUrl) !== origin
     )
-      return []
+      continue
     const pending = pendingPricingQuery(client, item)
-    return pending ? [pending] : []
-  })
-  if (stalled.length >= budget.maxConcurrentPerSite) {
-    void stalled
-      .find((request) => !request.isActive())
-      ?.cancel({ revert: true })
+    if (!pending) continue
+    occupied += item.attempt.inFlight
+    if (!pending.isActive()) candidate ??= pending
   }
+  if (occupied >= budget.maxConcurrentPerSite)
+    void candidate?.cancel({ revert: true })
 }
 
 type CatalogRequest = Pick<
@@ -128,7 +129,7 @@ export function accountCatalogQueryOptions(
       getQuery()?.isActive() === true,
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
       const query = getQuery()
-      const attempt = { signal, responded: false }
+      const attempt = { signal, inFlight: 0 }
       try {
         return await load({
           loadScope: client,
@@ -136,15 +137,15 @@ export function accountCatalogQueryOptions(
           bypassPricingCache: query?.state.isInvalidated,
           pricingObserver: {
             onDispatch() {
-              // Recovery can dispatch another request after a response.
-              attempt.responded = false
+              // A single pricing load may dispatch parallel reads or retries.
+              attempt.inFlight++
               if (query && !signal.aborted)
                 dispatchedPricing.set(query, attempt)
             },
             onResponse() {
               // Keep the result through validation and persistence, but it
               // no longer represents a stalled network request.
-              attempt.responded = true
+              attempt.inFlight--
             },
           },
         })

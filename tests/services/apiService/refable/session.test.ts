@@ -84,6 +84,7 @@ it("does not start a refresh for a caller that already canceled", async () => {
 })
 
 it("starts the caller's deadline without attaching it to the shared refresh", async () => {
+  const fetchObserver = { onDispatch: vi.fn(), onResponse: vi.fn() }
   const start = vi.fn()
   const abortDeadline = {
     signal: new AbortController().signal,
@@ -93,12 +94,16 @@ it("starts the caller's deadline without attaching it to the shared refresh", as
   mint.mockImplementationOnce(async (refreshRequest) => {
     expect(start).toHaveBeenCalledOnce()
     expect(refreshRequest.abortDeadline).toBeUndefined()
+    expect(refreshRequest.fetchObserver).toBeUndefined()
     return { access_token: "fixture-bearer" }
   })
   await expect(
     withRefableSession(
-      { ...request, abortDeadline },
-      async (scoped) => scoped.auth.accessToken,
+      { ...request, abortDeadline, fetchObserver },
+      async (scoped) => {
+        expect(scoped.fetchObserver).toBe(fetchObserver)
+        return scoped.auth.accessToken
+      },
     ),
   ).resolves.toBe("fixture-bearer")
 })

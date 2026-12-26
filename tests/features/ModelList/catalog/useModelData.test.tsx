@@ -749,6 +749,9 @@ describe("useModelData all-accounts loading", () => {
   it.each([
     "stalled",
     "retry stalled",
+    "parallel stalled",
+    "parallel one received",
+    "all active",
     "responded",
     "target dispatched",
     "shared settled",
@@ -767,6 +770,11 @@ describe("useModelData all-accounts loading", () => {
       const fetchPricing = vi.fn(async ({ accountId, fetchObserver }) => {
         if (accountId !== "target" || state === "target dispatched")
           fetchObserver.onDispatch()
+        // BananaRouter reads the model list and account groups concurrently.
+        if (accountId === "stalled" && state.startsWith("parallel")) {
+          fetchObserver.onDispatch()
+          if (state === "parallel one received") fetchObserver.onResponse()
+        }
         if (accountId === "stalled" && state === "retry stalled") {
           fetchObserver.onResponse()
           fetchObserver.onDispatch()
@@ -797,6 +805,15 @@ describe("useModelData all-accounts loading", () => {
         { wrapper },
       )
       await waitFor(() => expect(fetchPricing).toHaveBeenCalledTimes(4))
+      if (state === "all active")
+        renderHook(
+          () =>
+            useModelData({
+              accounts,
+              selectedSource: createAccountSource(accounts[1]!),
+            }),
+          { wrapper },
+        )
       const cancelled = () =>
         fetchPricing.mock.calls
           .filter(([request]) => request.abortSignal.aborted)
@@ -806,7 +823,8 @@ describe("useModelData all-accounts loading", () => {
         rerender(createAccountSource(accounts[2]!))
         expect(cancelled()).toEqual([])
         await act(async () => {
-          if (state === "shared settled") shared.resolve()
+          if (state === "shared settled" || state === "parallel stalled")
+            shared.resolve()
           await vi.advanceTimersByTimeAsync(349)
         })
         expect(cancelled()).toEqual([])
@@ -814,7 +832,14 @@ describe("useModelData all-accounts loading", () => {
           await vi.advanceTimersByTimeAsync(1)
         })
         expect(cancelled()).toEqual(
-          state === "stalled" || state === "retry stalled" ? ["stalled"] : [],
+          [
+            "stalled",
+            "retry stalled",
+            "parallel stalled",
+            "parallel one received",
+          ].includes(state)
+            ? ["stalled"]
+            : [],
         )
       } finally {
         vi.useRealTimers()
