@@ -1,8 +1,22 @@
-import { readFileSync } from "node:fs"
+import { execFileSync } from "node:child_process"
+import { mkdtempDisposableSync, readFileSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join, matchesGlob, resolve } from "node:path"
 import { describe, expect, it } from "vitest"
 
+import packageJson from "~~/package.json"
+
 const workflow = readFileSync(".github/workflows/quality.yml", "utf8")
-const packageJson = JSON.parse(readFileSync("package.json", "utf8"))
+const eslintCli = resolve("node_modules/eslint/bin/eslint.js")
+
+function stagedEslint(file: string) {
+  const command = Object.entries(packageJson["lint-staged"])
+    .filter(([glob]) => matchesGlob(file, glob))
+    .flatMap(([, tasks]) => tasks)
+    .find((task) => task.startsWith("eslint "))
+  if (!command) throw new Error(`Missing staged ESLint task for ${file}`)
+  return `${command} ${file}`
+}
 
 /**
  * The quality job spends most of its time re-linting and re-checking files that did not
@@ -37,6 +51,33 @@ describe("quality job caching", () => {
   it("enables the caches in the scripts the job runs", () => {
     expect(packageJson.scripts.compile).toContain("--incremental")
     expect(packageJson.scripts.lint).toMatch(/(?:^|\s)--cache(?:\s|$)/u)
+    expect(packageJson.scripts.lint).toContain("--cache-strategy content")
+  })
+
+  it.each([
+    ["example.js", stagedEslint("example.js")],
+    ["example.mjs", stagedEslint("example.mjs")],
+    ["manual.js", packageJson.scripts["lint:fix"]],
+  ])("fixes %s without deleting the full lint cache", (file, command) => {
+    using fixture = mkdtempDisposableSync(join(tmpdir(), "eslint fixes "))
+    const cwd = fixture.path
+    const cache = join(cwd, ".eslintcache")
+    const source = join(cwd, file)
+    writeFileSync(cache, "full lint results")
+    writeFileSync(source, "if (!!value) consume(value)")
+    writeFileSync(
+      join(cwd, "eslint.config.cjs"),
+      'module.exports = [{ rules: { "no-extra-boolean-cast": "error" } }]',
+    )
+
+    // Uncached ESLint deletes its selected cache even when fixing one file.
+    const [tool, ...args] = command.split(" ")
+    expect(tool).toBe("eslint")
+    expect(args).not.toContain("--cache")
+    execFileSync(process.execPath, [eslintCli, ...args], { cwd })
+
+    expect(readFileSync(source, "utf8")).toBe("if (value) consume(value)")
+    expect(readFileSync(cache, "utf8")).toBe("full lint results")
   })
 
   it("keeps the cache files out of the repository", () => {

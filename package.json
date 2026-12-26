@@ -37,7 +37,7 @@
     "lint:pricing": "vitest run tests/features/DevPanel/pricingAudit.test.ts tests/pricingAudit",
     "lint:typography": "node scripts/check-typography.mjs",
     "lint:colors": "node scripts/check-color-tokens.mjs",
-    "lint:fix": "eslint . --fix",
+    "lint:fix": "eslint . --fix --cache-location node_modules/.cache/eslint-fix",
     "knip": "knip",
     "knip:production:audit": "knip --production --reporter compact --no-exit-code",
     "format": "prettier --write .",
@@ -137,14 +137,14 @@
   "lint-staged": {
     "*.{js,jsx,ts,tsx}": [
       "prettier --write",
-      "eslint --fix"
+      "eslint --fix --cache-location node_modules/.cache/eslint-fix"
     ],
     "tests/**/*.test.{ts,tsx}": [
       "vitest --run"
     ],
     "*.{mjs,cjs}": [
       "prettier --write",
-      "eslint --fix"
+      "eslint --fix --cache-location node_modules/.cache/eslint-fix"
     ],
     "*.{json,md,css,scss}": [
       "prettier --write"
