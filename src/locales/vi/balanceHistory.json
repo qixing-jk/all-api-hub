@@ -284,6 +284,8 @@
   },
   "title": "Lịch sử số dư",
   "trend": {
+    "archive": "Bản cũ",
+    "archiveRate": "Chỉ số tiền trong bản ghi cũ được quy đổi sang CNY theo tỷ giá hiện tại của từng tài khoản.",
     "chartTypes": {
       "bar": "Biểu đồ cột",
       "line": "Biểu đồ đường"
@@ -294,14 +296,19 @@
     },
     "emptyMetric": "Không có dữ liệu {{metric}} trong khoảng thời gian này.",
     "gapBridge": "Không có bản ghi",
+    "independentScales": "Hai thang đo riêng. Các số tiền không được cộng lại.",
+    "leftArchive": "Trái · Số dư cũ đã quy đổi ({{unit}})",
     "noRecordForDay": "Không có bản ghi trong ngày",
+    "rightWallet": "Phải · Số dư ví ({{unit}})",
     "scopes": {
       "accounts": "Theo tài khoản",
       "total": "Tổng hợp"
     },
+    "sharedScale": "Cùng thang đo. Các số tiền không được cộng lại.",
     "subtitle": "Hiển thị theo tài khoản, các ngày bị thiếu được biểu thị bằng các điểm ngắt trống.",
     "subtitleTotal": "Hiển thị tổng hợp (tính tổng) cho các tài khoản đã chọn; các ngày thiếu độ bao phủ có thể bị ước tính thấp.",
-    "title": "Xu hướng"
+    "title": "Xu hướng",
+    "wallet": "Ví"
   },
   "warnings": {
     "cashflowDisabled": {

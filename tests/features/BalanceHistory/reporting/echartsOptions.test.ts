@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 
+import { CURRENCIES } from "~/constants/money"
 import { BALANCE_HISTORY_TREND_CHART_TYPES } from "~/features/BalanceHistory/contracts"
 import {
   buildAccountBreakdownPieOption,
@@ -9,6 +10,81 @@ import {
 } from "~/features/BalanceHistory/reporting/echartsOptions"
 
 describe("BalanceHistory echartsOptions", () => {
+  it("marks both limits of an overlap without drawing bridges or a shared money grid", () => {
+    const option = buildMultiSeriesTrendOption({
+      dayKeys: ["first", "gap", "both", "last"],
+      series: [
+        { name: "Alpha", values: [null, null, 4, 5] },
+        { name: "Alpha", archived: true, values: [2, null, 3, null] },
+      ],
+      comparison: {
+        wallet: "Wallet",
+        archive: "Archive",
+        unit: CURRENCIES.USD,
+        walletStart: "both",
+        archiveEnd: "both",
+      },
+      yAxisLabel: CURRENCIES.CNY,
+      chartType: BALANCE_HISTORY_TREND_CHART_TYPES.Line,
+    })
+    expect(getTrendLegendInfo(option).hasGapBridge).toBe(false)
+    expect(option.series).toHaveLength(2)
+    expect(option.yAxis).toMatchObject([
+      { name: "USD", splitLine: { show: false } },
+      { name: "CNY", splitLine: { show: false } },
+    ])
+    const axis = option.xAxis as {
+      splitLine: { interval: (index: number) => boolean }
+    }
+    expect([0, 1, 2, 3].filter(axis.splitLine.interval)).toEqual([0, 2, 3])
+    expect(axis.splitLine).toMatchObject({
+      showMinLine: false,
+      showMaxLine: false,
+    })
+  })
+  it.each([
+    BALANCE_HISTORY_TREND_CHART_TYPES.Bar,
+    BALANCE_HISTORY_TREND_CHART_TYPES.Line,
+  ])("aligns equal currencies without merging the %s series", (chartType) => {
+    const option = buildMultiSeriesTrendOption({
+      dayKeys: ["first", "both", "last"],
+      series: [
+        { name: "Alpha", values: [null, 170, 165] },
+        { name: "Alpha", archived: true, values: [120, 180, null] },
+      ],
+      comparison: {
+        wallet: "Wallet",
+        archive: "Archive",
+        unit: CURRENCIES.USD,
+        walletStart: "both",
+        archiveEnd: "both",
+      },
+      yAxisLabel: CURRENCIES.USD,
+      scaleY: chartType === BALANCE_HISTORY_TREND_CHART_TYPES.Line,
+      chartType,
+    })
+    const axes = option.yAxis as Array<{ min: number; max: number }>
+    const bars = chartType === BALANCE_HISTORY_TREND_CHART_TYPES.Bar
+    expect(axes[0]!.min).toBeLessThanOrEqual(bars ? 0 : 120)
+    expect(axes[0]!.max).toBeGreaterThanOrEqual(180)
+    expect(axes[1]).toMatchObject({ min: axes[0]!.min, max: axes[0]!.max })
+    expect(option.series).toHaveLength(2)
+    if (bars) {
+      expect(option.series).toMatchObject([
+        {},
+        {
+          itemStyle: {
+            borderType: "dashed",
+            borderColor: expect.any(String),
+          },
+        },
+      ])
+    }
+    expect(option.xAxis).toMatchObject({
+      axisLabel: { showMinLabel: true, showMaxLabel: true },
+    })
+  })
+
   it("reserves room beside a scrolling legend and preserves custom legends", () => {
     const option = buildMultiSeriesTrendOption({
       dayKeys: ["a"],

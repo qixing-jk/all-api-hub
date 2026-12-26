@@ -284,6 +284,8 @@
   },
   "title": "餘額歷史",
   "trend": {
+    "archive": "舊快照",
+    "archiveRate": "舊快照按帳戶目前匯率換算為人民幣，錢包顯示原幣。",
     "chartTypes": {
       "bar": "柱狀",
       "line": "折線"
@@ -294,14 +296,19 @@
     },
     "emptyMetric": "該時間範圍內暫無{{metric}}資料。",
     "gapBridge": "無記錄",
+    "independentScales": "兩軸刻度獨立，金額不相加",
+    "leftArchive": "左軸 · 舊快照換算 {{unit}}",
     "noRecordForDay": "當天無記錄",
+    "rightWallet": "右軸 · 錢包餘額 {{unit}}",
     "scopes": {
       "accounts": "按帳戶",
       "total": "彙總"
     },
+    "sharedScale": "兩軸使用同一刻度，金額不相加",
     "subtitle": "按帳戶展示，缺失日期以空白斷點表示。",
     "subtitleTotal": "所選帳戶彙總（求和）展示；覆蓋不足的日期可能低估。",
-    "title": "趨勢"
+    "title": "趨勢",
+    "wallet": "錢包"
   },
   "warnings": {
     "cashflowDisabled": {
