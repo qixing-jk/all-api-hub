@@ -118,7 +118,7 @@ Not migrated in this batch: Cubence (Firefox-specific Cookie transport), Krill (
 
 ## Review fixes: rejection attribution and identity fixtures
 
-S2 review `ctx_031c4c29c6fc` of `d483fafaea..7c1b7de375` found two Blocker paths where protected-route or malformed answers started browser-Cookie recovery, and one fixture Should-Fix where four sites only exercised malformed identities. No UI or screenshot scenarios changed; the previous Chromium captures and the s2 live report remain applicable, and the rebuilt production extension was re-run through the three-site live check in [live-report.json](artifacts/s2fix/live-report.json). [unit.log](artifacts/s2fix/unit.log) records 682 passing checks across 45 files and [compile.log](artifacts/s2fix/compile.log) passed.
+S2 review `ctx_031c4c29c6fc` of `d483fafaea..7c1b7de375` found two Blocker paths where protected-route or malformed answers started browser-Cookie recovery, and one fixture Should-Fix where four sites only exercised malformed identities. The editor layout stayed the same, but two manual Cookie verification outcomes changed. Earlier Chromium captures do not show these messages. The rebuilt production extension was re-run through the three-site live check in [live-report.json](artifacts/s2fix/live-report.json). [unit.log](artifacts/s2fix/unit.log) records 682 passing checks across 45 files and [compile.log](artifacts/s2fix/compile.log) passed.
 
 | Scenario | Before | After and evidence |
 | --- | --- | --- |
@@ -128,4 +128,17 @@ S2 review `ctx_031c4c29c6fc` of `d483fafaea..7c1b7de375` found two Blocker paths
 | Different-user borrow check for Dahl, Routerpark, Weiwan, PM-Plan | Shared fixture `"different-user"` was a malformed UUID/number for these four sites, so only malformed identity was tested. | Each site now supplies a distinct valid other identity (different UUID or numeric ID), exercising a real identity mismatch with two reads and no balance read. |
 | Live Daya/Weiwan/Routerpark borrow, signed-out and restore | Routerpark `null` session borrowed successfully. | Rebuilt extension keeps the same results: healthy borrow with saved Cookie unchanged and one history snapshot, `authentication_required` with stale positions and unchanged history when the browser Cookie is removed, healthy recovery with a second snapshot after restore; the browser closed and the temporary profile was removed. |
 
-Behavior change to note: direct Routerpark identity reads on a malformed payload now surface an invalid-response parse error instead of a 401 session-unavailable error; a `null` session still reports 401. No other adapters or UI behavior changed.
+Behavior change to note: direct Routerpark identity reads on a malformed payload now surface an invalid-response parse error instead of a 401 session-unavailable error; a `null` session still reports 401. PM-Plan also changed how the editor reports an inconclusive verification.
+
+### Manual Cookie verification after c3eda37243
+
+Review `ctx_420f6d206a3c` identified two user-visible changes when the user selects **Verify** in the account editor. The [validator](../../src/services/accounts/cookieValidation.ts) returns `unavailable` with reason `invalid_response` in both cases. The [editor](../../src/features/AccountManagement/components/AccountDialog/form/AccountCookieVerification.tsx) maps this to the existing retry message.
+
+| Manual verification response | Before | After | Control case |
+| --- | --- | --- | --- |
+| Routerpark returns malformed identity JSON such as `{"user":{}}` | Cookie 无效。 | 暂时无法验证，请稍后重试。 | A JSON `null` session still reports an invalid Cookie. |
+| PM-Plan returns HTTP 401 with only a top-level proxy message | Cookie 无效。 | 暂时无法验证，请稍后重试。 | A provider rejection in the `error` envelope still reports an invalid Cookie. PM-Plan evidence is fixture-only. |
+
+[Manual validation tests](../../tests/services/accountLogin/cookieValidation.test.ts) exercise both pairs through `validateAccountCookie` with simulated responses. The [33 passing checks](artifacts/manual-validation/unit.log) include the offline inventory. Reproduce with `pnpm exec vitest run tests/services/accountLogin/cookieValidation.test.ts tests/services/accounts/savedRefreshInventory.test.ts --reporter=verbose`. The displayed wording was checked in source, without a rendered browser run.
+
+The [registry snapshot](../../tests/services/accounts/__snapshots__/savedRefreshInventory.test.ts.snap) still shows no shared saved-read migration for Cubence, Krill, GptGod, WorkBuddy, Freemodel, Sharedchat, Nofxone or Refable. This follow-up changes only tests and reporting. No Chromium fixture or live CDP run covered those eight sites in this round.
