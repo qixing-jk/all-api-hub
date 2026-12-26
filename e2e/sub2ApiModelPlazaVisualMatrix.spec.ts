@@ -57,6 +57,7 @@ async function routePlaza(
     failStatus?: number
     priced?: boolean
     standardName?: string
+    standardInputPrice?: number
   } = {},
 ) {
   let reads = 0
@@ -88,7 +89,7 @@ async function routePlaza(
                     ? {
                         pricing: {
                           billing_mode: "token",
-                          input_price: 0.00000025,
+                          input_price: options.standardInputPrice ?? 0.00000025,
                           output_price: 0.00000125,
                         },
                       }
@@ -158,7 +159,11 @@ for (const { direction, retained } of [
     await context.route("https://routerpark.com/v1/models", (route) =>
       route.fulfill({ json: routerPark }),
     )
-    const plaza = { priced: true, standardName: "model-standard" }
+    const plaza = {
+      priced: true,
+      standardName: "model-standard",
+      standardInputPrice: 0.00000025,
+    }
     await routePlaza(context, plaza)
     await page.clock.install()
     await page.goto(
@@ -176,6 +181,8 @@ for (const { direction, retained } of [
     await page.getByRole("option", { name: priceLabel, exact: true }).click()
     await expect(selectedSort).toBeVisible()
     const selector = page.getByTestId(MODEL_LIST_TEST_IDS.sourceSelector)
+    const display = page.getByTestId(MODEL_LIST_TEST_IDS.modelDisplay)
+    const pricedRows = display.getByRole("heading", { name: /^model-/ })
     const previous = page.getByRole("heading", {
       name: plaza.standardName,
       exact: true,
@@ -193,7 +200,11 @@ for (const { direction, retained } of [
       await expect(selector).toContainText("Router Park")
     }
     await page.clock.fastForward(60 * 60 * 1000)
-    if (retained) plaza.standardName = "model-refreshed"
+    if (retained) {
+      plaza.standardName = "model-refreshed"
+      // Equal input and output rates put this offer above Research at $1.25/M.
+      plaza.standardInputPrice = 0.00000125
+    }
     let release!: () => void
     const pending = new Promise<void>((resolve) => {
       release = resolve
@@ -216,8 +227,14 @@ for (const { direction, retained } of [
         "aria-busy",
         "true",
       )
-      if (retained) await expect(previous).toBeVisible()
-      else await expect(previous).toHaveCount(0)
+      if (retained) {
+        await expect(previous).toBeVisible()
+        await expect(pricedRows).toHaveText([
+          "model-standard",
+          "model-research",
+        ])
+        await expect(display).toContainText("$0.4046")
+      } else await expect(previous).toHaveCount(0)
       await captureVisualViews({
         page,
         extensionDir,
@@ -233,7 +250,12 @@ for (const { direction, retained } of [
     await expect(
       page.getByRole("heading", { name: plaza.standardName, exact: true }),
     ).toBeVisible()
-    if (retained) await expect(previous).toHaveCount(0)
+    if (retained) {
+      await expect(previous).toHaveCount(0)
+      await expect(display).toContainText("$1.25")
+      await expect(display).not.toContainText("$0.4046")
+      await expect(pricedRows).toHaveText(["model-research", "model-refreshed"])
+    }
     await expect(selectedSort).toBeVisible()
   })
 }
