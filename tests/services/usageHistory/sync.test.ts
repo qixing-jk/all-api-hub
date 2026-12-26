@@ -363,6 +363,32 @@ describe("usageHistory sync (MSW)", () => {
     ).toBe("session=new")
   })
 
+  it("restarts from the newest page when recovery changes the session mid-collection", async () => {
+    const accountId = await createCookieAccount(true)
+    const { login, requests } = mockCookieHistory(
+      (page, cookie) => page === "2" && cookie === "session=old",
+    )
+    const result = await syncUsageHistoryForAccount({
+      accountId,
+      trigger: USAGE_HISTORY_SYNC_TRIGGERS.Manual,
+      force: true,
+    })
+    expect(result).toMatchObject({
+      status: "success",
+      ingestedCount: 2,
+      pagesFetched: 2,
+    })
+    expect(login).toHaveBeenCalledOnce()
+    expect(requests).toEqual([
+      ["/api/log/self", "1", "session=old"],
+      ["/api/log/self", "2", "session=old"],
+      ["/api/user/self", null, "session=new"],
+      ["/api/log/self", "2", "session=new"],
+      ["/api/log/self", "1", "session=new"],
+      ["/api/log/self", "2", "session=new"],
+    ])
+  })
+
   it("stops after a rejected page retry without committing earlier logs", async () => {
     const accountId = await createCookieAccount(true)
     const { login, requests } = mockCookieHistory((page) => page === "2")

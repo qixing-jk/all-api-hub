@@ -185,3 +185,95 @@ test("saved console refresh rejects another user and restores matching observati
     })
   }
 })
+
+test("manual Cookie verification distinguishes a provider rejection from an inconclusive 401", async ({
+  context,
+  page,
+  extensionId,
+}, testInfo) => {
+  await forceExtensionLanguage(page, "en")
+  await stubLlmMetadataIndex(context)
+  const worker = await getServiceWorker(context)
+  await seedUserPreferences(worker, {
+    accountAutoRefresh: { enabled: false, refreshOnOpen: false },
+    autoCheckin: { globalEnabled: false, pretriggerDailyOnUiOpen: false },
+    tempWindowFallback: { enabled: false },
+  })
+  const sites = consoles.filter(
+    ({ site }) => site === SITE_TYPES.CUBENCE || site === SITE_TYPES.KRILL,
+  )
+  const accounts = sites.map(({ site, origin, cookie }) =>
+    createStoredAccount({
+      id: site,
+      site_name: site,
+      site_type: site,
+      site_url: origin,
+      authType: AuthTypeEnum.Cookie,
+      cookieAuth: { sessionCookie: cookie + "=fixture" },
+      account_info: {
+        id: "41",
+        username: "member",
+        access_token: "",
+        quota: undefined,
+      },
+    }),
+  )
+  await seedStoredAccounts(worker, accounts)
+  await page.goto(
+    "chrome-extension://" + extensionId + "/" + OPTIONS_PAGE_PATH + "#account",
+  )
+  await waitForExtensionRoot(page)
+  const required = await getManifestRequiredPermissions(page)
+  await requestAndExpectOptionalPermissions(
+    page,
+    ["cookies", "declarativeNetRequestWithHostAccess"].filter(
+      (p) => !required.includes(p),
+    ),
+  )
+  expect(sites).toHaveLength(2)
+  for (const { site, origin, path, cookie } of sites) {
+    let rejected = false
+    const cubence = site === SITE_TYPES.CUBENCE
+    await context.route(origin + "/**", (route) => {
+      if (new URL(route.request().url()).pathname !== path)
+        return route.fulfill({ status: 404, json: {} })
+      const json = cubence
+        ? { error: rejected ? "Unauthorized" : "proxy" }
+        : rejected
+          ? { success: false, code: 401 }
+          : { code: 401 }
+      return route.fulfill({ status: 401, json })
+    })
+    const row = page.getByTestId(getAccountManagementListItemTestId(site))
+    await row.hover()
+    await row.getByTestId(ids.rowEditButton).click()
+    const dialog = page.getByRole("dialog")
+    const credential = dialog.getByRole("group", {
+      name: "Session Cookie",
+      exact: true,
+    })
+    for (const invalid of [false, true]) {
+      rejected = invalid
+      await credential
+        .getByRole("button", { name: "Verify this Cookie", exact: true })
+        .click()
+      await expect(credential.getByRole("status")).toContainText(
+        invalid
+          ? "This Cookie is invalid."
+          : "Unable to verify right now. Please try again later.",
+      )
+      await credential.screenshot({
+        path: testInfo.outputPath(
+          site + (invalid ? "-invalid" : "-retry") + ".png",
+        ),
+        animations: "disabled",
+      })
+    }
+    await page.reload()
+    await waitForExtensionRoot(page)
+    expect(
+      (await readStoredAccounts(worker)).find((account) => account.id === site)
+        ?.cookieAuth?.sessionCookie,
+    ).toBe(cookie + "=fixture")
+  }
+})

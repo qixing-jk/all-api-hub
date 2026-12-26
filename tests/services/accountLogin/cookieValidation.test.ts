@@ -7,6 +7,8 @@ import {
 import { SITE_TYPES } from "~/constants/siteType"
 import { validateAccountCookie } from "~/services/accounts/cookieValidation"
 import {
+  CUBENCE_WEB_ORIGIN,
+  KRILL_WEB_ORIGIN,
   ROUTERPARK_SESSION_COOKIE_NAME,
   ROUTERPARK_WEB_ORIGIN,
 } from "~/services/accountSiteDefinitions/identifiers"
@@ -63,6 +65,20 @@ describe("Shared saved Cookie validation", () => {
   })
 
   it.each([
+    {
+      site_type: SITE_TYPES.CUBENCE,
+      site_url: CUBENCE_WEB_ORIGIN,
+      sessionCookie: "token=fixture",
+      inconclusive: { status: 401, body: { error: "proxy" } },
+      rejected: { status: 401, body: { error: "Unauthorized" } },
+    },
+    {
+      site_type: SITE_TYPES.KRILL,
+      site_url: KRILL_WEB_ORIGIN,
+      sessionCookie: "krill_jwt=fixture",
+      inconclusive: { status: 401, body: { code: 401 } },
+      rejected: { status: 401, body: { success: false, code: 401 } },
+    },
     {
       site_type: SITE_TYPES.ROUTERPARK,
       site_url: ROUTERPARK_WEB_ORIGIN,
