@@ -1,4 +1,4 @@
-export { fetchAccountData, refreshAccount } from "./accountData"
+export { fetchAccountData } from "./accountData"
 export {
   createKey,
   deleteKey,

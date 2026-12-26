@@ -1,4 +1,29 @@
-# S1 saved account refresh review
+# Saved account refresh and recovery, stages 2 and 3
+
+**Ready for review after publication approval.** On 2026-12-27 the fetched main and merge base were both `12dce2b4b0`. The reviewed candidate was `b05c0dfad1`. Preflight removed one unused Routerpark re-export. The adapter still imports its implementation directly. The older sections below and the [spec](spec.md) retain evidence from their original revisions. Earlier baselines and pending work there describe those increments only.
+
+## What users can expect
+
+| Area | Result | Strongest evidence and limits |
+| --- | --- | --- |
+| Daya and the first six consoles | Daya, Dahl, Foxcode, Xiaoen, Weiwan, Routerpark and PM-Plan can use a matching browser session for one eligible refresh after an attributed rejection. The saved Cookie stays intact. | [Earlier live checks](artifacts/s2fix/live-report.json) on Daya, Weiwan and Routerpark showed healthy, authentication required with stale data, then healthy again. Snapshot counts were 1, 1 and 2. [Six-site cases](spec.md#stage-2-next-batch-cookie-saved-read-sites) cover the rest with fixtures and limited anonymous observations. |
+| Next eight consoles | Cubence, Krill, GPT-GOD, WorkBuddy and Nofxone permit a verified retry where eligible. FreeModel, SharedChat, Refable and Firefox Cubence retain the current session. | [Per-site outcomes](#account-list-refresh) and [Chromium fixtures](#evidence-and-limits). No authenticated live run for these eight. |
+| Account editor | Explicit AnyRouter recovery setup can suggest automatic login on the first eligible choice. The user can turn it off before saving. Abandoning setup clears the suggestion. Switching methods requires a fresh choice. Existing opt-outs remain intact. | [Comparisons](spec.md#inspected-comparisons) show desktop English and narrow Chinese states. Nine locales explain possible website interaction and check-in. No live login in these stages. |
+| Manual Cookie checks | Clear rejection reports an invalid Cookie. Inconclusive responses ask the user to retry later. | [Routerpark and PM-Plan](spec.md#manual-cookie-verification-after-c3eda37243) have validator tests only. [Cubence and Krill](#s2-manual-verification-follow-up) also have rendered Chromium fixtures. |
+| Identity and history | New API common Cookie quota rejects a contradictory ID while accepting a legacy missing ID. Sub2API keeps native renewal and skips daily history on identity mismatch. | [Quota tests](../../tests/services/accounts/newApiSavedRead.test.ts) and [storage tests](../../tests/services/accounts/accountStorage/sub2apiLoginRecovery.test.ts). |
+| Pagination and writes | Keys, usage, income and usage history discard earlier pages on a verified mid-read Cookie change. No new retry for a dispatched mutation. | [Service-level checks and exceptions](#remaining-stage-2-and-3-review). No live pagination or mutation. |
+
+## Final preflight
+
+The branch review covered 83 paths at the reviewed revision. Removing the unused export returned one file to main, leaving 82 changed paths across two editor components, nine translations, 50 service and adapter files, 17 test and fixture files, two browser scenarios and two review documents. The [inventory](../../tests/services/accounts/__snapshots__/savedRefreshInventory.test.ts.snap) distinguishes 12 browser plans and three current-session plans among the 15 migrated Cookie sites in the default build.
+
+- [Initial Knip failure](artifacts/s3-preflight/push-gates.log) and [passing type check and Knip](artifacts/s3-preflight/final-gates.log) from `pnpm run validate:push`. Knip retained a configuration hint about the scratch ignore glob.
+- [639 checks passed in 25 files](artifacts/s3-preflight/final-tests.log) after cleanup. Run Vitest on the changed test files plus `tests/services/accounts/savedRead.test.ts`, `tests/services/autoCheckin/providers/anyrouter.test.ts` and the `routerpark` filter. Counts from successive runs overlap.
+- The two incremental reviews passed with non-blocking test suggestions. The income regression checks page order but does not assert the resulting amount directly. The history regression checks sequence and counts but could distinguish old and new row contents. Keep these limits in mind when interpreting the evidence.
+- No browser or live session was opened during final preflight. Screenshots and logs linked under `artifacts/` are local review material. Hosted checks, Firefox and Safari remain unverified. Prioritize live confirmation of Cubence and Krill expiry responses and WorkBuddy identity redirects.
+
+## Eight-console increment
+
 
 Review the eight-site increment after b6f13365fb. Merge 9d5f11dae9 retains that
 commit and includes main 5af2ddc077. The [spec](spec.md) holds the earlier
