@@ -3577,18 +3577,21 @@ describe("accountStorage core behaviors", () => {
       })
 
       expect(refreshAccountSpy).toHaveBeenNthCalledWith(1, "refresh-1", false, {
+        batch: expect.any(Object),
         matchesBatchAccount: expect.any(Function),
         includeTodayCashflow: false,
         tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Popup,
         protectionBypassExecution: popupExecution,
       })
       expect(refreshAccountSpy).toHaveBeenNthCalledWith(2, "refresh-2", false, {
+        batch: expect.any(Object),
         matchesBatchAccount: expect.any(Function),
         includeTodayCashflow: false,
         tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Popup,
         protectionBypassExecution: popupExecution,
       })
       expect(refreshAccountSpy).toHaveBeenNthCalledWith(3, "refresh-3", false, {
+        batch: expect.any(Object),
         matchesBatchAccount: expect.any(Function),
         includeTodayCashflow: false,
         tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Popup,
@@ -3735,6 +3738,7 @@ describe("accountStorage core behaviors", () => {
 
       expect(refreshAccountSpy).toHaveBeenCalledTimes(2)
       expect(refreshAccountSpy).toHaveBeenNthCalledWith(1, "disabled-a", true, {
+        batch: expect.any(Object),
         matchesBatchAccount: expect.any(Function),
         includeTodayCashflow: true,
         allowDisabled: true,
@@ -3743,6 +3747,7 @@ describe("accountStorage core behaviors", () => {
         protectionBypassExecution: popupExecution,
       })
       expect(refreshAccountSpy).toHaveBeenNthCalledWith(2, "disabled-c", true, {
+        batch: expect.any(Object),
         matchesBatchAccount: expect.any(Function),
         includeTodayCashflow: true,
         allowDisabled: true,
@@ -3790,12 +3795,14 @@ describe("accountStorage core behaviors", () => {
 
       expect(refreshAccountSpy).toHaveBeenCalledTimes(2)
       expect(refreshAccountSpy).toHaveBeenNthCalledWith(1, "disabled-a", true, {
+        batch: expect.any(Object),
         matchesBatchAccount: expect.any(Function),
         includeTodayCashflow: false,
         allowDisabled: true,
         reEnableOnSuccess: true,
       })
       expect(refreshAccountSpy).toHaveBeenNthCalledWith(2, "disabled-c", true, {
+        batch: expect.any(Object),
         matchesBatchAccount: expect.any(Function),
         includeTodayCashflow: false,
         allowDisabled: true,
@@ -3841,6 +3848,7 @@ describe("accountStorage core behaviors", () => {
         "disabled-a",
         false,
         {
+          batch: expect.any(Object),
           matchesBatchAccount: expect.any(Function),
           includeTodayCashflow: true,
           allowDisabled: true,
@@ -3852,6 +3860,7 @@ describe("accountStorage core behaviors", () => {
         "disabled-c",
         false,
         {
+          batch: expect.any(Object),
           matchesBatchAccount: expect.any(Function),
           includeTodayCashflow: true,
           allowDisabled: true,
@@ -4645,6 +4654,7 @@ describe("accountStorage core behaviors", () => {
       await accountStorage.refreshAllAccounts(true)
 
       expect(refreshAccountSpy).toHaveBeenCalledWith(account.id, true, {
+        batch: expect.any(Object),
         matchesBatchAccount: expect.any(Function),
         includeTodayCashflow: true,
       })
@@ -8069,6 +8079,7 @@ describe("accountStorage core behaviors", () => {
         expect.objectContaining({ id: account.id }),
         undefined,
         1,
+        undefined,
       )
     } finally {
       updateAccountSpy.mockRestore()

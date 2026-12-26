@@ -345,6 +345,38 @@ describe("check-in feedback report", () => {
     expect(report).toContain("executionRecordedAt: 1970-01-01T00:00:00.001Z")
   })
 
+  it.each([
+    [1, "matched"],
+    [2, "unknown (timeout)"],
+    [3, "unknown (timeout)"],
+  ] as const)(
+    "reports only current detection failures for an attempt at %i",
+    (attemptedAt, expected) => {
+      const report = buildCheckInFeedbackDetails(
+        {
+          siteType: SITE_TYPES.NEW_API,
+          baseUrl: "https://example.com",
+          checkIn: {
+            ...checkIn,
+            methodKnowledge: {
+              methods: {
+                "new-api:daily-checkin": {
+                  detection: {
+                    outcome: "matched",
+                    evidence: { source: "probe", observedAt: 2 },
+                    lastUnknownAttempt: { reason: "timeout", attemptedAt },
+                  },
+                },
+              },
+            },
+          },
+        },
+        { version: "1", platform: "chromium" },
+      )
+      expect(report).toContain("new-api:daily-checkin: " + expected + "\n")
+    },
+  )
+
   it("retains unknown detection and status reasons without inventing an execution timestamp", () => {
     const report = buildCheckInFeedbackDetails(
       {

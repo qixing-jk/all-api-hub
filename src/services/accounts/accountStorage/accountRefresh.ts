@@ -10,6 +10,7 @@ import type { SiteAccount } from "~/types"
 import { createLogger } from "~/utils/core/logger"
 
 import { accountQueries } from "./accountQueries"
+import { createRefreshStorageBatch } from "./refreshStorageBatch"
 
 const logger = createLogger("AccountRefresh")
 
@@ -117,10 +118,12 @@ class AccountRefresh {
     const includeTodayCashflow =
       (await userPreferences.getPreferences()).showTodayCashflow ?? true
     const queue = createAccountBatchQueue()
+    const batch = createRefreshStorageBatch()
     return Promise.allSettled(
       accounts.map((account) =>
         queue.run(account.id, () =>
           this.refreshAccount(account.id, force, {
+            batch,
             matchesBatchAccount: (current) =>
               hasSameAccountRequestIdentity(current, account),
             includeTodayCashflow,

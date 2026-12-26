@@ -25,18 +25,21 @@ type AccountConfigMutation<T> = (config: AccountStorageConfig) => {
   changed: boolean
 }
 
-type AccountMutation<T> = (account: SiteAccount) => {
+export type AccountMutation<T> = (account: SiteAccount) => {
   nextAccount: SiteAccount
   result: T
   changed: boolean
 }
 
-interface LockedAccountConfigTransaction {
+export interface LockedAccountConfigTransaction {
   read(): Promise<AccountStorageConfig>
   readTags(): Promise<TagStore>
   write(config: AccountStorageConfig, tags?: TagStore): Promise<void>
   remove(): Promise<void>
-  reserveFinancialGeneration(config?: AccountStorageConfig): Promise<number>
+  reserveFinancialGeneration(
+    config?: AccountStorageConfig,
+    count?: number,
+  ): Promise<number>
 }
 
 const cloneConfig = (config: AccountStorageConfig): AccountStorageConfig => {
@@ -149,7 +152,7 @@ class AccountConfigStore {
               await this.storage.get(TAG_STORAGE_KEYS.TAG_STORE),
             ),
           write: (config, tags) => this.writeSnapshot(config, tags),
-          reserveFinancialGeneration: async (lockedConfig) => {
+          reserveFinancialGeneration: async (lockedConfig, count = 1) => {
             const current = await this.storage.get<number>(
               ACCOUNT_STORAGE_KEYS.BALANCE_GENERATION,
             )
@@ -166,8 +169,12 @@ class AccountConfigStore {
                 Math.max(value, account.balanceRefreshGeneration ?? 0),
               current ?? 0,
             )
-            const next = highest + 1
-            if (!Number.isSafeInteger(next))
+            const next = highest + count
+            if (
+              !Number.isSafeInteger(next) ||
+              !Number.isSafeInteger(count) ||
+              count < 1
+            )
               throw new Error("balance_refresh_generation_overflow")
             await this.storage.set(
               ACCOUNT_STORAGE_KEYS.BALANCE_GENERATION,

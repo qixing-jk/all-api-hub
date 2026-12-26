@@ -30,6 +30,9 @@ export const INTERNAL_TAB_BROWSER_SESSION_STORAGE_KEY =
 /** Ownership markers retained until temporary-page reclamation completes. */
 export const INTERNAL_TAB_STORAGE_KEY_PREFIX = "internalBrowsingTab:"
 
+export const sub2ApiRefreshLockName = (id: string) =>
+  `all-api-hub:sub2api-refresh:${id}`
+
 export const STORAGE_LOCKS = {
   /** Serialize account pricing writes and invalidations of the shared map. */
   MODEL_PRICING_CACHE: "all-api-hub:model-pricing-cache",
