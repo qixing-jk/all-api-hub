@@ -559,6 +559,11 @@ describe("account login guidance", () => {
               owner: { id: "owner-1", site_name: "Shared account name" },
             },
             {
+              provider: ACCOUNT_LOGIN_PROVIDERS.Github,
+              providerLabel: "GitHub",
+              owner: { id: "owner-1", site_name: "Shared account name" },
+            },
+            {
               provider: "claude",
               providerLabel: "Claude",
               owner: { id: "owner-2", site_name: "Shared account name" },
@@ -858,6 +863,29 @@ describe("account login guidance", () => {
     ).toBeChecked()
     expect(props.onChange).not.toHaveBeenCalled()
   })
+  it("keeps the recovery preference and exposes the selector via callback ref", async () => {
+    const methodRef = vi.fn()
+    render(
+      <AccountLoginSection
+        {...props}
+        methodRef={methodRef}
+        login={{ methodId: "linuxdo", automaticRecovery: false }}
+        siteUrl="https://gateway.example"
+        siteType={SITE_TYPES.NEW_API}
+      />,
+    )
+    const method = await screen.findByRole("combobox", {
+      name: "accountDialog:login.method",
+    })
+    expect(methodRef).toHaveBeenCalledWith(method)
+    await userEvent.click(method)
+    await userEvent.click(screen.getByRole("option", { name: "Discord" }))
+    expect(props.onChange).toHaveBeenLastCalledWith({
+      methodId: "discord",
+      automaticRecovery: false,
+    })
+  })
+
   it("offers and configures the actual adapter's Discord method", async () => {
     render(
       <AccountLoginSection

@@ -203,32 +203,34 @@ export default function AccountDialog({
     enabled: isOpen,
     refreshKey: accounts,
   })
-  const claimedLoginProviders = useMemo(
-    () =>
-      resolveLoginProviderClaims({
-        accounts,
-        target: {
-          site_url: state.url,
-          site_type: state.siteType,
-          authType: state.authType,
-          checkIn: state.checkIn,
-          login: state.login,
-          disabled: account?.disabled,
-        },
-        accountId: account?.id,
-        evidence: loginProviderEvidence,
-      }),
+  const claimTarget = useMemo(
+    () => ({
+      site_url: state.url,
+      site_type: state.siteType,
+      authType: state.authType,
+      checkIn: state.checkIn,
+      login: state.login,
+      disabled: account?.disabled,
+      id: account?.id,
+    }),
     [
-      accounts,
       account?.id,
       account?.disabled,
-      loginProviderEvidence,
       state.url,
       state.siteType,
       state.authType,
       state.checkIn,
       state.login,
     ],
+  )
+  const claimedLoginProviders = useMemo(
+    () =>
+      resolveLoginProviderClaims({
+        accounts,
+        target: claimTarget,
+        evidence: loginProviderEvidence,
+      }),
+    [accounts, claimTarget, loginProviderEvidence],
   )
 
   const saveAccountForm = async (options?: {
@@ -451,8 +453,9 @@ export default function AccountDialog({
       isOpen && !recoveryState && mode === DIALOG_MODES.EDIT
         ? account?.id
         : undefined,
-    showAccountForm,
-    url: state.url,
+    showAccountForm: isOpen && showAccountForm,
+    claimTarget,
+    claimedLoginProviders,
     draft: state.draft,
     displayData,
     openEditAccount,

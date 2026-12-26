@@ -529,6 +529,7 @@
     "nativeCheckInExplanation": "Khi cần mở trang web để điểm danh, tiện ích sẽ thử đăng nhập tài khoản này giúp bạn. Bạn cũng có thể đăng nhập trước trong trình duyệt. Bạn có thể cần tự hoàn thành CAPTCHA.",
     "nativeCheckInTitle": "Đăng nhập để điểm danh trên trang web",
     "notConfigured": "Chưa cấu hình",
+    "ownerChanged": "Tài khoản này không còn sử dụng phương thức đăng nhập này. Các thay đổi của bạn vẫn được giữ lại.",
     "password": "Mật khẩu đăng nhập",
     "passwordDescription": "Được lưu cùng dữ liệu tài khoản của tiện ích và có thể nằm trong bản sao lưu và đồng bộ. Đây là mật khẩu trang web, không phải khóa API.",
     "passwordMethod": "Đăng nhập bằng mật khẩu",

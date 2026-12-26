@@ -171,17 +171,24 @@ test("OAuth selection follows destination origin and verified mirrors", async ({
       })
     }
     await method.click()
-    const linuxDo = page.getByRole("option", { name: "Linux DO", exact: true })
+    const linuxDo = page.getByRole("option", {
+      name: /^Linux DO(?: \(used by .+\))?$/,
+    })
+    const owner =
+      scenario.id === "mirror" ? "AgentRouter owner" : "Recovery owner"
+    const ownerAction = section.getByRole("button", {
+      name: `Edit ${owner} (Linux DO)`,
+      exact: true,
+      includeHidden: true,
+    })
     if (scenario.conflict) {
+      await expect(linuxDo).toHaveText(`Linux DO (used by ${owner})`)
       await expect(linuxDo).toHaveAttribute("aria-disabled", "true")
-      await expect(
-        section.getByText(/already used for automatic login/),
-      ).toBeVisible()
+      await expect(ownerAction).toBeVisible()
     } else {
-      await expect(linuxDo).not.toHaveAttribute("aria-disabled", "true")
-      await expect(
-        section.getByText(/already used for automatic login/),
-      ).toHaveCount(0)
+      await expect(linuxDo).toHaveText("Linux DO")
+      await expect(linuxDo).toBeEnabled()
+      await expect(ownerAction).toHaveCount(0)
     }
     await captureVisualViews({
       page,
@@ -194,10 +201,9 @@ test("OAuth selection follows destination origin and verified mirrors", async ({
       await page.keyboard.press("Escape")
       await section.getByRole("switch").click()
       await method.click()
-      await expect(linuxDo).not.toHaveAttribute("aria-disabled", "true")
-      await expect(
-        section.getByText(/already used for automatic login/),
-      ).toHaveCount(0)
+      await expect(linuxDo).toHaveText("Linux DO")
+      await expect(linuxDo).toBeEnabled()
+      await expect(ownerAction).toHaveCount(0)
       await captureVisualViews({
         page,
         ready: linuxDo,

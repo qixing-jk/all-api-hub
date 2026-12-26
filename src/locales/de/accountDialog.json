@@ -529,6 +529,7 @@
     "nativeCheckInExplanation": "Wenn der Check-in eine Webseite benötigt, versucht die Erweiterung, dieses Konto für dich anzumelden. Du kannst dich auch vorher im Browser anmelden. Eventuell musst du ein CAPTCHA lösen.",
     "nativeCheckInTitle": "Anmeldung für den Check-in auf der Website",
     "notConfigured": "Nicht konfiguriert",
+    "ownerChanged": "Dieses Konto belegt die Anmeldemethode nicht mehr. Deine Änderungen bleiben erhalten.",
     "password": "Anmeldepasswort",
     "passwordDescription": "Wird mit den Kontodaten der Erweiterung gespeichert und kann in Sicherungen und Synchronisierung enthalten sein. Gemeint ist das Website-Passwort, kein API-Schlüssel.",
     "passwordMethod": "Passwortanmeldung",

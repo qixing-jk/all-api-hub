@@ -529,6 +529,7 @@
     "nativeCheckInExplanation": "When check-in needs a webpage, the extension will try to sign in to this account for you. You can also sign in through your browser first. You may need to complete a CAPTCHA.",
     "nativeCheckInTitle": "Sign in for webpage check-in",
     "notConfigured": "Not configured",
+    "ownerChanged": "This account no longer holds the login method. Your edits are still here.",
     "password": "Login password",
     "passwordDescription": "Saved with extension account data and may be included in backups and sync. This is the website password, not an API key.",
     "passwordMethod": "Password login",

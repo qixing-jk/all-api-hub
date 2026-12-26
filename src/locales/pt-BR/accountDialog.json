@@ -529,6 +529,7 @@
     "nativeCheckInExplanation": "Quando o check-in precisar de uma página web, a extensão tentará entrar nesta conta por você. Você também pode entrar antes pelo navegador. Talvez precise resolver um CAPTCHA.",
     "nativeCheckInTitle": "Entrar para fazer check-in na página do site",
     "notConfigured": "Não configurado",
+    "ownerChanged": "Esta conta não usa mais esse método de login. Suas alterações foram mantidas.",
     "password": "Senha de login",
     "passwordDescription": "Salva nos dados da conta da extensão e pode ser incluída em backups e sincronização. É a senha do site, não uma chave de API.",
     "passwordMethod": "Login com senha",

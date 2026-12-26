@@ -32,6 +32,7 @@ import { TOKEN_PROVISIONING_TEST_IDS } from "~/features/TokenProvisioning/testId
 import toast from "~/lib/notify"
 import enAccountDialog from "~/locales/en/accountDialog.json"
 import { ACCOUNT_POST_SAVE_WORKFLOW_STEPS } from "~/services/accounts/accountPostSaveWorkflow"
+import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { getAccountFormIssues } from "~/services/accounts/editing/accountFormValidation"
 import { CREATED_RUNTIME_SECRET_CORRELATION_KINDS as correlationKinds } from "~/services/accounts/keys/createdRuntimeSecret"
 import { AutoDetectErrorType } from "~/services/accounts/utils/autoDetectUtils"
@@ -503,9 +504,24 @@ vi.mock("~/services/productAnalytics/runtime/dispatch", () => ({
 }))
 
 describe("AccountDialog", () => {
-  it.each([false, true])(
-    "only confirms a switch to the login owner when the draft has edits (dirty %s)",
-    async (dirty) => {
+  it.each([
+    "clean",
+    "dirty",
+    "released",
+    "deleted",
+    "read-error",
+    "new-edits",
+    "late-error",
+  ])(
+    "rechecks the login owner before leaving the editor (%s)",
+    async (scenario) => {
+      const dirty = scenario !== "clean"
+      const read = vi
+        .spyOn(accountQueries, "getAllAccountsOrThrow")
+        .mockResolvedValue(claimOwners)
+      onTestFinished(() => {
+        read.mockRestore()
+      })
       const user = userEvent.setup()
       const siteUrl = "https://agentrouter.org"
       const methodId = AUTO_CHECKIN_METHOD_IDS.AgentRouterLoginCheckIn
@@ -549,6 +565,12 @@ describe("AccountDialog", () => {
       ownerRows.push(owner)
       claimOwners.push(
         buildSiteAccount({
+          id: "target",
+          site_url: siteUrl,
+          ...common,
+          user_updated_at: 1,
+        }),
+        buildSiteAccount({
           id: "owner",
           site_url: siteUrl,
           site_type: SITE_TYPES.NEW_API,
@@ -563,6 +585,7 @@ describe("AccountDialog", () => {
       })
       const account = buildDisplaySiteData({
         id: "target",
+        userId: "12",
         baseUrl: siteUrl,
         siteType: SITE_TYPES.NEW_API,
       })
@@ -576,7 +599,29 @@ describe("AccountDialog", () => {
           onError={vi.fn()}
         />
       )
+      vi.mocked(autoCheckinStorage.getStatus).mockResolvedValue({
+        accountsSnapshot: [
+          {
+            accountId: "target",
+            accountName: "Target",
+            siteType: SITE_TYPES.NEW_API,
+            detectionEnabled: true,
+            autoCheckinEnabled: true,
+            providerAvailable: true,
+            lastResult: {
+              accountId: "target",
+              accountName: "Target",
+              status: "failed",
+              reasonCode: "authentication_required",
+              rawMessage: "Saved login failed",
+              timestamp: 2,
+              methodId,
+            },
+          },
+        ],
+      })
       const view = render(editor())
+      expect(await screen.findByText("Saved login failed")).toBeVisible()
       const openOwner = async () =>
         user.click(
           await screen.findByRole("button", {
@@ -596,11 +641,42 @@ describe("AccountDialog", () => {
         await user.keyboard("{Escape}")
         expect(mockOpenEditAccount).not.toHaveBeenCalled()
         await openOwner()
+        const pending = createDeferred<typeof claimOwners>()
+        const delayed = scenario === "new-edits" || scenario === "late-error"
+        if (delayed) read.mockReturnValue(pending.promise)
+        if (scenario === "deleted") read.mockResolvedValue([])
+        if (scenario === "released")
+          read.mockResolvedValue(
+            claimOwners.map((account) => ({ ...account, login: undefined })),
+          )
+        if (scenario === "read-error")
+          read.mockRejectedValue(new Error("storage unavailable"))
         await user.click(
           screen.getByRole("button", {
             name: "accountDialog:login.leaveAndEditOwner",
           }),
         )
+        if (delayed) {
+          mockState.draft = { ...mockState.draft, notes: "More edits" }
+          view.rerender(editor())
+          await act(async () => {
+            if (scenario === "new-edits") pending.resolve(claimOwners)
+            else pending.reject(new Error("stale read"))
+          })
+          expect(mockOpenEditAccount).not.toHaveBeenCalled()
+          expect(toast.error).not.toHaveBeenCalled()
+          return
+        }
+      }
+      if (scenario !== "dirty" && scenario !== "clean") {
+        expect(mockOpenEditAccount).not.toHaveBeenCalled()
+        expect(
+          screen.getByRole("button", {
+            name: "accountDialog:login.editClaimOwnerMethod",
+          }),
+        ).toBeVisible()
+        expect(toast.error).toHaveBeenCalled()
+        return
       }
       expect(mockOpenEditAccount).toHaveBeenCalledExactlyOnceWith(owner, {
         focusSection: ACCOUNT_FORM_SECTIONS.LOGIN,

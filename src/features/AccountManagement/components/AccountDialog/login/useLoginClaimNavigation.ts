@@ -1,7 +1,16 @@
 import { isEqual } from "lodash-es"
 import { useEffect, useRef, useState } from "react"
+import { useTranslation } from "react-i18next"
 
 import type { DialogAccountActions } from "~/features/AccountManagement/dialogs/useDialogStateContext"
+import toast from "~/lib/notify"
+import {
+  resolveLoginProviderClaims,
+  type LoginClaimTarget,
+  type LoginProviderClaimConflict,
+} from "~/services/accountLogin/providerClaims"
+import { loginProviderEvidence } from "~/services/accountLogin/providerEvidence"
+import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import type { DisplaySiteData } from "~/types"
 
 import { ACCOUNT_FORM_SECTIONS } from "../form/accountFormSections"
@@ -11,19 +20,32 @@ import type { AccountDialogDraft } from "../models"
 export function useLoginClaimNavigation({
   editableAccountId,
   showAccountForm,
-  url,
+  claimTarget,
+  claimedLoginProviders,
   draft,
   displayData,
   openEditAccount,
 }: {
   editableAccountId?: string
   showAccountForm: boolean
-  url: string
+  claimTarget: LoginClaimTarget
+  claimedLoginProviders: readonly LoginProviderClaimConflict[]
   draft: AccountDialogDraft
   displayData: readonly DisplaySiteData[]
   openEditAccount: DialogAccountActions["openEditAccount"]
 }) {
-  const [pendingClaimOwner, setPendingClaimOwner] = useState<DisplaySiteData>()
+  const { t } = useTranslation("accountDialog")
+  const url = claimTarget.site_url
+  const [pendingClaimOwner, setPendingClaimOwner] =
+    useState<LoginProviderClaimConflict>()
+  const request = useRef<symbol | null>(null)
+  // A late read must never replace a newer draft or reopen a closed dialog.
+  useEffect(
+    () => () => {
+      request.current = null
+    },
+    [draft, url, editableAccountId, showAccountForm],
+  )
   // Compare the hydrated form only on navigation. A new or restored draft
   // has no clean saved baseline and must not be silently discarded.
   const initialEditor = useRef<{
@@ -46,12 +68,43 @@ export function useLoginClaimNavigation({
     }
   }, [editableAccountId, showAccountForm, draft, url])
 
-  const openClaimOwner = (owner: DisplaySiteData) => {
+  const openClaimOwner = async (claim: LoginProviderClaimConflict) => {
     setPendingClaimOwner(undefined)
-    openEditAccount(owner, { focusSection: ACCOUNT_FORM_SECTIONS.LOGIN })
+    const owner = displayData.find(
+      (candidate) => candidate.id === claim.owner.id,
+    )
+    const token = Symbol()
+    request.current = token
+    try {
+      const [accounts, evidence] = await Promise.all([
+        accountQueries.getAllAccountsOrThrow(),
+        loginProviderEvidence.readAll(),
+      ])
+      if (request.current !== token) return
+      const current = resolveLoginProviderClaims({
+        accounts,
+        target: claimTarget,
+        evidence,
+      })
+      if (
+        !owner ||
+        !current.some(
+          (item) =>
+            item.owner.id === owner.id && item.provider === claim.provider,
+        )
+      ) {
+        toast.error(t("login.ownerChanged"))
+        return
+      }
+      openEditAccount(owner, { focusSection: ACCOUNT_FORM_SECTIONS.LOGIN })
+    } catch {
+      if (request.current === token) toast.error(t("messages.loadFailed"))
+    }
   }
   const requestClaimOwnerEdit = (accountId: string) => {
-    const owner = displayData?.find((candidate) => candidate.id === accountId)
+    const owner = claimedLoginProviders.find(
+      (claim) => claim.owner.id === accountId,
+    )
     if (!owner) return
     const initial = initialEditor.current
     if (
@@ -63,7 +116,7 @@ export function useLoginClaimNavigation({
         { ...draft, loginChanged: undefined },
       )
     ) {
-      openClaimOwner(owner)
+      void openClaimOwner(owner)
     } else setPendingClaimOwner(owner)
   }
 
@@ -73,7 +126,7 @@ export function useLoginClaimNavigation({
       isOpen: Boolean(pendingClaimOwner),
       onClose: () => setPendingClaimOwner(undefined),
       onConfirm: () => {
-        if (pendingClaimOwner) openClaimOwner(pendingClaimOwner)
+        if (pendingClaimOwner) void openClaimOwner(pendingClaimOwner)
       },
     },
   }

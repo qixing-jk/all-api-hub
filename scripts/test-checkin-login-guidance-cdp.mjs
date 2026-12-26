@@ -20,7 +20,6 @@ import {
   getAccountManagementListItemTestId,
 } from "../src/features/AccountManagement/testIds.ts"
 import { SITE_TYPES } from "../src/services/accountSiteDefinitions/identifiers.ts"
-import { AUTO_CHECKIN_STORAGE_KEYS } from "../src/services/core/storageKeys.ts"
 import {
   AUTO_CHECKIN_SKIP_REASON,
   CHECKIN_RESULT_STATUS,
@@ -30,8 +29,8 @@ import { applyIsolateFlag, isIsolatedDevProfile } from "./cdp/dev-profile.mjs"
 import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
 import {
   getAccounts,
-  withStoredValue,
   withTemporaryAccount,
+  withTemporaryCheckInResult,
 } from "./cdp/sandbox.mjs"
 import { openExtensionPage } from "./cdp/ui-driver.mjs"
 import { loadLocalEnv } from "./utils/local-env.mjs"
@@ -235,40 +234,35 @@ try {
       rawMessage: "Synthetic acceptance result",
       timestamp: Date.now(),
     }
-    await withStoredValue(
-      worker,
-      AUTO_CHECKIN_STORAGE_KEYS.AUTO_CHECKIN_STATUS,
-      { perAccount: { [fixture.id]: result } },
-      async () => {
-        await page.reload({ waitUntil: "domcontentloaded" })
-        const dialog = await openEditor(fixture.id)
-        const loginSection = dialog.getByTestId(
-          ACCOUNT_MANAGEMENT_TEST_IDS.accountFormSectionLogin,
-        )
-        await expect(
-          loginSection.getByText("Synthetic acceptance result", {
-            exact: true,
-          }),
-        ).toBeVisible()
-        await loginSection
-          .getByRole("button", { name: loginCopy.change, exact: true })
-          .click()
-        await expect(
-          loginSection.getByRole("combobox", { name: loginCopy.method }),
-        ).toBeFocused()
-        await loginSection
-          .getByRole("button", { name: loginCopy.viewEvidence })
-          .click()
-        await expect(
-          loginSection.getByText(loginCopy.evidenceExplanation),
-        ).toBeVisible()
-        await loginSection.screenshot({
-          path: path.join(evidenceDir, "check-in-result.png"),
-          animations: "disabled",
-        })
-        await closeEditor(dialog)
-      },
-    )
+    await withTemporaryCheckInResult(worker, result, async () => {
+      await page.reload({ waitUntil: "domcontentloaded" })
+      const dialog = await openEditor(fixture.id)
+      const loginSection = dialog.getByTestId(
+        ACCOUNT_MANAGEMENT_TEST_IDS.accountFormSectionLogin,
+      )
+      await expect(
+        loginSection.getByText("Synthetic acceptance result", {
+          exact: true,
+        }),
+      ).toBeVisible()
+      await loginSection
+        .getByRole("button", { name: loginCopy.change, exact: true })
+        .click()
+      await expect(
+        loginSection.getByRole("combobox", { name: loginCopy.method }),
+      ).toBeFocused()
+      await loginSection
+        .getByRole("button", { name: loginCopy.viewEvidence })
+        .click()
+      await expect(
+        loginSection.getByText(loginCopy.evidenceExplanation),
+      ).toBeVisible()
+      await loginSection.screenshot({
+        path: path.join(evidenceDir, "check-in-result.png"),
+        animations: "disabled",
+      })
+      await closeEditor(dialog)
+    })
   })
 
   results.push({ persistedCheckInResult: true })

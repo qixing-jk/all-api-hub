@@ -529,6 +529,7 @@
     "nativeCheckInExplanation": "Cuando la asistencia requiera una página web, la extensión intentará iniciar sesión en esta cuenta por ti. También puedes iniciar sesión antes en el navegador. Es posible que debas resolver un CAPTCHA.",
     "nativeCheckInTitle": "Iniciar sesión para registrar asistencia en la web",
     "notConfigured": "Sin configurar",
+    "ownerChanged": "Esta cuenta ya no usa el método de inicio de sesión. Tus cambios se conservan.",
     "password": "Contraseña de inicio de sesión",
     "passwordDescription": "Se guarda con los datos de la cuenta de la extensión y puede incluirse en copias de seguridad y sincronización. Es la contraseña del sitio, no una clave API.",
     "passwordMethod": "Inicio de sesión con contraseña",
