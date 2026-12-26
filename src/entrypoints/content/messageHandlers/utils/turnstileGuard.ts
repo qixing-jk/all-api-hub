@@ -350,7 +350,7 @@ export async function readAssistedPageToken(
 }
 
 /** Read whether the page-world Turnstile client has produced a response. */
-export async function readAssistedPageVerification(
+async function readAssistedPageVerification(
   assist: TurnstileUserAssist | undefined,
   allowExecute: boolean,
 ): Promise<boolean> {
