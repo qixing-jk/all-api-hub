@@ -16,14 +16,30 @@ describe("check-in mutation admission", () => {
   it.each([
     { path: AUTO_CHECKIN_USER_CHECKIN_ENDPOINT, eligible: true },
     { path: "/api/user/custom-checkin", eligible: false },
+    {
+      siteUrl: "https://ai.xmiaom.com",
+      path: "/api/user/daily-reward",
+      eligible: true,
+    },
+    {
+      siteUrl: "https://ai.xmiaom.com",
+      path: "/api/user/checkin",
+      eligible: false,
+    },
   ])(
-    "compares the effective path when the saved route is $path",
-    async ({ path, eligible }) => {
+    "compares the effective path when the saved route is $path on $siteUrl",
+    async ({ path, eligible, siteUrl }) => {
       const methodId = AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn
       const registration = autoCheckinMethodRegistry.resolveById(methodId)
       if (!registration)
         throw new Error("Expected New API provider registration")
       const expectedAccount = buildSiteAccount({
+        ...(siteUrl
+          ? {
+              site_url: siteUrl,
+              cookieAuth: { sessionCookie: "session=fixture" },
+            }
+          : {}),
         site_type: SITE_TYPES.NEW_API,
         checkIn: createCompatibilityCheckInConfig({
           siteType: SITE_TYPES.NEW_API,
@@ -54,6 +70,30 @@ describe("check-in mutation admission", () => {
       )
     },
   )
+
+  it("requires a dashboard session even when the route is unchanged", async () => {
+    const registration = autoCheckinMethodRegistry.resolveById(
+      AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+    )
+    if (!registration) throw new Error("Missing New API provider")
+    const account = buildSiteAccount({
+      site_url: "https://ai.xmiaom.com",
+      site_type: SITE_TYPES.NEW_API,
+      checkIn: createCompatibilityCheckInConfig({
+        siteType: SITE_TYPES.NEW_API,
+        supported: true,
+        automaticExecutionEnabled: true,
+      }),
+    })
+    await expect(
+      inspectCheckInMutationAdmission({
+        expectedAccount: account,
+        account,
+        registration,
+        globalAutomaticExecutionEnabled: true,
+      }),
+    ).resolves.toEqual({ eligible: false, reason: "authentication_required" })
+  })
 
   it("rejects a captured provider after another supported method is selected", async () => {
     const captured = "denxio:daily-checkin"

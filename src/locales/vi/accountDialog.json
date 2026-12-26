@@ -157,6 +157,7 @@
     "copy": "Sao chép nội dung",
     "copyAndOpen": "Sao chép báo cáo và mở GitHub",
     "copyFailed": "Sao chép thất bại. Thử lại hoặc mở phần nội dung để sao chép thủ công.",
+    "dailyRewardSessionRequired": "Cần có phiên đăng nhập trên trang web để xem trạng thái phần thưởng hằng ngày. Lần quét này đã bỏ qua truy vấn đó.",
     "details": "Trạng thái tiện ích và điểm danh",
     "disclosure": "Báo cáo sẽ mở trên GitHub để bạn xem lại và gửi. Hãy xóa thông tin bạn không muốn công khai.",
     "editReport": "Sửa thông tin chẩn đoán",

@@ -157,6 +157,7 @@
     "copy": "複製內容",
     "copyAndOpen": "複製報告並前往 GitHub",
     "copyFailed": "複製失敗。請重試，或展開提交內容手動複製。",
+    "dailyRewardSessionRequired": "查詢每日獎勵狀態需要官網登入工作階段，本次掃描已略過這項查詢。",
     "details": "擴充功能與簽到狀態",
     "disclosure": "將在 GitHub 開啟這份報告，由你確認提交。請先檢查不想公開的資訊。",
     "editReport": "編輯診斷資訊",

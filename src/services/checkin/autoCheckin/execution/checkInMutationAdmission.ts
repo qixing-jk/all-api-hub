@@ -1,23 +1,10 @@
-import {
-  CHECK_IN_EXECUTION_SKIP_REASONS,
-  CHECK_IN_PROVIDER_READINESS_REASONS,
-} from "~/constants/checkIn"
+import { CHECK_IN_EXECUTION_SKIP_REASONS } from "~/constants/checkIn"
 import { normalizeAccountSiteProfileUrlForOriginKey } from "~/services/accounts/accountSiteProfile/urls"
 import { normalizeAccountIdentity } from "~/services/accounts/identity/accountIdentity"
-import { readCheckInRoutePath } from "~/services/checkin/autoCheckin/configuration/routeOverrides"
 import { inspectAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/inspection"
 import type { AutoCheckinMethodRegistration } from "~/services/checkin/autoCheckin/providers/registry"
 import type { DisplaySiteData, SiteAccount } from "~/types"
-import type { CheckInConfig, CheckInExecutionSkipReason } from "~/types/checkIn"
-
-export const toProviderReadinessSkipReason = (
-  reason:
-    | typeof CHECK_IN_PROVIDER_READINESS_REASONS.AccountDataMissing
-    | typeof CHECK_IN_PROVIDER_READINESS_REASONS.CredentialsMissing,
-): CheckInExecutionSkipReason =>
-  reason === CHECK_IN_PROVIDER_READINESS_REASONS.CredentialsMissing
-    ? CHECK_IN_EXECUTION_SKIP_REASONS.CredentialsMissing
-    : CHECK_IN_EXECUTION_SKIP_REASONS.AccountDataMissing
+import type { CheckInExecutionSkipReason } from "~/types/checkIn"
 
 /** A saved account can be edited to point at another deployment or user. */
 export function checkInAccountIdentity(
@@ -45,20 +32,6 @@ export const hasSameCheckInAccountIdentity = (
   checkInAccountIdentity(latestAccount) ===
     checkInAccountIdentity(currentAccount)
 
-/** Compare the routes that will be requested, regardless of override metadata. */
-function hasSameCheckInRoute(
-  registration: AutoCheckinMethodRegistration,
-  expected: CheckInConfig,
-  latest: CheckInConfig,
-): boolean {
-  const canonicalRoute = registration.provider.canonicalRoutePath
-  return (
-    !canonicalRoute ||
-    readCheckInRoutePath(expected, registration.id, canonicalRoute) ===
-      readCheckInRoutePath(latest, registration.id, canonicalRoute)
-  )
-}
-
 /** Shared POST policy; callers own account reload and their failure presentation. */
 export async function inspectCheckInMutationAdmission(input: {
   expectedAccount: SiteAccount
@@ -80,7 +53,8 @@ export async function inspectCheckInMutationAdmission(input: {
   if (
     !account ||
     !hasSameCheckInAccountIdentity(expectedAccount, account) ||
-    !hasSameCheckInRoute(registration, expectedAccount.checkIn, account.checkIn)
+    provider.resolveRoutePath?.(expectedAccount) !==
+      provider.resolveRoutePath?.(account)
   )
     return accountUnavailable
 
@@ -126,7 +100,7 @@ export async function inspectCheckInMutationAdmission(input: {
   if (!readiness.ready) {
     return {
       eligible: false,
-      reason: toProviderReadinessSkipReason(readiness.reason),
+      reason: readiness.reason,
     }
   }
   if (

@@ -61,6 +61,7 @@ export const AUTO_CHECKIN_METHOD_IDS = {
   HubwayDailyCheckIn: "hubway:daily-checkin",
   InfistarDailyCheckIn: "infistar:daily-checkin",
   XingyaDailyCheckIn: "xingya:daily-checkin",
+  XmiaomDailyCheckIn: "xmiaom:daily-checkin",
   PmplanDailyCheckIn: "pmplan:daily-checkin",
   GptGodDailyCheckIn: "gptgod:daily-checkin",
   RouterParkDailyCheckIn: "routerpark:daily-checkin",
@@ -107,6 +108,7 @@ export const CHECK_IN_METHOD_UNKNOWN_REASONS = [
 ] as const
 
 export const CHECK_IN_PROVIDER_READINESS_REASONS = {
+  AuthenticationRequired: "authentication_required",
   AccountDataMissing: "account_data_missing",
   CredentialsMissing: "credentials_missing",
 } as const
@@ -226,7 +228,8 @@ export const CHECK_IN_EXECUTION_SKIP_REASONS = {
   StatusUnavailable: "status_unavailable",
   NoProvider: "no_provider",
   AccountDataMissing: CHECK_IN_PROVIDER_READINESS_REASONS.AccountDataMissing,
-  AuthenticationRequired: "authentication_required",
+  AuthenticationRequired:
+    CHECK_IN_PROVIDER_READINESS_REASONS.AuthenticationRequired,
   CredentialsMissing: CHECK_IN_PROVIDER_READINESS_REASONS.CredentialsMissing,
   NetworkError: "network_error",
   SourceUnavailable: "source_unavailable",

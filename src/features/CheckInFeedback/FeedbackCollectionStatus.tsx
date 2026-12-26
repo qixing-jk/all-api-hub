@@ -15,6 +15,7 @@ export function FeedbackCollectionStatus({
   scanStatus,
   scanning,
   authUnavailable,
+  sessionQuerySkipped,
   recordState,
   reloading,
   reloadExecution,
@@ -23,6 +24,7 @@ export function FeedbackCollectionStatus({
   scanStatus: FeedbackCollectionStatus
   scanning: boolean
   authUnavailable: boolean
+  sessionQuerySkipped: boolean
   recordState: FeedbackExecutionRecord
   reloading: boolean
   reloadExecution?: () => Promise<void>
@@ -56,6 +58,9 @@ export function FeedbackCollectionStatus({
                   ? t("checkInFeedback.scanPartial")
                   : t("checkInFeedback.scanEmpty")}
           </p>
+          {sessionQuerySkipped && (
+            <p>{t("checkInFeedback.dailyRewardSessionRequired")}</p>
+          )}
           {authUnavailable && <p>{t("checkInFeedback.authUnavailable")}</p>}
         </div>
       </InlineMessage>

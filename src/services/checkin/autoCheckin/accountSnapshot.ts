@@ -59,11 +59,11 @@ export function buildAutoCheckinAccountSnapshot(
       ? toAutoCheckinSkipReason(executionEligibility.skipReason)
       : undefined
 
-  const providerAvailable = compatibility.providerAvailable
+  const { providerAvailable, providerReadiness } = compatibility
   if (!skipReason && !providerAvailable) {
     skipReason =
-      compatibility.providerReadiness?.ready === false
-        ? toAutoCheckinSkipReason(compatibility.providerReadiness.reason)
+      providerReadiness?.ready === false
+        ? toAutoCheckinSkipReason(providerReadiness.reason)
         : AUTO_CHECKIN_SKIP_REASON.NO_PROVIDER
   }
 
@@ -98,6 +98,11 @@ export function buildAutoCheckinAccountSnapshot(
         ? selectedStatus.evidence.legacyDayKey
         : undefined,
     skipReason,
+    ...(providerReadiness?.ready === false &&
+    providerReadiness.messageKey &&
+    skipReason === toAutoCheckinSkipReason(providerReadiness.reason)
+      ? { skipMessage: { messageKey: providerReadiness.messageKey } }
+      : {}),
     ...(rewardStates
       ? {
           rewardMethodId: methodId,

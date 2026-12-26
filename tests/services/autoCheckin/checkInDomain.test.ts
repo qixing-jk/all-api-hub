@@ -323,6 +323,64 @@ describe("automatic check-in discovery policy", () => {
     ).toBe(false)
   })
 
+  it("probes an unseen registered replacement after cooldown without disturbing existing choices", () => {
+    const config = createConfig({ [NEW_API_METHOD_ID]: matched })
+    config.selection = { mode: "automatic", methodId: NEW_API_METHOD_ID }
+    const replacement = AUTO_CHECKIN_METHOD_IDS.XmiaomDailyCheckIn
+    const now = 100 + AUTOMATIC_CHECK_IN_DISCOVERY_COOLDOWN_MS
+    const input = {
+      config,
+      candidateMethodIds: [NEW_API_METHOD_ID, replacement, XINGYA_METHOD_ID],
+      now,
+    }
+    config.methodKnowledge.lastFullDiscoveryAt = 100
+    expect(shouldAutomaticallyDiscoverCheckIn(input)).toBe(true)
+    expect(shouldAutomaticallyDiscoverCheckIn({ ...input, now: now - 1 })).toBe(
+      false,
+    )
+    expect(
+      shouldAutomaticallyDiscoverCheckIn({ ...input, accountDisabled: true }),
+    ).toBe(false)
+    expect(
+      shouldAutomaticallyDiscoverCheckIn({
+        ...input,
+        globalAutomaticExecutionEnabled: false,
+      }),
+    ).toBe(false)
+    expect(
+      shouldAutomaticallyDiscoverCheckIn({
+        ...input,
+        candidateMethodIds: [NEW_API_METHOD_ID, XINGYA_METHOD_ID],
+      }),
+    ).toBe(false)
+    config.automaticExecutionEnabled = false
+    expect(shouldAutomaticallyDiscoverCheckIn(input)).toBe(false)
+    config.automaticExecutionEnabled = true
+    config.selection = { mode: "manual", methodId: NEW_API_METHOD_ID }
+    expect(shouldAutomaticallyDiscoverCheckIn(input)).toBe(false)
+    config.selection = { mode: "automatic", methodId: NEW_API_METHOD_ID }
+    config.routeOverrides = {
+      [NEW_API_METHOD_ID]: {
+        path: "/my-route",
+        source: "manual",
+        observedAt: 1,
+      },
+    }
+    expect(shouldAutomaticallyDiscoverCheckIn(input)).toBe(false)
+    delete config.routeOverrides
+    const selected = config.methodKnowledge.methods[NEW_API_METHOD_ID]!
+    selected.status = {
+      outcome: "known",
+      availability: "enabled",
+      today: "checked",
+      evidence: { source: "probe", observedAt: now },
+    }
+    expect(shouldAutomaticallyDiscoverCheckIn(input)).toBe(false)
+    delete selected.status
+    config.methodKnowledge.methods[replacement] = { detection: unsupported }
+    expect(shouldAutomaticallyDiscoverCheckIn(input)).toBe(false)
+  })
+
   it.each(["lastFullDiscoveryAt", "lastAutomaticDiscoveryAttemptAt"] as const)(
     "honors persisted %s at the exact cooldown boundary",
     (timestampField) => {

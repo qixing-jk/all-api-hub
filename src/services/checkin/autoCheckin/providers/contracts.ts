@@ -10,6 +10,7 @@ import type {
 import type { AutoCheckinProviderOutcome } from "~/services/checkin/autoCheckin/providers/types"
 import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import type { SiteAccount } from "~/types"
+import type { CheckInReadinessMessageKey } from "~/types/autoCheckin"
 import type {
   CheckInMethodDetection,
   CheckInMethodStatus,
@@ -25,6 +26,8 @@ export const CHECK_IN_STATUS_DAY_GUARD_OWNERS = {
 /** Read-only context shared by discovery and selected status refresh. */
 export interface AutoCheckinProviderReadContext {
   account?: SiteAccount
+  /** This read can settle a stored result, even without an execution context. */
+  verifyResult?: boolean
   /** Only authorized execution admission may renew credentials; discovery and reconciliation stay passive. */
   authenticationRecovery?: Pick<
     AutoCheckinProviderContext,
@@ -94,6 +97,7 @@ export type AutoCheckinProviderReadiness =
   | { ready: true }
   | {
       ready: false
+      messageKey?: CheckInReadinessMessageKey
       reason: (typeof CHECK_IN_PROVIDER_READINESS_REASONS)[keyof typeof CHECK_IN_PROVIDER_READINESS_REASONS]
     }
 
@@ -107,6 +111,8 @@ export interface AutoCheckinProvider {
     getAuthenticatedStatus: NonNullable<AutoCheckinProvider["getStatus"]>
     /** Reconfirm an imported selection within the same authenticated execution. */
     detect?: AutoCheckinProvider["detect"]
+    /** Localized guidance for the latest denied status read in this attempt. */
+    readonly accessFailureMessageKey?: CheckInReadinessMessageKey
   }
   /** Maps provider-specific status errors for both discovery and execution. */
   classifyStatusError?: (error: unknown) => CheckInMethodUnknownReason
@@ -128,8 +134,8 @@ export interface AutoCheckinProvider {
    * are otherwise identical, so an override never invents a new protocol.
    */
   readonly supportsRouteOverride?: boolean
-  /** The route's default path, so route discovery can skip it. */
-  readonly canonicalRoutePath?: string
+  /** The actual account path for discovery exclusion and mutation admission. */
+  resolveRoutePath?: (account: SiteAccount) => string
   /**
    * Read-only probe for one candidate path offered by the deployment's own
    * assets. Returns a verified status, or `undefined` when the path is not this

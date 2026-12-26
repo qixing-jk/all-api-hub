@@ -22,6 +22,7 @@ import {
 } from "~/services/productAnalytics/contracts"
 import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
 import { AutoCheckinMessageTypes } from "~/services/runtimeMessaging/messageTypes"
+import { AuthTypeEnum } from "~/types"
 import { CHECKIN_RESULT_STATUS } from "~/types/autoCheckin"
 import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
 import { act, render, renderHook } from "~~/tests/test-utils/render"
@@ -56,6 +57,54 @@ vi.mock("~/features/CheckInFeedback/useCheckInFeedback", () => ({
 
 describe("AccountActionButtons", () => {
   setupAccountActionButtonsTest()
+
+  it("opens the account site from a same-day login failure without repeating quick check-in", async () => {
+    const { openAccountBaseUrl } = await import("~/utils/navigation/sitePages")
+    vi.mocked(openAccountBaseUrl).mockResolvedValue(undefined)
+    const site = buildDisplaySiteData({
+      id: "daily",
+      authType: AuthTypeEnum.Cookie,
+      checkIn: createEnabledCheckIn(),
+    })
+    sendRuntimeMessageMock
+      .mockResolvedValueOnce({ success: true })
+      .mockResolvedValueOnce({
+        success: true,
+        data: {
+          perAccount: {
+            daily: {
+              status: "failed",
+              reasonCode: "authentication_required",
+              messageKey: "autoCheckin:providerFallback.dailyLoginRequired",
+              retryable: false,
+            },
+          },
+        },
+      })
+    const { result } = renderHook(() =>
+      useAccountRowActions({
+        site,
+        onCopyKey: vi.fn(),
+        onDeleteAccount: vi.fn(),
+      }),
+    )
+    await act(async () => {
+      await result.current.handleQuickCheckin()
+    })
+    expect(openAccountBaseUrl).not.toHaveBeenCalled()
+    expect(toastWarningMock).toHaveBeenCalledWith(
+      expect.stringContaining("autoCheckin:providerFallback.dailyLoginCookie"),
+      expect.objectContaining({ duration: 10_000, banner: true }),
+    )
+    const action = toastWarningMock.mock.calls[0]?.[1]?.action
+    expect(toastWarningMock.mock.calls[0]?.[1]?.secondaryAction?.label).toBe(
+      "accountDialog:title.edit",
+    )
+    expect(action?.label).toBe("autoCheckin:execution.actions.openSite")
+    await action.onClick()
+    expect(openAccountBaseUrl).toHaveBeenCalledExactlyOnceWith(site)
+    expect(sendRuntimeMessageMock).toHaveBeenCalledTimes(2)
+  })
 
   it.each([
     [

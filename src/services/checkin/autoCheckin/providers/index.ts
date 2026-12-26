@@ -62,6 +62,7 @@ import { xiaoenProvider } from "./xiaoen"
 import { xingchiProvider } from "./xingchi"
 import { xingyaProvider } from "./xingya"
 import { xishuApiProvider } from "./xishuApi"
+import { xmiaomProvider } from "./xmiaom"
 import { yboProvider } from "./ybo"
 import { zdxjlProvider } from "./zdxjl"
 
@@ -119,6 +120,7 @@ const PROVIDER_BY_METHOD_ID = {
   [AUTO_CHECKIN_METHOD_IDS.ApiKeyCasaDailyCheckIn]: apiKeyCasaProvider,
   [AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn]: hubwayProvider,
   [AUTO_CHECKIN_METHOD_IDS.XingyaDailyCheckIn]: xingyaProvider,
+  [AUTO_CHECKIN_METHOD_IDS.XmiaomDailyCheckIn]: xmiaomProvider,
   [AUTO_CHECKIN_METHOD_IDS.GptGodDailyCheckIn]: gptGodProvider,
   [AUTO_CHECKIN_METHOD_IDS.RouterParkDailyCheckIn]: routerParkProvider,
   [AUTO_CHECKIN_METHOD_IDS.KakouAiDailyCheckIn]: kakouAiProvider,

@@ -7,6 +7,10 @@ import { BASIC_SETTINGS_TAB_IDS } from "~/constants/basicSettingsTabs"
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { Z_INDEX } from "~/constants/designTokens"
 import { AccountCredentialRecoveryGuidance } from "~/features/AccountManagement/credentialRecovery/AccountCredentialRecoveryGuidance"
+import {
+  openDailyLoginRecovery,
+  type DailyLoginAccount,
+} from "~/features/AccountManagement/credentialRecovery/guidance"
 import CheckinAwards from "~/features/AutoCheckin/results/CheckinAwards"
 import type { ResultsTableActionsProps } from "~/features/AutoCheckin/results/ResultsTable.types"
 import ResultsTableRowActions from "~/features/AutoCheckin/results/ResultsTableRowActions"
@@ -26,6 +30,7 @@ import { cn } from "~/lib/utils"
 import { checkInAccountIdentity } from "~/services/checkin/autoCheckin/execution/checkInMutationAdmission"
 import {
   isAgentRouterAuthorizationFailure,
+  isDailyLoginFailure,
   isWebsiteCheckInRequired,
 } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import {
@@ -37,6 +42,7 @@ import type { SiteTypeMismatch } from "~/services/siteDetection/siteTypeMismatch
 import type { CurrencyType, DisplaySiteData } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
+  CHECK_IN_RESULT_MESSAGE_KEYS,
   CHECKIN_RESULT_STATUS,
   type CheckinAccountResult,
 } from "~/types/autoCheckin"
@@ -48,6 +54,7 @@ import {
 interface ResultsTableRowProps extends ResultsTableActionsProps {
   result: CheckinAccountResult
   account?: DisplaySiteData
+  dailyLoginAccount?: DailyLoginAccount
   exchangeRate?: number
   currencyType?: CurrencyType
   siteTypeMismatch?: SiteTypeMismatch
@@ -57,6 +64,7 @@ interface ResultsTableRowProps extends ResultsTableActionsProps {
 export default function ResultsTableRow({
   result,
   account,
+  dailyLoginAccount,
   globalWebAssistEnabled,
   exchangeRate,
   currencyType,
@@ -66,6 +74,7 @@ export default function ResultsTableRow({
 }: ResultsTableRowProps) {
   const { t } = useTranslation(["autoCheckin", "account", "accountDialog"])
   const authorizationFailure = isAgentRouterAuthorizationFailure(result)
+  const dailyLogin = isDailyLoginFailure(result)
   const websiteCheckIn = isWebsiteCheckInRequired(result)
   const hasNewerClaim =
     result.methodId === AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn &&
@@ -104,6 +113,8 @@ export default function ResultsTableRow({
     offerManualRecovery &&
     supportsCheckInWebAssist(result.methodId, account.baseUrl) &&
     result.status === CHECKIN_RESULT_STATUS.FAILED &&
+    // Changing web assistance cannot accept the site's rules for the user.
+    result.messageKey !== CHECK_IN_RESULT_MESSAGE_KEYS.RulesConfirmation &&
     troubleshootingHintKey !==
       AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS.oauthVerification &&
     account.checkIn.continueWhenVerificationRequired === undefined &&
@@ -176,7 +187,17 @@ export default function ResultsTableRow({
               {getTroubleshootingHintLabel(troubleshootingHintKey)}
             </div>
           )}
-          {account &&
+          {dailyLogin && dailyLoginAccount && (
+            <DailyLoginActions
+              account={dailyLoginAccount}
+              onOpenAccountSite={actionProps.onOpenAccountSite}
+              pendingOpeningSiteAccountIds={
+                actionProps.pendingOpeningSiteAccountIds
+              }
+            />
+          )}
+          {!dailyLogin &&
+            account &&
             (result.status === CHECKIN_RESULT_STATUS.FAILED ||
               result.status === CHECKIN_RESULT_STATUS.SKIPPED) &&
             (result.reasonCode ===
@@ -246,5 +267,46 @@ export default function ResultsTableRow({
         />
       </TableCell>
     </TableRow>
+  )
+}
+
+/** Offer both recovery steps only for an account still present in the latest read. */
+function DailyLoginActions({
+  account,
+  onOpenAccountSite,
+  pendingOpeningSiteAccountIds,
+}: Pick<
+  ResultsTableActionsProps,
+  "onOpenAccountSite" | "pendingOpeningSiteAccountIds"
+> & { account: DailyLoginAccount }) {
+  const { t } = useTranslation(["autoCheckin", "accountDialog"])
+  return (
+    <div className="flex flex-wrap gap-x-3 gap-y-density-1">
+      {onOpenAccountSite && (
+        <WorkflowTransitionButton
+          type="button"
+          size="sm"
+          variant="link"
+          className="h-auto min-h-0 p-0"
+          loading={pendingOpeningSiteAccountIds?.has(account.id)}
+          onClick={() => onOpenAccountSite(account.id)}
+        >
+          {t("execution.actions.openSite")}
+        </WorkflowTransitionButton>
+      )}
+      <WorkflowTransitionButton
+        type="button"
+        size="sm"
+        variant="link"
+        className="h-auto min-h-0 p-0"
+        onClick={() =>
+          void openDailyLoginRecovery(account).catch(() => {
+            // The navigation command reports failures.
+          })
+        }
+      >
+        {t("accountDialog:title.edit")}
+      </WorkflowTransitionButton>
+    </div>
   )
 }

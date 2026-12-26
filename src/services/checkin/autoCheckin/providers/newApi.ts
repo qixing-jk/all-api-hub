@@ -1,4 +1,5 @@
 import {
+  CHECK_IN_METHOD_STATUS_OUTCOMES,
   CHECK_IN_METHOD_UNKNOWN_REASON_CODES,
   CHECK_IN_PROVIDER_READINESS_REASONS,
 } from "~/constants/checkIn"
@@ -9,10 +10,11 @@ import {
   resolveAccountLogin,
 } from "~/services/accountLogin/configCodec"
 import { isStellaisleDeployment } from "~/services/accountSiteDefinitions/deployments"
-import type {
-  NewApiCheckInRecord,
-  NewApiCheckInResponse,
-} from "~/services/apiService/newApiFamily/checkInDto"
+import {
+  NEW_API_SESSION_IDENTITY_ERRORS,
+  NewApiSessionIdentityError,
+} from "~/services/apiAdapters/newApi/account/authenticatedSession"
+import type { NewApiCheckInRecord } from "~/services/apiService/newApiFamily/checkInDto"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
 import {
   API_ERROR_CODES,
@@ -26,6 +28,7 @@ import {
   type ApiTransportRequestObserver,
   type BrowserSessionFallback,
 } from "~/services/apiTransport/type"
+import { createCompatibilityCheckInDetection } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
 import {
   CHECK_IN_CONFIRMATION_KINDS,
   completeSessionCheckIn,
@@ -37,24 +40,35 @@ import {
   CHECK_IN_STATUS_DAY_GUARD_OWNERS,
   type AutoCheckinProvider,
   type AutoCheckinProviderContext,
+  type AutoCheckinProviderReadContext,
 } from "~/services/checkin/autoCheckin/providers/contracts"
 import { detectWithStatusReadback } from "~/services/checkin/autoCheckin/providers/detection"
 import { resolveNativePageCheckinResult } from "~/services/checkin/autoCheckin/providers/newApiNativePage"
 import {
+  alreadyCheckedResult,
+  checkInPostOptions,
   createCheckInRequest,
   fetchCheckedInTodayStatus,
   fetchSingleNewApiCheckInStatus,
   getProviderErrorMessage,
+  isCheckInAccountCurrent,
   isCheckInDisabled,
-  NEW_API_AWARD_SOURCES,
+  isRateLimitedMessage,
   probeCheckInRoute,
-  readNewApiAwards,
+  readClaimStatus,
   resolveCheckInEndpoint,
+  resolveCheckInLogin,
   resolveCheckInUrl,
   resolveNewApiCheckInReadback,
   resolveStandardCheckinResult,
+  sameCheckInCredentials,
   toNewApiMethodStatus,
+  unavailableCheckInStatus,
+  usesDashboardCookieAccount,
+  usesDashboardReward,
+  usesDashboardTokenAccount,
   withNewApiStatusConfirmation,
+  type DailyStatus,
 } from "~/services/checkin/autoCheckin/providers/newApiProtocol"
 import {
   isTurnstileRelatedMessage,
@@ -69,6 +83,7 @@ import {
 import {
   AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS,
   AUTO_CHECKIN_USER_CHECKIN_ENDPOINT,
+  createTerminalFailureResult,
   getEffectiveAuthType,
   isAlreadyCheckedMessage,
   isPermissionFailureMessage,
@@ -77,20 +92,32 @@ import {
   resolveProviderErrorResult,
 } from "~/services/checkin/autoCheckin/providers/shared"
 import type { AutoCheckinProviderOutcome } from "~/services/checkin/autoCheckin/providers/types"
+import { unavailableDashboardAccount } from "~/services/checkin/autoCheckin/providers/xmiaom/mutation"
 import { isCheckInObservationCurrent } from "~/services/checkin/statusObservation"
 import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import type { SiteAccount } from "~/types"
 import { AuthTypeEnum } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
+  CHECK_IN_RESULT_MESSAGE_KEYS,
   CHECKIN_RESULT_STATUS,
   type AutoCheckinSkipReason,
+  type CheckInReadinessMessageKey,
 } from "~/types/autoCheckin"
 import type { TempWindowRequestSource } from "~/types/tempWindowFetch"
 import { normalizeTempWindowRequestSource } from "~/utils/browser/tempWindowRequestSource"
 import { formatLocalDayKey } from "~/utils/core/dayKey"
 
+import { createXmiaomClaim, type XmiaomCalendarProof } from "./xmiaom/claim"
+import { unconfirmedDashboardSession } from "./xmiaom/receipt"
+import {
+  confirmCalendarIdentity,
+  dashboardStatusRequest,
+  getDashboardReadiness,
+} from "./xmiaom/session"
+
 type CheckinResult = AutoCheckinProviderOutcome
+
 /**
  * Extract a numeric HTTP status code from provider errors when present.
  */
@@ -144,22 +171,6 @@ function isAuthOrPermissionFailureMessage(message: string): boolean {
 }
 
 /**
- * Detect rate-limit failures where retrying through a page would add noise.
- */
-function isRateLimitedMessage(message: string): boolean {
-  const normalized = message.toLowerCase()
-  return (
-    normalized.includes("429") ||
-    normalized.includes("rate limit") ||
-    normalized.includes("too many requests") ||
-    normalized.includes("throttle") ||
-    message.includes("频率") ||
-    message.includes("限流") ||
-    message.includes("请求过于频繁")
-  )
-}
-
-/**
  * Decide whether a failed direct check-in should retry through the native page.
  */
 function shouldAttemptNativePageCheckinFallback(params: {
@@ -185,23 +196,27 @@ async function performCheckin(
   protectionBypassExecution: ProtectionBypassExecution,
   observer?: ApiTransportRequestObserver,
   browserSessionFallback?: BrowserSessionFallback,
-): Promise<NewApiCheckInResponse> {
-  return await newApiFamilyRequests.envelope<NewApiCheckInRecord>(
-    createCheckInRequest(
-      account,
-      tempWindowRequestSource,
-      protectionBypassExecution,
-      observer,
-    ),
-    {
+) {
+  const request = createCheckInRequest(
+    account,
+    tempWindowRequestSource,
+    protectionBypassExecution,
+    observer,
+  )
+  const checkinResponse =
+    await newApiFamilyRequests.envelope<NewApiCheckInRecord>(request, {
       endpoint: resolveCheckInEndpoint(account),
       ...(browserSessionFallback ? { browserSessionFallback } : {}),
-      options: {
-        method: "POST",
-        body: "{}",
-      },
-    },
-  )
+      options: checkInPostOptions(account),
+    })
+  const statusAfterFailure = checkinResponse.success
+    ? undefined
+    : await readClaimStatus(
+        account,
+        tempWindowRequestSource,
+        protectionBypassExecution,
+      )
+  return { checkinResponse, statusAfterFailure }
 }
 
 /**
@@ -231,8 +246,6 @@ function resolveDirectFailureReason(params: {
   return AUTO_CHECKIN_SKIP_REASON.UPSTREAM_ERROR
 }
 
-type DailyStatus = Awaited<ReturnType<typeof fetchCheckedInTodayStatus>>
-
 /** A successful readback after dispatch confirms the pending claim. */
 function confirmDailyClaim(account: SiteAccount, status: DailyStatus) {
   return resolveNewApiCheckInReadback(status, {
@@ -248,8 +261,8 @@ function createDailyClaimRecovery(
   configuredLogin: boolean,
   readStatus: (strictResponse: boolean) => Promise<DailyStatus>,
 ) {
-  const dailyClaim =
-    resolveCheckInEndpoint(account) === AUTO_CHECKIN_USER_CHECKIN_ENDPOINT
+  const endpoint = resolveCheckInEndpoint(account)
+  const dailyClaim = endpoint === AUTO_CHECKIN_USER_CHECKIN_ENDPOINT
   const recoverConfiguredClaim =
     dailyClaim &&
     configuredLogin &&
@@ -322,15 +335,12 @@ function createDailyClaimRecovery(
     else directClaimResult = createUnconfirmedCheckInResult(account)
     return false
   }
-  // The canonical endpoint enforces one reward per account and day.
+  // Browser retries and verified submissions both carry the original credentials.
   const beforeMutationReplay = async () => {
-    let sameToken = true
-    const stillAdmitted = await context.beforeRecoveredMutation?.((latest) => {
-      sameToken =
-        getEffectiveAuthType(latest) === getEffectiveAuthType(account) &&
-        latest.account_info.access_token === account.account_info.access_token
-    })
-    const accountCurrent = stillAdmitted !== false && sameToken
+    const accountCurrent = await isCheckInAccountCurrent(
+      account,
+      context.beforeRecoveredMutation,
+    )
     // The browser can finish verification after the day we checked has ended.
     if (accountCurrent && replayExpired()) {
       directClaimResult = createUnconfirmedCheckInResult(account)
@@ -339,7 +349,7 @@ function createDailyClaimRecovery(
       throw new ApiError(
         "The saved check-in request is no longer current",
         undefined,
-        AUTO_CHECKIN_USER_CHECKIN_ENDPOINT,
+        endpoint,
         API_ERROR_CODES.REQUEST_PROOF_INVALID,
       )
     // Without a preparatory readback, bind confirmation to the retry day.
@@ -356,6 +366,7 @@ function createDailyClaimRecovery(
   return {
     observer,
     browserSessionFallback,
+    beforeMutationReplay,
     isConfiguredTokenClaim: recoverConfiguredClaim,
     getVerificationGuidance,
     get retried() {
@@ -377,6 +388,7 @@ function isStellaisleCheckIn(account: SiteAccount) {
 async function checkinNewApi(
   account: SiteAccount,
   context: AutoCheckinProviderContext,
+  proof?: XmiaomCalendarProof,
 ): Promise<CheckinResult> {
   if (isQulinkCheckInAccount(account))
     return performQulinkCheckIn(account, context)
@@ -384,10 +396,36 @@ async function checkinNewApi(
   const tempWindowRequestSource = normalizeTempWindowRequestSource(
     context.tempWindowRequestSource,
   )
+  const readStatus = (strictResponse = false) =>
+    fetchCheckedInTodayStatus(
+      account,
+      tempWindowRequestSource,
+      context.protectionBypassExecution,
+      false,
+      undefined,
+      strictResponse,
+    )
+  const configuredLogin = Boolean(resolveCheckInLogin(account))
+  const recovery = createDailyClaimRecovery(
+    account,
+    context,
+    configuredLogin,
+    readStatus,
+  )
+  const dashboard = usesDashboardReward(account)
+    ? createXmiaomClaim(
+        account,
+        context,
+        tempWindowRequestSource,
+        configuredLogin,
+        proof,
+      )
+    : undefined
   const nativeFallback = (responseMessage: string) =>
     resolveNativePageCheckinResult({
       account,
       responseMessage,
+      confirmRule: dashboard?.confirmRule,
       tempWindowRequestSource,
       protectionBypassExecution: context.protectionBypassExecution,
       mutationLifecycle: context.mutationLifecycle,
@@ -405,46 +443,35 @@ async function checkinNewApi(
     return await nativeFallback("")
   }
 
-  const readStatus = (strictResponse = false) =>
-    fetchCheckedInTodayStatus(
-      account,
-      tempWindowRequestSource,
-      context.protectionBypassExecution,
-      false,
-      undefined,
-      strictResponse,
-    )
-  const configuredLogin = Boolean(resolveAccountLogin(account))
-  const recovery = createDailyClaimRecovery(
-    account,
-    context,
-    configuredLogin,
-    readStatus,
-  )
+  if (dashboard?.useLoginTab) return nativeFallback("")
+  let loginStatus: DailyStatus = undefined
   if (configuredLogin) {
     // This provider owns status admission when it can prepare a login session.
     try {
       const status = await readStatus(true)
-      if (status?.checkedInToday === true)
-        return withNewApiStatusConfirmation(
-          account,
-          {
-            status: CHECKIN_RESULT_STATUS.ALREADY_CHECKED,
-            awards: readNewApiAwards(
+      if (status?.checkedInToday === true) {
+        if (
+          usesDashboardCookieAccount(account) &&
+          !(await confirmCalendarIdentity(
+            account,
+            createCheckInRequest(
               account,
-              status.todayRecord,
-              NEW_API_AWARD_SOURCES.Status,
+              tempWindowRequestSource,
+              context.protectionBypassExecution,
             ),
-          },
-          status,
+            status.observedAt,
+          ))
         )
+          return createTerminalFailureResult({
+            reasonCode: AUTO_CHECKIN_SKIP_REASON.AUTHENTICATION_REQUIRED,
+          })
+        return alreadyCheckedResult(account, status)
+      }
       if (status?.enabled === false)
-        return {
-          status: CHECKIN_RESULT_STATUS.FAILED,
-          reasonCode: AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED,
-        }
+        return unavailableCheckInStatus(status.enabled)
       if (status?.checkedInToday !== false || status.enabled !== true)
         return nativeFallback("")
+      loginStatus = status
     } catch (error) {
       if (
         getErrorStatusCode(error) === 429 ||
@@ -462,22 +489,31 @@ async function checkinNewApi(
         reasonCode: AUTO_CHECKIN_SKIP_REASON.AUTO_CHECKIN_DISABLED,
       }
   }
+  if (dashboard) {
+    const stopped = await dashboard.prepare(loginStatus)
+    if (stopped) return stopped
+  }
   try {
-    const checkinResponse = await performCheckin(
-      account,
-      tempWindowRequestSource,
-      context.protectionBypassExecution,
-      recovery.observer,
-      recovery.browserSessionFallback,
-    )
+    const attempt = dashboard
+      ? await dashboard.claim()
+      : await performCheckin(
+          account,
+          tempWindowRequestSource,
+          context.protectionBypassExecution,
+          recovery.observer,
+          recovery.browserSessionFallback,
+        )
+    if ("status" in attempt) return attempt
+    const { checkinResponse, statusAfterFailure } = attempt
     const responseMessage = normalizeCheckinMessage(checkinResponse.message)
-    let statusAfterFailure: DailyStatus
-
     if (!checkinResponse.success) {
-      statusAfterFailure = await readStatus()
       if (recovery.replayExpired())
         return createUnconfirmedCheckInResult(account)
-      if (statusAfterFailure?.enabled === false) {
+      // A dashboard switch can close after today's grant was recorded.
+      if (
+        statusAfterFailure?.enabled === false &&
+        !(dashboard && statusAfterFailure.checkedInToday)
+      ) {
         return withNewApiStatusConfirmation(
           account,
           {
@@ -490,6 +526,14 @@ async function checkinNewApi(
           },
           statusAfterFailure,
         )
+      }
+      if (dashboard) {
+        const resolved = await dashboard.resolveRefusal(
+          checkinResponse,
+          statusAfterFailure,
+          nativeFallback,
+        )
+        if (resolved) return resolved
       }
       const terminalReason = matchTerminalFailureReason(responseMessage)
       if (
@@ -528,7 +572,8 @@ async function checkinNewApi(
     }
 
     // A browser retry consumes the only fallback submission for this claim.
-    if (!recovery.retried && !checkinResponse.success) {
+    const canRecover = !dashboard || dashboard.canRecover(statusAfterFailure)
+    if (canRecover && !recovery.retried && !checkinResponse.success) {
       if (
         configuredLogin &&
         isAuthOrPermissionFailureMessage(responseMessage) &&
@@ -543,8 +588,9 @@ async function checkinNewApi(
         if (configuredLogin) return nativeFallback(responseMessage)
         return await resolveAssistedCheckinResult({
           account,
+          beforeRecoveredMutation: context.beforeRecoveredMutation,
           beforeFetchDispatch: context.beforeRecoveredMutation
-            ? recovery.browserSessionFallback?.beforeMutationReplay
+            ? recovery.beforeMutationReplay
             : undefined,
           responseMessage,
           tempWindowRequestSource,
@@ -579,6 +625,12 @@ async function checkinNewApi(
       : result
   } catch (error: unknown) {
     if (recovery.directResult) return recovery.directResult
+    if (error instanceof NewApiSessionIdentityError && dashboard?.ruleAttempted)
+      return unavailableDashboardAccount(account, true)
+    if (error instanceof NewApiSessionIdentityError)
+      return createTerminalFailureResult({
+        reasonCode: AUTO_CHECKIN_SKIP_REASON.AUTHENTICATION_REQUIRED,
+      })
     if (
       error instanceof ApiError &&
       error.code === API_ERROR_CODES.REQUEST_PROOF_INVALID
@@ -596,8 +648,18 @@ async function checkinNewApi(
       const needsReadback =
         context.mutationLifecycle?.dispatched &&
         (recovery.retried || !isReplaySafeDirectHtmlResponseError(error))
-      const status = needsReadback ? await readStatus() : undefined
+      let status
       if (needsReadback) {
+        try {
+          status = await readClaimStatus(
+            account,
+            tempWindowRequestSource,
+            context.protectionBypassExecution,
+          )
+        } catch (readError) {
+          if (dashboard) return unconfirmedDashboardSession()
+          throw readError
+        }
         if (recovery.replayExpired())
           return createUnconfirmedCheckInResult(account)
         const confirmed = confirmDailyClaim(account, status)
@@ -636,6 +698,8 @@ async function checkinNewApi(
       const result = unexpectedResponse
         ? createUnconfirmedCheckInResult(account)
         : resolveProviderErrorResult({ error, mutationDispatched: true })
+      if (dashboard && result.status === CHECKIN_RESULT_STATUS.UNCERTAIN)
+        return dashboard.reconcile()
       // Only the provider knows the retry day. Supply the final observation
       // here so the outer reconciler never reads a second, unbound status.
       if (
@@ -669,6 +733,7 @@ async function checkinNewApi(
       return result
     }
 
+    if (dashboard) return resolveProviderErrorResult({ error })
     const errorMessage = getProviderErrorMessage(error)
     if (
       await isCheckInDisabled(
@@ -711,6 +776,7 @@ function getReadiness(account: SiteAccount) {
     } as const
   }
 
+  if (usesDashboardReward(account)) return getDashboardReadiness(account)
   const authType = getEffectiveAuthType(account)
   const login = resolveAccountLogin(account)
   if (
@@ -732,16 +798,18 @@ function getReadiness(account: SiteAccount) {
   return { ready: true } as const
 }
 
-/**
- * Exported provider implementation for `site_type = new-api`.
- */
-const getStatus: NonNullable<AutoCheckinProvider["getStatus"]> = async ({
-  account,
-  request,
-  observedAt,
-  signal,
-  dayBoundaryGuardOwner,
-}) => {
+/** Discovery and refresh need no retained rule. Only an execution owns the proof. */
+const getStatus = async (
+  {
+    account,
+    verifyResult,
+    request,
+    observedAt,
+    signal,
+    dayBoundaryGuardOwner,
+  }: AutoCheckinProviderReadContext,
+  remember?: (proof: XmiaomCalendarProof) => void,
+) => {
   if (account && isQulinkCheckInAccount(account)) {
     return getQulinkCheckInStatus({
       account,
@@ -750,6 +818,8 @@ const getStatus: NonNullable<AutoCheckinProvider["getStatus"]> = async ({
       ...(signal ? { signal } : {}),
     })
   }
+  if (account && usesDashboardReward(account))
+    request = dashboardStatusRequest(account, request)
   const startedDay = formatLocalDayKey()
   const readStatus =
     dayBoundaryGuardOwner === CHECK_IN_STATUS_DAY_GUARD_OWNERS.Caller
@@ -770,17 +840,48 @@ const getStatus: NonNullable<AutoCheckinProvider["getStatus"]> = async ({
     typeof observation.observedAt === "number"
       ? observation.observedAt
       : observedAt
+  // A positive calendar can skip execution and persist as today's grant.
+  // A manual check can also settle a pending claim with a negative answer.
+  if (
+    (verifyResult || observation?.checkedInToday === true) &&
+    account &&
+    typeof observation?.checkedInToday === "boolean" &&
+    usesDashboardCookieAccount(account)
+  ) {
+    if (
+      !(await confirmCalendarIdentity(
+        account,
+        {
+          ...(request ?? createCheckInRequest(account)),
+          abortSignal: signal ?? request?.abortSignal,
+        },
+        readObservedAt,
+      ))
+    )
+      return undefined
+  }
   // Preserve caller probe metadata unless a rollover required a new day's read.
-  return toNewApiMethodStatus(
+  const status = toNewApiMethodStatus(
     observation,
     observation && startedDay !== formatLocalDayKey(new Date(readObservedAt))
       ? readObservedAt
       : observedAt,
   )
+  if (
+    status?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
+    account &&
+    usesDashboardReward(account)
+  )
+    remember?.({ status, rule: observation?.rule })
+  return status
 }
 
 /** Classifies legacy permission envelopes without treating them as support evidence. */
 function classifyStatusError(error: unknown) {
+  if (error instanceof NewApiSessionIdentityError)
+    return error.kind === NEW_API_SESSION_IDENTITY_ERRORS.Mismatch
+      ? CHECK_IN_METHOD_UNKNOWN_REASON_CODES.IdentityMismatch
+      : CHECK_IN_METHOD_UNKNOWN_REASON_CODES.AuthenticationRequired
   // New API's auth middleware uses AUTH_INSUFFICIENT_PRIVILEGE; older
   // deployments (including AgentRouter) return only the localized message.
   // https://github.com/QuantumNous/new-api/blob/2d8e50bf36e94200b809dfb39e73624ec48b1e23/middleware/auth.go
@@ -797,13 +898,159 @@ function classifyStatusError(error: unknown) {
   return getCheckInMethodUnknownReason(error)
 }
 
-export const newApiProvider: AutoCheckinProvider = {
+/** Registration identifies the deployment. Only execution may open a login tab. */
+function detectNewApiMethod(
+  input: AutoCheckinProviderReadContext,
+  readStatus: typeof getStatus,
+) {
+  if (
+    input.account &&
+    usesDashboardTokenAccount(input.account) &&
+    resolveCheckInLogin(input.account)
+  )
+    return Promise.resolve(createCompatibilityCheckInDetection())
+  return detectWithStatusReadback(input, readStatus, classifyStatusError)
+}
+
+/** Bind the final observation to the same session that owned submission. */
+async function executeNewApi(
+  siteAccount: SiteAccount,
+  context: AutoCheckinProviderContext,
+  proof?: XmiaomCalendarProof,
+) {
+  const outcome = await checkinNewApi(siteAccount, context, proof)
+  // Dashboard readback belongs to the verified session. The generic
+  // reconciler cannot bind an additional calendar read to that identity.
+  const result =
+    usesDashboardReward(siteAccount) || resolveCheckInLogin(siteAccount)
+      ? completeSessionCheckIn(siteAccount, outcome)
+      : outcome
+  if (
+    usesDashboardTokenAccount(siteAccount) &&
+    result.reasonCode === AUTO_CHECKIN_SKIP_REASON.AUTHENTICATION_REQUIRED &&
+    result.messageKey !== CHECK_IN_RESULT_MESSAGE_KEYS.DailyLoginRequired
+  )
+    return {
+      ...result,
+      messageKey:
+        AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.dashboardSessionRequired,
+    }
+  return result
+}
+
+// An existing New API selection and the dedicated method can refer to the
+// same dashboard. Only a single account's passive round shares this probe.
+const dashboardProbes = new WeakMap<
+  NonNullable<AutoCheckinProviderReadContext["discoveryReads"]>,
+  ReturnType<typeof detectNewApiMethod>
+>()
+
+/** Reuse the dashboard observation only within this discovery round. */
+function detectDailyMethod(input: AutoCheckinProviderReadContext) {
+  const round = input.discoveryReads
+  if (!round || !input.account || !usesDashboardReward(input.account))
+    return detectNewApiMethod(input, getStatus)
+  const pending = dashboardProbes.get(round)
+  if (pending) return pending
+  const probe = detectNewApiMethod(input, getStatus)
+  dashboardProbes.set(round, probe)
+  return probe
+}
+
+/** Shared monthly calendar and claim lifecycle for the two provider registrations. */
+export const newApiDailyOperations = {
   requiresAuthoritativeStatusBeforeMutation: true,
   revalidateDisabledStatusOnRun: isStellaisleCheckIn,
-  ownsStatusAdmission: (account) =>
-    !isStellaisleCheckIn(account) && Boolean(resolveAccountLogin(account)),
+  ownsStatusAdmission: (account: SiteAccount) =>
+    !isStellaisleCheckIn(account) && Boolean(resolveCheckInLogin(account)),
+  classifyStatusError,
+  getReadiness,
+  getStatus,
+  detect: detectDailyMethod,
+  checkIn: (account, context) => executeNewApi(account as SiteAccount, context),
+} satisfies AutoCheckinProvider
+
+/** Keep the registration bound even when callers retain the attempt factory. */
+export function createDailyExecution(
+  provider: AutoCheckinProvider,
+  context: AutoCheckinProviderContext,
+): ReturnType<NonNullable<AutoCheckinProvider["forExecution"]>> {
+  let proof: XmiaomCalendarProof | undefined
+  let dashboardAccount: SiteAccount | undefined
+  let accessFailureMessageKey: CheckInReadinessMessageKey | undefined
+  const readStatus: typeof getStatus = (input) => {
+    dashboardAccount =
+      input.account && usesDashboardReward(input.account)
+        ? input.account
+        : undefined
+    accessFailureMessageKey = undefined
+    proof = undefined
+    const bound = {
+      ...input,
+      request: input.request
+        ? bindApiTransportRequest(
+            {
+              ...input.request,
+              tempWindowRequestSource: context.tempWindowRequestSource,
+              protectionBypassExecution: context.protectionBypassExecution,
+            },
+            API_DIRECT_REQUEST_REASONS.CallerManaged,
+          )
+        : input.account && !usesDashboardTokenAccount(input.account)
+          ? createCheckInRequest(
+              input.account,
+              context.tempWindowRequestSource,
+              context.protectionBypassExecution,
+            )
+          : undefined,
+    }
+    if (!dashboardAccount) return (provider.getStatus ?? getStatus)(bound)
+    return getStatus(bound, (next) => {
+      proof = next
+    }).catch((error: unknown) => {
+      if (
+        input.account &&
+        usesDashboardTokenAccount(input.account) &&
+        (error instanceof NewApiSessionIdentityError ||
+          isAuthenticationRequiredError(error))
+      ) {
+        accessFailureMessageKey =
+          AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.dashboardSessionRequired
+      }
+      throw error
+    })
+  }
+  return {
+    get accessFailureMessageKey() {
+      return accessFailureMessageKey
+    },
+    getStatus: readStatus,
+    getAuthenticatedStatus: readStatus,
+    detect: (input) => detectNewApiMethod(input, readStatus),
+    async checkIn(account, execution) {
+      // The caller reloads the account after status admission.
+      if (
+        dashboardAccount &&
+        (!("site_type" in account) ||
+          !usesDashboardReward(account) ||
+          !sameCheckInCredentials(dashboardAccount, account))
+      )
+        return {
+          status: CHECKIN_RESULT_STATUS.SKIPPED,
+          reasonCode: AUTO_CHECKIN_SKIP_REASON.ACCOUNT_UNAVAILABLE,
+        }
+      return dashboardAccount
+        ? executeNewApi(account as SiteAccount, execution, proof)
+        : provider.checkIn(account, execution)
+    },
+  }
+}
+
+export const newApiProvider: AutoCheckinProvider = {
+  ...newApiDailyOperations,
+  forExecution: (context) => createDailyExecution(newApiProvider, context),
   supportsRouteOverride: true,
-  canonicalRoutePath: AUTO_CHECKIN_USER_CHECKIN_ENDPOINT,
+  resolveRoutePath: resolveCheckInEndpoint,
   probeRouteOverride: ({ account, path, signal }) =>
     probeCheckInRoute({
       account,
@@ -811,44 +1058,4 @@ export const newApiProvider: AutoCheckinProvider = {
       ...(signal ? { signal } : {}),
       observedAt: Date.now(),
     }),
-  classifyStatusError,
-  getReadiness,
-  detect: (context) =>
-    detectWithStatusReadback(context, getStatus, classifyStatusError),
-  getStatus,
-  forExecution(context) {
-    const readStatus: typeof getStatus = (input) =>
-      (newApiProvider.getStatus ?? getStatus)({
-        ...input,
-        request: input.request
-          ? bindApiTransportRequest(
-              {
-                ...input.request,
-                tempWindowRequestSource: context.tempWindowRequestSource,
-                protectionBypassExecution: context.protectionBypassExecution,
-              },
-              API_DIRECT_REQUEST_REASONS.CallerManaged,
-            )
-          : input.account &&
-            createCheckInRequest(
-              input.account,
-              context.tempWindowRequestSource,
-              context.protectionBypassExecution,
-            ),
-      })
-    return {
-      getStatus: readStatus,
-      getAuthenticatedStatus: readStatus,
-      detect: (input) =>
-        detectWithStatusReadback(input, readStatus, classifyStatusError),
-      checkIn: newApiProvider.checkIn,
-    }
-  },
-  async checkIn(account, context) {
-    const siteAccount = account as SiteAccount
-    const outcome = await checkinNewApi(siteAccount, context)
-    return resolveAccountLogin(siteAccount)
-      ? completeSessionCheckIn(siteAccount, outcome)
-      : outcome
-  },
 }

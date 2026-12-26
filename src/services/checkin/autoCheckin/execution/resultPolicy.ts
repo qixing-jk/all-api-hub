@@ -12,6 +12,7 @@ import {
 } from "~/services/checkin/autoCheckin/reasonCatalog"
 import {
   AUTO_CHECKIN_SKIP_REASON,
+  CHECK_IN_RESULT_MESSAGE_KEYS,
   CHECKIN_REQUEST_FAILURE_STAGE,
   CHECKIN_RESULT_STATUS,
   type CheckinAccountResult,
@@ -97,11 +98,21 @@ export function isAgentRouterAuthorizationFailure(
   )
 }
 
+/** A definite login refusal can be retried by the user after signing in. */
+export function isDailyLoginFailure(result: CheckinAccountResult) {
+  return (
+    result.status === CHECKIN_RESULT_STATUS.FAILED &&
+    result.reasonCode === AUTO_CHECKIN_SKIP_REASON.AUTHENTICATION_REQUIRED &&
+    result.messageKey === CHECK_IN_RESULT_MESSAGE_KEYS.DailyLoginRequired
+  )
+}
+
 /** Includes user-initiated recovery paths excluded from automatic retries. */
 export function canManuallyRetryCheckinResult(
   result: CheckinAccountResult,
 ): boolean {
   if (
+    isDailyLoginFailure(result) ||
     isAgentRouterAuthorizationFailure(result) ||
     canAutomaticallyRetryCheckinResult(result, result.methodId) ||
     result.reasonCode === AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE

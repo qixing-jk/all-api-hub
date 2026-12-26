@@ -157,6 +157,7 @@
     "copy": "Inhalt kopieren",
     "copyAndOpen": "Bericht kopieren und GitHub öffnen",
     "copyFailed": "Kopieren fehlgeschlagen. Erneut versuchen oder den Inhalt aufklappen und manuell kopieren.",
+    "dailyRewardSessionRequired": "Für den Status der täglichen Belohnung ist eine Sitzung auf der Website erforderlich. Diese Abfrage wurde übersprungen.",
     "details": "Erweiterungs- und Check-in-Status",
     "disclosure": "Der Bericht wird auf GitHub zur Prüfung und Einreichung geöffnet. Entfernen Sie Informationen, die Sie nicht veröffentlichen möchten.",
     "editReport": "Diagnosedaten bearbeiten",

@@ -23,7 +23,7 @@ import {
   getCheckinSkipReasonCategory,
   type AutoCheckinSkipCategory,
 } from "~/services/checkin/autoCheckin/reasonCatalog"
-import type { DisplaySiteData } from "~/types"
+import { AuthTypeEnum, type DisplaySiteData } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
   AUTO_CHECKIN_SKIP_REASONS,
@@ -348,6 +348,19 @@ export function authorizationVerificationParams(
     : messageParams
 }
 
+/** Bind display and keyword search to the current editor target without rewriting history. */
+export function withDailyLoginAuth(
+  result: CheckinAccountResult,
+  authType?: AuthTypeEnum,
+): CheckinAccountResult {
+  if (
+    result.messageKey !== CHECK_IN_RESULT_MESSAGE_KEYS.DailyLoginRequired ||
+    !authType
+  )
+    return result
+  return { ...result, messageParams: { ...result.messageParams, authType } }
+}
+
 /**
  * Translate a known auto-checkin i18n key while preserving non-i18n backend
  * messages as-is.
@@ -384,6 +397,11 @@ export function translateAutoCheckinMessageKey(
       return t("autoCheckin:providerFallback.creditDelayed")
     case "autoCheckin:providerFallback.checkinSuccessful":
       return t("autoCheckin:providerFallback.checkinSuccessful", messageParams)
+    case CHECK_IN_RESULT_MESSAGE_KEYS.RulesConfirmation:
+      return t(
+        "autoCheckin:providerFallback.checkinRulesConfirmation",
+        messageParams,
+      )
     case "autoCheckin:providerFallback.checkinVerificationRequired":
       return t(
         "autoCheckin:providerFallback.checkinVerificationRequired",
@@ -405,6 +423,16 @@ export function translateAutoCheckinMessageKey(
       return t("autoCheckin:providerFallback.linuxDoTimeout")
     case "autoCheckin:providerFallback.oauthPreparationFailed":
       return t("autoCheckin:providerFallback.oauthPreparationFailed")
+    case CHECK_IN_RESULT_MESSAGE_KEYS.SessionUnconfirmed:
+      return t("autoCheckin:providerFallback.checkinSessionUnconfirmed")
+    case CHECK_IN_RESULT_MESSAGE_KEYS.DailyLoginRequired:
+      if (messageParams?.authType === AuthTypeEnum.Cookie)
+        return t("autoCheckin:providerFallback.dailyLoginCookie")
+      if (messageParams?.authType === AuthTypeEnum.AccessToken)
+        return t("autoCheckin:providerFallback.dailyLoginToken")
+      return t("autoCheckin:providerFallback.dailyLoginRequired")
+    case CHECK_IN_RESULT_MESSAGE_KEYS.DashboardSessionRequired:
+      return t("autoCheckin:providerFallback.dashboardSessionRequired")
     case "autoCheckin:providerFallback.endpointNotSupported":
       return t(
         "autoCheckin:providerFallback.endpointNotSupported",
@@ -498,6 +526,11 @@ export function translateAutoCheckinMessageKey(
       )
     case "autoCheckin:skipReasons.checkin_unconfirmed":
       return t("autoCheckin:skipReasons.checkin_unconfirmed", messageParams)
+    case CHECK_IN_RESULT_MESSAGE_KEYS.MutationOutcomeUnknown:
+      return t(
+        "autoCheckin:skipReasons.mutation_outcome_unknown",
+        messageParams,
+      )
     case "autoCheckin:skipReasons.execution_context_invalid":
       return t(
         "autoCheckin:skipReasons.execution_context_invalid",
@@ -588,6 +621,7 @@ export function getAutoCheckinResultMessage<
   }
   if (
     result.status === CHECKIN_RESULT_STATUS.UNCERTAIN &&
+    result.messageKey !== CHECK_IN_RESULT_MESSAGE_KEYS.SessionUnconfirmed &&
     (result.reconciliation === CHECKIN_RECONCILIATION_OUTCOME.UNKNOWN ||
       result.reconciliation === CHECKIN_RECONCILIATION_OUTCOME.UNAVAILABLE)
   ) {

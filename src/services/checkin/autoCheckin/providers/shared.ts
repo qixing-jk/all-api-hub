@@ -36,6 +36,7 @@ import type { AutoCheckinProviderOutcome } from "~/services/checkin/autoCheckin/
 import { AuthTypeEnum, type SiteAccount } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
+  CHECK_IN_RESULT_MESSAGE_KEYS,
   CHECKIN_RECONCILIATION_OUTCOME,
   CHECKIN_REQUEST_FAILURE_STAGE,
   CHECKIN_RESULT_STATUS,
@@ -86,6 +87,10 @@ export const AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS = {
   alreadyCheckedToday: "autoCheckin:providerFallback.alreadyCheckedToday",
   checkinSuccessful: "autoCheckin:providerFallback.checkinSuccessful",
   checkinFailed: "autoCheckin:providerFallback.checkinFailed",
+  checkinRulesConfirmation: CHECK_IN_RESULT_MESSAGE_KEYS.RulesConfirmation,
+  checkinSessionUnconfirmed: CHECK_IN_RESULT_MESSAGE_KEYS.SessionUnconfirmed,
+  dashboardSessionRequired:
+    CHECK_IN_RESULT_MESSAGE_KEYS.DashboardSessionRequired,
   checkinVerificationRequired:
     "autoCheckin:providerFallback.checkinVerificationRequired",
   oauthPreparationFailed: "autoCheckin:providerFallback.oauthPreparationFailed",

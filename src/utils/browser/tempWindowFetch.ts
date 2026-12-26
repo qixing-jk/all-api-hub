@@ -146,7 +146,11 @@ export async function executeProtectionBypassTask<
   }
   if (localHooks?.beforeNativePageAction)
     throw new Error("Native mutation guards require background execution")
-  if (localHooks?.beforeFetchDispatch || localHooks?.boundCheckIn)
+  if (
+    localHooks?.beforeFetchDispatch ||
+    localHooks?.withFetchDispatch ||
+    localHooks?.boundCheckIn
+  )
     throw new Error("Browser fetch guards require background execution")
   return await sendRuntimeMessage({
     action: RuntimeActionIds.ProtectionBypassExecuteTask,

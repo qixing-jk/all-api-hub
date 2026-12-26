@@ -19,6 +19,7 @@ import {
   TableRow,
 } from "~/components/ui"
 import { Z_INDEX } from "~/constants/designTokens"
+import type { DailyLoginAccount } from "~/features/AccountManagement/credentialRecovery/guidance"
 import type { ResultsTableActionsProps } from "~/features/AutoCheckin/results/ResultsTable.types"
 import ResultsTableRow from "~/features/AutoCheckin/results/ResultsTableRow"
 import SortableTableHead from "~/features/AutoCheckin/table/SortableTableHead"
@@ -32,6 +33,7 @@ import {
   countActiveResultFilterDimensions,
   EMPTY_AUTO_CHECKIN_RESULT_FILTER,
   filterAutoCheckinResults,
+  withDailyLoginAuth,
   type AutoCheckinResultFilter,
 } from "~/features/AutoCheckin/utils/autoCheckin"
 import FilterBar from "~/features/AutoCheckin/workspace/FilterBar"
@@ -62,6 +64,7 @@ interface ResultsTableProps extends ResultsTableActionsProps {
    */
   siteTypeMismatches?: SiteTypeMismatchMap
   accountInfoById?: Record<string, DisplaySiteData>
+  dailyLoginAccounts?: Record<string, DailyLoginAccount>
   exchangeRateByAccountId?: Record<string, number>
   currencyType?: CurrencyType
 }
@@ -87,9 +90,10 @@ const RESULT_STATUS_SORT_RANK: Record<CheckinResultStatus, number> = {
  * Renders auto-checkin execution results with status badges, timestamps, and action buttons.
  */
 export default function ResultsTable({
-  results,
+  results: storedResults,
   siteTypeMismatches,
   accountInfoById,
+  dailyLoginAccounts,
   exchangeRateByAccountId,
   currencyType,
   globalWebAssistEnabled,
@@ -147,6 +151,16 @@ export default function ResultsTable({
     [t],
   )
 
+  const results = useMemo(
+    () =>
+      storedResults.map((result) =>
+        withDailyLoginAuth(
+          result,
+          dailyLoginAccounts?.[result.accountId]?.authType,
+        ),
+      ),
+    [storedResults, dailyLoginAccounts],
+  )
   const filteredResults = useMemo(
     () => filterAutoCheckinResults(results, filter, keyword, t),
     [results, filter, keyword, t],
@@ -275,6 +289,7 @@ export default function ResultsTable({
                   key={result.accountId}
                   result={result}
                   account={accountInfoById?.[result.accountId]}
+                  dailyLoginAccount={dailyLoginAccounts?.[result.accountId]}
                   globalWebAssistEnabled={globalWebAssistEnabled}
                   exchangeRate={
                     exchangeRateByAccountId

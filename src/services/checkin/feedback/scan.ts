@@ -7,6 +7,9 @@ export function formatCheckInFeedbackClues(clues: CheckInEvidence): string {
     ...(clues.authenticatedQueriesUnavailable
       ? ["authenticated_status: unavailable"]
       : []),
+    ...(clues.sessionQuerySkipped
+      ? ["daily_reward_status: skipped (website session required)"]
+      : []),
     ...clues.statusQueries.map(
       (query) =>
         `GET ${query.path}: ${query.status ?? "unavailable"}${query.keys.length ? `; keys: ${query.keys.join(", ")}` : "; shape: unknown"}`,

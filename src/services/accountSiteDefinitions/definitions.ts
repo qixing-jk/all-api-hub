@@ -212,6 +212,7 @@ import {
   WORKBUDDY_USAGE_PATH,
   WORKBUDDY_WEB_ORIGIN,
   XIAOEN_HOSTNAMES,
+  XMIAOM_ORIGIN,
 } from "./identifiers"
 
 /**
@@ -970,6 +971,7 @@ const ACCOUNT_SITE_DEFINITIONS = [
       // The custom console serves its native check-in on /dashboard (#1785).
       "https://ai.facai.cloudns.org": "/dashboard",
       [STELLAISLE_ORIGIN]: "/start",
+      [XMIAOM_ORIGIN]: "/dashboard/overview",
     },
   },
   {

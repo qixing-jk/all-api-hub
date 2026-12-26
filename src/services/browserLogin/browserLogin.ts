@@ -135,11 +135,6 @@ export interface BrowserLoginContextOptions {
 export interface BrowserLoginSession extends AccountAuthenticatedSession {
   tabId: number
   input: BrowserLoginInput
-  sendSiteAction<T = unknown>(
-    action: string,
-    details?:
-      Record<string, unknown> | (() => Promise<Record<string, unknown>>),
-  ): Promise<T>
   /** Reads native post-submission evidence without blocking on page protection. */
   observeSubmittedAction<T = unknown>(
     action: string,
@@ -342,6 +337,7 @@ async function sendContentMessage<T>(
   requestId: string,
   details: Record<string, unknown> = {},
   abortSignal?: AbortSignal,
+  beforeSend?: () => Promise<void>,
 ): Promise<T> {
   try {
     return await sendTabMessageWithRetry<T>(
@@ -352,6 +348,7 @@ async function sendContentMessage<T>(
         // The shared helper never replays a dispatched action after a lost response.
         maxAttempts: 8,
         delayMs: 400,
+        ...(beforeSend ? { beforeSend } : {}),
         ...(abortSignal ? { abortSignal } : {}),
       },
     )
@@ -426,6 +423,7 @@ async function authenticateBrowserLogin<Evidence>(
     const sendSiteMessage = async <T>(
       action: string,
       details?: Record<string, unknown>,
+      beforeSend?: () => Promise<void>,
     ): Promise<T> => {
       await active(() => assertTabOrigin(opened, input.origin))
       return await active(() =>
@@ -435,6 +433,7 @@ async function authenticateBrowserLogin<Evidence>(
           input.requestId,
           details,
           signal,
+          beforeSend,
         ),
       )
     }
@@ -447,6 +446,7 @@ async function authenticateBrowserLogin<Evidence>(
         action: string,
         details?:
           Record<string, unknown> | (() => Promise<Record<string, unknown>>),
+        beforeSend?: () => Promise<void>,
       ) {
         await protection.waitForSite(
           interactivePageUrl
@@ -457,7 +457,7 @@ async function authenticateBrowserLogin<Evidence>(
         // survived clearance, which can navigate or take manual interaction.
         const preparedDetails =
           typeof details === "function" ? await details() : details
-        return await sendSiteMessage<T>(action, preparedDetails)
+        return await sendSiteMessage<T>(action, preparedDetails, beforeSend)
       },
       observeSubmittedAction: sendSiteMessage,
       get pendingAuthorization() {

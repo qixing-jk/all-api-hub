@@ -4,6 +4,7 @@ import {
   AUTO_CHECKIN_METHOD_IDS,
   CHECK_IN_AVAILABILITY_MESSAGE_KEYS,
 } from "~/constants/checkIn"
+import type { CheckInSkipMessage } from "~/types/autoCheckin"
 import type { CheckInAvailabilityMessage } from "~/types/checkIn"
 
 /** Only extension-owned keys are translated. Never interpret upstream prose as a key. */
@@ -55,7 +56,7 @@ export function getAvailabilityMessageTone(
 export function getDisabledMethodMessage(
   t: TFunction,
   methodId?: string,
-  message?: CheckInAvailabilityMessage,
+  message?: CheckInSkipMessage,
 ) {
   if (methodId === AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn) {
     return t("autoCheckin:providerJarvisAi.disabled")

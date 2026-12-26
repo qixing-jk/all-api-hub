@@ -192,6 +192,7 @@ vi.mock("~/utils/navigation", () => ({
   openModelsPage: openModelsPageMock,
 }))
 vi.mock("~/utils/navigation/sitePages", () => ({
+  openAccountBaseUrl: vi.fn(),
   openRedeemPage: vi.fn(),
   openUsagePage: vi.fn(),
 }))

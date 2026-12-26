@@ -16,7 +16,8 @@ type SiteRequestLimiterConfig = {
 }
 
 type QueueItem = {
-  task: () => SiteRequestLease<unknown>
+  /** A token-only admission runs inside a slot already held by the caller. */
+  task?: () => SiteRequestLease<unknown>
   resolve: (value: unknown) => void
   reject: (reason?: unknown) => void
   signal?: AbortSignal
@@ -171,6 +172,10 @@ export function createSiteRequestLeaseLimiter(
     }
     return Object.assign(unlimited, {
       pause: (_key: string, _retryAfter?: string) => {},
+      reserveInLease: async (_key: string, signal?: AbortSignal) => {
+        signal?.throwIfAborted()
+        return () => true
+      },
     })
   }
 
@@ -299,7 +304,10 @@ export function createSiteRequestLeaseLimiter(
     const foregroundTokenReserve =
       state.budget.burst > 1 ? FOREGROUND_RESERVED_TOKENS : 0
 
-    while (state.activeCount < maxConcurrentPerSite && state.queue.length > 0) {
+    while (state.queue.length > 0) {
+      // All slots can be held by requests waiting for their own preflight
+      // tokens. Only work needing another slot has to wait for a completion.
+      const hasSlot = state.activeCount < maxConcurrentPerSite
       refillTokens(state)
 
       // Waiting foreground work jumps the declared queue order, and keeps one
@@ -307,21 +315,18 @@ export function createSiteRequestLeaseLimiter(
       // automatic scan can never turn a user action into a delayed request.
       const foregroundIndex = state.queue.findIndex(
         (item) =>
+          (hasSlot || !item.task) &&
           item.scheduling?.priority !==
-          REQUEST_SCHEDULING_PRIORITIES.Background,
+            REQUEST_SCHEDULING_PRIORITIES.Background,
       )
       const hasForegroundWork = foregroundIndex >= 0
-      const foregroundItem = state.queue[foregroundIndex]
-      if (foregroundIndex > 0 && foregroundItem) {
-        state.queue.splice(foregroundIndex, 1)
-        state.queue.unshift(foregroundItem)
-      }
-
       const backgroundIndex = state.queue.findIndex(
         (item) =>
+          (hasSlot || !item.task) &&
           item.scheduling?.priority ===
-          REQUEST_SCHEDULING_PRIORITIES.Background,
+            REQUEST_SCHEDULING_PRIORITIES.Background,
       )
+      if (!hasForegroundWork && backgroundIndex < 0) break
       const backgroundTakesTurn =
         hasForegroundWork &&
         backgroundIndex >= 0 &&
@@ -333,9 +338,10 @@ export function createSiteRequestLeaseLimiter(
         ? foregroundTokenReserve + 1
         : 1
       const index =
-        backgroundTakesTurn && state.tokens >= requiredTokens
+        !hasForegroundWork ||
+        (backgroundTakesTurn && state.tokens >= requiredTokens)
           ? backgroundIndex
-          : 0
+          : foregroundIndex
 
       if (state.tokens < 1) {
         const waitMs = Math.max(
@@ -364,6 +370,11 @@ export function createSiteRequestLeaseLimiter(
       detachAbortListener(item)
 
       state.tokens -= 1
+      if (!item.task) {
+        const generation = state.backoffAttempts
+        item.resolve(() => generation === state.backoffAttempts)
+        continue
+      }
       state.activeCount += 1
       if (isBackground) state.activeBackgroundCount += 1
       void Promise.resolve()
@@ -386,21 +397,21 @@ export function createSiteRequestLeaseLimiter(
     scheduleCleanup(key, state)
   }
 
-  const admit = async <T>(
+  const enqueue = async <T>(
     key: string,
-    task: () => SiteRequestLease<T>,
+    task: (() => SiteRequestLease<T>) | undefined,
     signal?: AbortSignal,
     scheduling?: RequestScheduling,
     siteType?: string,
   ): Promise<T> => {
     if (signal?.aborted) throw getAbortReason(signal)
-    if (!key) return await runWithoutLimit(task)
+    if (!key && task) return await runWithoutLimit(task)
 
     const state = getState(key, siteType)
 
     return await new Promise<T>((resolve, reject) => {
       const item: QueueItem = {
-        task: () => task() as SiteRequestLease<unknown>,
+        task,
         resolve: (value) => resolve(value as T),
         reject,
         signal,
@@ -424,7 +435,20 @@ export function createSiteRequestLeaseLimiter(
       schedule(key, state)
     })
   }
+  const admit = <T>(
+    key: string,
+    task: () => SiteRequestLease<T>,
+    signal?: AbortSignal,
+    scheduling?: RequestScheduling,
+    siteType?: string,
+  ) => enqueue(key, task, signal, scheduling, siteType)
+
   return Object.assign(admit, {
+    reserveInLease: (
+      key: string,
+      signal?: AbortSignal,
+      scheduling?: RequestScheduling,
+    ) => enqueue<() => boolean>(key, undefined, signal, scheduling),
     /** Pauses future dispatches; the failed request is never replayed here. */
     pause(key: string, retryAfter?: string) {
       if (!key) return
@@ -480,6 +504,22 @@ export async function withSiteApiRequestLease<T>(
     signal,
     scheduling,
     siteType,
+  )
+}
+
+/**
+ * Charge a sequential preflight inside an active same-origin lease. The caller
+ * retains its slot and original token. A new cooldown invalidates the preflight.
+ */
+export function reserveSiteRequestTokenInLease(
+  url: string,
+  signal?: AbortSignal,
+  scheduling?: RequestScheduling,
+): Promise<() => boolean> {
+  return productionSiteRequestLeaseLimiter.reserveInLease(
+    resolveSiteRequestLimitKey(url),
+    signal,
+    scheduling,
   )
 }
 

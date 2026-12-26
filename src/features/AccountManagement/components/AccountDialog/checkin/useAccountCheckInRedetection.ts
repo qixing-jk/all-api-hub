@@ -14,6 +14,7 @@ import type {
   AccountCheckInRedetectionFeedback,
   AccountDialogDraft,
 } from "~/features/AccountManagement/components/AccountDialog/models"
+import { hasSameAccountLoginCredentials } from "~/services/accountLogin/configCodec"
 import { inspectAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/inspection"
 import { getAutoCheckinCandidateMethodIds } from "~/services/checkin/autoCheckin/providers/registry"
 import { mergeUserOwnedCheckInDraft } from "~/services/checkin/autoCheckin/state"
@@ -187,6 +188,10 @@ export function useAccountCheckInRedetection({
       latestDraftRef.current.userId.trim() === draft.userId.trim() &&
       latestDraftRef.current.accessToken.trim() === draft.accessToken.trim() &&
       latestDraftRef.current.authType === draft.authType &&
+      hasSameAccountLoginCredentials(
+        latestDraftRef.current.login,
+        draft.login,
+      ) &&
       latestDraftRef.current.cookieAuthSessionCookie.trim() ===
         draft.cookieAuthSessionCookie.trim()
 

@@ -38,6 +38,8 @@ import {
 import { AuthTypeEnum } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
+  CHECK_IN_RESULT_MESSAGE_KEYS,
+  CHECKIN_RECONCILIATION_OUTCOME,
   CHECKIN_RESULT_STATUS,
   type CheckinAccountResult,
 } from "~/types/autoCheckin"
@@ -159,6 +161,72 @@ const confirmedAward = (
 })
 
 describe("AutoCheckin ResultsTable", () => {
+  it.each([
+    [
+      CHECKIN_RESULT_STATUS.UNCERTAIN,
+      CHECKIN_RECONCILIATION_OUTCOME.UNAVAILABLE,
+    ],
+    [CHECKIN_RESULT_STATUS.FAILED, CHECKIN_RECONCILIATION_OUTCOME.NOT_CHECKED],
+  ] as const)(
+    "keeps same-account recovery guidance for a %s claim",
+    async (status, reconciliation) => {
+      const i18n = await createResourceTestI18n({
+        en: { autoCheckin: autoCheckinLocale, account: accountLocale },
+      })
+      render(
+        <I18nextProvider i18n={i18n}>
+          <ResultsTable
+            results={[
+              {
+                ...failedResult,
+                status,
+                methodId: AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+                reasonCode: AUTO_CHECKIN_SKIP_REASON.MUTATION_OUTCOME_UNKNOWN,
+                messageKey: CHECK_IN_RESULT_MESSAGE_KEYS.SessionUnconfirmed,
+                reconciliation,
+                retryable: false,
+              },
+            ]}
+          />
+        </I18nextProvider>,
+        { withUserPreferencesProvider: false, withThemeProvider: false },
+      )
+      expect(
+        screen.getByRole("row", { name: /Private Account/ }),
+      ).toHaveTextContent(
+        "Sign in to the site with this account and check the record for the attempted date before retrying.",
+      )
+    },
+  )
+
+  it("keeps attempted-date guidance when manual verification finds no check-in after an unknown receipt", async () => {
+    const i18n = await createResourceTestI18n({
+      en: { autoCheckin: autoCheckinLocale, account: accountLocale },
+    })
+    render(
+      <I18nextProvider i18n={i18n}>
+        <ResultsTable
+          results={[
+            {
+              ...failedResult,
+              methodId: AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+              reasonCode: AUTO_CHECKIN_SKIP_REASON.MUTATION_OUTCOME_UNKNOWN,
+              messageKey: CHECK_IN_RESULT_MESSAGE_KEYS.MutationOutcomeUnknown,
+              reconciliation: CHECKIN_RECONCILIATION_OUTCOME.NOT_CHECKED,
+              retryable: false,
+            },
+          ]}
+        />
+      </I18nextProvider>,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    const row = screen.getByRole("row", { name: /Private Account/ })
+    expect(row).toHaveTextContent(
+      "Check the record for the attempted date before retrying.",
+    )
+    expect(row).not.toHaveTextContent("autoCheckin:")
+  })
+
   it("shows Wuxiankeneng credit in native units and explains the withdrawal restriction", async () => {
     const i18n = await createResourceTestI18n({
       en: { autoCheckin: autoCheckinLocale, account: accountLocale },
@@ -846,6 +914,11 @@ describe("AutoCheckin ResultsTable", () => {
     {
       messageKey: OAUTH_VERIFICATION_MESSAGE_KEY,
       messageParams: { provider: "GitHub" },
+      recommendSettings: false,
+    },
+    {
+      messageKey: CHECK_IN_RESULT_MESSAGE_KEYS.RulesConfirmation,
+      messageParams: { checkInUrl: "https://gateway.example/dashboard" },
       recommendSettings: false,
     },
     {
@@ -1628,6 +1701,75 @@ describe("AutoCheckin ResultsTable", () => {
       screen.getByText("autoCheckin:execution.uncertainUnknown"),
     ).toBeVisible()
   })
+
+  it.each([
+    [
+      AuthTypeEnum.Cookie,
+      "account-auth",
+      "autoCheckin:providerFallback.dailyLoginCookie",
+    ],
+    [
+      AuthTypeEnum.AccessToken,
+      "account-login",
+      "autoCheckin:providerFallback.dailyLoginToken",
+    ],
+  ] as const)(
+    "offers same-day login recovery and an explicit manual retry for %s",
+    async (authType, focusSection, remedy) => {
+      const account = buildDisplaySiteData({
+        id: failedResult.accountId,
+        siteType: SITE_TYPES.NEW_API,
+        authType,
+      })
+      const onRetryAccount = vi.fn()
+      const onOpenAccountSite = vi.fn()
+      const user = userEvent.setup()
+      render(
+        <ResultsTable
+          dailyLoginAccounts={{ [account.id]: account }}
+          onRetryAccount={onRetryAccount}
+          onOpenAccountSite={onOpenAccountSite}
+          results={[
+            {
+              ...failedResult,
+              methodId: AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+              reasonCode: AUTO_CHECKIN_SKIP_REASON.AUTHENTICATION_REQUIRED,
+              messageKey: CHECK_IN_RESULT_MESSAGE_KEYS.DailyLoginRequired,
+              retryable: false,
+            },
+          ]}
+        />,
+      )
+      expect(await screen.findByText(remedy)).toBeVisible()
+      expect(
+        screen.queryByText("accountDialog:login.checkInFailureDescription"),
+      ).not.toBeInTheDocument()
+      await user.click(
+        await screen.findByRole("button", {
+          name: "autoCheckin:execution.actions.openSite",
+        }),
+      )
+      expect(onOpenAccountSite).toHaveBeenCalledExactlyOnceWith(account.id)
+      await user.click(
+        screen.getByRole("button", { name: "accountDialog:title.edit" }),
+      )
+      expect(openTargetedOptionsPage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          inPageSearchParams: expect.objectContaining({
+            accountId: account.id,
+            focusSection,
+          }),
+        }),
+      )
+      expect(onRetryAccount).not.toHaveBeenCalled()
+      await user.click(
+        screen.getByRole("button", {
+          name: "autoCheckin:execution.actions.retryAccount",
+        }),
+      )
+      expect(onRetryAccount).toHaveBeenCalledExactlyOnceWith(account.id)
+    },
+  )
 
   it("offers a retry when status discovery was temporarily unavailable", async () => {
     const user = userEvent.setup()

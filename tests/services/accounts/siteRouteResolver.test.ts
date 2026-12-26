@@ -227,6 +227,7 @@ describe("siteRouteResolver", () => {
   })
   it.each([
     ["https://ai.facai.cloudns.org", "/dashboard"],
+    ["https://ai.xmiaom.com", "/dashboard/overview"],
     ["https://token.stellaisle.com", "/start"],
   ])(
     "uses a registered deployment's check-in page before probing its theme at %s",
@@ -273,6 +274,7 @@ describe("siteRouteResolver", () => {
 
   it.each([
     "https://flowbee.top",
+    "https://ai.xmiaom.com",
     "https://ai.facai.cloudns.org",
     "https://unusual.example",
   ])(
