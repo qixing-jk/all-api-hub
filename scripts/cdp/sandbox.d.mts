@@ -12,6 +12,11 @@ export function withUiCreatedAccount<T>(
   work: (account: Record<string, any>) => Promise<T>,
   options?: { timeoutMs?: number },
 ): Promise<T>
+export function withTemporaryCheckInResult<T>(
+  worker: { evaluate: (...args: any[]) => Promise<any> },
+  result: { accountId: string; timestamp: number },
+  work: () => Promise<T>,
+): Promise<T>
 export function withStoredValue<T>(
   worker: { evaluate: (...args: any[]) => Promise<any> },
   storageKey: string,
