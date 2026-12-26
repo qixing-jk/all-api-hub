@@ -3,6 +3,10 @@ import {
   normalizeApiTokenKeyValue,
 } from "~/services/accountTokens/apiTokenKey"
 import {
+  readSharedSecret,
+  type SecretReadEntry,
+} from "~/services/accountTokens/sharedSecretRead"
+import {
   projectTokenCreatedAt,
   type TokenCreationTime,
 } from "~/services/accountTokens/tokenCreatedAt"
@@ -14,14 +18,9 @@ type TokenSecretKeyFetcher = (
   tokenId: number,
 ) => Promise<string>
 
-type SharedTokenSecretResolution = {
+type SharedTokenSecretResolution = SecretReadEntry & {
   auth: Pick<ApiServiceRequest["auth"], "authType" | "accessToken" | "cookie">
   cookieAuthSessionCookie?: string
-  executionScope: string
-  controller: AbortController
-  consumers: number
-  promise: Promise<string>
-  settled: boolean
 }
 
 const resolvedTokenKeyPromises = new Map<string, SharedTokenSecretResolution>()
@@ -44,41 +43,6 @@ const sameLogin = (
 
 const createAbortError = () =>
   new DOMException("The operation was aborted", "AbortError")
-
-const consumeSharedResolution = async (
-  entry: SharedTokenSecretResolution,
-  signal?: AbortSignal,
-): Promise<string> => {
-  if (signal?.aborted) throw signal.reason ?? createAbortError()
-  entry.consumers += 1
-  return new Promise<string>((resolve, reject) => {
-    let released = false
-    const release = () => {
-      if (released) return
-      released = true
-      signal?.removeEventListener("abort", onAbort)
-      entry.consumers -= 1
-    }
-    const onAbort = () => {
-      release()
-      const reason = signal?.reason ?? createAbortError()
-      if (!entry.settled && entry.consumers === 0)
-        entry.controller.abort(reason)
-      reject(reason)
-    }
-    signal?.addEventListener("abort", onAbort, { once: true })
-    entry.promise.then(
-      (secret) => {
-        release()
-        resolve(secret)
-      },
-      (error: unknown) => {
-        release()
-        reject(error)
-      },
-    )
-  })
-}
 
 const buildTokenResolutionScopeKey = (request: ApiServiceRequest) =>
   [
@@ -133,55 +97,30 @@ export async function resolveApiTokenKeyWithFetcher(
 
   const cacheKey = buildTokenResolutionCacheKey(request, token)
   const cached = resolvedTokenKeyPromises.get(cacheKey)
-  const executionScope = getKeyReadExecutionScope(request)
-  if (
-    cached &&
-    sameLogin(cached, request) &&
-    !cached.controller.signal.aborted &&
-    (cached.settled || cached.executionScope === executionScope)
-  )
-    return consumeSharedResolution(cached, request.abortSignal)
-
-  const controller = new AbortController()
-  const entry: SharedTokenSecretResolution = {
-    auth: {
-      authType: request.auth?.authType,
-      accessToken: request.auth?.accessToken,
-      cookie: request.auth?.cookie,
+  const entry: SharedTokenSecretResolution =
+    cached && sameLogin(cached, request)
+      ? cached
+      : {
+          auth: {
+            authType: request.auth?.authType,
+            accessToken: request.auth?.accessToken,
+            cookie: request.auth?.cookie,
+          },
+          cookieAuthSessionCookie: request.cookieAuthSessionCookie,
+          pending: new Map(),
+        }
+  return readSharedSecret(
+    resolvedTokenKeyPromises,
+    cacheKey,
+    entry,
+    ({ signal }) =>
+      fetchTokenSecretKey({ ...request, abortSignal: signal }, token.id),
+    {
+      signal: request.abortSignal,
+      executionScope: getKeyReadExecutionScope(request),
+      requestScheduling: request.requestScheduling,
     },
-    cookieAuthSessionCookie: request.cookieAuthSessionCookie,
-    executionScope,
-    controller,
-    consumers: 0,
-    promise: Promise.resolve(""),
-    settled: false,
-  }
-  const evict = () => {
-    if (resolvedTokenKeyPromises.get(cacheKey) === entry)
-      resolvedTokenKeyPromises.delete(cacheKey)
-  }
-  entry.promise = Promise.resolve()
-    .then(() =>
-      fetchTokenSecretKey(
-        { ...request, abortSignal: controller.signal },
-        token.id,
-      ),
-    )
-    .then(
-      (secret) => {
-        entry.settled = true
-        if (controller.signal.aborted || !hasUsableApiTokenKey(secret)) evict()
-        return secret
-      },
-      (error: unknown) => {
-        entry.settled = true
-        evict()
-        throw error
-      },
-    )
-
-  resolvedTokenKeyPromises.set(cacheKey, entry)
-  return consumeSharedResolution(entry, request.abortSignal)
+  )
 }
 
 /**

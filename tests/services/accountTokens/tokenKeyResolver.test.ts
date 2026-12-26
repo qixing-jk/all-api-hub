@@ -201,6 +201,45 @@ describe("token key resolver", () => {
     expect(load).toHaveBeenCalledTimes(2)
   })
 
+  it("shares interleaved reads within each policy and retains success after another policy fails", async () => {
+    const { baseUrl, accountId, auth } = tokenRequest("interleaved")
+    const automatic = {
+      baseUrl,
+      accountId,
+      auth,
+      protectionBypassExecution: modelListExecution,
+    }
+    const manual = {
+      ...automatic,
+      protectionBypassExecution: userCommandExecution(
+        PROTECTION_BYPASS_USER_COMMANDS.ManageApiKeys,
+      ),
+    }
+    const token = { id: 95, key: "sk-abc***123" }
+    const other = createDeferred<string>()
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce("first-result")
+      .mockReturnValueOnce(other.promise)
+      .mockResolvedValue("duplicate")
+    const first = resolveApiTokenKeyWithFetcher(automatic, token, load)
+    const second = resolveApiTokenKeyWithFetcher(manual, token, load)
+    const third = resolveApiTokenKeyWithFetcher(automatic, token, load)
+    const fourth = resolveApiTokenKeyWithFetcher(manual, token, load)
+    await expect(first).resolves.toBe("first-result")
+    other.reject(new Error("unavailable"))
+    await Promise.all([
+      expect(second).rejects.toThrow("unavailable"),
+      expect(fourth).rejects.toThrow("unavailable"),
+    ])
+    expect(load).toHaveBeenCalledTimes(2)
+    await expect(third).resolves.toBe("first-result")
+    await expect(
+      resolveApiTokenKeyWithFetcher(manual, token, load),
+    ).resolves.toBe("first-result")
+    expect(load).toHaveBeenCalledTimes(2)
+  })
+
   it("keeps a shared reveal alive when one consumer cancels", async () => {
     const {
       promise,

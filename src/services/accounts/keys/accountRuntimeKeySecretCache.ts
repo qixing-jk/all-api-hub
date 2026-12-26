@@ -1,23 +1,23 @@
 import type { AccountKeyResourceRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
 import type { DisplayAccountApiSnapshot } from "~/services/accounts/utils/apiServiceRequest"
 import { hasUsableApiTokenKey } from "~/services/accountTokens/apiTokenKey"
+import {
+  readSharedSecret,
+  type SecretReadEntry,
+  type SecretReadOptions,
+} from "~/services/accountTokens/sharedSecretRead"
 import type {
   AccountKeyResourceFacts,
   AccountKeyResourceRef,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
 import { accountKeyResourceRefIdentity } from "~/services/apiAdapters/nativeResources/accountKeyResourceInventory"
-import {
-  SharedRead,
-  type ScheduledReadOptions,
-} from "~/services/apiTransport/requestScheduling"
+import type { ScheduledReadOptions } from "~/services/apiTransport/requestScheduling"
 
-type Read = {
+type Read = SecretReadEntry & {
   account: DisplayAccountApiSnapshot
   scopeKey: string
   mask: AccountKeyResourceRuntimeKey["keyMask"]
   createdAt?: number
-  pending: Map<string, SharedRead<string>>
-  secret?: string
 }
 
 const sameLogin = (
@@ -87,24 +87,10 @@ export function createAccountRuntimeKeySecretCache() {
     account: DisplayAccountApiSnapshot,
     key: AccountKeyResourceRuntimeKey,
     load: (options: Required<ScheduledReadOptions>) => Promise<string>,
-    options: ScheduledReadOptions & {
-      executionScope?: string
-      onCacheHit?: () => void
-    } = {},
+    options: SecretReadOptions = {},
   ): Promise<string> => {
     if (options.signal?.aborted) return Promise.reject(options.signal.reason)
     const existing = lookup(account, key)
-    if (existing?.secret) {
-      options.onCacheHit?.()
-      return Promise.resolve(existing.secret)
-    }
-    const scope = options.executionScope ?? ""
-    const pending = existing?.pending.get(scope)
-    if (pending && !pending.signal.aborted) {
-      options.onCacheHit?.()
-      return pending.read(options)
-    }
-
     const ref = accountKeyResourceRefIdentity(key.resourceRef)
     const entry: Read = existing ?? {
       pending: new Map(),
@@ -122,24 +108,7 @@ export function createAccountRuntimeKeySecretCache() {
       mask: key.keyMask,
       createdAt: key.createdAt,
     }
-    const evict = () => {
-      if (reads.get(ref) === entry) reads.delete(ref)
-    }
-    const read = new SharedRead<string>(async (shared) => {
-      try {
-        const secret = await load(shared)
-        if (!shared.signal.aborted && hasUsableApiTokenKey(secret)) {
-          entry.secret = secret
-        }
-        return secret
-      } finally {
-        if (entry.pending.get(scope) === read) entry.pending.delete(scope)
-        if (!entry.secret && !entry.pending.size) evict()
-      }
-    })
-    entry.pending.set(scope, read)
-    reads.set(ref, entry)
-    return read.read(options)
+    return readSharedSecret(reads, ref, entry, load, options)
   }
 
   return {
