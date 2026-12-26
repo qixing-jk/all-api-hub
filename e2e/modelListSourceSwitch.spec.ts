@@ -56,10 +56,10 @@ for (const scenario of Object.values(scenarios)) {
     extensionId,
     page,
   }, testInfo) => {
+    await stubLlmMetadataIndex(context)
     const worker = await getServiceWorker(context)
     await page.emulateMedia({ reducedMotion: "reduce" })
     await forceExtensionLanguage(page)
-    await stubLlmMetadataIndex(context)
     await seedStoredAccounts(
       worker,
       users.map((id) =>

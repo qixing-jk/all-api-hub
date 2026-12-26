@@ -136,6 +136,8 @@ export function accountCatalogQueryOptions(
           bypassPricingCache: query?.state.isInvalidated,
           pricingObserver: {
             onDispatch() {
+              // Recovery can dispatch another request after a response.
+              attempt.responded = false
               if (query && !signal.aborted)
                 dispatchedPricing.set(query, attempt)
             },

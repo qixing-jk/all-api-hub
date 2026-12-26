@@ -35,6 +35,7 @@ type RequestExecutionControls = Pick<
   | "isRequestCurrent"
   | "beforeDispatch"
   | "observer"
+  | "fetchObserver"
   | "requestHeaders"
   | "cookieSession"
   | "firefoxCookieBinding"
@@ -126,12 +127,14 @@ export async function executePreparedRequest<T>(
             if (dispatchObserved) return
             dispatchObserved = true
             notifyApiTransportObserver(request.observer, "onDispatch")
+            notifyApiTransportObserver(request.fetchObserver, "onDispatch")
           }
           let responseObserved = false
           const onResponse = () => {
             if (responseObserved) return
             responseObserved = true
             notifyApiTransportObserver(request.observer, "onResponse")
+            notifyApiTransportObserver(request.fetchObserver, "onResponse")
           }
           let rateLimitObserved = false
           const onRateLimit = (retryAfter?: string) => {

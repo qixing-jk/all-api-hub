@@ -72,7 +72,7 @@ export async function loadAccountModelCatalog(params: {
     params.account,
     params.abortSignal,
   )
-  if (params.pricingObserver) request.observer = params.pricingObserver
+  if (params.pricingObserver) request.fetchObserver = params.pricingObserver
   const pricing = await params.capability.fetchPricing(request)
   throwIfCatalogLoadAborted(params.abortSignal)
   if (!hasValidCatalogFacts(pricing)) throw createInvalidFormatError()

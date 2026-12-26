@@ -565,6 +565,36 @@ describe("useModelData all-accounts loading", () => {
     },
   )
 
+  it("drops paused pricing when the last view unmounts offline", async () => {
+    const accounts = [createDisplayAccount({ id: "unmounted" })]
+    const fetchPricing = vi.fn().mockResolvedValue(pricedCatalog("price"))
+    vi.mocked(getSiteTypeCapabilities).mockReturnValue(
+      createMockSiteTypeCapabilities(fetchPricing),
+    )
+    const client = new QueryClient()
+    // Keep the app client listening to reconnect after the view is gone.
+    client.mount()
+    onlineManager.setOnline(false)
+    try {
+      const view = renderHook(
+        () =>
+          useModelData({ accounts, selectedSource: createAllAccountsSource() }),
+        { wrapper: createWrapper(client) },
+      )
+      const paused = () =>
+        client.getQueryCache().findAll({ fetchStatus: "paused" })
+      expect(paused()).toHaveLength(1)
+      view.unmount()
+      await act(async () => onlineManager.setOnline(true))
+      expect(paused()).toHaveLength(0)
+      expect(fetchPricing).not.toHaveBeenCalled()
+    } finally {
+      onlineManager.setOnline(true)
+      client.unmount()
+      client.clear()
+    }
+  })
+
   it("does not fetch an abandoned offline profile on reconnect", async () => {
     const account = createDisplayAccount({ id: "online-target" })
     vi.mocked(getSiteTypeCapabilities).mockReturnValue(
@@ -645,8 +675,8 @@ describe("useModelData all-accounts loading", () => {
     const queued = createDisplayAccount({ id: "queued" })
     const accounts = [first, other, queued]
     const pending = createDeferred<void>()
-    const fetchPricing = vi.fn(async ({ accountId, observer }) => {
-      if (accountId !== queued.id) observer?.onDispatch()
+    const fetchPricing = vi.fn(async ({ accountId, fetchObserver }) => {
+      if (accountId !== queued.id) fetchObserver?.onDispatch()
       await pending.promise
       return pricedCatalog(accountId)
     })
@@ -683,8 +713,8 @@ describe("useModelData all-accounts loading", () => {
       createDisplayAccount({ id }),
     )
     const pending = createDeferred<void>()
-    const fetchPricing = vi.fn(async ({ accountId, observer }) => {
-      observer.onDispatch()
+    const fetchPricing = vi.fn(async ({ accountId, fetchObserver }) => {
+      fetchObserver.onDispatch()
       await pending.promise
       return pricedCatalog(accountId)
     })
@@ -716,7 +746,13 @@ describe("useModelData all-accounts loading", () => {
     )
   })
 
-  it.each(["stalled", "responded", "target dispatched", "shared settled"])(
+  it.each([
+    "stalled",
+    "retry stalled",
+    "responded",
+    "target dispatched",
+    "shared settled",
+  ])(
     "yields only a stalled slot for a waiting selection, protecting active views and received prices (%s)",
     async (state) => {
       const accounts = ["shared", "stalled", "target", "remote"].map((id) =>
@@ -728,11 +764,15 @@ describe("useModelData all-accounts loading", () => {
       )
       const pending = createDeferred<void>()
       const shared = createDeferred<void>()
-      const fetchPricing = vi.fn(async ({ accountId, observer }) => {
+      const fetchPricing = vi.fn(async ({ accountId, fetchObserver }) => {
         if (accountId !== "target" || state === "target dispatched")
-          observer.onDispatch()
+          fetchObserver.onDispatch()
+        if (accountId === "stalled" && state === "retry stalled") {
+          fetchObserver.onResponse()
+          fetchObserver.onDispatch()
+        }
         if (accountId === "stalled" && state === "responded")
-          observer.onResponse()
+          fetchObserver.onResponse()
         await (accountId === "shared" ? shared : pending).promise
         return pricedCatalog(accountId)
       })
@@ -773,7 +813,9 @@ describe("useModelData all-accounts loading", () => {
         await act(async () => {
           await vi.advanceTimersByTimeAsync(1)
         })
-        expect(cancelled()).toEqual(state === "stalled" ? ["stalled"] : [])
+        expect(cancelled()).toEqual(
+          state === "stalled" || state === "retry stalled" ? ["stalled"] : [],
+        )
       } finally {
         vi.useRealTimers()
         await act(async () => {
@@ -814,7 +856,7 @@ describe("useModelData all-accounts loading", () => {
     expect(fetchPricing.mock.calls[0]![0].abortSignal.aborted).toBe(false)
     rerender(true)
     // A delayed adapter notification must not revive the cancelled attempt.
-    fetchPricing.mock.calls[1]![0].observer.onDispatch()
+    fetchPricing.mock.calls[1]![0].fetchObserver.onDispatch()
     await act(async () => current.resolve(pricedCatalog("retained")))
     await waitFor(() => expect(result.current.isLoading).toBe(false))
     await act(async () => obsolete.resolve(pricedCatalog("old")))

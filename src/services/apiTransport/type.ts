@@ -227,6 +227,8 @@ export interface ApiTransportRequestFields {
   beforeDispatch?: (() => Promise<void>) & { savedRead?: SavedReadHandoff }
   /** Process-local lifecycle evidence; callbacks must never cross extension messaging. */
   observer?: ApiTransportRequestObserver
+  /** Process-local HTTP lifecycle, independent of adapter-specific mutation evidence. */
+  fetchObserver?: Pick<ApiTransportRequestObserver, "onDispatch" | "onResponse">
 }
 
 export type ApiServiceRequest = ApiTransportRequest
