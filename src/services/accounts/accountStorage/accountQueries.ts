@@ -35,10 +35,11 @@ class AccountQueries {
     return (await this.getAllAccounts()).filter((account) => !account.disabled)
   }
 
-  async getAccountById(id: string): Promise<SiteAccount | null> {
-    return (
-      (await this.getAllAccounts()).find((account) => account.id === id) || null
-    )
+  async getAccountById(
+    id: string,
+    readAccounts = () => this.getAllAccounts(),
+  ): Promise<SiteAccount | null> {
+    return (await readAccounts()).find((account) => account.id === id) || null
   }
 
   async getAccountByBaseUrlAndUserId(

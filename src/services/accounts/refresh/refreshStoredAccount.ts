@@ -8,6 +8,7 @@ import { bindSavedAccountRequest } from "~/services/accounts/accountSiteProfile/
 import { normalizeAccountSiteSupplementalAuth } from "~/services/accounts/accountSiteProfile/supplementalAuth"
 import { accountMutations } from "~/services/accounts/accountStorage/accountMutations"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
+import type { RefreshStorageBatch } from "~/services/accounts/accountStorage/refreshStorageBatch"
 import { AccountUpdateUserTimestampMode } from "~/services/accounts/editing/accountDefaults"
 import { hasSameAccountRequestIdentity } from "~/services/accounts/identity/accountIdentity"
 import { buildAccountRefreshUpdate } from "~/services/accounts/refresh/accountRefreshUpdate"
@@ -21,6 +22,7 @@ import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { discoverSavedAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/postSaveDiscovery"
 import { refreshSelectedStatus } from "~/services/checkin/autoCheckin/scheduling/refresh"
+import { sub2ApiRefreshLockName } from "~/services/core/storageKeys"
 import { withExtensionStorageWriteLock } from "~/services/core/storageWriteLock"
 import { maybeCaptureDailyBalanceSnapshot } from "~/services/history/dailyBalanceHistory/capture"
 import { usageHistoryScheduler } from "~/services/history/usageHistory/scheduler"
@@ -29,7 +31,10 @@ import type { ProtectionBypassExecution } from "~/services/protectionBypass/cont
 import { getAccountSiteType } from "~/services/siteDetection/detectSiteType"
 import { SiteHealthStatus, type SiteAccount } from "~/types"
 import type { CheckInStatusRefreshOutcome } from "~/types/checkIn"
-import type { DailyBalanceHistoryCaptureSource } from "~/types/dailyBalanceHistory"
+import {
+  DAILY_BALANCE_HISTORY_CAPTURE_SOURCES,
+  type DailyBalanceHistoryCaptureSource,
+} from "~/types/dailyBalanceHistory"
 import type { TempWindowRequestSource } from "~/types/tempWindowFetch"
 import type { DeepPartial } from "~/types/utils"
 import { deepOverride } from "~/utils"
@@ -52,6 +57,7 @@ const createMissingAccountRefreshResult = (
 })
 
 export type RefreshAccountOptions = {
+  batch?: RefreshStorageBatch
   /** Validate the selected account after waiting for any required credential lock. */
   matchesBatchAccount?: (current: SiteAccount) => boolean
   /** Read-only discovery requested by a successful user save, never a periodic refresh. */
@@ -90,7 +96,10 @@ export async function refreshStoredAccount(
   options?: RefreshAccountOptions,
 ): Promise<StoredAccountRefreshResult | null> {
   try {
-    const account = await accountQueries.getAccountById(id)
+    const account = await accountQueries.getAccountById(
+      id,
+      options?.batch?.readAccounts,
+    )
     const shouldSerializeSub2ApiRefresh =
       account &&
       Boolean(
@@ -102,7 +111,7 @@ export async function refreshStoredAccount(
     const runRefresh = () => runRefreshAttempt(id, force, options)
     const attempt = shouldSerializeSub2ApiRefresh
       ? await withExtensionStorageWriteLock(
-          `all-api-hub:sub2api-refresh:${id}`,
+          sub2ApiRefreshLockName(id),
           runRefresh,
         )
       : await runRefresh()
@@ -139,7 +148,10 @@ async function runRefreshAttempt(
   force: boolean,
   options?: RefreshAccountOptions,
 ): Promise<RefreshAttempt> {
-  let account = await accountQueries.getAccountById(id)
+  let account = await accountQueries.getAccountById(
+    id,
+    options?.batch?.readAccounts,
+  )
   if (!account) {
     throw new Error(t("messages:storage.accountNotFound", { id }))
   }
@@ -182,13 +194,14 @@ async function runRefreshAttempt(
     }
   }
 
-  const prefs = await userPreferences.getPreferences()
+  const prefs = await (options?.batch?.readPreferences() ??
+    userPreferences.getPreferences())
   const includeTodayCashflow =
     options?.includeTodayCashflow ?? prefs.showTodayCashflow ?? true
   const balanceGeneration = await accountMutations.beginBalanceRefresh(
     id,
     account,
-    { requireEnabled: options?.allowDisabled !== true },
+    { requireEnabled: options?.allowDisabled !== true, batch: options?.batch },
   )
   if (balanceGeneration === null) return skipChangedAccount(account)
   const guard = createSavedReadGuard(account, balanceGeneration)
@@ -268,6 +281,7 @@ async function runRefreshAttempt(
     account,
     observation,
     reservation,
+    options?.batch,
   )
   const didPersist = persistedAccount !== null
   const updatedAccount = persistedAccount ?? account
@@ -291,7 +305,9 @@ async function runRefreshAttempt(
           ...(persistedAccount.account_info.usageObservations ?? []),
         ],
         reportedIncome: persistedAccount.account_info.reportedIncome,
-        source: options?.balanceHistoryCaptureSource ?? "refresh",
+        source:
+          options?.balanceHistoryCaptureSource ??
+          DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Refresh,
       })
       balanceHistoryCaptured = result.success && historyWritten
     } catch (error) {
