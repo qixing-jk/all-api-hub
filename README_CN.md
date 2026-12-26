@@ -225,6 +225,17 @@ GitHub Stable 和 Nightly 属于手动安装通道。必须从 GitHub 安装时�
 
 <hr>
 
+<div>
+  <a href="https://mozhenzhen.com/go/all-api-hub">
+    <img src="resources/partners/mozhenzhen.png" alt="模真真" width="64" align="left" hspace="10" vspace="4">
+  </a>
+  <p>
+    模真真：买 AI 别花冤枉钱！API/套餐比价、模型验真、免费额度与免密钥 MCP，全部免费查：<a href="https://mozhenzhen.com/go/all-api-hub">mozhenzhen.com</a><br clear="all">
+  </p>
+</div>
+
+<hr>
+
 > [!NOTE]
 > 如果你之前使用过 [One API Hub](https://github.com/fxaxg/one-api-hub)，All API Hub 已完成大幅重构，并保留数据兼容能力，支持一键导入原有数据。
 
