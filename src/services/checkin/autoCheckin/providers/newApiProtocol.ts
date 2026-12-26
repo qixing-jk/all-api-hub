@@ -419,11 +419,11 @@ export async function fetchSingleNewApiCheckInStatus(
       : undefined
   } catch (error) {
     // The public New API switch cannot answer a rejected /start calendar read.
-    if (
-      strictResponse &&
-      (isStellaisle || isAuthenticationRequiredError(error))
-    )
-      throw error
+    if (isStellaisle) {
+      if (strictResponse) throw error
+      return undefined
+    }
+    if (strictResponse && isAuthenticationRequiredError(error)) throw error
     if (!signal?.aborted && (await isCheckInDisabled(request, signal))) {
       return { enabled: false }
     }

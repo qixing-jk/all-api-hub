@@ -218,6 +218,28 @@ export function handleTriggerCheckinPageAction(
         trigger: request.trigger,
       })
 
+      // A closed-shadow widget has no DOM response to inspect. Its native
+      // button can become disabled again during the final identity read.
+      if (
+        result.reason === CHECKIN_PAGE_ACTION_REASONS.NoTarget &&
+        preparedVerificationProviders?.length === 0 &&
+        result.detection.hasTurnstile &&
+        result.detection.reasons.every(
+          (reason) => reason === "turnstile-script",
+        ) &&
+        request.trigger?.kind === TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector &&
+        resolveCheckinPageActionTarget(
+          request.trigger,
+          CHECKIN_ACTION_TARGET_READINESS.Verification,
+        )?.matches(":disabled, [aria-disabled=true]")
+      ) {
+        verificationRequired({
+          status: PAGE_VERIFICATION_STATUSES.Required,
+          provider: PAGE_VERIFICATION_PROVIDERS.Turnstile,
+        })
+        return
+      }
+
       logger.debug("Check-in page action trigger completed", {
         requestId: request.requestId ?? null,
         status: result.status,

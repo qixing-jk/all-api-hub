@@ -404,6 +404,26 @@ describe("newApiProvider", () => {
       expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
     })
 
+    it("keeps denied post-click calendar reads unknown even when public check-in is disabled", async () => {
+      vi.useFakeTimers()
+      vi.mocked(newApiFamilyRequests.data)
+        .mockResolvedValueOnce(eligible)
+        .mockRejectedValue(new Error("denied"))
+      mockFetchSupportCheckIn.mockResolvedValue(false)
+      vi.mocked(resolveAccountSiteRouteUrl).mockResolvedValue(siteStart)
+      vi.mocked(tempWindowTriggerCheckinPageAction).mockResolvedValueOnce(
+        clickedAction(),
+      )
+      const result = runStellaisle()
+      await vi.advanceTimersByTimeAsync(9000)
+      expect(await result).toMatchObject({
+        kind: "executed",
+        result: { status: "failed" },
+        confirmation: { kind: "unavailable" },
+      })
+      expect(mockFetchSupportCheckIn).not.toHaveBeenCalled()
+    })
+
     it("lets the native page verify and submit, then confirms by status readback", async () => {
       vi.mocked(newApiFamilyRequests.data)
         .mockResolvedValueOnce(eligible)

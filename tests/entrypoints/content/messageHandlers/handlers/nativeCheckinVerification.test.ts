@@ -2764,6 +2764,30 @@ describe("native check-in verification", () => {
     await vi.advanceTimersByTimeAsync(500)
   })
 
+  it("reports expired page-only verification when the prepared button becomes disabled", async () => {
+    document.body.innerHTML =
+      '<section id="checkin"><header><button disabled>Check in</button></header><script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"></script></section>'
+    const response = vi.fn()
+    handleTriggerCheckinPageAction(
+      {
+        preparedVerificationProviders: [],
+        requestId: "expired-verification",
+        trigger: {
+          kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
+          selector: "#checkin header button",
+        },
+      },
+      response,
+    )
+    await vi.advanceTimersByTimeAsync(15000)
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        clicked: false,
+        verification: { status: "required", provider: "turnstile" },
+      }),
+    )
+  })
+
   it.each([
     [
       "stellaisle",
