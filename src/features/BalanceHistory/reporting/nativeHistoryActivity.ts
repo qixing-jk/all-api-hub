@@ -282,6 +282,7 @@ export function presentNativeHistoryActivity({
             ],
           },
           series: group.map((item) => ({
+            accountId: item.accountId,
             name: historyAccountLabel(accountLabels, item.accountId),
             values: item.values.map((value) =>
               value === null ? null : Number(displayValue(asset, value)),

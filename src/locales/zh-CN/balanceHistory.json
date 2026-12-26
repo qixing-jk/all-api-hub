@@ -284,6 +284,8 @@
   },
   "title": "余额历史",
   "trend": {
+    "archive": "旧快照",
+    "archiveRate": "旧快照按账户当前汇率换算为人民币，钱包显示原币。",
     "chartTypes": {
       "bar": "柱状",
       "line": "折线"
@@ -294,14 +296,19 @@
     },
     "emptyMetric": "该时间范围内暂无{{metric}}数据。",
     "gapBridge": "无记录",
+    "independentScales": "两轴刻度独立，金额不相加",
+    "leftArchive": "左轴 · 旧快照折算 {{unit}}",
     "noRecordForDay": "当天无记录",
+    "rightWallet": "右轴 · 钱包余额 {{unit}}",
     "scopes": {
       "accounts": "按账户",
       "total": "汇总"
     },
+    "sharedScale": "两轴使用同一刻度，金额不相加",
     "subtitle": "按账户展示，缺失日期以空白断点表示。",
     "subtitleTotal": "所选账户汇总（求和）展示；覆盖不足的日期可能低估。",
-    "title": "趋势"
+    "title": "趋势",
+    "wallet": "钱包"
   },
   "warnings": {
     "cashflowDisabled": {

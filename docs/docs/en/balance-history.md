@@ -93,9 +93,13 @@ The overview totals USD and CNY balances separately. It uses each account's late
 
 ### Trend Chart
 
-On narrow screens, use the **Trend** and **Account breakdown** tabs above the chart to switch views. If there are many accounts, click the arrows next to the legend to page through them. Hover over a name to see it in full.
+On narrow screens, use the **Trend** and **Account breakdown** tabs above the chart to switch views.
 
-If a native currency metric has only one day of data, the page lists that day's amounts. To see changes over time, extend the time range or wait for the next day's record.
+When you view a wallet balance **By account**, the trend also shows archived snapshots that match your filters. On the line chart, dashed lines and open points use the left axis for converted snapshots. Solid lines and filled points use the right axis for wallet balances in their original currency. The axes share a scale when the currencies match and use separate scales otherwise. If you choose CNY as the reference currency, each account’s current exchange rate applies to its archived amounts.
+
+Hover over or tap a date to check each amount. The two readings stay separate on the same day, and wallet totals exclude archived amounts. Select a legend entry to hide or show one source for one account. Scroll a long comparison legend or use the arrows on paged legends. Choose **Converted balance** to see just the archive.
+
+The comparison chart stays visible even when both sources have records for only one day. If you have a single day of native readings with no archive to compare, the page lists the amounts. Extend the date range to look for earlier records.
 
 Allows switching to view:
 

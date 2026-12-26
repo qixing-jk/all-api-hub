@@ -15,6 +15,11 @@ export const CHART_COLORS = {
 
 const SERIES_COLORS = [1, 2, 3, 4, 5].map((index) => `var(--chart-${index})`)
 
+/** Match a custom legend to the palette used by the chart renderer. */
+export function chartSeriesColor(index: number) {
+  return SERIES_COLORS[index % SERIES_COLORS.length]!
+}
+
 const COLOR_PROPERTIES = new Set([
   "color",
   "backgroundColor",

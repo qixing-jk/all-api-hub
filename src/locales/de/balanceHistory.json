@@ -290,6 +290,8 @@
   },
   "title": "Kontostandverlauf",
   "trend": {
+    "archive": "Archiv",
+    "archiveRate": "Nur Archivbeträge werden zum aktuellen Wechselkurs des jeweiligen Kontos in CNY umgerechnet.",
     "chartTypes": {
       "bar": "Balken",
       "line": "Linie"
@@ -300,14 +302,19 @@
     },
     "emptyMetric": "Keine {{metric}}-Daten in diesem Bereich.",
     "gapBridge": "Keine Daten",
+    "independentScales": "Getrennte Skalen. Beträge werden nicht addiert.",
+    "leftArchive": "Links · Umgerechnete Altstände ({{unit}})",
     "noRecordForDay": "Keine Daten für diesen Tag",
+    "rightWallet": "Rechts · Wallet-Guthaben ({{unit}})",
     "scopes": {
       "accounts": "Nach Konto",
       "total": "Gesamt"
     },
+    "sharedScale": "Gleiche Skala. Beträge werden nicht addiert.",
     "subtitle": "Serie pro Konto mit Lücken für fehlende Tage.",
     "subtitleTotal": "Gesamt (Summe) über ausgewählte Konten; An Tagen mit unvollständiger Abdeckung können die Werte unterschätzt werden.",
-    "title": "Trend"
+    "title": "Trend",
+    "wallet": "Wallet"
   },
   "warnings": {
     "cashflowDisabled": {

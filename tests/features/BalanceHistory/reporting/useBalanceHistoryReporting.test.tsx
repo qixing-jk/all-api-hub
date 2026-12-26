@@ -30,6 +30,7 @@ import {
 import { NEW_API_FINANCIAL_CONTRACT_VERSIONS } from "~/services/apiService/newApiFamily/financialContractVersions"
 import { DAILY_BALANCE_HISTORY_METRICS } from "~/services/history/dailyBalanceHistory/constants"
 import { DAILY_BALANCE_HISTORY_CAPTURE_SOURCES } from "~/types/dailyBalanceHistory"
+import { comparisonPreview } from "~~/tests/test-utils/balanceHistoryComparison"
 import { testI18n } from "~~/tests/test-utils/i18n"
 import { render, renderHook, screen, waitFor } from "~~/tests/test-utils/render"
 
@@ -589,11 +590,67 @@ describe("useBalanceHistoryReporting", () => {
       expect(result.current.nativeBreakdown).toMatchObject({
         currencyCode: "USD",
       })
-      expect(result.current.trendOption.series).toEqual([
-        expect.objectContaining({ name: "Alpha", data: [15] }),
+      expect(result.current.nativeTrend?.series).toMatchObject([
+        { name: "Alpha", values: [null, 15] },
+      ])
+      expect(result.current.trendOption.series).toMatchObject([
+        { data: [null, 15], yAxisIndex: 1, connectNulls: false },
+        { data: [2, null], yAxisIndex: 0, connectNulls: false },
+        { data: [3, null], yAxisIndex: 0, connectNulls: false },
       ])
     },
   )
+  it.each([
+    BALANCE_ROLES.Debt,
+    BALANCE_ROLES.PendingCharge,
+    BALANCE_ROLES.CreditLimit,
+    BALANCE_ROLES.Reserved,
+  ])("keeps %s in its own metric even with archived money", async (role) => {
+    const options = buildOptions({
+      effectiveAccountIds: ["alpha"],
+      trendScope: BALANCE_HISTORY_TREND_SERIES_SCOPES.Accounts,
+    })
+    const scope = accountBalanceScope({
+      baseUrl: "https://alpha.invalid",
+      accountId: "alpha",
+    })
+    const position = balancePosition({
+      id: role,
+      role,
+      scope,
+      asset: { kind: ASSET_KINDS.Currency, code: CURRENCIES.USD },
+      value: "8",
+      observedAt: options.asOf,
+      source: {
+        kind: EVIDENCE_KINDS.Reported,
+        adapter: "example",
+        operation: "balance",
+        contractVersion: "1",
+      },
+    })
+    options.store!.financialSnapshotsByAccountId = {
+      alpha: [
+        {
+          source: DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Refresh,
+          balance: accountBalanceSnapshot(
+            scope,
+            [position],
+            options.asOf,
+            FINANCIAL_COVERAGE.Complete,
+          ),
+        },
+      ],
+    }
+    const { result } = renderHook(() => useBalanceHistoryReporting(options))
+    await waitFor(() =>
+      expect(result.current.nativeTrend?.currencyCode).toBe("USD"),
+    )
+    expect(result.current.nativeTrendPresentation?.comparison).toBeUndefined()
+    expect(result.current.nativeTrendPresentation?.singleDayRows).toEqual([
+      { account: "Alpha", amount: "8 USD" },
+    ])
+  })
+
   it("keeps anonymous archived balances out of the native total view", async () => {
     const at = new Date(2026, 9, 2, 10).getTime()
     const options = buildOptions({ asOf: at })
@@ -975,15 +1032,82 @@ describe("useBalanceHistoryReporting", () => {
               }),
             ]
           : [
-              expect.objectContaining({ name: "Alpha", data: [0] }),
-              expect.objectContaining({ name: "Beta", data: [3.75] }),
+              expect.objectContaining({
+                name: expect.stringContaining("Alpha"),
+                data: [null, 0],
+                yAxisIndex: 1,
+              }),
+              expect.objectContaining({
+                name: expect.stringContaining("Beta"),
+                data: [null, 3.75],
+                yAxisIndex: 1,
+              }),
+              expect.objectContaining({ data: [2, null], yAxisIndex: 0 }),
+              expect.objectContaining({ data: [3, null], yAxisIndex: 0 }),
             ],
       )
     },
   )
 
-  it("keeps anonymous archived balances on the reference axis and falls back when the archive is filtered out", async () => {
-    const options = buildOptions()
+  it("pairs duplicate wallet and archive names by account even when selected in reverse", async () => {
+    const { store, accounts, day } = comparisonPreview(2)
+    const ids = accounts.map(({ id }) => id)
+    const options = buildOptions({
+      store,
+      asOf: Date.now(),
+      allAccountIds: ids,
+      effectiveAccountIds: [...ids].reverse(),
+      effectiveRange: { startDayKey: day, endDayKey: day },
+      trendScope: BALANCE_HISTORY_TREND_SERIES_SCOPES.Accounts,
+      accountDisplayLabelById: new Map(ids.map((id) => [id, "Same"])),
+    })
+    const { result, rerender } = renderHook(useBalanceHistoryReporting, {
+      initialProps: options,
+    })
+    await waitFor(() =>
+      expect(result.current?.nativeTrendPresentation?.comparison).toBeDefined(),
+    )
+    expect(result.current.trendOption.series).toMatchObject([
+      {
+        name: expect.stringContaining("#1 Same"),
+        data: [146],
+      },
+      {
+        name: expect.stringContaining("#2 Same"),
+        data: [171],
+      },
+      {
+        name: expect.stringContaining("#1 Same"),
+        data: [131],
+      },
+      {
+        name: expect.stringContaining("#2 Same"),
+        data: [777],
+      },
+    ])
+    // One wallet and a different account’s archive must not look like a pair.
+    rerender({
+      ...options,
+      store: {
+        ...store,
+        financialSnapshotsByAccountId: {
+          [ids[1]!]: store.financialSnapshotsByAccountId![ids[1]!]!,
+        },
+        referenceSnapshotsByAccountId: {
+          [ids[0]!]: store.referenceSnapshotsByAccountId[ids[0]!]!,
+        },
+      },
+    })
+    expect(result.current.trendOption.series).toMatchObject([
+      { name: expect.stringContaining("#2 Same"), data: [171] },
+      { name: expect.stringContaining("#1 Same"), data: [131] },
+    ])
+  })
+
+  it("keeps archived account totals visible beside native wallet history on duplicate days", async () => {
+    const options = buildOptions({
+      trendScope: BALANCE_HISTORY_TREND_SERIES_SCOPES.Accounts,
+    })
     const at = new Date(2026, 9, 2, 12).getTime()
     const scope = accountBalanceScope(
       {
@@ -1006,8 +1130,15 @@ describe("useBalanceHistoryReporting", () => {
         kind: EVIDENCE_KINDS.Reported,
       },
     })
+    const reference = {
+      key:
+        HISTORY_METRIC_PREFIXES.Reference +
+        DAILY_BALANCE_HISTORY_METRICS.Balance,
+      startDayKey: "2026-10-01",
+      includeLastArchive: true,
+    }
     const { result, rerender } = renderHook(
-      ({ key, startDayKey }) =>
+      ({ key, startDayKey, includeLastArchive }) =>
         useBalanceHistoryReporting({
           ...options,
           store: {
@@ -1025,6 +1156,26 @@ describe("useBalanceHistoryReporting", () => {
                 },
               ],
             },
+            referenceSnapshotsByAccountId: {
+              alpha: {
+                "2026-10-01": {
+                  balanceUsd: 2,
+                  incomeUsd: 0,
+                  consumptionUsd: 0,
+                  capturedAt: at - 86_400_000,
+                  source: DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Refresh,
+                },
+                ...(includeLastArchive && {
+                  "2026-10-02": {
+                    balanceUsd: 3,
+                    incomeUsd: 0,
+                    consumptionUsd: 0,
+                    capturedAt: at,
+                    source: DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Refresh,
+                  },
+                }),
+              },
+            },
           },
           effectiveAccountIds: ["alpha"],
           asOf: at,
@@ -1033,35 +1184,60 @@ describe("useBalanceHistoryReporting", () => {
           breakdownBalanceKey: key,
           breakdownBalanceDayKey: "2026-10-02",
         }),
-      {
-        initialProps: {
-          key:
-            HISTORY_METRIC_PREFIXES.Reference +
-            DAILY_BALANCE_HISTORY_METRICS.Balance,
-          startDayKey: "2026-10-01",
-        },
-      },
+      { initialProps: reference },
     )
     await waitFor(() => expect(result.current).not.toBeNull())
     expect(result.current.trendOption.series).toEqual([
-      expect.objectContaining({ data: [2, null] }),
+      expect.objectContaining({ data: [2, 3] }),
     ])
     const nativeKey = result.current.nativeMetrics[0]!.key
-    rerender({ key: nativeKey, startDayKey: "2026-10-01" })
+    rerender({ ...reference, key: nativeKey })
+    expect(result.current.nativeTrend?.series).toMatchObject([
+      { values: [null, 4] },
+    ])
+    expect(result.current.breakdownData.values).toEqual([4])
+    expect(result.current.tableRows).toMatchObject([
+      { snapshotDays: 2, totalDays: 2 },
+    ])
+    expect(result.current.nativeTrendPresentation?.comparison).toMatchObject({
+      archive: { start: "2026-10-01", end: "2026-10-02" },
+      wallet: { start: "2026-10-02", end: "2026-10-02" },
+    })
+    expect(result.current.trendOption.yAxis).toMatchObject([
+      { name: "USD", position: "left" },
+      { name: "USD", position: "right" },
+    ])
+    expect(result.current.trendOption.series).toMatchObject([
+      { data: [null, 4], yAxisIndex: 1, symbol: "circle" },
+      {
+        data: [2, 3],
+        yAxisIndex: 0,
+        symbol: "emptyCircle",
+        lineStyle: { type: "dashed" },
+      },
+    ])
+    rerender({ ...reference, key: nativeKey, startDayKey: "2026-10-02" })
+    expect(
+      result.current.nativeTrendPresentation?.singleDayRows,
+    ).toBeUndefined()
+    expect(result.current.trendOption.series).toMatchObject([
+      { data: [4] },
+      { data: [3] },
+    ])
+    rerender({ ...reference, startDayKey: "2026-10-02" })
+    expect(result.current.nativeTrend).toBeUndefined()
+    expect(result.current.nativeBreakdown).toBeUndefined()
     expect(result.current.trendOption.series).toEqual([
-      expect.objectContaining({ data: [4] }),
+      expect.objectContaining({ data: [3] }),
     ])
     rerender({
-      key:
-        HISTORY_METRIC_PREFIXES.Reference +
-        DAILY_BALANCE_HISTORY_METRICS.Balance,
+      ...reference,
       startDayKey: "2026-10-02",
+      includeLastArchive: false,
     })
     expect(result.current.nativeTrend?.key).toBe(nativeKey)
     expect(result.current.nativeBreakdown?.key).toBe(nativeKey)
-    expect(result.current.trendOption.series).toEqual([
-      expect.objectContaining({ data: [4] }),
-    ])
+    expect(result.current.trendOption.series).toMatchObject([{ data: [4] }])
   })
 
   it("keeps the selected source after another wallet is filtered out", async () => {

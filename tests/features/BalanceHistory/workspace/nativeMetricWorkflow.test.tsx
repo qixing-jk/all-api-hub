@@ -1,6 +1,7 @@
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
+import * as charts from "~/components/charts/EChart"
 import { CURRENCIES } from "~/constants/money"
 import { HISTORY_METRIC_PREFIXES } from "~/features/BalanceHistory/contracts"
 import { createBalanceHistoryPreview } from "~/features/BalanceHistory/data/createBalanceHistoryPreview"
@@ -40,6 +41,7 @@ import {
   getDayKeyFromUnixSeconds,
   subtractDaysFromDayKey,
 } from "~/utils/core/dayKey"
+import { comparisonPreview } from "~~/tests/test-utils/balanceHistoryComparison"
 import {
   act,
   render,
@@ -50,6 +52,32 @@ import {
 } from "~~/tests/test-utils/render"
 
 const DAY_MS = 86_400_000
+
+it("does not transfer a hidden archive to a different account with the same name", async ({
+  onTestFinished,
+}) => {
+  // JSDOM cannot paint the canvas. The real legend and its state stay mounted.
+  const canvas = vi.spyOn(charts, "EChart").mockImplementation(() => <canvas />)
+  onTestFinished(() => canvas.mockRestore())
+  const preview = comparisonPreview(2)
+  const { result } = renderHook(() => useBalanceHistoryViewModel(preview))
+  await waitFor(() =>
+    expect(result.current?.nativeTrendPresentation?.comparison).toBeDefined(),
+  )
+  act(() => result.current.setSelectedAccountIds([preview.accounts[0]!.id]))
+  const trend = () => (
+    <BalanceHistoryTrend model={result.current} wide={false} />
+  )
+  const { rerender } = render(trend())
+  const archive = () =>
+    screen.findByRole("button", { name: /trend.archive · Same/ })
+  await userEvent.setup().click(await archive())
+  expect(await archive()).toHaveAttribute("aria-pressed", "false")
+  act(() => result.current.setSelectedAccountIds([preview.accounts[1]!.id]))
+  rerender(trend())
+  expect(screen.getByRole("img")).toHaveAccessibleName(/171 USD/)
+  expect(await archive()).toHaveAttribute("aria-pressed", "true")
+})
 
 it("builds the mixed preview with archived days, native balances and distinct activity", () => {
   vi.useFakeTimers({ toFake: ["Date"] })
@@ -329,7 +357,7 @@ it("keeps undated site readings attributed and applies native currency without c
   snapshot.reportedDayCosts = [{ asset, scope, amount, window }]
   const { result } = renderHook(() => useBalanceHistoryViewModel(preview))
   await waitFor(() => expect(result.current?.nativeActivity).toBeDefined())
-  expect(result.current.nativeTrendPresentation?.singleDayRows).toHaveLength(1)
+  expect(result.current.nativeTrendPresentation?.comparison).toBeDefined()
   const reading = result.current.nativeActivity.find((entry) => entry.siteDay)
   expect(reading).toMatchObject({
     accountId: id,
@@ -340,6 +368,8 @@ it("keeps undated site readings attributed and applies native currency without c
   const reference = result.current.currencyType
   act(() => result.current.setNativeCurrency(CURRENCIES.CNY))
   expect(result.current.currencyType).toBe(reference)
+  expect(result.current.nativeTrendPresentation?.singleDayRows).toHaveLength(1)
+  expect(result.current.nativeTrendPresentation?.comparison).toBeUndefined()
   expect(result.current.tableRows).toHaveLength(1)
   expect(result.current.walletTotals.map((row) => row.code)).toEqual(["CNY"])
   expect(
@@ -617,6 +647,7 @@ it("explains a fully excluded wallet selection and offers targeted refresh from 
 
 it("summarizes multiple observations on one date with exact native values", async () => {
   const preview = activityPreview()
+  preview.store.referenceSnapshotsByAccountId = {}
   const second =
     preview.store.financialSnapshotsByAccountId![preview.accounts[1]!.id]![0]!
   second.balance!.positions[0]!.asset = {

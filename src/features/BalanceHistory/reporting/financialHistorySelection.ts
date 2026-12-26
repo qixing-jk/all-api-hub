@@ -168,8 +168,8 @@ export function summarizeHistoryPositions(
   }))
 }
 
-/** Only standalone money balances can represent an account in the currency headline. */
-function isWallet({ position, allowance }: FinancialHistorySeries) {
+/** Only standalone money balances can represent an account in wallet totals and trends. */
+export function isWallet({ position, allowance }: FinancialHistorySeries) {
   return (
     !allowance &&
     !position.parentId &&
