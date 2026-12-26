@@ -30,6 +30,7 @@ import {
   normalizeAccountSiteProfileUrlForManagedChannel,
   normalizeAccountSiteProfileUrlForOriginKey,
   normalizeAccountSiteProfileUrlForStorage,
+  resolveAccountSiteHomeUrl,
   resolveAccountSitePricingUrl,
 } from "~/services/accounts/accountSiteProfile/urls"
 import {
@@ -46,6 +47,28 @@ import {
 import * as browserUtils from "~/utils/browser"
 
 describe("accountSiteProfile", () => {
+  it("uses the CubeAI dashboard only for opening the site", () => {
+    const url = "https://c.icooku.com"
+    const siteType = SITE_TYPES.NEW_API
+
+    expect(resolveAccountSiteHomeUrl(url)).toBe(
+      "https://c.icooku.com/dashboard",
+    )
+    expect(normalizeAccountSiteProfileUrlForStorage({ siteType, url })).toBe(
+      url,
+    )
+    expect(
+      resolveAccountSiteAddresses({ siteType, siteUrl: url }),
+    ).toMatchObject({
+      browserBaseUrl: url,
+      managementApiBaseUrl: url,
+      inferenceApi: { openAiCompatible: { root: url, mount: `${url}/v1` } },
+    })
+    expect(resolveAccountSiteDefaultAuthType({ siteType, url })).toBe(
+      AuthTypeEnum.AccessToken,
+    )
+  })
+
   it("keeps Daya console traffic separate from exported inference addresses", () => {
     const input = {
       siteType: SITE_TYPES.DAYA,

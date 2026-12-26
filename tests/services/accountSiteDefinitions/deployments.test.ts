@@ -3,8 +3,17 @@ import { describe, expect, it } from "vitest"
 import { SITE_TYPES } from "~/constants/siteType"
 import {
   ANYROUTER_CONSOLE,
+  DEPLOYMENT_HOME_PATHS,
   isAnyRouterAccountMigration,
 } from "~/services/accountSiteDefinitions/deployments"
+
+describe("deployment home paths", () => {
+  it("registers the CubeAI dashboard for its console root only", () => {
+    expect(DEPLOYMENT_HOME_PATHS.get("https://c.icooku.com")).toBe("/dashboard")
+    expect(DEPLOYMENT_HOME_PATHS.has("https://cubeai.chat")).toBe(false)
+    expect(DEPLOYMENT_HOME_PATHS.has("https://icooku.com")).toBe(false)
+  })
+})
 
 describe("AnyRouter account migration deployment", () => {
   it("identifies the verified legacy-to-New-API migration", () => {

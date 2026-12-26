@@ -1,5 +1,6 @@
 import { resolveDeploymentApiOrigin } from "~/constants/deploymentApiOrigins"
 import { isAccountSiteType, type AccountSiteType } from "~/constants/siteType"
+import { DEPLOYMENT_HOME_PATHS } from "~/services/accountSiteDefinitions/deployments"
 import { getAccountSiteDefinitions } from "~/services/accountSiteDefinitions/registry"
 import { getAccountSiteRouteMetadata } from "~/services/accountSiteOnboarding/metadata"
 import { sanitizeOriginUrl } from "~/utils/core/url"
@@ -7,6 +8,13 @@ import { normalizeUrlForOriginKey } from "~/utils/core/urlParsing"
 
 import type { AccountSiteProductProfile } from "./contracts"
 import { getAccountSiteProductProfile } from "./registry"
+
+/** Resolve the browser entry point without changing the saved API base URL. */
+export function resolveAccountSiteHomeUrl(baseUrl: string): string {
+  const root = baseUrl.replace(/\/$/, "").toLowerCase()
+  const homePath = DEPLOYMENT_HOME_PATHS.get(root)
+  return homePath ? `${root}${homePath}` : baseUrl
+}
 
 /** Resolves a verified pricing page on the account's deployment, preserving subpaths. */
 export function resolveAccountSitePricingUrl({
