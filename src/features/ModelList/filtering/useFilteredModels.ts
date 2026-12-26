@@ -7,6 +7,7 @@ import {
 } from "~/features/ModelList/catalog/modelManagementSources"
 import { projectModelListMetadata } from "~/features/ModelList/catalog/modelMetadataProjection"
 import { prepareModelListSources } from "~/features/ModelList/catalog/sourcePreparation"
+import { useStableSequence } from "~/features/ModelList/catalog/useStableSequence"
 import {
   createModelMetadataIndex,
   hasFilterableModelCapabilityMetadata,
@@ -425,8 +426,10 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
     ],
   )
 
-  const { accountFilteredBaseRawModels, accountSummaryCountsByAccountId } =
-    filterPipeline
+  const { accountSummaryCountsByAccountId } = filterPipeline
+  const accountFilteredBaseRawModels = useStableSequence(
+    filterPipeline.accountFilteredBaseRawModels,
+  )
   const {
     getFilteredModels,
     getFilteredResultCount,
@@ -459,18 +462,24 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
   )
   const baseFilteredModels = useMemo(
     () =>
-      calculatePrices({
-        ...pricingOptions,
-        rawItems: accountFilteredBaseRawModels,
-      }),
-    [calculatePrices, pricingOptions, accountFilteredBaseRawModels],
+      calculatePrices(
+        accountFilteredBaseRawModels,
+        pricingOptions,
+        rawModelItems,
+      ),
+    [
+      calculatePrices,
+      pricingOptions,
+      accountFilteredBaseRawModels,
+      rawModelItems,
+    ],
   )
   const getFreeRecoveryCandidates = useCallback((): (
     ModelListItem | CalculatedModelItem
   )[] => {
     const rawItems = getFilteredModels({ showFreeModelsOnly: false })
     // Expanded public routes have different verification targets from their parent model.
-    // Keep the display calculator's cache scoped to the visible rows.
+    // Keep recovery previews out of the display calculator's cache.
     return pricingOptions.expandGroups
       ? calculateModelListPrices({ ...pricingOptions, rawItems })
       : rawItems

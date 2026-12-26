@@ -1207,6 +1207,75 @@ describe("useFilteredModels", () => {
     }
   })
 
+  function searchInputs() {
+    return {
+      selectedSource: createAllAccountsSource(),
+      pricingContexts: [
+        {
+          account: createDisplayAccount({ siteType: SITE_TYPES.NEW_API }),
+          pricing: createPricingResponse([
+            { model_name: "model-a", model_ratio: 1 },
+            { model_name: "model-b", model_ratio: 2, completion_ratio: 3 },
+          ]),
+        },
+      ],
+      isPriceComparisonActive: true,
+      selectedGroups: [],
+      modelMetadata: [],
+      priceComparisonWeights: {
+        input: 1,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+      },
+    }
+  }
+
+  it("reuses the ranked rows for unchanged search matches", async () => {
+    const inputs = searchInputs()
+    const { result, rerender } = renderUseFilteredModels(inputs)
+    await waitFor(() => expect(result.current.filteredModels).toHaveLength(2))
+    const ranked = result.current.filteredModels
+    rerender({ ...inputs, searchTerm: "MODEL" })
+    expect(result.current.filteredModels).toBe(ranked)
+    rerender({ ...inputs, searchTerm: "model-b" })
+    expect(result.current.accountSummaryCountsByAccountId.get("account")).toBe(
+      1,
+    )
+    expect(
+      result.current.filteredModels.map((item) => item.model.model_name),
+    ).toEqual(["model-b"])
+  })
+
+  it("restores hidden offers without quoting again and invalidates them on pricing changes", async () => {
+    const inputs = searchInputs()
+    const { result, rerender } = renderUseFilteredModels(inputs)
+    await waitFor(() => expect(result.current.filteredModels).toHaveLength(2))
+    const initial = result.current.baseFilteredModels
+    rerender({ ...inputs, searchTerm: "model-a" })
+    expect(result.current.filteredModels).toHaveLength(1)
+    rerender(inputs)
+    expect(atIndex(result.current.baseFilteredModels, 1)).toBe(
+      atIndex(initial, 1),
+    )
+    rerender({ ...inputs, searchTerm: "model-a" })
+    const changed = {
+      ...inputs,
+      priceComparisonWeights: {
+        ...inputs.priceComparisonWeights,
+        input: 0,
+        output: 1,
+      },
+    }
+    rerender({ ...changed, searchTerm: "model-a" })
+    rerender(changed)
+    expect(
+      result.current.filteredModels.map(
+        (item) => item.calculatedPrice.quote?.amount,
+      ),
+    ).toEqual([2, 12])
+  })
+
   it("only evaluates new or changed offers as account catalogs arrive", async () => {
     const quote = vi.spyOn(pricingQuotes, "quoteCanonicalModelPrice")
     try {
