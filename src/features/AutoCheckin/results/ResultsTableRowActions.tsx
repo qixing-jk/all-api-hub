@@ -28,6 +28,7 @@ import { useCheckInFeedback } from "~/features/CheckInFeedback/useCheckInFeedbac
 import {
   canManuallyRetryCheckinResult,
   isAgentRouterAuthorizationFailure,
+  isWebsiteCheckInRequired,
 } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { supportsCheckInReadOnlyDetection } from "~/services/checkin/autoCheckin/providers"
 import { supportsCheckInStatusReadback } from "~/services/checkin/autoCheckin/providers/registry"
@@ -45,15 +46,16 @@ import {
 
 interface ResultsTableRowActionsProps extends ResultsTableActionsProps {
   result: CheckinAccountResult
+  requiresWebsiteCheckIn?: boolean
   offerManualRecovery?: boolean
 }
 
 /** Keeps the direct action's icon and label breakpoints consistent across result states. */
 function DirectResultActionButton({
   children,
-  prominent,
+  layout = "compact",
   ...props
-}: { prominent?: boolean } & Pick<
+}: { layout?: "compact" | "prominent" | "labeled" } & Pick<
   ComponentProps<typeof Button>,
   "children" | "type" | "variant" | "onClick" | "title" | "leftIcon" | "loading"
 >) {
@@ -62,14 +64,16 @@ function DirectResultActionButton({
       {...props}
       size="sm"
       className={
-        prominent
+        layout === "prominent"
           ? "inline-flex w-8 shrink-0 px-0 whitespace-nowrap [@container(min-width:48rem)]:w-auto [@container(min-width:48rem)]:px-3"
-          : "hidden w-8 shrink-0 px-0 whitespace-nowrap [@container(min-width:48rem)]:inline-flex [@container(min-width:64rem)]:w-auto [@container(min-width:64rem)]:px-3"
+          : layout === "labeled"
+            ? "hidden shrink-0 whitespace-nowrap [@container(min-width:48rem)]:inline-flex"
+            : "hidden w-8 shrink-0 px-0 whitespace-nowrap [@container(min-width:48rem)]:inline-flex [@container(min-width:64rem)]:w-auto [@container(min-width:64rem)]:px-3"
       }
     >
       <span
         className={
-          prominent
+          layout !== "compact"
             ? "sr-only [@container(min-width:48rem)]:not-sr-only [@container(min-width:48rem)]:whitespace-nowrap"
             : "sr-only [@container(min-width:64rem)]:not-sr-only [@container(min-width:64rem)]:whitespace-nowrap"
         }
@@ -83,6 +87,7 @@ function DirectResultActionButton({
 /** Renders direct and overflow actions for one execution-result row. */
 export default function ResultsTableRowActions({
   result,
+  requiresWebsiteCheckIn = isWebsiteCheckInRequired(result),
   offerManualRecovery,
   onCheckInUpdated,
   showDevActions,
@@ -131,7 +136,7 @@ export default function ResultsTableRowActions({
   )
   const showVerifyAction = Boolean(
     onVerifyAccountStatus &&
-    isUncertainResult &&
+    (isUncertainResult || requiresWebsiteCheckIn) &&
     (result.methodId === undefined ||
       supportsCheckInStatusReadback(result.methodId)),
   )
@@ -146,7 +151,10 @@ export default function ResultsTableRowActions({
   )
   const showManualAction = Boolean(
     onOpenManualSignIn &&
-    (forceShowActions || isFailedResult || offerManualRecovery),
+    (forceShowActions ||
+      isFailedResult ||
+      offerManualRecovery ||
+      requiresWebsiteCheckIn),
   )
   const showExternalAction = Boolean(
     onOpenExternalCheckIn && canOpenExternalCheckIn,
@@ -172,10 +180,9 @@ export default function ResultsTableRowActions({
         : t("execution.actions.continueOnPage")
   // After dispatch, keep confirmation primary and offer navigation only in More.
   const showDirectManualAction = Boolean(
-    isFailedResult &&
+    ((isFailedResult && offerManualRecovery) || requiresWebsiteCheckIn) &&
     !showDirectFeedback &&
     !showCheckOnSiteAction &&
-    offerManualRecovery &&
     onOpenManualSignIn,
   )
   // Reserve one direct action; every other action remains available in More.
@@ -236,6 +243,7 @@ export default function ResultsTableRowActions({
         {showDirectManualAction && onOpenManualSignIn && (
           <DirectResultActionButton
             variant="outline"
+            layout={requiresWebsiteCheckIn ? "labeled" : "compact"}
             loading={openingManualAccountId === accountId}
             onClick={() => onOpenManualSignIn(accountId)}
             title={manualActionLabel}
@@ -250,7 +258,11 @@ export default function ResultsTableRowActions({
           {showDirectRetryAction && onRetryAccount && (
             <DirectResultActionButton
               variant="secondary"
-              prominent={isAgentRouterAuthorizationFailure(result)}
+              layout={
+                isAgentRouterAuthorizationFailure(result)
+                  ? "prominent"
+                  : "compact"
+              }
               loading={retryingAccountId === accountId}
               onClick={() => onRetryAccount(accountId)}
               title={
@@ -368,8 +380,9 @@ export default function ResultsTableRowActions({
                   onClick={() => onOpenManualSignIn(accountId)}
                 >
                   <WorkflowTransitionIcon className="h-4 w-4" />
-                  {openingManualAccountId === accountId
-                    ? t("common:status.opening")
+                  {requiresWebsiteCheckIn ||
+                  openingManualAccountId === accountId
+                    ? manualActionLabel
                     : isUncertainResult && offerManualRecovery
                       ? t("execution.actions.openAccountCheckInPage")
                       : t("execution.actions.openManual")}

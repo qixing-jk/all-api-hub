@@ -319,6 +319,47 @@ describe("execution/statusVerification", () => {
       expect(mockedMethods.executeSelectedCheckIn).not.toHaveBeenCalled()
     },
   )
+  it.each(["checked", "not_checked"] as const)(
+    "does not settle a website check-in with another method's %s observation",
+    async (today) => {
+      const account = verificationAccount
+      const previous = {
+        accountId: account.id,
+        accountName: "NBAPI",
+        methodId: AUTO_CHECKIN_METHOD_IDS.NbapiDailyCheckIn,
+        status: CHECKIN_RESULT_STATUS.SKIPPED,
+        reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_CHECKIN_REQUIRED,
+        messageKey: "autoCheckin:skipReasons.manual_checkin_required",
+        timestamp: Date.now() - 1000,
+      }
+      const history = {
+        perAccount: { [account.id]: previous },
+        accountsSnapshot: [{ accountId: account.id, lastResult: previous }],
+      }
+      schedulerTestState.storedStatus = history
+      mockedAccountStorage.getAccountById.mockResolvedValue(account)
+      mockedAccountStorage.getAllAccounts.mockResolvedValue([account])
+      mockedAccountStorage.prepareAccountForSelectedCheckIn.mockResolvedValue(
+        account,
+      )
+      mockedRefreshSelectedStatus.mockImplementation(
+        async ({ onOutcome, config }: any) => {
+          onOutcome(CHECK_IN_STATUS_REFRESH_OUTCOMES.Read)
+          return config
+        },
+      )
+      mockedInspection.getSelectedCheckInStatus.mockReturnValue({
+        outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
+        today,
+        evidence: { source: "probe", observedAt: Date.now() },
+      })
+      const outcome = await autoCheckinScheduler.verifyAccountStatus(account.id)
+      expect(schedulerTestState.storedStatus).toEqual(history)
+      expect(outcome).toMatchObject({ outcome: "not_saved" })
+      expect(mockedMethods.executeSelectedCheckIn).not.toHaveBeenCalled()
+    },
+  )
+
   it("verifies status before persisting the selected method", async () => {
     mockedAccountStorage.getAccountById.mockResolvedValue(verificationAccount)
     mockedAccountStorage.prepareAccountForSelectedCheckIn.mockResolvedValue(

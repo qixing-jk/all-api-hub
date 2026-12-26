@@ -2,6 +2,7 @@ import { useCallback, useState, type MouseEvent } from "react"
 import { useTranslation } from "react-i18next"
 
 import { openExternalCheckIns } from "~/features/AccountManagement/utils/openExternalCheckIns"
+import { hasWebsiteCheckInMethodChanged } from "~/features/AutoCheckin/utils/autoCheckin"
 import toast from "~/lib/notify"
 import { accountMutations } from "~/services/accounts/accountStorage/accountMutations"
 import {
@@ -41,6 +42,7 @@ export function useAutoCheckinRecovery({
   failedManualAccountIds,
   externalCheckInAccounts,
   accountInfoById,
+  perAccount,
 }: {
   resolveAutoCheckinAccount: (
     accountId: string,
@@ -50,6 +52,7 @@ export function useAutoCheckinRecovery({
   failedManualAccountIds: string[]
   externalCheckInAccounts: DisplaySiteData[]
   accountInfoById: Record<string, DisplaySiteData>
+  perAccount?: AutoCheckinStatus["perAccount"]
 }) {
   const { t } = useTranslation(["autoCheckin", "messages", "account", "common"])
   const [isOpeningFailedManualSignIns, setIsOpeningFailedManualSignIns] =
@@ -77,14 +80,6 @@ export function useAutoCheckinRecovery({
         includeDisabled: true,
       })
       await openAccountBaseUrl(displayData)
-    },
-    [resolveAutoCheckinAccount],
-  )
-
-  const openManualSignInForAccount = useCallback(
-    async (accountId: string) => {
-      const displayData = await resolveAutoCheckinAccount(accountId)
-      await openCheckInPage(displayData)
     },
     [resolveAutoCheckinAccount],
   )
@@ -152,7 +147,14 @@ export function useAutoCheckinRecovery({
 
     try {
       setOpeningManualAccountId(accountId)
-      await openManualSignInForAccount(accountId)
+      const account = await resolveAutoCheckinAccount(accountId)
+      const result = perAccount?.[accountId]
+      if (result && hasWebsiteCheckInMethodChanged(result, account)) {
+        toast.error(t("messages.error.statusVerificationMethodChanged"))
+        completeOpenManualSignInAnalytics(PRODUCT_ANALYTICS_RESULTS.Skipped)
+        return
+      }
+      await openCheckInPage(account)
       completeOpenManualSignInAnalytics(PRODUCT_ANALYTICS_RESULTS.Success)
     } catch (error: unknown) {
       toast.error(
