@@ -96,10 +96,21 @@ The credential library treats "how much is left" as a first-class concern: codin
 - **Quota windows**: Remaining percentage is shown as a progress bar, together with remaining / limit and a reset countdown (for example, "resets in 2 hours 14 minutes"). Hover the countdown to see the exact reset time.
 - **Balances**: Besides the amount itself, if the provider also reports today's spend, the library estimates how many days the balance lasts at today's usage.
 
-Allowance levels are a local presentation aid to help you prioritize; they **do not mean the provider will actually disable or throttle your key**:
+The extension uses the same allowance levels for the display and alerts to help you decide which keys need attention. **A low or critical level does not mean the provider will disable or throttle your key.**
 
 - Quota windows: below 20% remaining is critical, below 50% is low.
 - Balances: fewer than 3 days at today's spend is critical, fewer than 7 days is low; without today's spend no estimate is shown, only the balance.
+- For New API keys with a total quota limit, the same thresholds apply to the percentage remaining. Unlimited keys skip this check. If the provider also reports the account wallet balance, you get a separate alert when it reaches zero or falls below it.
+
+### Usage Forecasts and Key Expiry
+
+When a quota window includes enough timing and usage data, expand the credential to compare the percentage of quota used with the percentage of time elapsed. A marker on the progress bar shows how much quota would remain at a steady pace. If you’re on track to run out before the reset, you’ll also see an estimate of how long the remaining quota will last. The estimate changes with usage. Your pace alone never triggers an alert.
+
+A warning appears below the key field when the provider confirms that the key expires within 7 days or has already expired. If you pause advance warnings, you’ll still get an alert when the key expires. Warnings resume automatically when you replace the key or the provider changes the expiry date. A date you enter locally serves only as a reminder. If a query uses a separate token or a custom endpoint on another site, the date it returns cannot confirm whether the current key has expired.
+
+Select **Replace key → Save and check** to save the new key before checking it. If the check fails or the provider returns no date, select **Check again** without saving the key again.
+
+The extension normally checks models and usage in the background every 30 minutes, including for older credentials with no query method set. It waits longer after repeated failures or when the provider asks it to retry later. Checks continue even if you turn off [credential allowance alerts](./task-notifications.md). To stop background checks for a credential, set its query method to **Disabled**.
 
 ### Displayable Metrics
 
