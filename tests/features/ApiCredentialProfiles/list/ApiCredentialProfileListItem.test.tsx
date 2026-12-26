@@ -24,6 +24,7 @@ import {
   getApiCredentialProfileRowTestId,
 } from "~/features/ApiCredentialProfiles/testIds"
 import enApiCredentialProfiles from "~/locales/en/apiCredentialProfiles.json"
+import zhApiCredentialProfiles from "~/locales/zh-CN/apiCredentialProfiles.json"
 import { MEASUREMENT_UNIT_KINDS } from "~/services/amounts/financialConstants"
 import { apiCredentialProfilesStorage } from "~/services/apiCredentialProfiles/storage/profiles"
 import * as telemetry from "~/services/apiCredentialProfiles/telemetry"
@@ -309,6 +310,12 @@ describe("ApiCredentialProfileListItem", () => {
   })
 
   beforeAll(() => {
+    testI18n.addResource(
+      "en",
+      "apiCredentialProfiles",
+      "expiry.expired",
+      enApiCredentialProfiles.expiry.expired,
+    )
     testI18n.addResource(
       "en",
       "apiCredentialProfiles",
@@ -998,12 +1005,83 @@ describe("ApiCredentialProfileListItem", () => {
     },
   )
 
+  it.each([
+    [0, 0, 0],
+    [14, 30, 0],
+    [0, 0, 5],
+  ])(
+    "shows local expiry at %i:%i:%i without redundant time",
+    (hour, minute, second) => {
+      const expiry = new Date(2025, 11, 25, hour, minute, second)
+      const profile = buildProfile()
+      profile.telemetrySnapshot!.facts!.usage = { expiresAt: expiry.getTime() }
+      renderListItem(profile)
+      const notice = screen.getByRole("alert")
+      expect(notice).toHaveTextContent(expiry.toLocaleDateString())
+      if (!hour && !minute && !second) {
+        expect(notice).not.toHaveTextContent(expiry.toLocaleTimeString())
+      } else if (!second) {
+        expect(notice).toHaveTextContent(
+          expiry.toLocaleTimeString(undefined, { timeStyle: "short" }),
+        )
+        expect(notice).not.toHaveTextContent(expiry.toLocaleTimeString())
+      } else {
+        expect(notice).toHaveTextContent(expiry.toLocaleTimeString())
+      }
+    },
+  )
+
+  it.each([false, true])(
+    "explains the pause scope without joining the resume action to the sentence (before expiry: %s)",
+    async (pausedBeforeExpiry) => {
+      const expiresAt = Date.now() + (pausedBeforeExpiry ? 3600000 : -3600000)
+      const profile = buildProfile({
+        pausedExpiry: expiresAt,
+        pausedBeforeExpiry,
+      })
+      profile.telemetrySnapshot!.facts!.usage = { expiresAt }
+      testI18n.addResourceBundle(
+        "zh-CN",
+        "apiCredentialProfiles",
+        zhApiCredentialProfiles,
+      )
+      await testI18n.changeLanguage("zh-CN")
+      try {
+        renderListItem(profile)
+        const note = screen.getByRole("note")
+        expect(note).not.toHaveAttribute("aria-live")
+        expect(note).toHaveTextContent(
+          pausedBeforeExpiry
+            ? "已暂停临期提醒，到期时仍会提醒。状态不变"
+            : "已暂停本次到期提醒。状态不变",
+        )
+        expect(note).toHaveTextContent(
+          /换钥或到期时间变更后自动提醒。 恢复提醒 更换密钥/,
+        )
+        expect(
+          within(note)
+            .getAllByRole("button")
+            .map((button) => button.textContent),
+        ).toEqual(["恢复提醒", "更换密钥"])
+        if (!pausedBeforeExpiry)
+          expect(screen.getByText("密钥已过期")).toBeVisible()
+      } finally {
+        await testI18n.changeLanguage("en")
+        testI18n.removeResourceBundle("zh-CN", "apiCredentialProfiles")
+      }
+    },
+  )
+
   it("shows provider expiry actions without contradicting the provider", () => {
     const profile = buildProfile()
     profile.telemetrySnapshot!.facts!.usage = {
       expiresAt: Date.now() - 3600000,
     }
     renderListItem(profile)
+    const alert = screen.getByRole("alert")
+    expect(alert).toHaveAttribute("aria-live", "assertive")
+    expect(within(alert).queryByRole("heading")).not.toBeInTheDocument()
+    expect(alert).toHaveTextContent("apiCredentialProfiles:expiry.warning")
     expect(
       screen.queryByText(
         testI18n.t("apiCredentialProfiles:list.expirationStatus.none"),

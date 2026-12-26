@@ -1,13 +1,13 @@
-import { useState } from "react"
-import { useTranslation } from "react-i18next"
+import { useState, type ReactNode } from "react"
+import { Trans, useTranslation } from "react-i18next"
 
 import {
-  Alert,
   Button,
   InlineMessage,
   Input,
   NoticeActionButton,
 } from "~/components/ui"
+import { cn } from "~/lib/utils"
 import { apiCredentialProfilesStorage as storage } from "~/services/apiCredentialProfiles/storage/profiles"
 import { refreshApiCredentialProfileTelemetry } from "~/services/apiCredentialProfiles/telemetry"
 import { type ApiCredentialProfile } from "~/types/apiCredentialProfiles"
@@ -36,6 +36,66 @@ export type ExpiryCheck = {
   updatedAt: number
   checkedAt?: number
   failed?: boolean
+}
+
+/** Keep both recovery actions visible when a warning wraps in the popup. */
+function ExpiryStrip({
+  expired = false,
+  message,
+  children,
+}: {
+  expired?: boolean
+  message: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <InlineMessage
+      size="sm"
+      role={expired ? "alert" : "status"}
+      tone={expired ? "destructive" : "warning"}
+      className={cn(
+        "rounded-md border px-2.5 py-density-1-5 leading-normal",
+        expired
+          ? "border-destructive-border bg-destructive-soft text-destructive-soft-foreground"
+          : "border-warning-border bg-warning-soft text-warning-soft-foreground",
+      )}
+    >
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 max-sm:flex-col max-sm:items-stretch">
+        <div className="min-w-0">{message}</div>
+        <div className="flex max-w-full shrink-0 flex-wrap gap-x-3 gap-y-0.5 text-xs">
+          {children}
+        </div>
+      </div>
+    </InlineMessage>
+  )
+}
+
+/** A real space separates copied text and collapses when the actions wrap. */
+function InlineExpiryActions({ children }: { children: ReactNode }) {
+  return (
+    <>
+      <span className="text-[0px] [word-spacing:0.75rem]"> </span>
+      <span className="inline-flex max-w-full flex-wrap gap-x-3">
+        {children}
+      </span>
+    </>
+  )
+}
+
+/** Omit local midnight and zero seconds without hiding a precise expiry. */
+function formatExpiry(expiresAt: number) {
+  const date = new Date(expiresAt)
+  if (date.getSeconds() !== 0) return date.toLocaleString()
+  if (date.getHours() === 0 && date.getMinutes() === 0)
+    return date.toLocaleDateString()
+
+  return date.toLocaleString(undefined, {
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  })
 }
 
 /** Keep the replacement draft and result local to the key row. */
@@ -95,7 +155,12 @@ export function CredentialExpiryNotice({
     setFailed(false)
   }
   const error = failed && (
-    <InlineMessage role="alert" tone="destructive">
+    <InlineMessage
+      size="sm"
+      className="leading-normal"
+      role="alert"
+      tone="destructive"
+    >
       {t("apiCredentialProfiles:expiry.failed")}
     </InlineMessage>
   )
@@ -151,7 +216,9 @@ export function CredentialExpiryNotice({
     )
   if (pending)
     return (
-      <InlineMessage>{t("apiCredentialProfiles:expiry.working")}</InlineMessage>
+      <InlineMessage size="sm" className="leading-normal">
+        {t("apiCredentialProfiles:expiry.working")}
+      </InlineMessage>
     )
   const replace = (
     <NoticeActionButton
@@ -163,7 +230,7 @@ export function CredentialExpiryNotice({
       {t("apiCredentialProfiles:expiry.replace")}
     </NoticeActionButton>
   )
-  const date = expiry && new Date(expiry.expiresAt).toLocaleString()
+  const date = expiry && formatExpiry(expiry.expiresAt)
   const replaced = checked?.action === CHECK_ACTION.Replace
   if (customExpiry || (checked && (checked.failed || !expiry))) {
     let reason = replaced
@@ -183,42 +250,40 @@ export function CredentialExpiryNotice({
       }
     }
     return (
-      <Alert compact variant="warning" role="status" description={reason}>
-        <div className="flex flex-wrap gap-3 text-xs">
-          <NoticeActionButton
-            onClick={() =>
-              void perform(() => check(profile, CHECK_ACTION.Retry))
-            }
-          >
-            {t("apiCredentialProfiles:expiry.retry")}
-          </NoticeActionButton>
-          {replace}
-        </div>
-      </Alert>
+      <ExpiryStrip message={reason}>
+        <NoticeActionButton
+          onClick={() => void perform(() => check(profile, CHECK_ACTION.Retry))}
+        >
+          {t("apiCredentialProfiles:expiry.retry")}
+        </NoticeActionButton>
+        {replace}
+      </ExpiryStrip>
     )
   }
   if (!soon && !expired) {
     if (checked)
       return (
-        <InlineMessage tone="success">
+        <InlineMessage size="sm" className="leading-normal" tone="success">
           {replaced
             ? t("apiCredentialProfiles:expiry.success")
-            : t("apiCredentialProfiles:expiry.retrySuccess")}{" "}
-          <NoticeActionButton onClick={() => onCheck(undefined)}>
-            {t("common:actions.close")}
-          </NoticeActionButton>
+            : t("apiCredentialProfiles:expiry.retrySuccess")}
+          <InlineExpiryActions>
+            <NoticeActionButton onClick={() => onCheck(undefined)}>
+              {t("common:actions.close")}
+            </NoticeActionButton>
+          </InlineExpiryActions>
         </InlineMessage>
       )
     if (localExpired && !expiry)
       return (
-        <InlineMessage tone="warning">
-          {t("apiCredentialProfiles:expiry.local")}{" "}
-          <span className="inline-flex flex-wrap gap-x-3">
+        <InlineMessage size="sm" className="leading-normal" tone="warning">
+          {t("apiCredentialProfiles:expiry.local")}
+          <InlineExpiryActions>
             <NoticeActionButton onClick={() => onEdit(profile)}>
               {t("apiCredentialProfiles:expiry.updateDate")}
-            </NoticeActionButton>
+            </NoticeActionButton>{" "}
             {replace}
-          </span>
+          </InlineExpiryActions>
         </InlineMessage>
       )
     return null
@@ -237,45 +302,47 @@ export function CredentialExpiryNotice({
   if (paused)
     return (
       <div>
-        <InlineMessage role="note">
-          <span>
-            {profile.pausedBeforeExpiry
+        <InlineMessage size="sm" className="leading-normal" role="note">
+          {t("apiCredentialProfiles:expiry.pauseScope", {
+            message: profile.pausedBeforeExpiry
               ? t("apiCredentialProfiles:expiry.pausedSoon")
-              : t("apiCredentialProfiles:expiry.paused")}{" "}
-            {t("apiCredentialProfiles:expiry.pauseScope")}
-            <span className="mt-1 flex flex-wrap gap-x-3">
-              {toggle}
-              {replace}
-            </span>
-          </span>
+              : t("apiCredentialProfiles:expiry.paused"),
+          })}
+          <InlineExpiryActions>
+            {toggle} {replace}
+          </InlineExpiryActions>
         </InlineMessage>
         {error}
       </div>
     )
 
+  const message =
+    expired && !replaced ? (
+      <>
+        <strong className="font-semibold">
+          {t("apiCredentialProfiles:expiry.expired", { date })}
+        </strong>{" "}
+        · {t("apiCredentialProfiles:expiry.warning")}
+      </>
+    ) : (
+      <Trans
+        t={t}
+        i18nKey={
+          expired
+            ? "apiCredentialProfiles:expiry.still"
+            : "apiCredentialProfiles:expiry.soon"
+        }
+        components={{ status: <strong className="font-semibold" /> }}
+        values={{ date }}
+      />
+    )
   return (
-    <Alert
-      compact
-      variant={expired ? "destructive" : "warning"}
-      role={expired ? "alert" : "status"}
-      title={
-        expired
-          ? replaced
-            ? t("apiCredentialProfiles:expiry.still")
-            : t("apiCredentialProfiles:expiry.expired")
-          : undefined
-      }
-      description={
-        expired
-          ? t("apiCredentialProfiles:expiry.warning", { date })
-          : t("apiCredentialProfiles:expiry.soon", { date })
-      }
-    >
-      {error}
-      <div className="flex flex-wrap items-center gap-3 text-xs">
+    <>
+      <ExpiryStrip expired={expired} message={message}>
         {replace}
         {toggle}
-      </div>
-    </Alert>
+      </ExpiryStrip>
+      {error}
+    </>
   )
 }
