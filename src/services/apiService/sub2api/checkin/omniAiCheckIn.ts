@@ -4,28 +4,17 @@ import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import { isRecord } from "~/utils/core/object"
 
 import { createCheckInCodeEnvelopeParser } from "./codeEnvelope"
-import { ForeignCheckInContractError } from "./foreignCheckInContract"
 import { postSub2ApiCheckIn } from "./mutationRequest"
 import {
   STANDALONE_CHECK_IN_ENDPOINT as claim,
   STANDALONE_CLAIM_KINDS as claims,
   STANDALONE_CHECK_IN_CODES as codes,
   hasStandaloneTimestampZone,
-  readStandaloneCheckInPeriod,
   readStandaloneClaimAmount,
   STANDALONE_CALENDARS,
-  STANDALONE_CHECK_IN_STATUS_ENDPOINT as status,
-  withStandaloneCheckInMessage,
 } from "./standaloneCheckInProtocol"
-import {
-  PASSIVE_CHECK_IN_AUTH,
-  readAuthenticatedCheckInStatus,
-  type Sub2ApiCheckInStatusAuth,
-} from "./statusAuthentication"
-import {
-  getCheckInStatusResponse,
-  type CheckInDiscoveryReads,
-} from "./statusRequest"
+import { createStandaloneStatusReader } from "./standaloneStatus"
+import { PASSIVE_CHECK_IN_AUTH } from "./statusAuthentication"
 
 const { parseEnvelopeData, invalidResponse } = createCheckInCodeEnvelopeParser(
   "OmniAi",
@@ -36,36 +25,10 @@ const { parseEnvelopeData, invalidResponse } = createCheckInCodeEnvelopeParser(
 const OMNIAI_PAUSED_MESSAGE = "每日签到已暂停"
 
 /** The calendar's initial load requests the current month without a query. */
-export function fetchOmniAiCheckInStatus(
-  request: ApiServiceRequest,
-  auth?: Sub2ApiCheckInStatusAuth,
-  reads?: CheckInDiscoveryReads,
-) {
-  return readAuthenticatedCheckInStatus(
-    request,
-    status,
-    async (authenticated) => {
-      const response = await getCheckInStatusResponse(
-        authenticated,
-        status,
-        reads,
-      )
-      const { body } = response
-      const data = parseEnvelopeData(
-        response.ok && isRecord(body) && body.code === codes.Success
-          ? { ...response, body: withStandaloneCheckInMessage(body) }
-          : response,
-        status,
-      )
-      const period = readStandaloneCheckInPeriod(data)
-      if (!period) throw invalidResponse(status)
-      if (period.kind !== STANDALONE_CALENDARS.OmniAi)
-        throw new ForeignCheckInContractError(status, data)
-      return period
-    },
-    auth,
-  )
-}
+export const fetchOmniAiCheckInStatus = createStandaloneStatusReader(
+  STANDALONE_CALENDARS.OmniAi,
+  "OmniAi",
+)
 
 /** Match a grant only against today's dated history entry, never tomorrow's preview. */
 export function confirmedOmniAiCredit(

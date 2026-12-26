@@ -235,6 +235,7 @@ type CheckInMethodSourceNameKey = `methods.sources.${
   | "apiKeyCasa"
   | "chatflows"
   | "omniAi"
+  | "hqb"
   | "hubway"
   | "agentRouter"}`
 
@@ -291,6 +292,7 @@ export const NON_REPEAT_SAFE_CHECKIN_METHOD_IDS: ReadonlySet<CheckInMethodId> =
     AUTO_CHECKIN_METHOD_IDS.HiyoDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.YboDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.OmniAiDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.DaiguaDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn,
@@ -1215,6 +1217,25 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     },
     resetTimeZone: OMNIAI_RESET_TIME_ZONE,
     nativePagePath: "/checkin/",
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: [{ path: STANDALONE_CHECK_IN_STATUS_ENDPOINT }],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
+  [AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn]: {
+    id: AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn,
+    presentation: { sourceNameKey: "methods.sources.hqb" },
+    siteTypes: [SITE_TYPES.SUB2API],
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "华强北AI",
+    },
+    // The widget supplies no server day. Bind claims and later observations
+    // to the same device calendar without assuming a site reset time.
+    get resetTimeZone() {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone
+    },
+    nativePagePath: "/profile",
     supportsStatusReadback: true,
     feedbackStatusRoutes: [{ path: STANDALONE_CHECK_IN_STATUS_ENDPOINT }],
     legacy: false,

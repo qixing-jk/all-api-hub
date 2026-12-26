@@ -25,6 +25,7 @@ import { gptGodProvider } from "./gptgod"
 import { gugugaProvider } from "./guguga"
 import { hanhegufeiProvider } from "./hanhegufei"
 import { hiyoProvider } from "./hiyo"
+import { hqbProvider } from "./hqb"
 import { hubwayProvider } from "./hubway"
 import { huihuiProvider } from "./huihui"
 import { jarvisAiProvider } from "./jarvisAi"
@@ -99,6 +100,7 @@ const PROVIDER_BY_METHOD_ID = {
   [AUTO_CHECKIN_METHOD_IDS.NexaVlinksDailyCheckIn]: nexavlinksProvider,
   [AUTO_CHECKIN_METHOD_IDS.ChatflowsDailyCheckIn]: chatflowsProvider,
   [AUTO_CHECKIN_METHOD_IDS.OmniAiDailyCheckIn]: omniAiProvider,
+  [AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn]: hqbProvider,
   [AUTO_CHECKIN_METHOD_IDS.WorkBuddyDailyCheckIn]: workBuddyProvider,
   [AUTO_CHECKIN_METHOD_IDS.EmrankDailyCheckIn]: emRankProvider,
   [AUTO_CHECKIN_METHOD_IDS.RelayForDailyCheckIn]: relayForProvider,
