@@ -82,6 +82,7 @@ describe("Kimi catalog routing and public fallback", () => {
           "provider-catalog|kimi-open-platform-pricing-doc-kimi-global",
         ),
         expect.any(Object),
+        undefined,
       )
     },
   )
