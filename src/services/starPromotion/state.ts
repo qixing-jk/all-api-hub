@@ -1,6 +1,6 @@
 import { Storage } from "@plasmohq/storage"
 
-import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
+import { accountReadModels } from "~/services/accounts/accountStorage/accountReadModels"
 import { STORAGE_KEYS, STORAGE_LOCKS } from "~/services/core/storageKeys"
 import { withExtensionStorageWriteLock } from "~/services/core/storageWriteLock"
 import { createLogger } from "~/utils/core/logger"
@@ -36,6 +36,10 @@ class StarPromotionStateService {
 
   /** Reads the normalized promotion state, falling back to defaults. */
   async getState(): Promise<StarPromotionState> {
+    return (await this.readState()) ?? createDefaultStarPromotionState()
+  }
+
+  private async readState(): Promise<StarPromotionState | undefined> {
     try {
       const raw = await this.storage.get(STORAGE_KEYS.STAR_PROMOTION_STATE)
       if (this.hasStoredAccountBaseline(raw)) {
@@ -62,7 +66,7 @@ class StarPromotionStateService {
       logger.warn("Failed to read star promotion state", {
         error: error instanceof Error ? error.message : String(error),
       })
-      return createDefaultStarPromotionState()
+      return undefined
     }
   }
 
@@ -102,9 +106,12 @@ class StarPromotionStateService {
    */
   async isThresholdPromptDue(): Promise<boolean> {
     const [state, accountCount] = await Promise.all([
-      this.getState(),
+      this.readState(),
       this.readAccountCount(),
     ])
+
+    // A default zero baseline would count every existing account as new.
+    if (!state) return false
 
     const resolvedBaseline = resolveAccountBaseline(state, accountCount)
     if (resolvedBaseline !== state.baselineAccountCount) {
@@ -223,7 +230,7 @@ class StarPromotionStateService {
    */
   private async readAccountCount(): Promise<number | undefined> {
     try {
-      return (await accountQueries.getAllAccounts()).length
+      return await accountReadModels.getManagedAccountCount()
     } catch (error) {
       logger.debug("Account count unavailable for star prompt evaluation", {
         error: error instanceof Error ? error.message : String(error),

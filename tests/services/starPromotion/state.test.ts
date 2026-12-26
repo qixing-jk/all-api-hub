@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { STORAGE_KEYS } from "~/services/core/storageKeys"
-import { STAR_PROMOTION_COMPLETION_SOURCES } from "~/services/starPromotion/contracts"
+import {
+  STAR_PROMOTION_COMPLETION_SOURCES,
+  STAR_PROMOTION_INITIAL_THRESHOLD,
+} from "~/services/starPromotion/contracts"
 import { starPromotionState } from "~/services/starPromotion/state"
 
 const mocks = vi.hoisted(() => ({
@@ -10,7 +13,7 @@ const mocks = vi.hoisted(() => ({
   remove: vi.fn(),
   watch: vi.fn(),
   unwatch: vi.fn(),
-  getAllAccounts: vi.fn(),
+  getManagedAccountCount: vi.fn(),
   withWriteLock: vi.fn(async (_name: string, task: () => unknown) => task()),
 }))
 
@@ -24,8 +27,8 @@ vi.mock("@plasmohq/storage", () => ({
   },
 }))
 
-vi.mock("~/services/accounts/accountStorage/accountQueries", () => ({
-  accountQueries: { getAllAccounts: mocks.getAllAccounts },
+vi.mock("~/services/accounts/accountStorage/accountReadModels", () => ({
+  accountReadModels: { getManagedAccountCount: mocks.getManagedAccountCount },
 }))
 
 vi.mock("~/services/core/storageWriteLock", () => ({
@@ -37,9 +40,7 @@ describe("starPromotionState", () => {
     vi.clearAllMocks()
     mocks.get.mockResolvedValue(undefined)
     mocks.set.mockResolvedValue(undefined)
-    mocks.getAllAccounts.mockResolvedValue(
-      Array.from({ length: 7 }, (_, index) => ({ id: `account-${index}` })),
-    )
+    mocks.getManagedAccountCount.mockResolvedValue(7)
   })
 
   it("records automatic completion as detected", async () => {
@@ -131,7 +132,7 @@ describe("starPromotionState", () => {
     const state = await starPromotionState.getState()
 
     expect(state.baselineAccountCount).toBe(3)
-    expect(mocks.getAllAccounts).not.toHaveBeenCalled()
+    expect(mocks.getManagedAccountCount).not.toHaveBeenCalled()
     expect(mocks.set).not.toHaveBeenCalled()
   })
 
@@ -143,7 +144,7 @@ describe("starPromotionState", () => {
     const state = await starPromotionState.getState()
 
     expect(state.baselineAccountCount).toBe(4)
-    expect(mocks.getAllAccounts).not.toHaveBeenCalled()
+    expect(mocks.getManagedAccountCount).not.toHaveBeenCalled()
     expect(mocks.set).not.toHaveBeenCalled()
   })
 
@@ -172,7 +173,9 @@ describe("starPromotionState", () => {
   })
 
   it("rejects a first mutation when the account baseline cannot be read", async () => {
-    mocks.getAllAccounts.mockRejectedValue(new Error("accounts unavailable"))
+    mocks.getManagedAccountCount.mockRejectedValue(
+      new Error("accounts unavailable"),
+    )
 
     await expect(starPromotionState.markCompleted()).rejects.toThrow(
       "Account count unavailable",
@@ -225,9 +228,31 @@ describe("starPromotionState", () => {
       status: "active",
       baselineAccountCount: 0,
     })
-    mocks.getAllAccounts.mockRejectedValue(new Error("accounts unavailable"))
+    mocks.getManagedAccountCount.mockRejectedValue(
+      new Error("accounts unavailable"),
+    )
 
     await expect(starPromotionState.isThresholdPromptDue()).resolves.toBe(false)
+  })
+
+  it("still prompts for earned check-ins when the live count fails", async () => {
+    mocks.get.mockResolvedValue({
+      baselineAccountCount: 7,
+      lifetimeCheckinSuccesses: STAR_PROMOTION_INITIAL_THRESHOLD,
+    })
+    mocks.getManagedAccountCount.mockRejectedValueOnce(
+      new Error("accounts unavailable"),
+    )
+
+    await expect(starPromotionState.isThresholdPromptDue()).resolves.toBe(true)
+    expect(mocks.set).not.toHaveBeenCalled()
+  })
+
+  it("skips the prompt when only the promotion state read fails", async () => {
+    mocks.get.mockRejectedValueOnce(new Error("read failed"))
+
+    await expect(starPromotionState.isThresholdPromptDue()).resolves.toBe(false)
+    expect(mocks.set).not.toHaveBeenCalled()
   })
 
   it("resets stored state and contains reset failures to dev tooling", async () => {
