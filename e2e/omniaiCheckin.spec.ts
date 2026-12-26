@@ -32,7 +32,8 @@ test("OmniAi detects a paused calendar, saves the choice and checks in once afte
   page,
 }) => {
   const origin = "https://calendar.example"
-  const day = getDayKeyFromUnixSeconds(Date.now() / 1000, "Asia/Shanghai")
+  let now = Date.parse("2026-12-17T10:00:00+08:00")
+  const day = getDayKeyFromUnixSeconds(now / 1000, "Asia/Shanghai")
   const calls: string[] = []
   let enabled = false
   let claimedAt: string | undefined
@@ -50,7 +51,7 @@ test("OmniAi detects a paused calendar, saves the choice and checks in once afte
         expect(request.postData()).toBeNull()
         expect(enabled).toBe(true)
         expect(claimedAt).toBeUndefined()
-        claimedAt = new Date().toISOString()
+        claimedAt = new Date(now).toISOString()
         return route.fulfill({ json: { code: 0, data: { amount: "37.50" } } })
       }
       expect(request.method()).toBe("GET")
@@ -78,6 +79,22 @@ test("OmniAi detects a paused calendar, saves the choice and checks in once afte
     return route.fulfill({ status: 404, body: "404 page not found" })
   })
   const worker = await getServiceWorker(context)
+  // Detection runs in the page, while execution and history use the worker.
+  await worker.evaluate(() => {
+    globalThis.Date = new Proxy(Date, {
+      construct: (target, args) =>
+        Reflect.construct(target, args.length ? args : [Date.now()]),
+    })
+  })
+  // Give each run a distinct observation time within the same Beijing day.
+  const setTime = async (time: number) => {
+    now = time
+    await page.clock.setFixedTime(time)
+    await worker.evaluate((timestamp) => {
+      Date.now = () => timestamp
+    }, time)
+  }
+  await setTime(now)
   await seedUserPreferences(worker, {
     refreshOnOpen: false,
     autoCheckin: { globalEnabled: false, pretriggerDailyOnUiOpen: false },
@@ -122,18 +139,20 @@ test("OmniAi detects a paused calendar, saves the choice and checks in once afte
         { id: "wide", width: 1280, height: 960, theme: "light" },
         { id: "narrow", width: 390, height: 844, theme: "light" },
       ],
-      beforeCapture: async () => {
-        // On mobile, the completion toast temporarily covers the last row.
-        await expect(
-          page.getByText(/自动签到已完成。|账号更新成功/).first(),
-        ).toBeHidden()
-        await ready.evaluate((el) => el.scrollIntoView({ block: "center" }))
+      assertView: async () => {
         await expect(ready).toBeVisible()
         expect(
           await page.evaluate(
             () => document.documentElement.scrollWidth <= innerWidth,
           ),
         ).toBe(true)
+      },
+      beforeCapture: async () => {
+        // On mobile, the completion toast temporarily covers the last row.
+        await expect(
+          page.getByText(/自动签到已完成。|账号更新成功/).first(),
+        ).toBeHidden()
+        await ready.evaluate((el) => el.scrollIntoView({ block: "center" }))
       },
     })
   await open()
@@ -181,6 +200,7 @@ test("OmniAi detects a paused calendar, saves the choice and checks in once afte
     page.getByText("该站点当前未开启签到功能。").first(),
   )
   expect(calls).not.toContain("POST")
+  await setTime(now + 60000)
   enabled = true
   await page.evaluate((hash) => {
     location.hash = hash
@@ -197,6 +217,7 @@ test("OmniAi detects a paused calendar, saves the choice and checks in once afte
     location.hash = hash
   }, MENU_ITEM_IDS.AUTO_CHECKIN)
   for (const message of ["签到成功", "今日已签到"]) {
+    await setTime(now + 60000)
     await run.click()
     const result = page.getByText(message, { exact: true }).first()
     await expect(result).toBeVisible()
