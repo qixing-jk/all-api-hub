@@ -1,7 +1,6 @@
 import { http, HttpResponse } from "msw"
 import { assert, beforeEach, expect, it, onTestFinished, vi } from "vitest"
 
-import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { SITE_TYPES } from "~/constants/siteType"
 import { getFinancialSummary } from "~/features/AccountManagement/components/AccountList/rows/financialSummary"
 import {
@@ -17,14 +16,11 @@ import { getDisplayBalancePortfolio } from "~/services/accounts/metrics/balanceP
 import { CURRENT_CONFIG_VERSION } from "~/services/accounts/migrations/accountDataMigration"
 import { refreshStoredAccount } from "~/services/accounts/refresh/refreshStoredAccount"
 import { VOAPI_V2_ENDPOINTS } from "~/services/apiService/voapiV2/type"
-import { tempWindowBackgroundRuntime } from "~/services/browsingContext/tempPage/runtime"
-import { executeAuthorizedTempContextTask } from "~/services/browsingContext/tempPage/taskDispatch"
 import { getSelectedCheckInStatus } from "~/services/checkin/autoCheckin/discovery/inspection"
 import { dailyBalanceHistoryStorage } from "~/services/history/dailyBalanceHistory/storage"
 import { usageHistoryScheduler } from "~/services/history/usageHistory/scheduler"
 import { withProtectionBypassUserCommand } from "~/services/protectionBypass/client"
 import {
-  isTempContextTask,
   PROTECTION_BYPASS_USER_COMMANDS,
   TEMP_CONTEXT_TASK_KINDS,
 } from "~/services/protectionBypass/contracts"
@@ -36,6 +32,7 @@ import { createCheckInConfig } from "~~/tests/services/apiAdapters/checkInFixtur
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 import { testI18n } from "~~/tests/test-utils/i18n"
 import { pauseSiteRequests } from "~~/tests/test-utils/siteRequestLease"
+import { installOptionsFetchHandoff } from "~~/tests/test-utils/tempPageHandoff"
 
 vi.mock("~/services/accountBrowserSession", async (original) => ({
   ...(await original<typeof import("~/services/accountBrowserSession")>()),
@@ -159,44 +156,11 @@ function installOptionsFallback(
 ) {
   const direct = vi.fn(() => HttpResponse.json({}, { status: 403 }))
   server.use(http.get(baseUrl + endpoint, direct))
-  const forwarded: string[] = []
-  const send = browser.runtime.sendMessage.bind(browser.runtime)
-  vi.spyOn(browser.runtime, "sendMessage").mockImplementation(
-    async (...args) => {
-      const message: unknown = args[0]
-      if (
-        !isRecord(message) ||
-        message.action !== RuntimeActionIds.ProtectionBypassExecuteTask
-      )
-        return send(...args)
-      const { task } = structuredClone(message)
-      assert(isTempContextTask(task))
-      assert(task.kind === TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch)
-      forwarded.push(new URL(task.params.fetchUrl).pathname)
-      let result: unknown
-      await executeAuthorizedTempContextTask(
-        task,
-        TEMP_WINDOW_REQUEST_SOURCES.Options,
-        async () => {
-          throw new Error("Acquisition is stubbed")
-        },
-        (response) => {
-          result = response
-        },
-      )
-      return structuredClone(result)
-    },
+  const { forwarded, tab } = installOptionsFetchHandoff(
+    TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch,
+    whileWaiting,
   )
-  vi.spyOn(tempWindowBackgroundRuntime, "acquire").mockImplementation(
-    async () => {
-      await whileWaiting?.()
-      return { tabId: 42 } as Awaited<
-        ReturnType<typeof tempWindowBackgroundRuntime.acquire>
-      >
-    },
-  )
-  vi.spyOn(tempWindowBackgroundRuntime, "release").mockResolvedValue(undefined)
-  const tab = vi.spyOn(browser.tabs, "sendMessage").mockResolvedValue({
+  tab.mockResolvedValue({
     success: true,
     status: 200,
     headers: { "content-type": "application/json" },

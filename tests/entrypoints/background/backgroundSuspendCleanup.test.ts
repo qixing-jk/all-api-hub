@@ -17,6 +17,7 @@ const {
   reclaimOrphanedTempPagesMock,
   rotateTempPageBrowserSessionMock,
   setupActionClickBehaviorListenerMock,
+  setupAddJobsMock,
   setupTempPageReclaimRetryListenerMock,
   setupCheckInFeedbackTabHintsMock,
   triggerStartupSettingsSnapshotMock,
@@ -38,6 +39,7 @@ const {
   reclaimOrphanedTempPagesMock: vi.fn(),
   rotateTempPageBrowserSessionMock: vi.fn(),
   setupActionClickBehaviorListenerMock: vi.fn(),
+  setupAddJobsMock: vi.fn(),
   setupTempPageReclaimRetryListenerMock: vi.fn(),
   setupCheckInFeedbackTabHintsMock: vi.fn(),
   triggerStartupSettingsSnapshotMock: vi.fn(),
@@ -130,6 +132,12 @@ describe("background onSuspend temp-context cleanup", () => {
       rotateTempPageBrowserSession: rotateTempPageBrowserSessionMock,
       setupTempPageReclaimRetryListener: setupTempPageReclaimRetryListenerMock,
     }))
+    vi.doMock(
+      "~/services/accounts/accountKeyAutoProvisioning/runAddJobs",
+      () => ({
+        setupAddJobs: setupAddJobsMock,
+      }),
+    )
     vi.doMock("~/entrypoints/background/runtimeMessages", () => ({
       setupRuntimeMessageListeners: vi.fn(),
     }))
@@ -234,6 +242,7 @@ describe("background onSuspend temp-context cleanup", () => {
     vi.doUnmock("~/utils/browser/permissions")
     vi.doUnmock("~/services/browsingContext/tempPage/runtime")
     vi.doUnmock("~/entrypoints/background/tempContextReclamation")
+    vi.doUnmock("~/services/accounts/accountKeyAutoProvisioning/runAddJobs")
     vi.doUnmock("~/entrypoints/background/runtimeMessages")
     vi.doUnmock("~/services/checkin/feedback/githubTab")
     vi.doUnmock("~/services/preferences/runtime/contextMenus")
@@ -417,6 +426,7 @@ describe("background onSuspend temp-context cleanup", () => {
 
   it("registers toolbar clicks and starts services before background startup awaits", async () => {
     await import("~/entrypoints/background/index")
+    expect(setupAddJobsMock).toHaveBeenCalledTimes(1)
 
     await vi.waitFor(() => {
       expect(initializeCookieInterceptorsMock).toHaveBeenCalledTimes(1)

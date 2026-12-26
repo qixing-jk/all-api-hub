@@ -17,10 +17,6 @@
     "checkingApiKeys": "Comprobando clave de API...",
     "tokenNotFound": "No se pudo crear ni encontrar un token de API"
   },
-  "aihubmix": {
-    "oneTimeKeyPromptCancelled": "Cuenta guardada. Puedes crear una clave de API de AIHubMix manualmente en Gestión de claves más tarde.",
-    "oneTimeKeyUnavailableAfterCreate": "La cuenta se guardó, pero no se pudo recuperar la clave de API completa de AIHubMix. Las claves de AIHubMix solo se muestran una vez después de crearlas; crea una clave nueva en Gestión de claves y guarda la clave completa de inmediato."
-  },
   "aimlapi": {
     "credentialInvalid": "La clave de AI/ML API no es válida o ha caducado.",
     "credentialScopeDenied": "Esta credencial de AI/ML API no puede realizar esa acción. La gestión de claves requiere una clave de administración; el saldo y la facturación requieren una clave de API normal.",

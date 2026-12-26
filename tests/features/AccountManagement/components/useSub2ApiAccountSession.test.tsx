@@ -274,7 +274,6 @@ describe("Sub2API account draft credential acquisition", () => {
           confirmDuplicateAccount,
           confirmSavedOpenRouterCredential: vi.fn(),
           postSaveWorkflow: {
-            beginProvisioning: vi.fn(),
             openDefaultKeyPrompt: vi.fn(),
           },
           checkInSelectionChangedRef: { current: false },

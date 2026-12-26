@@ -1,0 +1,546 @@
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import { Storage } from "@plasmohq/storage"
+
+import { SITE_TYPES } from "~/constants/siteType"
+import {
+  actOnAddJob,
+  readAddJobs,
+  updateAddJob,
+} from "~/services/accounts/accountKeyAutoProvisioning/addJobs"
+import {
+  checkAddJobBeforeRepair,
+  createRepairAdmission,
+} from "~/services/accounts/accountKeyAutoProvisioning/repairGuard"
+import { resumeAddJobs } from "~/services/accounts/accountKeyAutoProvisioning/runAddJobs"
+import { accountMutations } from "~/services/accounts/accountStorage/accountMutations"
+import { accountPresentation } from "~/services/accounts/accountStorage/accountPresentation"
+import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
+import { accountRequestIdentityFingerprint } from "~/services/accounts/identity/accountIdentity"
+import { prepareAccountKeyProvisioning } from "~/services/accounts/keys/accountKeyProvisioning"
+import { createAccountKeyResourceCreatedRuntimeSecret } from "~/services/accounts/keys/createdRuntimeSecret"
+import { INVENTORY_SECRET_AVAILABILITIES } from "~/services/apiAdapters/contracts/inventorySecret"
+import { apiCredentialProfilesStorage } from "~/services/apiCredentialProfiles/storage/profiles"
+import { ACCOUNT_KEY_AUTO_PROVISIONING_STORAGE_KEYS as keys } from "~/services/core/storageKeys"
+import { API_TYPES } from "~/services/verification/aiApiVerification"
+import {
+  ADD_JOB_ACTIONS as Action,
+  ACCOUNT_KEY_AUTO_PROVISION_MODES as Modes,
+  ADD_JOB_STATUSES as Status,
+} from "~/types/accountKeyAutoProvisioning"
+import * as browserStorage from "~/utils/browser/storage"
+import { createDeferred } from "~~/tests/test-utils/deferred"
+import { buildSiteAccount } from "~~/tests/test-utils/factories"
+
+vi.mock("~/services/accounts/keys/accountKeyProvisioning", () => ({
+  prepareAccountKeyProvisioning: vi.fn(),
+}))
+const storage = new Storage({ area: "local" })
+const prepare = vi.fn<typeof prepareAccountKeyProvisioning>()
+// Model transport admission separately from the adapter's initial inventory reads.
+vi.mocked(prepareAccountKeyProvisioning).mockImplementation(
+  async (account, mode, options) => {
+    const plan = await prepare(account, mode, options)
+    return {
+      ...plan,
+      entries: plan.entries.map((entry) => ({
+        ...entry,
+        create: async () => {
+          await options?.beforeMutationDispatch?.()
+          return entry.create()
+        },
+      })),
+    }
+  },
+)
+const add = async () =>
+  (
+    await accountMutations.addAccountWithProvisioning(
+      buildSiteAccount({ site_type: SITE_TYPES.NEW_API }),
+      Modes.AllGroups,
+    )
+  ).accountId
+const oneTime = (accountId: string) =>
+  createAccountKeyResourceCreatedRuntimeSecret({
+    ref: {
+      accountId,
+      siteType: SITE_TYPES.NEW_API,
+      scopeKey: "account",
+      resourceId: "42",
+    },
+    displayName: "test",
+    credential: {
+      accountName: "example",
+      apiType: API_TYPES.OPENAI_COMPATIBLE,
+      baseUrl: "https://example.com",
+      tagIds: [],
+    },
+    secret: "fixture-generated-value",
+  })
+describe("adding an account with background key creation", () => {
+  beforeEach(async () => {
+    await storage.remove(keys.ADD_JOBS)
+    prepare.mockReset()
+  })
+  /** Open the same pending group in another account page while the original is submitting. */
+  async function checkDuringRepair(confirmed: boolean) {
+    const id = await add()
+    const account = (await accountQueries.getAccountById(id))!
+    const job = await updateAddJob(id, (current) => ({
+      ...current,
+      status: Status.Input,
+      completed: ["first"],
+    }))
+    const guard = await checkAddJobBeforeRepair(account, job!)
+    const requestId = crypto.randomUUID()
+    let background!: ReturnType<typeof createRepairAdmission>
+    const operation = guard.run(async () => {
+      const dispatch =
+        await guard.beforeMutationDispatch!.repairHandoff!(requestId)
+      background = createRepairAdmission(
+        id,
+        requestId,
+        dispatch.repairFingerprint,
+        dispatch.repairRequirementKey,
+      )
+      expect(await background.admit()).toBe(true)
+      const [claimed] = await readAddJobs()
+      await actOnAddJob(claimed!, Action.Check)
+      if (!confirmed) throw new Error("Page closed")
+    }, "second")
+    if (confirmed) await operation
+    else await expect(operation).rejects.toThrow("Page closed")
+    return { id, background }
+  }
+
+  it.each([Status.Checking, Status.Uncertain])(
+    "restores unsent input when the reopened page is %s",
+    async (status) => {
+      const { background } = await checkDuringRepair(false)
+      prepare.mockResolvedValue({ coveredCount: 0, entries: [] })
+      if (status === Status.Uncertain) await resumeAddJobs()
+      expect((await readAddJobs())[0]?.status).toBe(status)
+      await background.release()
+      await resumeAddJobs()
+      const [result] = await readAddJobs()
+      expect(result).toMatchObject({
+        status: Status.Input,
+        completed: ["first"],
+      })
+      expect(result?.pending).toBeUndefined()
+      expect(result?.repairClaim).toBeUndefined()
+    },
+  )
+
+  it.each([
+    { repairClaim: "newer" },
+    { pending: "third" },
+    { identityFingerprint: "other" },
+    { fingerprint: "replaced" },
+  ])("ignores a late non-delivery after replacement %j", async (change) => {
+    const { id, background } = await checkDuringRepair(false)
+    const replacement = await updateAddJob(id, (current) => ({
+      ...current,
+      status: Status.Uncertain,
+      ...change,
+    }))
+    await background.release()
+    expect(await readAddJobs()).toEqual([replacement])
+  })
+
+  it("preserves verified coverage when non-delivery arrives later", async () => {
+    const { background } = await checkDuringRepair(false)
+    prepare.mockResolvedValue({
+      coveredCount: 1,
+      coveredKeys: new Set(["second"]),
+      entries: [],
+    })
+    await resumeAddJobs()
+    await background.release()
+    const [result] = await readAddJobs()
+    expect(result?.status).toBe(Status.Verified)
+    expect(result?.repairClaim).toBeUndefined()
+  })
+
+  it("keeps a confirmed group when another page is checking stale inventory", async () => {
+    await checkDuringRepair(true)
+    prepare.mockResolvedValue({ coveredCount: 0, entries: [] })
+    await resumeAddJobs()
+    expect((await readAddJobs())[0]).toMatchObject({
+      status: Status.Input,
+      completed: ["first", "second"],
+    })
+  })
+
+  it("survives repeated wakes, saving only a response-only secret with its exact link", async () => {
+    const id = await add()
+    const secret = oneTime(id)
+    const create = vi
+      .fn()
+      .mockResolvedValueOnce({ createdSecret: secret })
+      .mockResolvedValueOnce({
+        createdSecret: {
+          ...secret,
+          secretAvailability: INVENTORY_SECRET_AVAILABILITIES.Recoverable,
+          secret: "ordinary",
+        },
+      })
+    prepare.mockResolvedValue({
+      coveredCount: 1,
+      entries: ["one", "two"].map((key) => ({ key, label: key, create })),
+    })
+    await Promise.all([resumeAddJobs(), resumeAddJobs()])
+    await resumeAddJobs()
+    expect(create).toHaveBeenCalledTimes(2)
+    const job = (await readAddJobs())[0]!
+    expect(job).toMatchObject({ status: "saved", completed: ["one", "two"] })
+    expect(JSON.stringify(job).includes(secret.secret)).toBe(false)
+    expect(job.profileIds).toHaveLength(1)
+    const profile = await apiCredentialProfilesStorage.getProfileById(
+      job.profileIds[0]!,
+    )
+    expect(profile?.apiKey === secret.secret).toBe(true)
+    expect(
+      await apiCredentialProfilesStorage.listLinksForProfile(
+        job.profileIds[0]!,
+      ),
+    ).toHaveLength(1)
+  })
+
+  it("never repeats a pending dispatch after a worker interruption", async () => {
+    const id = await add()
+    await updateAddJob(id, (job) => ({
+      ...job,
+      status: Status.Writing,
+      pending: "first",
+    }))
+    await resumeAddJobs()
+    expect((await readAddJobs())[0]!.status).toBe("uncertain")
+    expect(prepare).not.toHaveBeenCalled()
+  })
+  it("stops remaining groups, still retaining the response of an in-flight write", async () => {
+    const id = await add()
+    const create = vi.fn(async () => {
+      await actOnAddJob((await readAddJobs())[0]!, Action.Stop)
+      return { createdSecret: oneTime(id), ref: null, facts: null }
+    })
+    prepare.mockResolvedValue({
+      coveredCount: 0,
+      entries: ["first", "second"].map((key) => ({ key, label: key, create })),
+    })
+    await resumeAddJobs()
+    expect(create).toHaveBeenCalledTimes(1)
+    const job = (await readAddJobs())[0]!
+    expect(job.status).toBe("stopped")
+    expect(job.profileIds).toHaveLength(1)
+    await actOnAddJob(job, Action.Continue)
+    prepare.mockResolvedValue({
+      coveredCount: 2,
+      coveredKeys: new Set(["first", "existing"]),
+      entries: [
+        {
+          key: "second",
+          label: "second",
+          create: vi.fn().mockResolvedValue({}),
+        },
+      ],
+    })
+    await resumeAddJobs()
+    expect((await readAddJobs())[0]).toMatchObject({
+      status: "saved",
+      completed: ["first", "second"],
+      covered: 1,
+    })
+  })
+  it("separates an applied creation from a profile failure without session storage", async () => {
+    vi.spyOn(browserStorage, "setSessionStorageValues").mockResolvedValueOnce(
+      false,
+    )
+    const id = await add()
+    vi.spyOn(
+      apiCredentialProfilesStorage,
+      "captureProfile",
+    ).mockRejectedValueOnce(new Error("storage full"))
+    const create = vi.fn().mockResolvedValue({ createdSecret: oneTime(id) })
+    prepare.mockResolvedValue({
+      coveredCount: 0,
+      entries: [{ key: "first", label: "first", create }],
+    })
+    await resumeAddJobs()
+    await resumeAddJobs()
+    expect(create).toHaveBeenCalledTimes(1)
+    expect((await readAddJobs())[0]).toMatchObject({
+      status: "lost",
+      completed: ["first"],
+    })
+  })
+  it("retries profile storage from this session without dispatching creation again", async () => {
+    const id = await add()
+    vi.spyOn(
+      apiCredentialProfilesStorage,
+      "captureProfile",
+    ).mockRejectedValueOnce(new Error("storage full"))
+    const create = vi.fn().mockResolvedValue({ createdSecret: oneTime(id) })
+    prepare.mockResolvedValue({
+      coveredCount: 0,
+      entries: [{ key: "first", label: "first", create }],
+    })
+    await resumeAddJobs()
+    const job = (await readAddJobs())[0]!
+    expect(job.status).toBe("temporary")
+    await accountMutations.setAccountDisabled(id, true)
+    await actOnAddJob(job, Action.RetryCapture)
+    await resumeAddJobs()
+    expect((await readAddJobs())[0]?.status).toBe("temporary")
+    expect(prepare).toHaveBeenCalledOnce()
+    await accountMutations.setAccountDisabled(id, false)
+    await accountMutations.updateAccount(
+      id,
+      { account_info: { access_token: "rotated-token" } },
+      { userTimestampMode: "preserve" },
+    )
+    await actOnAddJob(job, Action.RetryCapture)
+    await resumeAddJobs()
+    expect(create).toHaveBeenCalledTimes(1)
+    expect((await readAddJobs())[0]!.profileIds).toHaveLength(1)
+    const key = keys.ADD_SECRET_PREFIX + id
+    expect(
+      Boolean((await browserStorage.getSessionStorageValues(key))[key]),
+    ).toBe(false)
+  })
+  it("keeps both recovery paths when reading the saved account returns no data", async () => {
+    const id = await add()
+    for (const [status, expected] of [
+      [Status.Retry, "temporary"],
+      [Status.Checking, "uncertain"],
+    ] as const) {
+      await updateAddJob(id, (job) => ({ ...job, status }))
+      vi.spyOn(accountQueries, "getAccountById").mockResolvedValueOnce(null)
+      await resumeAddJobs()
+      expect((await readAddJobs())[0]?.status).toBe(expected)
+    }
+    expect(prepare).not.toHaveBeenCalled()
+  })
+  it("rechecks account eligibility immediately before writing", async () => {
+    const id = await add()
+    const create = vi.fn()
+    prepare.mockImplementation(async () => {
+      await accountMutations.setAccountDisabled(id, true)
+      return {
+        coveredCount: 0,
+        entries: [{ key: "first", label: "first", create }],
+      }
+    })
+    await resumeAddJobs()
+    expect(create).not.toHaveBeenCalled()
+    expect((await readAddJobs())[0]!.status).toBe("changed")
+  })
+
+  it("rechecks with refreshed credentials but never accepts coverage from a different user or organization", async () => {
+    const { accountId: id } = await accountMutations.addAccountWithProvisioning(
+      buildSiteAccount({
+        site_type: "kimi-global",
+        site_url: "https://platform.kimi.ai",
+        kimiOpenPlatformAuth: {
+          organizationId: "org-a",
+          refreshToken: "refresh",
+        },
+      }),
+      Modes.Default,
+    )
+    await updateAddJob(id, (job) => ({
+      ...job,
+      status: Status.Uncertain,
+      pending: "default",
+    }))
+    const original = (await accountQueries.getAccountById(id))!
+    const display = accountPresentation.convertToDisplayData(original)
+    expect(await accountRequestIdentityFingerprint(display)).toBe(
+      (await readAddJobs())[0]!.identityFingerprint,
+    )
+    const otherOrganization = { ...display, kimiOrganizationId: "org-b" }
+    expect(await accountRequestIdentityFingerprint(otherOrganization)).not.toBe(
+      await accountRequestIdentityFingerprint(display),
+    )
+    await expect(
+      checkAddJobBeforeRepair(otherOrganization),
+    ).rejects.toMatchObject({ failure: { code: "unavailable" } })
+    prepare.mockResolvedValue({
+      coveredCount: 1,
+      coveredKeys: new Set(["default"]),
+      entries: [],
+    })
+    for (const [user, org] of [
+      ["other", "org-a"],
+      [original.account_info.id, "org-b"],
+      [original.account_info.id, "org-a"],
+    ] as const) {
+      vi.spyOn(accountQueries, "getAccountById").mockResolvedValueOnce({
+        ...original,
+        account_info: {
+          ...original.account_info,
+          id: user,
+          access_token: "rotated-token",
+        },
+        kimiOpenPlatformAuth: {
+          organizationId: org,
+          refreshToken: "new-refresh",
+        },
+      })
+      await actOnAddJob((await readAddJobs())[0]!, Action.Check)
+      await resumeAddJobs()
+      const same = user === original.account_info.id && org === "org-a"
+      expect((await readAddJobs())[0]?.status).toBe(
+        same ? "verified" : "uncertain",
+      )
+    }
+    expect(prepare).toHaveBeenCalledOnce()
+    expect(prepare.mock.calls[0]?.[0].token).toBe("rotated-token")
+  })
+
+  it("does not release the write guard when a group disappears from the requirements", async () => {
+    const id = await add()
+    const create = vi.fn().mockRejectedValue(new Error("response lost"))
+    prepare.mockResolvedValue({
+      coveredCount: 0,
+      entries: [{ key: "one", label: "one", create }],
+    })
+    const account = (await accountQueries.getAccountById(id))!
+    await expect(checkAddJobBeforeRepair(account)).rejects.toThrow()
+    await resumeAddJobs()
+    const job = (await readAddJobs())[0]!
+    expect(job.status).toBe("uncertain")
+    await accountMutations.setAccountDisabled(id, true)
+    await actOnAddJob(job, Action.Check)
+    await resumeAddJobs()
+    expect(prepare).toHaveBeenCalledOnce()
+    await expect(checkAddJobBeforeRepair(account)).rejects.toMatchObject({
+      failure: { code: "mutation_state_uncertain" },
+    })
+    expect((await readAddJobs())[0]?.status).toBe("uncertain")
+    await accountMutations.setAccountDisabled(id, false)
+    await actOnAddJob(job, Action.Dismiss)
+    await expect(checkAddJobBeforeRepair(account)).rejects.toThrow()
+    prepare.mockResolvedValue({ coveredCount: 0, entries: [] })
+    await actOnAddJob(job, Action.Check)
+    await resumeAddJobs()
+    expect((await readAddJobs())[0]?.status).toBe("uncertain")
+    prepare.mockResolvedValue({
+      coveredCount: 1,
+      coveredKeys: new Set(["one"]),
+      entries: [],
+    })
+    await actOnAddJob(job, Action.Check)
+    await resumeAddJobs()
+    expect((await readAddJobs())[0]?.status).toBe("verified")
+    await checkAddJobBeforeRepair(account)
+    expect(create).toHaveBeenCalledTimes(1)
+  })
+  it("never writes when a native editor is needed, and does not stall another account", async () => {
+    const first = await add()
+    const second = await add()
+    const create = vi.fn()
+    prepare.mockImplementation(async (account) =>
+      account.id === first
+        ? {
+            coveredCount: 0,
+            entries: [
+              { key: "one", label: "one", create },
+              {
+                key: "two",
+                label: "two",
+                create,
+                editor: {
+                  fields: [],
+                  initialValues: {},
+                  validate: vi.fn(),
+                  resolveDestinationScopeKey: vi.fn(),
+                  submit: vi.fn(),
+                },
+              },
+            ],
+          }
+        : { coveredCount: 2, entries: [] },
+    )
+    await resumeAddJobs()
+    expect(await readAddJobs()).toMatchObject([
+      { accountId: first, status: "input" },
+      { accountId: second, status: "saved", covered: 2 },
+    ])
+    expect(create).not.toHaveBeenCalled()
+  })
+  it("removes local completion notices on account deletion and keeps a saved profile", async () => {
+    const id = await add()
+    const create = vi.fn().mockResolvedValue({ createdSecret: oneTime(id) })
+    prepare.mockResolvedValue({
+      coveredCount: 0,
+      entries: [{ key: "first", label: "first", create }],
+    })
+    await resumeAddJobs()
+    const profileId = (await readAddJobs())[0]!.profileIds[0]!
+    await accountMutations.deleteAccount(id)
+    expect(await readAddJobs()).toEqual([])
+    expect(
+      Boolean(await apiCredentialProfilesStorage.getProfileById(profileId)),
+    ).toBe(true)
+  })
+
+  it("discards a late empty inventory after stop, manual repair and continue", async () => {
+    const id = await add()
+    const stale = createDeferred<void>()
+    const inspecting = createDeferred<void>()
+    const create = vi.fn().mockResolvedValue({})
+    prepare
+      .mockImplementationOnce(async () => {
+        inspecting.resolve()
+        await stale.promise
+        return {
+          coveredCount: 0,
+          entries: [{ key: "first", label: "first", create }],
+        }
+      })
+      .mockResolvedValue({ coveredCount: 1, entries: [] })
+    const initial = resumeAddJobs()
+    await inspecting.promise
+    await actOnAddJob((await readAddJobs())[0]!, Action.Stop)
+    const account = (await accountQueries.getAccountById(id))!
+    const guard = await checkAddJobBeforeRepair(account)
+    await guard.run(create)
+    await actOnAddJob((await readAddJobs())[0]!, Action.Continue)
+    const resumed = resumeAddJobs()
+    stale.resolve()
+    await Promise.all([initial, resumed])
+    expect(create).toHaveBeenCalledOnce()
+    expect((await readAddJobs())[0]).toMatchObject({
+      status: "saved",
+      covered: 1,
+      completed: [],
+    })
+  })
+
+  it("stops queued work before a write even if inspection later succeeds", async () => {
+    await add()
+    const create = vi.fn()
+    prepare.mockImplementationOnce(async () => {
+      await actOnAddJob((await readAddJobs())[0]!, Action.Stop)
+      return {
+        coveredCount: 0,
+        entries: [{ key: "first", label: "first", create }],
+      }
+    })
+    await resumeAddJobs()
+    expect((await readAddJobs())[0]?.status).toBe("stopped")
+    expect(create).not.toHaveBeenCalled()
+  })
+  it("reports session loss instead of retrying a creation after a restart", async () => {
+    const id = await add()
+    await updateAddJob(id, (job) => ({
+      ...job,
+      status: Status.Temporary,
+      completed: ["first"],
+    }))
+    await resumeAddJobs()
+    expect((await readAddJobs())[0]?.status).toBe("lost")
+    expect(prepare).not.toHaveBeenCalled()
+  })
+})

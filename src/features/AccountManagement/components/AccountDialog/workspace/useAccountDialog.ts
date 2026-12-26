@@ -436,23 +436,16 @@ export function useAccountDialog({
     isAutoConfiguring,
     accountPostSaveWorkflowStep,
     postSaveOneTimeSecret,
-    postSaveKeyProvisioning,
     postSaveKeyInputAccount,
     postSaveKeyInputSessionId,
-    aihubmixPostSaveKeyPrompt,
   } = postSaveWorkflow.state
   const {
-    handleAihubmixPostSaveKeyPromptCancel,
-    handleAihubmixPostSaveKeyPromptConfirm,
     handlePostSaveOneTimeSecretClose,
-    handlePostSaveKeyProvisioningClose,
     handlePostSaveKeyInputTokenDialogClose,
     handlePostSaveKeyInputTokenCreated,
     getPostSaveKeyInputDialogHandlers,
   } = postSaveWorkflow.handlers
   const clearPostSaveWorkflowState = postSaveWorkflow.clear
-  const completePendingAccountKeyProvisioningSuccess =
-    postSaveWorkflow.completePendingSuccess
 
   const {
     accountLoadError,
@@ -581,7 +574,6 @@ export function useAccountDialog({
         })
       }
       try {
-        completePendingAccountKeyProvisioningSuccess()
         clearPostSaveWorkflowState()
         handleManagedSiteConfigPromptClose()
       } catch {
@@ -609,7 +601,6 @@ export function useAccountDialog({
     invalidateSub2ApiSession,
     beforeOpenRouterOnboardingClose,
     clearPostSaveWorkflowState,
-    completePendingAccountKeyProvisioningSuccess,
     handleManagedSiteConfigPromptClose,
     onClose,
   ])
@@ -662,7 +653,7 @@ export function useAccountDialog({
     duplicateConfirmation,
   })
 
-  const { isSaving, handleSaveAccount, shouldDeferAccountSaveSuccess } =
+  const { isSaving, handleSaveAccount, showProvisioningHint } =
     useAccountDialogSaveWorkflow({
       mode,
       account,
@@ -942,14 +933,13 @@ export function useAccountDialog({
       isAcquiringSub2apiSession,
       accountPostSaveWorkflowStep,
       postSaveOneTimeSecret,
+      showProvisioningHint,
       isLoadingAccount,
       accountLoadError,
-      postSaveKeyProvisioning,
       postSaveKeyInputAccount,
       postSaveKeyInputSessionId,
       duplicateAccountWarning,
       managedSiteConfigPrompt,
-      aihubmixPostSaveKeyPrompt,
     },
     setters: {
       setUrl: setDialogUrl,
@@ -1034,11 +1024,8 @@ export function useAccountDialog({
       handleDuplicateAccountWarningDisableAndContinue,
       handleManagedSiteConfigPromptClose,
       handleOpenManagedSiteSettings,
-      handleAihubmixPostSaveKeyPromptCancel,
-      handleAihubmixPostSaveKeyPromptConfirm,
-      shouldDeferAccountSaveSuccess,
+
       handlePostSaveOneTimeSecretClose,
-      handlePostSaveKeyProvisioningClose,
       handlePostSaveKeyInputTokenDialogClose,
       handlePostSaveKeyInputTokenCreated,
       getPostSaveKeyInputDialogHandlers,

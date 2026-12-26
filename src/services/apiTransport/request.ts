@@ -560,7 +560,12 @@ const _fetchApiWithMapper = async <T, TResult>(
     const execute = (init: DispatchBoundRequestInit = fetchOptions) =>
       executePreparedRequest(
         request,
-        { url, options: init, beforeDispatch: options.beforeDispatch },
+        {
+          url,
+          options: init,
+          beforeDispatch: options.beforeDispatch,
+          operationSemantics: options.operationSemantics,
+        },
         run,
       )
     try {
@@ -715,10 +720,14 @@ const _fetchApiWithMapper = async <T, TResult>(
             browserSessionFallback,
             beforeDispatch,
             beforeHandoff,
-            // Endpoint guards must still execute in the background that owns them.
+            // A fingerprint can replace only its own guard, never another local check.
             savedRead: options.beforeDispatch
               ? undefined
               : request.beforeDispatch?.savedRead,
+            repairHandoff:
+              options.beforeDispatch || request.beforeDispatch
+                ? undefined
+                : request.beforeMutationDispatch?.repairHandoff,
             transportLifecycleObserver: { onDispatch, onResponse },
           },
           () => primaryRequest(retryReadOnScriptChallenge),

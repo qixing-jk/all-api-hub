@@ -3713,6 +3713,39 @@ describe("apiTransport request helpers", () => {
     ).not.toThrow()
   })
 
+  it.each(["endpoint", "operation"] as const)(
+    "keeps a local %s guard from being dropped during a key repair",
+    async (scope) => {
+      forceTempWindowRoute()
+      const repairHandoff = vi.fn(async () => ({
+        repairFingerprint: "a".repeat(64),
+      }))
+      const local = vi.fn(async () => {})
+      await expect(
+        fetchApiData(
+          {
+            baseUrl: BASE_URL,
+            accountId: "saved",
+            auth: { authType: AuthTypeEnum.None },
+            protectionBypassExecution: backgroundProtectionBypassExecution,
+            forceTempWindow: true,
+            beforeDispatch: scope === "operation" ? local : undefined,
+            beforeMutationDispatch: Object.assign(async () => {}, {
+              repairHandoff,
+            }),
+          },
+          {
+            endpoint: ENDPOINT,
+            options: { method: HTTP_METHODS.Post },
+            beforeDispatch: scope === "endpoint" ? local : undefined,
+          },
+        ),
+      ).rejects.toThrow("Browser fetch guards require background execution")
+      expect(repairHandoff).not.toHaveBeenCalled()
+      expect(mockSendRuntimeMessage).not.toHaveBeenCalled()
+    },
+  )
+
   it("does not forward a saved read when a local endpoint guard would be lost", async () => {
     forceTempWindowRoute()
     const fingerprint = vi.fn(async () => "unused")

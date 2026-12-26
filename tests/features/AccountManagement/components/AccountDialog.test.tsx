@@ -213,11 +213,6 @@ const {
       managedSiteLabel: "",
       missingMessage: "",
     },
-    aihubmixPostSaveKeyPrompt: {
-      isOpen: false,
-      accountName: "",
-      isCreating: false,
-    },
     postSaveOneTimeSecret: null,
     postSaveKeyInputAccount: null,
     postSaveKeyInputSessionId: null,
@@ -260,11 +255,7 @@ const {
     handleDuplicateAccountWarningContinue: vi.fn(),
     handleManagedSiteConfigPromptClose: vi.fn(),
     handleOpenManagedSiteSettings: vi.fn(),
-    handleAihubmixPostSaveKeyPromptCancel: vi.fn(),
-    handleAihubmixPostSaveKeyPromptConfirm: vi.fn(),
-    shouldDeferAccountSaveSuccess: vi.fn(),
     handlePostSaveOneTimeSecretClose: vi.fn(),
-    handlePostSaveKeyProvisioningClose: vi.fn(),
     handlePostSaveKeyInputTokenDialogClose: vi.fn(),
     handlePostSaveKeyInputTokenCreated: vi.fn(),
     getPostSaveKeyInputDialogHandlers: vi.fn(),
@@ -333,37 +324,12 @@ function resetMockState() {
       managedSiteLabel: "",
       missingMessage: "",
     },
-    aihubmixPostSaveKeyPrompt: {
-      isOpen: false,
-      accountName: "",
-      isCreating: false,
-    },
     accountPostSaveWorkflowStep: ACCOUNT_POST_SAVE_WORKFLOW_STEPS.Idle,
     postSaveOneTimeSecret: null,
     postSaveKeyInputAccount: null,
     postSaveKeyInputSessionId: null,
   })
-  mockState.postSaveKeyProvisioning = null
 }
-
-vi.mock(
-  "~/features/TokenProvisioning/creation/AccountKeyProvisioningDialog",
-  () => ({
-    AccountKeyProvisioningDialog: ({
-      account,
-      mode,
-      onClose,
-    }: {
-      account: { name: string }
-      mode: string
-      onClose: () => void
-    }) => (
-      <button onClick={onClose}>
-        Finish {account.name} {mode}
-      </button>
-    ),
-  }),
-)
 
 vi.mock("~/features/TokenProvisioning/creation/AddTokenDialog", () => ({
   default: (props: {
@@ -983,29 +949,6 @@ describe("AccountDialog", () => {
     expect(mockHandlers.handleSaveAccount).not.toHaveBeenCalled()
   })
 
-  it("lets the saved account provisioning dialog complete its owning workflow", async () => {
-    mockState.postSaveKeyProvisioning = {
-      account: buildDisplaySiteData({ name: "Saved account" }),
-      mode: "all-groups",
-    }
-    render(
-      <AccountDialog
-        isOpen
-        mode={DIALOG_MODES.ADD}
-        onClose={vi.fn()}
-        onSuccess={vi.fn()}
-        onError={vi.fn()}
-      />,
-    )
-    await userEvent
-      .setup()
-      .click(
-        screen.getByRole("button", { name: "Finish Saved account all-groups" }),
-      )
-    expect(
-      mockHandlers.handlePostSaveKeyProvisioningClose,
-    ).toHaveBeenCalledTimes(1)
-  })
   beforeEach(() => {
     server.use(http.get("https://api.example.com/", () => HttpResponse.error()))
     vi.resetAllMocks()
@@ -1049,7 +992,6 @@ describe("AccountDialog", () => {
         rank: 1,
       },
     )
-    mockHandlers.shouldDeferAccountSaveSuccess.mockReturnValue(false)
     mockCreateApiCredentialProfile.mockResolvedValue({
       id: "profile-1",
       name: "AIHubMix - Default API Key",
@@ -3745,108 +3687,6 @@ describe("AccountDialog", () => {
     expect(mockHandlers.handlePostSaveOneTimeSecretClose).not.toHaveBeenCalled()
   })
 
-  it("renders the AIHubMix post-save key confirmation dialog", async () => {
-    const user = userEvent.setup()
-    mockState.aihubmixPostSaveKeyPrompt = {
-      isOpen: true,
-      accountName: "AIHubMix",
-      isCreating: false,
-    }
-
-    render(
-      <AccountDialog
-        isOpen={true}
-        onClose={vi.fn()}
-        mode={DIALOG_MODES.ADD}
-        onSuccess={vi.fn()}
-        onError={vi.fn()}
-      />,
-    )
-
-    expect(
-      await screen.findByText("accountDialog:aihubmixDefaultKeyPrompt.title"),
-    ).toBeInTheDocument()
-    expect(
-      screen.getByText("accountDialog:aihubmixDefaultKeyPrompt.description"),
-    ).toBeInTheDocument()
-    expect(
-      screen.getByRole("button", {
-        name: "accountDialog:aihubmixDefaultKeyPrompt.cancel",
-      }),
-    ).toBeInTheDocument()
-    expect(
-      screen.getByRole("button", {
-        name: "accountDialog:aihubmixDefaultKeyPrompt.confirm",
-      }),
-    ).toBeInTheDocument()
-
-    await user.click(
-      screen.getByRole("button", {
-        name: "accountDialog:aihubmixDefaultKeyPrompt.cancel",
-      }),
-    )
-    expect(
-      mockHandlers.handleAihubmixPostSaveKeyPromptCancel,
-    ).toHaveBeenCalledTimes(1)
-
-    await user.click(
-      screen.getByRole("button", {
-        name: "accountDialog:aihubmixDefaultKeyPrompt.confirm",
-      }),
-    )
-    expect(
-      mockHandlers.handleAihubmixPostSaveKeyPromptConfirm,
-    ).toHaveBeenCalledTimes(1)
-  })
-
-  it("renders the AIHubMix key prompt creating state with disabled actions", async () => {
-    const user = userEvent.setup()
-    mockState.aihubmixPostSaveKeyPrompt = {
-      isOpen: true,
-      accountName: "AIHubMix",
-      isCreating: true,
-    }
-
-    render(
-      <AccountDialog
-        isOpen={true}
-        onClose={vi.fn()}
-        mode={DIALOG_MODES.ADD}
-        onSuccess={vi.fn()}
-        onError={vi.fn()}
-      />,
-    )
-
-    expect(
-      await screen.findByRole("button", {
-        name: "accountDialog:aihubmixDefaultKeyPrompt.creating",
-      }),
-    ).toBeDisabled()
-    expect(
-      screen.getByRole("button", {
-        name: "accountDialog:aihubmixDefaultKeyPrompt.cancel",
-      }),
-    ).toBeDisabled()
-
-    await user.click(
-      screen.getByRole("button", {
-        name: "accountDialog:aihubmixDefaultKeyPrompt.cancel",
-      }),
-    )
-    await user.click(
-      screen.getByRole("button", {
-        name: "accountDialog:aihubmixDefaultKeyPrompt.creating",
-      }),
-    )
-
-    expect(
-      mockHandlers.handleAihubmixPostSaveKeyPromptCancel,
-    ).not.toHaveBeenCalled()
-    expect(
-      mockHandlers.handleAihubmixPostSaveKeyPromptConfirm,
-    ).not.toHaveBeenCalled()
-  })
-
   it("calls onSuccess immediately when save success is not deferred", async () => {
     const onSuccess = vi.fn()
     const saveResult = {
@@ -3856,7 +3696,6 @@ describe("AccountDialog", () => {
     }
     mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
     mockHandlers.handleSaveAccount.mockResolvedValueOnce(saveResult)
-    mockHandlers.shouldDeferAccountSaveSuccess.mockReturnValueOnce(false)
 
     render(
       <AccountDialog
@@ -3903,7 +3742,6 @@ describe("AccountDialog", () => {
     mockHandlers.handleSaveAccount
       .mockResolvedValueOnce(migrationPrompt)
       .mockResolvedValueOnce(continuedSave)
-    mockHandlers.shouldDeferAccountSaveSuccess.mockReturnValue(false)
 
     render(
       <AccountDialog
@@ -4689,38 +4527,5 @@ describe("AccountDialog", () => {
     expect(
       screen.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.accessTokenInput),
     ).not.toHaveFocus()
-  })
-
-  it("does not close the dialog immediately when save success is deferred for AIHubMix key creation", async () => {
-    const onSuccess = vi.fn()
-    const saveResult = {
-      success: true,
-      accountId: "aihubmix-account",
-      message: "Saved",
-    }
-    mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
-    mockHandlers.handleSaveAccount.mockResolvedValueOnce(saveResult)
-    mockHandlers.shouldDeferAccountSaveSuccess.mockReturnValueOnce(true)
-
-    render(
-      <AccountDialog
-        isOpen={true}
-        onClose={vi.fn()}
-        mode={DIALOG_MODES.ADD}
-        onSuccess={onSuccess}
-        onError={vi.fn()}
-      />,
-    )
-
-    const form = await screen.findByTestId("account-management-account-form")
-    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
-
-    expect(mockHandlers.handleSaveAccount).toHaveBeenCalledTimes(1)
-    await waitFor(() => {
-      expect(mockHandlers.shouldDeferAccountSaveSuccess).toHaveBeenCalledWith(
-        saveResult,
-      )
-    })
-    expect(onSuccess).not.toHaveBeenCalled()
   })
 })

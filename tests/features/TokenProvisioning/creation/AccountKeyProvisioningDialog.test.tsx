@@ -1,13 +1,33 @@
 import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import type { ComponentProps } from "react"
 import { Toaster } from "react-hot-toast"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { Storage } from "@plasmohq/storage"
+
+import {
+  AccountProvisioningNotice,
+  ProvisioningNotices,
+} from "~/features/AccountManagement/components/AccountList/ProvisioningNotices"
+import type { AccountKeyResourceEditorDialogProps } from "~/features/KeyManagement/resources/AccountKeyResourceEditorDialog"
 import { AccountKeyProvisioningDialog } from "~/features/TokenProvisioning/creation/AccountKeyProvisioningDialog"
+import type { OneTimeSecretDialog } from "~/features/TokenProvisioning/secretDelivery/OneTimeSecretDialog"
 import notify from "~/lib/notify"
+import { readAddJobs } from "~/services/accounts/accountKeyAutoProvisioning/addJobs"
+import { accountRequestIdentityFingerprint } from "~/services/accounts/identity/accountIdentity"
 import { AccountKeyResourceError } from "~/services/apiAdapters/contracts/accountKeyResource"
+import { ACCOUNT_KEY_AUTO_PROVISIONING_STORAGE_KEYS as keys } from "~/services/core/storageKeys"
+import {
+  ACCOUNT_KEY_AUTO_PROVISION_MODES as Modes,
+  ADD_JOB_STATUSES as Status,
+} from "~/types/accountKeyAutoProvisioning"
+import { buildAccountKeyAddJob } from "~~/tests/test-utils/accountKeyAddJob"
 import { createDeferred } from "~~/tests/test-utils/deferred"
-import { buildDisplaySiteData } from "~~/tests/test-utils/factories"
+import {
+  buildDisplaySiteData,
+  buildSiteAccount,
+} from "~~/tests/test-utils/factories"
 
 const { prepare } = vi.hoisted(() => ({
   prepare: vi.fn(),
@@ -42,7 +62,7 @@ vi.mock(
       notice,
       onLoadOptions,
       onValuesChange,
-    }: any) =>
+    }: AccountKeyResourceEditorDialogProps) =>
       editor ? (
         <div role="dialog" aria-label="Input">
           <p>{notice}</p>
@@ -51,7 +71,7 @@ vi.mock(
           <p>{JSON.stringify(editor.optionFailuresByField)}</p>
           <button
             onClick={() =>
-              onLoadOptions(editor.editorId, "models", editor.values)
+              onLoadOptions?.(editor.editorId, "models", editor.values)
             }
           >
             Load options
@@ -70,7 +90,10 @@ vi.mock(
 vi.mock(
   "~/features/TokenProvisioning/secretDelivery/OneTimeSecretDialog",
   () => ({
-    OneTimeSecretDialog: ({ result, onClose }: any) =>
+    OneTimeSecretDialog: ({
+      result,
+      onClose,
+    }: ComponentProps<typeof OneTimeSecretDialog>) =>
       result ? (
         <div role="dialog" aria-label="Secret">
           <p>{result.secret}</p>
@@ -111,6 +134,185 @@ const setup = () => {
     ),
   }
 }
+
+describe("account list key provisioning notices", () => {
+  const identity = () =>
+    accountRequestIdentityFingerprint(
+      buildSiteAccount({ site_type: account.siteType }),
+    )
+  it.each([
+    [Status.Input, "keyManagement:provisioning.continue", { userId: "202" }],
+    [
+      Status.Uncertain,
+      "backgroundKeys.check",
+      { baseUrl: "https://another.example" },
+    ],
+    [Status.Temporary, "backgroundKeys.retry", { siteType: "sub2api" }],
+  ] as const)(
+    "requires the original identity for %s, accepts a renewed login",
+    async (status, label, change) => {
+      const storage = new Storage({ area: "local" })
+      const job = {
+        ...buildAccountKeyAddJob(account.id, status),
+        identityFingerprint: await identity(),
+      }
+      await storage.set(keys.ADD_JOBS, [job])
+      const notice = (value: typeof account) => (
+        <ProvisioningNotices accounts={[value]} visibleIds={[]}>
+          {null}
+        </ProvisioningNotices>
+      )
+      const user = userEvent.setup()
+      try {
+        const { rerender } = render(notice({ ...account, ...change }))
+        const button = await screen.findByRole("button", { name: label })
+        await user.click(button)
+        expect(button).toBeDisabled()
+        expect(
+          await screen.findByText("backgroundKeys.restoreIdentity"),
+        ).toBeVisible()
+        expect(await readAddJobs()).toEqual([job])
+        rerender(notice({ ...account, token: "renewed" }))
+        await waitFor(() => expect(button).toBeEnabled())
+        expect(screen.queryByText("backgroundKeys.restoreIdentity")).toBeNull()
+        rerender(notice({ ...account, ...change }))
+        expect(button).toBeDisabled()
+      } finally {
+        await storage.remove(keys.ADD_JOBS)
+      }
+    },
+  )
+  it.each([
+    [Status.Uncertain, "backgroundKeys.check", true, "row"],
+    [Status.Temporary, "backgroundKeys.retry", true, "row"],
+    [Status.Input, "keyManagement:provisioning.continue", true, "row"],
+    [Status.Input, "keyManagement:provisioning.continue", false, "row"],
+    [Status.Stopped, "keyManagement:provisioning.continue", true, "row"],
+    [Status.Stopped, "keyManagement:provisioning.continue", false, "filtered"],
+    [Status.Failed, "common:actions.retry", true, "filtered"],
+    [Status.Failed, "common:actions.retry", false, "row"],
+  ] as const)(
+    "explains blocked %s actions until account access is restored (%s, disabled %s, %s)",
+    async (status, label, disabled, location) => {
+      const user = userEvent.setup()
+      const filtered = location === "filtered"
+      const storage = new Storage({ area: "local" })
+      const job = buildAccountKeyAddJob(account.id, status)
+      job.identityFingerprint = await identity()
+      await storage.set(keys.ADD_JOBS, [job])
+      const notice = (value: typeof account) => (
+        <ProvisioningNotices
+          accounts={[value]}
+          visibleIds={filtered ? [] : [value.id]}
+        >
+          {!filtered && <AccountProvisioningNotice account={value} />}
+        </ProvisioningNotices>
+      )
+      try {
+        const { rerender, unmount } = render(
+          notice({ ...account, disabled, token: "" }),
+        )
+        const button = await screen.findByRole("button", { name: label })
+        expect(button).toBeDisabled()
+        const hint = disabled
+          ? "backgroundKeys.enableAccount"
+          : "backgroundKeys.checkAccess"
+        const message = screen.getByRole("status")
+        expect(message).toHaveTextContent(hint)
+        if (filtered) expect(message).toHaveTextContent(account.name)
+        await user.click(button)
+        expect(await readAddJobs()).toEqual([job])
+        rerender(notice(account))
+        await waitFor(() => expect(button).toBeEnabled())
+        expect(message).not.toHaveTextContent(hint)
+        expect(await readAddJobs()).toEqual([job])
+
+        if (status === Status.Stopped || status === Status.Failed) {
+          expect(message).toHaveTextContent(
+            status === Status.Stopped
+              ? "keyManagement:provisioning.cancelled"
+              : "backgroundKeys.failed",
+          )
+        }
+        if (status !== Status.Input) {
+          await user.click(button)
+          const nextStatus =
+            status === Status.Uncertain
+              ? Status.Checking
+              : status === Status.Temporary
+                ? Status.Retry
+                : Status.Queued
+          await waitFor(async () => {
+            expect(await readAddJobs()).toMatchObject([
+              { accountId: account.id, status: nextStatus, attempt: 1 },
+            ])
+          })
+        }
+        unmount()
+      } finally {
+        await storage.remove(keys.ADD_JOBS)
+      }
+    },
+  )
+  it.each(["success", "cancelled", "failed", "covered"] as const)(
+    "settles the input notice for %s manual provisioning",
+    async (outcome) => {
+      const user = userEvent.setup()
+      const manual = entry("first", true)
+      if (outcome === "failed")
+        manual.create.mockRejectedValueOnce(new Error("rejected"))
+      prepare.mockResolvedValue({
+        coveredCount: outcome === "covered" ? 1 : 0,
+        entries: outcome === "covered" ? [] : [manual],
+      })
+      const job = buildAccountKeyAddJob(
+        account.id,
+        Status.Input,
+        Modes.AllGroups,
+      )
+      job.identityFingerprint = await identity()
+      const storage = new Storage({ area: "local" })
+      await storage.set(keys.ADD_JOBS, [job])
+      try {
+        render(
+          <ProvisioningNotices accounts={[account]} visibleIds={[account.id]}>
+            <AccountProvisioningNotice account={account} />
+          </ProvisioningNotices>,
+        )
+        const resume = await screen.findByRole("button", {
+          name: "keyManagement:provisioning.continue",
+        })
+        await waitFor(() => expect(resume).toBeEnabled())
+        await user.click(resume)
+        await waitFor(() =>
+          expect(prepare).toHaveBeenCalledWith(
+            account,
+            job.mode,
+            expect.objectContaining({ inputJob: job }),
+          ),
+        )
+        if (outcome !== "covered")
+          await user.click(
+            await screen.findByText(
+              outcome === "cancelled" ? "Cancel input" : "Accept input",
+            ),
+          )
+        if (outcome === "cancelled" || outcome === "failed") {
+          await waitFor(() =>
+            expect(
+              outcome === "failed" ? notify.error : notify.info,
+            ).toHaveBeenCalled(),
+          )
+          expect(await readAddJobs()).toEqual([job])
+        } else {
+          await waitFor(async () => expect(await readAddJobs()).toEqual([]))
+        }
+      } finally {
+        await storage.remove(keys.ADD_JOBS)
+      }
+    },
+  )
+})
 
 describe("foreground account key provisioning", () => {
   it("shows cancellable progress during slow preparation and ignores a late plan", async () => {
