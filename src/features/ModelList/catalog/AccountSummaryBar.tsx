@@ -1,13 +1,20 @@
 import { isEqual } from "lodash-es"
-import { ChevronDown, TriangleAlert } from "lucide-react"
-import { memo, useId, useState } from "react"
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  RefreshCw,
+  TriangleAlert,
+} from "lucide-react"
+import { memo, useId, useLayoutEffect, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
-import { Badge, Button } from "~/components/ui"
+import { Alert, Badge, Button, Input } from "~/components/ui"
 import {
   MODEL_LIST_ACCOUNT_ERROR_TYPES,
   type ModelListAccountErrorType,
 } from "~/features/ModelList/catalog/modelDataStates"
+import { useHorizontalScrollControls } from "~/hooks/useHorizontalScrollControls"
 import { cn } from "~/lib/utils"
 
 interface AccountSummaryItem {
@@ -23,10 +30,17 @@ interface AccountSummaryItem {
 
 interface AccountSummaryBarProps {
   items: AccountSummaryItem[]
+  fallbackAccounts?: { id: string; name: string }[]
   activeAccountIds?: string[]
   onRetry?: () => void
   onAccountClick?: (accountId: string) => void
 }
+
+const SOURCE_PANELS = {
+  FAILURES: "failures",
+  CATALOG: "catalog",
+} as const
+type SourcePanel = (typeof SOURCE_PANELS)[keyof typeof SOURCE_PANELS]
 
 interface StatusPresentation {
   label: string
@@ -41,17 +55,17 @@ const isUnavailable = (item: AccountSummaryItem) =>
 const AccountSummaryBadge = memo(function AccountSummaryBadge({
   item,
   isActive,
+  isFallback,
   onAccountClick,
 }: {
   item: AccountSummaryItem
   isActive: boolean
-  onAccountClick: AccountSummaryBarProps["onAccountClick"]
+  isFallback?: boolean
+  onAccountClick?: AccountSummaryBarProps["onAccountClick"]
 }) {
   const { t } = useTranslation("modelList")
 
-  const getStatusPresentation = (
-    item: AccountSummaryItem,
-  ): StatusPresentation => {
+  const getStatusPresentation = (): StatusPresentation => {
     if (item.isLoading) {
       return {
         label: t("accountSummary.loading"),
@@ -91,22 +105,34 @@ const AccountSummaryBadge = memo(function AccountSummaryBadge({
       }
     }
 
+    if (isFallback) {
+      return {
+        label: t("providerCatalogFallbackNotice.badge"),
+        className: "text-warning-text",
+      }
+    }
+
     return {
       label: t("accountSummary.models", { count: item.count }),
       className: "text-success-text",
     }
   }
 
-  const statusPresentation = getStatusPresentation(item)
+  const statusPresentation = getStatusPresentation()
 
   if (isUnavailable(item) && !isActive) {
     return (
       <span
-        className="inline-flex items-baseline gap-1"
+        className="inline-flex max-w-full items-baseline gap-1"
         title={statusPresentation.title}
       >
         <span className="font-medium">{item.name}</span>
-        <span className={statusPresentation.className}>
+        <span
+          className={cn(
+            "shrink-0 whitespace-nowrap",
+            statusPresentation.className,
+          )}
+        >
           {statusPresentation.label}
         </span>
       </span>
@@ -118,7 +144,7 @@ const AccountSummaryBadge = memo(function AccountSummaryBadge({
       asChild
       variant={isActive ? "default" : "secondary"}
       size="default"
-      className="max-w-56 shrink-0 cursor-pointer"
+      className="max-w-56 shrink-0 cursor-pointer whitespace-nowrap"
       title={statusPresentation.title}
       aria-label={
         statusPresentation.title
@@ -132,8 +158,8 @@ const AccountSummaryBadge = memo(function AccountSummaryBadge({
         onClick={() => onAccountClick?.(item.accountId)}
       >
         <span className="truncate font-medium">{item.name}</span>
-        <span className={cn("ml-1", statusPresentation.className)}>
-          {item.errorType || item.isLoading
+        <span className={cn("ms-1 shrink-0", statusPresentation.className)}>
+          {item.errorType || item.isLoading || isFallback
             ? statusPresentation.label
             : item.count}
         </span>
@@ -142,23 +168,165 @@ const AccountSummaryBadge = memo(function AccountSummaryBadge({
   )
 }, isEqual)
 
-/**
- * Shows clickable badges summarizing model counts per account.
- * @param props Component props.
- * @param props.items Accounts with model counts and error states.
- * @param props.activeAccountIds Currently highlighted account ids.
- * @param props.onAccountClick Callback when a badge is clicked.
- * @returns Card containing account summary badges or null when empty.
- */
+/** Search only the disclosed errors, keeping retry and account filters independent. */
+function FailureDetails({
+  items,
+  id,
+}: {
+  items: AccountSummaryItem[]
+  id: string
+}) {
+  const { t } = useTranslation("modelList")
+  const [query, setQuery] = useState("")
+  const searchable = items.length > 1
+  const needle = searchable ? query.trim().toLowerCase() : ""
+  const matches = needle
+    ? items.filter(
+        ({ name, errorMessage }) =>
+          name.toLowerCase().includes(needle) ||
+          errorMessage?.toLowerCase().includes(needle),
+      )
+    : items
+  const label = t("accountSummary.searchErrors")
+  return (
+    <div
+      role="group"
+      aria-label={t("accountSummary.unavailableAccounts", {
+        count: items.length,
+      })}
+      id={id}
+      className="mt-1 min-w-0 rounded-md bg-card px-3 text-xs wrap-anywhere"
+    >
+      {searchable && (
+        <div className="pt-2">
+          <Input
+            type="search"
+            size="sm"
+            aria-label={label}
+            placeholder={label}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </div>
+      )}
+      <div className="max-h-[20dvh] divide-y divide-border-subtle overflow-auto">
+        {matches.map((item) => (
+          <div key={item.accountId} className="py-1.5">
+            <AccountSummaryBadge item={item} isActive={false} />
+            {item.errorMessage && (
+              <span className="text-muted-foreground max-sm:block sm:ms-2">
+                {item.errorMessage}
+              </span>
+            )}
+          </div>
+        ))}
+        {!matches.length && (
+          <p role="status" className="py-2 text-muted-foreground">
+            {t("accountSummary.noMatches")}
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** Keep both arrows mounted while scrolling so the viewport keeps its width. */
+function AccountFilterStrip({ children }: { children: ReactNode }) {
+  const { t } = useTranslation("modelList")
+  const {
+    scrollRef,
+    canScrollLeft,
+    canScrollRight,
+    scrollLeft,
+    scrollRight,
+    updateScrollState,
+  } = useHorizontalScrollControls<HTMLDivElement>()
+  useLayoutEffect(updateScrollState, [children, updateScrollState])
+  const scrollable = canScrollLeft || canScrollRight
+  return (
+    <div className="flex min-w-0 flex-[1_1_15rem] items-center">
+      {scrollable && (
+        <Button
+          type="button"
+          size="icon-sm"
+          variant="ghost"
+          className="w-6 shrink-0"
+          aria-label={t("accountSummary.scrollLeft")}
+          disabled={!canScrollLeft}
+          onClick={scrollLeft}
+        >
+          <ChevronLeft aria-hidden />
+        </Button>
+      )}
+      <div
+        ref={scrollRef}
+        className="scrollbar-hide flex min-w-0 flex-1 items-center gap-1 overflow-x-auto p-0.5 whitespace-nowrap"
+      >
+        {children}
+      </div>
+      {scrollable && (
+        <Button
+          type="button"
+          size="icon-sm"
+          variant="ghost"
+          className="w-6 shrink-0"
+          aria-label={t("accountSummary.scrollRight")}
+          disabled={!canScrollRight}
+          onClick={scrollRight}
+        >
+          <ChevronRight aria-hidden />
+        </Button>
+      )}
+    </div>
+  )
+}
+
+/** Link each summary badge to its details only while the panel is mounted. */
+function SourcePanelToggle({
+  panel,
+  expanded,
+  regionId,
+  onToggle,
+  children,
+}: {
+  panel: SourcePanel
+  expanded: boolean
+  regionId: string
+  onToggle: (panel: SourcePanel) => void
+  children: ReactNode
+}) {
+  return (
+    <Badge
+      asChild
+      variant={panel === SOURCE_PANELS.FAILURES ? "destructive" : "warning"}
+      className="max-w-full cursor-pointer px-2"
+    >
+      <button
+        type="button"
+        aria-expanded={expanded}
+        aria-controls={expanded ? regionId : undefined}
+        onClick={() => onToggle(panel)}
+      >
+        {children}
+        <ChevronDown aria-hidden className={cn(expanded && "rotate-180")} />
+      </button>
+    </Badge>
+  )
+}
+
+/** Account filters and mutually exclusive source diagnostics. */
 export function AccountSummaryBar({
   items,
+  fallbackAccounts = [],
   activeAccountIds = [],
   onRetry,
   onAccountClick,
 }: AccountSummaryBarProps) {
   const { t } = useTranslation("modelList")
-  const [isExpanded, setIsExpanded] = useState(false)
+  const [panel, setPanel] = useState<SourcePanel>()
   const failureRegionId = useId()
+  const catalogRegionId = useId()
+  const fallbackIds = new Set(fallbackAccounts.map(({ id }) => id))
   const activeAccountIdSet = new Set(activeAccountIds)
 
   if (!items || items.length === 0) {
@@ -175,90 +343,115 @@ export function AccountSummaryBar({
       !activeAccountIdSet.has(item.accountId),
   )
   const singleFailure = foldedItems.length === 1 ? foldedItems[0] : undefined
-  const showDetails = isExpanded && foldedItems.length > 0
+  const showDetails = panel === SOURCE_PANELS.FAILURES && foldedItems.length > 0
+  const showCatalog =
+    panel === SOURCE_PANELS.CATALOG && fallbackAccounts.length > 0
   const foldedIds = new Set(foldedItems.map((item) => item.accountId))
   const visibleItems = items.filter((item) => !foldedIds.has(item.accountId))
 
-  /** Uses the same account control in both visible and expanded groups. */
-  const renderAccountBadge = (item: AccountSummaryItem) => (
-    <AccountSummaryBadge
-      key={item.accountId}
-      item={item}
-      isActive={activeAccountIdSet.has(item.accountId)}
-      onAccountClick={onAccountClick}
-    />
-  )
+  const canRetry = onRetry && failedItems.length > 0
+  const togglePanel = (next: SourcePanel) =>
+    setPanel(panel === next ? undefined : next)
 
   return (
     <>
-      {onRetry && failedItems.length > 0 && (
+      {canRetry && (
         <span role="alert" className="sr-only">
           {t("accountSummary.incomplete")} ·{" "}
           {failedItems.map((item) => item.name).join(", ")}
         </span>
       )}
       <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1 text-xs">
-        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-          {visibleItems.map(renderAccountBadge)}
-        </div>
-        {foldedItems.length > 0 && (
-          <Badge asChild variant="warning" className="max-w-[55%] shrink-0">
-            <button
-              type="button"
-              aria-expanded={isExpanded}
-              aria-controls={isExpanded ? failureRegionId : undefined}
-              onClick={() => setIsExpanded((expanded) => !expanded)}
-            >
-              <TriangleAlert aria-hidden />
-              <span className="truncate">
-                {singleFailure?.errorType ===
-                  MODEL_LIST_ACCOUNT_ERROR_TYPES.LOAD_FAILED &&
-                onRetry &&
-                !showDetails
-                  ? singleFailure.name + " · " + t("accountSummary.loadFailed")
-                  : t("accountSummary.unavailableAccounts", {
-                      count: foldedItems.length,
-                    })}
-              </span>
-              <ChevronDown
-                aria-hidden="true"
-                className={cn(isExpanded && "rotate-180")}
-              />
-            </button>
-          </Badge>
-        )}
-        {onRetry && failedItems.length > 0 && (
+        <AccountFilterStrip>
+          {visibleItems.map((item) => (
+            <AccountSummaryBadge
+              key={item.accountId}
+              item={item}
+              isActive={activeAccountIdSet.has(item.accountId)}
+              isFallback={fallbackIds.has(item.accountId)}
+              onAccountClick={onAccountClick}
+            />
+          ))}
+        </AccountFilterStrip>
+        {canRetry && (
           <Button
             type="button"
             size="sm"
             variant="link"
-            className="h-auto min-h-0 shrink-0 p-1 text-xs"
-            onClick={onRetry}
+            className="h-auto min-h-0 shrink-0 gap-1 p-1 text-xs sm:order-last"
+            onClick={() => onRetry()}
           >
+            <RefreshCw aria-hidden className="size-3" />
             {t("common:actions.retry")}
           </Button>
         )}
+        {foldedItems.length > 0 && (
+          <SourcePanelToggle
+            panel={SOURCE_PANELS.FAILURES}
+            expanded={showDetails}
+            regionId={failureRegionId}
+            onToggle={togglePanel}
+          >
+            <TriangleAlert aria-hidden />
+            <span className="truncate">
+              {singleFailure?.errorType ===
+                MODEL_LIST_ACCOUNT_ERROR_TYPES.LOAD_FAILED &&
+              onRetry &&
+              !showDetails
+                ? singleFailure.name + " · " + t("accountSummary.loadFailed")
+                : t("accountSummary.unavailableAccounts", {
+                    count: foldedItems.length,
+                  })}
+            </span>
+          </SourcePanelToggle>
+        )}
+        {fallbackAccounts.length > 0 && (
+          <SourcePanelToggle
+            panel={SOURCE_PANELS.CATALOG}
+            expanded={showCatalog}
+            regionId={catalogRegionId}
+            onToggle={togglePanel}
+          >
+            {t("providerCatalogFallbackNotice.summary", {
+              total: fallbackAccounts.length,
+            })}
+          </SourcePanelToggle>
+        )}
       </div>
-      {showDetails && (
-        <div
-          role="group"
-          aria-label={t("accountSummary.unavailableAccounts", {
-            count: foldedItems.length,
-          })}
-          id={failureRegionId}
-          className="mt-1 max-h-[16dvh] min-w-0 space-y-1 overflow-auto text-xs wrap-anywhere text-warning-text"
+      {showCatalog && (
+        <Alert
+          id={catalogRegionId}
+          variant="warning"
+          compact
+          className="mt-1 max-h-[28dvh] overflow-auto"
+          title={t("providerCatalogFallbackNotice.title")}
+          description={t(
+            "providerCatalogFallbackNotice.allAccountsDescription",
+          )}
         >
-          {foldedItems.map((item) => (
-            <div key={item.accountId}>
-              {renderAccountBadge(item)}
-              {item.errorMessage && (
-                <span className="max-sm:block sm:ml-1">
-                  {item.errorMessage}
-                </span>
-              )}
-            </div>
-          ))}
-        </div>
+          <ul className="mt-1 flex flex-wrap gap-1">
+            {fallbackAccounts.map(({ id, name }) => (
+              <li key={id} className="max-w-full">
+                <Badge
+                  asChild
+                  variant={activeAccountIdSet.has(id) ? "default" : "warning"}
+                  className="max-w-full cursor-pointer wrap-anywhere"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={activeAccountIdSet.has(id)}
+                    onClick={() => onAccountClick?.(id)}
+                  >
+                    {name}
+                  </button>
+                </Badge>
+              </li>
+            ))}
+          </ul>
+        </Alert>
+      )}
+      {showDetails && (
+        <FailureDetails items={foldedItems} id={failureRegionId} />
       )}
     </>
   )

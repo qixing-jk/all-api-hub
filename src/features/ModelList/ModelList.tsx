@@ -418,6 +418,7 @@ export default function ModelList(props: {
     accountSummaryItems.length > 0 && (
       <AccountSummaryBar
         items={accountSummaryItems}
+        fallbackAccounts={providerCatalogFallbackAccounts}
         activeAccountIds={allAccountsFilterAccountIds}
         onAccountClick={handleAccountSummaryClick}
         // A successful catalog can be empty. Only a total failure already
@@ -429,9 +430,9 @@ export default function ModelList(props: {
         }
       />
     )
-  const hasAccountIssues = accountSummaryItems.some(
-    (item) => item.errorType || item.isLoading,
-  )
+  const hasAccountIssues =
+    providerCatalogFallbackAccounts.length > 0 ||
+    accountSummaryItems.some((item) => item.errorType || item.isLoading)
   const accountFilters = !hasAccountIssues && accountSummary
   const scopeChips =
     isAllAccountsScope && !accountFilters
@@ -822,7 +823,7 @@ export default function ModelList(props: {
             />
           )}
 
-          {isProviderCatalogFallbackActive && (
+          {isProviderCatalogFallbackActive && !accountSummary && (
             <Alert
               variant="warning"
               className="mb-density-6"

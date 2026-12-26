@@ -45,6 +45,7 @@ import {
   disclosureOffset,
   MODEL_LIST_EDITOR_NAMES,
   openModelListEditor,
+  openPreviewTime,
 } from "~~/e2e/utils/modelListDisclosure"
 import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
@@ -2187,7 +2188,9 @@ test("retains the full-day output price under a timed OpenRouter input price", a
       beforeCapture: () => waitForModelToast(page),
     })
   await capture("partial")
-  await page.getByRole("button", { name: "14:30" }).click()
+  const clock = page.getByRole("region", { name: "Preview prices" })
+  const previewTime = await openPreviewTime(clock)
+  await previewTime.fill("14:30")
   await capture("outside")
   await expect(matched).toContainText("$4.0000")
   await expect(matched).not.toContainText("$1.0000")
@@ -3538,7 +3541,7 @@ test("shows scheduled call rates and recurring discounts across a fixed-price fi
   )
   await expect(
     card("half-hour-clock").getByRole("combobox", { name: "Time slot" }),
-  ).toHaveValue("480")
+  ).toHaveText("08:00–08:30")
   await expect(card("half-hour-clock")).toContainText("$0.5000")
   await expect(matched("combined-clock")).toContainText("$0.4000")
   await record("discounts")
@@ -3611,7 +3614,7 @@ test("separates required per-call tiers from timed token discounts", async ({
   await expect(calls.getByRole("cell")).toHaveCount(2)
   await expect(calls.getByRole("cell")).toContainText(["$0.0100", "$0.0300"])
   const slot = tokens.getByRole("combobox", { name: "Time slot" })
-  const time = controls.locator('input[type="time"]')
+  const time = await openPreviewTime(controls)
   const ordinary = ["$2.0000", "$4.0000", "$4.0000", "$8.0000"]
   for (const [id, value, rates] of [
     ["early", "07:59", ordinary],
@@ -3630,8 +3633,14 @@ test("separates required per-call tiers from timed token discounts", async ({
   const details = tokens.getByTestId("model-list-model-details")
   await expect(details.getByText(/USD: \$0 \/ call/)).toHaveCount(2)
   await record("required-tiers-full", tokens)
-  await expect(slot).toHaveValue("720")
-  await slot.selectOption("480")
+  await expect(slot).toHaveText("12:00–24:00")
+  await slot.click()
+  await expect(page.getByRole("listbox").getByRole("option")).toHaveText([
+    "00:00–08:00",
+    "08:00–12:00",
+    "12:00–24:00",
+  ])
+  await page.getByRole("option", { name: "08:00–12:00" }).click()
   await expect(time).toHaveValue("08:00")
   await expect(tokens.getByRole("slider")).toHaveAttribute(
     "aria-valuenow",
@@ -3678,6 +3687,7 @@ test("previews weekday and context rates together without changing the selected 
   )
   await expect(contextCard.getByRole("table")).toContainText("$1.0000")
   await weekly.getByRole("button", { name: "Sat", exact: true }).click()
+  await openPreviewTime(controls)
   await expect(controls.getByLabel("Preview date")).toHaveValue("2026-12-19")
   await expect(weekly.getByRole("slider")).toHaveCount(0)
   await expect(weekly).toContainText("$0.5000")
@@ -3692,9 +3702,8 @@ test("previews weekday and context rates together without changing the selected 
   const to = controls.getByRole("button", { name: "Wed", exact: true })
   await from.dragTo(to)
   await expect(controls.getByLabel("Preview date")).toHaveValue("2026-12-16")
-  await contextCard
-    .getByRole("combobox", { name: "Time slot" })
-    .selectOption("540")
+  await contextCard.getByRole("combobox", { name: "Time slot" }).press("Enter")
+  await page.getByRole("option", { name: "09:00–24:00" }).press("Enter")
   await expect(weekly.getByRole("slider")).toHaveAttribute(
     "aria-valuenow",
     "540",
