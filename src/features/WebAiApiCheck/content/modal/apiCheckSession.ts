@@ -77,18 +77,23 @@ function gatewayRoots(
 export function resolveApiCheckSelection(
   { origin, chosenBaseUrl, chosenApiKey, editedBaseUrls }: ApiCheckSession,
   next: ApiCheckSelection,
-  view: Pick<ApiCheckModalViewModel, "apiKey" | "baseUrl" | "apiType">,
+  view: Pick<
+    ApiCheckModalViewModel,
+    "apiKey" | "baseUrl" | "apiType" | "sourceText"
+  >,
 ): "resume" | "replace" | "confirm" {
   if (origin.pageUrl !== next.pageUrl) return "replace"
   if (!next.sourceText.trim()) return "resume"
   const sameText = origin.sourceText.trim() === next.sourceText.trim()
-  if (!next.apiKey || !next.baseUrl) {
-    return origin.apiKey === next.apiKey &&
-      origin.baseUrl === next.baseUrl &&
-      sameText
-      ? "resume"
-      : "replace"
-  }
+  // Editing the source can replace both extracted fields. The unchanged
+  // opening selection still identifies the workspace that owns those edits.
+  if (
+    sameText &&
+    origin.apiKey === next.apiKey &&
+    origin.baseUrl === next.baseUrl
+  )
+    return "resume"
+  if (!next.apiKey || !next.baseUrl) return "replace"
 
   const hasPair = !!(origin.apiKey && origin.baseUrl)
   // A choice among offered keys identifies this draft. A free-form edit to a
@@ -97,7 +102,6 @@ export function resolveApiCheckSelection(
     chosenApiKey ?? (hasPair ? origin.apiKey : view.apiKey.trim())
   const incomingKeys = next.extraction.candidates.apiKeys
   if (!incomingKeys.some((item) => item.value === draftKey)) return "replace"
-  if (sameText && origin.baseUrl === next.baseUrl) return "resume"
   const root = (baseUrl: string) =>
     normalizeProbeBaseUrl({ apiType: view.apiType, baseUrl })
   const previous =
@@ -108,7 +112,15 @@ export function resolveApiCheckSelection(
           root,
           view.baseUrl,
         )
-  const incoming = gatewayRoots(next.extraction.candidates.baseUrls, root)
+  // Within the same edited text a literal gateway the user picked takes
+  // precedence over other labels. A new selection keeps its own ranking.
+  const incoming = gatewayRoots(
+    next.extraction.candidates.baseUrls,
+    root,
+    next.sourceText.trim() === view.sourceText.trim()
+      ? chosenBaseUrl
+      : undefined,
+  )
   for (const endpoint of incoming) {
     if (endpoint && previous.has(endpoint))
       return previous.size === 1 &&
@@ -131,8 +143,10 @@ export interface ApiCheckSession {
   saved: ReturnType<typeof draftSnapshot> | null
 }
 
+type DraftView = ApiCheckModalViewModel & { modelChosen: boolean }
+
 /** Compare editable fields and immutable result references. Auto-selection and history are not edits. */
-export function draftSnapshot(view: ApiCheckModalViewModel) {
+export function draftSnapshot(view: DraftView) {
   const tools = view.verificationTools
   return {
     sourceText: view.sourceText,
@@ -146,10 +160,7 @@ export function draftSnapshot(view: ApiCheckModalViewModel) {
     sourceUrl: view.sourceUrl,
     expiresAt: view.expiresAtInput,
     tags: JSON.stringify(view.selectedTagIds),
-    model:
-      view.modelId === (view.modelIdsOptions[0]?.value ?? "")
-        ? null
-        : view.modelId,
+    model: view.modelChosen ? view.modelId : null,
     results: [
       ...view.probes.map((probe) => probe.result),
       tools.pelican,
@@ -166,10 +177,7 @@ export function draftSnapshot(view: ApiCheckModalViewModel) {
 }
 
 /** A successful save supersedes the original baseline, including any test results. */
-export function hasDraftChanges(
-  view: ApiCheckModalViewModel,
-  session: ApiCheckSession,
-) {
+export function hasDraftChanges(view: DraftView, session: ApiCheckSession) {
   if (session.historyIncomplete) return true
   const { origin, initialBaseUrl, saved } = session
   const baseline: ReturnType<typeof draftSnapshot> = saved ?? {

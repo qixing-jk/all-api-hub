@@ -72,7 +72,11 @@ export function useApiCheckModelDiscovery({
   setValidationError,
   recordBaseUrlHistory,
 }: UseApiCheckModelDiscoveryOptions) {
-  const [modelId, setModelId] = useState("")
+  // The first result can also be a deliberate choice made before the list arrived.
+  const [{ id: modelId, chosen: modelChosen }, setModel] = useState({
+    id: "",
+    chosen: false,
+  })
   const [modelIds, setModelIds] = useState<string[]>([])
   const [fetchedModelCount, setFetchedModelCount] = useState<number | null>(
     null,
@@ -122,7 +126,7 @@ export function useApiCheckModelDiscovery({
       setModelIds([])
       setFetchModelsDiagnostic(null)
       setFetchedModelCount(null)
-      if (options?.clearSelection) setModelId("")
+      if (options?.clearSelection) setModel({ id: "", chosen: false })
     },
     [],
   )
@@ -215,7 +219,9 @@ export function useApiCheckModelDiscovery({
           setFetchedModelCount(ids.length)
           if (!modelId.trim() && ids.length > 0) {
             // A custom selection made during discovery wins, even after Close.
-            setModelId((current) => (current.trim() ? current : (ids[0] ?? "")))
+            setModel((current) =>
+              current.id.trim() ? current : { id: ids[0] ?? "", chosen: false },
+            )
           }
           if (origin === MODEL_FETCH_ORIGINS.Auto) {
             recordBaseUrlHistory(trimmedBaseUrl)
@@ -304,7 +310,7 @@ export function useApiCheckModelDiscovery({
     if (lastObservedModelFetchKeyRef.current !== currentFetchKey) {
       lastAutoFetchKeyRef.current = null
       lastObservedModelFetchKeyRef.current = currentFetchKey
-      setModelId("")
+      setModel({ id: "", chosen: false })
     }
     setIsFetchingModels(false)
     setModelIds([])
@@ -353,7 +359,8 @@ export function useApiCheckModelDiscovery({
 
   return {
     modelId,
-    setModelId,
+    modelChosen,
+    setModelId: (id: string) => setModel({ id, chosen: true }),
     modelIdsOptions,
     isFetchingModels,
     fetchModelsError,

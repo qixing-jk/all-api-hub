@@ -566,7 +566,11 @@ export function useApiCheckModalViewModel() {
     canSaveProfile,
     apiTypeOptions,
   }
-  const draftView = { ...view, probes: probeRunner.draftProbes }
+  const draftView = {
+    ...view,
+    probes: probeRunner.draftProbes,
+    modelChosen: modelDiscovery.modelChosen,
+  }
   // If a save finishes after close, compare its own snapshot against the final edits.
   useEffect(() => {
     const current = session.current
@@ -593,6 +597,7 @@ export function useApiCheckModalViewModel() {
       }
       if (current) {
         const decision = resolveApiCheckSelection(current, next, {
+          sourceText,
           apiKey,
           baseUrl,
           apiType,
@@ -615,6 +620,7 @@ export function useApiCheckModalViewModel() {
       apiType,
       baseUrl,
       isOpen,
+      sourceText,
       resetSession,
       restore,
       setPendingSelection,
