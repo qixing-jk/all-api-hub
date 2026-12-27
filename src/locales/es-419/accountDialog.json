@@ -145,7 +145,7 @@
     "unavailable": "Cuenta guardada. No se pudo programar la creación automática. Revisa las claves existentes en Gestión de claves antes de crear una.",
     "uncertain": "Creación sin confirmar. Se pausó la creación automática.",
     "unlinked": "Clave de visualización única guardada en la biblioteca de credenciales API. Confirma el vínculo.",
-    "verified": "Se encontró una clave. Verifica que funcione."
+    "verified": "Se encontró una clave. Si solo se muestra una vez, quizá no se haya guardado. Revisa la biblioteca de credenciales de API antes de reemplazarla."
   },
   "checkInFeedback": {
     "accounts": "Volver a las cuentas",

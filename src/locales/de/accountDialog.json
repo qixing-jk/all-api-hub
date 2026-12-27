@@ -145,7 +145,7 @@
     "unavailable": "Konto gespeichert. Die automatische Erstellung konnte nicht geplant werden. Prüfe vorhandene Schlüssel in der Schlüsselverwaltung, bevor du einen erstellst.",
     "uncertain": "Erstellung unbestätigt. Automatische Erstellung pausiert.",
     "unlinked": "Einmal angezeigter Schlüssel in der API-Zugangsdatenbibliothek gespeichert. Verknüpfung bestätigen.",
-    "verified": "Schlüssel gefunden. Bitte Funktion prüfen."
+    "verified": "Schlüssel gefunden. Ein einmal angezeigter Schlüssel wurde möglicherweise nicht gespeichert. Prüfe vor dem Ersetzen die API-Zugangsdaten."
   },
   "checkInFeedback": {
     "accounts": "Zur Kontoliste",

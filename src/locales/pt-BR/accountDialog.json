@@ -145,7 +145,7 @@
     "unavailable": "Conta salva. Não foi possível agendar a criação automática. Confira as chaves existentes no gerenciamento de chaves antes de criar uma.",
     "uncertain": "Criação não confirmada. Criação automática pausada.",
     "unlinked": "Chave de exibição única salva na biblioteca de credenciais de API. Confirme o vínculo.",
-    "verified": "Chave encontrada. Confira se funciona."
+    "verified": "Chave encontrada. Se for exibida só uma vez, talvez não tenha sido salva. Confira a biblioteca de credenciais de API antes de substituí-la."
   },
   "checkInFeedback": {
     "accounts": "Voltar às contas",

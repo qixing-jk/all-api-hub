@@ -145,7 +145,7 @@
     "unavailable": "Đã lưu tài khoản nhưng không thể lên lịch tạo khóa tự động. Hãy kiểm tra trong phần quản lý khóa trước khi tạo khóa mới.",
     "uncertain": "Chưa xác nhận được kết quả. Đã tạm dừng tạo tự động.",
     "unlinked": "Đã lưu khóa chỉ hiển thị một lần vào thư viện thông tin xác thực API. Hãy xác nhận liên kết.",
-    "verified": "Đã tìm thấy khóa. Hãy kiểm tra xem khóa có dùng được không."
+    "verified": "Đã tìm thấy khóa. Nếu chỉ hiển thị một lần, khóa có thể chưa được lưu. Hãy kiểm tra thư viện thông tin xác thực API trước khi thay thế."
   },
   "checkInFeedback": {
     "accounts": "Quay lại danh sách tài khoản",

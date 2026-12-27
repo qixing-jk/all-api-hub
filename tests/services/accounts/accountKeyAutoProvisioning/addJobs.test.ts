@@ -149,6 +149,73 @@ describe("adding an account with background key creation", () => {
     expect(await readAddJobs()).toEqual([replacement])
   })
 
+  it("transfers a direct claim to its permitted browser fallback", async () => {
+    const id = await add()
+    const account = (await accountQueries.getAccountById(id))!
+    const job = await updateAddJob(id, (current) => ({
+      ...current,
+      status: Status.Input,
+    }))
+    const guard = await checkAddJobBeforeRepair(account, job!)
+    await guard.run(async () => {
+      const dispatch = guard.beforeMutationDispatch!
+      await dispatch()
+      const requestId = crypto.randomUUID()
+      const handoff = await dispatch.repairHandoff!(requestId)
+      await dispatch()
+      const receiver = () =>
+        createRepairAdmission(
+          id,
+          requestId,
+          handoff.repairFingerprint,
+          handoff.repairRequirementKey,
+        )
+      expect(await receiver().admit()).toBe(true)
+      expect(await receiver().admit()).toBe(false)
+    }, "first")
+    expect((await readAddJobs())[0]).toMatchObject({
+      status: Status.Input,
+      completed: ["first"],
+    })
+  })
+
+  it("sweeps an orphan after deletion without an explicit second delete", async () => {
+    const id = await add()
+    const key = keys.ADD_SECRET_PREFIX + id
+    await browserStorage.setSessionStorageValues({ [key]: oneTime(id) })
+    vi.spyOn(
+      browserStorage,
+      "removeSessionStorageValues",
+    ).mockRejectedValueOnce(new Error("busy"))
+    await expect(forgetAddJobs(new Set([id]))).rejects.toThrow("busy")
+    await resumeAddJobs()
+    expect(
+      (await browserStorage.getSessionStorageValues(key))[key],
+    ).toBeUndefined()
+  })
+
+  it("retains the response when the job queue is temporarily unreadable", async () => {
+    const id = await add()
+    const create = vi.fn().mockResolvedValue({ createdSecret: oneTime(id) })
+    vi.spyOn(
+      apiCredentialProfilesStorage,
+      "captureProfile",
+    ).mockImplementationOnce(async () => {
+      vi.spyOn(browser.storage.local, "get").mockRejectedValueOnce(
+        new Error("read failed"),
+      )
+      throw new Error("storage full")
+    })
+    prepare.mockResolvedValue({
+      coveredCount: 0,
+      entries: [{ key: "first", label: "first", create }],
+    })
+    await resumeAddJobs()
+    await resumeAddJobs()
+    expect((await readAddJobs())[0]?.status).toBe(Status.Temporary)
+    expect(create).toHaveBeenCalledOnce()
+  })
+
   it("settles direct input on a confirmed response", async () => {
     const id = await add()
     const account = (await accountQueries.getAccountById(id))!

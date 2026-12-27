@@ -155,7 +155,11 @@ describe("grsaiAccountKeyResources", () => {
         }),
         mode,
       )
-      expect(plan).toEqual({ coveredCount: 1, entries: [] })
+      expect(plan).toEqual({
+        coveredCount: 1,
+        coveredKeys: new Set(["default"]),
+        entries: [],
+      })
       expect(mockCreateGrsaiKey).not.toHaveBeenCalled()
     },
   )

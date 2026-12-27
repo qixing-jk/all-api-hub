@@ -19,7 +19,11 @@ import {
   creationProfileInput,
 } from "~/services/apiCredentialProfiles/accountImport/accountTokenImport"
 import { API_CREDENTIAL_PROFILE_CAPTURE_STATUSES as captures } from "~/services/apiCredentialProfiles/links/contracts"
-import { ACCOUNT_KEY_AUTO_PROVISIONING_STORAGE_KEYS as keys } from "~/services/core/storageKeys"
+import {
+  ACCOUNT_KEY_AUTO_PROVISIONING_STORAGE_KEYS as keys,
+  STORAGE_LOCKS,
+} from "~/services/core/storageKeys"
+import { withExtensionStorageWriteLock } from "~/services/core/storageWriteLock"
 import { ADD_JOB_STATUSES as Status } from "~/types/accountKeyAutoProvisioning"
 import {
   getSessionStorageValues,
@@ -131,12 +135,15 @@ async function capture(
   } catch {
     if (job.status === Status.Retry) return { status: Status.Temporary }
     let retained = false
-    await updateAttempt(job, async (current) => {
-      if (current.status !== Status.Writing || !current.deliveryId) return
-      retained = await setSessionStorageValues({
-        [cacheKey(job)]: { deliveryId: current.deliveryId, secret },
+    const retain = () =>
+      updateAttempt(job, async (current) => {
+        if (current.status !== Status.Writing || !current.deliveryId) return
+        retained = await setSessionStorageValues({
+          [cacheKey(job)]: { deliveryId: current.deliveryId, secret },
+        })
       })
-    })
+    // Retry a transient read with the same ownership and deletion checks.
+    await retain().catch(retain)
     return { status: retained ? Status.Temporary : Status.Lost }
   }
 }
@@ -313,7 +320,24 @@ async function run(job: AddJob) {
 
 /** Service-worker wakes may overlap the change events produced by this worker. */
 export async function resumeAddJobs() {
-  const jobs = await readAddJobs()
+  const jobs = await withExtensionStorageWriteLock(
+    STORAGE_LOCKS.ACCOUNT_STORAGE,
+    async () => {
+      const current = await readAddJobs()
+      // A deletion can commit before the session cleanup succeeds.
+      try {
+        const session = await getSessionStorageValues(null)
+        const owned = new Set(current.map(cacheKey))
+        const orphaned = Object.keys(session).filter(
+          (key) => key.startsWith(keys.ADD_SECRET_PREFIX) && !owned.has(key),
+        )
+        if (orphaned.length) await removeSessionStorageValues(orphaned)
+      } catch {
+        // Retry on the next wake without blocking active accounts.
+      }
+      return current
+    },
+  )
   await Promise.all(
     jobs.map(async (job) => {
       if (job.status === Status.Temporary) {
