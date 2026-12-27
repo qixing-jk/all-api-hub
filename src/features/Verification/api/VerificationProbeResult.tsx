@@ -12,7 +12,7 @@ import { VerificationDetailContext } from "./VerificationSelectionContext"
 export type { ProbeDetailsResult } from "./probeResultPresentation"
 export type ProbeGenerationState = Pick<
   ComponentProps<typeof VerificationGenerationOutput>,
-  "progress" | "running" | "startedAt" | "partial"
+  "failureContent" | "progress" | "running" | "startedAt" | "partial"
 >
 
 /** Keep conclusions visible alongside the ordered process and optional diagnostics. */

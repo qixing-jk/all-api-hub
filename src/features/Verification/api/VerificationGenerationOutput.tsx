@@ -22,7 +22,10 @@ import {
   VerificationRequestDetails,
   type VerificationRequestDetailsProps,
 } from "./VerificationRequestDetails"
-import type { VerificationFailure } from "./VerificationResultMessage"
+import {
+  VerificationResultMessage,
+  type VerificationFailure,
+} from "./VerificationResultMessage"
 
 /** Ordered process evidence with independent, optional diagnostics. */
 export function VerificationGenerationOutput({
@@ -31,9 +34,10 @@ export function VerificationGenerationOutput({
   metrics,
   running = false,
   startedAt,
-  partial = false,
+  partial: hasPartialOutput = false,
   requestDetails,
   failure,
+  failureContent,
   question,
   children,
 }: {
@@ -44,6 +48,7 @@ export function VerificationGenerationOutput({
   startedAt?: number
   partial?: boolean
   failure?: VerificationFailure
+  failureContent?: ReactNode
   requestDetails?: VerificationRequestDetailsProps
   question?: string
   children?: ReactNode
@@ -107,6 +112,8 @@ export function VerificationGenerationOutput({
     lastPart.text === failure.message
   )
     parts = parts.slice(0, -1)
+  // A protocol rejection can leave only the error itself in the stream.
+  const partial = hasPartialOutput && (!failureContent || parts.length > 0)
   const activity = running ? (
     <p
       className="mt-3 flex items-center gap-2.5 text-sm text-muted-foreground"
@@ -158,7 +165,15 @@ export function VerificationGenerationOutput({
         <VerificationGenerationFeed
           key={startedAt}
           parts={parts}
-          failure={failure}
+          failureContent={
+            failureContent ??
+            (failure && (
+              <VerificationResultMessage
+                message={failure.displayMessage ?? failure.message}
+                httpStatus={failure.httpStatus}
+              />
+            ))
+          }
           running={running}
           partial={partial}
           activity={activity}

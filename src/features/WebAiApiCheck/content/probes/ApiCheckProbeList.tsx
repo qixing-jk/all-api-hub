@@ -1,5 +1,6 @@
 import type { TFunction } from "i18next"
 
+import type { VerificationProtocol } from "~/features/Verification/api/ResponsesRecovery"
 import type { VerificationToolsController } from "~/features/Verification/api/useVerificationTools"
 import { VerificationProbeRow } from "~/features/Verification/api/VerificationProbeRow"
 import type { ProbeItemState } from "~/features/WebAiApiCheck/content/modal/apiCheckModalTypes"
@@ -9,6 +10,7 @@ import { translateApiVerificationSummary } from "~/services/verification/aiApiVe
 
 type ApiCheckProbeListProps = {
   t: TFunction<["webAiApiCheck", "common", "aiApiVerification"]>
+  protocol: VerificationProtocol
   tools?: VerificationToolsController
   probes: ProbeItemState[]
   isRunningAll: boolean
@@ -23,6 +25,7 @@ type ApiCheckProbeListProps = {
 export function ApiCheckProbeList({
   t,
   probes,
+  protocol,
   tools,
   isRunningAll,
   isFetchingModels,
@@ -48,6 +51,7 @@ export function ApiCheckProbeList({
             data-testid={getWebAiApiCheckProbeTestId(probe.id)}
           >
             <VerificationProbeRow
+              protocol={protocol}
               progress={probe.progress}
               startedAt={probe.startedAt}
               isRunning={probe.isRunning}

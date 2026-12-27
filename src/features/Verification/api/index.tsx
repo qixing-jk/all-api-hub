@@ -19,6 +19,7 @@ import { VerificationToolsPanel } from "~/features/Verification/api/Verification
 import { API_VERIFICATION_PROBE_IDS } from "~/services/verification/aiApiVerification"
 import { getApiVerificationProbeLabel } from "~/services/verification/aiApiVerification/i18n"
 import { readModelsProbeOutput } from "~/services/verification/aiApiVerification/modelsProbeOutput"
+import { API_TYPES } from "~/services/verification/aiApiVerification/types"
 
 import { AccountVerificationConfiguration } from "./AccountVerificationConfiguration"
 
@@ -236,6 +237,14 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
                 data-testid={`verify-probe-${probe.definition.id}`}
               >
                 <VerificationProbeRow
+                  protocol={{
+                    apiType: controller.apiType,
+                    matchesTarget: () =>
+                      probe.targetKey === controller.probeTargetKey,
+                    disabled: !canClose,
+                    switchToResponses: () =>
+                      controller.setApiType(API_TYPES.OPENAI),
+                  }}
                   onManageModelKey={onManageModelKey}
                   progress={probe.progress}
                   startedAt={probe.startedAt}

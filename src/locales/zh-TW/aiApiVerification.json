@@ -250,6 +250,14 @@
     },
     "requiresModelId": "請輸入模型 ID 後執行該測試。",
     "requiresRuntimeKey": "請在設定中選擇 API 金鑰後執行測試。",
+    "responsesOnly": {
+      "gateway": "閘道回應",
+      "goToApiType": "前往「介面型別」",
+      "guidance": "目前使用「OpenAI 相容」（/v1/chat/completions）。在「設定 → 介面型別」切換為「OpenAI」（/v1/responses）後，按「執行」重新測試。",
+      "switch": "切換為 OpenAI",
+      "switched": "本次測試已切換為「OpenAI」（/v1/responses）。原協定的結果已重設，按「執行」重新測試。",
+      "title": "此介面可能僅支援 OpenAI Responses 協定"
+    },
     "sections": {
       "onDemand": "按需測試",
       "routine": "常規測試"

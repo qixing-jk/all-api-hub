@@ -1,4 +1,10 @@
-import { API_VERIFICATION_REQUEST_PROFILES } from "~/services/verification/aiApiVerification/types"
+import {
+  API_TYPES,
+  API_VERIFICATION_REQUEST_PROFILES,
+  API_VERIFICATION_MODES as MODE,
+  API_VERIFICATION_PROBE_IDS as PROBE,
+  API_VERIFICATION_PROBE_STATUSES as STATUS,
+} from "~/services/verification/aiApiVerification/types"
 import { getVerificationHeader } from "~~/tests/test-utils/verificationWorkspace"
 
 import "./apiCheckModalHostMocks"
@@ -141,6 +147,128 @@ describe("web API verification modes", () => {
     )
     expect(result.current.view.apiType).toBe("openai")
     expect(result.current.view.requestProfileEnhanced).toBe(false)
+  })
+
+  function mockResponsesOnlyGateway() {
+    vi.mocked(sendWebAiApiCheckMessage).mockImplementation(
+      async (type, request) => {
+        if (type === WebAiApiCheckMessageTypes.FetchModels)
+          return { success: true, modelIds: ["gpt-test"] }
+        if (
+          type === WebAiApiCheckMessageTypes.RunProbe &&
+          request &&
+          "probeId" in request &&
+          "apiType" in request
+        )
+          return {
+            success: true,
+            result: {
+              id: request.probeId,
+              mode: MODE.Streaming,
+              status: STATUS.Fail,
+              latencyMs: 1,
+              input: { apiType: request.apiType },
+              output: { inferredHttpStatus: 400 },
+              summary: "本站当前仅开放 OpenAI Responses 协议（/v1/responses）",
+            },
+          }
+        return { success: false }
+      },
+    )
+  }
+
+  it("rejects an old Responses action before the new URL discovers the same model", async () => {
+    mockResponsesOnlyGateway()
+    const { result } = renderHook(useApiCheckModalViewModel)
+    act(() =>
+      dispatchOpenApiCheckModal({
+        trigger: "contextMenu",
+        pageUrl: "https://example.invalid",
+        sourceText: "",
+      }),
+    )
+    act(() => {
+      result.current.actions.updateBaseUrl("https://first.invalid")
+      result.current.actions.setApiKey("synthetic-key")
+    })
+    await waitFor(() => expect(result.current.view.modelId).toBe("gpt-test"))
+    const failure = () =>
+      result.current.view.probes.find((p) => p.id === PROBE.TextGeneration)
+        ?.result
+    act(() => result.current.actions.runProbe(PROBE.TextGeneration))
+    await waitFor(() => expect(failure()?.status).toBe(STATUS.Fail))
+    const previous = failure()!
+    act(() => result.current.actions.updateBaseUrl("https://next.invalid"))
+    act(() => result.current.actions.switchToResponses(previous))
+    expect(result.current.view.apiType).toBe(API_TYPES.OPENAI_COMPATIBLE)
+    await waitFor(() => expect(result.current.view.modelId).toBe("gpt-test"))
+    expect(
+      getApiCheckMessageCalls(WebAiApiCheckMessageTypes.FetchModels).at(
+        -1,
+      )?.[1],
+    ).toMatchObject({
+      apiType: "openai-compatible",
+      baseUrl: "https://next.invalid",
+    })
+    act(() => result.current.actions.switchToResponses(previous))
+    expect(result.current.view.apiType).toBe(API_TYPES.OPENAI_COMPATIBLE)
+    act(() => result.current.actions.updateBaseUrl("https://first.invalid"))
+    await waitFor(() => expect(failure()).toBe(previous))
+    expect(result.current.view.apiType).toBe(API_TYPES.OPENAI_COMPATIBLE)
+    expect(
+      getApiCheckMessageCalls(WebAiApiCheckMessageTypes.RunProbe),
+    ).toHaveLength(1)
+  })
+
+  it("keeps the selected model without another discovery request when switching to Responses", async () => {
+    const user = userEvent.setup()
+    mockResponsesOnlyGateway()
+    await openModal()
+    await pasteIntoField(
+      user,
+      screen.getByPlaceholderText("https://example.com/api"),
+      "https://proxy.example.com/api",
+    )
+    await pasteIntoField(
+      user,
+      screen.getByPlaceholderText("sk-..."),
+      "sk-page-test",
+    )
+    await waitForSelectedModelId("gpt-test")
+    const probe = within(
+      screen.getByTestId(getWebAiApiCheckProbeTestId(PROBE.TextGeneration)),
+    )
+    await user.click(
+      probe.getByRole("button", { name: /probes.text-generation/ }),
+    )
+    const run = () =>
+      probe.getByLabelText("aiApiVerification:verifyDialog.actions.runOne")
+    await user.click(run())
+    await user.click(
+      await screen.findByRole("button", { name: /responsesOnly.switch/ }),
+    )
+    await waitForSelectedModelId("gpt-test")
+    expect(
+      getApiCheckMessageCalls(WebAiApiCheckMessageTypes.RunProbe),
+    ).toHaveLength(1)
+    await user.click(run())
+    expect(
+      getApiCheckMessageCalls(WebAiApiCheckMessageTypes.RunProbe).at(-1)?.[1],
+    ).toMatchObject({ apiType: "openai", modelId: "gpt-test" })
+    expect(
+      getApiCheckMessageCalls(WebAiApiCheckMessageTypes.FetchModels),
+    ).toHaveLength(1)
+    await user.click(screen.getByTestId(WEB_AI_API_CHECK_TEST_IDS.closeButton))
+    act(() =>
+      dispatchOpenApiCheckModal({
+        trigger: "contextMenu",
+        pageUrl: "https://example.invalid",
+        sourceText: "",
+      }),
+    )
+    expect(
+      screen.getByLabelText("webAiApiCheck:modal.fields.apiType"),
+    ).toHaveTextContent("OpenAI-compatible")
   })
 
   it("lets a page text test select a CLI request profile through the modal portal", async () => {

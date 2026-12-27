@@ -165,6 +165,7 @@ export function ApiCheckRequestConfiguration({
             </label>
             <SearchableSelect
               id="api-check-api-type"
+              data-verification-api-type=""
               aria-label={t("webAiApiCheck:modal.fields.apiType")}
               options={view.apiTypeOptions}
               value={view.apiType}

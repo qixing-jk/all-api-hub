@@ -29,7 +29,12 @@ import {
   API_TYPES,
   type ApiVerificationProbeResult,
 } from "~/services/verification/aiApiVerification"
-import { API_VERIFICATION_REQUEST_PROFILES } from "~/services/verification/aiApiVerification/types"
+import {
+  API_VERIFICATION_REQUEST_PROFILES,
+  API_VERIFICATION_MODES as MODE,
+  API_VERIFICATION_PROBE_IDS as PROBE,
+  API_VERIFICATION_PROBE_STATUSES as STATUS,
+} from "~/services/verification/aiApiVerification/types"
 import {
   createAccountModelVerificationHistoryTarget,
   createVerificationHistorySummary,
@@ -189,6 +194,66 @@ vi.mock(
 )
 
 describe("VerifyApiDialog", () => {
+  it("locks the Responses action until the other account probe finishes", async () => {
+    const user = userEvent.setup()
+    mockFetchAccountTokens.mockResolvedValue([
+      buildNewApiToken({ key: "synthetic-key" }),
+    ])
+    const pending = createDeferred<ApiVerificationProbeResult>()
+    mockRunApiVerificationProbe
+      .mockResolvedValueOnce({
+        id: PROBE.TextGeneration,
+        mode: MODE.Streaming,
+        status: STATUS.Fail,
+        latencyMs: 1,
+        input: { apiType: API_TYPES.OPENAI_COMPATIBLE },
+        summaryParams: { status: 400 },
+        summary: "仅开放 OpenAI Responses 协议（/v1/responses）",
+      })
+      .mockReturnValueOnce(pending.promise)
+    render(
+      <VerifyApiDialog
+        isOpen
+        onClose={vi.fn()}
+        account={buildDisplaySiteData()}
+        initialModelId="gpt-first"
+      />,
+    )
+    const text = within(
+      await screen.findByTestId(`verify-probe-${PROBE.TextGeneration}`),
+    )
+    const run = text.getByRole("button", { name: /actions.runOne/ })
+    await waitFor(() => expect(run).toBeEnabled())
+    await user.click(run)
+    await user.click(
+      text.getByRole("button", { name: /probes.text-generation/ }),
+    )
+    const change = await screen.findByRole("button", {
+      name: /responsesOnly.switch/,
+    })
+    await user.click(
+      within(screen.getByTestId(`verify-probe-${PROBE.ToolCalling}`)).getByRole(
+        "button",
+        { name: /actions.runOne/ },
+      ),
+    )
+    await waitFor(() => expect(change).toBeDisabled())
+    await act(async () => {
+      pending.resolve({
+        id: PROBE.ToolCalling,
+        status: STATUS.Pass,
+        latencyMs: 1,
+        summary: "OK",
+      })
+    })
+    await waitFor(() => expect(change).toBeEnabled())
+    await user.click(change)
+    expect(
+      screen.getByRole("combobox", { name: /meta.apiType/ }),
+    ).toHaveTextContent(/apiTypes.openai$/)
+    expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(2)
+  })
+
   it("locks the model in an idle test while another single probe is running", async () => {
     const user = userEvent.setup()
     const i18n = await createResourceTestI18n({

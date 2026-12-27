@@ -22,6 +22,7 @@ import { VerificationProbeRow } from "~/features/Verification/api/VerificationPr
 import { VerificationRunAllButton } from "~/features/Verification/api/VerificationRunAllButton"
 import { VerificationToolsPanel } from "~/features/Verification/api/VerificationToolsPanel"
 import { getApiVerificationProbeLabel } from "~/services/verification/aiApiVerification/i18n"
+import { API_TYPES } from "~/services/verification/aiApiVerification/types"
 
 import { ProfileVerificationConfiguration } from "./ProfileVerificationConfiguration"
 
@@ -166,6 +167,12 @@ export function VerifyApiCredentialProfileDialog(
                   )}
                 >
                   <VerificationProbeRow
+                    protocol={{
+                      apiType: controller.apiType,
+                      disabled: !canClose,
+                      switchToResponses: () =>
+                        controller.setApiType(API_TYPES.OPENAI),
+                    }}
                     progress={probe.progress}
                     startedAt={probe.startedAt}
                     historical={probe.historical}

@@ -123,6 +123,7 @@ export function AccountVerificationConfiguration({
                 value,
                 label: getApiVerificationApiTypeLabel(t, value),
               }))}
+              data-verification-api-type=""
               aria-label={t("verifyDialog.meta.apiType")}
               value={apiType}
               onChange={(value) => setApiType(value as ApiVerificationApiType)}

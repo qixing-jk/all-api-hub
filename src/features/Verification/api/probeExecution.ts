@@ -16,6 +16,7 @@ import {
 
 type ProbeExecution = {
   probeId: ApiVerificationProbeId
+  targetKey?: string
   mode: ApiVerificationMode
   signal?: AbortSignal
   isStopped: () => boolean
@@ -41,6 +42,7 @@ type ProbeExecution = {
 /** Own attempts, stop acceptance, safe failure results and their persistence ordering. */
 export async function executeDialogProbe({
   probeId,
+  targetKey,
   mode,
   signal,
   isStopped,
@@ -86,6 +88,7 @@ export async function executeDialogProbe({
             ...probe,
             isRunning: false,
             result,
+            targetKey,
             progress:
               result.status === API_VERIFICATION_PROBE_STATUSES.Pass
                 ? undefined

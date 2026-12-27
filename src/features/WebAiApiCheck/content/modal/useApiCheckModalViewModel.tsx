@@ -43,6 +43,7 @@ import {
   type ApiVerificationMode,
   type ApiVerificationProbeId,
   type ApiVerificationProbePromptOverrides,
+  type ApiVerificationProbeResult,
   type ApiVerificationRequestProfile,
 } from "~/services/verification/aiApiVerification"
 import { API_VERIFICATION_REQUEST_PROFILES } from "~/services/verification/aiApiVerification/types"
@@ -83,9 +84,16 @@ export function useApiCheckModalViewModel() {
     [],
   )
   const [apiKeyVisible, setApiKeyVisible] = useState(true)
-  const [apiType, setApiType] = useState<ApiVerificationApiType>(
-    API_TYPES.OPENAI_COMPATIBLE,
-  )
+  const [selectedApiType, setSelectedApiType] =
+    useState<ApiVerificationApiType>(API_TYPES.OPENAI_COMPATIBLE)
+  // The host stays mounted between openings. Keep one-click recovery
+  // separate from the user's last manually selected API type.
+  const [responsesOverride, setResponsesOverride] = useState(false)
+  const apiType = responsesOverride ? API_TYPES.OPENAI : selectedApiType
+  const setApiType = (next: ApiVerificationApiType) => {
+    setResponsesOverride(false)
+    setSelectedApiType(next)
+  }
   const [verificationMode, setVerificationMode] = useState<ApiVerificationMode>(
     API_VERIFICATION_MODES.Streaming,
   )
@@ -265,6 +273,8 @@ export function useApiCheckModalViewModel() {
 
   const canClose =
     !isRunningAll && !isAnyProbeRunning && !verificationTools.isRunning
+  const matchesProbeTarget = (result: ApiVerificationProbeResult) =>
+    getCurrentVerificationResultsSnapshot()?.results.includes(result) ?? false
   const canFetchModels =
     canFetchModelsFromModelDiscovery &&
     !isRunningAll &&
@@ -356,9 +366,7 @@ export function useApiCheckModalViewModel() {
         pageUrl: detail.pageUrl || window.location.href,
         apiKey: nextApiKey,
         onPrefill: (historyBaseUrl) => {
-          setHistoryPrefilledFetchKey(
-            `${apiType}::${historyBaseUrl.trim()}::${nextApiKey.trim()}`,
-          )
+          setHistoryPrefilledFetchKey(historyBaseUrl, nextApiKey)
         },
       })
 
@@ -414,6 +422,7 @@ export function useApiCheckModalViewModel() {
       trigger,
       reason,
     })
+    setResponsesOverride(false)
     resetModelList()
     setExtractionMetadata(undefined)
     setIsOpen(false)
@@ -536,6 +545,21 @@ export function useApiCheckModalViewModel() {
       setApiKey,
       setApiKeyVisible,
       setApiType,
+      matchesProbeTarget,
+      switchToResponses: (result: ApiVerificationProbeResult) => {
+        if (
+          !canClose ||
+          isFetchingModels ||
+          !matchesProbeTarget(result) ||
+          apiType !== API_TYPES.OPENAI_COMPATIBLE
+        )
+          return
+        modelDiscovery.reuseModelsForResponses()
+        prevApiTypeRef.current = API_TYPES.OPENAI
+        setResponsesOverride(true)
+        resetProbeState(API_TYPES.OPENAI)
+        setValidationError(null)
+      },
       setRequestProfileEnhanced: (value: boolean) => {
         if (!canClose) return
         setRequestProfileEnhanced(value)

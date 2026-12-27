@@ -1,0 +1,160 @@
+import { useContext, useState } from "react"
+import { useTranslation } from "react-i18next"
+
+import { Button, NoticeActionButton } from "~/components/ui"
+import {
+  API_TYPES,
+  API_VERIFICATION_PROBE_STATUSES,
+  type ApiVerificationApiType,
+  type ApiVerificationProbeResult,
+} from "~/services/verification/aiApiVerification/types"
+
+import { getProbeHttpStatus } from "./probeResultPresentation"
+import { VerificationResultMessage } from "./VerificationResultMessage"
+import {
+  VERIFICATION_SETTINGS_TARGETS,
+  VerificationSelectionContext,
+} from "./VerificationSelectionContext"
+
+export type VerificationProtocol = {
+  apiType: ApiVerificationApiType
+  disabled: boolean
+  /** Required when a workspace keeps live results across target edits. */
+  matchesTarget?: (result: ApiVerificationProbeResult) => boolean
+  switchToResponses: (result: ApiVerificationProbeResult) => void
+}
+
+const BAD_REQUEST = 400
+
+/** Only generation probes carry a mode. Match the actual failed request, never a draft. */
+function isResponsesOnlyFailure(result: ApiVerificationProbeResult) {
+  const { input, summary } = result
+  if (
+    result.status !== API_VERIFICATION_PROBE_STATUSES.Fail ||
+    !result.mode ||
+    !input ||
+    typeof input !== "object" ||
+    !("apiType" in input) ||
+    input.apiType !== API_TYPES.OPENAI_COMPATIBLE
+  )
+    return false
+  const status = getProbeHttpStatus(result)
+  if (
+    status !== undefined
+      ? status !== BAD_REQUEST
+      : !/^\s*(?:HTTP\s+)?400\b/i.test(summary)
+  )
+    return false
+
+  // A parameter error may mention both endpoints. Require an explicit
+  // restriction on the protocol, not just a reference to its path.
+  return (
+    /(?:仅|只)(?:允许|开放|支持|接受|能使用)\s*(?:OpenAI\s*)?(?:Responses\b|\/v1\/responses\b)/i.test(
+      summary,
+    ) ||
+    /\bonly (?:supports?|allows?|accepts?|exposes?) (?:the )?(?:openai )?(?:responses (?:api|protocol|endpoint)|\/v1\/responses)\b/i.test(
+      summary,
+    ) ||
+    /\bonly (?:the )?(?:openai )?(?:responses (?:api|protocol|endpoint)|\/v1\/responses) is (?:supported|available|allowed|enabled|accepted)\b/i.test(
+      summary,
+    )
+  )
+}
+
+/** Keep the confirmation with the row that switched, until its next run or protocol change. */
+export function useResponsesRecovery({
+  result,
+  protocol,
+  historical,
+  isRunning,
+}: {
+  result: ApiVerificationProbeResult | null
+  protocol?: VerificationProtocol
+  historical: boolean
+  isRunning: boolean
+}) {
+  const [switched, setSwitched] = useState(false)
+  if (switched && (isRunning || protocol?.apiType !== API_TYPES.OPENAI)) {
+    setSwitched(false)
+  }
+  const recovery =
+    !historical &&
+    !isRunning &&
+    protocol?.apiType === API_TYPES.OPENAI_COMPATIBLE &&
+    result &&
+    isResponsesOnlyFailure(result) ? (
+      <ResponsesRecovery
+        message={result.summary}
+        disabled={protocol.disabled}
+        onSwitch={
+          protocol.matchesTarget && !protocol.matchesTarget(result)
+            ? undefined
+            : () => {
+                protocol.switchToResponses(result)
+                setSwitched(true)
+              }
+        }
+      />
+    ) : null
+  return { recovery, switched }
+}
+
+/** Keep the gateway's sanitized reason with the action for this test session. */
+function ResponsesRecovery({
+  message,
+  disabled,
+  onSwitch,
+}: {
+  message: string
+  disabled: boolean
+  onSwitch?: () => void
+}) {
+  const workspace = useContext(VerificationSelectionContext)
+  const { t } = useTranslation("aiApiVerification")
+  const httpStatus = /^\s*HTTP\s+400\b/i.test(message) ? undefined : BAD_REQUEST
+  if (!onSwitch)
+    return (
+      <VerificationResultMessage message={message} httpStatus={httpStatus} />
+    )
+  return (
+    <VerificationResultMessage
+      message={t("verifyDialog.responsesOnly.title")}
+      httpStatus={httpStatus}
+    >
+      <p className="mt-1 text-muted-foreground">
+        {t("verifyDialog.responsesOnly.guidance")}
+      </p>
+      <blockquote className="my-3 border-l-2 border-border pl-3">
+        <p className="text-xs text-muted-foreground">
+          {t("verifyDialog.responsesOnly.gateway")}
+        </p>
+        <p
+          dir="auto"
+          className="[overflow-wrap:anywhere] whitespace-pre-line text-foreground"
+        >
+          {message}
+        </p>
+      </blockquote>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={disabled}
+          onClick={onSwitch}
+        >
+          {t("verifyDialog.responsesOnly.switch")}
+        </Button>
+        {workspace?.openSettings && !workspace.settingsOpen && (
+          <NoticeActionButton
+            onClick={() =>
+              workspace.openSettings?.(VERIFICATION_SETTINGS_TARGETS.ApiType)
+            }
+          >
+            {t("verifyDialog.responsesOnly.goToApiType")}
+          </NoticeActionButton>
+        )}
+      </div>
+    </VerificationResultMessage>
+  )
+}

@@ -245,6 +245,14 @@
     },
     "requiresModelId": "请输入模型 ID 后运行该测试。",
     "requiresRuntimeKey": "请在配置中选择 API 密钥后运行测试。",
+    "responsesOnly": {
+      "gateway": "网关返回",
+      "goToApiType": "定位「接口类型」",
+      "guidance": "当前使用「OpenAI 兼容」（/v1/chat/completions）。将「配置 → 接口类型」切换为「OpenAI」（/v1/responses）后，点击「运行」重新测试。",
+      "switch": "切换为 OpenAI",
+      "switched": "本次测试已切换为「OpenAI」（/v1/responses）。原协议的结果已重置，点击「运行」重新测试。",
+      "title": "此接口可能仅支持 OpenAI Responses 协议"
+    },
     "sections": {
       "onDemand": "按需测试",
       "routine": "常规测试"

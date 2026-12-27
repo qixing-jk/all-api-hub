@@ -23,22 +23,19 @@ import {
 import type { VerificationGenerationPart } from "~/services/verification/aiApiVerification/generationProgress"
 
 import { VerificationOutputText } from "./VerificationOutputText"
-import {
-  VerificationResultMessage,
-  type VerificationFailure,
-} from "./VerificationResultMessage"
+import { VerificationResultMessage } from "./VerificationResultMessage"
 
 /** Present each received block once; late results stay attached to their tool call. */
 export function VerificationGenerationFeed({
   parts,
-  failure,
+  failureContent,
   running,
   partial,
   activity,
   question,
 }: {
   parts: VerificationGenerationPart[]
-  failure?: VerificationFailure
+  failureContent?: ReactNode
   running: boolean
   partial: boolean
   activity?: ReactNode
@@ -163,12 +160,7 @@ export function VerificationGenerationFeed({
               </li>
             ))}
           </ol>
-          {failure && (
-            <VerificationResultMessage
-              message={failure.displayMessage ?? failure.message}
-              httpStatus={failure.httpStatus}
-            />
-          )}
+          {failureContent}
           {activity}
         </ConversationContent>
         <ConversationScrollButton>

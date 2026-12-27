@@ -250,6 +250,14 @@
     },
     "requiresModelId": "このテストを実行するにはモデル ID を入力してください。",
     "requiresRuntimeKey": "テストを実行するには、設定で API キーを選択してください。",
+    "responsesOnly": {
+      "gateway": "ゲートウェイの応答",
+      "goToApiType": "API 種別を表示",
+      "guidance": "現在は「OpenAI 互換」（/v1/chat/completions）です。「設定 → API 種別」を「OpenAI」（/v1/responses）に切り替え、「実行」で再テストしてください。",
+      "switch": "OpenAI に切り替え",
+      "switched": "今回のテストを「OpenAI」（/v1/responses）に切り替え、以前のプロトコルの結果をリセットしました。「実行」で再テストできます。",
+      "title": "このエンドポイントは OpenAI Responses API のみをサポートしている可能性があります"
+    },
     "sections": {
       "onDemand": "個別テスト",
       "routine": "通常テスト"

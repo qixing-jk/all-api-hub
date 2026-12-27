@@ -250,6 +250,14 @@
     },
     "requiresModelId": "Vui lòng nhập ID mô hình trước khi chạy bài kiểm tra này.",
     "requiresRuntimeKey": "Chọn khóa API trong phần cấu hình để chạy kiểm tra.",
+    "responsesOnly": {
+      "gateway": "Phản hồi từ cổng API",
+      "goToApiType": "Đến loại API",
+      "guidance": "Yêu cầu này dùng “Tương thích OpenAI” (/v1/chat/completions). Trong Cài đặt → Loại API, chọn OpenAI (/v1/responses), rồi chọn Chạy để thử lại.",
+      "switch": "Chuyển sang OpenAI",
+      "switched": "Đã chuyển lần kiểm tra này sang OpenAI (/v1/responses) và đặt lại kết quả của giao thức trước. Chọn Chạy để thử lại.",
+      "title": "Điểm cuối này có thể chỉ hỗ trợ API OpenAI Responses"
+    },
     "sections": {
       "onDemand": "Kiểm tra theo yêu cầu",
       "routine": "Kiểm tra thông thường"
