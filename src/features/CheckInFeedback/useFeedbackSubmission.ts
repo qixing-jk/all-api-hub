@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
-import { useTranslation } from "react-i18next"
 
 import { RuntimeActionIds } from "~/constants/runtimeActions"
+import type { buildCheckInFeedbackIssue } from "~/services/checkin/feedback/report"
 import { sendRuntimeActionMessage } from "~/utils/browser/runtimeMessages"
 import { createTab } from "~/utils/browser/tabs"
 
@@ -13,10 +13,9 @@ import {
 /** Owns sharing feedback and manual-copy recovery for one mounted report session. */
 export function useFeedbackSubmission(
   report: string,
-  issue: { url: string; needsCopy: boolean },
+  issue: ReturnType<typeof buildCheckInFeedbackIssue>,
 ) {
   const [feedback, setFeedback] = useState<SubmissionFeedback | null>(null)
-  const { t } = useTranslation("accountDialog")
   const currentReport = useRef(report)
   const [opening, setOpening] = useState(false)
   const [manualCopy, setManualCopy] = useState(false)
@@ -59,19 +58,27 @@ export function useFeedbackSubmission(
     try {
       if (issue.needsCopy && !manuallyCopied && !(await copy())) return
       if (issue.needsCopy) {
-        const response = await sendRuntimeActionMessage<{ success: boolean }>(
+        const response = await sendRuntimeActionMessage<{
+          success: boolean
+          presented?: boolean
+        }>(
           {
             action: RuntimeActionIds.OpenCheckInFeedbackIssue,
             url: issue.url,
-            hint: {
-              title: t("checkInFeedback.githubHintTitle"),
-              description: t("checkInFeedback.githubHint"),
-              dismiss: t("common:actions.close"),
-            },
+            hint: { report, feedback: issue.assistedFeedback ?? report },
           },
           { maxAttempts: 1 },
         )
         if (!response?.success) throw new Error("Could not open feedback tab")
+        if (response.presented !== true) {
+          if (isCurrentReport())
+            setFeedback(
+              response.presented === false
+                ? SUBMISSION_FEEDBACK.UNAVAILABLE
+                : SUBMISSION_FEEDBACK.UNCONFIRMED,
+            )
+          return
+        }
       } else {
         await createTab(issue.url)
       }

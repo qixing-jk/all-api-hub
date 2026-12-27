@@ -47,7 +47,6 @@ import {
   handlePrepareSub2ApiOAuth,
 } from "~/services/apiService/sub2api/oauth/content"
 import { showAccessTokenCue } from "~/services/browsingContext/newApiAccessTokenPage/cue"
-import { showGitHubFeedbackHint } from "~/services/checkin/feedback/githubHint"
 import { onRuntimeMessage } from "~/utils/browser/runtimeMessages"
 
 import { handleCheckAliyunGuard } from "./handlers/aliyunGuard"
@@ -125,12 +124,12 @@ export function setupContentMessageHandlers() {
     if (request.action === RuntimeActionIds.ContentCheckInFeedbackHint) {
       void Promise.all([
         import("~/entrypoints/content/shared/uiRoot"),
-        import("~/lib/notify/content"),
+        import("~/features/CheckInFeedback/GitHubFeedbackNotice"),
       ])
-        .then(async ([ui, { default: notify }]) => {
+        .then(async ([ui, { showGitHubFeedbackHint }]) => {
           if (!request.hint?.withdraw) await ui.ensureRedemptionToastUi()
           sendResponse({
-            presented: showGitHubFeedbackHint(request.hint, notify),
+            presented: await showGitHubFeedbackHint(request.hint),
           })
         })
         .catch(() => sendResponse({ presented: false }))

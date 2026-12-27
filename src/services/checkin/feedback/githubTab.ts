@@ -1,5 +1,11 @@
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { CHECKIN_FEEDBACK_TAB_HINT_PREFIX } from "~/services/core/storageKeys"
+import {
+  clearAlarm,
+  createAlarm,
+  hasAlarmsAPI,
+  onAlarm,
+} from "~/utils/browser/alarms"
 import { sendTabMessageWithRetry } from "~/utils/browser/runtimeMessages"
 import {
   getSessionStorageValues,
@@ -14,11 +20,11 @@ import {
 } from "~/utils/browser/tabs"
 import { createLogger } from "~/utils/core/logger"
 
-import type { GitHubFeedbackHint } from "./githubHint"
 import {
   CHECKIN_FEEDBACK_ISSUE_LIMITS,
   CHECKIN_FEEDBACK_ISSUE_URL,
-  type GitHubFeedbackHintPresentation,
+  isCheckInFeedbackComposer,
+  type GitHubFeedbackHint,
 } from "./githubIssue"
 
 const logger = createLogger("CheckInFeedbackTab")
@@ -27,17 +33,26 @@ type PendingHint = { hint: GitHubFeedbackHint; expiresAt: number }
 const keyForTab = (tabId: number) =>
   `${CHECKIN_FEEDBACK_TAB_HINT_PREFIX}${tabId}`
 
-/** Restricts guidance to this repository's issue composer, independent of query parameters. */
-function isIssueComposer(url: string): boolean {
-  try {
-    const candidate = new URL(url)
-    return (
-      candidate.origin === target.origin &&
-      candidate.pathname === target.pathname
+// This optional acknowledgement is only for the still-open extension dialog.
+// The actual handoff survives worker suspension independently in storage.session.
+const acknowledgements = new Map<number, (presented?: boolean) => void>()
+
+/** Bound the wait for an acknowledgement while GitHub loads. */
+function waitForPresentation(tabId: number) {
+  return new Promise<boolean | undefined>((resolve) => {
+    // The tab may still fill later. Only a confirmed failure means unavailable.
+    const timer = setTimeout(
+      () => finish(),
+      CHECKIN_FEEDBACK_ISSUE_LIMITS.presentationTimeoutMs,
     )
-  } catch {
-    return false
-  }
+    /** Settle once on delivery, navigation, closure or timeout. */
+    function finish(presented?: boolean) {
+      clearTimeout(timer)
+      acknowledgements.delete(tabId)
+      resolve(presented)
+    }
+    acknowledgements.set(tabId, finish)
+  })
 }
 
 /** Background owns opening and arming, so closing the originating popup cannot interrupt it. */
@@ -46,14 +61,11 @@ export async function openCheckInFeedbackIssueTab(
   hint: GitHubFeedbackHint,
 ) {
   if (
-    !isIssueComposer(url) ||
+    !isCheckInFeedbackComposer(url) ||
     url.length > CHECKIN_FEEDBACK_ISSUE_LIMITS.urlLength ||
     !hint ||
-    ![hint.title, hint.description, hint.dismiss].every(
-      (value) =>
-        typeof value === "string" &&
-        value.length > 0 &&
-        value.length <= CHECKIN_FEEDBACK_ISSUE_LIMITS.hintTextLength,
+    ![hint.report, hint.feedback].every(
+      (value) => typeof value === "string" && value.length > 0,
     )
   ) {
     throw new Error("Invalid feedback destination or guidance")
@@ -61,15 +73,30 @@ export async function openCheckInFeedbackIssueTab(
   const tab = await createTab("about:blank", false)
   if (typeof tab?.id !== "number")
     throw new Error("Feedback tab was not created")
-  await setSessionStorageValues({
-    [keyForTab(tab.id)]: {
-      hint,
-      expiresAt: Date.now() + CHECKIN_FEEDBACK_ISSUE_LIMITS.hintLifetimeMs,
-    },
-  })
+  const key = keyForTab(tab.id)
+  const expiresAt = Date.now() + CHECKIN_FEEDBACK_ISSUE_LIMITS.hintLifetimeMs
+  let armed =
+    hasAlarmsAPI() &&
+    (await setSessionStorageValues({
+      [key]: {
+        hint: { report: hint.report, feedback: hint.feedback },
+        expiresAt,
+      },
+    }))
+  if (armed) {
+    try {
+      await createAlarm(key, { when: expiresAt })
+    } catch {
+      await dismissCheckInFeedbackTabHint(tab.id).catch(() => {})
+      armed = false
+    }
+  }
+  const delivery = armed ? waitForPresentation(tab.id) : Promise.resolve(false)
   try {
     await updateTab(tab.id, { url, active: true })
+    return { delivery }
   } catch (error) {
+    acknowledgements.get(tab.id)?.(false)
     await dismissCheckInFeedbackTabHint(tab.id).catch(() => {})
     throw error
   }
@@ -78,40 +105,43 @@ export async function openCheckInFeedbackIssueTab(
 /** Removing one independent tab key requires no read-modify-write transaction. */
 export async function dismissCheckInFeedbackTabHint(tabId: number) {
   await removeSessionStorageValues(keyForTab(tabId))
+  if (hasAlarmsAPI()) await clearAlarm(keyForTab(tabId)).catch(() => {})
 }
 
-/** Restores a live composer hint and retires it once the tab reaches an issue. */
-async function showHint(tabId: number, url: string) {
+/** The login flow can span multiple pages, including two-factor verification. */
+function isLoginPage(page: URL) {
+  return (
+    page.origin === target.origin &&
+    /^\/(login|session|sessions)(\/|$)/.test(page.pathname)
+  )
+}
+
+/** A draft can survive reload or sign-in, but must not follow the tab elsewhere. */
+async function showHint(tabId: number, url: string, signal: AbortSignal) {
   let page: URL
   try {
     page = new URL(url)
   } catch {
     return
   }
-  if (page.origin !== target.origin) return
+  // The tab is initially created blank, before the worker starts navigation.
+  if (page.href === "about:blank") return
   const key = keyForTab(tabId)
   const values = await getSessionStorageValues(key)
   const pending = values[key] as PendingHint | undefined
   if (!pending) return
-  const presentation: GitHubFeedbackHintPresentation = {
-    ...pending.hint,
-    expiresAt: pending.expiresAt,
-    targetUrl: target.href,
-  }
-  if (page.pathname !== target.pathname) {
-    const issuePrefix = target.pathname.replace(/new$/, "")
-    if (
-      page.pathname.startsWith(issuePrefix) &&
-      /^\d+\/?$/.test(page.pathname.slice(issuePrefix.length))
-    ) {
+  if (!isCheckInFeedbackComposer(url)) {
+    acknowledgements.get(tabId)?.()
+    if (!isLoginPage(page)) {
       await dismissCheckInFeedbackTabHint(tabId)
     }
+    if (page.origin !== target.origin) return
     // SPA navigation preserves the content runtime; withdraw its existing toast.
     await sendTabMessageWithRetry(
       tabId,
       {
         action: RuntimeActionIds.ContentCheckInFeedbackHint,
-        hint: { ...presentation, withdraw: true },
+        hint: { withdraw: true },
       },
       { frameId: 0, maxAttempts: 1 },
     ).catch(() => {})
@@ -121,30 +151,57 @@ async function showHint(tabId: number, url: string) {
     await dismissCheckInFeedbackTabHint(tabId)
     return
   }
-  await sendTabMessageWithRetry(
+  const result = await sendTabMessageWithRetry<{ presented: boolean }>(
     tabId,
     {
       action: RuntimeActionIds.ContentCheckInFeedbackHint,
-      hint: presentation,
+      hint: { ...pending.hint, expiresAt: pending.expiresAt },
     },
-    { frameId: 0 },
-  )
+    { frameId: 0, maxAttempts: 3, abortSignal: signal },
+  ).catch(() => undefined)
+  if (!signal.aborted) acknowledgements.get(tabId)?.(result?.presented === true)
 }
 
 /** Register synchronously on each worker start; session markers survive worker suspension. */
 export function setupCheckInFeedbackTabHints() {
+  const inFlight = new Map<
+    number,
+    { controller: AbortController; done: Promise<void> }
+  >()
+  const stopExpiry = hasAlarmsAPI()
+    ? onAlarm(async ({ name }) => {
+        if (!name.startsWith(CHECKIN_FEEDBACK_TAB_HINT_PREFIX)) return
+        await removeSessionStorageValues(name)
+      })
+    : undefined
   const stopUpdates = onTabUpdated((tabId, change, tab) => {
     if (change.status !== "complete" && !change.url) return
     const url = change.url ?? tab.url
     if (!url) return
-    void showHint(tabId, url).catch((error) =>
-      logger.debug("Could not show feedback guidance", { error }),
-    )
+    const previous = inFlight.get(tabId)
+    previous?.controller.abort()
+    if (tab.status === "loading" && isCheckInFeedbackComposer(url)) return
+    const controller = new AbortController()
+    // Stop pending sends immediately, but let a previous navigation finish
+    // clearing the session key before another composer can read it.
+    const done = (previous?.done ?? Promise.resolve())
+      .then(() => showHint(tabId, url, controller.signal))
+      .catch((error) =>
+        logger.debug("Could not show feedback guidance", { error }),
+      )
+      .finally(() => {
+        if (inFlight.get(tabId)?.controller === controller)
+          inFlight.delete(tabId)
+      })
+    inFlight.set(tabId, { controller, done })
   })
   const stopRemoved = onTabRemoved((tabId) => {
+    inFlight.get(tabId)?.controller.abort()
+    acknowledgements.get(tabId)?.(false)
     void dismissCheckInFeedbackTabHint(tabId).catch(() => {})
   })
   return () => {
+    stopExpiry?.()
     stopUpdates()
     stopRemoved()
   }

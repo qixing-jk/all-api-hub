@@ -13,9 +13,8 @@ import {
 
 const url = `${CHECKIN_FEEDBACK_ISSUE_URL}?template=${CHECKIN_FEEDBACK_ISSUE_TEMPLATE}`
 const hint = {
-  title: "Report copied",
-  description: "Paste the full report before submitting",
-  dismiss: "Close",
+  report: "Site and diagnostics",
+  feedback: "diagnostics",
 }
 let values: Record<string, unknown>
 let updated: (id: number, change: unknown, tab: unknown) => void
@@ -24,6 +23,11 @@ let cleanup: (() => void) | undefined
 beforeEach(() => {
   values = {}
   vi.stubGlobal("browser", {
+    alarms: {
+      create: vi.fn(),
+      clear: vi.fn(),
+      onAlarm: { addListener: vi.fn(), removeListener: vi.fn() },
+    },
     tabs: {
       sendMessage: vi.fn().mockResolvedValue({ presented: true }),
       create: vi.fn().mockResolvedValue({ id: 73 }),
@@ -77,6 +81,87 @@ describe("GitHub feedback tab guidance", () => {
     expect(browser.tabs.update).not.toHaveBeenCalled()
   })
 
+  it("never delivers report text to another template, login, or an unrelated issue", async () => {
+    cleanup = setupCheckInFeedbackTabHints()
+    await expect(
+      openCheckInFeedbackIssueTab(url + "&template=other", hint),
+    ).rejects.toThrow()
+    await openCheckInFeedbackIssueTab(url, hint)
+    for (const other of [
+      "https://github.com/login",
+      url.replace(CHECKIN_FEEDBACK_ISSUE_TEMPLATE, "other.yml"),
+    ]) {
+      updated(73, { status: "complete" }, { url: other })
+    }
+    await vi.waitFor(() =>
+      expect(browser.tabs.sendMessage).toHaveBeenCalledTimes(2),
+    )
+    expect(
+      JSON.stringify(vi.mocked(browser.tabs.sendMessage).mock.calls),
+    ).not.toContain("diagnostics")
+  })
+
+  it("reports unavailable delivery and expires an idle tab without another navigation", async () => {
+    let alarm!: (args: { name: string }) => void
+    const create = vi.fn()
+    vi.stubGlobal("browser", {
+      ...browser,
+      alarms: {
+        create,
+        clear: vi.fn(),
+        onAlarm: {
+          addListener: (fn: typeof alarm) => {
+            alarm = fn
+          },
+          removeListener: vi.fn(),
+        },
+      },
+    })
+    cleanup = setupCheckInFeedbackTabHints()
+    vi.mocked(browser.tabs.sendMessage).mockRejectedValueOnce(
+      new Error("Host access denied"),
+    )
+    const { delivery } = await openCheckInFeedbackIssueTab(url, hint)
+    updated(73, { status: "complete" }, { url })
+    await expect(delivery).resolves.toBe(false)
+    expect(create).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ when: expect.any(Number) }),
+    )
+    alarm({ name: create.mock.calls[0]![0] })
+    await vi.waitFor(() => expect(Object.keys(values)).toHaveLength(0))
+  })
+
+  it("leaves a slow delivery unconfirmed and still fills when the page finishes loading", async () => {
+    vi.useFakeTimers()
+    try {
+      cleanup = setupCheckInFeedbackTabHints()
+      const { delivery } = await openCheckInFeedbackIssueTab(url, hint)
+      await vi.advanceTimersByTimeAsync(
+        CHECKIN_FEEDBACK_ISSUE_LIMITS.presentationTimeoutMs,
+      )
+      await expect(delivery).resolves.toBeUndefined()
+      expect(Object.keys(values)).toHaveLength(1)
+      updated(73, { status: "complete" }, { url })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(
+        73,
+        expect.objectContaining({ hint: expect.objectContaining(hint) }),
+        { frameId: 0 },
+      )
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it("does not retain a report when its expiry cannot be scheduled", async () => {
+    vi.stubGlobal("browser", { ...browser, alarms: undefined })
+    vi.mocked(browser.tabs.update).mockResolvedValueOnce({
+      id: 73,
+    } as browser.tabs.Tab)
+    const { delivery } = await openCheckInFeedbackIssueTab(url, hint)
+    expect(Object.keys(values)).toHaveLength(0)
+    await expect(delivery).resolves.toBe(false)
+  })
   it("clears the armed hint when navigation fails", async () => {
     vi.mocked(browser.tabs.update).mockRejectedValueOnce(
       new Error("navigation failed"),
@@ -87,13 +172,13 @@ describe("GitHub feedback tab guidance", () => {
     expect(Object.keys(values)).toHaveLength(0)
   })
 
-  it("ignores incomplete or unrelated updates and accepts composer URL changes", async () => {
+  it("ignores incomplete and initial blank updates and accepts composer URL changes", async () => {
     cleanup = setupCheckInFeedbackTabHints()
     await openCheckInFeedbackIssueTab(url, hint)
     updated(73, { status: "loading" }, { url })
     updated(73, { status: "complete" }, {})
     updated(73, { url: "invalid" }, {})
-    updated(73, { url: "https://example.com/" }, {})
+    updated(73, { url: "about:blank" }, {})
     await Promise.resolve()
     expect(browser.storage.session.get).not.toHaveBeenCalled()
     expect(browser.tabs.sendMessage).not.toHaveBeenCalled()
@@ -184,30 +269,64 @@ describe("GitHub feedback tab guidance", () => {
     await openCheckInFeedbackIssueTab(url, hint)
     expect(browser.tabs.update).toHaveBeenCalledWith(73, { url, active: true })
   })
-  it("withdraws the standard notice and ends guidance after the tab reaches a submitted issue", async () => {
+  it("does not restore a draft when a new form opens before removal finishes", async () => {
     cleanup = setupCheckInFeedbackTabHints()
     await openCheckInFeedbackIssueTab(url, hint)
-    updated(73, { status: "complete" }, { url })
-    await vi.waitFor(() =>
-      expect(browser.tabs.sendMessage).toHaveBeenCalledOnce(),
-    )
-    updated(
-      73,
-      { status: "complete" },
-      { url: "https://github.com/qixing-jk/all-api-hub/issues/123" },
-    )
+    updated(73, { url: "https://github.com/qixing-jk/all-api-hub/issues" }, {})
+    updated(73, { url }, {})
     await vi.waitFor(() => expect(Object.keys(values)).toHaveLength(0))
-    await vi.waitFor(() =>
-      expect(browser.tabs.sendMessage).toHaveBeenCalledTimes(2),
-    )
-    expect(browser.tabs.sendMessage).toHaveBeenLastCalledWith(
-      73,
-      expect.objectContaining({
-        hint: expect.objectContaining({ withdraw: true }),
-      }),
-      { frameId: 0 },
-    )
-    updated(73, { status: "complete" }, { url })
-    expect(browser.tabs.sendMessage).toHaveBeenCalledTimes(2)
+    expect(
+      JSON.stringify(vi.mocked(browser.tabs.sendMessage).mock.calls),
+    ).not.toContain("diagnostics")
   })
+  it("does not retry a pending send into a different page after navigation", async () => {
+    vi.useFakeTimers()
+    try {
+      cleanup = setupCheckInFeedbackTabHints()
+      await openCheckInFeedbackIssueTab(url, hint)
+      vi.mocked(browser.tabs.sendMessage).mockRejectedValueOnce(
+        new Error("Receiving end does not exist"),
+      )
+      updated(73, { status: "complete" }, { url })
+      await vi.advanceTimersByTimeAsync(10)
+      updated(73, { url: "https://example.org/" }, { status: "loading" })
+      await vi.advanceTimersByTimeAsync(1500)
+      expect(browser.tabs.sendMessage).toHaveBeenCalledOnce()
+      expect(Object.keys(values)).toHaveLength(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it.each([
+    "https://github.com/qixing-jk/all-api-hub/issues",
+    url.replace(CHECKIN_FEEDBACK_ISSUE_TEMPLATE, "other.yml"),
+    "https://github.com/qixing-jk/all-api-hub/issues/123",
+  ])(
+    "retires a pending draft on leaving for %s, even if the same tab reopens the template",
+    async (destination) => {
+      cleanup = setupCheckInFeedbackTabHints()
+      await openCheckInFeedbackIssueTab(url, hint)
+      updated(73, { status: "complete" }, { url })
+      await vi.waitFor(() =>
+        expect(browser.tabs.sendMessage).toHaveBeenCalledOnce(),
+      )
+      updated(73, { status: "complete" }, { url: destination })
+      await vi.waitFor(() => expect(Object.keys(values)).toHaveLength(0))
+      await vi.waitFor(() =>
+        expect(browser.tabs.sendMessage).toHaveBeenCalledTimes(2),
+      )
+      expect(browser.tabs.sendMessage).toHaveBeenLastCalledWith(
+        73,
+        expect.objectContaining({
+          hint: expect.objectContaining({ withdraw: true }),
+        }),
+        { frameId: 0 },
+      )
+      updated(73, { status: "complete" }, { url })
+      await vi.waitFor(() =>
+        expect(browser.storage.session.get).toHaveBeenCalledTimes(3),
+      )
+      expect(browser.tabs.sendMessage).toHaveBeenCalledTimes(2)
+    },
+  )
 })
