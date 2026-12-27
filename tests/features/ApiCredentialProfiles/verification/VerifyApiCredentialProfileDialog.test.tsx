@@ -2131,9 +2131,12 @@ describe("VerifyApiCredentialProfileDialog", () => {
     })
     expect(result.current.modelOptions).toEqual(["cli-only"])
     expect(result.current.isFetchingModels).toBe(true)
-    expect(
-      mockFetchAnthropicModelCatalog.mock.calls[0][0].abortSignal.aborted,
-    ).toBe(false)
+    expect(mockFetchAnthropicModelCatalog).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        abortSignal: expect.objectContaining({ aborted: false }),
+      }),
+    )
     await act(async () =>
       pending.resolve({ ids: ["model", "other"], incomplete: false }),
     )
