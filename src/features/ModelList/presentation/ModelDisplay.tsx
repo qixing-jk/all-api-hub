@@ -146,6 +146,16 @@ const locateComparisonGroup: CalculateViewLocation = ({
   return null
 }
 
+const verticalScrollKeys = new Set([
+  "ArrowUp",
+  "ArrowDown",
+  "PageUp",
+  "PageDown",
+  "Home",
+  "End",
+  " ",
+])
+
 /** Keep a reordered offer below the header, toolbar and pinned price preview. */
 function keepComparisonOfferVisible(element: HTMLElement) {
   const header = document.querySelector("[data-options-header]")
@@ -176,8 +186,23 @@ function keepComparisonOfferVisible(element: HTMLElement) {
   // Chrome can clip the scroll margin at the group boundary. The initial
   // reveal can also shift after the first paint of a variable-height group.
   correctOverlap()
+  // A scroll event can come from the reveal itself. Yield to user input instead.
+  const pending = new AbortController()
+  const interrupt = () => pending.abort()
+  const options = { capture: true, passive: true, signal: pending.signal }
+  window.addEventListener("wheel", interrupt, options)
+  window.addEventListener("touchmove", interrupt, options)
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (verticalScrollKeys.has(event.key)) interrupt()
+    },
+    options,
+  )
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
+      if (pending.signal.aborted) return
+      pending.abort()
       if (
         element.isConnected &&
         element.hasAttribute("data-group-change-highlight")

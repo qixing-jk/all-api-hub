@@ -811,7 +811,19 @@ describe("ModelDisplay", () => {
       view.unmount()
     },
   )
-  it.each([
+
+  it.each<{
+    grouped: boolean
+    toolbarBottom: number
+    previewBottom?: number
+    previewPosition?: "sticky" | "static"
+    rowHeight?: number
+    rowTop: number
+    offset: number
+    settledTop?: number
+    input?: Event
+    userScrolled?: boolean
+  }>([
     { grouped: false, toolbarBottom: 132, rowTop: 123, offset: 0 },
     { grouped: true, toolbarBottom: 132, rowTop: 123, offset: -9 },
     {
@@ -834,7 +846,7 @@ describe("ModelDisplay", () => {
       grouped: true,
       toolbarBottom: 132,
       previewBottom: 292,
-      previewPosition: "static" as const,
+      previewPosition: "static",
       rowTop: 208,
       rowHeight: window.innerHeight,
       offset: 76,
@@ -848,17 +860,42 @@ describe("ModelDisplay", () => {
       offset: 150,
     },
     { grouped: true, toolbarBottom: -6, rowTop: 60, offset: 0, settledTop: 39 },
+    {
+      grouped: true,
+      toolbarBottom: -6,
+      rowTop: 60,
+      offset: 0,
+      settledTop: 39,
+      input: new KeyboardEvent("keydown", { key: "Shift", bubbles: true }),
+    },
+    ...[
+      new WheelEvent("wheel", { deltaY: 100, bubbles: true }),
+      new Event("touchmove", { bubbles: true }),
+      new KeyboardEvent("keydown", { key: "PageDown", bubbles: true }),
+    ].map((input) => ({
+      grouped: true,
+      toolbarBottom: 132,
+      previewBottom: 174,
+      rowTop: 174,
+      rowHeight: window.innerHeight,
+      offset: 0,
+      settledTop: 74,
+      input,
+      userScrolled: true,
+    })),
   ])(
-    "reveals the reordered card at $rowTop with toolbar bottom $toolbarBottom and scroll offset $offset (grouped: $grouped)",
+    "reveals the reordered card at $rowTop with toolbar bottom $toolbarBottom and scroll offset $offset (grouped: $grouped, input: $input.type)",
     async ({
       grouped: showPriceComparisonGroups,
       toolbarBottom,
       previewBottom,
-      previewPosition = "sticky" as const,
+      previewPosition = "sticky",
       rowHeight = 200,
       rowTop,
       offset,
       settledTop,
+      input,
+      userScrolled,
     }) => {
       const user = userEvent.setup()
       const onModelGroupChange = vi.fn()
@@ -939,14 +976,20 @@ describe("ModelDisplay", () => {
           behavior: "instant",
         })
       if (settledTop !== undefined) {
-        // The first paint is clear, then a preceding offer loses one line.
         vi.advanceTimersToNextFrame()
-        rowBounds.mockReturnValue(new DOMRect(0, settledTop, 568, 200))
+        if (input) row.dispatchEvent(input)
+        rowBounds.mockReturnValue(new DOMRect(0, settledTop, 568, rowHeight))
         vi.advanceTimersToNextFrame()
-        expect(scrollBy).toHaveBeenCalledExactlyOnceWith({
-          top: -21,
-          behavior: "instant",
-        })
+        if (userScrolled) {
+          expect(scrollBy).not.toHaveBeenCalled()
+          expect(changedRow).toHaveAttribute("data-group-change-highlight")
+        } else {
+          // Without input, compensate when a preceding offer loses one line.
+          expect(scrollBy).toHaveBeenCalledExactlyOnceWith({
+            top: -21,
+            behavior: "instant",
+          })
+        }
       }
       expect(row.scrollIntoView).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
