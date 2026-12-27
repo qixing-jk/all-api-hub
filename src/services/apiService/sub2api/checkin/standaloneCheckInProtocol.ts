@@ -11,6 +11,7 @@ export const OMNIAI_RESET_TIME_ZONE = "Asia/Shanghai"
 export const STANDALONE_CALENDARS = {
   Chatflows: "chatflows",
   OmniAi: "omniai",
+  Hqb: "hqb",
 } as const
 
 export const STANDALONE_CHECK_IN_CODES = {
@@ -41,20 +42,51 @@ export function readStandaloneClaimAmount(raw: unknown) {
     return { raw, normalized: amount }
 }
 
-/** Both readers must accept the same absent or null message on a shared status GET. */
+/** All readers must accept the same absent or null message on a shared status GET. */
 export function withStandaloneCheckInMessage(
   envelope: Record<string, unknown>,
 ) {
   return { ...envelope, message: envelope.message ?? "" }
 }
 
+/** The profile widget exposes a preview before submission and the amount received afterward. */
+function readHqbWidget(data: Record<string, unknown>, observedAt: number) {
+  const { config, enabled, checked, today_amount: todayAmount } = data
+  if (
+    "period_key" in data ||
+    "next_reset_at" in data ||
+    "can_checkin" in data ||
+    "checked_in" in data ||
+    typeof enabled !== "boolean" ||
+    typeof checked !== "boolean" ||
+    !isRecord(config) ||
+    typeof config.enabled !== "boolean" ||
+    typeof config.mode !== "string" ||
+    typeof todayAmount !== "number" ||
+    !Number.isFinite(todayAmount) ||
+    ![data.streak, data.balance, data.month_count, data.total_days].every(
+      Number.isFinite,
+    )
+  )
+    return
+  return {
+    kind: STANDALONE_CALENDARS.Hqb,
+    observedAt,
+    enabled: enabled && config.enabled,
+    checkedInToday: checked,
+    todayAmount,
+  }
+}
+
 /**
- * Both standalone pages use the same routes. After Beijing noon even the
- * period keys coincide. Only the noon protocol derives completion from
- * eligibility. A mixed calendar must never authorize either POST.
+ * The widget has no calendar. Reject mixed widget data before testing the
+ * two dated calendars, whose period keys can coincide after Beijing noon.
  */
 export function readStandaloneCheckInPeriod(data: Record<string, unknown>) {
   const observedAt = Date.now()
+  if ("checked" in data && "config" in data)
+    return readHqbWidget(data, observedAt)
+
   const { period_key: periodKey, next_reset_at, can_checkin } = data
   if (
     typeof periodKey !== "string" ||

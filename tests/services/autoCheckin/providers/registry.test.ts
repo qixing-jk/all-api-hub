@@ -512,6 +512,7 @@ describe("autoCheckinMethodRegistry", () => {
       AUTO_CHECKIN_METHOD_IDS.XishuApiDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.ChatflowsDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.OmniAiDailyCheckIn,
+      AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.ApiKeyCasaDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.LunaAiDailyCheckIn,

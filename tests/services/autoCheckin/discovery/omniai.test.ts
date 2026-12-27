@@ -30,6 +30,7 @@ import {
 import { AuthTypeEnum } from "~/types"
 import type { CheckInMethodSelection } from "~/types/checkIn"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
+import { availableHqbWidget as widget } from "~~/tests/test-utils/hqbWidget"
 
 const route = "/api/checkin/status"
 const noon = ids.ChatflowsDailyCheckIn
@@ -72,6 +73,7 @@ async function probe(
   data: unknown,
   {
     at = afternoon,
+    receivedAt,
     status = 200,
     path = route,
     site = origin,
@@ -82,6 +84,7 @@ async function probe(
     siblingStatus,
   }: {
     at?: string
+    receivedAt?: string
     status?: number
     path?: string
     site?: string
@@ -126,6 +129,7 @@ async function probe(
       return siblingStatus === undefined
         ? Response.json({ code: 404, message: "Absent" }, { status: 404 })
         : Response.json({}, { status: siblingStatus })
+    if (receivedAt) vi.setSystemTime(new Date(receivedAt))
     return Response.json(
       status === 200 ? body : { code: status, message: "Denied" },
       { status },
@@ -184,6 +188,15 @@ async function probe(
   }
 }
 
+it("does not carry yesterday's widget status across device midnight on a shared GET", async () => {
+  const { detections, selected } = await probe(
+    { ...widget, checked: true },
+    { at: "2026-12-26T23:59:59", receivedAt: "2026-12-27T00:00:01" },
+  )
+  expect(detections[ids.HqbDailyCheckIn]?.outcome).toBe(outcomes.Unknown)
+  expect(selected).toBeUndefined()
+})
+
 it.each([
   [404, midnight, ids.OmniAiDailyCheckIn, noon],
   [405, paused, ids.OmniAiDailyCheckIn, noon],
@@ -200,8 +213,12 @@ it.each([
 it.each([
   [noon, midnight, ids.OmniAiDailyCheckIn],
   [ids.OmniAiDailyCheckIn, chatflows, noon],
+  [noon, widget, ids.HqbDailyCheckIn],
+  [ids.OmniAiDailyCheckIn, widget, ids.HqbDailyCheckIn],
+  [ids.HqbDailyCheckIn, chatflows, noon],
+  [ids.HqbDailyCheckIn, midnight, ids.OmniAiDailyCheckIn],
 ] as const)(
-  "replaces %s only in automatic mode when the shared route switches calendars",
+  "replaces %s only in automatic mode when the shared route changes (case %#)",
   async (previous, data, replacement) => {
     for (const mode of Object.values(CHECK_IN_SELECTION_MODES)) {
       const { config, detections } = await probe(data, {
@@ -462,4 +479,52 @@ it("keeps Xiaobai Code on the reverse path and ok envelope", async () => {
     methodId: ids.XiaobaiCodeDailyCheckIn,
   })
   expect(detections[noon]?.outcome).toBe(outcomes.Unsupported)
+})
+
+it("detects the Huaqiangbei widget without assigning a calendar or a second GET", async () => {
+  const { decision, selected, detections, state, label } = await probe(widget, {
+    site: "https://a.12300.top",
+  })
+  expect(decision).toEqual({
+    outcome: decisions.Resolved,
+    methodId: ids.HqbDailyCheckIn,
+  })
+  expect(label).toContain("华强北AI")
+  expect(detections[noon]?.outcome).toBe(outcomes.Unsupported)
+  expect(detections[ids.OmniAiDailyCheckIn]?.outcome).toBe(outcomes.Unsupported)
+  expect(state.executionEligibility.eligible).toBe(true)
+  expect(selected && getCheckInMethodNativePagePath(selected)).toBe("/profile")
+})
+
+it.each([404, 405])(
+  "selects only the widget with empty JSON HTTP %s siblings",
+  async (siblingStatus) => {
+    const { selected, detections } = await probe(widget, { siblingStatus })
+    expect(selected).toBe(ids.HqbDailyCheckIn)
+    expect(detections[noon]?.outcome).toBe(outcomes.Unsupported)
+    expect(detections[ids.OmniAiDailyCheckIn]?.outcome).toBe(
+      outcomes.Unsupported,
+    )
+  },
+)
+
+it.each([
+  { ...widget, checked: "false" },
+  { ...widget, config: { enabled: true } },
+  { ...widget, today_amount: null },
+  { ...widget, ...midnight },
+  { ...widget, ...chatflows },
+])("rejects mixed or partial widget proof %j", async (data) => {
+  const { decision, selected } = await probe(data)
+  expect(decision.outcome).toBe(decisions.Unknown)
+  expect(selected).toBeUndefined()
+})
+
+it("distinguishes a disabled widget from an already completed claim on another deployment", async () => {
+  const paused = await probe({ ...widget, enabled: false })
+  expect(paused.snapshot.skipReason).toBe("method_disabled")
+  expect(paused.snapshot.isCheckedInToday).toBe(false)
+  const completed = await probe({ ...widget, checked: true })
+  expect(completed.snapshot.skipReason).toBe("already_checked_today")
+  expect(completed.snapshot.isCheckedInToday).toBe(true)
 })
