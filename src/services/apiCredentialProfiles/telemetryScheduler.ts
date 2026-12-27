@@ -238,8 +238,7 @@ class CredentialTelemetryScheduler {
         saved &&
         saved.lastSyncTime > (entry?.lastAttemptAt ?? 0) &&
         now >= saved.lastSyncTime &&
-        now - saved.lastSyncTime <
-          (getRetryAfterDelayMs(saved.attempts ?? []) ?? 0)
+        now - saved.lastSyncTime < (getRetryAfterDelayMs(saved.attempts) ?? 0)
       if (
         pendingCooldown ||
         !shouldAttemptRefresh({
