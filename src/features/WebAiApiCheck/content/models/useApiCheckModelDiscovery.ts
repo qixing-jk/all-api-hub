@@ -214,8 +214,8 @@ export function useApiCheckModelDiscovery({
           setModelIds(ids)
           setFetchedModelCount(ids.length)
           if (!modelId.trim() && ids.length > 0) {
-            // Provide a helpful default to reduce friction.
-            setModelId(ids[0] ?? "")
+            // A custom selection made during discovery wins, even after Close.
+            setModelId((current) => (current.trim() ? current : (ids[0] ?? "")))
           }
           if (origin === MODEL_FETCH_ORIGINS.Auto) {
             recordBaseUrlHistory(trimmedBaseUrl)

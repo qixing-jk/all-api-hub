@@ -116,6 +116,30 @@ describe("page API check session", () => {
     expect(screen.queryByText("webAiApiCheck:modal.session.restore")).toBeNull()
   })
 
+  it("recalls a model chosen while discovery was still pending at close", async () => {
+    const pending = createDeferred<{ success: true; modelIds: string[] }>()
+    vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) =>
+      type === messages.FetchModels ? pending.promise : { success: false },
+    )
+    const { result } = renderHook(useApiCheckModalViewModel)
+    await open()
+    await waitFor(() =>
+      expect(getApiCheckMessageCalls(messages.FetchModels)).toHaveLength(1),
+    )
+    act(() => result.current.actions.setModelId("manual-model"))
+    act(() => result.current.actions.close())
+    await act(async () =>
+      pending.resolve({ success: true, modelIds: ["default-model"] }),
+    )
+    await open("")
+    expect(result.current.view).toMatchObject({
+      restoredDraft: true,
+      modelId: "manual-model",
+      modelIdsOptions: [{ value: "default-model", label: "default-model" }],
+    })
+    expect(getApiCheckMessageCalls(messages.FetchModels)).toHaveLength(1)
+  })
+
   it("clears minimized controls and any pending selection on close", async () => {
     const { result } = renderHook(useApiCheckModalViewModel)
     await open()
