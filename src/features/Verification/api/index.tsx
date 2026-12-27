@@ -253,9 +253,7 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
             const otherKeyCatalog = probe === modelsProbe && differentKey
             const result = otherKeyCatalog ? null : probe.result
             const isDisabledForModel =
-              probe.definition.requiresModelId &&
-              !modelId.trim() &&
-              !tokenModelHint
+              probe.definition.requiresModelId && !controller.hasProbeModel
             const resultSummary = isDisabledForModel
               ? t("verifyDialog.requiresModelId")
               : getVerificationProbeSummary(t, probe.definition.id, result)

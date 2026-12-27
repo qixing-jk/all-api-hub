@@ -133,9 +133,14 @@ export function useProfileModelDiscovery({
   }, [])
   return {
     modelOptions: catalog ?? [],
-    acceptProbeModels: (ids: string[]) => {
+    acceptProbeModels: (ids: string[], incomplete: boolean) => {
       // Preserve a populated discovery catalog. A failed or empty lookup can recover via the probe.
       if (!ids.length) return
+      if (incomplete) {
+        // Keep partial choices usable without cancelling discovery or clearing its error.
+        setCatalog((current) => (current?.length ? current : ids))
+        return
+      }
       if (fetchModelsAbortControllerRef.current) {
         // The probe has already supplied a usable list. Ignore late discovery failures.
         fetchModelsRequestIdRef.current += 1

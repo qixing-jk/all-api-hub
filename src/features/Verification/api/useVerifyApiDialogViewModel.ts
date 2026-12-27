@@ -147,8 +147,13 @@ export function useVerifyApiDialogViewModel({
     captureContext,
   })
 
-  const activeKeyId = useRef(selectedRuntimeKeyId)
-  activeKeyId.current = selectedRuntimeKeyId
+  // Clearing the field without a key hint disables model-dependent probes.
+  // For eligible requests the original target still takes precedence over hints.
+  const hasProbeModel = Boolean(modelId.trim() || tokenModelHint)
+  const effectiveModelId = requestedModelId || tokenModelHint?.trim()
+  const selection = { apiType, selectedRuntimeKeyId, effectiveModelId }
+  const activeSelection = useRef(selection)
+  activeSelection.current = selection
 
   const metadataLookup = useModelMetadataLookup(isOpen && !isRunning, () =>
     probesRef.current.some((probe) => probe.isRunning),
@@ -246,8 +251,6 @@ export function useVerifyApiDialogViewModel({
     ],
   )
 
-  // Clearing the field still leaves the model that opened this dialog as the target.
-  const effectiveModelId = requestedModelId || tokenModelHint?.trim()
   const tools = useVerificationTools({
     runPelicanRequest: runPelicanTest,
     runContextCapacityRequest: runContextCapacity,
@@ -352,7 +355,8 @@ export function useVerifyApiDialogViewModel({
       mode: verificationMode,
       signal: abortSignal,
       isStopped: () => isStopped(abortSignal),
-      isCurrent: () => isCurrent(abortSignal),
+      isCurrent: () =>
+        activeSelection.current.apiType === apiType && isCurrent(abortSignal),
       isAbortFailure: (error) => isVerificationAbortError(error, abortSignal),
       stoppedMode: () => executedMode,
       readProbes: () => probesRef.current,
@@ -388,20 +392,21 @@ export function useVerifyApiDialogViewModel({
         })
       },
       acceptResult: (nextProbes, result) => {
+        const current = activeSelection.current
         let selected = effectiveModelId
         if (
-          !selected &&
-          activeKeyId.current === selectedRuntimeKey.id &&
+          current.selectedRuntimeKeyId === selectedRuntimeKey.id &&
           result.id === API_VERIFICATION_PROBE_IDS.Models &&
           result.status === API_VERIFICATION_PROBE_STATUSES.Pass
         ) {
-          const { models } = readModelsProbeOutput(result.output)
-          const suggested = pickDefaultVerificationModelId(
-            models.map(({ id }) => id),
-          )
-          if (suggested) {
-            selected = suggested
-            setModelId((current) => (current.trim() ? current : suggested))
+          // Catalog requests are independent of the model typed while they run.
+          selected = current.effectiveModelId
+          if (!selected) {
+            const { models } = readModelsProbeOutput(result.output)
+            selected = pickDefaultVerificationModelId(
+              models.map(({ id }) => id),
+            )
+            if (selected) setModelId(selected)
           }
         }
         return persistCurrentResults(apiType, nextProbes, selected)
@@ -447,8 +452,7 @@ export function useVerifyApiDialogViewModel({
         await runProbes(
           apiType,
           async (probe) => {
-            if (probe.requiresModelId && !modelId.trim() && !tokenModelHint)
-              return
+            if (probe.requiresModelId && !hasProbeModel) return
 
             const result = await runProbe(probe.id, signal)
             if (!result) return
@@ -572,6 +576,14 @@ export function useVerifyApiDialogViewModel({
   ])
 
   const runSingleProbe = (probeId: ApiVerificationProbeId) => {
+    if (
+      !hasProbeModel &&
+      probes.some(
+        ({ definition }) =>
+          definition.id === probeId && definition.requiresModelId,
+      )
+    )
+      return
     void runProbeTask(probeId, (signal) => runProbe(probeId, signal))
   }
 
@@ -583,6 +595,7 @@ export function useVerifyApiDialogViewModel({
     reloadRuntimeKeys: loadRuntimeKeys,
     accountRuntimeKeys,
     modelsProbeKeyId,
+    hasProbeModel,
     selectedRuntimeKeyId,
     setSelectedRuntimeKeyId,
     apiType,
