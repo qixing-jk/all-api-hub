@@ -30,6 +30,7 @@ exports[`compares saved refresh and selected status with the pre-migration regis
   "weiwan | cookie | refresh | identity | - | cookie:browser/operation",
   "emrank | cookie | refresh | identity | - | cookie:browser/operation",
   "krill | cookie | refresh | identity | - | cookie:browser/operation",
+  "apione | cookie | refresh | identity | - | unchanged:no-verified-shared-source",
   "daya | cookie | refresh | identity | - | cookie:browser/operation",
   "pmapi | access_token | refresh | identity | - | unchanged:no-verified-shared-source",
   "pmplan | cookie | refresh | identity | - | cookie:browser/operation",

@@ -59,6 +59,7 @@ The One API/New API/Hub values refer to ordinary `/api` traffic, not the separat
 | `magpie` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
 | `kimi` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
 | `kimi-global` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
+| `apione` | 30 | 4 | Conservative client fallback. Personal operations reserve a separate token for the identity check on the same origin as the public model square. |
 | `daya` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
 | `pmapi` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
 | `pmplan` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |

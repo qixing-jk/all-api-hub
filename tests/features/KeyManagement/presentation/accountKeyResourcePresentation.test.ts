@@ -313,6 +313,55 @@ it("labels NanoGPT provider limits in key details and explains missing managemen
   ).toBe("keyManagement:native.scope.nanoGptManagementOptional")
 })
 
+it.each([
+  [1, "1 day"],
+  [10, "10 days"],
+] as const)(
+  "formats APIONE inactivity for %i days",
+  async (idleDays, expected) => {
+    const i18n = createInstance()
+    await i18n.init({
+      lng: "en",
+      resources: { en: { keyManagement: enKeyManagement } },
+    })
+    const siteType = SITE_TYPES.APIONE
+    const row: NativeKeyManagementRow = {
+      kind: KEY_MANAGEMENT_DISPLAY_ROW_KINDS.AccountKeyResource,
+      accountId: "a",
+      rowKey: "a1",
+      accountName: "APIONE",
+      scopeName: "Account",
+      facts: {
+        ref: { siteType, accountId: "a", scopeKey: "account", resourceId: "1" },
+        displayName: "Personal",
+        maskedLabel: "masked",
+        status: "enabled",
+        detailAvailability: "complete",
+        displayFacts: [
+          {
+            fieldId: "expiresAt",
+            kind: ACCOUNT_KEY_DISPLAY_FACT_KINDS.Expiry,
+            idleDays,
+            timestampMs: null,
+          },
+        ],
+        fields: [],
+        actions: { canUpdate: true, canDelete: true },
+      },
+    }
+    const card = getAccountKeyResourceCardAdapter(siteType).buildPresentation(
+      row,
+      i18n.t,
+      { hasAssociatedSecret: false },
+    )
+    expect([...card.summaryFacts, ...card.detailFacts]).toContainEqual(
+      expect.objectContaining({
+        value: "After first use, expires after " + expected + " of inactivity",
+      }),
+    )
+  },
+)
+
 it("keeps Qulink metadata actions and compact route summaries while disclosing every model in details", async () => {
   const i18n = createInstance()
   await i18n.init({

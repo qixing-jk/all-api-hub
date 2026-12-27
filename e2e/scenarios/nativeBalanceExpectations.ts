@@ -43,6 +43,7 @@ export const nativeBalanceExpectations: Record<
   [SITE_TYPES.UNKNOWN]: ["5M quota"],
   [SITE_TYPES.SUB2API]: ["$12.34"],
   [SITE_TYPES.AIHUBMIX]: ["$12.34"],
+  [SITE_TYPES.APIONE]: ["$12.34"],
   [SITE_TYPES.DAYA]: ["$12.34"],
   [SITE_TYPES.PMAPI]: ["$12.34"],
   [SITE_TYPES.PMPLAN]: ["$8.00", "5 hours"],

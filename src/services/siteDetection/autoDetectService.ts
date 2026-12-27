@@ -16,7 +16,7 @@ import { t } from "~/utils/i18n/core"
 
 import type { AutoDetectRequest, AutoDetectResult } from "./autoDetectContracts"
 import { detectFromBrowser } from "./autoDetectSources"
-import { autoDetectDirect } from "./sources/direct"
+import { autoDetectDirect, usesDirectConsoleDetection } from "./sources/direct"
 import { recordAutoDetectStrategyResult } from "./sources/resultAssembly"
 
 /**
@@ -47,6 +47,9 @@ async function runAutoDetectSmart(
   request: AutoDetectRequest,
 ): Promise<AutoDetectResult> {
   if (request.isCurrent?.() === false) return { success: false }
+  // APIONE owns its login and renders the identity in a disposable billing
+  // tab. The generic content session and cookie preflight cannot establish it.
+  if (usesDirectConsoleDetection(request.url)) return autoDetectDirect(request)
   const browserOutcome = await detectFromBrowser(request)
   if (request.isCurrent?.() === false) return { success: false }
   if (browserOutcome.status === AUTO_DETECT_BROWSER_OUTCOMES.Detected)

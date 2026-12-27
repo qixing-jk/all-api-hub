@@ -521,6 +521,14 @@
       "allowlistHelp": "Separate entries with commas or new lines. Leave empty for no restriction.",
       "allowWallet": "Allow using balance",
       "allowWalletHelp": "Keeps this key working from the account balance after its plan quota runs out.",
+      "apione": {
+        "awaitingUse_one": "After first use, expires after {{count}} day of inactivity",
+        "awaitingUse_other": "After first use, expires after {{count}} days of inactivity",
+        "expiryHelp": "A fixed date overrides the inactivity period.",
+        "idleDays": "Expire after inactive days (0 for never)",
+        "lockedGroup": "APIONE has locked this key to its pricing group.",
+        "noFixedExpiry": "No fixed expiration date"
+      },
       "bananarouter": {
         "amountLimit": "Credit cap (CNY)",
         "amountLimitHelp": "Stored credit this token may spend. 0 means unlimited. The amount is the site's CNY credit, not a USD budget.",

@@ -1,6 +1,8 @@
 import {
   AIHUBMIX_API_ORIGIN,
   AIMLAPI_API_BASE_URL,
+  APIONE_ORIGIN,
+  APIONE_SQUARE_PATH,
   BANANAROUTER_WEB_ORIGIN,
   GPTGOD_WEB_ORIGIN,
   GRSAI_CONSOLE_API_ORIGIN,
@@ -65,6 +67,7 @@ const markdown: Endpoint = ["/docs/pricing.md", sourceIds.Markdown]
 /** Match registered endpoint suffixes behind optional deployment prefixes. A public request can omit siteType, never infer a protocol from /models alone. */
 const origins: Record<string, SiteType> = {
   ...Object.fromEntries(WEIWAN_ORIGINS.map((origin) => [origin, S.WEIWAN])),
+  [APIONE_ORIGIN]: S.APIONE,
   [AIHUBMIX_API_ORIGIN]: S.AIHUBMIX,
   [OPENROUTER_WEB_ORIGIN]: S.OPENROUTER,
   [new URL(REQUESTY_API_BASE_URL).origin]: S.REQUESTY,
@@ -130,6 +133,7 @@ const endpoints: Partial<Record<SiteType, Endpoint[]>> = {
     [PMPLAN_ENDPOINTS.ModelSquare, sourceIds.Square],
     [PMPLAN_ENDPOINTS.Models, sourceIds.Eligible],
   ],
+  [S.APIONE]: [[APIONE_SQUARE_PATH, sourceIds.Catalog, envelope.Data]],
   [S.DAYA]: [[DAYA_ENDPOINTS.CatalogModels, sourceIds.Catalog, envelope.Data]],
   [S.REFABLE]: [
     [REFABLE_ENDPOINTS.ModelsAvailable, sourceIds.Models, envelope.Data],

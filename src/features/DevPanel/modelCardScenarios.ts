@@ -59,6 +59,7 @@ export const modelCardShapes = {
   "07": {
     label: "Unit and mixed pricing",
     sites: [
+      SITE_TYPES.APIONE,
       SITE_TYPES.DAYA,
       SITE_TYPES.REFABLE,
       SITE_TYPES.PMPLAN,
@@ -227,6 +228,12 @@ export const modelCardFixtures = {
     SITE_TYPES.CUBENCE,
     "Cubence",
     "Shared group · flat, scheduled and tiered",
+  ),
+  apione: protocol(
+    SITE_TYPES.APIONE,
+    "APIONE",
+    "USD reference rates and variable billing",
+    "Public",
   ),
   daya: protocol(
     SITE_TYPES.DAYA,

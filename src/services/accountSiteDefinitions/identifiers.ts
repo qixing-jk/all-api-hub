@@ -50,6 +50,7 @@ export const SITE_TYPES = {
   MAGPIE: "magpie",
   KIMI: "kimi",
   KIMI_GLOBAL: "kimi-global",
+  APIONE: "apione",
   DAYA: "daya",
   PMAPI: "pmapi",
   PMPLAN: "pmplan",
@@ -348,6 +349,14 @@ export const KRILL_WEB_ORIGIN = "https://www.krill-code.com"
  * them automatically.
  */
 export const KRILL_API_BASE_URL = "https://api.krill-ai.net/v1"
+
+export const APIONE_DISPLAY_NAME = "APIONE"
+export const APIONE_API_BASE_URL = "https://api.apione.ai/v1"
+export const APIONE_SQUARE_PATH = "/maxx-api/square/models"
+export const APIONE_MODELS_PATH = "/zh/models"
+export const APIONE_BILLING_PATH = "/zh/app/billing"
+export const APIONE_ORIGIN = "https://apione.ai"
+export const APIONE_HOSTNAMES = ["apione.ai"] as const
 
 /**
  * Daya API (答鸭API) serves the console, account API and session on one origin.

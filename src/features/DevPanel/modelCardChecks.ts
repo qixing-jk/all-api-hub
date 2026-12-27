@@ -181,6 +181,11 @@ export const modelCardChecks = {
     "Only the flat rule has a calculated price.",
     "Interpreting an unresolved rule as denied access.",
   ),
+  apione: check(
+    "Compare chat and video prices.",
+    "Chat costs $0.30 in and $1.20 out per million tokens.",
+    "Showing a fixed price for duration billing.",
+  ),
   daya: check(
     "Compare tokens with the image placeholder.",
     "The discount applies to tokens.",

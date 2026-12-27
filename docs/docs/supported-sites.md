@@ -68,6 +68,7 @@
 | GPT-GOD | 提供多模型对话和 OpenAI、Anthropic 兼容 API 的独立平台。 | [官网](https://gptgod.online/) |
 | NofxOne | 提供按积分计费的 AI 模型 API 和开发者接入工具。 | [官网](https://nofxone.com/) |
 | WorkBuddy | 腾讯推出的 AI 办公助手，可协助处理文档、分析数据和执行日常任务。 | [官网](https://www.workbuddy.cn/) |
+| APIONE | 统一接入对话、图像和视频模型。在同一浏览器登录个人工作区后即可识别和刷新。扩展通过临时标签页读取个人美元余额，不合并套餐额度和团队余额。支持管理个人 API 密钥、浏览模型广场参考价、复制邀请链接和查看公告。请在创建时保存完整密钥。 | [官网](https://apione.ai/) |
 
 ## ❤️ 推荐赞助站点
 

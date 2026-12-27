@@ -509,6 +509,13 @@
       "allowlistHelp": "以逗號或換行分隔，留空不限制。",
       "allowWallet": "允許使用餘額",
       "allowWalletHelp": "套餐額度用完後，此金鑰仍可從帳戶餘額扣費繼續使用。",
+      "apione": {
+        "awaitingUse_other": "首次使用後，連續閒置 {{count}} 天到期",
+        "expiryHelp": "設定固定到期時間後，閒置天數不再生效。",
+        "idleDays": "閒置多少天後到期（0 表示永不到期）",
+        "lockedGroup": "APIONE 已鎖定此金鑰的計價群組，無法變更。",
+        "noFixedExpiry": "不設定固定到期時間"
+      },
       "bananarouter": {
         "amountLimit": "儲值額度上限（¥）",
         "amountLimitHelp": "此權杖可消耗的儲值金額上限，0 表示不限制。金額依網站的人民幣儲值計算。",

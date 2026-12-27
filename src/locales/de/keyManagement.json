@@ -521,6 +521,14 @@
       "allowlistHelp": "Durch Kommas oder Zeilenumbrüche trennen. Leer bedeutet keine Einschränkung.",
       "allowWallet": "Guthaben zulassen",
       "allowWalletHelp": "Lässt diesen Schlüssel nach Ausschöpfen des Kontingents weiter über das Kontoguthaben laufen.",
+      "apione": {
+        "awaitingUse_one": "Ab erster Nutzung nach {{count}} Tag Inaktivität",
+        "awaitingUse_other": "Ab erster Nutzung nach {{count}} Tagen Inaktivität",
+        "expiryHelp": "Ein festes Ablaufdatum hat Vorrang vor der Inaktivitätsfrist.",
+        "idleDays": "Ablauf nach inaktiven Tagen (0 für nie)",
+        "lockedGroup": "APIONE hat die Preisgruppe dieses Schlüssels gesperrt.",
+        "noFixedExpiry": "Kein festes Ablaufdatum"
+      },
       "bananarouter": {
         "amountLimit": "Guthabenobergrenze (CNY)",
         "amountLimitHelp": "Guthaben, das dieser Schlüssel verbrauchen darf. 0 bedeutet unbegrenzt. Der Betrag ist das CNY-Guthaben der Seite, kein USD-Budget.",

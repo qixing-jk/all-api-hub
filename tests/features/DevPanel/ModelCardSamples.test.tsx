@@ -4,7 +4,11 @@ import { expect, it, vi } from "vitest"
 import { browser } from "wxt/browser"
 
 import { CURRENCIES } from "~/constants/money"
-import { SITE_TYPES } from "~/constants/siteType"
+import {
+  ACCOUNT_SITE_TYPES,
+  MANAGED_SITE_TYPES,
+  SITE_TYPES,
+} from "~/constants/siteType"
 import {
   loadModelCardSample,
   type LoadedModelCardSample,
@@ -976,7 +980,8 @@ it("only marks All when the directory shows all sites", async () => {
   render(<ModelCardSamples samples={["route"]} />)
   await screen.findByRole("article")
   await user.click(screen.getByRole("button", { name: /Site directory/ }))
-  const all = screen.getByRole("button", { name: "All (59)" })
+  const siteCount = new Set([...ACCOUNT_SITE_TYPES, ...MANAGED_SITE_TYPES]).size
+  const all = screen.getByRole("button", { name: `All (${siteCount})` })
   expect(all).toHaveAttribute("aria-pressed", "false")
   await user.click(all)
   expect(all).toHaveAttribute("aria-pressed", "true")

@@ -192,11 +192,15 @@ const nativeDetailFacts = (
         id: fact.fieldId,
         label: t("keyManagement:keyDetails.expireTime"),
         value:
-          fact.timestampMs === ACCOUNT_KEY_EXPIRY_STATES.Never
-            ? t("keyManagement:keyDetails.neverExpires")
-            : date && Number.isFinite(date.getTime())
-              ? formatLocaleDateTime(date)
-              : t("common:labels.notAvailable"),
+          fact.idleDays !== undefined
+            ? t("keyManagement:native.editor.apione.awaitingUse", {
+                count: fact.idleDays,
+              })
+            : fact.timestampMs === ACCOUNT_KEY_EXPIRY_STATES.Never
+              ? t("keyManagement:keyDetails.neverExpires")
+              : date && Number.isFinite(date.getTime())
+                ? formatLocaleDateTime(date)
+                : t("common:labels.notAvailable"),
         ...(date && Number.isFinite(date.getTime()) && date.getTime() > 0
           ? {
               timestamp: {

@@ -98,6 +98,8 @@ export type AccountSiteIdentityProfile = {
 export type AccountSiteAuthProfile = {
   /** The provider verifies the browser cookie session rather than saved credentials. */
   usesBrowserCookieSession?: boolean
+  /** Reads the wallet and verifies its owner together in the signed-in console. */
+  readsWalletFromConsole?: boolean
   /** False when copying a Cookie would break the provider's rotating session. */
   supportsStoredCookie?: boolean
   allowedAuthTypes: readonly AuthTypeEnum[]

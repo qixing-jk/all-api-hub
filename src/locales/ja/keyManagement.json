@@ -509,6 +509,13 @@
       "allowlistHelp": "カンマまたは改行で区切ります。空欄は制限なし。",
       "allowWallet": "残高の使用を許可",
       "allowWalletHelp": "プランのクォータを使い切った後も、このキーがアカウント残高から課金されて使い続けられます。",
+      "apione": {
+        "awaitingUse_other": "初回使用後、未使用のまま {{count}} 日で失効",
+        "expiryHelp": "日時を指定すると、未使用期間の設定は適用されません。",
+        "idleDays": "未使用で失効するまでの日数（0 は無期限）",
+        "lockedGroup": "このキーの料金グループは APIONE が固定しているため変更できません。",
+        "noFixedExpiry": "固定の有効期限を設定しない"
+      },
       "bananarouter": {
         "amountLimit": "残高上限（CNY）",
         "amountLimitHelp": "このトークンが消費できる残高です。0 は無制限を示します。金額はサイトの人民元残高であり、USD の予算ではありません。",

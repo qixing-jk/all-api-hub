@@ -19,6 +19,7 @@ import { type useAccountPostSaveWorkflow } from "~/features/AccountManagement/co
 import { type useAccountDuplicateConfirmation } from "~/features/AccountManagement/components/AccountDialog/saving/useAccountDuplicateConfirmation"
 import toast from "~/lib/notify"
 import { ACCOUNT_SAVE_FEEDBACK_LEVELS } from "~/services/accounts/accountPersistence/constants"
+import { getAccountSiteProductProfile } from "~/services/accounts/accountSiteProfile"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { accountRefresh } from "~/services/accounts/accountStorage/accountRefresh"
 import { validateAndSaveAccount } from "~/services/accounts/editing/accountCreation"
@@ -281,6 +282,11 @@ export function useAccountDialogSaveWorkflow({
           ? { aimlApiAuth: { apiKey: draft.aimlApiKey.trim() } }
           : {}),
       }
+      // The console tab reads both owner and balance. Persist them
+      // together so the first row already shows the verified personal amount.
+      const deferDataRefresh =
+        !isAddMode ||
+        !getAccountSiteProductProfile(siteType).auth.readsWalletFromConsole
       const saveAccount = (
         protectionBypassExecution: ProtectionBypassExecution,
       ) =>
@@ -288,7 +294,7 @@ export function useAccountDialogSaveWorkflow({
           ? validateAndSaveAccount({
               ...saveInput,
               options: {
-                deferDataRefresh: true,
+                deferDataRefresh,
                 skipAutoProvisionKeyOnAccountAdd,
                 ...(queueProvisioning
                   ? { backgroundProvisioning: autoProvisionKeyOnAccountAddMode }
@@ -490,6 +496,13 @@ export function useAccountDialogSaveWorkflow({
                         return
                       }
 
+                      // A synchronous wallet save has no deferred refresh to update the lists.
+                      if (!deferDataRefresh) {
+                        await publishPostSaveRefresh(
+                          savedAccountId,
+                          onPostSaveAccountRefresh,
+                        )
+                      }
                       toast.success(
                         t("messages:toast.success.refreshAccount", {
                           accountName,
@@ -523,7 +536,7 @@ export function useAccountDialogSaveWorkflow({
         )
       }
 
-      if (savedAccountId) {
+      if (savedAccountId && deferDataRefresh) {
         // Start only after the save notice exists, so even a fast result can replace it.
         // Execution metadata is immutable and validated at each protected request.
         void refreshPostSaveAccount(
@@ -540,6 +553,17 @@ export function useAccountDialogSaveWorkflow({
                 },
               }
             : undefined,
+        )
+      } else if (savedAccountId && !partial) {
+        // The synchronous wallet read already persisted the balance.
+        void publishPostSaveRefresh(
+          savedAccountId,
+          onPostSaveAccountRefresh,
+        ).catch((error) =>
+          logger.warn("Post-save list update failed", {
+            accountId: savedAccountId,
+            error: getErrorMessage(error),
+          }),
         )
       }
 

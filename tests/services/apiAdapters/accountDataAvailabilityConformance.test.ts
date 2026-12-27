@@ -11,6 +11,7 @@ import {
 import type { AccountData } from "~/services/accounts/accountDataModel"
 import { normalizeAccountTodayStatsAvailability } from "~/services/accounts/metrics/accountTodayStats"
 import { ROUTERPARK_SESSION_COOKIE_NAME } from "~/services/accountSiteDefinitions/identifiers"
+import { parseDecimal } from "~/services/amounts/decimal"
 import type { SiteBackendFamily } from "~/services/apiAdapters/contracts/siteTypeCapabilities"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { EMRANK_SESSION_COOKIE_NAME } from "~/services/apiService/emrank/constants"
@@ -454,6 +455,18 @@ const producerFixturesByFamily = {
       ),
     ],
     expectRequests: () => {},
+  },
+  [ACCOUNT_SITE_ADAPTER_FAMILIES.Apione]: {
+    baseUrl: "https://apione.ai",
+    authType: AuthTypeEnum.Cookie,
+    expectedAvailability: {
+      consumption: unavailable(ACCOUNT_TODAY_METRIC_REASONS.NotCollected),
+      requests: unavailable(ACCOUNT_TODAY_METRIC_REASONS.NotCollected),
+      tokens: unavailable(ACCOUNT_TODAY_METRIC_REASONS.NotCollected),
+      income: unavailable(ACCOUNT_TODAY_METRIC_REASONS.NotCollected),
+    },
+    handlers: [],
+    expectRequests: () => undefined,
   },
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Daya]: {
     baseUrl: "https://api.dayaai.com",
@@ -1873,6 +1886,14 @@ describe("AccountData availability producer conformance", () => {
       }
       if (capabilities.family === ACCOUNT_SITE_ADAPTER_FAMILIES.Emrank) {
         installCookieTransport(EMRANK_SESSION_COOKIE_NAME, "emrank.tech")
+      }
+      if (capabilities.family === ACCOUNT_SITE_ADAPTER_FAMILIES.Apione) {
+        const consolePage = await import("~/services/apiService/apione/console")
+        vi.spyOn(consolePage, "fetchApioneWallet").mockResolvedValue({
+          id: "user-1",
+          username: "Alice",
+          balanceUsd: parseDecimal("12.34")!,
+        })
       }
       if (capabilities.family === ACCOUNT_SITE_ADAPTER_FAMILIES.Daya) {
         installCookieTransport("daya_sid", "api.dayaai.com")

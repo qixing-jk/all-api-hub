@@ -317,6 +317,94 @@ describe("useAccountDialog save and auto-config flows", () => {
     expect(result.current.state.checkIn).toEqual(checkIn)
   })
 
+  const saveApione = async (onPostSaveAccountRefresh?: Mock) => {
+    const { result } = renderAddHook({ onPostSaveAccountRefresh })
+    await waitFor(() => expect(result.current).toBeTruthy())
+    await act(async () => {
+      result.current.setters.setUrl("https://apione.ai")
+      result.current.setters.setSiteType(SITE_TYPES.APIONE)
+      result.current.setters.setAuthType(AuthTypeEnum.Cookie)
+      result.current.setters.setSiteName("APIONE")
+      result.current.setters.setUserId("alice@example.org")
+      result.current.setters.setUsername("Alice")
+      result.current.setters.setExchangeRate("7")
+    })
+    await act(async () => {
+      await result.current.handlers.handleSaveAccount()
+    })
+  }
+
+  it("publishes a synchronous APIONE save without a second wallet read", async () => {
+    mockValidateAndSaveAccount.mockResolvedValueOnce({
+      success: true,
+      accountId: "saved-account-id",
+    })
+    const reload = vi.fn()
+    await saveApione(reload)
+    expect(accountStorage.refreshAccount).not.toHaveBeenCalled()
+    expect(reload).toHaveBeenCalledExactlyOnceWith(["saved-account-id"])
+    expect(mockSendRuntimeMessage).toHaveBeenCalledWith(
+      {
+        action: RuntimeActionIds.AccountRefreshCompleted,
+        updatedAccountIds: ["saved-account-id"],
+      },
+      { maxAttempts: 1 },
+    )
+  })
+
+  it("keeps a saved APIONE account successful if the local list reload fails", async () => {
+    mockValidateAndSaveAccount.mockResolvedValueOnce({
+      success: true,
+      accountId: "saved-account-id",
+    })
+    const reload = vi.fn().mockRejectedValue(new Error("list closed"))
+    await saveApione(reload)
+    expect(reload).toHaveBeenCalledOnce()
+    expect(toast.success).toHaveBeenCalled()
+    expect(accountStorage.refreshAccount).not.toHaveBeenCalled()
+  })
+
+  it("publishes a successful APIONE warning retry to the current and other account lists", async () => {
+    mockValidateAndSaveAccount.mockResolvedValueOnce({
+      success: true,
+      accountId: "saved-account-id",
+      feedbackLevel: ACCOUNT_SAVE_FEEDBACK_LEVELS.Warning,
+    })
+    const reload = vi.fn()
+    await saveApione(reload)
+    expect(reload).not.toHaveBeenCalled()
+
+    await act(async () => {
+      await vi.mocked(toast.warning).mock.calls[0]?.[1]?.action?.onClick()
+    })
+
+    expect(accountStorage.refreshAccount).toHaveBeenCalledOnce()
+    expect(reload).toHaveBeenCalledExactlyOnceWith(["saved-account-id"])
+    expect(mockSendRuntimeMessage).toHaveBeenCalledWith(
+      {
+        action: RuntimeActionIds.AccountRefreshCompleted,
+        updatedAccountIds: ["saved-account-id"],
+      },
+      { maxAttempts: 1 },
+    )
+    expect(toast.success).toHaveBeenCalled()
+  })
+
+  it("requests background key creation for opted-in APIONE adds without a second wallet read", async () => {
+    mockAutoProvisionKeyOnAccountAdd(true)
+    await saveApione()
+    expect(mockValidateAndSaveAccount).toHaveBeenCalledWith(
+      expect.objectContaining({
+        siteType: SITE_TYPES.APIONE,
+        options: expect.objectContaining({
+          deferDataRefresh: false,
+          backgroundProvisioning: ACCOUNT_KEY_AUTO_PROVISION_MODES.Default,
+        }),
+      }),
+    )
+    expect(accountStorage.refreshAccount).not.toHaveBeenCalled()
+  })
+
   const fillAihubmixAccountDraft = async (
     result: ReturnType<typeof renderAddHook>["result"],
   ) => {

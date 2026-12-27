@@ -26,11 +26,12 @@ const isSameProjection = (
   right: EditableResourceProjection,
 ) => JSON.stringify(left) === JSON.stringify(right)
 
-/** Converts adapter-owned UTC instants to the local value shape required by datetime-local. */
+/** Convert zoned instants to local minutes, leaving local picker drafts alone. */
 const toLocalDateTimeInputValue = (
   value: ResourceFieldValue,
 ): ResourceFieldValue => {
-  if (typeof value !== "string" || !value.endsWith("Z")) return value
+  if (typeof value !== "string" || !/(?:Z|[+-]\d{2}:\d{2})$/.test(value))
+    return value
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
   const pad = (part: number) => String(part).padStart(2, "0")

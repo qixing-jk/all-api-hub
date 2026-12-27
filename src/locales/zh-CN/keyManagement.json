@@ -509,6 +509,13 @@
       "allowlistHelp": "逗号或换行分隔，留空不限。",
       "allowWallet": "允许使用余额",
       "allowWalletHelp": "套餐额度用完后，该密钥仍可从账户余额扣费继续使用。",
+      "apione": {
+        "awaitingUse": "首次使用后，连续闲置 {{count}} 天到期",
+        "expiryHelp": "设置固定到期时间后，闲置天数不再生效。",
+        "idleDays": "闲置多少天后过期（0 表示永不过期）",
+        "lockedGroup": "APIONE 已锁定此密钥的计价分组，无法更改。",
+        "noFixedExpiry": "不设固定到期时间"
+      },
       "bananarouter": {
         "amountLimit": "储值额度上限（¥）",
         "amountLimitHelp": "该令牌可消耗的储值金额上限，0 表示不限制。金额按网站的人民币储值计算。",

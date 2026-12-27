@@ -533,6 +533,15 @@
       "allowlistHelp": "Separa con comas o saltos de línea. Vacío significa sin restricciones.",
       "allowWallet": "Permitir uso del saldo",
       "allowWalletHelp": "Permite que esta clave siga funcionando con el saldo de la cuenta cuando se agote la cuota del plan.",
+      "apione": {
+        "awaitingUse_one": "Tras el primer uso, vence después de {{count}} día de inactividad",
+        "awaitingUse_many": "Tras el primer uso, vence después de {{count}} días de inactividad",
+        "awaitingUse_other": "Tras el primer uso, vence después de {{count}} días de inactividad",
+        "expiryHelp": "La fecha de vencimiento fija tiene prioridad sobre la inactividad.",
+        "idleDays": "Días de inactividad hasta el vencimiento (0 para nunca)",
+        "lockedGroup": "APIONE bloqueó el grupo de precios de esta clave.",
+        "noFixedExpiry": "Sin fecha de vencimiento fija"
+      },
       "bananarouter": {
         "amountLimit": "Límite de crédito (CNY)",
         "amountLimitHelp": "Crédito almacenado que puede gastar esta clave. 0 significa ilimitado. El importe es el crédito en CNY del sitio, no un presupuesto en USD.",

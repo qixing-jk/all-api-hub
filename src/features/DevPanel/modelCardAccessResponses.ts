@@ -94,6 +94,29 @@ export const pmEligible = {
   ],
 }
 
+export const apione = {
+  items: [
+    {
+      id: "square-chat",
+      available: true,
+      price: {
+        inputPriceMicro: "300000",
+        outputPriceMicro: "1200000",
+        cacheReadPriceMicro: "75000",
+      },
+    },
+    {
+      id: "square-video",
+      available: false,
+      price: {
+        billingMode: "duration",
+        inputPriceMicro: "100000",
+        outputPriceMicro: "200000",
+      },
+    },
+  ],
+}
+
 export const daya = [
   {
     model: "discount-chat",

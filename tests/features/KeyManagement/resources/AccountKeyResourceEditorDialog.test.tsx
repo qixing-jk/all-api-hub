@@ -21,8 +21,12 @@ import { NATIVE_RESOURCE_EDITOR_LOADING_REVEALS } from "~/features/ResourceEdito
 import { OneTimeSecretDialog } from "~/features/TokenProvisioning/secretDelivery/OneTimeSecretDialog"
 import zhKeyManagement from "~/locales/zh-CN/keyManagement.json"
 import { createAimlApiKeyEditor } from "~/services/apiAdapters/aimlapi/keyEditor"
+import { APIONE_KEY_FIELD_IDS as apione } from "~/services/apiAdapters/apione/keyResourceFields"
 import { createBananaRouterKeyEditor } from "~/services/apiAdapters/bananarouter/keyEditor"
-import { RESOURCE_FIELD_OPTION_LOAD_TRIGGERS } from "~/services/apiAdapters/contracts/resourceNative"
+import {
+  RESOURCE_FIELD_OPTION_LOAD_TRIGGERS,
+  RESOURCE_FIELD_TYPES as types,
+} from "~/services/apiAdapters/contracts/resourceNative"
 import { createCubenceKeyEditor } from "~/services/apiAdapters/cubence/keyEditor"
 import { createDayaKeyEditor } from "~/services/apiAdapters/daya/keyEditor"
 import { createFoxCodeKeyEditor } from "~/services/apiAdapters/foxcode/keyEditor"
@@ -48,6 +52,109 @@ import { atIndex } from "~~/tests/test-utils/indexedAccess"
 import { fireEvent, render, screen, waitFor } from "~~/tests/test-utils/render"
 
 const field = OPENROUTER_KEY_FIELD_IDS
+
+const apioneFields: AccountKeyResourceEditorDialogState["fields"] = [
+  { fieldId: apione.Name, type: types.Text },
+  {
+    fieldId: apione.Group,
+    type: types.Select,
+    options: [{ value: "4", displayLabel: "Standard" }],
+  },
+  { fieldId: apione.Models, type: types.MultiSelect, options: [] },
+  { fieldId: apione.ExpiresAt, type: types.DateTime, nullable: true },
+  { fieldId: apione.IdleDays, type: types.Number },
+]
+
+it("labels APIONE's fixed-date reset separately from the idle expiry", async () => {
+  const values = {
+    [apione.Name]: "example",
+    [apione.Group]: "4",
+    [apione.Models]: [],
+    [apione.ExpiresAt]: null,
+    [apione.IdleDays]: 10,
+  }
+  const onValuesChange = vi.fn()
+  render(
+    <AccountKeyResourceEditorDialog
+      editor={{
+        editorId: 1,
+        siteType: SITE_TYPES.APIONE,
+        mode: editorModes.Create,
+        fields: apioneFields,
+        initialValues: values,
+        values,
+      }}
+      onClose={vi.fn()}
+      onSubmit={vi.fn()}
+      onValuesChange={onValuesChange}
+    />,
+    { withUserPreferencesProvider: false, withThemeProvider: false },
+  )
+  const user = userEvent.setup()
+  const picker = screen.getByRole("button", {
+    name: "keyManagement:dialog.expiration",
+  })
+  const reset = "keyManagement:native.editor.apione.noFixedExpiry"
+  expect(picker).toHaveTextContent(reset)
+  await user.click(picker)
+  await user.click(screen.getByRole("button", { name: reset }))
+  expect(onValuesChange.mock.lastCall?.[1]).toMatchObject({
+    [apione.ExpiresAt]: "",
+    [apione.IdleDays]: 10,
+  })
+})
+
+it("reopens an APIONE offset expiry in local time and preserves untouched seconds", async () => {
+  const expiresAt = "2030-01-01T14:35:31+08:00"
+  const values = {
+    [apione.Name]: "example",
+    [apione.Group]: "4",
+    [apione.Models]: [],
+    [apione.ExpiresAt]: expiresAt,
+    [apione.IdleDays]: 0,
+    [apione.Enabled]: true,
+  }
+  const onSubmit = vi.fn()
+  render(
+    <AccountKeyResourceEditorDialog
+      editor={{
+        editorId: 1,
+        siteType: SITE_TYPES.APIONE,
+        mode: editorModes.Edit,
+        fields: [
+          ...apioneFields.map((field) =>
+            field.fieldId === apione.Group
+              ? { ...field, readOnly: true }
+              : field,
+          ),
+          { fieldId: apione.Enabled, type: types.Boolean },
+        ],
+        initialValues: values,
+        values,
+      }}
+      onClose={vi.fn()}
+      onSubmit={onSubmit}
+      onValuesChange={vi.fn()}
+    />,
+    { withUserPreferencesProvider: false, withThemeProvider: false },
+  )
+  expect(
+    screen.getByRole("button", { name: "keyManagement:dialog.expiration" }),
+  ).toHaveTextContent(
+    new Intl.DateTimeFormat("en", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(new Date(expiresAt)),
+  )
+  expect(
+    screen.getByText("keyManagement:native.editor.apione.lockedGroup"),
+  ).toBeInTheDocument()
+  expect(screen.queryByRole("spinbutton")).toBeNull()
+  await userEvent.click(
+    screen.getByTestId(KEY_MANAGEMENT_TEST_IDS.nativeEditorSubmitButton),
+  )
+  expect(onSubmit).toHaveBeenCalledWith(1, values)
+})
 
 it("sets and clears BananaRouter expiry from the create form", async () => {
   const definition = createBananaRouterKeyEditor({ groups: [] })

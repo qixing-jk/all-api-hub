@@ -509,6 +509,13 @@
       "allowlistHelp": "Phân cách bằng dấu phẩy hoặc dòng mới. Để trống nếu không giới hạn.",
       "allowWallet": "Cho phép dùng số dư",
       "allowWalletHelp": "Giữ cho khóa này tiếp tục hoạt động bằng số dư tài khoản sau khi hết hạn ngạch gói.",
+      "apione": {
+        "awaitingUse_other": "Sau lần dùng đầu tiên, hết hạn sau {{count}} ngày không sử dụng",
+        "expiryHelp": "Ngày hết hạn cố định được ưu tiên hơn thời gian không sử dụng.",
+        "idleDays": "Số ngày không sử dụng trước khi hết hạn (0 là vô hạn)",
+        "lockedGroup": "APIONE đã khóa nhóm giá của khóa này.",
+        "noFixedExpiry": "Không đặt ngày hết hạn cố định"
+      },
       "bananarouter": {
         "amountLimit": "Giới hạn số dư (CNY)",
         "amountLimitHelp": "Số dư mà khóa này được phép dùng. 0 nghĩa là không giới hạn. Số tiền là số dư CNY của trang, không phải ngân sách USD.",

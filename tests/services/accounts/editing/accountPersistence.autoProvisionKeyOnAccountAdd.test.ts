@@ -231,6 +231,32 @@ describe("accountPersistence auto-provision key on add", () => {
     expect(ensureAccountKeyMock).not.toHaveBeenCalled()
   })
 
+  it.each([true, false])(
+    "queues opted-in creation once after an immediate APIONE wallet read (available=%s)",
+    async (available) => {
+      if (!available)
+        fetchAccountDataMock.mockRejectedValueOnce(new Error("offline"))
+      const result = await validateAndSaveAccount({
+        ...luna,
+        url: "https://apione.ai",
+        siteName: "APIONE",
+        siteType: SITE_TYPES.APIONE,
+        userId: "alice@example.org",
+        options: {
+          deferDataRefresh: false,
+          backgroundProvisioning: Modes.Default,
+        },
+      })
+      expect(fetchAccountDataMock).toHaveBeenCalledOnce()
+      expect(result).toMatchObject({ success: true, provisioningQueued: true })
+      const storage = new Storage({ area: "local" })
+      expect(await storage.get("accountKeyProvisioning_jobs")).toMatchObject([
+        { accountId: result.accountId, mode: Modes.Default, status: "queued" },
+      ])
+      expect(ensureAccountKeyMock).not.toHaveBeenCalled()
+    },
+  )
+
   it("still saves the account when its local provisioning queue cannot be read", async () => {
     const storage = new Storage({ area: "local" })
     await storage.set("accountKeyProvisioning_jobs", "malformed")

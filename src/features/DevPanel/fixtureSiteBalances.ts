@@ -407,6 +407,14 @@ export function buildDevSiteFinancialScenarios(
             contractVersion: "usd/v1",
           }
           break
+        case SITE_TYPES.APIONE:
+          positions = [
+            position("balance", "12.34", {
+              collectionKey: WALLET_BALANCE_COLLECTION_KEY,
+              nature: BALANCE_NATURES.Prepaid,
+            }),
+          ]
+          break
         case SITE_TYPES.AIHUBMIX:
         case SITE_TYPES.DAYA:
         case SITE_TYPES.PMAPI:
