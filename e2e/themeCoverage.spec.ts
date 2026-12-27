@@ -22,6 +22,34 @@ import {
 } from "~~/e2e/utils/commonUserFlows"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
 
+test("dark settings search breadcrumbs stay readable on normal and selected rows", async ({
+  page,
+  extensionId,
+}) => {
+  await forceExtensionLanguage(page, "en")
+  await seedUserPreferences(await getServiceWorker(page.context()), {
+    themeMode: THEME_MODE.DARK,
+  })
+  await page.goto(
+    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#${MENU_ITEM_IDS.BASIC}`,
+  )
+  await page.getByRole("button", { name: "Open settings search" }).click()
+  const dialog = page.getByRole("dialog")
+  await dialog.getByRole("combobox").fill("theme")
+
+  for (const selected of [false, true]) {
+    const breadcrumb = dialog
+      .getByRole("option", { selected })
+      .getByText(/^Settings \/ General\b/)
+      .first()
+    await expect(breadcrumb).toBeVisible()
+    const { ratio } = await readColorContrast(breadcrumb)
+    expect
+      .soft(ratio, `selected=${selected}`)
+      .toBeGreaterThanOrEqual(MIN_CONTRAST_RATIO.TEXT)
+  }
+})
+
 for (const themeMode of [THEME_MODE.DARK, THEME_MODE.LIGHT]) {
   test(`account URL input keeps the group's background in ${themeMode} mode`, async ({
     page,
