@@ -583,44 +583,70 @@ describe("adding an account with background key creation", () => {
     ).toBeUndefined()
   })
 
-  it("retains a response for the original identity after an in-place edit", async () => {
-    const id = await add()
-    const original = (await accountQueries.getAccountById(id))!
-    const capture = vi.spyOn(apiCredentialProfilesStorage, "captureProfile")
-    prepare.mockResolvedValue({
-      coveredCount: 0,
-      entries: [
-        {
-          key: "first",
-          label: "first",
-          create: async () => {
-            await accountMutations.updateAccount(
-              id,
-              {
-                account_info: { ...original.account_info, id: "updated-user" },
-              },
-              { userTimestampMode: "preserve" },
-            )
-            return { createdSecret: oneTime(id), ref: null, facts: null }
+  it.each([true, false])(
+    "preserves the original response after an identity edit (session %s)",
+    async (session) => {
+      if (!session)
+        vi.spyOn(
+          browserStorage,
+          "setSessionStorageValues",
+        ).mockResolvedValueOnce(false)
+      const id = await add()
+      const original = (await accountQueries.getAccountById(id))!
+      const capture = vi.spyOn(apiCredentialProfilesStorage, "captureProfile")
+      prepare.mockResolvedValue({
+        coveredCount: 0,
+        entries: [
+          {
+            key: "first",
+            label: "first",
+            create: async () => {
+              await accountMutations.updateAccount(
+                id,
+                {
+                  account_info: {
+                    ...original.account_info,
+                    id: "updated-user",
+                  },
+                },
+                { userTimestampMode: "preserve" },
+              )
+              return { createdSecret: oneTime(id), ref: null, facts: null }
+            },
           },
+        ],
+      })
+      await resumeAddJobs()
+      if (!session) {
+        expect(capture).toHaveBeenCalledOnce()
+        const input = capture.mock.calls[0]![0]
+        expect(input.profile.apiKey).toBe(oneTime(id).secret)
+        expect(input.locator).toBeUndefined()
+        expect((await readAddJobs())[0]).toMatchObject({
+          unlinked: true,
+          status: Status.Saved,
+        })
+        return
+      }
+      expect(capture).not.toHaveBeenCalled()
+      const [job] = await readAddJobs()
+      expect(job?.status).toBe(Status.Temporary)
+      await accountMutations.updateAccount(
+        id,
+        {
+          account_info: original.account_info,
         },
-      ],
-    })
-    await resumeAddJobs()
-    expect(capture).not.toHaveBeenCalled()
-    const [job] = await readAddJobs()
-    expect(job?.status).toBe(Status.Temporary)
-    await accountMutations.updateAccount(
-      id,
-      {
-        account_info: original.account_info,
-      },
-      { userTimestampMode: "preserve" },
-    )
-    await actOnAddJob(job!, Action.RetryCapture)
-    await resumeAddJobs()
-    expect(capture).toHaveBeenCalledOnce()
-  })
+        { userTimestampMode: "preserve" },
+      )
+      await actOnAddJob(job!, Action.RetryCapture)
+      await resumeAddJobs()
+      expect(capture).toHaveBeenCalledOnce()
+      expect(capture.mock.calls[0]![0]).toMatchObject({
+        profile: { apiKey: oneTime(id).secret },
+        locator: { ref: { accountId: id } },
+      })
+    },
+  )
 
   it("does not start library capture after deletion completes", async () => {
     const id = await add()

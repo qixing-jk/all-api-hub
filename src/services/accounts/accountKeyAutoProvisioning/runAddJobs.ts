@@ -119,6 +119,21 @@ async function retainedResponse(job: AddJob) {
   return cached?.deliveryId === job.deliveryId ? cached.secret : undefined
 }
 
+/** Serialize session retention with deletion and reject superseded writes. */
+async function retainResponse(job: AddJob, secret: CreatedRuntimeSecret) {
+  let retained = false
+  const retain = () =>
+    updateAttempt(job, async (current) => {
+      if (current.status !== Status.Writing || !current.deliveryId) return
+      retained = await setSessionStorageValues({
+        [cacheKey(job)]: { deliveryId: current.deliveryId, secret },
+      })
+    })
+  // Retry a transient read with the same ownership and deletion checks.
+  await retain().catch(retain)
+  return retained
+}
+
 /** Cache only an undelivered response. Never fall back to persistent job metadata for plaintext. */
 async function capture(
   job: AddJob,
@@ -142,28 +157,23 @@ async function capture(
         current.identityFingerprint
     })
     if (!owned) return {}
-    // Keep the response recoverable in this session for the original login.
-    if (!sameIdentity)
-      throw new Error("Account identity changed during key creation")
-    const result = await captureProfileFromAccountToken(
-      creationProfileInput(secret),
-    )
+    const input = creationProfileInput(secret)
+    if (!sameIdentity) {
+      // Allow recovery under the original login. When session storage is
+      // unavailable, preserve the response without linking the replacement.
+      if (job.status === Status.Retry || (await retainResponse(job, secret)))
+        return { status: Status.Temporary }
+      delete input.locator
+    }
+    const result = await captureProfileFromAccountToken(input)
     return {
       profileIds: [...job.profileIds, result.profile.id],
-      unlinked: job.unlinked || result.status !== captures.Captured,
+      unlinked:
+        job.unlinked || !sameIdentity || result.status !== captures.Captured,
     }
   } catch {
     if (job.status === Status.Retry) return { status: Status.Temporary }
-    let retained = false
-    const retain = () =>
-      updateAttempt(job, async (current) => {
-        if (current.status !== Status.Writing || !current.deliveryId) return
-        retained = await setSessionStorageValues({
-          [cacheKey(job)]: { deliveryId: current.deliveryId, secret },
-        })
-      })
-    // Retry a transient read with the same ownership and deletion checks.
-    await retain().catch(retain)
+    const retained = await retainResponse(job, secret)
     return { status: retained ? Status.Temporary : Status.Lost }
   }
 }
