@@ -4,8 +4,14 @@ import { buildAllowanceSignals } from "~/features/ApiCredentialProfiles/allowanc
 import { OBSERVATION_STATUSES } from "~/services/amounts/financialConstants"
 import { apiCredentialProfilesStorage } from "~/services/apiCredentialProfiles/storage/profiles"
 import { refreshApiCredentialProfileTelemetry } from "~/services/apiCredentialProfiles/telemetry"
+import {
+  apiCredentialTelemetryBackoff,
+  scheduledContext,
+} from "~/services/apiCredentialProfiles/telemetryRefreshBackoff"
+import { credentialTelemetryScheduler } from "~/services/apiCredentialProfiles/telemetryScheduler"
 import { API_TYPES } from "~/services/verification/aiApiVerification"
 import { SiteHealthStatus } from "~/types"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 
 const { fetchApiCredentialModelIdsMock, storageData } = vi.hoisted(() => ({
   fetchApiCredentialModelIdsMock: vi.fn(),
@@ -1756,6 +1762,100 @@ describe("api credential profile telemetry", () => {
     )
     expect((await refresh()).lastConfirmedExpiry).toBeUndefined()
   })
+  it("keeps manual and scheduled checks usable without Web Locks", async () => {
+    vi.stubGlobal("navigator", {})
+    const profile = await apiCredentialProfilesStorage.createProfile({
+      name: "NewAPI",
+      apiType: API_TYPES.OPENAI_COMPATIBLE,
+      baseUrl: "https://newapi.example.com",
+      apiKey: "sk-newapi",
+      telemetryConfig: { mode: "newApiTokenUsage" },
+    })
+    vi.stubGlobal("fetch", async () => jsonResponse({}, 401))
+    for (const trigger of ["manual", "scheduled"] as const) {
+      const result = await refreshApiCredentialProfileTelemetry(
+        profile.id,
+        profile,
+        trigger,
+      )
+      expect(result.attempts).toContainEqual(
+        expect.objectContaining({ httpStatus: 401 }),
+      )
+    }
+  })
+
+  it.each(["manual", "scheduled"])(
+    "keeps the foreground result when a %s check starts first",
+    async (first) => {
+      const profile = await apiCredentialProfilesStorage.createProfile({
+        name: "NewAPI",
+        apiType: API_TYPES.OPENAI_COMPATIBLE,
+        baseUrl: "https://newapi.example.com",
+        apiKey: "sk-newapi",
+        telemetryConfig: { mode: "newApiTokenUsage" },
+      })
+      const started = createDeferred<void>()
+      const release = createDeferred<void>()
+      const fetchMock = vi.fn(async (): Promise<Response> => {
+        if (fetchMock.mock.calls.length === 1) {
+          started.resolve()
+          await release.promise
+          if (first === "scheduled")
+            return new Response("{}", {
+              status: 429,
+              headers: { "Retry-After": "7200" },
+            })
+        }
+        return jsonResponse({
+          code: true,
+          data: {
+            object: "token_usage",
+            total_granted: 500000,
+            total_used: 0,
+            total_available: 500000,
+            unlimited_quota: false,
+            expires_at: 1900000000,
+          },
+        })
+      })
+      vi.stubGlobal("fetch", fetchMock)
+      const manual = () =>
+        refreshApiCredentialProfileTelemetry(profile.id, profile)
+      const scheduled = () => credentialTelemetryScheduler.runScheduledRefresh()
+      if (first === "manual") {
+        const pending = manual()
+        await started.promise
+        const sweep = await scheduled()
+        release.resolve()
+        await expect(pending).resolves.toMatchObject({
+          source: "newApiTokenUsage",
+        })
+        expect(sweep.skipped).toBe(1)
+        expect(fetchMock).toHaveBeenCalledOnce()
+      } else {
+        const pending = scheduled()
+        await started.promise
+        expect((await manual()).source).toBe("newApiTokenUsage")
+        release.resolve()
+        await pending
+        const entry = await apiCredentialTelemetryBackoff.getEntry(
+          profile.id,
+          await scheduledContext(profile),
+        )
+        expect(entry?.retryAfterMs).toBe(7200000)
+        vi.advanceTimersByTime(3600000)
+        expect((await scheduled()).skipped).toBe(1)
+        expect(fetchMock).toHaveBeenCalledTimes(2)
+      }
+      const current = await apiCredentialProfilesStorage.getProfileById(
+        profile.id,
+      )
+      expect(current?.telemetrySnapshot?.facts?.usage?.expiresAt).toBe(
+        1900000000000,
+      )
+    },
+  )
+
   it("does not start a scheduled query for a key replaced since listing", async () => {
     const profile = await apiCredentialProfilesStorage.createProfile({
       name: "NewAPI",

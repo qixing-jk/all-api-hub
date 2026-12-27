@@ -206,6 +206,23 @@ async function sendConfiguredChannels(
   for (const { channel, send } of networkDeliveries) {
     if (!shouldSendChannel(channel) || !channels[channel].enabled) continue
     try {
+      // A previous destination may have been pending while the user disabled
+      // credential alerts or changed where their profile details should go.
+      if (
+        payload.task === TASK_NOTIFICATION_TASKS.CredentialAllowance &&
+        deliveryResults.length
+      ) {
+        const prefs = await userPreferences.getPreferences()
+        const current = normalizeTaskNotificationPreferences(
+          prefs.taskNotifications,
+        )
+        if (!isTaskNotificationEnabled(payload, current, options)) break
+        if (
+          JSON.stringify(current.channels[channel]) !==
+          JSON.stringify(channels[channel])
+        )
+          continue
+      }
       deliveryResults.push(await send())
     } catch (error) {
       handleChannelFailure(channel, error)

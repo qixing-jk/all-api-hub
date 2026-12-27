@@ -10,9 +10,12 @@ import type {
   ApiCredentialTelemetryTokenUsage,
 } from "~/types/apiCredentialProfiles"
 
+/** No scheduled request was admitted because a manual check is still running. */
+export class ManualTelemetryRefreshInProgressError extends Error {}
+
 /** A completed request whose result was invalidated by newer credential work. */
 export class TelemetryRefreshSupersededError extends Error {
-  constructor() {
+  constructor(readonly retryAfterMs?: number) {
     super("Telemetry refresh superseded by a newer request or configuration")
     this.name = "TelemetryRefreshSupersededError"
   }

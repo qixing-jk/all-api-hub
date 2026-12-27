@@ -253,7 +253,12 @@ describe("credentialTelemetryScheduler", () => {
     mockRefreshTelemetry.mockRejectedValueOnce(
       new TelemetryRefreshSupersededError(),
     )
-    await credentialTelemetryScheduler.runScheduledRefresh()
+    expect(
+      await credentialTelemetryScheduler.runScheduledRefresh(),
+    ).toMatchObject({
+      failed: 1,
+      skipped: 0,
+    })
     expect(mockBackoffRecordOutcome).not.toHaveBeenCalled()
     expect(mockNotifyTaskResult).not.toHaveBeenCalled()
   })
@@ -747,6 +752,38 @@ describe("credentialTelemetryScheduler", () => {
     )
     await credentialTelemetryScheduler.runScheduledRefresh()
     expect(mockNotifyTaskResult).toHaveBeenCalledTimes(2)
+  })
+
+  it("retains delivered quota but rechecks the deadline after a failed manual refresh", async () => {
+    const profile = buildProfile()
+    const snapshot = profile.telemetrySnapshot!
+    snapshot.facts!.usage = { expiresAt: 1000 }
+    mockListProfiles.mockResolvedValue([profile])
+    mockGetProfileById.mockResolvedValue(profile)
+    mockRefreshTelemetry.mockResolvedValue(snapshot)
+    const levels = new Map<string, string>()
+    mockGetLevel.mockImplementation((_, id) => levels.get(id))
+    mockRecordLevel.mockImplementation(({ signalId, nextLevel }) =>
+      levels.set(signalId, nextLevel),
+    )
+    mockNotifyTaskResult.mockImplementationOnce(async () => {
+      mockGetProfileById.mockResolvedValueOnce({
+        ...profile,
+        telemetrySnapshot: {
+          ...snapshot,
+          source: undefined,
+          lastSyncTime: 2000,
+          facts: {},
+          lastConfirmedExpiry: 1500,
+        },
+      })
+      return true
+    })
+    await credentialTelemetryScheduler.runScheduledRefresh()
+    expect([...levels.keys()]).toEqual([expect.stringMatching(/^quota:/)])
+    await credentialTelemetryScheduler.runScheduledRefresh()
+    expect(mockNotifyTaskResult.mock.calls[1]![0].message).not.toContain("\n")
+    expect(levels.has("expiry:token")).toBe(true)
   })
 
   it("rearms a recovered wallet even behind an unchanged critical quota", async () => {

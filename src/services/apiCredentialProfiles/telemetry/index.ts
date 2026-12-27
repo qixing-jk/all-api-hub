@@ -16,11 +16,15 @@ import {
   createAttempt,
   prepareTelemetrySecrets,
 } from "~/services/apiCredentialProfiles/telemetry/attempts"
-import { TelemetryRefreshSupersededError } from "~/services/apiCredentialProfiles/telemetry/contracts"
+import {
+  ManualTelemetryRefreshInProgressError,
+  TelemetryRefreshSupersededError,
+} from "~/services/apiCredentialProfiles/telemetry/contracts"
 import {
   hasTelemetryUsageData,
   resolveTelemetryModes,
 } from "~/services/apiCredentialProfiles/telemetry/modePlanner"
+import { getRetryAfterDelayMs } from "~/services/apiCredentialProfiles/telemetry/retryAfter"
 import { buildTelemetrySnapshot } from "~/services/apiCredentialProfiles/telemetry/snapshotBuilder"
 import type {
   ApiCredentialProfile,
@@ -38,12 +42,33 @@ import {
 export async function refreshApiCredentialProfileTelemetry(
   profileId: string,
   expected?: ApiCredentialProfile,
+  trigger: "manual" | "scheduled" = "manual",
 ): Promise<ApiCredentialTelemetrySnapshot> {
-  const profile = await apiCredentialProfilesStorage.beginTelemetryRefresh(
-    profileId,
-    expected,
-  )
+  const admit = () =>
+    apiCredentialProfilesStorage.beginTelemetryRefresh(profileId, expected)
+  const locks = globalThis.navigator?.locks
+  if (!locks?.request) return refreshAdmittedProfile(await admit())
 
+  // Manual checks can still supersede each other. An alarm must yield to them,
+  // and holds the exclusive lock only during admission, never over the network.
+  const name = `all-api-hub:credential-refresh:${profileId}`
+  if (trigger === "manual")
+    return locks.request(name, { mode: "shared" }, async () =>
+      refreshAdmittedProfile(await admit()),
+    )
+  const profile = await locks.request(
+    name,
+    { ifAvailable: true },
+    async (lock) => {
+      if (!lock) throw new ManualTelemetryRefreshInProgressError()
+      return admit()
+    },
+  )
+  return refreshAdmittedProfile(profile)
+}
+
+/** Query one admitted generation and commit only if it is still current. */
+async function refreshAdmittedProfile(profile: ApiCredentialProfile) {
   const config = coerceApiCredentialTelemetryConfig(profile.telemetryConfig, {
     baseUrl: profile.baseUrl,
   })
@@ -118,7 +143,8 @@ export async function refreshApiCredentialProfileTelemetry(
       ? FINANCIAL_ENUMERATION.Complete
       : FINANCIAL_ENUMERATION.Partial,
   )
-  if (!accepted.accepted) throw new TelemetryRefreshSupersededError()
+  if (!accepted.accepted)
+    throw new TelemetryRefreshSupersededError(getRetryAfterDelayMs(attempts))
   if (!accepted.profile.telemetrySnapshot)
     throw new Error("Telemetry context changed before acceptance")
   return accepted.profile.telemetrySnapshot

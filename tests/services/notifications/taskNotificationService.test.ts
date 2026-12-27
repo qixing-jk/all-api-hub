@@ -2277,6 +2277,38 @@ describe("taskNotificationService", () => {
       }),
     ).toBe(TASK_NOTIFICATION_STATUSES.Failure)
   })
+  it.each(["task", "destination", "url", "unchanged"])(
+    "rechecks credential delivery after a pending browser notification (%s)",
+    async (change) => {
+      const task = TASK_NOTIFICATION_TASKS.CredentialAllowance
+      const prefs = structuredClone(DEFAULT_TASK_NOTIFICATION_PREFERENCES)
+      prefs.channels.webhook = {
+        enabled: true,
+        url: "https://hooks.example.com/first",
+      }
+      getPreferencesMock.mockImplementation(async () => ({
+        taskNotifications: structuredClone(prefs),
+      }))
+      createNotificationMock.mockImplementationOnce(async () => {
+        if (change === "task") prefs.tasks[task] = false
+        if (change === "destination") prefs.channels.webhook.enabled = false
+        if (change === "url")
+          prefs.channels.webhook.url = "https://hooks.example.com/other"
+        return getTaskNotificationId(task)
+      })
+      expect(
+        await notifyTaskResult({
+          task,
+          status: TASK_NOTIFICATION_STATUSES.Success,
+          title: "Work credential",
+          message: "Low quota",
+        }),
+      ).toBe(true)
+      expect(createNotificationMock).toHaveBeenCalledOnce()
+      expect(fetchMock).toHaveBeenCalledTimes(change === "unchanged" ? 1 : 0)
+    },
+  )
+
   it("gives successive credential notifications separate clickable slots", () => {
     const task = TASK_NOTIFICATION_TASKS.CredentialAllowance
     const first = getTaskNotificationId(task)

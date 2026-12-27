@@ -48,7 +48,10 @@ import { createLogger } from "~/utils/core/logger"
 import { t } from "~/utils/i18n/core"
 
 import { confirmedProfileExpiry } from "./telemetry/config"
-import { TelemetryRefreshSupersededError } from "./telemetry/contracts"
+import {
+  ManualTelemetryRefreshInProgressError,
+  TelemetryRefreshSupersededError,
+} from "./telemetry/contracts"
 
 const logger = createLogger("CredentialTelemetryScheduler")
 
@@ -283,6 +286,7 @@ class CredentialTelemetryScheduler {
         const snapshot = await refreshApiCredentialProfileTelemetry(
           profile.id,
           profile,
+          "scheduled",
         )
         // A usage adapter supplying the snapshot's source is the only signal
         // that this provider is actually readable; models alone is not enough.
@@ -312,16 +316,25 @@ class CredentialTelemetryScheduler {
       } catch (error) {
         // One bad endpoint must not abort the sweep. A fetch that threw still
         // leaves any 429 cooldown in the persisted snapshot, so read it back.
+        if (error instanceof ManualTelemetryRefreshInProgressError) {
+          skipped += 1
+          continue
+        }
         failed += 1
-        if (error instanceof TelemetryRefreshSupersededError) continue
+        const superseded = error instanceof TelemetryRefreshSupersededError
+        if (superseded && !error.retryAfterMs) continue
         const now = Date.now()
-        if (profile.telemetrySnapshot)
+        if (!superseded && profile.telemetrySnapshot)
           snapshots.set(profile.id, {
             context,
             snapshot: profile.telemetrySnapshot,
             expiryOnly: true,
           })
-        const retryAfterMs = await readPersistedRetryAfterMs(profile.id)
+        // A rejected snapshot cannot replace the manual result. Its provider
+        // deadline still applies if recordOutcome finds the same query under lock.
+        const retryAfterMs = superseded
+          ? error.retryAfterMs
+          : await readPersistedRetryAfterMs(profile.id)
         await apiCredentialTelemetryBackoff
           .recordOutcome({
             profileId: profile.id,
@@ -453,6 +466,10 @@ class CredentialTelemetryScheduler {
         for (const signal of crossings) {
           if (
             refreshedSignals &&
+            // Missing financial data cannot establish recovery. A known
+            // deadline can still change even when the usage request failed.
+            (saved.source ||
+              signal.kind === API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS.Expiry) &&
             !refreshedSignals.some(
               (next) =>
                 next.id === signal.id &&
