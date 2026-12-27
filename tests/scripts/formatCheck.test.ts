@@ -145,24 +145,27 @@ it.each([
   },
 )
 
-it("discards results when an ignored Tailwind import changes and is restored during formatting", () => {
-  write(".prettierignore", "*\n!*.html\n")
-  write(
-    ".prettierrc.mjs",
-    'export default { plugins: ["sorting"], tailwindStylesheet: "./main.css" }',
-  )
-  write("nested/tokens.css", "@utility later { color: blue; }")
-  write("page.html", '<div class="later flex"></div>\n')
-  // Temporarily remove a utility only while the real sorter is running.
-  const sorter = import.meta.resolve("prettier-plugin-tailwindcss")
-  write("node_modules/sorting/package.json", '{"main":"index.mjs"}')
-  write(
-    "node_modules/sorting/index.mjs",
-    `
+it.each(["nested/tokens.css", "node_modules/theme/tokens.css"])(
+  "discards results when %s changes and is restored during formatting",
+  (stylesheet) => {
+    write(".prettierignore", "*\n!*.html\n")
+    write(
+      ".prettierrc.mjs",
+      'export default { plugins: ["sorting"], tailwindStylesheet: "./main.css" }',
+    )
+    write("main.css", `@import "./${stylesheet}";`)
+    write(stylesheet, "@utility later { color: blue; }")
+    write("page.html", '<div class="later flex"></div>\n')
+    // Temporarily remove a utility only while the real sorter is running.
+    const sorter = import.meta.resolve("prettier-plugin-tailwindcss")
+    write("node_modules/sorting/package.json", '{"main":"index.mjs"}')
+    write(
+      "node_modules/sorting/index.mjs",
+      `
     export * from ${JSON.stringify(sorter)}
     import fs from "node:fs"
     if (process.env.FORMAT_TEST_EDIT_STYLES) {
-      const file = "nested/tokens.css"
+      const file = ${JSON.stringify(stylesheet)}
       const original = fs.readFileSync(file)
       const stat = fs.statSync(file)
       fs.writeFileSync(file, "/* temporary */")
@@ -172,15 +175,16 @@ it("discards results when an ignored Tailwind import changes and is restored dur
       })
     }
     `,
-  )
-  const edited = runWithEnv({ FORMAT_TEST_EDIT_STYLES: "1" }, [])
-  expect(edited.status, edited.stderr).toBe(0)
-  const retries = [run("--no-cache"), run()]
-  expect(retries.map((result) => result.status)).toEqual([1, 1])
-  for (const result of retries) {
-    expect(result.stderr).toContain("page.html")
-  }
-})
+    )
+    const edited = runWithEnv({ FORMAT_TEST_EDIT_STYLES: "1" }, [])
+    expect(edited.status, edited.stderr).toBe(0)
+    const retries = [run("--no-cache"), run()]
+    expect(retries.map((result) => result.status)).toEqual([1, 1])
+    for (const result of retries) {
+      expect(result.stderr).toContain("page.html")
+    }
+  },
+)
 
 it("reuses clean results only while formatter inputs match", () => {
   const check = (...args: string[]) => {

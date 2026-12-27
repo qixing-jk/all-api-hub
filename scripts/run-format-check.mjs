@@ -15,7 +15,7 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 /** Fingerprint external inputs by content, even across pnpm hard-link changes. */
 function cacheKey(inputs) {
   // Older entries may reflect transient edits to ignored stylesheet imports.
-  const hash = createHash("sha256").update("v3\0").update(process.version)
+  const hash = createHash("sha256").update("v4\0").update(process.version)
   for (const file of [...inputs].sort()) {
     hash.update(file).update("\0").update(readFileSync(file)).update("\0")
   }
@@ -73,14 +73,12 @@ async function prepareCache() {
 async function inputsUnchanged({ temporary, file, inputs, startedAt }) {
   if (cacheKey(inputs) !== path.basename(file)) return false
   // Ignored imports can change and revert without changing the final hash.
-  // pnpm hard links can change ctime alone on shared, installed dependencies.
+  // Only package version manifests tolerate pnpm hard-link ctime changes.
+  // Stylesheets in node_modules affect sorting just like local imports.
   for (const input of inputs) {
     const stat = statSync(input)
-    const installed = path
-      .resolve(input)
-      .split(path.sep)
-      .includes("node_modules")
-    if (stat.mtimeMs >= startedAt || (!installed && stat.ctimeMs >= startedAt))
+    const manifest = path.basename(input) === "package.json"
+    if (stat.mtimeMs >= startedAt || (!manifest && stat.ctimeMs >= startedAt))
       return false
   }
   const { parse } = await import("flatted")
