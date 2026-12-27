@@ -41,7 +41,9 @@ function tokenRates(
   const rates: PricingPlan["rates"] = {}
   for (const [key, field] of tokenFields) {
     const ordinary = amount(price[field], TOKENS_PER_MILLION)
-    const override = amount(tier?.[field], TOKENS_PER_MILLION)
+    const rawOverride = tier?.[field]
+    const override = amount(rawOverride, TOKENS_PER_MILLION)
+    if (rawOverride !== undefined && override === undefined) return
     const factor =
       key === meter.OUTPUT || key === meter.IMAGE_OUTPUT
         ? premium?.output
@@ -92,14 +94,29 @@ function inputTier(
 function tokenPlan(price: Wire, plan: PricingPlan): PricingPlan | undefined {
   const tiers = price.contextTiers
   if (Array.isArray(tiers) && tiers.length) {
+    // Token comparisons ignore request limits, so even the first tier needs
+    // a bounded rule. An unmatched length has no published price.
+    plan.requiresRuleMatch = true
     let previous = 0
     for (const tier of tiers) {
       if (!isRecord(tier)) return
       const limit = amount(tier.threshold)
       const rates = tokenRates(price, tier)
-      if (!limit || limit <= previous || !rates) return
-      if (!previous) plan.rates = rates
-      else plan.rules.push(inputTier(previous + 1, rates, limit))
+      if (
+        !limit ||
+        limit <= previous ||
+        !Number.isSafeInteger(limit + 1) ||
+        !rates
+      )
+        return
+      if (previous === 0) {
+        // Keep the first band visible for group comparisons. Its matching
+        // rule inherits these rates without publishing a duplicate row.
+        plan.rates = rates
+        plan.rules.push(inputTier(0, {}, limit))
+      } else {
+        plan.rules.push(inputTier(previous + 1, rates, limit))
+      }
       previous = limit
     }
     plan.limits = { inputTokens: previous }

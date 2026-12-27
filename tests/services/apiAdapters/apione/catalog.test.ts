@@ -159,20 +159,32 @@ it("starts at the first context tier and switches after its inclusive ceiling", 
     ],
   }).data[0]!
   const plan = model.pricingPlan!
-  expect(plan.rates).toMatchObject({
-    input: { amount: 0.825 },
-    output: { amount: 3.301 },
-    cacheRead: { amount: 0.26 },
+  expect(calculateModelPrice(model, 0.45)).toMatchObject({
+    usdPerMillionTokens: {
+      input: expect.closeTo(0.37125, 8),
+      output: expect.closeTo(1.48545, 8),
+      cacheRead: expect.closeTo(0.117, 8),
+    },
+  })
+  expect(model.token_price_usd_per_million).toMatchObject({
+    input: 0.825,
+    output: 3.301,
+    cache_read: 0.26,
   })
   expect(plan.rules).toMatchObject([
     {
-      conditions: [{ axis: "inputTokens", min: 32001 }],
+      conditions: [{ axis: "inputTokens", min: 0, maxExclusive: 32001 }],
+    },
+    {
+      conditions: [{ axis: "inputTokens", min: 32001, maxExclusive: 300001 }],
       rates: { input: { amount: 1.4 }, output: { amount: 4.4 } },
     },
   ])
   for (const [inputTokens, expected] of [
+    [0, 0.37125],
     [32000, 0.37125],
     [32001, 0.63],
+    [300000, 0.63],
   ] as const) {
     const quote = quoteCanonicalModelPrice(
       model,
@@ -183,7 +195,70 @@ it("starts at the first context tier and switches after its inclusive ceiling", 
     expect(quote.amount).toBeCloseTo(expected, 8)
   }
   expect(plan.limits?.inputTokens).toBe(300000)
+  expect(
+    quoteCanonicalModelPrice(
+      model,
+      { purpose: "token-index", inputTokens: 300001, usage: { input: 1 } },
+      { groupMultiplier: 0.45 },
+    ),
+  ).toMatchObject({
+    status: "unavailable",
+    issues: [{ code: "price-range-unavailable" }],
+  })
   expect(model.groupAccess?.kind).toBe("not-applicable")
+})
+
+it("honors a single published context ceiling even for unit comparisons", () => {
+  const model = squareModel({
+    ...standard,
+    contextTiers: [{ threshold: "1000000" }],
+  }).data[0]!
+  const quote = (inputTokens?: number) =>
+    quoteCanonicalModelPrice(
+      model,
+      { purpose: "token-index", inputTokens, usage: { input: 1 } },
+      { groupMultiplier: 1 },
+    )
+  expect(quote(1000000)).toMatchObject({ status: "complete", amount: 4 })
+  expect(quote(1000001).status).toBe("unavailable")
+  expect(quote().status).toBe("unavailable")
+})
+
+it("does not reuse the Qwen base price for a malformed second tier", () => {
+  const model = squareModel({
+    billingMode: "token",
+    inputPriceMicro: "29000",
+    outputPriceMicro: "287000",
+    contextTiers: [
+      { threshold: "128000", inputPriceMicro: "29000" },
+      {
+        threshold: "256000",
+        inputPriceMicro: "?",
+        outputPriceMicro: "1147000",
+      },
+    ],
+  }).data[0]!
+  const quote = quoteCanonicalModelPrice(
+    model,
+    { purpose: "token-index", inputTokens: 128001, usage: { input: 1 } },
+    { groupMultiplier: 1 },
+  )
+  expect(quote.status).toBe("unavailable")
+  expect(model.price_metadata?.precision).toBe("unavailable")
+})
+
+it("rejects malformed long-context overrides instead of applying a premium", () => {
+  const model = squareModel({
+    ...standard,
+    has1mContext: true,
+    context1mThreshold: "100000",
+    inputPremiumNum: "2",
+    inputPremiumDenom: "1",
+    outputPremiumNum: "3",
+    outputPremiumDenom: "2",
+    context1mCacheReadPriceMicro: "?",
+  }).data[0]!
+  expect(model.price_metadata?.precision).toBe("unavailable")
 })
 
 it("recognizes explicit token rates and long-context premiums with native overrides", () => {

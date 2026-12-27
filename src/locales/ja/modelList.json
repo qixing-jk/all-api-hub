@@ -434,7 +434,7 @@
     "discount": "{{percent}}% 割引",
     "excessInputImage": "超過入力画像 {{price}} / 枚",
     "freeInputImages_other": "無料入力画像：{{count}} 枚",
-    "groupRates": "下表の料金はグループ倍率 {{multiplier}} 倍を適用済みです",
+    "groupRates": "このグループの料金にはグループ倍率 {{multiplier}} 倍が適用されています",
     "lockedRoute": "固定中 · {{group}}",
     "lowest": "最安",
     "lowestAll": "全項目で最安",
