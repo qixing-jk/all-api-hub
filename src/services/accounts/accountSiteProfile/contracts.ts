@@ -75,6 +75,8 @@ export type AccountSiteUrlProfile = {
   /** Apply canonical URL rules without an explicit site-type hint. */
   inferFromHostname?: boolean
   loginOrigin?: string
+  /** Console routes are rooted at the selected deployment, even for pasted dashboard URLs. */
+  storeOriginOnly?: boolean
   storageOrigin?: string
   /** Canonical browser/API origin used by automatic account detection. */
   autoDetectOrigin?: string
