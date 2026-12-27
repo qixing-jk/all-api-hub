@@ -64,6 +64,72 @@ const HOST_ROOT_LAYOUT_TEST =
 // remain sequential; ordinary CI can schedule these independent cases freely.
 parallelizeShardableSpec({ preserveSharedProfileOrder: true })
 
+test("minimizes a running webpage test and recalls the draft without replaying it", async ({
+  context,
+  page,
+}) => {
+  const worker = await getServiceWorker(context)
+  await seedAutoDetectApiCheckPreferences(worker)
+  let runs = 0
+  await context.route(`${API_BASE_URL}/v1/chat/completions`, async () => {
+    runs++
+    await new Promise(() => {})
+  })
+  const { modal, contentHost } =
+    await openApiCheckModalFromCopiedCredentials(page)
+  const { session, actions } = enApiCheck.modal
+  const button = (name: string) =>
+    contentHost.getByRole("button", { name, exact: true })
+  const trigger = (selectionText: string) =>
+    sendApiCheckContextMenuTrigger(worker, {
+      pageUrl: TEST_PAGE_URL,
+      selectionText,
+    })
+  const other = `base_url=${API_BASE_URL}\napi_key=sk-another-test-credential`
+  const source = modal.locator("#api-check-source-text")
+  await button("Extraction source").click()
+  await source.fill((await source.inputValue()) + "\nDraft notes")
+  await expect(
+    modal.getByTestId(WEB_AI_API_CHECK_TEST_IDS.modelId).first(),
+  ).toContainText("gpt-4o-mini")
+  await button(actions.test).click()
+  await expect.poll(() => runs).toBe(1)
+  await button(session.minimize).click()
+  await expect(modal).toBeHidden()
+  await expect(page.locator("xpath=/html/body")).not.toHaveCSS(
+    "overflow",
+    "hidden",
+  )
+  await page.locator("#copy-from-clipboard").focus()
+  await expect(page.locator("#copy-from-clipboard")).toBeFocused()
+  await trigger(other)
+  await expect(button(session.replace)).toBeDisabled()
+  await expect(button(session.replace)).toHaveAccessibleDescription(
+    "Wait for the test to finish or stop it before using the new selection.",
+  )
+  await button(session.stop).click()
+  await expect(button(session.replace)).toBeEnabled()
+  await expect(button(session.replace)).toHaveAccessibleDescription("")
+  await button(session.continue).click()
+  await expect(source).toHaveValue(/Draft notes$/)
+  await expect(modal).toContainText(enApiCheck.modal.messages.testStopped)
+  await modal
+    .getByTestId(WEB_AI_API_CHECK_TEST_IDS.backdrop)
+    .click({ position: { x: 3, y: 3 } })
+  await expect(modal).toHaveCount(0)
+  await expect(button(session.restore)).toHaveCount(0)
+  await trigger("")
+  await expect(button(session.reextract)).toBeVisible()
+  await button("Extraction source").click()
+  await expect(source).toHaveValue(/Draft notes$/)
+  await expect(modal).toContainText(enApiCheck.modal.messages.testStopped)
+  await button(session.reextract).click()
+  await expect(modal).not.toContainText(enApiCheck.modal.messages.testStopped)
+  await button("Extraction source").click()
+  await expect(source).not.toHaveValue(/Draft notes$/)
+  expect(runs).toBe(1)
+})
+
 test("web batch Stop remains clickable after credentials are cleared", async ({
   context,
   page,
@@ -107,6 +173,13 @@ test("web context test keeps Stop accessible with the mobile list collapsed", as
   })
   const { modal } = await openApiCheckModalFromCopiedCredentials(page)
   const workspace = modal.getByTestId("verification-workspace")
+  const header = modal.getByTestId("verification-header")
+  const titleRow = header.getByRole("heading").locator("..")
+  const settings = header.getByRole("button", { name: "Settings", exact: true })
+  const row = (await titleRow.boundingBox())!
+  expect(
+    (await settings.boundingBox())!.x - row.x - row.width,
+  ).toBeGreaterThanOrEqual(16)
   await expect(
     modal.getByRole("dialog", { name: "Tests", exact: true }),
   ).toBeVisible()
@@ -475,9 +548,13 @@ test("web model list keeps its filter and selection when choosing a test model",
   await expect(active).toContainText(
     "Selected gpt-4.1 as the current test model.",
   )
-  await search.clear()
+  await search.press("Escape")
+  await expect(search).toHaveValue("")
+  await expect(search).toBeFocused()
   await expect(active.getByText("gpt-4o-mini", { exact: true })).toBeVisible()
   expect(requests).toBe(beforeSelection)
+  await search.press("Escape")
+  await expect(modal).toHaveCount(0)
 })
 
 test("web probe completion survives clearing the key before closing", async ({
@@ -3605,6 +3682,8 @@ test("opens the API check modal from the background context-menu message path", 
     API_BASE_URL,
   )
 
+  // Automatic discovery records the address only after a successful response.
+  await waitForDiscoveredModel(modal)
   await modal.getByTestId(WEB_AI_API_CHECK_TEST_IDS.closeButton).click()
   await expect(modal).toBeHidden()
   await sendApiCheckContextMenuTrigger(serviceWorker, {

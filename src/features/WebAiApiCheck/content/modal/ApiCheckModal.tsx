@@ -1,12 +1,19 @@
 import type { TFunction } from "i18next"
-import { Settings, X } from "lucide-react"
+import { Minus, Settings, X } from "lucide-react"
 import type {
   KeyboardEvent as ReactKeyboardEvent,
   RefCallback,
   RefObject,
 } from "react"
 
-import { ActionGroup, Button, IconButton, InlineMessage } from "~/components/ui"
+import {
+  ActionGroup,
+  Button,
+  IconButton,
+  InlineMessage,
+  NoticeActionButton,
+} from "~/components/ui"
+import { hasOpenFloatingLayer } from "~/components/ui/floating-layer"
 import {
   Popover,
   PopoverContent,
@@ -30,6 +37,7 @@ import { cn } from "~/lib/utils"
 
 import { ApiCheckProfileOptions } from "./ApiCheckProfileOptions"
 import { ApiCheckRequestConfiguration } from "./ApiCheckRequestConfiguration"
+import { ApiCheckReturnControl } from "./ApiCheckReturnControl"
 
 interface ApiCheckModalProps {
   t: TFunction<["webAiApiCheck", "common", "aiApiVerification"]>
@@ -57,7 +65,10 @@ export function ApiCheckModal(props: ApiCheckModalProps) {
     <SelectPortalContainerProvider
       value={props.view.popoverPortalContainer ?? undefined}
     >
-      <ApiCheckModalContent {...props} />
+      <ApiCheckModalContent key={props.view.sessionId} {...props} />
+      {props.view.isMinimized && (
+        <ApiCheckReturnControl view={props.view} actions={props.actions} />
+      )}
     </SelectPortalContainerProvider>
   )
 }
@@ -72,6 +83,8 @@ function ApiCheckModalContent({ t, view, actions, refs }: ApiCheckModalProps) {
     <div
       data-testid={WEB_AI_API_CHECK_TEST_IDS.modal}
       data-verification-layer-root
+      inert={view.isMinimized}
+      style={{ visibility: view.isMinimized ? "hidden" : undefined }}
       className="pointer-events-none fixed inset-0 z-2147483647"
     >
       <div
@@ -100,14 +113,28 @@ function ApiCheckModalContent({ t, view, actions, refs }: ApiCheckModalProps) {
             "verification-dialog pointer-events-auto flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-xl border border-border bg-background shadow-xl",
             preparing ? "max-w-4xl" : "max-w-[100rem]",
           )}
-          onKeyDown={stopHostPageKeyboardShortcuts}
+          onKeyDown={(event) => {
+            stopHostPageKeyboardShortcuts(event)
+            if (
+              event.key === "Escape" &&
+              !event.defaultPrevented &&
+              !event.nativeEvent.isComposing &&
+              view.canClose &&
+              event.currentTarget.contains(event.target as Node) &&
+              !hasOpenFloatingLayer(
+                event.currentTarget.closest("[data-verification-layer-root]"),
+              )
+            ) {
+              actions.close()
+            }
+          }}
           onKeyUp={stopHostPageKeyboardShortcuts}
         >
           <div
             data-testid="verification-header"
             className="relative shrink-0 border-b border-border px-4 py-density-4 sm:px-6"
           >
-            <div className="pr-8">
+            <div className="pr-20">
               <VerificationDialogHeader
                 portalContainer={view.popoverPortalContainer ?? undefined}
                 title={
@@ -124,7 +151,7 @@ function ApiCheckModalContent({ t, view, actions, refs }: ApiCheckModalProps) {
             <Popover>
               <PopoverTrigger asChild>
                 <IconButton
-                  className="absolute top-4 right-12"
+                  className="absolute top-4 right-20"
                   aria-label={t("common:labels.settings")}
                   variant="ghost"
                   size="sm"
@@ -142,7 +169,17 @@ function ApiCheckModalContent({ t, view, actions, refs }: ApiCheckModalProps) {
                 <ApiCheckSiteAccessControl pageUrl={view.pageUrl} />
               </PopoverContent>
             </Popover>
-            {/* Dismiss on pointer press so an open floating hint cannot consume the close click. */}
+            <IconButton
+              className="absolute top-4 right-12"
+              aria-label={t("webAiApiCheck:modal.session.minimize")}
+              variant="ghost"
+              size="sm"
+              onClick={actions.minimize}
+              disableAutoTooltip
+              title={t("webAiApiCheck:modal.session.minimize")}
+            >
+              <Minus className="size-4" />
+            </IconButton>
             <IconButton
               className="absolute top-4 right-4"
               data-testid={WEB_AI_API_CHECK_TEST_IDS.closeButton}
@@ -155,6 +192,17 @@ function ApiCheckModalContent({ t, view, actions, refs }: ApiCheckModalProps) {
             >
               <X className="h-4 w-4" />
             </IconButton>
+            {view.restoredDraft && (
+              <InlineMessage tone="info" size="sm" className="mt-2">
+                {t("webAiApiCheck:modal.session.restored")}{" "}
+                <NoticeActionButton
+                  disabled={!view.canClose}
+                  onClick={actions.reextract}
+                >
+                  {t("webAiApiCheck:modal.session.reextract")}
+                </NoticeActionButton>
+              </InlineMessage>
+            )}
           </div>
 
           <div

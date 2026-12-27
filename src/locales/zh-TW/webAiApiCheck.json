@@ -73,7 +73,18 @@
       "description": "貼上網頁中的內容，自動辨識 Base URL 和 API Key；也可以直接填寫。資訊齊全後，再選擇要執行的測試。",
       "title": "先辨識 API 連線資訊"
     },
-    "privacyHint": "API Key 會被視為敏感資訊：預設隱藏，且除非你主動儲存到 API 憑據庫，否則不會持久化儲存任何資料。",
+    "privacyHint": "未儲存的草稿只保留在本頁記憶體中。只有主動儲存至 API 憑證庫，才會永久儲存金鑰。",
+    "session": {
+      "conflict": "偵測到新選取的文字。使用後會取代目前的草稿和測試結果。",
+      "continue": "繼續原測試",
+      "minimize": "最小化",
+      "reextract": "重新擷取",
+      "replace": "使用新選文",
+      "replaceHint": "請等待測試完成，或先停止測試，再使用新選文。",
+      "restore": "返回 API 測試",
+      "restored": "已還原此頁記憶體中未儲存的草稿。",
+      "stop": "停止"
+    },
     "sourceText": {
       "placeholder": "將 Base URL 和 API Key 貼上到這裡，或使用右鍵選單從選中文字預填。"
     },

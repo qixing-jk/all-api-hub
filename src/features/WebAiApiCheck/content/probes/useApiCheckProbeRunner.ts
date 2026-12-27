@@ -126,7 +126,12 @@ export function useApiCheckProbeRunner({
   const concurrency = useVerificationConcurrency(
     VERIFICATION_CONCURRENCY_KINDS.Routine,
   )
-  const [isRunningAll, setIsRunningAll] = useState(false)
+  const [batchCompleted, setBatchCompleted] = useState(0)
+  const [batchTotal, setBatchTotal] = useState(0)
+  const isRunningAll = batchTotal > 0
+  const [runningProbeIds, setRunningProbeIds] = useState<
+    ApiVerificationProbeId[]
+  >([])
   const probeContextKey = useCallback(
     (probe: ProbeItemState) =>
       getApiCheckProbeContextKey({
@@ -145,7 +150,7 @@ export function useApiCheckProbeRunner({
       probeStates.map((probe) => visibleProbe(probe, probeContextKey(probe))),
     [probeStates, probeContextKey],
   )
-  const isAnyProbeRunning = probes.some((probe) => probe.isRunning)
+  const isAnyProbeRunning = runningProbeIds.length > 0
   const metadataLookup = useModelMetadataLookup(
     !isRunningAll && !isAnyProbeRunning,
   )
@@ -191,6 +196,7 @@ export function useApiCheckProbeRunner({
         : null
   const [session] = useState(() =>
     createApiCheckProbeSession({
+      onRunningChange: setRunningProbeIds,
       cancelRun: (runId) =>
         sendWebAiApiCheckMessage(WebAiApiCheckMessageTypes.CancelRunProbe, {
           runId,
@@ -212,7 +218,7 @@ export function useApiCheckProbeRunner({
       session.reset()
       setProbes(buildProbeState(nextApiType, modelModalityRef.current))
       setTestStopPhase(null)
-      setIsRunningAll(false)
+      setBatchTotal(0)
       setIsStoppingRunAll(false)
     },
     [session],
@@ -518,14 +524,16 @@ export function useApiCheckProbeRunner({
         verificationMode,
         session,
         recordMissingModel: startAttempt,
+        onProgress: setBatchCompleted,
         onStart: () => {
+          setBatchCompleted(0)
           setIsStoppingRunAll(false)
           setTestStopPhase(null)
-          setIsRunningAll(true)
+          setBatchTotal(probeDefinitions.length)
         },
         onStopped: () => setTestStopPhase(API_CHECK_TEST_STOP_PHASES.Stopped),
         onFinish: () => {
-          setIsRunningAll(false)
+          setBatchTotal(0)
           setIsStoppingRunAll(false)
         },
       }),
@@ -551,10 +559,16 @@ export function useApiCheckProbeRunner({
     modelModality,
     probes,
     isRunningAll,
+    batchCompleted,
+    batchTotal,
     isStoppingRunAll,
     testStoppedMessage,
     hasAnyResult,
-    hasSessionResult: probeStates.some((probe) => probe.result !== null),
+    // A modality change can remove a completed row. Local validation and
+    // stopped results, conversely, exist only in the row state.
+    hasSessionResult:
+      session.hasAcceptedResult() ||
+      probeStates.some((probe) => probe.result !== null),
     isAnyProbeRunning,
     getCurrentVerificationResultsSnapshot,
     resetProbeState,
@@ -562,6 +576,7 @@ export function useApiCheckProbeRunner({
       void runProbe(probeId)
     },
     stopProbe,
+    stopRunningProbes: () => runningProbeIds.forEach(stopProbe),
     runAll: () => {
       void runAll()
     },

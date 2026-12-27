@@ -215,11 +215,13 @@ export function extractBaseUrlCandidates(
   const pushBaseUrlCandidate = (
     value: string | null,
     reasons: ApiCheckCandidateReason[],
-    confidence: ApiCheckCandidateConfidence = API_CHECK_CANDIDATE_CONFIDENCES.STANDARD,
+    confidence: ApiCheckCandidateConfidence,
+    sourceBaseUrl?: string,
   ) => {
     if (!value) return
     pushCandidate(candidates, {
       value,
+      ...(sourceBaseUrl && { sourceBaseUrl }),
       kind: API_CHECK_CANDIDATE_KINDS.BASE_URL,
       confidence,
       reasons,
@@ -235,6 +237,7 @@ export function extractBaseUrlCandidates(
     confidence: ApiCheckCandidateConfidence = API_CHECK_CANDIDATE_CONFIDENCES.STANDARD,
   ) => {
     const normalized = normalizeApiCheckBaseUrl(raw)
+    if (!normalized) return
     const openAiNormalized = normalizeOpenAiFamilyBaseUrl(raw)
     const googleNormalized = normalizeGoogleFamilyBaseUrl(raw)
 
@@ -243,6 +246,7 @@ export function extractBaseUrlCandidates(
         openAiNormalized,
         [...reasons, API_CHECK_CANDIDATE_REASONS.PATH_NORMALIZED],
         confidence,
+        normalized,
       )
     }
     if (googleNormalized !== normalized) {
@@ -250,6 +254,7 @@ export function extractBaseUrlCandidates(
         googleNormalized,
         [...reasons, API_CHECK_CANDIDATE_REASONS.PATH_NORMALIZED],
         confidence,
+        normalized,
       )
     }
     pushBaseUrlCandidate(normalized, reasons, confidence)

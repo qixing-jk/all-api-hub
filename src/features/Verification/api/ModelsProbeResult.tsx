@@ -523,7 +523,15 @@ export function ModelsProbeResult({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Escape") setQuery("")
+            if (
+              event.key === "Escape" &&
+              query &&
+              !event.nativeEvent.isComposing
+            ) {
+              event.preventDefault()
+              event.stopPropagation()
+              setQuery("")
+            }
           }}
           placeholder={t("modelsResult.search")}
           leftIcon={<Search className="size-3.5" />}

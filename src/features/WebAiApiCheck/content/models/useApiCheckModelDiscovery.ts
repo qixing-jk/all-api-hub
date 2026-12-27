@@ -49,6 +49,7 @@ function modelFetchKey(
 type UseApiCheckModelDiscoveryOptions = {
   t: TFunction<["webAiApiCheck", "common", "aiApiVerification"]>
   isOpen: boolean
+  sessionId: number
   apiType: ApiVerificationApiType
   baseUrl: string
   apiKey: string
@@ -63,6 +64,7 @@ type UseApiCheckModelDiscoveryOptions = {
 export function useApiCheckModelDiscovery({
   t,
   isOpen,
+  sessionId,
   apiType,
   baseUrl,
   apiKey,
@@ -125,19 +127,15 @@ export function useApiCheckModelDiscovery({
     [],
   )
 
-  const resetAutoFetchMarker = useCallback(() => {
-    lastAutoFetchKeyRef.current = null
-  }, [])
-
   const clearHistoryPrefilledFetchKey = useCallback(() => {
     historyPrefilledFetchKeyRef.current = null
   }, [])
 
   const setHistoryPrefilledFetchKey = useCallback(
-    (url: string, key: string) => {
-      historyPrefilledFetchKeyRef.current = modelFetchKey(apiType, url, key)
+    (nextApiType: ApiVerificationApiType, url: string, key: string) => {
+      historyPrefilledFetchKeyRef.current = modelFetchKey(nextApiType, url, key)
     },
-    [apiType],
+    [],
   )
 
   const fetchModels = useCallback(
@@ -294,7 +292,7 @@ export function useApiCheckModelDiscovery({
   // Keep model list state in sync with credentials so the model picker doesn't
   // show stale options after the user edits base URL / API key.
   useEffect(() => {
-    if (!isOpen) return
+    if (!sessionId) return
     const trimmedBaseUrl = baseUrl.trim()
     const trimmedApiKey = apiKey.trim()
     const currentFetchKey =
@@ -312,7 +310,7 @@ export function useApiCheckModelDiscovery({
     setModelIds([])
     setFetchModelsDiagnostic(null)
     setFetchedModelCount(null)
-  }, [apiType, baseUrl, apiKey, isOpen])
+  }, [apiType, baseUrl, apiKey, sessionId])
 
   // Auto-fetch model list for supported APIs once we have credentials.
   useEffect(() => {
@@ -347,6 +345,7 @@ export function useApiCheckModelDiscovery({
     baseUrl,
     fetchModels,
     historyConfirmationCount,
+    sessionId,
     isFetchingModels,
     isOpen,
     modelListSupported,
@@ -364,7 +363,6 @@ export function useApiCheckModelDiscovery({
     canFetchModels,
     fetchModelsManually,
     resetModelList,
-    resetAutoFetchMarker,
     clearHistoryPrefilledFetchKey,
     setHistoryPrefilledFetchKey,
   }

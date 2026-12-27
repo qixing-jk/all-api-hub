@@ -1,0 +1,578 @@
+import "./apiCheckModalHostMocks"
+
+import {
+  act,
+  fireEvent,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { describe, expect, it, vi } from "vitest"
+
+import {
+  API_CHECK_MODAL_CLOSED_EVENT,
+  API_CHECK_OPEN_TRIGGERS,
+  dispatchOpenApiCheckModal,
+  type ApiCheckModalClosedDetail,
+} from "~/features/WebAiApiCheck/content/events"
+import { useApiCheckModalViewModel } from "~/features/WebAiApiCheck/content/modal/useApiCheckModalViewModel"
+import {
+  API_TYPES,
+  API_VERIFICATION_PROBE_IDS as PROBE,
+  API_VERIFICATION_PROBE_STATUSES as STATUS,
+} from "~/services/verification/aiApiVerification/types"
+import {
+  WebAiApiCheckMessageTypes as messages,
+  sendWebAiApiCheckMessage,
+} from "~/services/verification/webAiApiCheck/messaging"
+import type { ApiCheckSaveProfileResponse } from "~/services/verification/webAiApiCheck/types"
+
+import {
+  createDeferred,
+  getApiCheckMessageCalls,
+  openModal,
+  setupApiCheckModalHostTest,
+} from "./apiCheckModalHostTestSupport"
+
+const original = "https://proxy.example.com/api sk-test-secret-fixture"
+const different = "https://proxy.example.com/api sk-test-another-fixture"
+const pageUrl = "https://example.com"
+const savedProfile = {
+  success: true,
+  profileId: "p",
+  name: "Test",
+  baseUrl: "https://proxy.example.com/api",
+  apiType: API_TYPES.OPENAI_COMPATIBLE,
+} as const
+const gatewayA = "https://gateway.ai.cloudflare.com/v1/account/alpha/compat"
+const gatewayB = "https://gateway.ai.cloudflare.com/v1/account/beta/compat"
+
+async function open(sourceText = original, url = pageUrl) {
+  await act(async () =>
+    dispatchOpenApiCheckModal({
+      sourceText,
+      pageUrl: url,
+      trigger: API_CHECK_OPEN_TRIGGERS.ContextMenu,
+    }),
+  )
+}
+
+/** Complete discovery and the models probe, leaving generation available to stop. */
+function mockPendingGeneration(modelId: string) {
+  const pending = createDeferred<{ success: false }>()
+  vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type, data) => {
+    if (type === messages.FetchModels)
+      return { success: true, modelIds: [modelId] }
+    if (type === messages.RunProbe && data && "probeId" in data)
+      return data.probeId === PROBE.Models
+        ? {
+            success: true,
+            result: { id: PROBE.Models, status: STATUS.Pass, latencyMs: 1 },
+          }
+        : pending.promise
+    return { success: false }
+  })
+  return pending
+}
+
+describe("page API check session", () => {
+  setupApiCheckModalHostTest()
+
+  it("releases the page, keeps the same dialog and does not dispatch close on minimize", async () => {
+    const user = userEvent.setup()
+    await openModal({ sourceText: original })
+    const dialog = screen.getByRole("dialog")
+    const closed = vi.fn()
+    window.addEventListener(API_CHECK_MODAL_CLOSED_EVENT, closed, {
+      once: true,
+    })
+    const field = screen.getByPlaceholderText("https://example.com/api")
+    fireEvent.change(field, { target: { value: "https://edited.example.com" } })
+    await user.click(
+      screen.getByLabelText("webAiApiCheck:modal.session.minimize"),
+    )
+    expect(dialog.closest("[inert]")).toBeTruthy()
+    expect(document.body.style.overflow).not.toBe("hidden")
+    expect(closed).not.toHaveBeenCalled()
+    await user.click(screen.getByText("webAiApiCheck:modal.session.restore"))
+    expect(screen.getByRole("dialog")).toBe(dialog)
+    expect(dialog).toHaveFocus()
+    expect(field).toHaveValue("https://edited.example.com")
+    expect(document.body.style.overflow).toBe("hidden")
+    await user.keyboard("{Escape}")
+    expect(closed).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole("dialog")).toBeNull()
+    expect(screen.queryByText("webAiApiCheck:modal.session.restore")).toBeNull()
+  })
+
+  it("clears minimized controls and any pending selection on close", async () => {
+    const { result } = renderHook(useApiCheckModalViewModel)
+    await open()
+    act(() => {
+      result.current.actions.setNotes("draft")
+      result.current.actions.minimize()
+    })
+    await open(different)
+    act(() => result.current.actions.close())
+    await open()
+    expect(result.current.view).toMatchObject({
+      notes: "draft",
+      isMinimized: false,
+      hasConflict: false,
+    })
+  })
+
+  it("resumes the original selection without re-fetching and asks before replacing it", async () => {
+    const { result } = renderHook(useApiCheckModalViewModel)
+    await open()
+    await waitFor(() =>
+      expect(getApiCheckMessageCalls(messages.FetchModels)).toHaveLength(1),
+    )
+    act(() => {
+      result.current.actions.setNotes("mine")
+      result.current.actions.minimize()
+    })
+    await open("")
+    expect(result.current.view.isMinimized).toBe(false)
+    expect(result.current.view.notes).toBe("mine")
+    act(() => result.current.actions.minimize())
+    await open(different)
+    expect(result.current.view.hasConflict).toBe(true)
+    expect(result.current.view.notes).toBe("mine")
+    act(() => result.current.actions.restore())
+    expect(result.current.view.hasConflict).toBe(false)
+    expect(
+      getApiCheckMessageCalls(messages.GetBaseUrlHistorySuggestions),
+    ).toHaveLength(1)
+    act(() => result.current.actions.minimize())
+    await open(different)
+    await act(async () => result.current.actions.useSelection())
+    expect(result.current.view.notes).toBe("")
+    expect(result.current.view.apiKey).toBe("sk-test-another-fixture")
+  })
+
+  it.each(["", "extra text " + original])(
+    "recalls edited fields and a completed result by origin with %j",
+    async (selection) => {
+      const { result } = renderHook(useApiCheckModalViewModel)
+      await open()
+      act(() => {
+        result.current.actions.setSourceText(original + "\nnew text")
+        result.current.actions.setNotes("draft")
+        result.current.actions.setSelectedTagIds(["tag-work"])
+        result.current.actions.setExpiresAtInput("2031-01-01")
+      })
+      act(() =>
+        result.current.actions.updateBaseUrl("https://edited.example.com"),
+      )
+      act(() => result.current.actions.setModelId("manual"))
+      await act(async () => result.current.actions.runProbe(PROBE.Models))
+      expect(result.current.view.hasAnyResult).toBe(true)
+      act(() => result.current.actions.close())
+      await open(selection)
+      expect(result.current.view).toMatchObject({
+        restoredDraft: true,
+        baseUrl: "https://edited.example.com",
+        notes: "draft",
+        modelId: "manual",
+        selectedTagIds: ["tag-work"],
+        expiresAtInput: "2031-01-01",
+        hasAnyResult: true,
+        sourceText: original + "\nnew text",
+      })
+      await act(async () => result.current.actions.reextract())
+      expect(result.current.view).toMatchObject({
+        restoredDraft: false,
+        baseUrl: "https://proxy.example.com/api",
+        notes: "",
+        hasAnyResult: false,
+        sourceText: original,
+      })
+    },
+  )
+
+  it.each([
+    [different, pageUrl],
+    [original.replace("proxy", "another"), pageUrl],
+    ["", pageUrl + "/next"],
+  ])(
+    "starts clean for a different credential or page %s %s",
+    async (selection, url) => {
+      const { result } = renderHook(useApiCheckModalViewModel)
+      await open()
+      act(() => result.current.actions.setNotes("draft"))
+      await act(async () => result.current.actions.runProbe(PROBE.Models))
+      act(() => result.current.actions.close())
+      await open(selection, url)
+      expect(result.current.view).toMatchObject({
+        notes: "",
+        hasAnyResult: false,
+        sourceText: selection,
+        restoredDraft: false,
+      })
+    },
+  )
+
+  it.each([
+    [true, false],
+    [true, true],
+    [false, false],
+  ])(
+    "clears only a successful unchanged save (success %s, edited during save %s)",
+    async (success, edited) => {
+      const { result } = renderHook(useApiCheckModalViewModel)
+      await open()
+      act(() => result.current.actions.setNotes("saved"))
+      const pending = createDeferred<ApiCheckSaveProfileResponse>()
+      vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) =>
+        type === messages.SaveProfile ? pending.promise : { success: false },
+      )
+      act(() => result.current.actions.saveProfile())
+      if (edited) act(() => result.current.actions.setNotes("unsaved"))
+      await act(async () =>
+        pending.resolve(success ? savedProfile : { success: false }),
+      )
+      act(() => result.current.actions.close())
+      await open("")
+      expect(result.current.view.notes).toBe(
+        edited ? "unsaved" : success ? "" : "saved",
+      )
+      expect(result.current.view.restoredDraft).toBe(edited || !success)
+    },
+  )
+
+  it("reports completion when clearing the key removes the successful image probe", async () => {
+    vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) => {
+      if (type === messages.FetchModels)
+        return { success: true, modelIds: ["dall-e-3"] }
+      if (type === messages.RunProbe)
+        return {
+          success: true,
+          result: {
+            id: PROBE.ImageGeneration,
+            status: STATUS.Pass,
+            latencyMs: 1,
+          },
+        }
+      return { success: false }
+    })
+    const { result } = renderHook(useApiCheckModalViewModel)
+    await open()
+    await waitFor(() => expect(result.current.view.modelId).toBe("dall-e-3"))
+    await act(async () =>
+      result.current.actions.runProbe(PROBE.ImageGeneration),
+    )
+    expect(result.current.view.hasAnyResult).toBe(true)
+    await act(async () => result.current.actions.setApiKey(""))
+    expect(result.current.view.hasAnyResult).toBe(false)
+    const reasons: string[] = []
+    const closed = (event: Event) =>
+      reasons.push(
+        (event as CustomEvent<ApiCheckModalClosedDetail>).detail.reason,
+      )
+    window.addEventListener(API_CHECK_MODAL_CLOSED_EVENT, closed, {
+      once: true,
+    })
+    await act(async () => result.current.actions.close())
+    expect(reasons).toEqual(["completed"])
+
+    await open("sk-test-another-fixture")
+    window.addEventListener(API_CHECK_MODAL_CLOSED_EVENT, closed, {
+      once: true,
+    })
+    await act(async () => result.current.actions.close())
+    expect(reasons).toEqual(["completed", "dismissed"])
+  })
+
+  it.each(["single", "batch"])(
+    "keeps a %s image request stoppable when clearing the key removes its row",
+    async (kind) => {
+      const pending = mockPendingGeneration("dall-e-3")
+      const { result } = renderHook(useApiCheckModalViewModel)
+      await open()
+      await waitFor(() =>
+        expect(result.current.view.probes.map((p) => p.id)).toContain(
+          PROBE.ImageGeneration,
+        ),
+      )
+      await act(async () => {
+        if (kind === "batch") result.current.actions.runAll()
+        else result.current.actions.runProbe(PROBE.ImageGeneration)
+      })
+      const request = getApiCheckMessageCalls(messages.RunProbe).at(
+        -1,
+      )?.[1] as { runId: string }
+      expect(request).toMatchObject({ probeId: PROBE.ImageGeneration })
+      act(() => result.current.actions.setApiKey(""))
+      await waitFor(() =>
+        expect(result.current.view.probes.map((p) => p.id)).not.toContain(
+          PROBE.ImageGeneration,
+        ),
+      )
+      act(() => result.current.actions.minimize())
+      await open(different)
+      expect(result.current.view.canClose).toBe(false)
+      if (kind === "batch")
+        expect(result.current.view).toMatchObject({
+          batchCompleted: 1,
+          batchTotal: 2,
+        })
+      act(() => result.current.actions.useSelection())
+      expect(result.current.view.hasConflict).toBe(true)
+      act(() => result.current.actions.stopActiveTests())
+      expect(getApiCheckMessageCalls(messages.CancelRunProbe)).toEqual([
+        [messages.CancelRunProbe, { runId: request.runId }],
+      ])
+      await act(async () => pending.resolve({ success: false }))
+      expect(result.current.view.canClose).toBe(true)
+      act(() => result.current.actions.useSelection())
+      expect(result.current.view.apiKey).toBe("sk-test-another-fixture")
+    },
+  )
+
+  it("shows progress for this batch, blocks replacement until stopped and keeps completed results", async () => {
+    const pending = mockPendingGeneration("demo-model")
+    const { result } = renderHook(useApiCheckModalViewModel)
+    await open()
+    await waitFor(() => expect(result.current.view.modelId).toBe("demo-model"))
+    act(() => result.current.actions.runAll())
+    await waitFor(() => expect(result.current.view.batchCompleted).toBe(1))
+    act(() => result.current.actions.minimize())
+    await open(different)
+    act(() => result.current.actions.useSelection())
+    expect(result.current.view).toMatchObject({
+      isMinimized: true,
+      canClose: false,
+      hasConflict: true,
+    })
+    act(() => result.current.actions.stopActiveTests())
+    await act(async () => pending.resolve({ success: false }))
+    expect(
+      getApiCheckMessageCalls(messages.CancelRunProbe).length,
+    ).toBeGreaterThan(0)
+    act(() => result.current.actions.restore())
+    expect(result.current.view).toMatchObject({
+      canClose: true,
+      hasAnyResult: true,
+      modelId: "demo-model",
+    })
+    act(() => result.current.actions.close())
+    await open()
+    expect(result.current.view).toMatchObject({
+      restoredDraft: true,
+      hasAnyResult: true,
+    })
+    expect(getApiCheckMessageCalls(messages.FetchModels)).toHaveLength(1)
+  })
+
+  it.each([
+    [`endpoint=${gatewayA}/v1/models`, true],
+    [gatewayB, false],
+    [`${gatewayA} endpoint=${gatewayB}`, false],
+  ] as const)(
+    "matches the selected gateway path in %s with the same key",
+    async (selection, matches) => {
+      const { result } = renderHook(useApiCheckModalViewModel)
+      const key = "sk-test-secret-fixture"
+      const originalText = `${gatewayA} ${key}`
+      await open(originalText)
+      act(() => {
+        result.current.actions.updateBaseUrl(gatewayA)
+        result.current.actions.setNotes("alpha only")
+      })
+      await act(async () => result.current.actions.runProbe(PROBE.Models))
+      act(() => result.current.actions.close())
+      const next = `${selection} ${key}`
+      await open(next)
+      expect(result.current.view).toMatchObject({
+        sourceText: matches ? originalText : next,
+        restoredDraft: matches,
+        notes: matches ? "alpha only" : "",
+        hasAnyResult: matches,
+      })
+      expect(result.current.view.baseUrl).toBe(
+        matches ? gatewayA : "https://gateway.ai.cloudflare.com",
+      )
+    },
+  )
+
+  it.each([
+    ["", "/api/v1", "/api/v1", true],
+    ["sk-test-secret-fixture", "/api/", "/api", true],
+    ["", "/api/v3/", "/api", false],
+    ["", "/api/v1", "/other/v1", false],
+    ["", "/v1beta/openai/", "/v1beta/openai/", true],
+    [
+      "sk-test-secret-fixture",
+      "/v1beta/openai/",
+      "/v1beta/openai/v1/models",
+      true,
+    ],
+    ["", "/v1beta/openai/", "/v1beta/other/", false],
+    ["", "/", "/v1/account/beta/compat", false],
+  ] as const)(
+    "matches manual protocol roots from %j at %s against %s",
+    async (initial, manualPath, selectedPath, matches) => {
+      const { result } = renderHook(useApiCheckModalViewModel)
+      await open(initial)
+      act(() => {
+        result.current.actions.updateBaseUrl(
+          "https://proxy.example.com" + manualPath,
+        )
+        result.current.actions.setApiKey("sk-test-secret-fixture")
+        result.current.actions.setNotes("manual")
+      })
+      act(() => result.current.actions.close())
+      await open(original.replace("/api", selectedPath))
+      expect(result.current.view.restoredDraft).toBe(matches)
+      expect(result.current.view.notes).toBe(matches ? "manual" : "")
+    },
+  )
+
+  it.each([
+    [API_TYPES.GOOGLE, true],
+    [API_TYPES.OPENAI_COMPATIBLE, false],
+  ] as const)(
+    "interprets the selected /v1beta/models suffix using the draft protocol %s",
+    async (protocol, matches) => {
+      const { result } = renderHook(useApiCheckModalViewModel)
+      await open(original.replace("/api", "/api/v1beta/models"))
+      act(() => {
+        result.current.actions.setApiType(protocol)
+        result.current.actions.setNotes("protocol draft")
+      })
+      act(() => result.current.actions.close())
+      await open()
+      expect(result.current.view.restoredDraft).toBe(matches)
+      expect(result.current.view.notes).toBe(matches ? "protocol draft" : "")
+    },
+  )
+
+  it("recalls a manual connection when it is selected again, then discards it on a different key", async () => {
+    const { result } = renderHook(useApiCheckModalViewModel)
+    await open("")
+    act(() => {
+      result.current.actions.updateBaseUrl("https://proxy.example.com/api")
+      result.current.actions.setApiKey("sk-test-secret-fixture")
+      result.current.actions.setNotes("manual")
+    })
+    act(() => result.current.actions.close())
+    await open()
+    expect(result.current.view.notes).toBe("manual")
+    act(() => result.current.actions.close())
+    await open(different)
+    expect(result.current.view.notes).toBe("")
+  })
+
+  it("keeps a manually chosen protocol only with its own draft", async () => {
+    const { result } = renderHook(useApiCheckModalViewModel)
+    await open()
+    act(() => result.current.actions.setApiType(API_TYPES.ANTHROPIC))
+    act(() => result.current.actions.close())
+    await open()
+    expect(result.current.view.apiType).toBe(API_TYPES.ANTHROPIC)
+    act(() => result.current.actions.close())
+    await open(different)
+    expect(result.current.view.apiType).toBe(API_TYPES.OPENAI_COMPATIBLE)
+  })
+
+  it("waits for confirmation of a history URL after replacing a draft with a different protocol", async () => {
+    const url = "https://history.example.com"
+    const { result } = renderHook(useApiCheckModalViewModel)
+    await open("")
+    act(() => result.current.actions.setApiType(API_TYPES.ANTHROPIC))
+    act(() => result.current.actions.close())
+    vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) =>
+      type === messages.GetBaseUrlHistorySuggestions
+        ? {
+            success: true,
+            suggestions: [{ baseUrl: url, lastUsedAt: 2, useCount: 3 }],
+          }
+        : { success: false },
+    )
+    vi.useFakeTimers()
+    try {
+      await open("sk-test-another-fixture")
+      expect(result.current.view).toMatchObject({
+        baseUrl: url,
+        apiType: API_TYPES.OPENAI_COMPATIBLE,
+        apiKey: "sk-test-another-fixture",
+      })
+      await act(async () => {
+        await vi.runOnlyPendingTimersAsync()
+      })
+      expect(getApiCheckMessageCalls(messages.FetchModels)).toHaveLength(0)
+      act(() => result.current.actions.selectBaseUrlHistory(url))
+      await act(async () => {
+        await vi.runOnlyPendingTimersAsync()
+      })
+      expect(getApiCheckMessageCalls(messages.FetchModels)).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("forgets the draft when the browser restores a cached document", async () => {
+    const { result } = renderHook(useApiCheckModalViewModel)
+    await open()
+    act(() => result.current.actions.setNotes("previous page"))
+    act(() => result.current.actions.close())
+    act(() => {
+      window.dispatchEvent(
+        new PageTransitionEvent("pageshow", { persisted: true }),
+      )
+    })
+    await open("")
+    expect(result.current.view.notes).toBe("")
+  })
+
+  it("drops credentials immediately on clean close, including a save completed after closing", async () => {
+    const { result } = renderHook(useApiCheckModalViewModel)
+    await open()
+    act(() => result.current.actions.close())
+    expect(result.current.view.apiKey).toBe("")
+    await open()
+    act(() => result.current.actions.setNotes("saved"))
+    const pending = createDeferred<ApiCheckSaveProfileResponse>()
+    vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) =>
+      type === messages.SaveProfile ? pending.promise : { success: false },
+    )
+    act(() => result.current.actions.saveProfile())
+    act(() => result.current.actions.close())
+    await act(async () => pending.resolve(savedProfile))
+    expect(result.current.view.apiKey).toBe("")
+    await open("")
+    expect(result.current.view.notes).toBe("")
+  })
+
+  it.each([PROBE.Models, "drawing"])(
+    "stops a single %s test while minimized",
+    async (kind) => {
+      const pending = createDeferred<{ success: false }>()
+      vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) => {
+        if (type === messages.FetchModels)
+          return { success: true, modelIds: ["demo-model"] }
+        if (type === messages.RunPelican || type === messages.RunProbe)
+          return pending.promise
+        return { success: false }
+      })
+      const { result } = renderHook(useApiCheckModalViewModel)
+      await open()
+      await waitFor(() =>
+        expect(result.current.view.modelId).toBe("demo-model"),
+      )
+      await act(async () => {
+        if (kind === PROBE.Models) result.current.actions.runProbe(PROBE.Models)
+        else result.current.view.verificationTools.runPelican()
+      })
+      act(() => result.current.actions.minimize())
+      expect(result.current.view.canClose).toBe(false)
+      act(() => result.current.actions.stopActiveTests())
+      await act(async () => pending.resolve({ success: false }))
+      expect(getApiCheckMessageCalls(messages.CancelRunProbe)).toHaveLength(1)
+      expect(result.current.view.canClose).toBe(true)
+      expect(result.current.view.isMinimized).toBe(true)
+    },
+  )
+})

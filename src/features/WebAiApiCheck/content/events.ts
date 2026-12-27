@@ -27,10 +27,15 @@ export type ApiCheckModalCloseReason =
 
 let isModalHostReady = false
 
+export const API_CHECK_OPEN_TRIGGERS = {
+  ContextMenu: "contextMenu",
+  AutoDetect: "autoDetect",
+} as const
+
 export interface ApiCheckOpenModalDetail {
   sourceText: string
   pageUrl: string
-  trigger: "contextMenu" | "autoDetect"
+  trigger: (typeof API_CHECK_OPEN_TRIGGERS)[keyof typeof API_CHECK_OPEN_TRIGGERS]
   apiKeyCleanupPatterns?: string[]
   extraction?: {
     candidates: {

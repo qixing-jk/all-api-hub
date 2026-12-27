@@ -5,9 +5,8 @@ import { useVerificationTools } from "~/features/Verification/api/useVerificatio
 import { type VerificationToolRequestParams } from "~/features/Verification/api/verificationToolRequestTypes"
 import {
   API_CHECK_MODAL_CLOSE_REASONS,
-  API_CHECK_OPEN_MODAL_EVENT,
+  API_CHECK_OPEN_TRIGGERS,
   dispatchApiCheckModalClosed,
-  dispatchApiCheckModalHostReady,
   type ApiCheckOpenModalDetail,
 } from "~/features/WebAiApiCheck/content/events"
 import { useApiCheckBaseUrlHistory } from "~/features/WebAiApiCheck/content/history/useApiCheckBaseUrlHistory"
@@ -36,7 +35,6 @@ import {
 } from "~/services/productAnalytics/contracts"
 import {
   API_TYPES,
-  API_VERIFICATION_MODES,
   getVerificationRequestProfileApiType,
   MODEL_TEST_MODALITIES,
   type ApiVerificationApiType,
@@ -46,7 +44,6 @@ import {
   type ApiVerificationProbeResult,
   type ApiVerificationRequestProfile,
 } from "~/services/verification/aiApiVerification"
-import { API_VERIFICATION_REQUEST_PROFILES } from "~/services/verification/aiApiVerification/types"
 import { extractApiCheckCredentialsFromText } from "~/services/verification/webAiApiCheck/extractCredentials"
 import { runIdentityInBackground } from "~/services/verification/webAiApiCheck/identityClient"
 import {
@@ -59,6 +56,16 @@ import { runPelicanInBackground } from "~/services/verification/webAiApiCheck/pe
 import { runQuestionAnswerInBackground } from "~/services/verification/webAiApiCheck/questionAnswerClient"
 
 import { runContextCapacityInBackground } from "../probes/runContextCapacityInBackground"
+import {
+  API_CHECK_DEFAULTS,
+  draftSnapshot,
+  hasDraftChanges,
+  matchesApiCheckSelection,
+  resumesActiveSelection,
+  type ApiCheckSelection,
+  type ApiCheckSession,
+} from "./apiCheckSession"
+import { useApiCheckModalEvents } from "./useApiCheckModalEvents"
 
 /**
  * Builds the state and action contract for the content API check modal UI.
@@ -71,8 +78,15 @@ export function useApiCheckModalViewModel() {
   ])
 
   const [isOpen, setIsOpen] = useState(false)
-  const [trigger, setTrigger] =
-    useState<ApiCheckOpenModalDetail["trigger"]>("contextMenu")
+  const [isMinimized, setIsMinimized] = useState(false)
+  const [restoredDraft, setRestoredDraft] = useState(false)
+  const [pendingSelection, setPendingSelection] =
+    useState<ApiCheckSelection | null>(null)
+  const [sessionId, setSessionId] = useState(0)
+  const session = useRef<ApiCheckSession | null>(null)
+  const [trigger, setTrigger] = useState<ApiCheckOpenModalDetail["trigger"]>(
+    API_CHECK_OPEN_TRIGGERS.ContextMenu,
+  )
   const [pageUrl, setPageUrl] = useState("")
 
   const [sourceText, setSourceText] = useState("")
@@ -85,23 +99,23 @@ export function useApiCheckModalViewModel() {
   )
   const [apiKeyVisible, setApiKeyVisible] = useState(true)
   const [selectedApiType, setSelectedApiType] =
-    useState<ApiVerificationApiType>(API_TYPES.OPENAI_COMPATIBLE)
+    useState<ApiVerificationApiType>(API_CHECK_DEFAULTS.apiType)
   // The host stays mounted between openings. Keep one-click recovery
   // separate from the user's last manually selected API type.
   const [responsesTarget, setResponsesTarget] = useState<string | null>(null)
   const apiType = responsesTarget ? API_TYPES.OPENAI : selectedApiType
-  const setApiType = (next: ApiVerificationApiType) => {
+  const setApiType = useCallback((next: ApiVerificationApiType) => {
     setResponsesTarget(null)
     setSelectedApiType(next)
-  }
+  }, [])
   const [verificationMode, setVerificationMode] = useState<ApiVerificationMode>(
-    API_VERIFICATION_MODES.Streaming,
+    API_CHECK_DEFAULTS.mode,
   )
-  const [requestProfileEnhanced, setRequestProfileEnhanced] = useState(false)
+  const [requestProfileEnhanced, setRequestProfileEnhanced] = useState<boolean>(
+    API_CHECK_DEFAULTS.enhanced,
+  )
   const [requestProfile, setRequestProfile] =
-    useState<ApiVerificationRequestProfile>(
-      API_VERIFICATION_REQUEST_PROFILES.Default,
-    )
+    useState<ApiVerificationRequestProfile>(API_CHECK_DEFAULTS.profile)
   const { tags, loadTags, createTag, renameTag } = useApiCheckTags()
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([])
   const [notes, setNotes] = useState("")
@@ -111,7 +125,6 @@ export function useApiCheckModalViewModel() {
 
   const baseUrlValueRef = useRef("")
 
-  const hasSignaledHostReadyRef = useRef(false)
   const skipNextSourceTextExtractionRef = useRef<string | null>(null)
 
   const [validationFailure, setValidationError] =
@@ -125,7 +138,7 @@ export function useApiCheckModalViewModel() {
   const prevApiTypeRef = useRef(apiType)
 
   const { popoverPortalContainer, refs: modalShellRefs } =
-    useApiCheckModalShell(isOpen)
+    useApiCheckModalShell(isOpen && !isMinimized, sessionId)
 
   const updateBaseUrl = useCallback((value: string) => {
     baseUrlValueRef.current = value
@@ -156,6 +169,7 @@ export function useApiCheckModalViewModel() {
   const modelDiscovery = useApiCheckModelDiscovery({
     t,
     isOpen,
+    sessionId,
     // Chat and Responses share the model list. A temporary switch and
     // its expiry must both preserve the model the user picked.
     apiType: selectedApiType,
@@ -178,7 +192,6 @@ export function useApiCheckModalViewModel() {
     canFetchModels: canFetchModelsFromModelDiscovery,
     fetchModelsManually,
     resetModelList,
-    resetAutoFetchMarker,
     clearHistoryPrefilledFetchKey,
     setHistoryPrefilledFetchKey,
   } = modelDiscovery
@@ -263,7 +276,7 @@ export function useApiCheckModalViewModel() {
     discardContextCheckpoints: discardContextCheckpointsInBackground,
     enableContextCapacity: true,
     contextCapacityKey: JSON.stringify([
-      isOpen,
+      sessionId,
       baseUrl,
       apiKey,
       apiType,
@@ -303,45 +316,38 @@ export function useApiCheckModalViewModel() {
     setValidationError(null)
   }, [apiType, resetProbeState])
 
-  useEffect(() => {
-    const handleOpen = (event: Event) => {
-      const custom = event as CustomEvent<ApiCheckOpenModalDetail>
-      const detail = custom.detail
-      if (!detail) return
-
-      // Reset auto-fetch marker on each modal open so a new set of credentials
-      // can trigger a model refresh without requiring manual interaction.
-      resetAutoFetchMarker()
-
-      setTrigger(detail.trigger)
-      const nextPageUrl = detail.pageUrl || window.location.href
+  const { setPelicanExecutionMode, pelicanExecutionMode } = verificationTools
+  const resetSession = useCallback(
+    (detail: ApiCheckSelection | null) => {
+      const nextPageUrl = detail?.pageUrl ?? ""
+      const nextSourceText = detail?.sourceText ?? ""
+      const nextBaseUrl = detail?.baseUrl ?? ""
+      const nextApiKey = detail?.apiKey ?? ""
+      const current = detail
+        ? { origin: detail, initialBaseUrl: nextBaseUrl, saved: null }
+        : null
+      session.current = current
+      const nextApiType = API_CHECK_DEFAULTS.apiType
+      prevApiTypeRef.current = nextApiType
+      setApiType(nextApiType)
+      setSessionId((id) => id + 1)
+      setRestoredDraft(false)
+      setIsMinimized(false)
+      setPendingSelection(null)
+      setIsBaseUrlHistoryPickerOpen(false)
+      setPelicanExecutionMode(pelicanExecutionMode)
+      setTrigger(detail?.trigger ?? API_CHECK_OPEN_TRIGGERS.ContextMenu)
       setPageUrl(nextPageUrl)
-
-      const nextSourceText = (detail.sourceText ?? "").toString()
       skipNextSourceTextExtractionRef.current = nextSourceText
       setSourceText(nextSourceText)
-      const nextApiKeyCleanupPatterns = detail.apiKeyCleanupPatterns ?? []
-      setApiKeyCleanupPatterns(nextApiKeyCleanupPatterns)
-
-      const extracted = extractApiCheckCredentialsFromText(nextSourceText, {
-        apiKeyCleanupPatterns: nextApiKeyCleanupPatterns,
-      })
-      const extraction = detail.extraction ?? {
-        candidates: extracted.candidates,
-        summary: extracted.summary,
-      }
-      const nextBaseUrl =
-        extraction.candidates.baseUrls[0]?.value ?? extracted.baseUrl ?? ""
-      const nextApiKey =
-        extraction.candidates.apiKeys[0]?.value ?? extracted.apiKey ?? ""
-      setExtractionMetadata(extraction)
+      setApiKeyCleanupPatterns(detail?.apiKeyCleanupPatterns ?? [])
+      setExtractionMetadata(detail?.extraction)
       resetBaseUrlHistorySuggestions()
-      clearHistoryPrefilledFetchKey()
       updateBaseUrl(nextBaseUrl)
       setApiKey(nextApiKey)
-      setVerificationMode(API_VERIFICATION_MODES.Streaming)
-      setRequestProfileEnhanced(false)
-      setRequestProfile(API_VERIFICATION_REQUEST_PROFILES.Default)
+      setVerificationMode(API_CHECK_DEFAULTS.mode)
+      setRequestProfileEnhanced(API_CHECK_DEFAULTS.enhanced)
+      setRequestProfile(API_CHECK_DEFAULTS.profile)
       setSelectedTagIds([])
       setNotes("")
       setExpiresAtInput("")
@@ -351,9 +357,10 @@ export function useApiCheckModalViewModel() {
       setApiKeyVisible(true)
       resetModelList({ clearSelection: true })
       setValidationError(null)
-      resetProbeState(apiType)
+      resetProbeState(nextApiType)
 
-      setIsOpen(true)
+      setIsOpen(!!detail)
+      if (!detail || !current) return
 
       const tracker = startProductAnalyticsAction({
         ...contentApiCheckAnalyticsScope,
@@ -363,7 +370,7 @@ export function useApiCheckModalViewModel() {
       tracker.complete(PRODUCT_ANALYTICS_RESULTS.Success, {
         insights: {
           sourceKind: getApiCheckSourceKind(detail.trigger),
-          apiType,
+          apiType: nextApiType,
           readyCount: hasUsableCredentials ? 1 : 0,
           blockedCount: hasUsableCredentials ? 0 : 1,
         },
@@ -371,43 +378,37 @@ export function useApiCheckModalViewModel() {
 
       loadBaseUrlHistorySuggestions({
         pageUrl: detail.pageUrl || window.location.href,
-        apiKey: nextApiKey,
         onPrefill: (historyBaseUrl) => {
-          setHistoryPrefilledFetchKey(historyBaseUrl, nextApiKey)
+          current.initialBaseUrl = historyBaseUrl
+          if (!nextApiKey.trim()) return
+          setHistoryPrefilledFetchKey(nextApiType, historyBaseUrl, nextApiKey)
         },
       })
 
       void loadTags()
-    }
+    },
+    [
+      setApiType,
+      setIsBaseUrlHistoryPickerOpen,
+      setPelicanExecutionMode,
+      pelicanExecutionMode,
+      loadBaseUrlHistorySuggestions,
+      resetBaseUrlHistorySuggestions,
+      resetModelList,
+      resetProbeState,
+      setHistoryPrefilledFetchKey,
+      updateBaseUrl,
+      loadTags,
+    ],
+  )
 
-    window.addEventListener(
-      API_CHECK_OPEN_MODAL_EVENT,
-      handleOpen as EventListener,
-    )
-    if (!hasSignaledHostReadyRef.current) {
-      hasSignaledHostReadyRef.current = true
-      dispatchApiCheckModalHostReady()
-    }
-    return () => {
-      window.removeEventListener(
-        API_CHECK_OPEN_MODAL_EVENT,
-        handleOpen as EventListener,
-      )
-    }
-  }, [
-    apiType,
-    clearHistoryPrefilledFetchKey,
-    loadBaseUrlHistorySuggestions,
-    resetAutoFetchMarker,
-    resetBaseUrlHistorySuggestions,
-    resetModelList,
-    resetProbeState,
-    setHistoryPrefilledFetchKey,
-    updateBaseUrl,
-    loadTags,
-  ])
+  const restore = useCallback(() => {
+    setIsMinimized(false)
+    setPendingSelection(null)
+  }, [])
 
   const close = () => {
+    if (!canClose) return
     const reason =
       hasSessionResult || hasFetchedModels
         ? API_CHECK_MODAL_CLOSE_REASONS.Completed
@@ -429,16 +430,16 @@ export function useApiCheckModalViewModel() {
       trigger,
       reason,
     })
-    setResponsesTarget(null)
-    resetModelList()
-    setExtractionMetadata(undefined)
+    // Keep the target-bound protocol with the draft until resetSession.
+    setIsBaseUrlHistoryPickerOpen(false)
+    restore()
     setIsOpen(false)
   }
 
   // Keep baseUrl + apiKey in sync with the source text so users don't need
   // a manual "Re-extract" action after editing/pasting into the textarea.
   useEffect(() => {
-    if (!isOpen) return
+    if (!sessionId) return
     if (skipNextSourceTextExtractionRef.current === sourceText) {
       skipNextSourceTextExtractionRef.current = null
       return
@@ -456,7 +457,7 @@ export function useApiCheckModalViewModel() {
     if (extracted.apiKey) {
       setApiKey(extracted.apiKey)
     }
-  }, [apiKeyCleanupPatterns, isOpen, sourceText, updateBaseUrl])
+  }, [apiKeyCleanupPatterns, sessionId, sourceText, updateBaseUrl])
 
   const handleSelectBaseUrlHistory = useCallback(
     (value: string) => {
@@ -495,55 +496,129 @@ export function useApiCheckModalViewModel() {
     ],
     [],
   )
-  return {
-    view: {
-      pageUrl,
-      isOpen,
-      sourceText,
-      baseUrl,
-      baseUrlHistorySuggestions,
-      isBaseUrlHistoryPickerOpen,
-      apiKey,
-      extractionMetadata,
-      apiKeyVisible,
-      apiType,
-      verificationMode,
-      requestProfile,
-      requestProfileEnhanced,
-      modelId,
-      modelModality,
-      modelIdsOptions,
-      tags,
-      selectedTagIds,
-      notes,
-      expiresAtInput,
-      sourceUrl,
-      datePickerLanguage: i18n.language,
-      isProfileOptionsOpen,
-      hasProfileMetadataInput,
-      isFetchingModels,
-      fetchModelsError,
-      fetchedModelCount,
-      popoverPortalContainer,
-      probes,
-      concurrency: probeRunner.concurrency,
-      isRunningAll,
-      isStoppingRunAll,
-      testStoppedMessage,
-      isSavingProfile,
-      validationError,
-      hasAnyResult,
-      isAnyProbeRunning,
-      verificationTools,
-      modelListSupported,
-      canClose,
-      canFetchModels,
-      isRunAllActionDisabled,
-      canSaveProfile,
-      apiTypeOptions,
+  const view = {
+    sessionId,
+    isMinimized,
+    restoredDraft,
+    hasConflict: !!pendingSelection,
+    pageUrl,
+    isOpen,
+    sourceText,
+    baseUrl,
+    baseUrlHistorySuggestions,
+    isBaseUrlHistoryPickerOpen,
+    apiKey,
+    extractionMetadata,
+    apiKeyVisible,
+    apiType,
+    verificationMode,
+    requestProfile,
+    requestProfileEnhanced,
+    modelId,
+    modelModality,
+    modelIdsOptions,
+    tags,
+    selectedTagIds,
+    notes,
+    expiresAtInput,
+    sourceUrl,
+    datePickerLanguage: i18n.language,
+    isProfileOptionsOpen,
+    hasProfileMetadataInput,
+    isFetchingModels,
+    fetchModelsError,
+    fetchedModelCount,
+    popoverPortalContainer,
+    probes,
+    concurrency: probeRunner.concurrency,
+    isRunningAll,
+    batchCompleted: probeRunner.batchCompleted,
+    batchTotal: probeRunner.batchTotal,
+    isStoppingRunAll,
+    testStoppedMessage,
+    isSavingProfile,
+    validationError,
+    hasAnyResult,
+    isAnyProbeRunning,
+    verificationTools,
+    modelListSupported,
+    canClose,
+    canFetchModels,
+    isRunAllActionDisabled,
+    canSaveProfile,
+    apiTypeOptions,
+  }
+  // If a save finishes after close, compare its own snapshot against the final edits.
+  useEffect(() => {
+    const current = session.current
+    if (
+      !isOpen &&
+      !isSavingProfile &&
+      current &&
+      !hasDraftChanges(view, current)
+    )
+      resetSession(null)
+  })
+
+  const openSelection = useCallback(
+    (next: ApiCheckSelection) => {
+      const current = session.current
+      if (current && isOpen) {
+        if (resumesActiveSelection(current.origin, next)) restore()
+        else {
+          setPendingSelection(next)
+          setIsMinimized(true)
+        }
+        return
+      }
+      if (
+        current &&
+        matchesApiCheckSelection(current.origin, next, {
+          apiKey,
+          baseUrl,
+          apiType,
+        })
+      ) {
+        setRestoredDraft(true)
+        setTrigger(next.trigger)
+        setIsOpen(true)
+        return
+      }
+      resetSession(next)
     },
+    [apiKey, apiType, baseUrl, isOpen, resetSession, restore],
+  )
+  useApiCheckModalEvents(openSelection, resetSession, session)
+
+  return {
+    view,
     actions: {
       close,
+      minimize: () => {
+        setIsBaseUrlHistoryPickerOpen(false)
+        setIsMinimized(true)
+      },
+      restore,
+      useSelection: () => {
+        if (pendingSelection && canClose) resetSession(pendingSelection)
+      },
+      reextract: () => {
+        if (session.current && canClose) resetSession(session.current.origin)
+      },
+      stopActiveTests: () => {
+        if (isRunningAll) stopRunAll()
+        else probeRunner.stopRunningProbes()
+        const tools = verificationTools
+        if (tools.isPelicanRunning) tools.stopPelican()
+        for (const tool of [
+          tools.identity,
+          tools.questionAnswer,
+          tools.contextCapacity,
+          tools.needle,
+        ]) {
+          if (tool?.running) tool.stop()
+        }
+      },
       setSourceText,
       updateBaseUrl,
       setIsBaseUrlHistoryPickerOpen,
@@ -610,7 +685,14 @@ export function useApiCheckModalViewModel() {
       },
       stopRunAll,
       saveProfile: () => {
-        void handleSaveProfile()
+        const current = session.current
+        const snapshot = draftSnapshot(view)
+        void handleSaveProfile().then((saved) => {
+          if (saved && current && session.current === current) {
+            current.saved = snapshot
+            setRestoredDraft(false)
+          }
+        })
       },
     },
     refs: {

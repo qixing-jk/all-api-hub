@@ -33,6 +33,10 @@ export interface ApiCheckModalViewModel {
   concurrency: ReturnType<typeof useVerificationConcurrency>
   pageUrl: string
   isOpen: boolean
+  isMinimized: boolean
+  restoredDraft: boolean
+  hasConflict: boolean
+  sessionId: number
   sourceText: string
   baseUrl: string
   baseUrlHistorySuggestions: WebAiApiCheckBaseUrlSuggestion[]
@@ -60,6 +64,8 @@ export interface ApiCheckModalViewModel {
   fetchedModelCount: number | null
   popoverPortalContainer: HTMLElement | null
   probes: ProbeItemState[]
+  batchCompleted: number
+  batchTotal: number
   isRunningAll: boolean
   isStoppingRunAll: boolean
   testStoppedMessage: string | null
@@ -79,6 +85,11 @@ export interface ApiCheckModalViewModel {
 
 export interface ApiCheckModalActions {
   close: () => void
+  minimize: () => void
+  restore: () => void
+  reextract: () => void
+  useSelection: () => void
+  stopActiveTests: () => void
   setSourceText: (value: string) => void
   updateBaseUrl: (value: string) => void
   setIsBaseUrlHistoryPickerOpen: (isOpen: boolean) => void

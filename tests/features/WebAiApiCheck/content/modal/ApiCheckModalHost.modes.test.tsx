@@ -210,6 +210,37 @@ describe("web API verification modes", () => {
     return { result, failure, previous: failure()! }
   }
 
+  it("keeps Responses and its result only while resuming the same draft", async () => {
+    const { result, previous, failure } = await failCompatibleGeneration()
+    act(() => result.current.actions.switchToResponses(previous))
+    await act(async () => result.current.actions.runProbe(PROBE.TextGeneration))
+    const retry = failure()
+    expect(retry?.input).toMatchObject({ apiType: API_TYPES.OPENAI })
+    act(() => result.current.actions.close())
+    act(() =>
+      dispatchOpenApiCheckModal({
+        trigger: "contextMenu",
+        pageUrl: "https://example.invalid",
+        sourceText: "",
+      }),
+    )
+    expect(result.current.view).toMatchObject({
+      restoredDraft: true,
+      apiType: API_TYPES.OPENAI,
+      modelId: "gpt-test",
+    })
+    expect(failure()).toBe(retry)
+    expect(
+      getApiCheckMessageCalls(WebAiApiCheckMessageTypes.RunProbe),
+    ).toHaveLength(2)
+    expect(
+      getApiCheckMessageCalls(WebAiApiCheckMessageTypes.FetchModels),
+    ).toHaveLength(1)
+    await act(async () => result.current.actions.reextract())
+    expect(result.current.view.apiType).toBe(API_TYPES.OPENAI_COMPATIBLE)
+    expect(failure()).toBeFalsy()
+  })
+
   it("restores the manual protocol when leaving Codex after a Responses switch", async () => {
     const { result, previous } = await failCompatibleGeneration({
       withCodex: true,
