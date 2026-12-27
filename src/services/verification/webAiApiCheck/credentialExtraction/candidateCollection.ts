@@ -139,6 +139,10 @@ export function pushCandidate(
   if (!candidate.value) return
   const existing = list.find((item) => item.value === candidate.value)
   if (existing) {
+    // A literal root can precede a gateway shortened to that same suggestion.
+    // Preserve the first specific source without changing the suggested URL.
+    if (candidate.sourceBaseUrl)
+      existing.sourceBaseUrl ??= candidate.sourceBaseUrl
     if (candidate.hasNonUrlSource) existing.hasNonUrlSource = true
     existing.reasons = mergeReasons(existing.reasons, candidate.reasons)
     if (candidate.cleanupApplied) {

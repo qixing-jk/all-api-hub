@@ -316,6 +316,28 @@ describe("ApiCheckModalHost", () => {
         )
       })
       await waitFor(() => expect(toast.success).toHaveBeenCalled())
+      await user.click(screen.getByLabelText("common:actions.close"))
+      await act(async () =>
+        dispatchOpenApiCheckModal({
+          sourceText: "",
+          pageUrl: "https://example.com",
+          trigger: "contextMenu",
+        }),
+      )
+      expect(!!screen.queryByText("webAiApiCheck:modal.session.restored")).toBe(
+        historyFails,
+      )
+      if (historyFails) {
+        expect(screen.getByPlaceholderText("sk-...")).toHaveValue(
+          "sk-test-secret-fixture",
+        )
+        await user.click(
+          screen.getByText("webAiApiCheck:modal.session.reextract"),
+        )
+        expect(
+          screen.queryByText("webAiApiCheck:modal.session.restored"),
+        ).toBeNull()
+      }
       expect(
         getApiCheckMessageCalls(WebAiApiCheckMessageTypes.SaveProfile),
       ).toHaveLength(1)

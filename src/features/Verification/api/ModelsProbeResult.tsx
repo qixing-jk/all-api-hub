@@ -520,6 +520,7 @@ export function ModelsProbeResult({
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
         <Input
           aria-label={t("modelsResult.search")}
+          data-escape-boundary={query ? "" : undefined}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {

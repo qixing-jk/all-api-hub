@@ -1,9 +1,8 @@
 import { useEffect, useRef, type RefObject } from "react"
 
 import {
-  API_CHECK_OPEN_MODAL_EVENT,
   dispatchApiCheckModalHostReady,
-  type ApiCheckOpenModalDetail,
+  subscribeToApiCheckOpen,
 } from "~/features/WebAiApiCheck/content/events"
 
 import {
@@ -21,25 +20,21 @@ export function useApiCheckModalEvents(
   const hasSignaledHostReadyRef = useRef(false)
   useEffect(() => {
     const resetCachedPage = (event: PageTransitionEvent) => {
-      if (event.persisted && session.current) resetSession(null)
+      if (event.isTrusted && event.persisted && session.current)
+        resetSession(null)
     }
     window.addEventListener("pageshow", resetCachedPage)
     return () => window.removeEventListener("pageshow", resetCachedPage)
   }, [resetSession, session])
 
   useEffect(() => {
-    const handleOpen = (event: Event) => {
-      const detail = (event as CustomEvent<ApiCheckOpenModalDetail>).detail
-      if (detail) openSelection(readApiCheckSelection(detail))
-    }
-
-    window.addEventListener(API_CHECK_OPEN_MODAL_EVENT, handleOpen)
+    const unsubscribe = subscribeToApiCheckOpen((detail) => {
+      openSelection(readApiCheckSelection(detail))
+    })
     if (!hasSignaledHostReadyRef.current) {
       hasSignaledHostReadyRef.current = true
       dispatchApiCheckModalHostReady()
     }
-    return () => {
-      window.removeEventListener(API_CHECK_OPEN_MODAL_EVENT, handleOpen)
-    }
+    return unsubscribe
   }, [openSelection])
 }

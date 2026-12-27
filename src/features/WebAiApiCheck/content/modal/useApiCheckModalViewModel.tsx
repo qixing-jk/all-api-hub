@@ -566,7 +566,8 @@ export function useApiCheckModalViewModel() {
       if (current && isOpen) {
         if (resumesActiveSelection(current.origin, next)) restore()
         else {
-          setPendingSelection(next)
+          // Keep the confirmation bound to the selection that opened it.
+          setPendingSelection((pending) => pending ?? next)
           setIsMinimized(true)
         }
         return
@@ -688,7 +689,11 @@ export function useApiCheckModalViewModel() {
         const current = session.current
         const snapshot = draftSnapshot(view)
         void handleSaveProfile().then((saved) => {
-          if (saved && current && session.current === current) {
+          if (
+            saved?.historyComplete &&
+            current &&
+            session.current === current
+          ) {
             current.saved = snapshot
             setRestoredDraft(false)
           }

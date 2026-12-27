@@ -89,7 +89,7 @@ export function useApiCheckProfileSaveWorkflow({
   const persistPreSaveVerificationHistory = useCallback(
     async (profileId: string) => {
       const snapshot = getCurrentVerificationResultsSnapshot()
-      if (!snapshot) return
+      if (!snapshot) return true
 
       const target = snapshot.modelId
         ? createProfileModelVerificationHistoryTarget(
@@ -97,7 +97,7 @@ export function useApiCheckProfileSaveWorkflow({
             snapshot.modelId,
           )
         : createProfileVerificationHistoryTarget(profileId)
-      if (!target) return
+      if (!target) return false
 
       const summary = createVerificationHistorySummary({
         target,
@@ -105,14 +105,16 @@ export function useApiCheckProfileSaveWorkflow({
         results: snapshot.results,
         preferredModelId: snapshot.modelId,
       })
-      if (!summary) return
+      if (!summary) return false
 
       try {
         await verificationResultHistoryStorage.upsertLatestSummary(summary)
+        return true
       } catch (error) {
         logger.error("Failed to persist pre-save verification history", {
           error,
         })
+        return false
       }
     },
     [getCurrentVerificationResultsSnapshot],
@@ -160,7 +162,9 @@ export function useApiCheckProfileSaveWorkflow({
       )
 
       if (response?.success) {
-        await persistPreSaveVerificationHistory(response.profileId)
+        const historyComplete = await persistPreSaveVerificationHistory(
+          response.profileId,
+        )
 
         toast.success(
           (toastInstance) => (
@@ -192,7 +196,7 @@ export function useApiCheckProfileSaveWorkflow({
         tracker.complete(PRODUCT_ANALYTICS_RESULTS.Success, {
           insights: buildApiCheckAnalyticsInsights(apiType, trigger),
         })
-        return true
+        return { historyComplete }
       } else {
         toast.error(
           response?.error ||

@@ -33,6 +33,7 @@ import {
   getApiCheckMessageCalls,
   openModal,
   setupApiCheckModalHostTest,
+  waitForSelectedModelId,
 } from "./apiCheckModalHostTestSupport"
 
 const original = "https://proxy.example.com/api sk-test-secret-fixture"
@@ -331,6 +332,39 @@ describe("page API check session", () => {
     },
   )
 
+  it("shows progress, stops the minimized batch and enables replacement once idle", async () => {
+    const user = userEvent.setup()
+    const pending = mockPendingGeneration("demo-model")
+    await openModal({ sourceText: original })
+    await waitForSelectedModelId("demo-model")
+    await user.click(
+      screen.getByRole("button", { name: "webAiApiCheck:modal.actions.test" }),
+    )
+    await waitFor(() =>
+      expect(getApiCheckMessageCalls(messages.RunProbe)).toHaveLength(2),
+    )
+    await user.click(
+      screen.getByLabelText("webAiApiCheck:modal.session.minimize"),
+    )
+    await open(different)
+    expect(screen.getByText("1/5")).toBeVisible()
+    const replace = screen.getByText("webAiApiCheck:modal.session.replace")
+    expect(replace).toBeDisabled()
+    expect(replace).toHaveAccessibleDescription(
+      "webAiApiCheck:modal.session.replaceHint",
+    )
+    const stop = screen.getByText("webAiApiCheck:modal.session.stop")
+    await user.click(stop)
+    expect(stop).toHaveTextContent("webAiApiCheck:modal.actions.stopping")
+    expect(stop).toBeDisabled()
+    await act(async () => pending.resolve({ success: false }))
+    expect(replace).toBeEnabled()
+    await user.click(replace)
+    expect(screen.getByPlaceholderText("sk-...")).toHaveValue(
+      "sk-test-another-fixture",
+    )
+  })
+
   it("shows progress for this batch, blocks replacement until stopped and keeps completed results", async () => {
     const pending = mockPendingGeneration("demo-model")
     const { result } = renderHook(useApiCheckModalViewModel)
@@ -341,7 +375,10 @@ describe("page API check session", () => {
     act(() => result.current.actions.minimize())
     await open(different)
     act(() => result.current.actions.useSelection())
+    act(() => result.current.actions.close())
+    act(() => result.current.actions.reextract())
     expect(result.current.view).toMatchObject({
+      isOpen: true,
       isMinimized: true,
       canClose: false,
       hasConflict: true,
@@ -365,6 +402,26 @@ describe("page API check session", () => {
     })
     expect(getApiCheckMessageCalls(messages.FetchModels)).toHaveLength(1)
   })
+
+  it.each([
+    [gatewayA, true],
+    [`https://gateway.ai.cloudflare.com ${gatewayB}`, false],
+  ] as const)(
+    "keeps the gateway identity after a leading root URL for %s",
+    async (selection, matches) => {
+      const { result } = renderHook(useApiCheckModalViewModel)
+      const key = "sk-test-secret-fixture"
+      await open(`https://gateway.ai.cloudflare.com ${gatewayA} ${key}`)
+      act(() => {
+        result.current.actions.updateBaseUrl(gatewayA)
+        result.current.actions.setNotes("alpha only")
+      })
+      act(() => result.current.actions.close())
+      await open(`${selection} ${key}`)
+      expect(result.current.view.restoredDraft).toBe(matches)
+      expect(result.current.view.notes).toBe(matches ? "alpha only" : "")
+    },
+  )
 
   it.each([
     [`endpoint=${gatewayA}/v1/models`, true],
@@ -465,6 +522,33 @@ describe("page API check session", () => {
     expect(result.current.view.notes).toBe("")
   })
 
+  it.each(["sk-test-secret-fixture", "https://proxy.example.com/api"])(
+    "recalls only an identical incomplete selection %s",
+    async (text) => {
+      const { result } = renderHook(useApiCheckModalViewModel)
+      await open(text)
+      act(() => result.current.actions.setNotes("manual"))
+      act(() => result.current.actions.close())
+      await open(text)
+      expect(result.current.view.notes).toBe("manual")
+      act(() => result.current.actions.close())
+      await open("other " + text)
+      expect(result.current.view.notes).toBe("")
+    },
+  )
+
+  it("uses the current page for an empty selection and does not save a non-HTTP source", async () => {
+    const { result } = renderHook(useApiCheckModalViewModel)
+    await open("", "")
+    expect(result.current.view.pageUrl).toBe(window.location.href)
+    act(() => result.current.actions.close())
+    await open("", "file:///guide.txt")
+    expect(result.current.view.sourceUrl).toBe("")
+    act(() => result.current.actions.close())
+    await open("", "file:///guide.txt")
+    expect(result.current.view.restoredDraft).toBe(false)
+  })
+
   it("keeps a manually chosen protocol only with its own draft", async () => {
     const { result } = renderHook(useApiCheckModalViewModel)
     await open()
@@ -475,6 +559,25 @@ describe("page API check session", () => {
     act(() => result.current.actions.close())
     await open(different)
     expect(result.current.view.apiType).toBe(API_TYPES.OPENAI_COMPATIBLE)
+  })
+
+  it("does not treat an automatic history suggestion alone as an edit", async () => {
+    const { result } = renderHook(useApiCheckModalViewModel)
+    const url = "https://history.example.com"
+    vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) =>
+      type === messages.GetBaseUrlHistorySuggestions
+        ? {
+            success: true,
+            suggestions: [{ baseUrl: url, lastUsedAt: 2, useCount: 3 }],
+          }
+        : { success: false },
+    )
+    await open("")
+    expect(result.current.view.baseUrl).toBe(url)
+    act(() => result.current.actions.close())
+    await open("")
+    expect(result.current.view.restoredDraft).toBe(false)
+    expect(getApiCheckMessageCalls(messages.FetchModels)).toHaveLength(0)
   })
 
   it("waits for confirmation of a history URL after replacing a draft with a different protocol", async () => {
@@ -513,7 +616,7 @@ describe("page API check session", () => {
     }
   })
 
-  it("forgets the draft when the browser restores a cached document", async () => {
+  it("retains the draft on synthetic page transitions", async () => {
     const { result } = renderHook(useApiCheckModalViewModel)
     await open()
     act(() => result.current.actions.setNotes("previous page"))
@@ -523,6 +626,36 @@ describe("page API check session", () => {
         new PageTransitionEvent("pageshow", { persisted: true }),
       )
     })
+    await open("")
+    expect(result.current.view.notes).toBe("previous page")
+  })
+
+  it("keeps a pending replacement bound to the first choice", async () => {
+    const { result } = renderHook(useApiCheckModalViewModel)
+    await open()
+    await open(different)
+    await open("sk-test-third-fixture")
+    act(() => result.current.actions.useSelection())
+    expect(result.current.view.sourceText).toBe(different)
+  })
+
+  it("forgets the draft when the browser restores a cached document", async () => {
+    const listeners = vi.spyOn(window, "addEventListener")
+    const { result } = renderHook(useApiCheckModalViewModel)
+    await open()
+    act(() => result.current.actions.setNotes("previous page"))
+    act(() => result.current.actions.close())
+    // jsdom cannot produce a trusted page transition.
+    const listener = listeners.mock.calls
+      .slice()
+      .reverse()
+      .find(([type]) => type === "pageshow")?.[1]
+    listeners.mockRestore()
+    if (typeof listener !== "function")
+      throw new Error("Missing pageshow listener")
+    act(() =>
+      listener({ isTrusted: true, persisted: true } as PageTransitionEvent),
+    )
     await open("")
     expect(result.current.view.notes).toBe("")
   })
