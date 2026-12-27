@@ -649,7 +649,7 @@ export async function runCheckins(options: {
         failedCount,
         uncertainCount,
         skippedCount,
-        total: checkinOutcomes.length + skippedCount,
+        total: currentRunSummary.totalEligible,
       })
       trackBackgroundAutoCheckinCompleted({
         summary: mergedSummary,

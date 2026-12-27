@@ -90,7 +90,14 @@ export function withVerifiedCheckinGrants<T>(
   publish: (verified: VerifiedCheckinGrants) => Promise<T>,
 ): Promise<T> {
   const changedSubjects = new Set<string>()
-  if (!outcomes.some((outcome) => outcome.matchesGrantSubject))
+  // A deletion during the admission read can produce a skip without a grant.
+  if (
+    !outcomes.some(
+      ({ matchesGrantSubject, result }) =>
+        matchesGrantSubject ||
+        result.methodId === AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn,
+    )
+  )
     return publish({ outcomes, changedSubjects })
   const original = new Map(accounts.map((account) => [account.id, account]))
   return accountCheckInState.withLockedCheckInAccounts((rows, isDeleted) => {

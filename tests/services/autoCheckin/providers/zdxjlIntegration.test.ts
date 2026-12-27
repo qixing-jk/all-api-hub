@@ -201,13 +201,18 @@ describe("Zdxjl discovery and execution", () => {
         return { changed: true, result: undefined }
       })
 
-    it.each(["batch", "retry"])(
-      "does not recreate a deleted account's history when a %s receipt arrives",
-      async (mode) => {
+    it.each(
+      ["batch", "retry"].flatMap((mode) =>
+        ["GET", "POST"].map((phase) => ({ mode, phase })),
+      ),
+    )(
+      "does not recreate a deleted account's history after a $mode $phase",
+      async ({ mode, phase }) => {
+        if (phase === "GET") fetchMock.mockReset()
         fetchMock.mockImplementationOnce(async () => {
           await accountMutations.deleteAccount(account.id)
           await autoCheckinStorage.pruneStatusForAccountIds([account.id])
-          return Response.json({ amount: 1 })
+          return phase === "GET" ? state(false) : Response.json({ amount: 1 })
         })
         if (mode === "batch") await run()
         else
@@ -219,14 +224,49 @@ describe("Zdxjl discovery and execution", () => {
                 PROTECTION_BYPASS_USER_COMMANDS.RetryCheckinAccount,
               ),
             ),
-          ).resolves.toMatchObject({ result: { status: "success" } })
-        expect(methods()).toEqual(["GET", "POST"])
+          ).resolves.toMatchObject({
+            success: true,
+            result: { status: phase === "GET" ? "skipped" : "success" },
+          })
+        expect(methods()).toEqual(phase === "GET" ? ["GET"] : ["GET", "POST"])
         expect(await accountConfigStore.readAccounts()).toEqual([])
         expect(accountRefresh.refreshAccount).not.toHaveBeenCalled()
         const status = await autoCheckinStorage.getStatus()
         expect(status?.perAccount?.[account.id]).toBeUndefined()
         expect(status?.accountsSnapshot ?? []).toEqual([])
         expect(status?.summary?.successCount ?? 0).toBe(0)
+      },
+    )
+
+    it.each([true, false])(
+      "settles a newer reservation separately from an older confirmed receipt (checked=%s)",
+      async (checked) => {
+        fetchMock
+          .mockRejectedValueOnce(new TypeError("Response lost"))
+          .mockResolvedValueOnce(state(false))
+        await run()
+        const pending = await history()
+        expect(pending?.status).toBe("uncertain")
+        const earlier = {
+          accountId: account.id,
+          accountName: account.site_name,
+          status: "success" as const,
+          methodId,
+          executionReceiptId: "earlier",
+          timestamp: Date.now() - 86400000,
+          siteDay: "2026-12-25",
+        }
+        await autoCheckinStorage.updateStatus(() => ({
+          patch: { perAccount: { [account.id]: earlier } },
+        }))
+        vi.setSystemTime(Date.now() + 100)
+        fetchMock.mockResolvedValueOnce(state(checked))
+        await expect(verify()).resolves.toMatchObject({ success: true })
+        expect(await history()).toEqual(earlier)
+        expect(
+          (await autoCheckinStorage.getStatus())?.pendingClaims,
+        ).toHaveLength(checked ? 0 : 1)
+        expect(methods()).toEqual(["GET", "POST", "GET", "GET"])
       },
     )
 

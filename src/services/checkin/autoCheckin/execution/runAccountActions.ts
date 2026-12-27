@@ -349,14 +349,6 @@ export async function verifyAccountStatus(
       verifiedToday === CHECK_IN_METHOD_TODAY_STATUSES.Checked
 
     const currentResult = current.perAccount?.[account.id]
-    // A later activity observation updates the account, but cannot redate
-    // or reverse a confirmed ZDXJL receipt (including an undated duplicate).
-    if (
-      selectedMethodId === AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn &&
-      currentResult?.methodId === selectedMethodId &&
-      isSuccessfulCheckinStatus(currentResult.status)
-    )
-      return { patch: null, result: verifiedToday }
     // A read updates the selected account method, but cannot confirm a
     // different method's outstanding website action after an account edit.
     if (
@@ -445,8 +437,13 @@ export async function verifyAccountStatus(
       { [account.id]: updatedResult },
       [account],
     )
-    // A receipt may settle this user while a different user's pending row stays visible.
-    if (
+    // Settle a separate matching reservation without redating or reversing
+    // the earlier receipt, including an undated duplicate.
+    const keepConfirmedReceipt =
+      selectedMethodId === AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn &&
+      currentResult?.methodId === selectedMethodId &&
+      isSuccessfulCheckinStatus(currentResult.status)
+    const keepPendingReceipt =
       currentResult?.methodId === selectedMethodId &&
       currentResult.status === CHECKIN_RESULT_STATUS.UNCERTAIN &&
       autoCheckinMethodRegistry.resolveById(selectedMethodId)?.provider
@@ -456,7 +453,7 @@ export async function verifyAccountStatus(
         (currentResult.pendingClaimIdentity &&
           currentResult.pendingClaimIdentity !==
             checkInAccountIdentity(account)))
-    )
+    if (keepConfirmedReceipt || keepPendingReceipt)
       return {
         patch:
           pendingClaims?.length !== current.pendingClaims?.length

@@ -45,6 +45,7 @@ import {
 } from "~/types/autoCheckin"
 
 interface ResultsTableRowActionsProps extends ResultsTableActionsProps {
+  hasNewerClaim?: boolean
   result: CheckinAccountResult
   requiresWebsiteCheckIn?: boolean
   offerManualRecovery?: boolean
@@ -93,6 +94,7 @@ export default function ResultsTableRowActions({
   showDevActions,
   retryingAccountId,
   verifyingAccountId,
+  hasNewerClaim,
   pendingOpeningSiteAccountIds,
   openingManualAccountId,
   openingExternalCheckInAccountId,
@@ -136,7 +138,7 @@ export default function ResultsTableRowActions({
   )
   const showVerifyAction = Boolean(
     onVerifyAccountStatus &&
-    (isUncertainResult || requiresWebsiteCheckIn) &&
+    (isUncertainResult || requiresWebsiteCheckIn || hasNewerClaim) &&
     (result.methodId === undefined ||
       supportsCheckInStatusReadback(result.methodId)),
   )

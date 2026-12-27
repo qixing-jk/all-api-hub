@@ -14,6 +14,7 @@ import { readStoredAccounts } from "~~/e2e/scenarios/accountManualAdd"
 import {
   createStoredAccount,
   forceExtensionLanguage,
+  seedAutoCheckinStatus,
   seedStoredAccounts,
   seedUserPreferences,
   stubLlmMetadataIndex,
@@ -68,6 +69,7 @@ midnightTest(
     await setTime(start)
     const calls: string[] = []
     let posts = 0
+    let beforePublication: AutoCheckinStatus | null | undefined
     await context.route(origin + "/**", async (route) => {
       const req = route.request()
       const path = new URL(req.url()).pathname
@@ -81,6 +83,12 @@ midnightTest(
         calls.push("POST")
         posts += 1
         if (posts === 1) await setTime(start + 2000)
+        else
+          beforePublication =
+            await getPlasmoStorageJsonValue<AutoCheckinStatus>(
+              worker,
+              AUTO_CHECKIN_STORAGE_KEYS.AUTO_CHECKIN_STATUS,
+            )
         return route.fulfill({
           json: { already_checked_in: posts === 1, amount: 0.37 },
         })
@@ -164,6 +172,41 @@ midnightTest(
     expect(saved).toMatchObject({ today: "not_checked" })
     expect(second).toMatchObject({ status: "success", siteDay: "2026-12-27" })
     expect(posts).toBe(2)
+
+    // Replay an interrupted worker with yesterday's receipt still on screen.
+    expect(beforePublication?.pendingClaims).toHaveLength(1)
+    await seedAutoCheckinStatus(worker, beforePublication!)
+    await setTime(start + 62000)
+    await page.reload()
+    await waitForExtensionRoot(page)
+    const verify = row.getByRole("button", {
+      name: "Verify status",
+      exact: true,
+    })
+    await expect(verify).toBeVisible()
+    await captureVisualViews({
+      page,
+      extensionDir,
+      ready: verify,
+      captureTarget: row,
+      id: "zdxjl-pending-verification",
+    })
+    const previous = calls.length
+    await verify.click()
+    await expect
+      .poll(
+        async () =>
+          (
+            await getPlasmoStorageJsonValue<AutoCheckinStatus>(
+              worker,
+              AUTO_CHECKIN_STORAGE_KEYS.AUTO_CHECKIN_STATUS,
+            )
+          )?.pendingClaims,
+      )
+      .toEqual([])
+    await expect(verify).toBeHidden()
+    expect(await readResult(worker, id)).toEqual(first)
+    expect(calls.slice(previous)).toEqual(["GET"])
   },
 )
 

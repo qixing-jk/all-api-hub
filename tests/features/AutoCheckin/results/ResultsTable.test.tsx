@@ -28,6 +28,7 @@ import {
   SCOPE_SELECTION_KINDS,
 } from "~/services/amounts/financialConstants"
 import { EMRANK_TOKEN_ASSET } from "~/services/apiService/emrank/constants"
+import { checkInAccountIdentity } from "~/services/checkin/autoCheckin/execution/checkInMutationAdmission"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
   PRODUCT_ANALYTICS_ENTRYPOINTS,
@@ -40,12 +41,14 @@ import {
   CHECKIN_RESULT_STATUS,
   type CheckinAccountResult,
 } from "~/types/autoCheckin"
+import { formatLocalDayKey } from "~/utils/core/dayKey"
 import { toggleDevUnlocked } from "~/utils/core/devMode"
 import * as navigation from "~/utils/navigation"
 import { openTargetedOptionsPage } from "~/utils/navigation/optionsPage"
 import {
   buildCheckInConfig,
   buildDisplaySiteData,
+  buildSiteAccount,
 } from "~~/tests/test-utils/factories"
 import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
 import { render } from "~~/tests/test-utils/render"
@@ -952,6 +955,67 @@ describe("AutoCheckin ResultsTable", () => {
     expect(screen.getByTitle("common:status.opening")).toHaveTextContent(
       "common:status.opening",
     )
+  })
+
+  it("offers verification for a newer ZDXJL claim behind an earlier receipt only to its owner", async () => {
+    const methodId = AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn
+    const account = buildDisplaySiteData({
+      siteType: SITE_TYPES.SUB2API,
+      baseUrl: "https://zdxjl.com",
+      checkIn: buildCheckInConfig({
+        selection: { mode: "manual", methodId },
+        methodKnowledge: {
+          methods: {
+            [methodId]: {
+              detection: {
+                outcome: "matched",
+                evidence: { source: "probe", observedAt: Date.now() },
+              },
+            },
+          },
+        },
+      }),
+    })
+    const result = {
+      accountId: account.id,
+      accountName: account.name,
+      timestamp: Date.now() - 86400000,
+      status: CHECKIN_RESULT_STATUS.SUCCESS,
+      methodId,
+    }
+    const pending = {
+      ...result,
+      status: CHECKIN_RESULT_STATUS.UNCERTAIN,
+      reconciliation: "unavailable" as const,
+      timestamp: Date.now(),
+      siteDay: formatLocalDayKey(),
+      executionReceiptId: "later",
+      pendingClaimIdentity: checkInAccountIdentity(
+        buildSiteAccount({
+          site_type: SITE_TYPES.SUB2API,
+          site_url: account.baseUrl,
+        }),
+      ),
+    }
+    const props = {
+      results: [result],
+      accountInfoById: { [account.id]: account },
+      onVerifyAccountStatus: vi.fn(),
+    }
+    const title = "autoCheckin:execution.actions.verifyStatus"
+    const { rerender } = render(
+      <ResultsTable {...props} pendingClaims={[pending]} />,
+    )
+    fireEvent.click(await screen.findByTitle(title))
+    expect(props.onVerifyAccountStatus).toHaveBeenCalledWith(account.id)
+    for (const pendingClaims of [
+      [],
+      [{ ...pending, pendingClaimIdentity: "another-user" }],
+      [{ ...pending, timestamp: result.timestamp - 1 }],
+    ]) {
+      rerender(<ResultsTable {...props} pendingClaims={pendingClaims} />)
+      expect(screen.queryByTitle(title)).not.toBeInTheDocument()
+    }
   })
 
   it("removes the website action when the saved method changes", async () => {
