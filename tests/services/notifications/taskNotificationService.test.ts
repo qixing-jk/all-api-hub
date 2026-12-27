@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
+import * as headerTransport from "~/services/apiTransport/headerOverrides"
 import {
   __resetTaskNotificationServiceForTesting,
   initializeTaskNotificationService,
@@ -2382,6 +2383,35 @@ describe("taskNotificationService", () => {
     expect(createNotificationMock).not.toHaveBeenCalled()
     expect(fetchMock).toHaveBeenCalledOnce()
   })
+
+  it.each(["destination", "profile", "unchanged"])(
+    "rechecks credential notifications when the transport queue clears (%s)",
+    async (change) => {
+      const prefs = structuredClone(DEFAULT_TASK_NOTIFICATION_PREFERENCES)
+      prefs.channels.browser.enabled = false
+      prefs.channels.webhook = {
+        enabled: true,
+        url: "https://hooks.example.com/first",
+      }
+      getPreferencesMock.mockImplementation(async () => ({
+        taskNotifications: structuredClone(prefs),
+      }))
+      let current = true
+      const transport = headerTransport.fetchWithHeaderOverrides
+      const queued = vi
+        .spyOn(headerTransport, "fetchWithHeaderOverrides")
+        .mockImplementationOnce(async (...args) => {
+          if (change === "destination") prefs.channels.webhook.enabled = false
+          if (change === "profile") current = false
+          return transport(...args)
+        })
+      await expect(
+        notifyTaskResult(credentialAlert, { isCurrent: async () => current }),
+      ).resolves.toBe(change === "unchanged")
+      expect(queued).toHaveBeenCalledOnce()
+      expect(fetchMock).toHaveBeenCalledTimes(change === "unchanged" ? 1 : 0)
+    },
+  )
 
   it("aborts a stalled Feishu response body and continues to the next channel", async () => {
     const prefs = structuredClone(DEFAULT_TASK_NOTIFICATION_PREFERENCES)

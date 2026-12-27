@@ -30,8 +30,12 @@ import {
   queryTeamorouterUsage,
   TEAMOROUTER_TELEMETRY_ENDPOINTS,
 } from "~/services/apiCredentialProfiles/telemetry/teamorouter"
-import { fetchTelemetryJson } from "~/services/apiCredentialProfiles/telemetry/transport"
+import {
+  fetchTelemetryJson,
+  TELEMETRY_REQUEST_TIMEOUT_MS,
+} from "~/services/apiCredentialProfiles/telemetry/transport"
 import { newApiTokenUsageAmount } from "~/services/apiService/newApiFamily/quotaAsset"
+import { runAbortableTask } from "~/services/apiTransport/abortableTask"
 import { API_AUTH_TOKEN_MODES } from "~/services/apiTransport/type"
 import type {
   ApiCredentialTelemetryAttempt,
@@ -433,13 +437,21 @@ export async function queryModels(
   attempts: ApiCredentialTelemetryAttempt[],
 ) {
   try {
-    const modelIds = await fetchApiCredentialModelIds({
-      beforeDispatch: profile.beforeDispatch,
-      apiType: profile.apiType,
-      baseUrl: profile.baseUrl,
-      apiKey: profile.apiKey,
-      requestHeaders: profile.requestHeaders,
-    })
+    const discover = (abortSignal?: AbortSignal) =>
+      fetchApiCredentialModelIds({
+        abortSignal,
+        beforeDispatch: profile.beforeDispatch,
+        apiType: profile.apiType,
+        baseUrl: profile.baseUrl,
+        apiKey: profile.apiKey,
+        requestHeaders: profile.requestHeaders,
+      })
+    // A scheduled sweep must move on even if a provider stalls between pages.
+    const modelIds = profile.beforeDispatch
+      ? await runAbortableTask(discover, {
+          timeoutMs: TELEMETRY_REQUEST_TIMEOUT_MS,
+        })
+      : await discover()
     attempts.push(
       createAttempt(
         API_CREDENTIAL_TELEMETRY_SOURCES.Models,

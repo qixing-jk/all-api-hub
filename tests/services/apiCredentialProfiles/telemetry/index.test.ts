@@ -2130,6 +2130,38 @@ describe("api credential profile telemetry", () => {
     },
   )
 
+  it("aborts stalled scheduled model discovery before continuing usage checks", async () => {
+    const profile = await apiCredentialProfilesStorage.createProfile({
+      name: "Discovery",
+      apiType: API_TYPES.OPENAI_COMPATIBLE,
+      baseUrl: "https://stall.example",
+      apiKey: "test-key",
+      telemetryConfig: { mode: "newApiTokenUsage" },
+    })
+    const started = createDeferred<AbortSignal | undefined>()
+    const discovery = createDeferred<string[]>()
+    fetchApiCredentialModelIdsMock.mockImplementationOnce(({ abortSignal }) => {
+      started.resolve(abortSignal)
+      return discovery.promise
+    })
+    const fetchMock = vi.fn(async () => jsonResponse({}, 401))
+    vi.stubGlobal("fetch", fetchMock)
+    const sweep = credentialTelemetryScheduler.runScheduledRefresh()
+    const signal = await started.promise
+    await vi.advanceTimersByTimeAsync(10001)
+    try {
+      expect(signal?.aborted).toBe(true)
+    } finally {
+      discovery.resolve([])
+      await sweep
+    }
+    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(
+      (await apiCredentialProfilesStorage.getProfileById(profile.id))
+        ?.telemetrySnapshot?.attempts[0],
+    ).toMatchObject({ status: "error" })
+  })
+
   it("rechecks queued usage after the profile is disabled at the transport", async () => {
     const storage = apiCredentialProfilesStorage
     const profile = await storage.createProfile({

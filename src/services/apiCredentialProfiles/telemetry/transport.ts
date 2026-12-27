@@ -17,7 +17,7 @@ type TelemetryJsonFetchResult = {
  * the whole refresh flow; telemetry is best-effort and retried on the next
  * scheduled refresh.
  */
-const TELEMETRY_REQUEST_TIMEOUT_MS = 10_000
+export const TELEMETRY_REQUEST_TIMEOUT_MS = 10_000
 
 /** Fetches one read-only telemetry endpoint and normalizes transport failures. */
 export async function fetchTelemetryJson(params: {

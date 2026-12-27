@@ -1,4 +1,7 @@
-import { fetchNotification } from "~/services/notifications/delivery/http"
+import {
+  fetchNotification,
+  type NotificationDispatch,
+} from "~/services/notifications/delivery/http"
 import { getNotificationHttpErrorMessage } from "~/services/notifications/delivery/httpErrors"
 import type {
   TaskNotificationContent,
@@ -55,7 +58,7 @@ export async function sendWebhookNotification(
   payload: TaskNotificationPayload,
   content: TaskNotificationContent,
   config: TaskNotificationPreferences["channels"][typeof TASK_NOTIFICATION_CHANNELS.Webhook],
-  deliverySignal?: AbortSignal,
+  dispatch?: NotificationDispatch,
 ): Promise<boolean> {
   const url = config.url.trim()
   if (!url) {
@@ -74,7 +77,7 @@ export async function sendWebhookNotification(
 
   const response = await fetchNotification(parsedUrl.toString(), {
     method: "POST",
-    signal: deliverySignal,
+    ...dispatch,
     headers: {
       "Content-Type": "application/json",
     },

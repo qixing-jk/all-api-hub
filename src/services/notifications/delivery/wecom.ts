@@ -1,4 +1,7 @@
-import { fetchNotification } from "~/services/notifications/delivery/http"
+import {
+  fetchNotification,
+  type NotificationDispatch,
+} from "~/services/notifications/delivery/http"
 import { getNotificationParsedErrorMessage } from "~/services/notifications/delivery/httpErrors"
 import type { TaskNotificationContent } from "~/services/notifications/taskNotificationContracts"
 import {
@@ -18,7 +21,7 @@ const WECOM_BOT_WEBHOOK_PREFIX =
 export async function sendWecomNotification(
   content: TaskNotificationContent,
   config: TaskNotificationPreferences["channels"][typeof TASK_NOTIFICATION_CHANNELS.Wecom],
-  deliverySignal?: AbortSignal,
+  dispatch?: NotificationDispatch,
 ): Promise<boolean> {
   const webhookInput = config.webhookKey.trim()
   if (!webhookInput) {
@@ -33,7 +36,7 @@ export async function sendWecomNotification(
 
   const response = await fetchNotification(webhookUrl, {
     method: "POST",
-    signal: deliverySignal,
+    ...dispatch,
     headers: {
       "Content-Type": "application/json",
     },

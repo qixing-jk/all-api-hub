@@ -6,7 +6,10 @@ import { USER_PREFERENCES_STORAGE_KEYS } from "~/services/core/storageKeys"
 import { sendBrowserNotification } from "~/services/notifications/delivery/browser"
 import { sendDingtalkNotification } from "~/services/notifications/delivery/dingtalk"
 import { sendFeishuNotification } from "~/services/notifications/delivery/feishu"
-import { NOTIFICATION_REQUEST_TIMEOUT_MS } from "~/services/notifications/delivery/http"
+import {
+  NOTIFICATION_REQUEST_TIMEOUT_MS,
+  type NotificationDispatch,
+} from "~/services/notifications/delivery/http"
 import { sendNtfyNotification } from "~/services/notifications/delivery/ntfy"
 import { sendTelegramNotification } from "~/services/notifications/delivery/telegram"
 import { sendWebhookNotification } from "~/services/notifications/delivery/webhook"
@@ -202,75 +205,81 @@ async function sendConfiguredChannels(
   // Keep delivery sequential and isolate each network channel's failure.
   const networkDeliveries: Array<{
     channel: TaskNotificationChannel
-    send: (signal?: AbortSignal) => Promise<boolean>
+    send: (dispatch?: NotificationDispatch) => Promise<boolean>
   }> = [
     {
       channel: TASK_NOTIFICATION_CHANNELS.Telegram,
-      send: (signal) =>
+      send: (dispatch) =>
         sendTelegramNotification(
           content,
           channels[TASK_NOTIFICATION_CHANNELS.Telegram],
-          signal,
+          dispatch,
         ),
     },
     {
       channel: TASK_NOTIFICATION_CHANNELS.Feishu,
-      send: (signal) =>
+      send: (dispatch) =>
         sendFeishuNotification(
           content,
           channels[TASK_NOTIFICATION_CHANNELS.Feishu],
-          signal,
+          dispatch,
         ),
     },
     {
       channel: TASK_NOTIFICATION_CHANNELS.Dingtalk,
-      send: (signal) =>
+      send: (dispatch) =>
         sendDingtalkNotification(
           content,
           channels[TASK_NOTIFICATION_CHANNELS.Dingtalk],
-          signal,
+          dispatch,
         ),
     },
     {
       channel: TASK_NOTIFICATION_CHANNELS.Wecom,
-      send: (signal) =>
+      send: (dispatch) =>
         sendWecomNotification(
           content,
           channels[TASK_NOTIFICATION_CHANNELS.Wecom],
-          signal,
+          dispatch,
         ),
     },
     {
       channel: TASK_NOTIFICATION_CHANNELS.Ntfy,
-      send: (signal) =>
+      send: (dispatch) =>
         sendNtfyNotification(
           content,
           channels[TASK_NOTIFICATION_CHANNELS.Ntfy],
-          signal,
+          dispatch,
         ),
     },
     {
       channel: TASK_NOTIFICATION_CHANNELS.Webhook,
-      send: (signal) =>
+      send: (dispatch) =>
         sendWebhookNotification(
           payload,
           content,
           channels[TASK_NOTIFICATION_CHANNELS.Webhook],
-          signal,
+          dispatch,
         ),
     },
   ]
   for (const { channel, send } of networkDeliveries) {
     if (!shouldSendChannel(channel) || !channels[channel].enabled) continue
     try {
-      if (credentialAlert && !(await canDeliver(channel))) continue
+      const beforeDispatch = async () => {
+        if (!(await canDeliver(channel)))
+          throw new Error("Credential notification is no longer current")
+      }
       // Keep the deadline alive through response parsing, even if the server
       // sends headers and then stalls before delivering the body.
       deliveryResults.push(
         credentialAlert
-          ? await runAbortableTask(send, {
-              timeoutMs: NOTIFICATION_REQUEST_TIMEOUT_MS,
-            })
+          ? await runAbortableTask(
+              (signal) => send({ signal, beforeDispatch }),
+              {
+                timeoutMs: NOTIFICATION_REQUEST_TIMEOUT_MS,
+              },
+            )
           : await send(),
       )
     } catch (error) {
