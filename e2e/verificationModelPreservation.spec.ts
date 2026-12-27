@@ -487,6 +487,31 @@ for (const source of ["profile", "account", "profile-vi"] as const) {
         config.getByRole("button", { name: "重新获取列表" }),
       ).toBeEnabled()
       await capture("empty-with-cli")
+      await context.route(baseUrl + "/v1/models**", (route) =>
+        route.fulfill({
+          json: {
+            data: [{ id: "gpt-5" }, { id: "cli-only" }],
+            has_more: false,
+          },
+        }),
+      )
+      await context.route(
+        baseUrl + "/v1/models**",
+        (route) => route.fulfill({ json: { data: [], has_more: true } }),
+        { times: 1 },
+      )
+      await choose(client, "Claude Code")
+      await expect(config).toContainText("在 0 个模型后未完整获取")
+      await models.getByTestId(IDS.verifyProbeRunButton).click()
+      await expect(models).toContainText("通过")
+      await picker.click()
+      await expect(page.getByRole("option", { name: "cli-only" })).toBeVisible()
+      await page.keyboard.press("Escape")
+      await expect(config).toContainText("在 0 个模型后未完整获取")
+      await expect(picker).toContainText("gpt-5")
+      await capture("truncated-with-cli")
+      await config.getByRole("button", { name: "重新获取列表" }).click()
+      await expectSilentMatch("gpt-5", "已获取 2 个模型。")
     },
   )
 }

@@ -46,7 +46,6 @@ type ModelCheckProps = {
   loading: boolean
   failed: boolean
   fetched: boolean
-  emptyCatalog?: boolean
   labelOrdinaryLookup?: boolean
   incomplete?: boolean
   keySuggestions?: boolean
@@ -58,17 +57,17 @@ type ModelCheckProps = {
 
 /** Keep recommendations separate from the actual catalog, including its count and empty state. */
 export function useVerificationModelPicker(
-  props: Omit<ModelCheckProps, "onBrowse">,
+  props: Omit<ModelCheckProps, "onBrowse"> & { choices?: readonly string[] },
 ) {
-  const { ids, modelSwitch, modelId } = props
+  const { ids, choices = ids, modelSwitch, modelId } = props
   const { t } = useTranslation("aiApiVerification")
   const [open, onOpenChange] = useState(false)
   const variants = useMemo(
     () =>
-      modelId.trim() && !ids.includes(modelId.trim())
-        ? findVariants(modelId.trim(), ids)
+      modelId.trim() && !choices.includes(modelId.trim())
+        ? findVariants(modelId.trim(), choices)
         : [],
-    [modelId, ids],
+    [modelId, choices],
   )
   const options = useMemo(() => {
     const pinned = new Map<string, string>()
@@ -87,11 +86,11 @@ export function useVerificationModelPicker(
           </span>
         ),
       })),
-      ...ids
+      ...choices
         .filter((value) => !pinned.has(value))
         .map((value) => ({ value, label: value })),
     ]
-  }, [ids, modelSwitch.remembered, t, variants])
+  }, [choices, modelSwitch.remembered, t, variants])
   return {
     picker: {
       options,
@@ -104,7 +103,7 @@ export function useVerificationModelPicker(
       <VerificationModelFeedback
         {...props}
         onBrowse={() => onOpenChange(true)}
-        variants={variants}
+        variants={choices === ids ? variants : undefined}
       />
     ),
   }
@@ -119,7 +118,6 @@ export function VerificationModelFeedback({
   loading,
   failed,
   fetched,
-  emptyCatalog,
   labelOrdinaryLookup,
   incomplete,
   keySuggestions,
@@ -135,7 +133,7 @@ export function VerificationModelFeedback({
   const args = {
     model: id,
     protocol:
-      labelOrdinaryLookup && (failed || emptyCatalog)
+      labelOrdinaryLookup && (failed || (fetched && !ids.length))
         ? `${protocol} (${t("verifyDialog.requestProfiles.default")})`
         : protocol,
   }
@@ -157,7 +155,7 @@ export function VerificationModelFeedback({
           {t("verifyDialog.modelCheck.loading", args)}
         </InlineMessage>
       )
-    const empty = emptyCatalog || (!ids.length && !incomplete)
+    const empty = !ids.length && !incomplete
     if (failed || (fetched && empty)) {
       return (
         <InlineMessage
@@ -195,6 +193,9 @@ export function VerificationModelFeedback({
     const suggestion = variant ?? pickDefaultVerificationModelId(ids)
     return (
       <InlineMessage size="sm" tone="warning">
+        {incomplete &&
+          labelOrdinaryLookup &&
+          `(${t("verifyDialog.requestProfiles.default")}) `}
         {incomplete
           ? t("modelsResult.truncated", { total: ids.length })
           : keySuggestions

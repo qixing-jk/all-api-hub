@@ -2136,51 +2136,71 @@ describe("VerifyApiCredentialProfileDialog", () => {
     expect(result.current.fetchModelsError).toBeNull()
   })
 
-  it("keeps empty credential recovery alongside CLI suggestions", async () => {
-    const user = userEvent.setup()
-    mockFetchAnthropicModelCatalog
-      .mockResolvedValueOnce({ ids: [], incomplete: false })
-      .mockResolvedValueOnce({ ids: ["model"], incomplete: false })
-    mockRunApiVerificationProbe.mockResolvedValueOnce({
-      id: "models",
-      status: "pass",
-      latencyMs: 1,
-      summary: "Simulated",
-      output: { modelIdsPreview: ["cli-only"] },
-    })
-    render(
-      <VerifyApiCredentialProfileDialog
-        {...sessionProps}
-        initialRequestProfile={API_VERIFICATION_REQUEST_PROFILES.Claude}
-      />,
-    )
-    await screen.findByText(/modelCheck.empty/)
-    const row = screen.getByTestId(
-      getApiCredentialProfileVerifyProbeTestId("models"),
-    )
-    await user.click(
-      within(row).getByRole("button", { name: /actions.runOne/ }),
-    )
-    const picker = screen.getByTestId(
-      API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId,
-    )
-    await user.click(picker)
-    expect(
-      await screen.findByRole("option", { name: "cli-only" }),
-    ).toBeVisible()
-    await user.keyboard("{Escape}")
-    expect(
-      within(picker).getByTitle(/searchableSelect.fetchEmptyLabel/),
-    ).toBeVisible()
-    expect(screen.getByText(/modelCheck.empty/)).toBeVisible()
-    expect(screen.queryByText(/modelCheck.missing/)).toBeNull()
-    await user.click(screen.getByRole("button", { name: /modelCheck.retry/ }))
-    expect(
-      await within(picker).findByTitle(/searchableSelect.fetchSuccess/),
-    ).toBeVisible()
-    expect(picker).toHaveTextContent("model")
-    expect(screen.queryByText(/modelCheck.empty/)).toBeNull()
-  })
+  it.each([false, true])(
+    "keeps empty credential recovery alongside CLI suggestions (incomplete: %s)",
+    async (incomplete) => {
+      const user = userEvent.setup()
+      mockFetchAnthropicModelCatalog
+        .mockResolvedValueOnce({ ids: [], incomplete })
+        .mockResolvedValueOnce({ ids: ["model"], incomplete: false })
+      mockRunApiVerificationProbe.mockResolvedValueOnce({
+        id: "models",
+        status: "pass",
+        latencyMs: 1,
+        summary: "Simulated",
+        output: {
+          modelIdsPreview: [incomplete ? "model" : "model-latest", "cli-only"],
+        },
+      })
+      render(
+        <VerifyApiCredentialProfileDialog
+          {...sessionProps}
+          initialRequestProfile={API_VERIFICATION_REQUEST_PROFILES.Claude}
+        />,
+      )
+      const notice = incomplete ? /modelsResult.truncated/ : /modelCheck.empty/
+      await screen.findByText(notice)
+      const row = screen.getByTestId(
+        getApiCredentialProfileVerifyProbeTestId("models"),
+      )
+      await user.click(
+        within(row).getByRole("button", { name: /actions.runOne/ }),
+      )
+      const picker = screen.getByTestId(
+        API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId,
+      )
+      await user.click(picker)
+      expect(
+        await screen.findByRole("option", {
+          name: incomplete ? "model" : /model-latest/,
+        }),
+      ).toBeVisible()
+      if (!incomplete)
+        expect(screen.getByText(/modelCheck.related/)).toBeVisible()
+      expect(
+        await screen.findByRole("option", { name: "cli-only" }),
+      ).toBeVisible()
+      await user.keyboard("{Escape}")
+      expect(
+        within(picker).queryAllByTitle(/searchableSelect.fetchEmptyLabel/),
+      ).toHaveLength(incomplete ? 0 : 1)
+      expect(
+        within(picker).queryByTitle(/searchableSelect.fetchSuccess/),
+      ).toBeNull()
+      expect(screen.getByText(notice)).toBeVisible()
+      if (incomplete)
+        expect(screen.getByText(notice)).toHaveTextContent(
+          /requestProfiles.default/,
+        )
+      expect(screen.queryByText(/modelCheck.missing/)).toBeNull()
+      await user.click(screen.getByRole("button", { name: /modelCheck.retry/ }))
+      expect(
+        await within(picker).findByTitle(/searchableSelect.fetchSuccess/),
+      ).toBeVisible()
+      expect(picker).toHaveTextContent("model")
+      expect(screen.queryByText(notice)).toBeNull()
+    },
+  )
 
   it.each(["failure", "truncated", "empty"])(
     "keeps the credential lookup separate from a CLI result after %s",

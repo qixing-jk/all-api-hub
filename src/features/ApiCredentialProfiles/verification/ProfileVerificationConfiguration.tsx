@@ -44,6 +44,7 @@ export function ProfileVerificationConfiguration({
     | "setRequestProfile"
     | "requestProfileEnhanced"
     | "setRequestProfileEnhanced"
+    | "catalogIds"
     | "modelOptions"
     | "incompleteCatalog"
     | "resetModelDiscovery"
@@ -76,6 +77,7 @@ export function ProfileVerificationConfiguration({
     setRequestProfile,
     requestProfileEnhanced,
     setRequestProfileEnhanced,
+    catalogIds,
     modelOptions,
     incompleteCatalog,
     resetModelDiscovery,
@@ -100,12 +102,12 @@ export function ProfileVerificationConfiguration({
     apiType,
     modelId,
     modelSwitch,
-    ids: modelOptions,
+    ids: catalogIds,
+    choices: modelOptions,
     incomplete: incompleteCatalog,
     loading: isFetchingModels,
     failed: !!fetchModelsError,
     fetched: fetchedModelCount !== null,
-    emptyCatalog: fetchedModelCount === 0,
     labelOrdinaryLookup:
       requestProfile !== API_VERIFICATION_REQUEST_PROFILES.Default,
     disabled: !canClose,

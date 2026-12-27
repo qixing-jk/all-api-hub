@@ -47,8 +47,7 @@ export function useProfileModelDiscovery({
   const [simulatedIds, setSimulatedIds] = useState<string[]>([])
   // A CLI response can offer choices but cannot settle the ordinary lookup.
   const { catalog, diagnostic } = discovery
-  const choices =
-    catalog?.ids.length || catalog?.incomplete ? catalog.ids : simulatedIds
+  const catalogIds = catalog?.ids ?? []
   // Probe completion and request cancellation must use the same snapshot, even between renders.
   const discoveryRef = useRef(initialDiscovery)
   const updateDiscovery = useCallback((next: ModelDiscovery) => {
@@ -151,7 +150,8 @@ export function useProfileModelDiscovery({
     setSimulatedIds([])
   }, [updateDiscovery])
   return {
-    modelOptions: choices,
+    catalogIds,
+    modelOptions: catalogIds.length ? catalogIds : simulatedIds,
     incompleteCatalog: catalog?.incomplete,
     clearSimulatedCatalog: () => setSimulatedIds([]),
     acceptProbeModels: (
