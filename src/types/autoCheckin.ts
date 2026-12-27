@@ -490,6 +490,8 @@ export interface AutoCheckinAccountSnapshot {
   skipReason?: AutoCheckinSkipReason
   /** Selected disabled or read-only method, independent of switch state and history. */
   disabledMethodId?: string
+  /** Reward observations follow the selected method's day even while enabled. */
+  rewardMethodId?: string
   /** Native eligibility explanation when the selected method is disabled. */
   skipMessage?: CheckInAvailabilityMessage
   campaignEnd?: CheckInCampaignEnd

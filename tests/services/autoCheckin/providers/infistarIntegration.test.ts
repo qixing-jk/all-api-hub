@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest"
+import { expect, it, onTestFinished, vi } from "vitest"
 
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
@@ -7,6 +7,7 @@ import {
   SITE_ROUTE_KINDS,
 } from "~/services/accounts/utils/siteRouteResolver"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
+import { ApiError } from "~/services/apiTransport/errors"
 import { isCheckInMethodStatusCurrent } from "~/services/checkin/autoCheckin/domain"
 import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
 import { getCheckInFeedbackStatusRoutes } from "~/services/checkin/autoCheckin/providers/feedbackRoutes"
@@ -149,6 +150,62 @@ it("claims an available reward through the Rewards Center endpoint with both swi
       options: expect.objectContaining({ method: "POST" }),
     }),
   )
+})
+
+it("reads the new day after a duplicate error arrives across Beijing midnight", async () => {
+  const midnight = Date.parse("2026-12-31T16:00:00Z")
+  vi.useFakeTimers({ toFake: ["Date"] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  vi.setSystemTime(midnight - 1)
+  const account = buildSiteAccount({
+    site_type: SITE_TYPES.NEW_API,
+    site_url: origin,
+  })
+  account.checkIn.automaticExecutionEnabled = true
+  account.checkIn.selection = { mode: "manual", methodId }
+  account.checkIn.methodKnowledge.methods[methodId] = {
+    detection: {
+      outcome: "matched",
+      evidence: { source: "probe", observedAt: Date.now() },
+    },
+  }
+  const requests = vi.mocked(newApiFamilyRequests.envelope)
+  const available = {
+    success: true,
+    message: "",
+    data: {
+      eligible: true,
+      checked_today: false,
+      reward_blocked: false,
+      budget_used_up: false,
+    },
+  }
+  requests
+    .mockResolvedValueOnce(available)
+    .mockImplementationOnce(async () => {
+      vi.setSystemTime(midnight)
+      throw new ApiError("You have already checked in today.", 409)
+    })
+    .mockResolvedValueOnce(available)
+  const execution = await executeSelectedCheckIn({
+    account,
+    globalAutomaticExecutionEnabled: true,
+    context: {
+      tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
+      protectionBypassExecution: userCommandExecution(
+        PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
+      ),
+    },
+  })
+  expect(
+    requests.mock.calls.map(([, options]) => options.options?.method),
+  ).toEqual(["GET", "POST", "GET"])
+  expect(execution).toMatchObject({
+    kind: "executed",
+    confirmation: { kind: "observed", status: { today: "not_checked" } },
+  })
 })
 
 it("skips when the Rewards Center requires a qualifying payment", async () => {

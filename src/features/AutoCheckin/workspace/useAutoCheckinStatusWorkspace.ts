@@ -176,14 +176,18 @@ export function useAutoCheckinStatusWorkspace(autoCheckinEnabled: boolean) {
 
   // Expire only the current guidance. The last run and its timestamps stay fixed.
   useManualCheckInDayChange(
-    status?.accountsSnapshot?.map((row) => row.disabledMethodId) ?? [],
+    status?.accountsSnapshot?.map(
+      (row) => row.rewardMethodId ?? row.disabledMethodId,
+    ) ?? [],
     (zone) => {
       setStatus((current) =>
         current?.accountsSnapshot
           ? {
               ...current,
               accountsSnapshot: current.accountsSnapshot.map((row) =>
-                getManualCheckInTimeZone(row.disabledMethodId) === zone
+                getManualCheckInTimeZone(
+                  row.rewardMethodId ?? row.disabledMethodId,
+                ) === zone
                   ? withoutManualRewardObservation(row)
                   : row,
               ),

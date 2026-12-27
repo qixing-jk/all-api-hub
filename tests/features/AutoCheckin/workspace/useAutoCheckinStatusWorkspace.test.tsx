@@ -19,31 +19,50 @@ vi.mock("~/services/checkin/autoCheckin/messaging", () => ({
   }),
 }))
 
-it("expires the Infistar observation on resume without rewriting the last run or other rows", async () => {
-  vi.useFakeTimers({ toFake: ["Date"] })
-  onTestFinished(() => {
-    vi.useRealTimers()
-    vi.restoreAllMocks()
-  })
-  vi.setSystemTime(Date.parse("2026-12-31T15:59:59Z"))
-  const account = buildSiteAccount({
-    id: "reward",
-    site_type: SITE_TYPES.NEW_API,
-    site_url: "https://infistar.cc",
-    checkIn: infistarCheckIn("autoCheckin:methods.infistar.checked"),
-  })
-  vi.spyOn(accountQueries, "getAllAccounts").mockResolvedValue([account])
-  const { result } = renderHook(() => useAutoCheckinStatusWorkspace(true))
-  const rows = () => result.current.status?.accountsSnapshot
-  await waitFor(() => expect(rows()?.[0]?.isCheckedInToday).toBe(true))
-  act(() => {
-    vi.setSystemTime(Date.parse("2026-12-31T16:00:00Z"))
-    window.dispatchEvent(new Event("focus"))
-  })
-  expect(rows()?.[0]).toMatchObject({
-    skipMessage: undefined,
-    isCheckedInToday: undefined,
-    lastResult: { status: "success" },
-  })
-  expect(rows()?.[1]?.isCheckedInToday).toBe(true)
-})
+it.each(["claimable", "confirmed", "restricted"] as const)(
+  "expires a %s Infistar observation on resume without rewriting the last run or other rows",
+  async (state) => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+      vi.restoreAllMocks()
+    })
+    vi.setSystemTime(Date.parse("2026-12-31T15:59:59Z"))
+    const checkIn = infistarCheckIn("autoCheckin:methods.infistar.checked")
+    const status =
+      checkIn.methodKnowledge.methods["infistar:daily-checkin"]?.status
+    if (status?.outcome !== "known") throw new Error("Missing fixture status")
+    if (state !== "restricted") {
+      status.availability = "enabled"
+      delete status.availabilityMessage
+      if (state === "claimable") status.today = "not_checked"
+    }
+    const account = buildSiteAccount({
+      id: "reward",
+      site_type: SITE_TYPES.NEW_API,
+      site_url: "https://infistar.cc",
+      checkIn,
+    })
+    vi.spyOn(accountQueries, "getAllAccounts").mockResolvedValue([account])
+    const { result } = renderHook(() => useAutoCheckinStatusWorkspace(true))
+    const rows = () => result.current.status?.accountsSnapshot
+    await waitFor(() =>
+      expect(rows()?.[0]?.isCheckedInToday).toBe(state !== "claimable"),
+    )
+    if (state === "confirmed")
+      expect(rows()?.[0]?.skipReason).toBe("already_checked_today")
+    act(() => {
+      vi.setSystemTime(Date.parse("2026-12-31T16:00:00Z"))
+      window.dispatchEvent(new Event("focus"))
+    })
+    expect(rows()?.[0]).toMatchObject({
+      isCheckedInToday: undefined,
+      lastResult: { status: "success" },
+    })
+    expect(rows()?.[0]?.skipMessage).toBeUndefined()
+    expect(rows()?.[0]?.skipReason).toBe(
+      state === "restricted" ? "method_disabled" : undefined,
+    )
+    expect(rows()?.[1]?.isCheckedInToday).toBe(true)
+  },
+)

@@ -97,6 +97,7 @@ export function buildAutoCheckinAccountSnapshot(
         ? selectedStatus.evidence.legacyDayKey
         : undefined,
     skipReason,
+    ...(rewardStates ? { rewardMethodId: methodId } : {}),
     ...(methodId && skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED
       ? { disabledMethodId: methodId }
       : {}),
@@ -113,7 +114,15 @@ export function buildAutoCheckinAccountSnapshot(
 export function withoutManualRewardObservation(
   snapshot: AutoCheckinAccountSnapshot,
 ): AutoCheckinAccountSnapshot {
-  return { ...snapshot, skipMessage: undefined, isCheckedInToday: undefined }
+  return {
+    ...snapshot,
+    skipMessage: undefined,
+    isCheckedInToday: undefined,
+    skipReason:
+      snapshot.skipReason === AUTO_CHECKIN_SKIP_REASON.ALREADY_CHECKED_TODAY
+        ? undefined
+        : snapshot.skipReason,
+  }
 }
 
 /** Reprojects current setup while preserving the historical execution result. */
@@ -129,7 +138,9 @@ export function refreshAutoCheckinAccountSnapshots(
   return snapshots.map((snapshot) => {
     const account = accountsById.get(snapshot.accountId)
     if (!account) {
-      return isRewardStateCheckInMethod(snapshot.disabledMethodId)
+      return isRewardStateCheckInMethod(
+        snapshot.rewardMethodId ?? snapshot.disabledMethodId,
+      )
         ? withoutManualRewardObservation(snapshot)
         : snapshot
     }

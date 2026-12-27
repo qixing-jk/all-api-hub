@@ -272,11 +272,14 @@ async function checkIn(
         status: CHECKIN_RESULT_STATUS.SKIPPED,
         reasonCode: AUTO_CHECKIN_SKIP_REASON.ACCOUNT_UNAVAILABLE,
       }
-    return resolveProviderErrorResult({
+    const result = resolveProviderErrorResult({
       error,
       isAlreadyChecked: isInfistarAlreadyChecked,
       mutationDispatched: context.mutationLifecycle?.dispatched,
     })
+    return result.status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED
+      ? withCheckInResponseConfirmation(siteAccount, result, {})
+      : result
   }
 
   const message = normalizeCheckinMessage(response?.message)
