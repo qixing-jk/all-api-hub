@@ -1,4 +1,11 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react"
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { useState, type ComponentProps } from "react"
 import { expect, it, vi } from "vitest"
@@ -68,7 +75,7 @@ const selfHostedSite = "https://self-hosted-new-api.example.invalid"
 
 function renderCreator(siteUrl = selfHostedSite, footer?: HTMLElement) {
   const onReturnToAccount = vi.fn()
-  render(
+  const { unmount } = render(
     <TokenCreator
       siteUrl={siteUrl}
       userId="42"
@@ -78,7 +85,7 @@ function renderCreator(siteUrl = selfHostedSite, footer?: HTMLElement) {
       onReturnToAccount={onReturnToAccount}
     />,
   )
-  return onReturnToAccount
+  return { onReturnToAccount, unmount }
 }
 
 function mockSession(methods = [{ method: "password", available: true }]) {
@@ -149,7 +156,7 @@ it("offers the website by default after a slow load and resolves its token page 
     vi.mocked(resolveAccountSiteRouteUrl).mockResolvedValueOnce(
       `${selfHostedSite}/profile`,
     )
-    const returnToAccount = renderCreator()
+    const { onReturnToAccount } = renderCreator()
 
     expect(screen.getByRole("status")).toHaveAccessibleName(
       "common:status.loading",
@@ -176,7 +183,7 @@ it("offers the website by default after a slow load and resolves its token page 
       windowId: 5,
       cookieStoreId: "firefox-container-2",
     })
-    expect(returnToAccount).toHaveBeenCalledOnce()
+    expect(onReturnToAccount).toHaveBeenCalledOnce()
   } finally {
     vi.useRealTimers()
   }
@@ -185,7 +192,7 @@ it("offers the website by default after a slow load and resolves its token page 
 function renderWithFooter() {
   const { container } = render(<footer />)
   const footer = container.querySelector("footer")!
-  const onReturnToAccount = renderCreator(selfHostedSite, footer)
+  const { onReturnToAccount } = renderCreator(selfHostedSite, footer)
   return { footer: within(footer), onReturnToAccount }
 }
 
@@ -198,16 +205,7 @@ it("cancels a site session that finishes opening after the user leaves creation"
     flow: { load: vi.fn() } as unknown as NewApiAccessTokenCreation,
     cancel: vi.fn(),
   }
-  const { unmount } = render(
-    <TokenCreator
-      siteUrl={selfHostedSite}
-      userId="42"
-      onCreated={vi.fn()}
-      onReturnToAccount={vi.fn()}
-      footer={null}
-      onBusyChange={vi.fn()}
-    />,
-  )
+  const { unmount } = renderCreator()
   await waitFor(() =>
     expect(openNewApiAccessTokenCreation).toHaveBeenCalledOnce(),
   )
@@ -215,6 +213,21 @@ it("cancels a site session that finishes opening after the user leaves creation"
   await act(() => pending.resolve(session))
   expect(session.cancel).toHaveBeenCalledOnce()
   expect(session.flow.load).not.toHaveBeenCalled()
+})
+
+it("does not focus the site after leaving creation during the open action", async () => {
+  vi.mocked(openNewApiAccessTokenCreation).mockRejectedValueOnce(
+    new NewApiTokenSessionError(SESSION_ERRORS.LOGIN_REQUIRED, 19),
+  )
+  const { unmount } = renderCreator()
+  const open = await screen.findByRole("button", {
+    name: "tokenCreation.connection.openSite",
+  })
+  // Leave synchronously before the lazy client import completes.
+  fireEvent.click(open)
+  unmount()
+  await vi.dynamicImportSettled()
+  expect(focusSite).not.toHaveBeenCalled()
 })
 
 it("reconnects a creator without discarding the draft already entered", async () => {
@@ -244,29 +257,55 @@ it("reconnects a creator without discarding the draft already entered", async ()
   expect(openNewApiAccessTokenCreation).toHaveBeenCalledTimes(2)
 })
 
-it("keeps the draft and opens the original tab for an unconfirmed session", async () => {
-  const flow = mockSession()
-  flow.create.mockRejectedValueOnce(
+it.each([
+  [
     Object.assign(new ApiError("proxy", 401), { unattributedMessage: true }),
-  )
-  const user = userEvent.setup()
-  renderCreator()
-  await user.type(
-    await screen.findByLabelText("tokenCreation.password"),
-    "secret",
-  )
-  await user.click(screen.getByRole("button", { name: "tokenCreation.create" }))
-  expect(await screen.findByRole("alert")).toHaveFocus()
-  await screen.findByText("tokenCreation.connection.unconfirmed")
-  await user.click(
-    screen.getByRole("button", { name: "tokenCreation.connection.openSite" }),
-  )
-  expect(focusSite).toHaveBeenCalledWith(selfHostedSite, 19)
-  expect(
-    screen.getByRole("button", { name: "tokenCreation.reconnect" }),
-  ).toBeEnabled()
-  expect(screen.getByLabelText("tokenCreation.password")).toHaveValue("secret")
-})
+    "connection.unconfirmed",
+  ],
+  [
+    new NewApiTokenSessionError(SESSION_ERRORS.UNAVAILABLE, 19),
+    "connection.unconfirmed",
+  ],
+  [
+    new NewApiTokenSessionError(SESSION_ERRORS.IDENTITY_MISMATCH, 19),
+    "identity",
+  ],
+  [
+    new NewApiTokenSessionError(SESSION_ERRORS.CHALLENGE, 19),
+    "connection.challenge",
+  ],
+  [
+    new NewApiTokenSessionError(SESSION_ERRORS.RELOAD_REQUIRED, 19),
+    "connection.disconnected",
+  ],
+] as const)(
+  "keeps the draft and opens the original tab after verification reports %s",
+  async (error, message) => {
+    const flow = mockSession()
+    flow.create.mockRejectedValueOnce(error)
+    const user = userEvent.setup()
+    renderCreator()
+    await user.type(
+      await screen.findByLabelText("tokenCreation.password"),
+      "secret",
+    )
+    await user.click(
+      screen.getByRole("button", { name: "tokenCreation.create" }),
+    )
+    expect(await screen.findByRole("alert")).toHaveFocus()
+    await screen.findByText(`tokenCreation.${message}`)
+    await user.click(
+      screen.getByRole("button", { name: "tokenCreation.connection.openSite" }),
+    )
+    expect(focusSite).toHaveBeenCalledWith(selfHostedSite, 19)
+    expect(
+      screen.getByRole("button", { name: "tokenCreation.reconnect" }),
+    ).toBeEnabled()
+    expect(screen.getByLabelText("tokenCreation.password")).toHaveValue(
+      "secret",
+    )
+  },
+)
 
 it("offers the original site when an HTML 401 interrupts loading the creation options", async () => {
   const flow = mockSession()
@@ -370,7 +409,7 @@ it("keeps site fallback blocked while an earlier extension issuance is uncertain
     vi.mocked(openNewApiAccessTokenCreation).mockRejectedValueOnce(
       new NewApiTokenSessionError(SESSION_ERRORS.UNSUPPORTED, 9),
     )
-    const onReturn = renderCreator()
+    const { onReturnToAccount } = renderCreator()
     const site = await screen.findByRole("button", {
       name: "tokenCreation.createOnSite",
     })
@@ -382,7 +421,7 @@ it("keeps site fallback blocked while an earlier extension issuance is uncertain
     ).toBeVisible()
     expect(site).toBeEnabled()
     expect(createTab).not.toHaveBeenCalled()
-    expect(onReturn).not.toHaveBeenCalled()
+    expect(onReturnToAccount).not.toHaveBeenCalled()
   } finally {
     await journal.resolved()
     vi.unstubAllGlobals()
@@ -394,7 +433,7 @@ it("keeps the token setup open when the deployment's website route cannot be res
     new NewApiTokenSessionError(SESSION_ERRORS.UNSUPPORTED, 9),
   )
   vi.mocked(resolveAccountSiteRouteUrl).mockResolvedValueOnce(null)
-  const onReturn = renderCreator()
+  const { onReturnToAccount } = renderCreator()
   const site = await screen.findByRole("button", {
     name: "tokenCreation.createOnSite",
   })
@@ -404,7 +443,7 @@ it("keeps the token setup open when the deployment's website route cannot be res
   ).toBeVisible()
   expect(site).toBeEnabled()
   expect(createTab).not.toHaveBeenCalled()
-  expect(onReturn).not.toHaveBeenCalled()
+  expect(onReturnToAccount).not.toHaveBeenCalled()
 })
 
 it.each([

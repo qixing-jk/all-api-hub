@@ -215,7 +215,7 @@ function setupGrantForm(
   } as unknown as NewApiAccessTokenCreation
   const user = userEvent.setup()
   const onCreated = vi.fn()
-  render(
+  const { rerender } = render(
     <TokenForm
       flow={flow}
       onCreated={onCreated}
@@ -224,6 +224,7 @@ function setupGrantForm(
     />,
   )
   return {
+    rerender,
     create,
     cancelVerification,
     verifyCreated,
@@ -235,6 +236,19 @@ function setupGrantForm(
     ),
   }
 }
+
+it("ignores a late options failure after a newer session has loaded", async () => {
+  const { flow, onCreated, rerender } = setupGrantForm()
+  const password = await screen.findByLabelText("tokenCreation.password")
+  const stale = createDeferred<never>()
+  vi.mocked(flow.load).mockReturnValueOnce(stale.promise)
+  rerender(<TokenForm flow={flow} onCreated={onCreated} sessionRevision={1} />)
+  rerender(<TokenForm flow={flow} onCreated={onCreated} sessionRevision={2} />)
+  expect(flow.load).toHaveBeenCalledTimes(3)
+  await act(() => stale.reject(new ApiError("Expired", 401)))
+  expect(password).toBeEnabled()
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+})
 
 it("switches to token review and restores the draft after one confirmation without creating again", async () => {
   const reconnect = vi.fn()

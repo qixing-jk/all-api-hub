@@ -8,8 +8,10 @@ import {
   NEW_API_TOKEN_ACCESS_SCOPES as ACCESS_SCOPES,
   NEW_API_TOKEN_VERIFICATION_METHODS as METHODS,
   NEW_API_TOKEN_OPERATION_SCOPES as OPERATION_SCOPES,
+  NEW_API_TOKEN_OAUTH_STAGES as STAGES,
   NEW_API_TOKEN_VERIFICATION_ERRORS as VERIFICATION_ERRORS,
 } from "~/services/apiService/newApiFamily/accessTokens/protocol"
+import { ApiError } from "~/services/apiTransport/errors"
 import { ProtectionPageTimeoutError } from "~/services/browsingContext/tempPage/tempContextProtectionGuards"
 import { AuthTypeEnum } from "~/types"
 import { server } from "~~/tests/msw/server"
@@ -138,6 +140,71 @@ it("needs an account identity before opening the site session", async () => {
   ).rejects.toThrow("INVALID_TOKEN_CONTEXT")
   expect(open).not.toHaveBeenCalled()
   expect(send).not.toHaveBeenCalled()
+})
+
+it("preserves unrelated tab loading failures without treating them as security checks", async () => {
+  const tab = mockOwningSiteTab()
+  tab.status = "loading"
+  const adapter =
+    await import("~/services/browsingContext/tempPage/browserAdapter")
+  const closed = new Error("Tab closed")
+  vi.spyOn(adapter, "waitForTabComplete").mockRejectedValueOnce(closed)
+  await expect(
+    client.openNewApiAccessTokenCreation(tokenSite, "42"),
+  ).rejects.toBe(closed)
+})
+
+it("cancels only the in-flight OAuth recovery in the original tab even when the receiver disappears", async () => {
+  const tab = mockOwningSiteTab()
+  const preparing = createDeferred<string>()
+  const release = createDeferred<void>()
+  const send = vi
+    .spyOn(browser.tabs, "sendMessage")
+    .mockImplementation(async (_id, message) => {
+      if (message.action === RuntimeActionIds.ContentCancelNewApiTokenSession)
+        throw new Error("Tab closed")
+      if (
+        message.action === RuntimeActionIds.ContentPrepareNewApiTokenSession &&
+        message.requestId
+      ) {
+        preparing.resolve(message.requestId)
+        await release.promise
+      }
+      return {
+        success: true,
+        data: {
+          token: "session",
+          sessionId: "sid",
+          expiresAt: Date.now() / 1000 + 900,
+          user: { id: 42 },
+        },
+      }
+    })
+  const session = await client.openNewApiAccessTokenCreation(tokenSite, "42")
+  vi.spyOn(session.flow, "load").mockRejectedValueOnce(
+    new ApiError("expired", 401, "/api/user/self"),
+  )
+  const creation = session.flow.create(
+    { name: "All API Hub", scopes: ["profile:read"], expires_at: 0 },
+    { method: "oauth", provider: "github" },
+  )
+  try {
+    const requestId = await preparing.promise
+    session.flow.cancelVerification()
+    await expect(creation).rejects.toMatchObject({ name: "AbortError" })
+    expect(send).toHaveBeenCalledWith(
+      tab.id,
+      {
+        action: RuntimeActionIds.ContentCancelNewApiTokenSession,
+        expectedOrigin: tokenSite,
+        requestId,
+      },
+      { frameId: 0 },
+    )
+  } finally {
+    release.resolve()
+    session.cancel()
+  }
 })
 
 it("opens a session only after a newly created tab commits the requested origin", async () => {
@@ -418,6 +485,8 @@ it.each([false, true])(
 it.each([
   "success",
   "marker-retry",
+  "marker-timeout",
+  "focus-failed",
   "cancelled",
   "expired",
   "invalid",
@@ -432,6 +501,7 @@ it.each([
   const { verifyNewApiTokenOAuth } =
     await import("~/services/apiService/newApiFamily/accessTokens/oauthBrowser")
   const origin = "https://oauth-token.example"
+  let statusReads = 0
   let exchanged = false
   const acknowledge = vi.fn()
   let marker: { requestId: string } | undefined
@@ -478,6 +548,10 @@ it.each([
   )
   vi.spyOn(browser.scripting, "executeScript").mockImplementation(
     async (details) => {
+      if (outcome === "marker-timeout") {
+        vi.spyOn(Date, "now").mockReturnValue(now + 60_000)
+        return [{ result: false, frameId: 0 }]
+      }
       if (outcome === "marker-retry" && ++installs === 1)
         throw new Error("Document starting")
       marker = (details as unknown as { args: [string, { requestId: string }] })
@@ -491,12 +565,14 @@ it.each([
     },
   )
   vi.spyOn(browser.tabs, "update").mockImplementation(async (id, change) => {
+    if (outcome === "focus-failed" && id === owned.id && change.active)
+      throw new Error("Tab closed")
     if (id === 10 && change.url?.startsWith("https://github.com")) {
       if (outcome === "navigation-failed")
         throw new Error("The verification tab became unavailable")
       navigated.resolve()
       queueMicrotask(() => {
-        if (outcome === "response-timeout") return
+        if (outcome === "response-timeout" || outcome === "focus-failed") return
         if (outcome === "closed-tab") {
           tabRemoved?.(10, { windowId: 2, isWindowClosing: false })
           return
@@ -539,12 +615,13 @@ it.each([
     return { id, url: change.url } as browser.tabs.Tab
   })
   server.use(
-    http.get(`${origin}/api/status`, () =>
-      HttpResponse.json({
+    http.get(`${origin}/api/status`, () => {
+      statusReads++
+      return HttpResponse.json({
         success: true,
         data: { github_oauth: true, github_client_id: "client" },
-      }),
-    ),
+      })
+    }),
     http.post(`${origin}/api/oauth/state`, async ({ request }) => {
       expect(await request.json()).toMatchObject({
         provider: "github",
@@ -576,6 +653,20 @@ it.each([
       })
     }),
   )
+  const request = {
+    baseUrl: origin,
+    abortSignal: abort.signal,
+    directRequestReason: "provider_protocol",
+    auth: {
+      authType: AuthTypeEnum.AccessToken,
+      accessToken: "original-session",
+    },
+  } as const
+  const status =
+    outcome === "success"
+      ? await createNewApiTokenInteraction(9, origin).prepareOAuth!(request)
+      : undefined
+  let focus: (() => Promise<void>) | undefined
   const result = verifyNewApiTokenOAuth(
     9,
     origin,
@@ -584,13 +675,11 @@ it.each([
       scope: "access_token.generate",
       context: { scopes: ["profile:read"], expires_at: 0 },
     },
+    request,
     {
-      baseUrl: origin,
-      abortSignal: abort.signal,
-      directRequestReason: "provider_protocol",
-      auth: {
-        authType: AuthTypeEnum.AccessToken,
-        accessToken: "original-session",
+      status,
+      report(progress) {
+        if (progress.stage === STAGES.AUTHORIZING) focus = progress.focus
       },
     },
   )
@@ -609,6 +698,8 @@ it.each([
           "no-tab": VERIFICATION_ERRORS.OAUTH_TAB_UNAVAILABLE,
           "closed-tab": VERIFICATION_ERRORS.OAUTH_CANCELLED,
           "navigation-failed": VERIFICATION_ERRORS.OAUTH_NAVIGATION_FAILED,
+          "marker-timeout": VERIFICATION_ERRORS.OAUTH_CALLBACK_UNAVAILABLE,
+          "focus-failed": VERIFICATION_ERRORS.OAUTH_TAB_UNAVAILABLE,
           aborted: VERIFICATION_ERRORS.OAUTH_CANCELLED,
           "response-timeout": VERIFICATION_ERRORS.OAUTH_TIMEOUT,
         }[outcome],
@@ -617,16 +708,27 @@ it.each([
         await navigated.promise
         await vi.advanceTimersByTimeAsync(300_000)
       }
+      if (outcome === "focus-failed") {
+        await navigated.promise
+        await focus!()
+      }
       await rejection
     }
   } finally {
-    if (outcome === "expired") vi.mocked(Date.now).mockRestore()
+    if (outcome === "expired" || outcome === "marker-timeout")
+      vi.mocked(Date.now).mockRestore()
     if (outcome === "response-timeout") vi.useRealTimers()
   }
   if (succeeds || ["cancelled", "expired", "invalid"].includes(outcome))
     expect(acknowledge).toHaveBeenCalledExactlyOnceWith(true)
   else expect(acknowledge).not.toHaveBeenCalled()
   expect(exchanged).toBe(succeeds)
+  expect(statusReads).toBe(1)
+  if (outcome === "success") {
+    vi.mocked(browser.tabs.update).mockClear()
+    await focus!()
+    expect(browser.tabs.update).not.toHaveBeenCalled()
+  }
   if (["no-tab", "state-expired", "state-without-token"].includes(outcome))
     expect(browser.tabs.remove).not.toHaveBeenCalled()
   else expect(browser.tabs.remove).toHaveBeenCalledWith(10)
