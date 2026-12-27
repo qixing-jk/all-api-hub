@@ -62,6 +62,7 @@ import { xingchiProvider } from "./xingchi"
 import { xingyaProvider } from "./xingya"
 import { xishuApiProvider } from "./xishuApi"
 import { yboProvider } from "./ybo"
+import { zdxjlProvider } from "./zdxjl"
 
 const PROVIDER_BY_METHOD_ID = {
   [AUTO_CHECKIN_METHOD_IDS.PmplanDailyCheckIn]: pmplanProvider,
@@ -111,6 +112,7 @@ const PROVIDER_BY_METHOD_ID = {
   [AUTO_CHECKIN_METHOD_IDS.GugugaDailyCheckIn]: gugugaProvider,
   [AUTO_CHECKIN_METHOD_IDS.OpenMindsDailyCheckIn]: openMindsProvider,
   [AUTO_CHECKIN_METHOD_IDS.BaiApiDailyCheckIn]: baiApiProvider,
+  [AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn]: zdxjlProvider,
   [AUTO_CHECKIN_METHOD_IDS.XishuApiDailyCheckIn]: xishuApiProvider,
   [AUTO_CHECKIN_METHOD_IDS.ApiKeyCasaDailyCheckIn]: apiKeyCasaProvider,
   [AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn]: hubwayProvider,

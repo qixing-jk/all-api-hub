@@ -678,6 +678,7 @@ type AccountExecutionGroup = {
 }
 
 const accountExecutionQueue = createKeyedTaskQueue()
+const zdxjlUserQueue = createKeyedTaskQueue()
 const activeAccountExecutions = new Map<string, AccountExecutionGroup>()
 
 /** Use the same period as result attribution, including a grant confirmed after reset. */
@@ -893,9 +894,17 @@ export async function executeSelectedCheckIn(
   }
   const execute = (next: ExecuteSelectedCheckInInput) => {
     const executionReceiptId = safeRandomUUID("checkin-execution")
+    // Queue the actual selection after a batch reload. Each entry reads the
+    // latest status under its own credentials and keeps its own receipt.
+    const run = () => executeSelectedCheckInOnce(next, executionReceiptId)
+    const outcome =
+      next.account.checkIn.selection.methodId ===
+      AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn
+        ? zdxjlUserQueue.run(checkInAccountIdentity(next.account), run)
+        : run()
     const attempt: ActiveAccountExecution = {
       input: next,
-      promise: executeSelectedCheckInOnce(next, executionReceiptId)
+      promise: outcome
         .then((result) => {
           // Never mark a successful or uncertain write as replayable.
           const retryableCommand =
@@ -1174,6 +1183,18 @@ async function executeSelectedCheckInOnce(
       if (!reservation.ok) stoppedClaim = accountStateWriteFailure()
       else if (
         reservation.result &&
+        reservation.result.accountId !== account.id
+      )
+        // Another entry owns this unresolved submission. Never copy its receipt.
+        stoppedClaim = {
+          kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Skipped,
+          reason: CHECK_IN_EXECUTION_SKIP_REASONS.StatusUnavailable,
+          messageKey: getAutoCheckinSkipReasonTranslationKey(
+            AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
+          ),
+        }
+      else if (
+        reservation.result &&
         reservation.result.executionReceiptId !== executionReceiptId
       )
         stoppedClaim = {
@@ -1200,7 +1221,12 @@ async function executeSelectedCheckInOnce(
     ...(statusProof ? { statusProof } : {}),
     ...(beforeRecoveredMutation ? { beforeRecoveredMutation } : {}),
   })
-  if (reserved && !mutationLifecycle.dispatched) {
+  // ZDXJL duplicates can run before batch persistence. Release a definitive
+  // rejection here, keeping ambiguous submissions guarded across entries.
+  const rejected =
+    registration.id === AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn &&
+    providerResult.status === CHECKIN_RESULT_STATUS.FAILED
+  if (reserved && (!mutationLifecycle.dispatched || rejected)) {
     const released = await autoCheckinStorage.releaseClaim(executionReceiptId)
     if (!released.ok) return accountStateWriteFailure(executionReceiptId)
   }

@@ -345,6 +345,15 @@ const protocols = [
     receipt: () => ({ checked_in_today: true, today_amount: 1 }),
   },
   {
+    name: "ZDXJL",
+    methodId: AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn,
+    routedHosts: ["https://zdxjl.com"],
+    statusPath: "/api/v1/activity/state",
+    claimPath: "/api/v1/activity/checkin",
+    status: (checked: boolean) => ({ checked_in_today: checked }),
+    receipt: () => ({ already_checked_in: false, amount: 0.37 }),
+  },
+  {
     name: "BaiAPI",
     methodId: AUTO_CHECKIN_METHOD_IDS.BaiApiDailyCheckIn,
     statusPath: "/api/v1/daily-rewards/checkin/status",
@@ -3326,6 +3335,7 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
       kind: "executed",
       result:
         protocol.methodId === xishuProtocol.methodId ||
+        protocol.methodId === AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn ||
         protocol.methodId === AUTO_CHECKIN_METHOD_IDS.HanhegufeiDailyCheckIn
           ? {
               status: "already_checked",

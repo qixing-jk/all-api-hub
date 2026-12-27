@@ -55,6 +55,7 @@ export const AUTO_CHECKIN_METHOD_IDS = {
   GugugaDailyCheckIn: "guguga:daily-checkin",
   OpenMindsDailyCheckIn: "openminds:daily-checkin",
   BaiApiDailyCheckIn: "bai-api:daily-checkin",
+  ZdxjlDailyCheckIn: "zdxjl:daily-checkin",
   XishuApiDailyCheckIn: "xishuapi:daily-checkin",
   ApiKeyCasaDailyCheckIn: "apikey-casa:daily-checkin",
   HubwayDailyCheckIn: "hubway:daily-checkin",

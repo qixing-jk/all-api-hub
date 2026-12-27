@@ -131,6 +131,7 @@ import {
   createXishuApiStatusEndpoint,
   XISHU_SOURCE_NAME,
 } from "~/services/apiService/sub2api/checkin/xishuApiCheckInProtocol"
+import { zdxjlStatusRoute } from "~/services/apiService/sub2api/checkin/zdxjlCheckInProtocol"
 import { HTTP_METHODS } from "~/services/apiTransport/httpMethods"
 import type { AuthTypeEnum } from "~/types/auth"
 import type { CheckInMethodId, PersistedCheckInMethodId } from "~/types/checkIn"
@@ -216,6 +217,7 @@ type CheckInMethodSourceNameKey = `methods.sources.${
   | "guguga"
   | "openMinds"
   | "baiApi"
+  | "zdxjl"
   | "xishuApi"
   | "sub2apiPro"
   | "toolcode"
@@ -309,6 +311,7 @@ export const NON_REPEAT_SAFE_CHECKIN_METHOD_IDS: ReadonlySet<CheckInMethodId> =
     AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.GugugaDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.XishuApiDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.XingyaDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.ApiKeyCasaDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn,
@@ -1178,6 +1181,29 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     legacy: false,
     newAccountCompatibility: false,
   },
+  [AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn]: {
+    id: AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn,
+    siteTypes: [SITE_TYPES.SUB2API],
+    // Other deployments also return checked_in_today for unrelated protocols.
+    origins: ["https://zdxjl.com"],
+    // Activity reports no server day. Use the status GET's device calendar
+    // for reservations, response checks and later verification.
+    get resetTimeZone() {
+      return resolveUserCheckInTimezone()
+    },
+    nativePagePath: "/activity",
+    presentation: { sourceNameKey: "methods.sources.zdxjl" },
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "绿萝中转站",
+    },
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: (): FeedbackStatusRoutes => [
+      { path: zdxjlStatusRoute() },
+    ],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
   [AUTO_CHECKIN_METHOD_IDS.GugugaDailyCheckIn]: {
     id: AUTO_CHECKIN_METHOD_IDS.GugugaDailyCheckIn,
     siteTypes: [SITE_TYPES.SUB2API],
@@ -1441,6 +1467,14 @@ export function getUnknownCheckInDiscoveryPriority(
   )
 }
 
+/** These deployments have no server day. A pending claim keeps the device calendar used at admission. */
+export function usesDeviceCheckInCalendar(methodId: string | undefined) {
+  return (
+    methodId === AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn ||
+    methodId === AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn
+  )
+}
+
 /** Only methods with a timezone-bearing protocol can override their default calendar. */
 export function getCheckInResetTimeZone(
   methodId: CheckInMethodId,
@@ -1448,9 +1482,7 @@ export function getCheckInResetTimeZone(
 ): string | undefined {
   const definition: AutoCheckinMethodDefinition =
     AUTO_CHECKIN_METHOD_DEFINITIONS[methodId]
-  // The widget has no server calendar. Keep a captured device zone through
-  // fallback and history attribution even if the live device zone changes.
-  if (methodId === AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn && observedTimeZone)
+  if (usesDeviceCheckInCalendar(methodId) && observedTimeZone)
     return observedTimeZone
   return (
     (definition.reportsResetTimeZone ? observedTimeZone : undefined) ??

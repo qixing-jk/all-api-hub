@@ -47,6 +47,7 @@ import {
   mockedAutoCheckinStorage,
   mockedBrowserApi,
   mockedMethods,
+  mockedNotifyTaskResult,
   mockedProductAnalytics,
   mockedUserPreferences,
   resolveProviderForTest,
@@ -1444,6 +1445,11 @@ describe("dailyBatch", () => {
       status: "skipped",
       reasonCode: "account_data_missing",
     })
+    expect(mockedNotifyTaskResult).toHaveBeenCalledWith(
+      expect.objectContaining({
+        counts: expect.objectContaining({ total: 1, skipped: 1 }),
+      }),
+    )
     expect(schedulerTestState.storedStatus.retryState).toBeUndefined()
     expect(schedulerTestState.storedStatus.pendingRetry).toBe(false)
 

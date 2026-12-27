@@ -7,7 +7,7 @@ import { normalizeAccountIdentity } from "~/services/accounts/identity/accountId
 import { readCheckInRoutePath } from "~/services/checkin/autoCheckin/configuration/routeOverrides"
 import { inspectAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/inspection"
 import type { AutoCheckinMethodRegistration } from "~/services/checkin/autoCheckin/providers/registry"
-import type { SiteAccount } from "~/types"
+import type { DisplaySiteData, SiteAccount } from "~/types"
 import type { CheckInConfig, CheckInExecutionSkipReason } from "~/types/checkIn"
 
 export const toProviderReadinessSkipReason = (
@@ -20,13 +20,19 @@ export const toProviderReadinessSkipReason = (
     : CHECK_IN_EXECUTION_SKIP_REASONS.AccountDataMissing
 
 /** A saved account can be edited to point at another deployment or user. */
-export function checkInAccountIdentity(account: SiteAccount): string {
+export function checkInAccountIdentity(
+  account: SiteAccount | DisplaySiteData,
+): string {
+  const stored = "site_type" in account
+  const siteType = stored ? account.site_type : account.siteType
   return JSON.stringify([
-    account.site_type,
-    normalizeAccountIdentity(account.account_info?.id),
+    siteType,
+    normalizeAccountIdentity(
+      stored ? account.account_info?.id : account.userId,
+    ),
     normalizeAccountSiteProfileUrlForOriginKey({
-      siteType: account.site_type,
-      url: account.site_url,
+      siteType,
+      url: stored ? account.site_url : account.baseUrl,
     }),
   ])
 }

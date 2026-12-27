@@ -369,6 +369,8 @@ export function translateAutoCheckinMessageKey(
       return t("autoCheckin:methods.wuxiankeneng.completed")
     case CHECK_IN_CAMPAIGN_END_MESSAGES.missed:
       return t("autoCheckin:methods.wuxiankeneng.missed")
+    case "autoCheckin:execution.status.alreadyChecked":
+      return t("autoCheckin:execution.status.alreadyChecked")
     case "autoCheckin:providerFallback.alreadyCheckedToday":
       return t(
         "autoCheckin:providerFallback.alreadyCheckedToday",
