@@ -7,6 +7,7 @@ import ja from "~/locales/ja/aiApiVerification.json"
 import ptBR from "~/locales/pt-BR/aiApiVerification.json"
 import ru from "~/locales/ru/aiApiVerification.json"
 import vi from "~/locales/vi/aiApiVerification.json"
+import zhCN from "~/locales/zh-CN/aiApiVerification.json"
 import zhTW from "~/locales/zh-TW/aiApiVerification.json"
 
 const localizedResources: Record<
@@ -35,6 +36,21 @@ function flattenCopy(
 }
 
 const englishCopy = flattenCopy(en.modelsResult)
+
+it.each(Object.entries({ de, es419, ja, ptBR, ru, vi, zhCN, zhTW }))(
+  "%s interpolates each model check value the expected number of times",
+  (_locale, resource) => {
+    const placeholders = (copy: string) => (copy.match(/{{\w+}}/g) ?? []).sort()
+    const translated = Object.fromEntries(
+      flattenCopy(resource.verifyDialog.modelCheck),
+    )
+    for (const [key, copy] of flattenCopy(en.verifyDialog.modelCheck)) {
+      expect(placeholders(translated[key] ?? ""), key).toEqual(
+        placeholders(copy),
+      )
+    }
+  },
+)
 
 it.each(Object.entries(localizedResources))(
   "%s has localized model-result recovery copy",

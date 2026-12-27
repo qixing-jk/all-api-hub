@@ -45,9 +45,8 @@ export function ProfileVerificationConfiguration({
     | "requestProfileEnhanced"
     | "setRequestProfileEnhanced"
     | "modelOptions"
-    | "setModelOptions"
+    | "resetModelDiscovery"
     | "isFetchingModels"
-    | "setFetchModelsDiagnostic"
     | "fetchModelsError"
     | "fetchedModelCount"
     | "replaceProbes"
@@ -77,9 +76,8 @@ export function ProfileVerificationConfiguration({
     requestProfileEnhanced,
     setRequestProfileEnhanced,
     modelOptions,
-    setModelOptions,
+    resetModelDiscovery,
     isFetchingModels,
-    setFetchModelsDiagnostic,
     fetchModelsError,
     fetchedModelCount,
     replaceProbes,
@@ -142,8 +140,7 @@ export function ProfileVerificationConfiguration({
               onChange={(value) => {
                 const nextApiType = value as ApiVerificationApiType
                 setApiType(nextApiType)
-                setModelOptions([])
-                setFetchModelsDiagnostic(null)
+                resetModelDiscovery()
                 setPersistedSummary(null)
                 replaceProbes(buildProbeState(nextApiType, null, modelModality))
                 void fetchModels(nextApiType)

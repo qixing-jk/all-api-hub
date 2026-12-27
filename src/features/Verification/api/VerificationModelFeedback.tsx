@@ -90,7 +90,13 @@ export function useVerificationModelPicker(
     ]
   }, [ids, modelSwitch.remembered, t, variants])
   return {
-    picker: { options, open, onOpenChange },
+    picker: {
+      options,
+      open,
+      onOpenChange,
+      // An unlisted ID is still the value that will be sent with the request.
+      className: modelId.trim() ? "text-foreground" : undefined,
+    },
     feedback: (
       <VerificationModelFeedback
         {...props}
@@ -122,6 +128,11 @@ export function VerificationModelFeedback({
   const protocol = getApiVerificationApiTypeLabel(t, apiType)
   const args = { model: id, protocol }
   const { carried, remembered } = modelSwitch
+  const checkList = keySuggestions && onRetry && (
+    <NoticeActionButton disabled={disabled} onClick={onRetry}>
+      {t("verifyDialog.modelCheck.check")}
+    </NoticeActionButton>
+  )
 
   /** A missing model is actionable only when a list was actually returned. */
   function status() {
@@ -152,21 +163,19 @@ export function VerificationModelFeedback({
       )
     }
     if (!ids.length) {
-      return carried && keySuggestions && onRetry ? (
+      return carried && checkList ? (
         <InlineMessage size="sm" tone="info">
-          {t("verifyDialog.modelCheck.unchecked", args)}{" "}
-          <NoticeActionButton disabled={disabled} onClick={onRetry}>
-            {t("verifyDialog.modelCheck.check")}
-          </NoticeActionButton>
+          {t("verifyDialog.modelCheck.unchecked", args)} {checkList}
         </InlineMessage>
       ) : null
     }
     if (ids.includes(id)) {
-      return carried === id ? (
+      return carried === id || checkList ? (
         <InlineMessage size="sm" tone="success">
           {keySuggestions
             ? t("verifyDialog.modelCheck.suggested", args)
-            : t("verifyDialog.modelCheck.found", args)}
+            : t("verifyDialog.modelCheck.found", args)}{" "}
+          {checkList}
         </InlineMessage>
       ) : null
     }
@@ -176,7 +185,7 @@ export function VerificationModelFeedback({
       <InlineMessage size="sm" tone="warning">
         {keySuggestions
           ? t("verifyDialog.modelCheck.notSuggested", args)
-          : variant
+          : variant && variant !== remembered
             ? t("verifyDialog.modelCheck.variant", args)
             : t("verifyDialog.modelCheck.missing", args)}
         <div className="flex flex-wrap gap-x-3">
@@ -189,6 +198,7 @@ export function VerificationModelFeedback({
               {t("verifyDialog.modelCheck.use", { model: suggestion })}
             </NoticeActionButton>
           )}
+          {checkList}
           {onBrowse && (
             <NoticeActionButton disabled={disabled} onClick={onBrowse}>
               {t("verifyDialog.modelCheck.browse")}

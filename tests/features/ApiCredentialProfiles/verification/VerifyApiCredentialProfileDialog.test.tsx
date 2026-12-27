@@ -522,6 +522,9 @@ describe("VerifyApiCredentialProfileDialog", () => {
     expect(picker).toHaveTextContent(variant)
     await selectOpenAICompatibleApiTypeOption(user)
     expect(picker).toHaveTextContent(variant)
+    expect(await screen.findByText(/modelCheck.missing/)).toBeVisible()
+    expect(screen.queryByText(/modelCheck.variant/)).toBeNull()
+    expect(screen.queryByRole("button", { name: /modelCheck.use/ })).toBeNull()
     await user.click(await screen.findByRole("button", { name: original }))
     expect(picker).toHaveTextContent(original)
   })
@@ -1870,6 +1873,59 @@ describe("VerifyApiCredentialProfileDialog", () => {
         errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown,
       },
     )
+  })
+
+  it("keeps a successful models probe when an earlier discovery fails late", async () => {
+    const pending = createDeferred<string[]>()
+    mockFetchOpenAICompatibleModelIds.mockReturnValueOnce(pending.promise)
+    mockRunApiVerificationProbe.mockResolvedValueOnce({
+      id: "models",
+      status: "pass",
+      latencyMs: 1,
+      summary: "Fetched models",
+      output: { modelIdsPreview: ["model"] },
+    })
+    const { result } = renderHook(useProfileVerification, {
+      initialProps: sessionProps,
+    })
+    await waitFor(() => expect(result.current.isFetchingModels).toBe(true))
+    await act(async () => {
+      await result.current.runSingleProbe("models")
+    })
+    await act(async () => pending.reject(new Error("Offline")))
+    await waitFor(() => expect(result.current.isFetchingModels).toBe(false))
+    expect(result.current.fetchModelsError).toBeNull()
+    expect(result.current.fetchedModelCount).toBe(1)
+    expect(result.current.modelOptions).toEqual(["model"])
+  })
+
+  it("clears discovery errors when the current protocol's models probe succeeds", async () => {
+    const user = userEvent.setup()
+    mockFetchAnthropicModelIds.mockRejectedValueOnce(new Error("Offline"))
+    mockRunApiVerificationProbe.mockResolvedValueOnce({
+      id: "models",
+      status: "pass",
+      latencyMs: 12,
+      summary: "Fetched models",
+      output: { modelCount: 2, modelIdsPreview: ["other", "model"] },
+    })
+    render(<VerifyApiCredentialProfileDialog {...sessionProps} />)
+    await screen.findByTestId(API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId)
+    await selectApiTypeOption(user)
+    expect(await screen.findByText(/modelCheck.failed/)).toBeVisible()
+    const row = screen.getByTestId(
+      getApiCredentialProfileVerifyProbeTestId("models"),
+    )
+    await user.click(
+      within(row).getByRole("button", { name: /actions.runOne/ }),
+    )
+    expect(await screen.findByText(/modelCheck.found/)).toBeVisible()
+    expect(screen.queryByText(/modelCheck.failed/)).toBeNull()
+    await user.click(
+      screen.getByTestId(API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId),
+    )
+    expect(await screen.findByRole("option", { name: "other" })).toBeVisible()
+    expect(screen.queryByText(/searchableSelect.fetchFailed/)).toBeNull()
   })
 
   it("auto-fills model id from the models probe output", async () => {

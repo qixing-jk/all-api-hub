@@ -1,6 +1,9 @@
 import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
-import { API_CREDENTIAL_PROFILES_TEST_IDS as IDS } from "~/features/ApiCredentialProfiles/testIds"
+import {
+  getApiCredentialProfileVerifyProbeTestId,
+  API_CREDENTIAL_PROFILES_TEST_IDS as IDS,
+} from "~/features/ApiCredentialProfiles/testIds"
 import { MODEL_LIST_TEST_IDS } from "~/features/ModelList/testIds"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import {
@@ -19,7 +22,7 @@ import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 import { buildNewApiToken } from "~~/tests/test-utils/newApiToken"
 
-for (const source of ["profile", "account"] as const) {
+for (const source of ["profile", "account", "profile-vi"] as const) {
   test(
     "keeps the " + source + " model through protocol and client changes",
     async ({ context, page, extensionId, extensionDir }) => {
@@ -29,12 +32,29 @@ for (const source of ["profile", "account"] as const) {
       const variant = "vendor/claude-sonnet-4-5-20250929"
       const worker = await getServiceWorker(context)
       await stubLlmMetadataIndex(context)
-      await forceExtensionLanguage(page, account ? "en" : "zh-CN")
+      await forceExtensionLanguage(
+        page,
+        account ? "en" : source === "profile-vi" ? "vi" : "zh-CN",
+      )
       if (account) {
         await stubNewApiSiteRoutes(context, {
           baseUrl,
           models: [original],
-          initialTokens: [buildNewApiToken({ key: "synthetic-key" })],
+          initialTokens: [
+            buildNewApiToken({ key: "synthetic-key" }),
+            buildNewApiToken({
+              id: 2,
+              name: "Beta",
+              key: "synthetic-beta",
+              model_limits: original,
+            }),
+            buildNewApiToken({
+              id: 3,
+              name: "Gamma",
+              key: "synthetic-gamma",
+              model_limits: "other-model",
+            }),
+          ],
         })
         await seedStoredAccounts(worker, [
           createStoredAccount({ site_url: baseUrl }),
@@ -108,6 +128,26 @@ for (const source of ["profile", "account"] as const) {
       }
       const client = account ? "Client simulation" : "客户端模拟"
       const protocol = account ? "API type" : "接口类型"
+      const picker = page.getByTestId(IDS.verifyModelId)
+      if (source === "profile-vi") {
+        await expect(picker).toContainText(original)
+        catalog = [original, "other-model"]
+        await choose("Loại API", "Anthropic")
+        await expect(config).toContainText(
+          `Đã giữ ${original}. Mô hình này có trong danh sách Anthropic.`,
+        )
+        await capture("found")
+        await picker.click()
+        await page.getByRole("option", { name: "other-model" }).click()
+        await choose("Loại API", "Tương thích OpenAI")
+        await expect(config).toContainText("Đã giữ other-model. Mô hình này")
+        await expect(config).toContainText(
+          "Mô hình dùng lần trước với Tương thích OpenAI",
+        )
+        await expect(config).not.toContainText("{{")
+        await capture("previous")
+        return
+      }
       if (account) {
         const model = config.getByRole("textbox", {
           name: "Model",
@@ -118,9 +158,65 @@ for (const source of ["profile", "account"] as const) {
         await expect(model).toHaveValue(original)
         await capture("unchecked")
         catalog = ["claude-haiku-4-5"]
-        await config.getByRole("button", { name: "Check model list" }).click()
+        const check = config.getByRole("button", { name: "Check model list" })
+        const models = page.getByTestId("verify-probe-models")
+        const pending = createDeferred<void>()
+        let started = false
+        await context.route(
+          baseUrl + "/v1/models**",
+          async (route) => {
+            started = true
+            await pending.promise
+            await route.fallback()
+          },
+          { times: 1 },
+        )
+        try {
+          await check.click()
+          await expect.poll(() => started).toBe(true)
+          await models.getByRole("button", { name: "Stop Model list" }).click()
+          await expect(models).toContainText("Stopped")
+          await expect(check).toBeEnabled()
+          await capture("stopped")
+        } finally {
+          pending.resolve()
+        }
+        await check.click()
         await expect(config).toContainText("wasn’t found")
         await capture("missing")
+        const key = config.getByRole("combobox", { name: "Key", exact: true })
+        const changeKey = async (name: string) => {
+          await key.click()
+          await page.getByRole("option", { name: new RegExp(name) }).click()
+          await expect(model).toHaveValue(original)
+        }
+        await changeKey("Beta")
+        await expect(config).toContainText("is suggested for this key")
+        await expect(check).toBeEnabled()
+        await expect(config).not.toContainText("claude-haiku-4-5")
+        const detail = page.locator("[data-verification-detail]:not([hidden])")
+        await expect(detail).not.toContainText("claude-haiku-4-5")
+        await capture("suggested")
+        await changeKey("Test Token")
+        await expect(config).toContainText("wasn’t found")
+        await expect(detail).toContainText("claude-haiku-4-5")
+        await changeKey("Gamma")
+        await expect(config).toContainText("isn’t among this key’s suggestions")
+        await expect(check).toBeEnabled()
+        await capture("not-suggested")
+        await model.fill("")
+        await expect(model).toHaveValue("")
+        await expect(check).not.toBeVisible()
+        await capture("cleared")
+        await model.fill(original)
+        catalog = [original]
+        await check.click()
+        await expect(config).toContainText("It appears in the Anthropic list")
+        await capture("rechecked")
+        await changeKey("Test Token")
+        await expect(config).toContainText("hasn’t been checked yet")
+        catalog = ["claude-haiku-4-5"]
+        await check.click()
         await config
           .getByRole("button", { name: "Use claude-haiku-4-5" })
           .click()
@@ -133,8 +229,17 @@ for (const source of ["profile", "account"] as const) {
         await expect(model).toHaveValue(original)
         return
       }
-      const picker = page.getByTestId(IDS.verifyModelId)
       await expect(picker).toContainText(original)
+      const assertModelColor = async () => {
+        const reference = config.getByRole("combobox", {
+          name: protocol,
+          exact: true,
+        })
+        await expect(picker).toHaveCSS(
+          "color",
+          await reference.evaluate((el) => getComputedStyle(el).color),
+        )
+      }
       catalog = ["claude-haiku-4-5", original]
       const gate = createDeferred<void>()
       await context.route(
@@ -154,6 +259,7 @@ for (const source of ["profile", "account"] as const) {
           page.getByRole("button", { name: "运行常规测试", exact: true }),
         ).toBeEnabled()
         await capture("loading")
+        await assertModelColor()
       } finally {
         gate.resolve()
       }
@@ -167,6 +273,7 @@ for (const source of ["profile", "account"] as const) {
       await expect(config).toContainText("已关闭增强 CLI 模拟")
       await expect(picker).toContainText(original)
       await capture("variant")
+      await assertModelColor()
       await config.getByRole("button", { name: "从列表选择" }).click()
       await expect(page.getByRole("option").first()).toContainText(variant)
       await expect(page.getByRole("option").first()).toContainText("同族")
@@ -184,6 +291,8 @@ for (const source of ["profile", "account"] as const) {
       await expect(config).toContainText("上次在 OpenAI 兼容")
       await expect(picker).toContainText(variant)
       await capture("return")
+      await assertModelColor()
+      await expect(config).not.toContainText("有同族模型")
       await picker.click()
       await expect(page.getByRole("option").first()).toContainText("上次使用")
       await captureVisualViews({
@@ -202,11 +311,13 @@ for (const source of ["profile", "account"] as const) {
       await expect(config.getByRole("alert")).toContainText("列表获取失败")
       await expect(picker).toContainText(original)
       await capture("failed")
+      await assertModelColor()
       googleFailed = false
       await config.getByRole("button", { name: "重新获取列表" }).click()
       await expect(config).toContainText("未返回模型")
       await expect(picker).toContainText(original)
       await capture("empty")
+      await assertModelColor()
       await page.setViewportSize({ width: 1440, height: 1000 })
       await showVerificationSettings(page)
       await page.keyboard.press("Escape")
@@ -216,6 +327,29 @@ for (const source of ["profile", "account"] as const) {
       await choose(client, "Claude Code")
       await expect(config).toContainText("列表中有此模型")
       await expect(config).not.toContainText("上次在 Anthropic")
+      googleFailed = true
+      await choose(client, "Gemini CLI")
+      await expect(config.getByRole("alert")).toContainText("列表获取失败")
+      await context.route(baseUrl + "/v1beta/models**", (route) =>
+        route.fulfill({
+          json: {
+            models: [
+              {
+                name: "models/gpt-5",
+                supportedGenerationMethods: ["generateContent"],
+              },
+            ],
+          },
+        }),
+      )
+      const models = page.getByTestId(
+        getApiCredentialProfileVerifyProbeTestId("models"),
+      )
+      await models.getByTestId(IDS.verifyProbeRunButton).click()
+      await expect(models).toContainText("通过")
+      await expect(config).toContainText("列表中有此模型")
+      await expect(config.getByRole("alert")).toHaveCount(0)
+      await capture("recovered")
     },
   )
 }

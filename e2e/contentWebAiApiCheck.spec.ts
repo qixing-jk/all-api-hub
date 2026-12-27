@@ -51,6 +51,7 @@ import {
   showVerificationTest,
 } from "~~/e2e/utils/verificationWorkspace"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
 const TEST_PAGE_URL = "https://api-console.example.test/console"
@@ -3112,6 +3113,10 @@ test("selects CLI simulation inside the page API check shadow portal", async ({
     "gpt-4o-mini wasn’t found in the Anthropic list",
   )
   await page.keyboard.press("Escape")
+  await expect(modelPicker).toHaveCSS(
+    "color",
+    await apiType.evaluate((el) => getComputedStyle(el).color),
+  )
   await page.setViewportSize({ width: 1440, height: 1160 })
   await modal
     .getByTestId("verification-config")
@@ -3149,6 +3154,49 @@ test("selects CLI simulation inside the page API check shadow portal", async ({
       animations: "disabled",
     })
   }
+
+  const pendingList = createDeferred<void>()
+  await context.route(
+    API_BASE_URL + "/v1/models",
+    async (route) => {
+      await pendingList.promise
+      await route.fallback()
+    },
+    { times: 1 },
+  )
+  try {
+    await apiType.click()
+    await contentHost
+      .getByRole("option", { name: "OpenAI-compatible", exact: true })
+      .click()
+    await expect(modelPicker).toHaveAttribute("aria-busy", "true")
+    await modelPicker.click()
+    await contentHost
+      .getByPlaceholder("Search...", { exact: true })
+      .fill("manual-late")
+    await contentHost
+      .getByRole("option", { name: 'Use "manual-late"', exact: true })
+      .click()
+    await expect(modelPicker).toContainText("manual-late")
+  } finally {
+    pendingList.resolve()
+  }
+  const config = modal.getByTestId("verification-config")
+  await expect(config).toContainText(
+    "manual-late wasn’t found in the OpenAI-compatible list",
+  )
+  await expect(modelPicker).toContainText("manual-late")
+  await expect(modelPicker).toHaveCSS(
+    "color",
+    await apiType.evaluate((el) => getComputedStyle(el).color),
+  )
+  await captureVisualViews({
+    page,
+    ready: config,
+    captureTarget: config,
+    id: "web-late",
+    extensionDir,
+  })
 })
 
 for (const source of ["post selection", "two-line input"] as const) {

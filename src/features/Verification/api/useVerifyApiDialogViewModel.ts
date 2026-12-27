@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { executeDialogProbe } from "~/features/Verification/api/probeExecution"
@@ -116,6 +116,7 @@ export function useVerifyApiDialogViewModel({
     API_TYPES.OPENAI_COMPATIBLE,
   )
   const [modelId, setModelId] = useState<string>(initialModelId?.trim() ?? "")
+  const [modelsProbeKeyId, setModelsProbeKeyId] = useState<string>()
   const [verificationMode, setVerificationMode] = useState<ApiVerificationMode>(
     API_VERIFICATION_MODES.Streaming,
   )
@@ -145,6 +146,9 @@ export function useVerifyApiDialogViewModel({
     modelEnableGroups,
     captureContext,
   })
+
+  const activeKeyId = useRef(selectedRuntimeKeyId)
+  activeKeyId.current = selectedRuntimeKeyId
 
   const metadataLookup = useModelMetadataLookup(isOpen && !isRunning, () =>
     probesRef.current.some((probe) => probe.isRunning),
@@ -333,6 +337,9 @@ export function useVerifyApiDialogViewModel({
   ) => {
     if (isStopped(abortSignal)) return null
     if (!selectedRuntimeKey || !selectedRuntimeKeyIsCompatible) return null
+    if (probeId === API_VERIFICATION_PROBE_IDS.Models) {
+      setModelsProbeKeyId(selectedRuntimeKey.id)
+    }
     let resolvedRuntimeKey = selectedRuntimeKey
     let executedMode: ApiVerificationMode | undefined
     const { result } = await executeDialogProbe({
@@ -381,6 +388,7 @@ export function useVerifyApiDialogViewModel({
           modelId.trim() || tokenModelHint || initialModelId?.trim()
         if (
           !selected &&
+          activeKeyId.current === selectedRuntimeKey.id &&
           result.id === API_VERIFICATION_PROBE_IDS.Models &&
           result.status === API_VERIFICATION_PROBE_STATUSES.Pass
         ) {
@@ -571,6 +579,7 @@ export function useVerifyApiDialogViewModel({
     runtimeKeysLoadFailed,
     reloadRuntimeKeys: loadRuntimeKeys,
     accountRuntimeKeys,
+    modelsProbeKeyId,
     selectedRuntimeKeyId,
     setSelectedRuntimeKeyId,
     apiType,

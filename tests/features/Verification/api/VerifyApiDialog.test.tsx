@@ -536,6 +536,22 @@ describe("VerifyApiDialog", () => {
     await user.type(model, "custom")
     expect(await screen.findByText(/modelCheck.notSuggested/)).toBeVisible()
     expect(screen.queryByText(/modelCheck.missing/)).toBeNull()
+    expect(
+      screen.getByRole("button", { name: /modelCheck.check/ }),
+    ).toBeEnabled()
+    await user.clear(model)
+    await user.type(model, "gpt-5")
+    expect(await screen.findByText(/modelCheck.suggested/)).toBeVisible()
+    mockRunApiVerificationProbe.mockResolvedValueOnce({
+      id: "models",
+      status: "pass",
+      latencyMs: 1,
+      summary: "Models found",
+      output: { modelIdsPreview: ["other"] },
+    })
+    await user.click(screen.getByRole("button", { name: /modelCheck.check/ }))
+    expect(await screen.findByText(/modelCheck.missing/)).toBeVisible()
+    expect(model).toHaveValue("gpt-5")
   })
 
   it("uses a text model when the account model is empty and discovery succeeds", async () => {
@@ -564,6 +580,95 @@ describe("VerifyApiDialog", () => {
         }),
       ).toHaveValue("gpt-5"),
     )
+  })
+
+  it("does not autofill an empty model from a previous key's late response", async () => {
+    const user = userEvent.setup()
+    const account = buildDisplaySiteData()
+    const keys = [1, 2].map((id) =>
+      buildNewApiRuntimeKey(
+        account,
+        buildNewApiToken({ id, name: "Key " + id }),
+      ),
+    )
+    const pending = createDeferred<ApiVerificationProbeResult>()
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValue(keys)
+    mockResolveDisplayAccountRuntimeKeySecret.mockResolvedValue(keys[0])
+    mockRunApiVerificationProbe.mockReturnValueOnce(pending.promise)
+    render(<VerifyApiDialog isOpen onClose={vi.fn()} account={account} />)
+    const row = await screen.findByTestId("verify-probe-models")
+    const run = within(row).getByRole("button", { name: /actions.runOne/ })
+    await waitFor(() => expect(run).toBeEnabled())
+    await user.click(run)
+    await user.click(screen.getByRole("combobox", { name: /meta.runtimeKey$/ }))
+    await user.click(await screen.findByRole("option", { name: /Key 2/ }))
+    await act(async () => {
+      pending.resolve({
+        id: "models",
+        status: "pass",
+        latencyMs: 1,
+        summary: "Models found",
+        output: { modelIdsPreview: ["first-only"] },
+      })
+    })
+    await waitFor(() =>
+      expect(
+        within(row).queryByRole("button", { name: /stopProbe/ }),
+      ).toBeNull(),
+    )
+    expect(getVerificationHeader(row)).not.toHaveTextContent("Models found")
+    expect(screen.getByRole("textbox", { name: /meta.model$/ })).toHaveValue("")
+  })
+
+  it("uses only the selected key's live catalog for feedback and prompt options", async () => {
+    const user = userEvent.setup()
+    const account = buildDisplaySiteData()
+    const keys = [1, 2].map((id) =>
+      buildNewApiRuntimeKey(
+        account,
+        buildNewApiToken({ id, name: "Key " + id }),
+      ),
+    )
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValue(keys)
+    mockResolveDisplayAccountRuntimeKeySecret.mockResolvedValue(keys[0])
+    mockRunApiVerificationProbe.mockResolvedValue({
+      id: "models",
+      status: "pass",
+      latencyMs: 1,
+      summary: "First catalog",
+      output: { modelIdsPreview: ["first-only"] },
+    })
+    render(
+      <VerifyApiDialog
+        isOpen
+        onClose={vi.fn()}
+        account={account}
+        initialModelId="gpt-5"
+      />,
+    )
+    const row = await screen.findByTestId("verify-probe-models")
+    const run = within(row).getByRole("button", { name: /actions.runOne/ })
+    await waitFor(() => expect(run).toBeEnabled())
+    await user.click(run)
+    expect(await screen.findByText(/modelCheck.missing/)).toBeVisible()
+    expect(getVerificationHeader(row)).toHaveTextContent("First catalog")
+    await user.click(screen.getByRole("combobox", { name: /meta.runtimeKey$/ }))
+    await user.click(await screen.findByRole("option", { name: /Key 2/ }))
+    expect(screen.queryByText(/modelCheck.missing/)).toBeNull()
+    expect(getVerificationHeader(row)).not.toHaveTextContent("First catalog")
+    expect(screen.getByRole("textbox", { name: /meta.model$/ })).toHaveValue(
+      "gpt-5",
+    )
+    await user.click(
+      within(screen.getByTestId("verify-probe-text-generation")).getByRole(
+        "button",
+        { name: /probes.text-generation$/ },
+      ),
+    )
+    await user.click(screen.getByRole("button", { name: /meta.model$/ }))
+    expect(await screen.findByRole("option", { name: "gpt-5" })).toBeVisible()
+    expect(screen.queryByRole("option", { name: "first-only" })).toBeNull()
+    expect(mockRunApiVerificationProbe).toHaveBeenCalledOnce()
   })
 
   it("offers models discovered by the Models probe in the prompt selector", async () => {
@@ -2510,6 +2615,7 @@ describe("VerifyApiDialog", () => {
         },
       )
     })
+    expect(screen.queryByText(/modelCheck.failed/)).toBeNull()
   })
 
   it("stops while resolving the full token key before starting a probe", async () => {

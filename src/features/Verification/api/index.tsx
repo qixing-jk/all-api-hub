@@ -78,7 +78,22 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
   const modelsProbe = probes.find(
     (probe) => probe.definition.id === API_VERIFICATION_PROBE_IDS.Models,
   )
-  const modelsOutput = modelsProbe?.result?.output
+  // A rerun keeps the previous result in the rail until the new request settles.
+  const differentKey =
+    !modelsProbe?.historical &&
+    controller.modelsProbeKeyId !== undefined &&
+    controller.modelsProbeKeyId !== controller.selectedRuntimeKeyId
+  const liveModelsProbe = modelsProbe && {
+    isRunning: !differentKey && modelsProbe.isRunning,
+    result:
+      !differentKey &&
+      !modelsProbe.historical &&
+      !modelsProbe.isRunning &&
+      modelsProbe.result?.summaryKey !== "verifyDialog.summaries.stopped"
+        ? modelsProbe.result
+        : null,
+  }
+  const modelsOutput = liveModelsProbe?.result?.output
   const { probeModels, emptyList } = useMemo(() => {
     const output = readModelsProbeOutput(modelsOutput)
     return {
@@ -219,7 +234,7 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
           }}
           configuration={
             <AccountVerificationConfiguration
-              modelsProbe={modelsProbe}
+              modelsProbe={liveModelsProbe}
               emptyList={emptyList}
               probeModels={probeModels}
               controller={controller}
@@ -235,7 +250,8 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
           }
         >
           {probes.map((probe) => {
-            const result = probe.result
+            const otherKeyCatalog = probe === modelsProbe && differentKey
+            const result = otherKeyCatalog ? null : probe.result
             const isDisabledForModel =
               probe.definition.requiresModelId &&
               !modelId.trim() &&
@@ -290,7 +306,7 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
                           isDisabledForModel)),
                     children: probe.isRunning
                       ? t("verifyDialog.actions.stop")
-                      : probe.attempts > 0
+                      : probe.attempts > 0 && !otherKeyCatalog
                         ? t("common:actions.retry")
                         : t("verifyDialog.actions.runOne"),
                   }}

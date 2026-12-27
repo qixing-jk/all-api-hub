@@ -67,7 +67,8 @@ export function AccountVerificationConfiguration({
     | "modelModality"
     | "tools"
   >
-  modelsProbe: (typeof controller.probes)[number] | undefined
+  modelsProbe:
+    Pick<(typeof controller.probes)[number], "result" | "isRunning"> | undefined
   probeModels: string[]
   emptyList: boolean
   account: VerifyApiDialogProps["account"]
@@ -100,7 +101,7 @@ export function AccountVerificationConfiguration({
     modelModality,
     tools,
   } = controller
-  const result = modelsProbe?.historical ? null : modelsProbe?.result
+  const result = modelsProbe?.result
   const keyModels = selectedRuntimeKey?.modelAccess.suggestedModelIds ?? []
   const runtimeKeyPlaceholder = isLoadingRuntimeKeys
     ? t("verifyDialog.loadingRuntimeKeysHint")

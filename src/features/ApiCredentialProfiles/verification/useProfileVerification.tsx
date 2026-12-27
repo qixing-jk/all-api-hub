@@ -268,9 +268,8 @@ export function useProfileVerification({
 
   const {
     modelOptions,
-    setModelOptions,
+    acceptProbeModels,
     isFetchingModels,
-    setFetchModelsDiagnostic,
     fetchModelsError,
     fetchedModelCount,
     fetchModels,
@@ -424,10 +423,8 @@ export function useProfileVerification({
         const modelsOutput = extractModelsProbeOutput(probeResult)
         if (modelsOutput) {
           const discoveredModels = modelsOutput.modelIds
-          if (discoveredModels.length) {
-            setModelOptions((current) =>
-              current.length > 0 ? current : discoveredModels,
-            )
+          if (probeResult.status === API_VERIFICATION_PROBE_STATUSES.Pass) {
+            acceptProbeModels(discoveredModels)
           }
           const suggested = modelsOutput.suggestedModelId ?? discoveredModels[0]
           if (suggested) {
@@ -626,9 +623,8 @@ export function useProfileVerification({
     verificationMode,
     setVerificationMode,
     modelOptions,
-    setModelOptions,
+    resetModelDiscovery,
     isFetchingModels,
-    setFetchModelsDiagnostic,
     fetchModelsError,
     fetchedModelCount,
     isPersisting,
