@@ -270,6 +270,9 @@
       "ybo": "YBO",
       "zdxjl": "ZDXJL"
     },
+    "stellaisle": {
+      "monthlyRecharge": "Für den täglichen Check-in auf dieser Website ist in diesem Monat eine Aufladung in beliebiger Höhe erforderlich."
+    },
     "vcGift": {
       "description": "Prämien werden dem Geschenkguthaben gutgeschrieben und gelten nur für berechtigte Gruppen. Auszahlung und Übertragung sind nicht möglich. Falls eine Sicherheitsprüfung nötig ist, melden Sie sich im Dashboard der Website für den täglichen Bonus an."
     },

@@ -520,6 +520,59 @@ describe("waitForTurnstileToken user assist", () => {
     expect(result.status).toBe("timeout")
   })
 
+  it("recovers from an unavailable status probe without returning a page token", async () => {
+    vi.useFakeTimers()
+    document.body.innerHTML = '<div class="cf-turnstile"></div>'
+    const readPageVerification = vi
+      .fn(async () => true)
+      .mockRejectedValueOnce(new Error("unavailable"))
+    const pending = waitForTurnstileToken({
+      requestId: "retry-status",
+      timeoutMs: 500,
+      userAssist: {
+        pageTokenIntervalMs: 0,
+        requestAssist: () => true,
+        readPageVerification,
+      },
+    })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(await pending).toMatchObject({
+      status: "token_obtained",
+      token: null,
+    })
+    expect(readPageVerification.mock.calls.length).toBeGreaterThan(1)
+  })
+
+  it("confirms page verification status without returning a token", async () => {
+    vi.useFakeTimers()
+    document.body.innerHTML = '<div class="cf-turnstile"></div>'
+    let verified = false
+    const readPageVerification = vi.fn(async () => verified)
+    const requestAssist = vi.fn(() => {
+      verified = true
+      return true
+    })
+    const pending = waitForTurnstileToken({
+      requestId: "req-status-only",
+      timeoutMs: 80,
+      userAssist: {
+        autoAttemptMs: 20,
+        reminderTimeoutMs: 200,
+        pageTokenIntervalMs: 0,
+        requestAssist,
+        readPageVerification,
+      },
+    })
+    await vi.advanceTimersByTimeAsync(500)
+    const result = await pending
+    expect(result).toMatchObject({
+      status: "token_obtained",
+      token: null,
+    })
+    expect(readPageVerification).toHaveBeenCalled()
+    expect(requestAssist).toHaveBeenCalledTimes(1)
+  })
+
   it("treats requestAssist rejection as accepted and keeps waiting", async () => {
     vi.useFakeTimers()
     document.body.innerHTML = '<div class="cf-turnstile"></div>'

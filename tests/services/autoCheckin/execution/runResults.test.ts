@@ -3,7 +3,9 @@ import "~~/tests/services/autoCheckin/schedulerTestHarness"
 
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { CHECK_IN_AVAILABILITY_MESSAGE_KEYS } from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
+import { STELLAISLE_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
 import {
   ASSET_KINDS,
   AWARD_FULFILLMENT,
@@ -12,13 +14,18 @@ import {
 import { accountAward } from "~/services/checkin/autoCheckin/awards"
 import { withVerifiedCheckinGrants } from "~/services/checkin/autoCheckin/execution/accountExecution"
 import {
+  allowSnapshotStatusRecheck,
   buildAccountSnapshot,
   buildSkippedSnapshotResult,
   recalculateSummaryFromResults,
   selectCurrentRunResults,
   updateSnapshotWithResult,
 } from "~/services/checkin/autoCheckin/execution/runResults"
-import { CHECKIN_RESULT_STATUS } from "~/types/autoCheckin"
+import { AuthTypeEnum } from "~/types"
+import {
+  CHECKIN_RESULT_STATUS,
+  type AutoCheckinAccountSnapshot,
+} from "~/types/autoCheckin"
 import * as dayKey from "~/utils/core/dayKey"
 import {
   mockedAccountStorage,
@@ -33,6 +40,63 @@ describe("execution/runResults", () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
+  it.each([
+    ["no method", noSelectedCheckIn(), "already_checked_today"],
+    ["no execution probe", runnableCheckIn(), "already_checked_today"],
+    ["no disabled status recheck", runnableCheckIn(), "method_disabled"],
+  ] as const)("keeps the cached skip with %s", (_, checkIn, skipReason) => {
+    const account = buildSiteAccount({ site_type: SITE_TYPES.VELOERA, checkIn })
+    const snapshot: AutoCheckinAccountSnapshot = {
+      accountId: account.id,
+      accountName: account.site_name,
+      siteType: account.site_type,
+      detectionEnabled: true,
+      autoCheckinEnabled: true,
+      providerAvailable: Boolean(checkIn.selection.methodId),
+      skipReason,
+    }
+    allowSnapshotStatusRecheck(account, snapshot)
+    expect(snapshot.skipReason).toBe(skipReason)
+  })
+
+  it.each([
+    [STELLAISLE_ORIGIN, true, true],
+    [STELLAISLE_ORIGIN, false, false],
+    ["https://other.example.org", true, false],
+  ] as const)(
+    "rechecks a cached New API restriction on %s with credential readiness %s only when eligible",
+    (siteUrl, ready, shouldRecheck) => {
+      const account = buildSiteAccount({
+        site_type: SITE_TYPES.NEW_API,
+        site_url: siteUrl,
+        authType: AuthTypeEnum.AccessToken,
+        checkIn: runnableCheckIn(true, SITE_TYPES.NEW_API),
+      })
+      if (!ready) account.account_info.access_token = ""
+      const snapshot: AutoCheckinAccountSnapshot = {
+        accountId: account.id,
+        accountName: account.site_name,
+        siteType: account.site_type,
+        detectionEnabled: true,
+        autoCheckinEnabled: true,
+        providerAvailable: true,
+        skipReason: "method_disabled",
+        skipMessage: {
+          messageKey:
+            CHECK_IN_AVAILABILITY_MESSAGE_KEYS.MonthlyRechargeRequired,
+        },
+      }
+      const original = { ...snapshot }
+      allowSnapshotStatusRecheck(account, snapshot)
+      if (shouldRecheck) {
+        expect(snapshot.skipReason).toBeUndefined()
+        expect(snapshot.skipMessage).toBeUndefined()
+      } else {
+        expect(snapshot).toEqual(original)
+      }
+    },
+  )
+
   it.each([
     ["method_disabled", "autoCheckin:methods.wuxiankeneng.completed"],
     ["auto_checkin_disabled", "autoCheckin:skipReasons.auto_checkin_disabled"],

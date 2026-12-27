@@ -32,6 +32,28 @@ const renderSnapshotTable = (snapshots: AutoCheckinAccountSnapshot[]) =>
   })
 
 describe("AutoCheckin AccountSnapshotTable", () => {
+  it("explains Stellaisle's monthly top-up requirement on the saved account", () => {
+    renderSnapshotTable([
+      {
+        accountId: "stellaisle",
+        accountName: "Stellaisle",
+        siteType: SITE_TYPES.NEW_API,
+        detectionEnabled: true,
+        autoCheckinEnabled: true,
+        providerAvailable: true,
+        skipReason: AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED,
+        disabledMethodId: AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+        skipMessage: {
+          messageKey:
+            CHECK_IN_AVAILABILITY_MESSAGE_KEYS.MonthlyRechargeRequired,
+        },
+      },
+    ])
+    expect(
+      screen.getByText("autoCheckin:methods.stellaisle.monthlyRecharge"),
+    ).toBeVisible()
+  })
+
   it.each([
     [true, true],
     [false, true],

@@ -9,6 +9,8 @@ import type { CheckInAvailabilityMessage } from "~/types/checkIn"
 /** Only extension-owned keys are translated. Never interpret upstream prose as a key. */
 export function translateCheckInAvailabilityKey(t: TFunction, key: string) {
   switch (key) {
+    case CHECK_IN_AVAILABILITY_MESSAGE_KEYS.MonthlyRechargeRequired:
+      return t("autoCheckin:methods.stellaisle.monthlyRecharge")
     case CHECK_IN_AVAILABILITY_MESSAGE_KEYS.InfistarBlocked:
       return t("autoCheckin:methods.infistar.blocked")
     case CHECK_IN_AVAILABILITY_MESSAGE_KEYS.InfistarChecked:

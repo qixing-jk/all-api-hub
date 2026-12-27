@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
+import { STELLAISLE_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
 import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers"
 import { aiRouterProvider } from "~/services/checkin/autoCheckin/providers/aiRouter"
 import { anyrouterProvider } from "~/services/checkin/autoCheckin/providers/anyrouter"
@@ -24,6 +25,7 @@ import {
   decodePersistedCheckInMethodId,
   getAutoCheckinCandidateMethodIds,
   getAutoCheckinMethodSource,
+  getCheckInAccountLoginMode,
   getCheckInResetTimeZone,
   getLegacyAutoCheckinMethodIds,
   getNewAccountCompatibilityMethodIds,
@@ -77,6 +79,21 @@ const getAnyrouterRegistration = () =>
   registrationFor(AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn)
 
 describe("autoCheckinMethodRegistry", () => {
+  it("does not advertise browser login for Stellaisle's saved-credential page", () => {
+    expect(
+      getCheckInAccountLoginMode(
+        AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+        STELLAISLE_ORIGIN,
+      ),
+    ).toBeUndefined()
+    expect(
+      getCheckInAccountLoginMode(
+        AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+        "https://example.com",
+      ),
+    ).toBeDefined()
+  })
+
   it("offers the preference for methods that honor web assistance", () => {
     const methods = Object.values(AUTO_CHECKIN_METHOD_DEFINITIONS)
     expect(
@@ -100,6 +117,12 @@ describe("autoCheckinMethodRegistry", () => {
         "https://qulink.cyou",
       ),
     ).toBe(false)
+    expect(
+      supportsCheckInWebAssist(
+        AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+        STELLAISLE_ORIGIN,
+      ),
+    ).toBe(true)
     expect(supportsCheckInWebAssist("unknown-method")).toBe(false)
   })
 

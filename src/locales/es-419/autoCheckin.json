@@ -274,6 +274,9 @@
       "ybo": "YBO",
       "zdxjl": "ZDXJL"
     },
+    "stellaisle": {
+      "monthlyRecharge": "Este sitio requiere una recarga de cualquier monto este mes para habilitar el registro diario."
+    },
     "vcGift": {
       "description": "Las recompensas se acreditan al saldo de regalo y solo se pueden usar en grupos permitidos. No se pueden retirar ni transferir. Si se requiere verificación de seguridad, realiza el registro diario en el panel del sitio."
     },

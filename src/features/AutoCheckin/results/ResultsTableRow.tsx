@@ -28,7 +28,10 @@ import {
   isAgentRouterAuthorizationFailure,
   isWebsiteCheckInRequired,
 } from "~/services/checkin/autoCheckin/execution/resultPolicy"
-import { supportsCheckInWebAssist } from "~/services/checkin/autoCheckin/providers/registry"
+import {
+  supportsCheckInWebAssist,
+  supportsManualCheckInRecovery,
+} from "~/services/checkin/autoCheckin/providers/registry"
 import { isCheckInObservationCurrent } from "~/services/checkin/statusObservation"
 import type { SiteTypeMismatch } from "~/services/siteDetection/siteTypeMismatch"
 import type { CurrencyType, DisplaySiteData } from "~/types"
@@ -96,9 +99,10 @@ export default function ResultsTableRow({
     result.reasonCode ===
       AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED &&
     account !== undefined &&
-    supportsCheckInWebAssist(result.methodId, account.baseUrl)
+    supportsManualCheckInRecovery(result.methodId, account.baseUrl)
   const shouldRecommendWebAssist =
     offerManualRecovery &&
+    supportsCheckInWebAssist(result.methodId, account.baseUrl) &&
     result.status === CHECKIN_RESULT_STATUS.FAILED &&
     troubleshootingHintKey !==
       AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS.oauthVerification &&

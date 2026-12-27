@@ -317,9 +317,15 @@ export async function confirmCheckInAttempt(input: {
     !confirmedResponse
   )
     confirmation = undefined
+  // A manual failure alone does not rule out a claim. The provider must
+  // explicitly signal that nothing was submitted during this attempt.
+  const manualHandoff =
+    result.status === CHECKIN_RESULT_STATUS.FAILED &&
+    result.reasonCode === AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED
   if (
     confirmation?.kind === CHECK_IN_CONFIRMATION_KINDS.NotRequired &&
-    result.status !== CHECKIN_RESULT_STATUS.SKIPPED
+    result.status !== CHECKIN_RESULT_STATUS.SKIPPED &&
+    !manualHandoff
   )
     confirmation = undefined
   if (!confirmation || needsDayReadback) {

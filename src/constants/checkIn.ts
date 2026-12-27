@@ -158,6 +158,7 @@ export const CHECK_IN_CAMPAIGN_END_MESSAGES = {
 
 /** Localizable explanations accepted from saved check-in status. */
 export const CHECK_IN_AVAILABILITY_MESSAGE_KEYS = {
+  MonthlyRechargeRequired: "autoCheckin:methods.stellaisle.monthlyRecharge",
   InfistarBlocked: "autoCheckin:methods.infistar.blocked",
   InfistarChecked: "autoCheckin:methods.infistar.checked",
   InfistarExhausted: "autoCheckin:methods.infistar.exhausted",

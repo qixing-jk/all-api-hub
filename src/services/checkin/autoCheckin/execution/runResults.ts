@@ -32,18 +32,18 @@ export function allowSnapshotStatusRecheck(
   const methodId = account.checkIn.selection.methodId
   const provider =
     methodId && autoCheckinMethodRegistry.resolveById(methodId)?.provider
-  if (
-    provider &&
-    (snapshot.skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED
-      ? provider.revalidateDisabledStatusOnRun &&
-        (provider.forExecution || provider.getStatus)
-      : provider.forExecution) &&
-    provider.getReadiness(account).ready
-  ) {
-    delete snapshot.skipReason
-    delete snapshot.skipMessage
-    delete snapshot.campaignEnd
+  if (!provider) return
+  if (snapshot.skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED) {
+    const policy = provider.revalidateDisabledStatusOnRun
+    const revalidate = typeof policy === "function" ? policy(account) : policy
+    if (!revalidate || !(provider.forExecution || provider.getStatus)) return
+  } else if (!provider.forExecution) {
+    return
   }
+  if (!provider.getReadiness(account).ready) return
+  delete snapshot.skipReason
+  delete snapshot.skipMessage
+  delete snapshot.campaignEnd
 }
 
 /** Only a method-level skip can be explained by its native eligibility. */

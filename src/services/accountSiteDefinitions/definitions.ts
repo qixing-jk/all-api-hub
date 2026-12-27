@@ -190,6 +190,7 @@ import {
   SHAREDCHAT_HOSTNAMES,
   SHAREDCHAT_WEB_ORIGIN,
   SITE_TYPES,
+  STELLAISLE_ORIGIN,
   SUIXIANG_CHECK_IN_PAGE,
   SUIXIANG_ORIGINS,
   TEAMO_ROUTER_API_KEYS_PATH,
@@ -968,6 +969,7 @@ const ACCOUNT_SITE_DEFINITIONS = [
     checkInPathsByOrigin: {
       // The custom console serves its native check-in on /dashboard (#1785).
       "https://ai.facai.cloudns.org": "/dashboard",
+      [STELLAISLE_ORIGIN]: "/start",
     },
   },
   {

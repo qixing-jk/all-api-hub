@@ -1,5 +1,6 @@
 import {
   AUTO_CHECKIN_METHOD_IDS,
+  CHECK_IN_AVAILABILITY_MESSAGE_KEYS,
   CHECK_IN_METHOD_AVAILABILITIES,
   CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES,
   CHECK_IN_METHOD_STATUS_OUTCOMES,
@@ -9,6 +10,7 @@ import {
   resolveAccountSiteRouteUrl,
   SITE_ROUTE_KINDS,
 } from "~/services/accounts/utils/siteRouteResolver"
+import { isStellaisleDeployment } from "~/services/accountSiteDefinitions/deployments"
 import {
   ASSET_KINDS,
   AWARD_FULFILLMENT,
@@ -67,6 +69,7 @@ import {
   formatLocalMonthKey,
   parseDayKey,
 } from "~/utils/core/dayKey"
+import { isRecord } from "~/utils/core/object"
 
 export const NEW_API_MESSAGE_KEYS = {
   turnstileIncognitoAccessRequired:
@@ -311,6 +314,27 @@ export async function fetchCheckedInTodayStatus(
     : undefined
 }
 
+/** The /start calendar reports eligibility alongside today's state, without stats. */
+function readStellaisleStatus(data: unknown) {
+  if (!isRecord(data)) return undefined
+  const { enabled, checked_today, recharge_required, recharged } = data
+  if (
+    typeof enabled !== "boolean" ||
+    typeof checked_today !== "boolean" ||
+    typeof recharge_required !== "boolean" ||
+    typeof recharged !== "boolean"
+  )
+    return undefined
+  const pending = enabled && !checked_today
+  const monthlyRechargeRequired = pending && recharge_required && !recharged
+  return {
+    enabled: enabled && !monthlyRechargeRequired,
+    checkedInToday: checked_today,
+    monthlyRechargeRequired,
+    requiresManualVerification: pending && !monthlyRechargeRequired,
+  }
+}
+
 /** Read one complete protocol observation; the caller owns its day-boundary check. */
 export async function fetchSingleNewApiCheckInStatus(
   account: SiteAccount | undefined,
@@ -323,6 +347,8 @@ export async function fetchSingleNewApiCheckInStatus(
 ): Promise<
   | {
       checkedInToday?: boolean
+      monthlyRechargeRequired?: boolean
+      requiresManualVerification?: boolean
       /** Absent when neither the body nor the public switch answers. */
       enabled?: boolean
       /**
@@ -351,6 +377,7 @@ export async function fetchSingleNewApiCheckInStatus(
   // instead. Only an overridden route consults that switch, so a default
   // deployment's missing field still counts as an invalid response.
   const usesRouteOverride = endpoint !== ENDPOINT
+  const isStellaisle = isStellaisleDeployment(request.baseUrl)
 
   try {
     const checkInData = await newApiFamilyRequests.data<NewApiCheckInStatus>(
@@ -364,6 +391,9 @@ export async function fetchSingleNewApiCheckInStatus(
       },
     )
 
+    if (isStellaisle) {
+      return readStellaisleStatus(checkInData)
+    }
     if (
       typeof checkInData?.stats?.checked_in_today === "boolean" &&
       (!strictResponse ||
@@ -388,6 +418,11 @@ export async function fetchSingleNewApiCheckInStatus(
       ? { enabled: false }
       : undefined
   } catch (error) {
+    // The public New API switch cannot answer a rejected /start calendar read.
+    if (isStellaisle) {
+      if (strictResponse) throw error
+      return undefined
+    }
     if (strictResponse && isAuthenticationRequiredError(error)) throw error
     if (!signal?.aborted && (await isCheckInDisabled(request, signal))) {
       return { enabled: false }
@@ -465,6 +500,17 @@ export function toNewApiMethodStatus(
   if (!observation) return undefined
   return {
     outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
+    ...(observation.requiresManualVerification
+      ? { requiresManualVerification: true }
+      : {}),
+    ...(observation.monthlyRechargeRequired
+      ? {
+          availabilityMessage: {
+            messageKey:
+              CHECK_IN_AVAILABILITY_MESSAGE_KEYS.MonthlyRechargeRequired,
+          },
+        }
+      : {}),
     ...(typeof observation.enabled === "boolean"
       ? {
           availability: observation.enabled
@@ -491,7 +537,7 @@ export function toNewApiMethodStatus(
  *
  * This is the same strict read detection performs, against a path the caller
  * supplies instead of the account's current one. Only a complete
- * `stats.checked_in_today` answer counts, so a decoy or an unrelated endpoint
+ * calendar for this deployment counts, so a decoy or an unrelated endpoint
  * that happens to accept the request cannot be adopted as this method's route.
  */
 export async function probeCheckInRoute(input: {
@@ -511,6 +557,11 @@ export async function probeCheckInRoute(input: {
         ...(input.signal ? { options: { signal: input.signal } } : {}),
       },
     )
+    if (isStellaisleDeployment(request.baseUrl))
+      return toNewApiMethodStatus(
+        readStellaisleStatus(status),
+        input.observedAt,
+      )
     if (typeof status?.stats?.checked_in_today !== "boolean") return undefined
     return toNewApiMethodStatus(
       {
