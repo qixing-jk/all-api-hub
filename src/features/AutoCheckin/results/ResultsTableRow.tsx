@@ -14,14 +14,18 @@ import {
   authorizationVerificationParams,
   AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS,
   getAutoCheckinResultMessage,
+  hasWebsiteCheckInMethodChanged,
   resolveAutoCheckinTroubleshootingHintKey,
+  selectedMethodForAccount,
   type AutoCheckinTroubleshootingHintKey,
 } from "~/features/AutoCheckin/utils/autoCheckin"
 import { AUTO_CHECKIN_TARGET_IDS } from "~/features/BasicSettings/components/tabs/CheckinRedeem/searchTargets"
 import { ProtectionBypassHistoryLink } from "~/features/ProtectionBypass/components/ProtectionBypassHistoryLink"
 import { cn } from "~/lib/utils"
-import { resolveSelectedCheckInMethod } from "~/services/checkin/autoCheckin/discovery/inspection"
-import { isAgentRouterAuthorizationFailure } from "~/services/checkin/autoCheckin/execution/resultPolicy"
+import {
+  isAgentRouterAuthorizationFailure,
+  isWebsiteCheckInRequired,
+} from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { supportsCheckInWebAssist } from "~/services/checkin/autoCheckin/providers/registry"
 import type { SiteTypeMismatch } from "~/services/siteDetection/siteTypeMismatch"
 import type { CurrencyType, DisplaySiteData } from "~/types"
@@ -55,7 +59,12 @@ export default function ResultsTableRow({
 }: ResultsTableRowProps) {
   const { t } = useTranslation(["autoCheckin", "account", "accountDialog"])
   const authorizationFailure = isAgentRouterAuthorizationFailure(result)
-  const message = getAutoCheckinResultMessage(t, result)
+  const websiteCheckIn = isWebsiteCheckInRequired(result)
+  const methodChanged =
+    account && hasWebsiteCheckInMethodChanged(result, account)
+  const message = methodChanged
+    ? t("messages.error.statusVerificationMethodChanged")
+    : getAutoCheckinResultMessage(t, result)
   const troubleshootingHintKey = resolveAutoCheckinTroubleshootingHintKey({
     methodId: result.methodId,
     status: result.status,
@@ -160,14 +169,7 @@ export default function ResultsTableRow({
                 account={account}
                 actionOnly={authorizationFailure}
                 failure
-                checkInMethodId={
-                  resolveSelectedCheckInMethod({
-                    config: account.checkIn,
-                    siteType: account.siteType,
-                    siteUrl: account.baseUrl,
-                    authType: account.authType,
-                  }) ?? undefined
-                }
+                checkInMethodId={selectedMethodForAccount(account) ?? undefined}
               />
             )}
           {(troubleshootingHintKey ===
@@ -217,6 +219,7 @@ export default function ResultsTableRow({
       >
         <ResultsTableRowActions
           result={result}
+          requiresWebsiteCheckIn={websiteCheckIn && !methodChanged}
           offerManualRecovery={offerManualRecovery}
           {...actionProps}
         />

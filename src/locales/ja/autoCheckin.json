@@ -148,6 +148,7 @@
       "retryFailed": "再試行に失敗しました: {{error}}",
       "runFailed": "自動チェックインの実行に失敗しました: {{error}}",
       "statusVerificationFailed": "選択したチェックイン状態を確認できませんでした。もう一度試すか、アカウントサイトを開いてください。",
+      "statusVerificationMethodChanged": "チェックイン方法が変更されました。この結果は以前の方法のものです。",
       "statusVerificationNotSaved": "チェックイン状態は読み取れましたが保存できませんでした",
       "statusVerificationUnsupported": "このチェックイン方法は当日の状態を読み取れません",
       "uiOpenPretriggerDidNotStart": "UI 起動時の事前起動は開始されませんでした: {{reason}}",
@@ -179,8 +180,10 @@
       "uiOpenPretriggerEligible": "UI 起動時の事前起動条件を満たしています。"
     },
     "warning": {
+      "quickWebsiteCheckIn": "公式サイトでチェックインした後、「{{page}} → {{results}}」でこのアカウントの行から「{{more}} → {{verify}}」を選択してください。",
       "runCompletedPendingConfirmation": "確認待ちのチェックインがあります。実行結果を確認してください。",
-      "runCompletedWithFailures": "自動チェックインに失敗したアカウントがあります。実行結果を確認してください。"
+      "runCompletedWithFailures": "自動チェックインに失敗したアカウントがあります。実行結果を確認してください。",
+      "websiteCheckInPending": "今日のチェックイン記録はまだありません。"
     }
   },
   "methods": {
@@ -236,6 +239,7 @@
       "kakouAi": "Kakou AI",
       "linxi": "100xLabs",
       "loxo": "Loxo",
+      "nbapi": "NBAPI",
       "nexavlinks": "NexaVlinks",
       "omniAi": "OmniAi",
       "openMinds": "OpenMinds",
@@ -254,6 +258,9 @@
     },
     "vcGift": {
       "description": "報酬はギフト残高に入り、対象グループでのみ利用できます。出金や譲渡はできません。セキュリティ認証が必要な場合はサイトのダッシュボードでチェックインしてください。"
+    },
+    "websiteCheckIn": {
+      "description": "拡張機能は状況のみ確認します。{{source}} の公式サイトでチェックインしてください。"
     },
     "wuxiankeneng": {
       "alreadyCheckedOn": "{{day}} にチェックインを試みたところ、サイトからチェックイン済みとの回答がありました。",
@@ -358,6 +365,7 @@
     "execution_context_invalid": "使用できるログインセッションを取得できませんでした。チェックインをやり直してください。",
     "login_provider_in_use": "このログイン方法は別の AgentRouter アカウントが使用中です。変更してください。",
     "login_provider_required": "アカウントログインが未設定です。アカウントを編集してログインを設定してください。",
+    "manual_checkin_required": "公式サイトでチェックインし、「その他」→「状態を確認」を選んでください。",
     "manual_verification_required": "人間による認証が未完了です。サイトで対応してください。",
     "method_disabled": "このサイトは現在チェックイン機能がオフです。",
     "method_not_matched": "チェックイン方法がサイトと一致しなくなりました。再検出してください。",

@@ -197,12 +197,14 @@ type CheckInMethodDisclosureKey =
   | "methods.bizDecipherFreeGift.description"
   | "methods.freeGgAllowance.description"
   | "methods.kakouAi.description"
+  | "methods.websiteCheckIn.description"
   | "methods.wuxiankeneng.description"
   | "methods.vcGift.description"
 type CheckInMethodSourceNameKey = `methods.sources.${
   | "geniusProgrammer"
   | "denxio"
   | "xiaobaiCode"
+  | "nbapi"
   | "clawhud"
   | "huihui"
   | "freeApi"
@@ -825,6 +827,26 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     },
     supportsStatusReadback: true,
     feedbackStatusRoutes: [{ path: "/checkin/api/status" }],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
+  [AUTO_CHECKIN_METHOD_IDS.NbapiDailyCheckIn]: {
+    id: AUTO_CHECKIN_METHOD_IDS.NbapiDailyCheckIn,
+    siteTypes: [SITE_TYPES.SUB2API],
+    origins: ["https://nbapi.moyuhut.top"],
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "NBAPI",
+    },
+    presentation: {
+      sourceNameKey: "methods.sources.nbapi",
+    },
+    resetTimeZone: "Asia/Shanghai",
+    nativePagePath: "/checkin",
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: (): FeedbackStatusRoutes => [
+      { path: createUserDailyCheckInStatusEndpoint() },
+    ],
     legacy: false,
     newAccountCompatibility: false,
   },

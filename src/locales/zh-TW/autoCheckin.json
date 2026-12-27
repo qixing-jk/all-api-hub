@@ -148,6 +148,7 @@
       "retryFailed": "重新嘗試失敗：{{error}}",
       "runFailed": "執行自動簽到失敗：{{error}}",
       "statusVerificationFailed": "無法驗證所選簽到狀態。請重試或開啟帳號網站。",
+      "statusVerificationMethodChanged": "簽到方式已變更，這筆記錄僅適用於原來的方式。",
       "statusVerificationNotSaved": "簽到狀態已讀取，但沒有保存",
       "statusVerificationUnsupported": "這個簽到方式不能讀取當天狀態",
       "uiOpenPretriggerDidNotStart": "介面開啟預觸發未啟動：{{reason}}",
@@ -179,8 +180,10 @@
       "uiOpenPretriggerEligible": "介面開啟預觸發條件滿足。"
     },
     "warning": {
+      "quickWebsiteCheckIn": "請在官網簽到。完成後前往「{{page}} → {{results}}」，在該帳號列選擇「{{more}} → {{verify}}」。",
       "runCompletedPendingConfirmation": "這輪有帳號的簽到結果待確認，請查看執行結果。",
-      "runCompletedWithFailures": "這輪自動簽到有失敗的帳號，請查看執行結果。"
+      "runCompletedWithFailures": "這輪自動簽到有失敗的帳號，請查看執行結果。",
+      "websiteCheckInPending": "尚未查到今天的簽到記錄。"
     }
   },
   "methods": {
@@ -236,6 +239,7 @@
       "kakouAi": "卡扣 AI",
       "linxi": "100xLabs",
       "loxo": "Loxo",
+      "nbapi": "NBAPI",
       "nexavlinks": "NexaVlinks",
       "omniAi": "OmniAi",
       "openMinds": "OpenMinds",
@@ -254,6 +258,9 @@
     },
     "vcGift": {
       "description": "獎勵存入贈金帳戶，僅可用於允許贈金的群組，不可提領或轉贈。需要安全驗證時，請前往站點儀表板簽到。"
+    },
+    "websiteCheckIn": {
+      "description": "擴充功能只查詢簽到狀態，請在 {{source}} 官網自行簽到。"
     },
     "wuxiankeneng": {
       "alreadyCheckedOn": "{{day}} 嘗試簽到，網站回覆已簽到。",
@@ -358,6 +365,7 @@
     "execution_context_invalid": "這次沒能取得可用的登入工作階段，請重新發起簽到。",
     "login_provider_in_use": "該登入方式已被另一個 AgentRouter 帳號佔用，請改選或調整。",
     "login_provider_required": "尚未設定帳號登入。請編輯帳號並完成「帳號登入」設定。",
+    "manual_checkin_required": "請在官網簽到，完成後選擇「更多 → 驗證狀態」。",
     "manual_verification_required": "人機驗證未完成，需要你到站點處理。",
     "method_disabled": "該站點目前未開啟簽到功能。",
     "method_not_matched": "簽到方式與站點已不相符，請重新偵測。",

@@ -445,6 +445,44 @@ const protocols = [
       },
     }),
   },
+  {
+    name: "NBAPI",
+    routedHosts: ["https://nbapi.moyuhut.top"],
+    methodId: AUTO_CHECKIN_METHOD_IDS.NbapiDailyCheckIn,
+    statusPath: "/api/v1/user/daily-checkin",
+    claimPath: "/api/v1/user/daily-checkin/claim",
+    status: (checked: boolean) => ({
+      checked_in: checked,
+      balance: checked ? 23 : 10,
+      reward: checked ? 13 : null,
+      checkin_date: checked
+        ? getDayKeyFromUnixSeconds(Date.now() / 1000, "Asia/Shanghai")
+        : null,
+      next_reset_at: new Date(
+        Date.parse(
+          getDayKeyFromUnixSeconds(Date.now() / 1000, "Asia/Shanghai") +
+            "T00:00:00+08:00",
+        ) + 86_400_000,
+      ).toISOString(),
+      min_reward: 5,
+      max_reward: 20,
+    }),
+    receipt: () => ({
+      claimed: true,
+      already_checked_in: false,
+      reward: 13,
+      balance: 23,
+      checked_in_at: new Date().toISOString(),
+      next_reset_at: new Date(
+        Date.parse(
+          getDayKeyFromUnixSeconds(Date.now() / 1000, "Asia/Shanghai") +
+            "T00:00:00+08:00",
+        ) + 86_400_000,
+      ).toISOString(),
+      min_reward: 5,
+      max_reward: 20,
+    }),
+  },
 ]
 
 const statusProtocols: HttpCheckInProtocol[] = [
@@ -3167,6 +3205,7 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
     protocol.methodId === AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn ||
     protocol.methodId === gugugaProtocol.methodId ||
     protocol.methodId === AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn ||
+    protocol.methodId === AUTO_CHECKIN_METHOD_IDS.NbapiDailyCheckIn ||
     protocol.methodId === gogogoProtocol.methodId
       ? [get]
       : []

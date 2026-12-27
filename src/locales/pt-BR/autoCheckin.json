@@ -152,6 +152,7 @@
       "retryFailed": "Falha na nova tentativa: {{error}}",
       "runFailed": "Falha ao executar o check-in automático: {{error}}",
       "statusVerificationFailed": "Não foi possível verificar o status de check-in selecionado. Tente novamente ou abra o site da conta.",
+      "statusVerificationMethodChanged": "O método de check-in mudou. Este resultado se refere ao método anterior.",
       "statusVerificationNotSaved": "O status do check-in foi lido, mas não foi salvo",
       "statusVerificationUnsupported": "Este método de check-in não consegue ler o status de hoje",
       "uiOpenPretriggerDidNotStart": "O pré-acionamento ao abrir a UI não foi iniciado: {{reason}}",
@@ -187,8 +188,10 @@
       "uiOpenPretriggerEligible": "O pré-acionamento de abertura da UI é elegível."
     },
     "warning": {
+      "quickWebsiteCheckIn": "Faça o check-in no site. Em {{page}} → {{results}}, selecione {{more}} → {{verify}} na linha desta conta.",
       "runCompletedPendingConfirmation": "Alguns check-ins aguardam confirmação. Consulte os resultados para ver os detalhes.",
-      "runCompletedWithFailures": "O check-in automático terminou com falhas. Consulte os resultados para ver os detalhes."
+      "runCompletedWithFailures": "O check-in automático terminou com falhas. Consulte os resultados para ver os detalhes.",
+      "websiteCheckInPending": "Ainda não há registro de check-in hoje."
     }
   },
   "methods": {
@@ -244,6 +247,7 @@
       "kakouAi": "Kakou AI",
       "linxi": "100xLabs",
       "loxo": "Loxo",
+      "nbapi": "NBAPI",
       "nexavlinks": "NexaVlinks",
       "omniAi": "OmniAi",
       "openMinds": "OpenMinds",
@@ -262,6 +266,9 @@
     },
     "vcGift": {
       "description": "As recompensas vão para o saldo de bônus e só podem ser usadas nos grupos permitidos. Não podem ser sacadas ou transferidas. Se for necessária uma verificação de segurança, faça o check-in no painel do site."
+    },
+    "websiteCheckIn": {
+      "description": "A extensão só consulta o status. Faça o check-in no site {{source}}."
     },
     "wuxiankeneng": {
       "alreadyCheckedOn": "Tentativa em {{day}}. O site informou que o check-in já havia sido feito.",
@@ -366,6 +373,7 @@
     "execution_context_invalid": "Esta execução não conseguiu uma sessão de login utilizável. Inicie o check-in novamente.",
     "login_provider_in_use": "Outra conta AgentRouter já usa este método de login. Escolha outro ou ajuste naquela conta.",
     "login_provider_required": "Login da conta não configurado. Edite a conta e configure o login.",
+    "manual_checkin_required": "Faça o check-in no site e selecione Mais → Verificar status.",
     "manual_verification_required": "Verificação humana pendente. Conclua-a no site.",
     "method_disabled": "Este site está com o check-in desligado no momento.",
     "method_not_matched": "O método de check-in não corresponde mais a este site. Detecte-o novamente.",

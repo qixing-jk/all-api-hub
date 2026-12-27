@@ -9,6 +9,7 @@ import { useAutoCheckinRecovery } from "~/features/AutoCheckin/workspace/useAuto
 import { useAutoCheckinStatusWorkspace } from "~/features/AutoCheckin/workspace/useAutoCheckinStatusWorkspace"
 import { useRegisterDevPanelSection } from "~/features/DevPanel"
 import toast from "~/lib/notify"
+import { isWebsiteCheckInRequired } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import {
   sendAutoCheckinMessage,
   type AutoCheckinBasicResponse,
@@ -441,7 +442,21 @@ export function useAutoCheckinViewModel(props: {
           }),
       )
       if (response.success) {
-        toast.success(t("messages.success.statusVerified"))
+        const result = status?.perAccount?.[accountId]
+        if (
+          result &&
+          isWebsiteCheckInRequired(result) &&
+          response.verifiedStatus
+        ) {
+          const id = `website-check-in-status-${accountId}`
+          if (response.verifiedStatus === "checked") {
+            toast.success(t("providerFallback.alreadyCheckedToday"), { id })
+          } else {
+            toast.warning(t("messages.warning.websiteCheckInPending"), { id })
+          }
+        } else {
+          toast.success(t("messages.success.statusVerified"))
+        }
         let updatedStatus: AutoCheckinStatus | null = null
         try {
           updatedStatus = await loadStatus()
@@ -493,6 +508,7 @@ export function useAutoCheckinViewModel(props: {
     handleOpenExternalCheckIns,
     handleOpenAccountExternalCheckIn,
   } = useAutoCheckinRecovery({
+    perAccount: status?.perAccount,
     resolveAutoCheckinAccount,
     loadStatus,
     failedManualAccountIds,

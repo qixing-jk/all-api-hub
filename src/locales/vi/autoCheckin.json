@@ -148,6 +148,7 @@
       "retryFailed": "Thử lại thất bại: {{error}}",
       "runFailed": "Thực hiện điểm danh tự động thất bại: {{error}}",
       "statusVerificationFailed": "Không thể xác minh trạng thái điểm danh đã chọn. Hãy thử lại hoặc mở trang tài khoản.",
+      "statusVerificationMethodChanged": "Phương thức điểm danh đã thay đổi. Kết quả này thuộc về phương thức trước đó.",
       "statusVerificationNotSaved": "Đã đọc trạng thái điểm danh nhưng không lưu được",
       "statusVerificationUnsupported": "Phương thức điểm danh này không đọc được trạng thái hôm nay",
       "uiOpenPretriggerDidNotStart": "Kích hoạt trước khi mở giao diện chưa bắt đầu: {{reason}}",
@@ -179,8 +180,10 @@
       "uiOpenPretriggerEligible": "Điều kiện kích hoạt trước khi mở giao diện đã được đáp ứng."
     },
     "warning": {
+      "quickWebsiteCheckIn": "Điểm danh trên trang web. Vào {{page}} → {{results}}, rồi chọn {{more}} → {{verify}} ở hàng của tài khoản này.",
       "runCompletedPendingConfirmation": "Một số lượt điểm danh đang chờ xác nhận. Hãy xem kết quả để biết chi tiết.",
-      "runCompletedWithFailures": "Điểm danh tự động đã kết thúc và có tài khoản thất bại. Hãy xem kết quả để biết chi tiết."
+      "runCompletedWithFailures": "Điểm danh tự động đã kết thúc và có tài khoản thất bại. Hãy xem kết quả để biết chi tiết.",
+      "websiteCheckInPending": "Chưa có ghi nhận điểm danh hôm nay."
     }
   },
   "methods": {
@@ -236,6 +239,7 @@
       "kakouAi": "Kakou AI",
       "linxi": "100xLabs",
       "loxo": "Loxo",
+      "nbapi": "NBAPI",
       "nexavlinks": "NexaVlinks",
       "omniAi": "OmniAi",
       "openMinds": "OpenMinds",
@@ -254,6 +258,9 @@
     },
     "vcGift": {
       "description": "Phần thưởng được cộng vào ví quà tặng, chỉ dùng cho các nhóm được phép và không thể rút hoặc chuyển. Nếu cần xác minh bảo mật, hãy điểm danh trên bảng điều khiển của trang web."
+    },
+    "websiteCheckIn": {
+      "description": "Tiện ích chỉ kiểm tra trạng thái. Hãy tự điểm danh trên {{source}}."
     },
     "wuxiankeneng": {
       "alreadyCheckedOn": "Đã thử điểm danh vào {{day}}. Trang web báo đã điểm danh.",
@@ -358,6 +365,7 @@
     "execution_context_invalid": "Lần chạy này không lấy được phiên đăng nhập dùng được. Hãy bắt đầu điểm danh lại.",
     "login_provider_in_use": "Phương thức đăng nhập này đã được một tài khoản AgentRouter khác dùng. Hãy chọn cách khác.",
     "login_provider_required": "Chưa cấu hình đăng nhập. Hãy sửa tài khoản và hoàn tất cấu hình đăng nhập.",
+    "manual_checkin_required": "Hãy điểm danh trên trang web rồi chọn Thêm → Xác minh trạng thái.",
     "manual_verification_required": "Cần bạn hoàn thành xác minh con người trên trang.",
     "method_disabled": "Site này hiện đang tắt chức năng điểm danh.",
     "method_not_matched": "Phương thức điểm danh không còn khớp với site này. Hãy phát hiện lại.",

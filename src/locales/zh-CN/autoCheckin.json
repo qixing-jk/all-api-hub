@@ -148,6 +148,7 @@
       "retryFailed": "重新尝试失败：{{error}}",
       "runFailed": "执行自动签到失败：{{error}}",
       "statusVerificationFailed": "无法验证所选签到状态。请重试或打开账号站点。",
+      "statusVerificationMethodChanged": "签到方式已变更，这条记录仅适用于原来的方式。",
       "statusVerificationNotSaved": "签到状态已读取，但没有保存",
       "statusVerificationUnsupported": "这个签到方式不能读取当天状态",
       "uiOpenPretriggerDidNotStart": "界面打开预触发未启动：{{reason}}",
@@ -179,8 +180,10 @@
       "uiOpenPretriggerEligible": "界面打开预触发条件满足。"
     },
     "warning": {
+      "quickWebsiteCheckIn": "请在官网签到。完成后进入「{{page}} → {{results}}」，在该账号行选择「{{more}} → {{verify}}」。",
       "runCompletedPendingConfirmation": "本轮有账号的签到结果待确认，请查看执行结果。",
-      "runCompletedWithFailures": "本轮自动签到有失败账号，请查看执行结果。"
+      "runCompletedWithFailures": "本轮自动签到有失败账号，请查看执行结果。",
+      "websiteCheckInPending": "尚未查到今天的签到记录。"
     }
   },
   "methods": {
@@ -236,6 +239,7 @@
       "kakouAi": "卡扣 AI",
       "linxi": "100xLabs",
       "loxo": "Loxo",
+      "nbapi": "NBAPI",
       "nexavlinks": "NexaVlinks",
       "omniAi": "OmniAi",
       "openMinds": "OpenMinds",
@@ -254,6 +258,9 @@
     },
     "vcGift": {
       "description": "奖励进入赠金账户，仅可用于允许赠金的分组，不可提现或转赠。需要安全验证时，请前往站点仪表盘签到。"
+    },
+    "websiteCheckIn": {
+      "description": "扩展只查询签到状态，请在 {{source}} 官网自行签到。"
     },
     "wuxiankeneng": {
       "alreadyCheckedOn": "{{day}} 尝试签到，站点回复已签到。",
@@ -358,6 +365,7 @@
     "execution_context_invalid": "这次没能取得可用的登录会话，请重新发起签到。",
     "login_provider_in_use": "该登录方式已被另一个 AgentRouter 账号占用，请改选或调整。",
     "login_provider_required": "尚未配置账号登录。请编辑账号并完善「账号登录」设置。",
+    "manual_checkin_required": "请在官网签到，完成后选择「更多 → 验证状态」。",
     "manual_verification_required": "人机验证未完成，需要你到站点处理。",
     "method_disabled": "该站点当前未开启签到功能。",
     "method_not_matched": "签到方式与站点已不匹配，请重新检测。",

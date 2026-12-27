@@ -36,6 +36,7 @@ const { toast, getCurrentTempWindowRequestSourceMock } = vi.hoisted(() => ({
     loading: vi.fn(),
     dismiss: vi.fn(),
     success: vi.fn(),
+    warning: vi.fn(),
     error: vi.fn(),
     promise: vi.fn(
       async (
@@ -743,6 +744,60 @@ describe("AutoCheckin account actions", () => {
           "autoCheckin:messages.error.retryFailed",
         )
       })
+    },
+  )
+
+  it.each([
+    ["checked", "success", "autoCheckin:providerFallback.alreadyCheckedToday"],
+    [
+      "not_checked",
+      "warning",
+      "autoCheckin:messages.warning.websiteCheckInPending",
+    ],
+  ] as const)(
+    "reports a website check-in as %s after checking its status",
+    async (verifiedStatus, level, messageKey) => {
+      const user = userEvent.setup()
+      const browserApi = await import("~/utils/browser/runtimeMessages")
+      vi.spyOn(browserApi, "sendRuntimeMessage").mockImplementation(
+        async (message: any) => {
+          if (message === AutoCheckinMessageTypes.GetStatus) {
+            return {
+              success: true,
+              data: {
+                perAccount: {
+                  alpha: {
+                    accountId: "alpha",
+                    accountName: "Alpha",
+                    status: CHECKIN_RESULT_STATUS.SKIPPED,
+                    reasonCode: "manual_checkin_required",
+                    messageKey:
+                      "autoCheckin:skipReasons.manual_checkin_required",
+                    timestamp: 1700000000000,
+                  },
+                },
+              },
+            }
+          }
+          if (message === AutoCheckinMessageTypes.VerifyAccountStatus)
+            return { success: true, verifiedStatus }
+          return { success: true }
+        },
+      )
+      render(<AutoCheckin routeParams={{}} />)
+      await user.click(
+        await screen.findByRole("button", { name: "common:actions.more" }),
+      )
+      await user.click(
+        await screen.findByRole("menuitem", {
+          name: "autoCheckin:execution.actions.verifyStatus",
+        }),
+      )
+      await waitFor(() =>
+        expect(toast[level]).toHaveBeenCalledWith(messageKey, {
+          id: "website-check-in-status-alpha",
+        }),
+      )
     },
   )
 

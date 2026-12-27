@@ -150,6 +150,7 @@
       "retryFailed": "Wiederholung fehlgeschlagen: {{error}}",
       "runFailed": "Fehler beim Ausführen des automatischen Check-ins: {{error}}",
       "statusVerificationFailed": "Der ausgewählte Check-in-Status konnte nicht verifiziert werden. Versuchen Sie es erneut oder öffnen Sie die Kontoseite.",
+      "statusVerificationMethodChanged": "Die Check-in-Methode wurde geändert. Dieses Ergebnis gehört zur vorherigen Methode.",
       "statusVerificationNotSaved": "Der Check-in-Status wurde gelesen, aber nicht gespeichert",
       "statusVerificationUnsupported": "Diese Check-in-Methode kann den Status von heute nicht lesen",
       "uiOpenPretriggerDidNotStart": "UI-Open-Pre-Trigger wurde nicht gestartet: {{reason}}",
@@ -183,8 +184,10 @@
       "uiOpenPretriggerEligible": "UI-Open-Pre-Trigger ist berechtigt."
     },
     "warning": {
+      "quickWebsiteCheckIn": "Auf der Website einchecken. Unter „{{page}} → {{results}}“ in der Zeile dieses Kontos „{{more}} → {{verify}}“ auswählen.",
       "runCompletedPendingConfirmation": "Einige Check-ins warten auf Bestätigung. Details finden Sie in den Ergebnissen.",
-      "runCompletedWithFailures": "Beim automatischen Check-in sind Fehler aufgetreten. Details finden Sie in den Ergebnissen."
+      "runCompletedWithFailures": "Beim automatischen Check-in sind Fehler aufgetreten. Details finden Sie in den Ergebnissen.",
+      "websiteCheckInPending": "Für heute liegt noch kein Check-in vor."
     }
   },
   "methods": {
@@ -240,6 +243,7 @@
       "kakouAi": "Kakou AI",
       "linxi": "100xLabs",
       "loxo": "Loxo",
+      "nbapi": "NBAPI",
       "nexavlinks": "NexaVlinks",
       "omniAi": "OmniAi",
       "openMinds": "OpenMinds",
@@ -258,6 +262,9 @@
     },
     "vcGift": {
       "description": "Prämien werden dem Geschenkguthaben gutgeschrieben und gelten nur für berechtigte Gruppen. Auszahlung und Übertragung sind nicht möglich. Falls eine Sicherheitsprüfung nötig ist, melden Sie sich im Dashboard der Website für den täglichen Bonus an."
+    },
+    "websiteCheckIn": {
+      "description": "Die Erweiterung prüft nur den Status. Checke selbst bei {{source}} ein."
     },
     "wuxiankeneng": {
       "alreadyCheckedOn": "Versuch am {{day}}. Die Website meldete einen bereits erfolgten Check-in.",
@@ -362,6 +369,7 @@
     "execution_context_invalid": "Dieser Lauf konnte keine nutzbare Anmeldung herstellen. Starten Sie den Check-in erneut.",
     "login_provider_in_use": "Diese Anmeldemethode nutzt bereits ein anderes AgentRouter-Konto. Wählen Sie eine andere oder ändern Sie es dort.",
     "login_provider_required": "Kontoanmeldung nicht konfiguriert. Bearbeiten Sie das Konto und richten Sie die Anmeldung ein.",
+    "manual_checkin_required": "Checke auf der Website ein und wähle dann Mehr → Status prüfen.",
     "manual_verification_required": "Menschliche Verifizierung offen. Bitte auf der Website abschließen.",
     "method_disabled": "Diese Website hat den Check-in derzeit ausgeschaltet.",
     "method_not_matched": "Die Check-in-Methode passt nicht mehr zu dieser Website. Erkennen Sie sie erneut.",

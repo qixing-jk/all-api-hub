@@ -150,6 +150,7 @@
       "retryFailed": "Retry failed: {{error}}",
       "runFailed": "Failed to run auto check-in: {{error}}",
       "statusVerificationFailed": "We couldn't verify the selected check-in status. Try again or open the account site.",
+      "statusVerificationMethodChanged": "The check-in method has changed. This result belongs to the previous method.",
       "statusVerificationNotSaved": "The check-in status was read but could not be saved",
       "statusVerificationUnsupported": "This check-in method cannot read today's status",
       "uiOpenPretriggerDidNotStart": "UI-open pre-trigger did not start: {{reason}}",
@@ -183,8 +184,10 @@
       "uiOpenPretriggerEligible": "UI-open pre-trigger is eligible."
     },
     "warning": {
+      "quickWebsiteCheckIn": "Check in on the website. In {{page}} → {{results}}, choose {{more}} → {{verify}} on this account’s row.",
       "runCompletedPendingConfirmation": "Some check-ins are pending confirmation. See the results for details.",
-      "runCompletedWithFailures": "Auto check-in finished with failures. See the results for details."
+      "runCompletedWithFailures": "Auto check-in finished with failures. See the results for details.",
+      "websiteCheckInPending": "No check-in recorded for today."
     }
   },
   "methods": {
@@ -240,6 +243,7 @@
       "kakouAi": "Kakou AI",
       "linxi": "100xLabs",
       "loxo": "Loxo",
+      "nbapi": "NBAPI",
       "nexavlinks": "NexaVlinks",
       "omniAi": "OmniAi",
       "openMinds": "OpenMinds",
@@ -258,6 +262,9 @@
     },
     "vcGift": {
       "description": "Rewards go to the gift wallet for eligible groups only. They cannot be withdrawn or transferred. If security verification is required, check in on the site dashboard."
+    },
+    "websiteCheckIn": {
+      "description": "The extension checks your status. Check in yourself on {{source}}."
     },
     "wuxiankeneng": {
       "alreadyCheckedOn": "Attempted on {{day}}. The site reported an existing check-in.",
@@ -362,6 +369,7 @@
     "execution_context_invalid": "This run could not get a usable signed-in session. Start the check-in again.",
     "login_provider_in_use": "This login method is already used by another AgentRouter account. Pick another or adjust that account.",
     "login_provider_required": "Account login not configured. Edit the account to configure login for check-in.",
+    "manual_checkin_required": "Check in on the website, then choose More → Verify status.",
     "manual_verification_required": "Human verification needs your action on the site.",
     "method_disabled": "This site currently has check-in turned off.",
     "method_not_matched": "The check-in method no longer matches this site. Re-detect it.",

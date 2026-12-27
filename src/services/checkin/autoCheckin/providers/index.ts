@@ -33,6 +33,7 @@ import { kakouAiProvider } from "./kakouAi"
 import { linxiProvider } from "./linxiCheckIn"
 import { loxoProvider } from "./loxo"
 import { lunaAiProvider } from "./lunaAi"
+import { nbapiProvider } from "./nbapi"
 import { nexavlinksProvider } from "./nexavlinks"
 import { omniAiProvider } from "./omniAi"
 import { openMindsProvider } from "./openMinds"
@@ -83,6 +84,7 @@ const PROVIDER_BY_METHOD_ID = {
     geniusProgrammerProvider,
   [AUTO_CHECKIN_METHOD_IDS.DenxioDailyCheckIn]: denxioProvider,
   [AUTO_CHECKIN_METHOD_IDS.XiaobaiCodeDailyCheckIn]: xiaobaiCodeProvider,
+  [AUTO_CHECKIN_METHOD_IDS.NbapiDailyCheckIn]: nbapiProvider,
   [AUTO_CHECKIN_METHOD_IDS.WuxiankenengDailyCheckIn]: wuxiankenengProvider,
   [AUTO_CHECKIN_METHOD_IDS.AiRouterDailyCheckIn]: aiRouterProvider,
   [AUTO_CHECKIN_METHOD_IDS.ToolcodeDailyCheckIn]: toolcodeProvider,

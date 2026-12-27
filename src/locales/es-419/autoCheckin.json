@@ -152,6 +152,7 @@
       "retryFailed": "Falló el reintento: {{error}}",
       "runFailed": "No se pudo ejecutar el check-in automático: {{error}}",
       "statusVerificationFailed": "No pudimos verificar el estado de check-in seleccionado. Inténtalo de nuevo o abre el sitio de la cuenta.",
+      "statusVerificationMethodChanged": "El método de check-in cambió. Este resultado corresponde al método anterior.",
       "statusVerificationNotSaved": "Se leyó el estado del check-in, pero no se pudo guardar",
       "statusVerificationUnsupported": "Este método de check-in no puede leer el estado de hoy",
       "uiOpenPretriggerDidNotStart": "La preactivación al abrir la UI no inició: {{reason}}",
@@ -187,8 +188,10 @@
       "uiOpenPretriggerEligible": "La preactivación al abrir la UI es elegible."
     },
     "warning": {
+      "quickWebsiteCheckIn": "Haz el check-in en el sitio. En {{page}} → {{results}}, selecciona {{more}} → {{verify}} en la fila de esta cuenta.",
       "runCompletedPendingConfirmation": "Algunos registros están pendientes de confirmación. Consulta los resultados para ver los detalles.",
-      "runCompletedWithFailures": "El check-in automático terminó con errores. Consulta los resultados para ver los detalles."
+      "runCompletedWithFailures": "El check-in automático terminó con errores. Consulta los resultados para ver los detalles.",
+      "websiteCheckInPending": "Aún no hay un check-in registrado para hoy."
     }
   },
   "methods": {
@@ -244,6 +247,7 @@
       "kakouAi": "Kakou AI",
       "linxi": "100xLabs",
       "loxo": "Loxo",
+      "nbapi": "NBAPI",
       "nexavlinks": "NexaVlinks",
       "omniAi": "OmniAi",
       "openMinds": "OpenMinds",
@@ -262,6 +266,9 @@
     },
     "vcGift": {
       "description": "Las recompensas se acreditan al saldo de regalo y solo se pueden usar en grupos permitidos. No se pueden retirar ni transferir. Si se requiere verificación de seguridad, realiza el registro diario en el panel del sitio."
+    },
+    "websiteCheckIn": {
+      "description": "La extensión solo consulta el estado. Registra tu asistencia en {{source}}."
     },
     "wuxiankeneng": {
       "alreadyCheckedOn": "Intento del {{day}}. El sitio indicó que ya te habías registrado.",
@@ -366,6 +373,7 @@
     "execution_context_invalid": "Esta ejecución no pudo obtener una sesión utilizable. Vuelve a iniciar el check-in.",
     "login_provider_in_use": "Ya hay otra cuenta de AgentRouter usando este método de inicio de sesión. Elige otro o ajústalo allí.",
     "login_provider_required": "Inicio de sesión sin configurar. Edita la cuenta y configura el inicio de sesión.",
+    "manual_checkin_required": "Registra tu asistencia en el sitio y elige Más → Verificar estado.",
     "manual_verification_required": "Verificación humana pendiente. Complétala en el sitio.",
     "method_disabled": "Este sitio tiene el check-in desactivado ahora mismo.",
     "method_not_matched": "El método de check-in ya no coincide con este sitio. Vuelve a detectarlo.",
