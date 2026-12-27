@@ -79,7 +79,13 @@ const facts = (
     runtimeSecret: undefined,
     displayName: key.name,
     maskedLabel: key.prefix + "••••" + key.last4,
-    keyMask: { prefix: key.prefix, suffix: key.last4 },
+    // APIONE appends a display ellipsis to the visible prefix in /api-keys.
+    keyMask: {
+      prefix: key.prefix?.endsWith("...")
+        ? key.prefix.slice(0, -3)
+        : key.prefix,
+      suffix: key.last4,
+    },
     status: !key.enabled
       ? statuses.Disabled
       : expiry.expired
