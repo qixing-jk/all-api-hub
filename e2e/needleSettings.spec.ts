@@ -130,7 +130,7 @@ for (const [language, resource] of [
         await expect(detectionHint).toContainText(
           labels.reference.unknown.replace("{{tokens}}", "16K"),
         )
-        await expect(detectionHint).toHaveCSS("opacity", "0.9")
+        await expect(detectionHint).toHaveCSS("opacity", "1")
         await detectionHint.screenshot({
           path: test.info().outputPath("needle-detection-hint.png"),
           animations: "disabled",

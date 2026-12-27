@@ -146,7 +146,11 @@ export async function executeProtectionBypassTask<
   }
   if (localHooks?.beforeNativePageAction)
     throw new Error("Native mutation guards require background execution")
-  if (localHooks?.beforeFetchDispatch || localHooks?.boundCheckIn)
+  if (
+    localHooks?.beforeFetchDispatch ||
+    localHooks?.withFetchDispatch ||
+    localHooks?.boundCheckIn
+  )
     throw new Error("Browser fetch guards require background execution")
   return await sendRuntimeMessage({
     action: RuntimeActionIds.ProtectionBypassExecuteTask,
@@ -734,7 +738,7 @@ async function fetchViaTempWindow<TResult>(
     cookieStoreId: binding?.storeId ?? context.cookieStoreId,
   }
 
-  // A page can hand off a saved read, never a mutation or an arbitrary local hook.
+  // Only guards the background can reconstruct may cross the message boundary.
   const replaySafe = isReplaySafeRemoteFetch(
     fetchOptions,
     context.operationSemantics,
@@ -744,8 +748,18 @@ async function fetchViaTempWindow<TResult>(
     !backgroundProtectionBypassExecutor && replaySafe
       ? context.savedRead
       : undefined
-  if (remoteRead && guard) {
-    payload.savedReadFingerprint = await remoteRead.fingerprint(requestId)
+  const remoteRepair =
+    !backgroundProtectionBypassExecutor && !replaySafe
+      ? context.repairHandoff
+      : undefined
+  if (guard && (remoteRead || remoteRepair)) {
+    if (remoteRead)
+      payload.savedReadFingerprint = await remoteRead.fingerprint(requestId)
+    if (remoteRepair) {
+      const handoff = await remoteRepair(requestId)
+      payload.repairFingerprint = handoff.repairFingerprint
+      payload.repairRequirementKey = handoff.repairRequirementKey
+    }
     await guard()
   }
   context.beforeHandoff?.()
@@ -771,7 +785,7 @@ async function fetchViaTempWindow<TResult>(
   let response: TempWindowFetch
   let guardRejected: { error: unknown } | undefined
   const localHooks =
-    guard && !remoteRead
+    guard && !remoteRead && !remoteRepair
       ? {
           beforeFetchDispatch: async () => {
             try {

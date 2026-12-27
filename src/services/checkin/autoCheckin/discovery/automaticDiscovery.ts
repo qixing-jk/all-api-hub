@@ -9,7 +9,7 @@ import {
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { discoverAccountCheckInMethods } from "~/services/checkin/autoCheckin/discovery/accountDiscovery"
 import { shouldAutomaticallyDiscoverAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/inspection"
-import { resolveCheckInSelectionPolicy } from "~/services/checkin/autoCheckin/domain"
+import { getAutomaticDiscoveryMethodIds } from "~/services/checkin/autoCheckin/domain"
 import type { AutoCheckinProviderContext } from "~/services/checkin/autoCheckin/providers/contracts"
 import {
   getAutoCheckinCandidateMethodIds,
@@ -61,14 +61,14 @@ export async function prepareAutomaticCheckIn(input: {
       account,
       {
         ...input.context,
-        methodIds: resolveCheckInSelectionPolicy(
-          account.checkIn.selection,
+        methodIds: getAutomaticDiscoveryMethodIds(
+          account.checkIn,
           getAutoCheckinCandidateMethodIds(
             account.site_type,
             account.site_url,
             account.authType,
           ),
-        ).discoveryMethodIds,
+        ),
       },
       account.checkIn.methodKnowledge.lastAutomaticDiscoveryAttemptAt,
     )

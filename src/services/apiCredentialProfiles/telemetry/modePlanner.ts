@@ -149,6 +149,7 @@ export function hasTelemetryUsageData(data: TelemetryPatch): boolean {
     data.totalUsedUsd !== undefined ||
     data.totalGrantedUsd !== undefined ||
     data.totalAvailableUsd !== undefined ||
+    data.userAvailableUsd !== undefined ||
     data.expiresAt !== undefined
   )
 }

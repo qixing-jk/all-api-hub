@@ -9,7 +9,7 @@ import {
   RefreshCw,
   type LucideIcon,
 } from "lucide-react"
-import { useEffect, useId, useRef, useState } from "react"
+import { useEffect, useId, useReducer, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { DateTime } from "~/components/DateTime"
@@ -41,6 +41,7 @@ import {
 } from "~/features/ApiCredentialProfiles/testIds"
 import { BatchSelectionControl } from "~/features/KeyManagement/inventory/BatchSelectionControl"
 import { VerificationHistorySummary } from "~/features/Verification/api/VerificationHistorySummary"
+import { useCurrentTime } from "~/hooks/useCurrentTime"
 import { cn } from "~/lib/utils"
 import { isPmplanModelOnlyTelemetry } from "~/services/apiCredentialProfiles/telemetry/modePlanner"
 import {
@@ -52,6 +53,7 @@ import {
 import { getApiVerificationApiTypeLabel } from "~/services/verification/aiApiVerification/i18n"
 import type { ApiVerificationHistorySummary } from "~/services/verification/verificationResultHistory"
 import {
+  API_CREDENTIAL_TELEMETRY_ATTEMPT_STATUSES,
   API_CREDENTIAL_TELEMETRY_HEALTH_REASONS,
   API_CREDENTIAL_TELEMETRY_SOURCES,
   LEGACY_INSUFFICIENT_BALANCE_REASONS,
@@ -68,6 +70,16 @@ import {
   getHealthStatusDisplay,
   getStatusIndicatorColor,
 } from "~/utils/healthStatus"
+
+import {
+  API_CREDENTIAL_ALLOWANCE_LEVELS,
+  buildExpiryAllowanceSignal,
+  getCredentialAllowanceFacts,
+} from "../allowance/apiCredentialAllowance"
+import {
+  CredentialExpiryNotice,
+  type ExpiryCheck,
+} from "./CredentialExpiryNotice"
 
 interface ApiCredentialProfileListItemProps {
   profile: ApiCredentialProfile
@@ -266,6 +278,40 @@ export function ApiCredentialProfileListItem({
     "account",
   ])
   const telemetry = profile.telemetrySnapshot
+  const now = useCurrentTime()
+  const expiresAtProvider = telemetry?.facts?.usage?.expiresAt
+  const [providerExpiry] = buildExpiryAllowanceSignal(expiresAtProvider, now)
+  const reminderDeadline = expiresAtProvider ?? telemetry?.lastConfirmedExpiry
+  // Only wake this row if the deadline falls before the next shared minute tick.
+  const [, refreshExpiry] = useReducer((tick) => tick + 1, 0)
+  useEffect(() => {
+    if (
+      !reminderDeadline ||
+      reminderDeadline <= now ||
+      reminderDeadline - now > 60_000
+    )
+      return
+    const timer = setTimeout(
+      refreshExpiry,
+      Math.max(0, reminderDeadline - Date.now()),
+    )
+    return () => clearTimeout(timer)
+  }, [reminderDeadline, now])
+  const allowanceFacts = getCredentialAllowanceFacts(profile)
+  const customExpiry = !!providerExpiry && !allowanceFacts?.usage?.expiresAt
+  const [checkResult, setCheckResult] = useState<ExpiryCheck>()
+  const checked =
+    checkResult?.updatedAt === profile.updatedAt &&
+    checkResult?.checkedAt === telemetry?.lastSyncTime
+      ? checkResult
+      : undefined
+  const usageError = !telemetry?.source
+    ? telemetry?.attempts.find(
+        (item) =>
+          item.source !== API_CREDENTIAL_TELEMETRY_SOURCES.Models &&
+          item.status === API_CREDENTIAL_TELEMETRY_ATTEMPT_STATUSES.Error,
+      )
+    : undefined
   const sourceUrl = profile.sourceUrl?.trim() ?? ""
   const hasTelemetryDetails = hasApiCredentialTelemetryDetailData(telemetry)
   const [isTelemetryOpen, setIsTelemetryOpen] = useState(hasTelemetryDetails)
@@ -302,7 +348,7 @@ export function ApiCredentialProfileListItem({
   const isExpired =
     expiresAt !== undefined &&
     hasExpiration &&
-    getStartOfLocalDay(expiresAt) < getStartOfLocalDay(Date.now())
+    getStartOfLocalDay(expiresAt) < getStartOfLocalDay(now)
   const expirationStatusLabel = hasExpiration
     ? isExpired
       ? t("apiCredentialProfiles:list.expirationStatus.expired", {
@@ -407,13 +453,34 @@ export function ApiCredentialProfileListItem({
                   >
                     {getApiVerificationApiTypeLabel(t, profile.apiType)}
                   </Badge>
-                  <Badge
-                    variant={isExpired ? "danger" : "outline"}
-                    size="sm"
-                    className="max-w-full truncate"
-                  >
-                    {expirationStatusLabel}
-                  </Badge>
+                  {(hasExpiration ||
+                    (!providerExpiry && !checked && !usageError)) && (
+                    <Badge
+                      variant="outline"
+                      size="sm"
+                      className="max-w-full truncate"
+                    >
+                      {hasExpiration && (providerExpiry || checked)
+                        ? t("apiCredentialProfiles:expiry.localDate", {
+                            date: expirationDate,
+                          })
+                        : expirationStatusLabel}
+                    </Badge>
+                  )}
+                  {(customExpiry ||
+                    (checked && (!providerExpiry || checked.failed)) ||
+                    (!hasExpiration && !providerExpiry && usageError)) && (
+                    <Badge variant="warning" size="sm">
+                      {t("apiCredentialProfiles:expiry.pending")}
+                    </Badge>
+                  )}
+                  {!customExpiry &&
+                    providerExpiry?.level ===
+                      API_CREDENTIAL_ALLOWANCE_LEVELS.Critical && (
+                      <Badge variant="danger" size="sm">
+                        {t("apiCredentialProfiles:expiry.badge")}
+                      </Badge>
+                    )}
                   {sourceUrl ? (
                     <Badge
                       asChild
@@ -452,9 +519,7 @@ export function ApiCredentialProfileListItem({
                       {tag}
                     </Badge>
                   ))}
-                  <ApiCredentialProfileAllowanceBadge
-                    facts={telemetry?.facts}
-                  />
+                  <ApiCredentialProfileAllowanceBadge facts={allowanceFacts} />
                 </div>
                 <div className="min-w-0 shrink-0 -translate-y-1">
                   <ApiCredentialProfileKeyAssociations
@@ -519,6 +584,17 @@ export function ApiCredentialProfileListItem({
                   </div>
                 </div>
 
+                <CredentialExpiryNotice
+                  profile={profile}
+                  expiry={providerExpiry}
+                  now={now}
+                  customExpiry={customExpiry}
+                  httpStatus={usageError?.httpStatus}
+                  checked={checked}
+                  onCheck={setCheckResult}
+                  localExpired={isExpired}
+                  onEdit={onEdit}
+                />
                 <div className="flex min-w-0 flex-wrap items-center gap-density-1-5 sm:gap-density-2">
                   <span className="shrink-0 whitespace-nowrap text-muted-foreground">
                     {t("aiApiVerification:verifyDialog.history.lastVerified")}

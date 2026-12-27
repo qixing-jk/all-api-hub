@@ -1,3 +1,6 @@
+import { once } from "node:events"
+import { createServer } from "node:http"
+import { http, passthrough } from "msw"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import { fetchWithHeaderOverrides } from "~/services/apiTransport/headerOverrides"
@@ -11,6 +14,7 @@ import {
   TASK_NOTIFICATION_STATUSES,
   TASK_NOTIFICATION_TASKS,
 } from "~/types/taskNotifications"
+import { server as interception } from "~~/tests/msw/server"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 import { isolateWebLocks } from "~~/tests/test-utils/webLocks"
 
@@ -119,6 +123,32 @@ it.each(deliveries)(
     expect(vi.getTimerCount()).toBe(0)
   },
 )
+
+it("cancels the open response body after a notification has received headers", async () => {
+  const server = createServer((_request, response) => {
+    response.writeHead(200, { "content-type": "application/json" })
+    response.write("{")
+  })
+  server.listen(0, "127.0.0.1")
+  try {
+    await once(server, "listening")
+    const address = server.address()
+    if (!address || typeof address === "string") throw new Error("No listener")
+    const target = `http://127.0.0.1:${address.port}/notification`
+    interception.use(http.post(target, () => passthrough()))
+    const controller = new AbortController()
+    const response = await fetchNotification(target, {
+      method: "POST",
+      signal: controller.signal,
+    })
+    const body = response.json()
+    controller.abort()
+    await expect(body).rejects.toMatchObject({ name: "AbortError" })
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
+})
 
 it("does not dispatch a notification after its caller cancels", async () => {
   vi.useFakeTimers()

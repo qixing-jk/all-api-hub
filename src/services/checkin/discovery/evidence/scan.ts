@@ -95,12 +95,17 @@ export async function collectCheckInEvidence(
     const canAuthenticate =
       input.auth?.authType === AuthTypeEnum.AccessToken &&
       Boolean(input.auth.accessToken?.trim())
-    result.authenticatedQueriesUnavailable =
-      paths.some((route) => !route.public) && !canAuthenticate
-    partial ||= result.authenticatedQueriesUnavailable
+    result.authenticatedQueriesUnavailable = paths.some(
+      (route) => !route.public && !route.requiresSession && !canAuthenticate,
+    )
+    if (paths.some((route) => route.requiresSession))
+      result.sessionQuerySkipped = true
+    partial ||=
+      result.authenticatedQueriesUnavailable || !!result.sessionQuerySkipped
     // A slow protocol probe must not delay loading the page and its scripts.
     const statusQueries = (async () => {
       for (const route of paths) {
+        if (route.requiresSession) continue
         const path = new URL(route.path, origin).pathname
         const headers =
           canAuthenticate && !route.public

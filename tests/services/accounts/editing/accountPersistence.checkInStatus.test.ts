@@ -97,6 +97,9 @@ describe("account saving through the shared check-in update", () => {
               })
             : HttpResponse.json({ success: false }, { status: 403 }),
         ),
+        http.get(`${url}/api/status`, () =>
+          HttpResponse.json({ success: false }),
+        ),
       )
       const result = await validateAndUpdateAccount({
         accountId: id,

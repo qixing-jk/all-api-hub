@@ -2503,7 +2503,7 @@ for (const mode of ["Streaming", "Non-streaming"] as const) {
         .getByRole("tooltip")
         .filter({ hasText: "History does not retain the drawing" })
       await expect(historyHint).toBeVisible()
-      await expect(historyHint).toHaveCSS("opacity", "0.9")
+      await expect(historyHint).toHaveCSS("opacity", "1")
       if (captureReviewScreenshots) {
         await page.locator('[data-slot="modal-panel"]').screenshot({
           path: test.info().outputPath("drawing-history-tooltip.png"),
@@ -2536,7 +2536,7 @@ for (const mode of ["Streaming", "Non-streaming"] as const) {
           touchPoints: [],
         })
         await expect(historyHint).toBeVisible()
-        await expect(historyHint).toHaveCSS("opacity", "0.9")
+        await expect(historyHint).toHaveCSS("opacity", "1")
         await expect(activeDrawing).toHaveAttribute(
           "aria-label",
           "Drawing test",

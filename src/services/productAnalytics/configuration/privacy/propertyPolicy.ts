@@ -249,6 +249,7 @@ const PRIVACY_REVIEWED_ALLOWED_KEYS = new Set([
   "url_whitelist_enabled",
   "url_whitelist_patterns_configured",
   "task_notifications_balance_history_capture_task_enabled",
+  "task_notifications_credential_allowance_task_enabled",
   "webdav_sync_accounts_enabled",
   "webdav_sync_api_profiles_enabled",
 ])

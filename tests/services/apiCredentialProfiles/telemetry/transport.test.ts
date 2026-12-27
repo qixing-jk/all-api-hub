@@ -42,6 +42,7 @@ describe("api credential telemetry transport", () => {
         endpoint: "/usage",
         authTokenMode: API_AUTH_TOKEN_MODES.Raw,
       }),
+      true,
     )
   })
 

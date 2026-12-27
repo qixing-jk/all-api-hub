@@ -152,6 +152,7 @@
       "retryFailed": "Falló el reintento: {{error}}",
       "runFailed": "No se pudo ejecutar el check-in automático: {{error}}",
       "statusVerificationFailed": "No pudimos verificar el estado de check-in seleccionado. Inténtalo de nuevo o abre el sitio de la cuenta.",
+      "statusVerificationMethodChanged": "El método de check-in cambió. Este resultado corresponde al método anterior.",
       "statusVerificationNotSaved": "Se leyó el estado del check-in, pero no se pudo guardar",
       "statusVerificationUnsupported": "Este método de check-in no puede leer el estado de hoy",
       "uiOpenPretriggerDidNotStart": "La preactivación al abrir la UI no inició: {{reason}}",
@@ -187,8 +188,10 @@
       "uiOpenPretriggerEligible": "La preactivación al abrir la UI es elegible."
     },
     "warning": {
+      "quickWebsiteCheckIn": "Haz el check-in en el sitio. En {{page}} → {{results}}, selecciona {{more}} → {{verify}} en la fila de esta cuenta.",
       "runCompletedPendingConfirmation": "Algunos registros están pendientes de confirmación. Consulta los resultados para ver los detalles.",
-      "runCompletedWithFailures": "El check-in automático terminó con errores. Consulta los resultados para ver los detalles."
+      "runCompletedWithFailures": "El check-in automático terminó con errores. Consulta los resultados para ver los detalles.",
+      "websiteCheckInPending": "Aún no hay un check-in registrado para hoy."
     }
   },
   "methods": {
@@ -211,6 +214,14 @@
       "hold": "El sitio está revisando tu check-in anterior. Vuelve a intentarlo cuando lo confirme.",
       "ineligible": "Esta cuenta no cumple actualmente los requisitos para el check-in. Consulta al administrador del sitio para obtener más información.",
       "migration": "El sitio está migrando los registros de check-in anteriores. Podrás hacer el check-in cuando termine la migración."
+    },
+    "infistar": {
+      "blocked": "Esta cuenta no puede reclamar la recompensa por ahora.",
+      "checked": "La última consulta indicó que ya se había hecho el registro del día.",
+      "description": "La extensión consulta el estado del centro de recompensas y reclama automáticamente la recompensa diaria cuando la cuenta es elegible. Al guardar, el ícono de registro de la lista de cuentas abre el centro de recompensas de forma predeterminada. Una página de registro personalizada tiene prioridad.",
+      "exhausted": "El fondo mensual se agotó. Se renueva el primer día del próximo mes.",
+      "manual": "El registro diario está disponible.",
+      "paymentRequired": "Se requiere un pago válido en el sitio oficial. Los códigos de canje y créditos promocionales no cuentan."
     },
     "kakouAi": {
       "assistanceOff": "Haz el check-in en la página de recompensas o elige «Esperar mi verificación» en esta cuenta.",
@@ -237,12 +248,15 @@
       "guguga": "GuGuGa API",
       "hanhegufei": "Hanhegufei",
       "hiyo": "Hiyo Free",
+      "hqb": "Huaqiangbei AI",
       "hubway": "HUBWAY",
       "huihui": "Huihui Cloud",
+      "infistar": "Infistar",
       "jarvisAi": "JarvisAI",
       "kakouAi": "Kakou AI",
       "linxi": "100xLabs",
       "loxo": "Loxo",
+      "nbapi": "NBAPI",
       "nexavlinks": "NexaVlinks",
       "omniAi": "OmniAi",
       "openMinds": "OpenMinds",
@@ -257,10 +271,18 @@
       "xingchi": "Xingchi",
       "xingya": "Xingya",
       "xishuApi": "Xishu API",
-      "ybo": "YBO"
+      "xmiaom": "Xmiaom",
+      "ybo": "YBO",
+      "zdxjl": "ZDXJL"
+    },
+    "stellaisle": {
+      "monthlyRecharge": "Este sitio requiere una recarga de cualquier monto este mes para habilitar el registro diario."
     },
     "vcGift": {
       "description": "Las recompensas se acreditan al saldo de regalo y solo se pueden usar en grupos permitidos. No se pueden retirar ni transferir. Si se requiere verificación de seguridad, realiza el registro diario en el panel del sitio."
+    },
+    "websiteCheckIn": {
+      "description": "La extensión solo consulta el estado. Registra tu asistencia en {{source}}."
     },
     "wuxiankeneng": {
       "alreadyCheckedOn": "Intento del {{day}}. El sitio indicó que ya te habías registrado.",
@@ -279,9 +301,15 @@
     "authorizationVerification": "La verificación de {{provider}} impidió el inicio de sesión en AgentRouter.",
     "checkinAppRequired": "El sitio rechazó el registro diario. Revisa en la aplicación oficial si cumples los requisitos.",
     "checkinFailed": "El check-in falló y el sitio no indicó el motivo. Inténtalo de nuevo más tarde o haz el check-in manualmente.",
+    "checkinRulesConfirmation": "Revisa las reglas del check-in en el sitio. Si estás de acuerdo, confírmalas y haz el check-in allí. Luego actualiza tu cuenta en la extensión. {{checkInUrl}}",
+    "checkinSessionUnconfirmed": "No se pudo confirmar el registro. Inicia sesión en el sitio con esta cuenta y revisa el historial de la fecha del intento antes de volver a intentarlo.",
     "checkinSuccessful": "Check-in correcto",
     "checkinVerificationRequired": "Completa la verificación en la página de check-in. Revisa el registro de hoy y actualiza la cuenta en la extensión. {{checkInUrl}}",
     "creditDelayed": "Registro diario completado. Los créditos se añadirán más tarde.",
+    "dailyLoginCookie": "Vuelve a iniciar sesión hoy en el sitio con la misma cuenta. En Editar cuenta, importa la sesión actual. Guarda los cambios y vuelve a intentar el registro.",
+    "dailyLoginRequired": "Vuelve a iniciar sesión hoy en el sitio con la misma cuenta. En Editar cuenta, importa la sesión actual si usas cookies o configura el inicio de sesión si usas un token. Guarda los cambios y vuelve a intentar el registro.",
+    "dailyLoginToken": "Vuelve a iniciar sesión hoy en el sitio con la misma cuenta. En Editar cuenta, configura un método de inicio de sesión. Guarda los cambios y vuelve a intentar el registro.",
+    "dashboardSessionRequired": "Para el registro diario necesitas una sesión en el sitio con esta cuenta. Edita la cuenta para usar la autenticación con Cookie o configurar el inicio de sesión.",
     "endpointNotSupported": "Un endpoint solicitado durante el check-in no está disponible o no es compatible. Abre el sitio para revisar el inicio de sesión y el proceso de check-in; si el problema persiste, incluye un nuevo informe de ejecución.",
     "linuxDoLogin": "El acceso a AgentRouter se detuvo en la página de inicio de sesión de Linux DO. Inicia sesión en Linux DO en este navegador y vuelve a intentarlo.",
     "linuxDoTimeout": "Se agotó el tiempo de acceso a AgentRouter mediante Linux DO. Revisa tu sesión de Linux DO y el registro de hoy antes de volver a intentarlo.",
@@ -365,6 +393,7 @@
     "execution_context_invalid": "Esta ejecución no pudo obtener una sesión utilizable. Vuelve a iniciar el check-in.",
     "login_provider_in_use": "Ya hay otra cuenta de AgentRouter usando este método de inicio de sesión. Elige otro o ajústalo allí.",
     "login_provider_required": "Inicio de sesión sin configurar. Edita la cuenta y configura el inicio de sesión.",
+    "manual_checkin_required": "Registra tu asistencia en el sitio y elige Más → Verificar estado.",
     "manual_verification_required": "Verificación humana pendiente. Complétala en el sitio.",
     "method_disabled": "Este sitio tiene el check-in desactivado ahora mismo.",
     "method_not_matched": "El método de check-in ya no coincide con este sitio. Vuelve a detectarlo.",
@@ -392,7 +421,8 @@
       "methodSelected": "Seleccionado",
       "pending": "Pendiente",
       "providerAvailable": "Disponible",
-      "providerUnavailable": "No disponible"
+      "providerUnavailable": "No disponible",
+      "statusOnly": "Solo consulta de estado"
     },
     "description": "Muestra la preparación de las cuentas registrada en la última ejecución. Las cuentas pendientes entran al check-in cuando haces clic en \"Ejecutar ahora\" o cuando llega la hora programada.",
     "filters": {
@@ -413,6 +443,7 @@
       "statusAll": "Todos los estados recientes",
       "statusLabel": "Filtrar por estado reciente"
     },
+    "manualRewardUnconfirmed": "No se confirmó si puedes recibir la recompensa. Vuelve a detectar el método de registro.",
     "table": {
       "autoCheckin": "Check-in automático",
       "lastResult": "Actualizado",

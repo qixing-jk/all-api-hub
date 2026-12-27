@@ -9,12 +9,10 @@ import {
   type AccountRuntimeKey,
   type AccountRuntimeKeyLocator,
 } from "~/services/accounts/keys/accountRuntimeKeys"
-import {
-  getCreatedRuntimeSecretLocator,
-  type CreatedRuntimeSecret,
-} from "~/services/accounts/keys/createdRuntimeSecret"
+import { type CreatedRuntimeSecret } from "~/services/accounts/keys/createdRuntimeSecret"
 import {
   captureProfileFromAccountToken,
+  creationProfileInput,
   type ApiCredentialProfileLinkedBy,
 } from "~/services/apiCredentialProfiles/accountImport/accountTokenImport"
 import { API_CREDENTIAL_PROFILE_CAPTURE_STATUSES } from "~/services/apiCredentialProfiles/links/contracts"
@@ -126,17 +124,7 @@ export function buildOneTimeApiKeyProfileSaveAction(
   const { t, logger, source } = params
   const oneTimeResult =
     "result" in params
-      ? {
-          accountName: params.result.credential.accountName,
-          fallbackAccountName: params.result.credential.fallbackAccountName,
-          baseUrl: params.result.credential.baseUrl,
-          siteType: params.result.credential.siteType,
-          tagIds: [...params.result.credential.tagIds],
-          apiType: params.result.credential.apiType,
-          locator: getCreatedRuntimeSecretLocator(params.result),
-          linkedBy: API_CREDENTIAL_PROFILE_LINK_SOURCES.CreationResponse,
-          token: { name: params.result.displayName, key: params.result.secret },
-        }
+      ? creationProfileInput(params.result)
       : {
           ...params,
           linkedBy: API_CREDENTIAL_PROFILE_LINK_SOURCES.CreationResponse,

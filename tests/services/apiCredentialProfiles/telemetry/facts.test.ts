@@ -61,6 +61,25 @@ describe("api credential telemetry facts", () => {
       amount: { value: "5", source: { kind: "legacy" } },
     })
   })
+  it("keeps the reported account wallet separate from the token grant", () => {
+    const facts = normalizeTelemetryPatchToFacts(
+      { userAvailableUsd: "2.5" },
+      "newApiTokenUsage",
+      {
+        profileId: "fixture",
+        baseUrl: "https://fixture.example",
+        observedAt: 1000,
+      },
+    )
+    expect(facts.usage?.userAvailable).toMatchObject({
+      value: "2.5",
+      unit: { kind: "money", currency: "USD" },
+      source: { adapter: "newApiTokenUsage", kind: "reported" },
+      scope: { keys: { kind: "unknown" } },
+      observedAt: 1000,
+    })
+    expect(facts.budgets).toBeUndefined()
+  })
   it("keeps the GLM quota unit and observation source", () => {
     const facts = normalizeTelemetryPatchToFacts(
       {

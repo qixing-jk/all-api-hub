@@ -17,6 +17,7 @@ import {
 import type { CheckInMethodStatus } from "~/types/checkIn"
 import { formatLocaleDateTime } from "~/utils/core/formatters"
 import { buildDisplaySiteData } from "~~/tests/test-utils/factories"
+import { infistarCheckIn } from "~~/tests/test-utils/infistar"
 import { render, screen, waitFor } from "~~/tests/test-utils/render"
 
 vi.mock("~/features/AccountManagement/dialogs/useDialogStateContext", () => ({
@@ -652,6 +653,44 @@ describe("SiteInfo", () => {
       expect(screen.getByRole("button", { name: expectedLabel })).toBeVisible()
     },
   )
+
+  it.each([
+    ["autoCheckin:methods.infistar.blocked", false],
+    ["autoCheckin:methods.infistar.paymentRequired", true],
+  ] as const)("explains %s in the account row", (message, custom) => {
+    const checkIn = infistarCheckIn(message)
+    if (custom) checkIn.nativePagePath = "/custom"
+    render(
+      <SiteInfo
+        site={buildSite({ baseUrl: "https://infistar.cc", checkIn })}
+      />,
+    )
+    const hint = custom ? "openCustomCheckInPage" : "openCheckInPage"
+    expect(
+      screen.getByRole("button", {
+        name: message + " · account:list.site." + hint,
+      }),
+    ).toBeVisible()
+  })
+
+  it("uses the reward fallback when Infistar supplies no eligibility explanation", () => {
+    const checkIn = infistarCheckIn()
+    const status =
+      checkIn.methodKnowledge.methods[
+        AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn
+      ]?.status
+    if (status?.outcome === "known") delete status.availabilityMessage
+    render(
+      <SiteInfo
+        site={buildSite({ baseUrl: "https://infistar.cc", checkIn })}
+      />,
+    )
+    expect(
+      screen.getByRole("button", {
+        name: /account:filter.checkIn.reward-unavailable/,
+      }),
+    ).toBeVisible()
+  })
 
   it.each(["checked", "not_checked"] as const)(
     "explains a failed query with a last confirmed %s result",

@@ -160,6 +160,7 @@ export async function executeTempWindowCheckinPageAction(
   const tempRequestId =
     requestId || safeRandomUUID(`temp-checkin-page-action-${pageUrl}`)
   let awaitingClickReply = false
+  let blockReason: TempWindowCheckinPageActionReason | undefined
 
   logTempWindow("tempWindowCheckinPageActionStart", {
     requestId: tempRequestId,
@@ -337,7 +338,7 @@ export async function executeTempWindowCheckinPageAction(
         return
       }
     }
-    let blockReason = await localHooks?.beforeNativePageAction?.()
+    blockReason = await localHooks?.beforeNativePageAction?.()
     if (!blockReason && waitForTarget) {
       // The identity GET can outlive the operator's permission. Bind its
       // session in the page, then re-read admission before sending one click.
@@ -351,34 +352,56 @@ export async function executeTempWindowCheckinPageAction(
       })
       return
     }
+    // The dashboard session can change while the button renders, even without
+    // navigation. Bind the first delivery and any retries to the same user.
+    const verifyClickIdentity =
+      request.waitForVerificationBeforeClick ||
+      waitForTarget ||
+      localHooks?.recheckNativePageActionOnRetry
+    const triggerMessage: TriggerCheckinPageActionMessage = {
+      action: RuntimeActionIds.ContentTriggerCheckinPageAction,
+      allowManualVerification: request.allowManualVerification,
+      requestId: tempRequestId,
+      trigger: pageTrigger,
+      ...(waitForTarget
+        ? {
+            usePreparedIdentity: true,
+            dispatchDeadlineAt: localHooks.dispatchDeadlineAt,
+          }
+        : {}),
+      ...(verifyClickIdentity
+        ? {
+            expectedUserId: normalizedExpectedUserId,
+            siteType,
+            url: resolvedPageUrl,
+            preparedVerificationProviders,
+          }
+        : {}),
+    }
+    // The first send has just been admitted. A missing receiver can delay
+    // later attempts long enough for the user to revoke that decision.
+    const retryGuard = localHooks?.recheckNativePageActionOnRetry
+      ? localHooks.beforeNativePageAction
+      : undefined
+    let firstSend = true
+    const beforeSend = async () => {
+      if (!firstSend) {
+        blockReason = await retryGuard?.()
+        if (blockReason) throw new Error(blockReason)
+      }
+      firstSend = false
+    }
     awaitingClickReply = true
     const triggerResult = await sendTabMessageWithRetry<
       TriggerCheckinPageActionResult | undefined
     >(
       tabId,
-      {
-        action: RuntimeActionIds.ContentTriggerCheckinPageAction,
-        allowManualVerification: request.allowManualVerification,
-        requestId: tempRequestId,
-        trigger: pageTrigger,
-        ...(waitForTarget
-          ? {
-              usePreparedIdentity: true,
-              dispatchDeadlineAt: localHooks.dispatchDeadlineAt,
-            }
-          : {}),
-        // The page identity can change during either wait. Recheck it in
-        // the content task immediately before dispatching the click.
-        ...(request.waitForVerificationBeforeClick || waitForTarget
-          ? {
-              expectedUserId: normalizedExpectedUserId,
-              siteType,
-              url: resolvedPageUrl,
-              preparedVerificationProviders,
-            }
-          : {}),
-      } satisfies TriggerCheckinPageActionMessage,
-      waitForTarget ? { maxAttempts: 1 } : undefined,
+      triggerMessage,
+      waitForTarget
+        ? { maxAttempts: 1 }
+        : retryGuard
+          ? { beforeSend }
+          : undefined,
     )
     awaitingClickReply = false
 
@@ -435,6 +458,10 @@ export async function executeTempWindowCheckinPageAction(
       ...(triggerResult.error ? { error: triggerResult.error } : {}),
     })
   } catch (error) {
+    if (blockReason) {
+      sendResponse({ success: false, reason: blockReason })
+      return
+    }
     const failure = toTempWindowFailureResponse(error)
     logTempWindow("tempWindowCheckinPageActionError", {
       requestId: tempRequestId,

@@ -102,6 +102,8 @@ function buildTaskNotificationsSnapshot(
       config.tasks[TASK_NOTIFICATION_TASKS.BalanceHistoryCapture] === true,
     site_announcements_task_enabled:
       config.tasks[TASK_NOTIFICATION_TASKS.SiteAnnouncements] === true,
+    credential_allowance_task_enabled:
+      config.tasks[TASK_NOTIFICATION_TASKS.CredentialAllowance] === true,
     third_party_channel_count: thirdPartyChannelCount,
     task_enabled_count: taskEnabledCount,
   }

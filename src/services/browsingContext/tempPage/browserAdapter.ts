@@ -190,8 +190,10 @@ export async function prepareTempContextFetchOptions(params: {
   cookieStoreId?: string
   addFirefoxAuthModeHeader?: boolean
   scriptChallengeRead?: boolean
+  deferCookiePost?: boolean
 }): Promise<{
   ruleIds: number[]
+  installCookiePostRule?: () => Promise<number>
   firefoxCookie?: { cookie: string; method: string }
   effectiveFetchOptions: RequestInit
 }> {
@@ -329,27 +331,34 @@ export async function prepareTempContextFetchOptions(params: {
           WEIWAN_ORIGINS.some((origin) =>
             url.startsWith(`${origin}/api/token/`),
           )
-        const authRuleId = await applyTempWindowCookieRule({
-          tabId,
-          url,
-          cookieHeader: mergedCookieHeader,
-          ...(weiwanKeyWrite ? { exactRequestMethod: method } : {}),
-        })
-
-        if (authRuleId) {
-          ruleIds.add(authRuleId)
-          effectiveFetchOptions = {
-            ...rawOptions,
-            credentials: "include",
-          }
-        } else {
-          throw new ApiError(
-            t("messages:cookieTransport.requestUnavailable"),
-            undefined,
-            undefined,
-            API_ERROR_CODES.COOKIE_REQUEST_UNAVAILABLE,
-          )
+        const deferredPost =
+          params.deferCookiePost && method === RULE_METHODS.Post
+        const install = async () => {
+          const id = await applyTempWindowCookieRule({
+            tabId,
+            url,
+            cookieHeader: mergedCookieHeader,
+            ...(weiwanKeyWrite || deferredPost
+              ? { exactRequestMethod: method }
+              : {}),
+          })
+          if (!id)
+            throw new ApiError(
+              t("messages:cookieTransport.requestUnavailable"),
+              undefined,
+              undefined,
+              API_ERROR_CODES.COOKIE_REQUEST_UNAVAILABLE,
+            )
+          return id
         }
+        effectiveFetchOptions = { ...rawOptions, credentials: "include" }
+        if (deferredPost)
+          return {
+            ruleIds: [],
+            effectiveFetchOptions,
+            installCookiePostRule: install,
+          }
+        ruleIds.add(await install())
       } else {
         // Firefox: pass session cookie bundle through a private header.
         const headers = new Headers(rawOptions.headers ?? {})

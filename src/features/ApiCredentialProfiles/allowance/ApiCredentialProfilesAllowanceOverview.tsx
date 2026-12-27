@@ -1,5 +1,4 @@
 import { Gauge } from "lucide-react"
-import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
 
 import { Badge } from "~/components/ui"
@@ -11,6 +10,8 @@ import { formatAllowanceSignalLabel } from "~/features/ApiCredentialProfiles/all
 import { API_CREDENTIAL_PROFILES_TEST_IDS } from "~/features/ApiCredentialProfiles/testIds"
 import { cn } from "~/lib/utils"
 import type { ApiCredentialProfile } from "~/types/apiCredentialProfiles"
+
+import { useAllowanceClock } from "./useAllowanceClock"
 
 const URGENT_LEVEL_BADGE_VARIANTS: Partial<
   Record<ApiCredentialAllowanceLevel, "danger" | "warning">
@@ -33,7 +34,8 @@ export function ApiCredentialProfilesAllowanceOverview({
   onFocusProfile,
 }: ApiCredentialProfilesAllowanceOverviewProps) {
   const { t } = useTranslation(["apiCredentialProfiles"])
-  const overview = useMemo(() => buildAllowanceOverview(profiles), [profiles])
+  useAllowanceClock()
+  const overview = buildAllowanceOverview(profiles)
 
   if (overview.monitoredCount === 0) return null
 
@@ -73,10 +75,10 @@ export function ApiCredentialProfilesAllowanceOverview({
   return (
     <div
       data-testid={API_CREDENTIAL_PROFILES_TEST_IDS.allowanceOverview}
-      className="dark:bg-secondary/60 bg-surface-subtle border-border-subtle gap-x-density-3 gap-y-density-2 flex min-w-0 flex-wrap items-center rounded-lg border px-3 py-2"
+      className="flex min-w-0 flex-wrap items-center gap-x-density-3 gap-y-density-2 rounded-lg border border-border-subtle bg-surface-subtle px-3 py-2 dark:bg-secondary/60"
     >
       {hasUncoveredProfiles ? (
-        <span className="gap-density-1-5 text-secondary-foreground flex shrink-0 items-center text-xs font-medium">
+        <span className="flex shrink-0 items-center gap-density-1-5 text-xs font-medium text-secondary-foreground">
           <Gauge className="h-3.5 w-3.5" aria-hidden="true" />
           {t("apiCredentialProfiles:telemetry.allowance.overview.monitored", {
             monitored: overview.monitoredCount,
@@ -100,7 +102,7 @@ export function ApiCredentialProfilesAllowanceOverview({
         <button
           type="button"
           onClick={() => onFocusProfile?.(overview.mostUrgent!.profileId)}
-          className="gap-density-1-5 focus-visible:ring-ring text-muted-foreground hover:text-secondary-foreground ml-auto flex min-w-0 items-center rounded outline-none focus-visible:ring-2"
+          className="ml-auto flex min-w-0 items-center gap-density-1-5 rounded text-muted-foreground outline-none hover:text-secondary-foreground focus-visible:ring-2 focus-visible:ring-ring"
           aria-label={[
             t("apiCredentialProfiles:telemetry.allowance.overview.focus", {
               name: overview.mostUrgent.profileName,

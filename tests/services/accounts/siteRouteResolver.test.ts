@@ -94,6 +94,7 @@ describe("siteRouteResolver", () => {
   )
   it.each([
     ["jarvisai:daily-checkin", "https://jarvisai.to", "/perks/"],
+    ["zdxjl:daily-checkin", "https://zdxjl.com", "/activity"],
     ["vc:daily-checkin", "https://custom-vc.example", "/dashboard"],
     ["guguga:daily-checkin", "https://v2.aicode2api.cc", "/activities"],
     [
@@ -224,20 +225,27 @@ describe("siteRouteResolver", () => {
       ),
     ).toBe("https://api.huihuiyun.top/custom")
   })
-  it("uses a registered deployment's check-in page before probing its theme", async () => {
-    const target = {
-      baseUrl: "https://ai.facai.cloudns.org/",
-      siteType: SITE_TYPES.NEW_API,
-    }
-    mockLoadBootstrapFacts.mockResolvedValue({ frontendTheme: "default" })
-    await expect(
-      resolveAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.CheckIn),
-    ).resolves.toBe("https://ai.facai.cloudns.org/dashboard")
-    expect(getStaticAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.CheckIn)).toBe(
-      "https://ai.facai.cloudns.org/dashboard",
-    )
-    expect(mockLoadBootstrapFacts).not.toHaveBeenCalled()
-  })
+  it.each([
+    ["https://ai.facai.cloudns.org", "/dashboard"],
+    ["https://ai.xmiaom.com", "/dashboard/overview"],
+    ["https://token.stellaisle.com", "/start"],
+  ])(
+    "uses a registered deployment's check-in page before probing its theme at %s",
+    async (origin, path) => {
+      const target = {
+        baseUrl: origin + "/",
+        siteType: SITE_TYPES.NEW_API,
+      }
+      mockLoadBootstrapFacts.mockResolvedValue({ frontendTheme: "default" })
+      await expect(
+        resolveAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.CheckIn),
+      ).resolves.toBe(origin + path)
+      expect(
+        getStaticAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.CheckIn),
+      ).toBe(origin + path)
+      expect(mockLoadBootstrapFacts).not.toHaveBeenCalled()
+    },
+  )
 
   it.each([
     "https://api.facai.cloudns.org",
@@ -266,6 +274,7 @@ describe("siteRouteResolver", () => {
 
   it.each([
     "https://flowbee.top",
+    "https://ai.xmiaom.com",
     "https://ai.facai.cloudns.org",
     "https://unusual.example",
   ])(

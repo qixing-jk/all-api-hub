@@ -34,6 +34,8 @@ export const sub2ApiRefreshLockName = (id: string) =>
   `all-api-hub:sub2api-refresh:${id}`
 
 export const STORAGE_LOCKS = {
+  /** Excludes a resumed add job while another workflow provisions the same account. */
+  ACCOUNT_KEY_PROVISIONING: "all-api-hub:account-key-provisioning",
   /** Serialize account pricing writes and invalidations of the shared map. */
   MODEL_PRICING_CACHE: "all-api-hub:model-pricing-cache",
   /** Shares creation of the developer bridge installation identifier. */
@@ -259,6 +261,8 @@ export const API_CREDENTIAL_PROFILES_STORAGE_KEYS = {
   API_CREDENTIAL_PROFILES: "api_credential_profiles",
   /** Local admission clock; never restored from a credential backup. */
   TELEMETRY_GENERATION: "api_credential_telemetry_generation",
+  ALLOWANCE_ALERT_STATE: "api_credential_allowance_alert_state_v1",
+  TELEMETRY_BACKOFF: "api_credential_telemetry_backoff_v1",
 } as const
 
 export const CHANNEL_CONFIG_STORAGE_KEYS = {
@@ -283,6 +287,8 @@ export const LDOH_SITE_LOOKUP_STORAGE_KEYS = {
 } as const
 
 export const ACCOUNT_KEY_AUTO_PROVISIONING_STORAGE_KEYS = {
+  ADD_JOBS: "accountKeyProvisioning_jobs",
+  ADD_SECRET_PREFIX: "accountKeyProvisioning_secret:",
   REPAIR_PROGRESS: "accountKeyRepair_progress",
   REPAIR_CREATED_RUNTIME_SECRETS: "accountKeyRepair_createdRuntimeSecrets_v1",
 } as const

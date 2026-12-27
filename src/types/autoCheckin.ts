@@ -15,6 +15,13 @@ import type {
 } from "~/types/checkIn"
 
 export const CHECK_IN_RESULT_MESSAGE_KEYS = {
+  ManualRewardUnconfirmed: "autoCheckin:snapshot.manualRewardUnconfirmed",
+  RulesConfirmation: "autoCheckin:providerFallback.checkinRulesConfirmation",
+  SessionUnconfirmed: "autoCheckin:providerFallback.checkinSessionUnconfirmed",
+  DailyLoginRequired: "autoCheckin:providerFallback.dailyLoginRequired",
+  DashboardSessionRequired:
+    "autoCheckin:providerFallback.dashboardSessionRequired",
+  MutationOutcomeUnknown: "autoCheckin:skipReasons.mutation_outcome_unknown",
   KakouAiAssistanceOff: "autoCheckin:methods.kakouAi.assistanceOff",
   DeviceClaimedToday: "autoCheckin:skipReasons.device_claimed_today",
 } as const
@@ -75,6 +82,7 @@ export const AUTO_CHECKIN_SKIP_REASON = {
   ACCOUNT_STATE_WRITE_FAILED: "account_state_write_failed",
   AUTHENTICATION_REQUIRED: "authentication_required",
   CREDENTIALS_MISSING: "credentials_missing",
+  MANUAL_CHECKIN_REQUIRED: "manual_checkin_required",
   MANUAL_VERIFICATION_REQUIRED: "manual_verification_required",
   NETWORK_ERROR: "network_error",
   SOURCE_UNAVAILABLE: "source_unavailable",
@@ -153,7 +161,7 @@ const SKIP_REASON_TRANSLATION_KEYS: Record<AutoCheckinSkipReason, string> = {
   [AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED]:
     "autoCheckin:skipReasons.checkin_unconfirmed",
   [AUTO_CHECKIN_SKIP_REASON.MUTATION_OUTCOME_UNKNOWN]:
-    "autoCheckin:skipReasons.mutation_outcome_unknown",
+    CHECK_IN_RESULT_MESSAGE_KEYS.MutationOutcomeUnknown,
   [AUTO_CHECKIN_SKIP_REASON.LOGIN_PROVIDER_IN_USE]:
     "autoCheckin:skipReasons.login_provider_in_use",
   [AUTO_CHECKIN_SKIP_REASON.LOGIN_PROVIDER_REQUIRED]:
@@ -162,6 +170,8 @@ const SKIP_REASON_TRANSLATION_KEYS: Record<AutoCheckinSkipReason, string> = {
     "autoCheckin:skipReasons.execution_context_invalid",
   [AUTO_CHECKIN_SKIP_REASON.SESSION_BUSY]:
     "autoCheckin:skipReasons.session_busy",
+  [AUTO_CHECKIN_SKIP_REASON.MANUAL_CHECKIN_REQUIRED]:
+    "autoCheckin:skipReasons.manual_checkin_required",
   [AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED]:
     "autoCheckin:skipReasons.manual_verification_required",
   [AUTO_CHECKIN_SKIP_REASON.DAILY_BALANCE_FULL]:
@@ -223,7 +233,7 @@ export function translateAutoCheckinSkipReason(
 
 /** Project a method restriction into the normal result message fields. */
 export function getCheckInAvailabilityResultMessage(
-  message: CheckInAvailabilityMessage,
+  message: CheckInSkipMessage,
 ) {
   return typeof message === "string"
     ? { rawMessage: message }
@@ -474,6 +484,12 @@ export interface AutoCheckinRetryState {
   attemptsByAccount: Record<string, number>
 }
 
+export type CheckInReadinessMessageKey =
+  typeof CHECK_IN_RESULT_MESSAGE_KEYS.DashboardSessionRequired
+
+export type CheckInSkipMessage =
+  CheckInAvailabilityMessage | { messageKey: CheckInReadinessMessageKey }
+
 /**
  * Auto check-in account snapshot
  */
@@ -487,10 +503,13 @@ export interface AutoCheckinAccountSnapshot {
   isCheckedInToday?: boolean
   lastCheckInDate?: string
   skipReason?: AutoCheckinSkipReason
-  /** Current selection when disabled, independent of the last executed method. */
+  /** Selected disabled or read-only method, independent of switch state and history. */
   disabledMethodId?: string
-  /** Native eligibility explanation when the selected method is disabled. */
-  skipMessage?: CheckInAvailabilityMessage
+  /** Reward observations follow the selected method's day even while enabled. */
+  rewardMethodId?: string
+  rewardObservedAt?: number
+  /** Native eligibility or local credential guidance for the current skip. */
+  skipMessage?: CheckInSkipMessage
   campaignEnd?: CheckInCampaignEnd
   lastResult?: CheckinAccountResult
 }

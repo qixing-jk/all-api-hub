@@ -133,14 +133,12 @@ export async function discoverCheckInRouteOverrides(input: {
     if (input.context.signal?.aborted || probes >= MAX_ROUTE_PROBES) break
     const probeRouteOverride = registration.provider.probeRouteOverride
     if (!probeRouteOverride) continue
-    const currentOverride = readCheckInRouteOverride(
-      input.config,
-      registration.id,
-    )
     const candidates = selectCandidatePaths({
       routes,
-      excludedPath:
-        currentOverride?.path ?? registration.provider.canonicalRoutePath,
+      excludedPath: registration.provider.resolveRoutePath?.({
+        ...input.account,
+        checkIn: input.config,
+      }),
     })
     for (const path of candidates) {
       if (probes >= MAX_ROUTE_PROBES) break

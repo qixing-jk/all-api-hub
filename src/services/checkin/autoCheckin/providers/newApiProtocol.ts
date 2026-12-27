@@ -1,14 +1,17 @@
 import {
   AUTO_CHECKIN_METHOD_IDS,
+  CHECK_IN_AVAILABILITY_MESSAGE_KEYS,
   CHECK_IN_METHOD_AVAILABILITIES,
   CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES,
   CHECK_IN_METHOD_STATUS_OUTCOMES,
   CHECK_IN_METHOD_TODAY_STATUSES,
 } from "~/constants/checkIn"
+import { resolveAccountLogin } from "~/services/accountLogin/configCodec"
 import {
   resolveAccountSiteRouteUrl,
   SITE_ROUTE_KINDS,
 } from "~/services/accounts/utils/siteRouteResolver"
+import { isStellaisleDeployment } from "~/services/accountSiteDefinitions/deployments"
 import {
   ASSET_KINDS,
   AWARD_FULFILLMENT,
@@ -27,9 +30,19 @@ import {
   isFlowbeeDeployment,
 } from "~/services/apiService/newApiFamily/variants/flowbeeCheckInProtocol"
 import {
+  isXmiaomCheckIn,
+  XMIAOM_DAILY_REWARD,
+} from "~/services/apiService/newApiFamily/variants/xmiaomCheckInProtocol"
+import {
+  readXmiaomMonth,
+  xmiaomClaimOptions,
+  type XmiaomRule,
+} from "~/services/apiService/newApiFamily/variants/xmiaomRewardRequests"
+import {
   ApiError,
   isAuthenticationRequiredError,
 } from "~/services/apiTransport/errors"
+import { HTTP_METHODS } from "~/services/apiTransport/httpMethods"
 import { bindApiTransportRequest } from "~/services/apiTransport/recovery"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import type {
@@ -43,6 +56,7 @@ import {
   withCheckInConfirmation,
   withCheckInResponseConfirmation,
 } from "~/services/checkin/autoCheckin/confirmation"
+import type { AutoCheckinProviderContext } from "~/services/checkin/autoCheckin/providers/contracts"
 import {
   AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS,
   AUTO_CHECKIN_USER_CHECKIN_ENDPOINT,
@@ -52,10 +66,17 @@ import {
 } from "~/services/checkin/autoCheckin/providers/shared"
 import type { AutoCheckinProviderOutcome } from "~/services/checkin/autoCheckin/providers/types"
 import { createConfirmedCheckInResult } from "~/services/checkin/autoCheckin/resultReconciliation"
-import { readDayStableCheckInObservation } from "~/services/checkin/statusObservation"
+import {
+  isCheckInObservationCurrent,
+  readDayStableCheckInObservation,
+} from "~/services/checkin/statusObservation"
 import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
-import type { SiteAccount } from "~/types"
-import { CHECKIN_RESULT_STATUS } from "~/types/autoCheckin"
+import { AuthTypeEnum, type SiteAccount } from "~/types"
+import {
+  AUTO_CHECKIN_SKIP_REASON,
+  CHECKIN_RESULT_STATUS,
+  getAutoCheckinSkipReasonTranslationKey,
+} from "~/types/autoCheckin"
 import type { CheckInMethodStatus } from "~/types/checkIn"
 import type { TempWindowRequestSource } from "~/types/tempWindowFetch"
 import {
@@ -67,6 +88,15 @@ import {
   formatLocalMonthKey,
   parseDayKey,
 } from "~/utils/core/dayKey"
+import { isRecord } from "~/utils/core/object"
+
+import {
+  resolveDashboardLogin,
+  sameDashboardLogin,
+  savedDashboardRequest,
+  temporaryReward,
+  verifySavedDashboardIdentity,
+} from "./xmiaom/session"
 
 export const NEW_API_MESSAGE_KEYS = {
   turnstileIncognitoAccessRequired:
@@ -93,10 +123,143 @@ export function resolveCheckInEndpoint(account?: SiteAccount): string {
     ? readCheckInRoutePath(
         account.checkIn,
         AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
-        ENDPOINT,
+        isXmiaomCheckIn(account.site_type, account.site_url)
+          ? XMIAOM_DAILY_REWARD
+          : ENDPOINT,
       )
     : ENDPOINT
 }
+
+/** A user-selected route can opt out of the dashboard protocol. */
+export function usesDashboardReward(account: SiteAccount) {
+  return (
+    resolveCheckInEndpoint(account) === XMIAOM_DAILY_REWARD &&
+    isXmiaomCheckIn(account.site_type, account.site_url)
+  )
+}
+
+/** Page actions and verification requests must also omit the management token. */
+export function getCheckInAuthType(account: SiteAccount) {
+  return usesDashboardTokenAccount(account)
+    ? AuthTypeEnum.Cookie
+    : getEffectiveAuthType(account)
+}
+
+/** Management tokens work for the account, but never for dashboard rewards. */
+export function usesDashboardTokenAccount(account: SiteAccount) {
+  return (
+    usesDashboardReward(account) &&
+    getEffectiveAuthType(account) === AuthTypeEnum.AccessToken
+  )
+}
+
+/** Ordinary browser Cookies can switch users between dashboard requests. */
+export function usesDashboardCookieAccount(account: SiteAccount) {
+  return (
+    usesDashboardReward(account) &&
+    getEffectiveAuthType(account) === AuthTypeEnum.Cookie
+  )
+}
+
+/** A management token cannot authenticate either direct or assisted reward submissions. */
+export function getCheckInAccessToken(account: SiteAccount) {
+  return usesDashboardReward(account)
+    ? undefined
+    : account.account_info?.access_token
+}
+
+/** The dashboard submits a bodyless claim, including when verification is needed. */
+export function checkInPostOptions(account: SiteAccount) {
+  return usesDashboardReward(account)
+    ? xmiaomClaimOptions
+    : { method: HTTP_METHODS.Post, body: "{}" }
+}
+
+/**
+ * Detect rate-limit failures where retrying through a page would add noise.
+ */
+export function isRateLimitedMessage(message: string): boolean {
+  const normalized = message.toLowerCase()
+  return (
+    normalized.includes("429") ||
+    normalized.includes("rate limit") ||
+    normalized.includes("too many requests") ||
+    normalized.includes("throttle") ||
+    message.includes("频率") ||
+    message.includes("限流") ||
+    message.includes("请求过于频繁")
+  )
+}
+
+type AdmissionGuard = AutoCheckinProviderContext["beforeRecoveredMutation"]
+
+/** Keep login compatibility on ordinary routes. */
+export function resolveCheckInLogin(account: SiteAccount) {
+  return usesDashboardReward(account)
+    ? resolveDashboardLogin(account)
+    : resolveAccountLogin(account)
+}
+
+/** Bind status, confirmation and recovery to the same saved credentials. */
+export function sameCheckInCredentials(
+  account: SiteAccount,
+  latest: SiteAccount,
+) {
+  return (
+    getEffectiveAuthType(latest) === getEffectiveAuthType(account) &&
+    latest.account_info.access_token === account.account_info.access_token &&
+    (!usesDashboardReward(account) ||
+      (latest.cookieAuth?.sessionCookie === account.cookieAuth?.sessionCookie &&
+        sameDashboardLogin(account, latest)))
+  )
+}
+
+/** Recheck saved credentials as well as identity and intent after asynchronous work. */
+export async function isCheckInAccountCurrent(
+  account: SiteAccount,
+  beforeRecoveredMutation: AdmissionGuard,
+) {
+  let sameCredentials = true
+  const stillAdmitted = await beforeRecoveredMutation?.((latest) => {
+    sameCredentials = sameCheckInCredentials(account, latest)
+  })
+  return stillAdmitted !== false && sameCredentials
+}
+
+export type DailyStatus = Awaited<ReturnType<typeof fetchCheckedInTodayStatus>>
+
+/** Preserve the observed grant when a fresh pre-claim read already shows completion. */
+export function alreadyCheckedResult(
+  account: SiteAccount,
+  status: NonNullable<DailyStatus>,
+) {
+  return withNewApiStatusConfirmation(
+    account,
+    {
+      status: CHECKIN_RESULT_STATUS.ALREADY_CHECKED,
+      awards: readNewApiAwards(
+        account,
+        status.todayRecord,
+        NEW_API_AWARD_SOURCES.Status,
+      ),
+    },
+    status,
+  )
+}
+
+/** A strict read must establish both availability and an unchecked day. */
+export function unavailableCheckInStatus(
+  enabled: boolean | undefined,
+): CheckinResult {
+  return {
+    status: CHECKIN_RESULT_STATUS.FAILED,
+    reasonCode:
+      enabled === false
+        ? AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED
+        : AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE,
+  }
+}
+
 /** Build the authenticated request shared by New API check-in operations. */
 export function createCheckInRequest(
   account: SiteAccount,
@@ -104,6 +267,8 @@ export function createCheckInRequest(
   protectionBypassExecution?: ProtectionBypassExecution,
   observer?: ApiTransportRequestObserver,
 ): ApiServiceRequest {
+  if (usesDashboardTokenAccount(account))
+    return { ...savedDashboardRequest(account), observer }
   return bindApiTransportRequest(
     {
       baseUrl: account.site_url,
@@ -112,7 +277,7 @@ export function createCheckInRequest(
       auth: {
         authType: getEffectiveAuthType(account),
         userId: account.account_info.id,
-        accessToken: account.account_info.access_token,
+        accessToken: getCheckInAccessToken(account),
       },
       tempWindowRequestSource,
       protectionBypassExecution,
@@ -131,7 +296,7 @@ export function createCheckInRequest(
  * date so zero stays known and event identity never depends on a later clock
  * read after network work.
  */
-function resolveTodayCheckinRecord(
+export function resolveTodayCheckinRecord(
   records: NewApiCheckInRecord[] | undefined,
 ): NewApiCheckInRecord | undefined {
   if (!Array.isArray(records)) return undefined
@@ -186,6 +351,7 @@ export function readNewApiAwards(
             target: AWARD_TARGETS.Wallet,
           }),
       fulfillment: AWARD_FULFILLMENT.Credited,
+      ...(usesDashboardReward(account) ? temporaryReward(account) : {}),
       ...(day && parseDayKey(day)
         ? { event: { namespace: "new-api-checkin-day", id: day } }
         : {}),
@@ -311,6 +477,57 @@ export async function fetchCheckedInTodayStatus(
     : undefined
 }
 
+/** The /start calendar reports eligibility alongside today's state, without stats. */
+function readStellaisleStatus(data: unknown) {
+  if (!isRecord(data)) return undefined
+  const { enabled, checked_today, recharge_required, recharged } = data
+  if (
+    typeof enabled !== "boolean" ||
+    typeof checked_today !== "boolean" ||
+    typeof recharge_required !== "boolean" ||
+    typeof recharged !== "boolean"
+  )
+    return undefined
+  const pending = enabled && !checked_today
+  const monthlyRechargeRequired = pending && recharge_required && !recharged
+  return {
+    enabled: enabled && !monthlyRechargeRequired,
+    checkedInToday: checked_today,
+    monthlyRechargeRequired,
+    requiresManualVerification: pending && !monthlyRechargeRequired,
+  }
+}
+
+/**
+ * A monthly reward has no user ID. Check the ordinary Cookie session again
+ * after a claim or page action, before trusting either a grant or permission
+ * to recover. Private Cookies and authenticated tabs have their own guards.
+ */
+export async function readClaimStatus(
+  account: SiteAccount,
+  source: TempWindowRequestSource,
+  execution: ProtectionBypassExecution,
+  request?: ApiServiceRequest,
+) {
+  const status = await fetchCheckedInTodayStatus(
+    account,
+    source,
+    execution,
+    false,
+    request?.abortSignal,
+    Boolean(request),
+    request,
+  )
+  if (status && !request && usesDashboardCookieAccount(account)) {
+    await verifySavedDashboardIdentity(
+      account,
+      createCheckInRequest(account, source, execution),
+    )
+    if (!isCheckInObservationCurrent(status.observedAt)) return
+  }
+  return status
+}
+
 /** Read one complete protocol observation; the caller owns its day-boundary check. */
 export async function fetchSingleNewApiCheckInStatus(
   account: SiteAccount | undefined,
@@ -323,6 +540,9 @@ export async function fetchSingleNewApiCheckInStatus(
 ): Promise<
   | {
       checkedInToday?: boolean
+      monthlyRechargeRequired?: boolean
+      requiresManualVerification?: boolean
+      rule?: XmiaomRule
       /** Absent when neither the body nor the public switch answers. */
       enabled?: boolean
       /**
@@ -334,7 +554,6 @@ export async function fetchSingleNewApiCheckInStatus(
     }
   | undefined
 > {
-  const currentMonth = formatLocalMonthKey()
   const request =
     existingRequest ??
     (account
@@ -351,19 +570,28 @@ export async function fetchSingleNewApiCheckInStatus(
   // instead. Only an overridden route consults that switch, so a default
   // deployment's missing field still counts as an invalid response.
   const usesRouteOverride = endpoint !== ENDPOINT
+  const isStellaisle = isStellaisleDeployment(request.baseUrl)
 
+  if (account && usesDashboardTokenAccount(account) && request.cookieSession)
+    await verifySavedDashboardIdentity(account, {
+      ...request,
+      abortSignal: signal ?? request.abortSignal,
+    })
   try {
-    const checkInData = await newApiFamilyRequests.data<NewApiCheckInStatus>(
-      request,
-      {
-        endpoint: `${endpoint}?month=${currentMonth}`,
-        ...(request.protectionBypassExecution && !usesRouteOverride
-          ? { browserSessionFallback: {} }
-          : {}),
-        ...(signal ? { options: { signal } } : {}),
-      },
-    )
+    const dashboard = account && usesDashboardReward(account)
+    const checkInData: NewApiCheckInStatus & { rule?: XmiaomRule } = dashboard
+      ? await readXmiaomMonth(request, signal ? { signal } : undefined)
+      : await newApiFamilyRequests.data<NewApiCheckInStatus>(request, {
+          endpoint: `${endpoint}?month=${formatLocalMonthKey()}`,
+          ...(request.protectionBypassExecution && !usesRouteOverride
+            ? { browserSessionFallback: {} }
+            : {}),
+          ...(signal ? { options: { signal } } : {}),
+        })
 
+    if (isStellaisle) {
+      return readStellaisleStatus(checkInData)
+    }
     if (
       typeof checkInData?.stats?.checked_in_today === "boolean" &&
       (!strictResponse ||
@@ -380,6 +608,7 @@ export async function fetchSingleNewApiCheckInStatus(
       return {
         ...(enabled !== undefined ? { enabled } : {}),
         checkedInToday: checkInData.stats.checked_in_today,
+        ...(dashboard && checkInData.rule ? { rule: checkInData.rule } : {}),
         ...(todayRecord ? { todayRecord } : {}),
       }
     }
@@ -388,6 +617,11 @@ export async function fetchSingleNewApiCheckInStatus(
       ? { enabled: false }
       : undefined
   } catch (error) {
+    // The public New API switch cannot answer a rejected /start calendar read.
+    if (isStellaisle) {
+      if (strictResponse) throw error
+      return undefined
+    }
     if (strictResponse && isAuthenticationRequiredError(error)) throw error
     if (!signal?.aborted && (await isCheckInDisabled(request, signal))) {
       return { enabled: false }
@@ -404,9 +638,21 @@ export async function fetchSingleNewApiCheckInStatus(
   }
 }
 
+/** A claim without a definitive outcome must not enter the retry queue. */
+export function uncertainNewApiClaim(data?: unknown): CheckinResult {
+  return {
+    status: CHECKIN_RESULT_STATUS.UNCERTAIN,
+    reasonCode: AUTO_CHECKIN_SKIP_REASON.MUTATION_OUTCOME_UNKNOWN,
+    messageKey: getAutoCheckinSkipReasonTranslationKey(
+      AUTO_CHECKIN_SKIP_REASON.MUTATION_OUTCOME_UNKNOWN,
+    ),
+    data,
+  }
+}
+
 /** Interpret New API readback without making another request or retaining failure copy. */
 export function resolveNewApiCheckInReadback(
-  observation: Awaited<ReturnType<typeof fetchCheckedInTodayStatus>>,
+  observation: DailyStatus,
   input: {
     account: SiteAccount
     data?: unknown
@@ -431,11 +677,7 @@ export function resolveNewApiCheckInReadback(
 /** Share observed status between intermediate fallback gates and final confirmation. */
 export function withNewApiStatusConfirmation<
   T extends AutoCheckinProviderOutcome,
->(
-  account: SiteAccount,
-  result: T,
-  observation: Awaited<ReturnType<typeof fetchCheckedInTodayStatus>>,
-) {
+>(account: SiteAccount, result: T, observation: DailyStatus) {
   const observedAt = observation?.observedAt ?? Date.now()
   const status = toNewApiMethodStatus(observation, observedAt)
   return withCheckInConfirmation(
@@ -465,6 +707,17 @@ export function toNewApiMethodStatus(
   if (!observation) return undefined
   return {
     outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
+    ...(observation.requiresManualVerification
+      ? { requiresManualVerification: true }
+      : {}),
+    ...(observation.monthlyRechargeRequired
+      ? {
+          availabilityMessage: {
+            messageKey:
+              CHECK_IN_AVAILABILITY_MESSAGE_KEYS.MonthlyRechargeRequired,
+          },
+        }
+      : {}),
     ...(typeof observation.enabled === "boolean"
       ? {
           availability: observation.enabled
@@ -491,7 +744,7 @@ export function toNewApiMethodStatus(
  *
  * This is the same strict read detection performs, against a path the caller
  * supplies instead of the account's current one. Only a complete
- * `stats.checked_in_today` answer counts, so a decoy or an unrelated endpoint
+ * calendar for this deployment counts, so a decoy or an unrelated endpoint
  * that happens to accept the request cannot be adopted as this method's route.
  */
 export async function probeCheckInRoute(input: {
@@ -501,6 +754,13 @@ export async function probeCheckInRoute(input: {
   signal?: AbortSignal
   observedAt: number
 }): Promise<CheckInMethodStatus | undefined> {
+  // An alternate route probe has no independently verified dashboard session.
+  if (
+    usesDashboardTokenAccount(input.account) ||
+    (input.path === XMIAOM_DAILY_REWARD &&
+      isXmiaomCheckIn(input.account.site_type, input.account.site_url))
+  )
+    return undefined
   const request =
     input.request ?? createCheckInRequest(input.account, undefined, undefined)
   try {
@@ -511,6 +771,11 @@ export async function probeCheckInRoute(input: {
         ...(input.signal ? { options: { signal: input.signal } } : {}),
       },
     )
+    if (isStellaisleDeployment(request.baseUrl))
+      return toNewApiMethodStatus(
+        readStellaisleStatus(status),
+        input.observedAt,
+      )
     if (typeof status?.stats?.checked_in_today !== "boolean") return undefined
     return toNewApiMethodStatus(
       {

@@ -1,6 +1,7 @@
 import { isAccountSiteType } from "~/constants/siteType"
 import type { AccountData } from "~/services/accounts/accountDataModel"
 import { removeEntryIdsFromLayout } from "~/services/accounts/accountEntryLayoutPolicy"
+import { forgetAddJobs } from "~/services/accounts/accountKeyAutoProvisioning/addJobs"
 import type { LoadedSub2ApiAuth } from "~/services/accounts/accountPersistence/request"
 import {
   ACCOUNT_SITE_SUPPLEMENTAL_AUTH_KINDS,
@@ -73,6 +74,7 @@ import {
   type AccountStorageConfig,
   type SiteAccount,
 } from "~/types"
+import type { AccountKeyAutoProvisionMode } from "~/types/accountKeyAutoProvisioning"
 import type { CheckInMethodSelection } from "~/types/checkIn"
 import { DAILY_BALANCE_HISTORY_CAPTURE_SOURCES } from "~/types/dailyBalanceHistory"
 import type { DeepPartial } from "~/types/utils"
@@ -103,8 +105,30 @@ function subscriptionRefreshBase(account: SiteAccount) {
   }
 }
 
+type NewAccount = Parameters<typeof createPersistedSiteAccount>[0]["account"]
+
+/** Apply the same canonical defaults and login guard to single and batch additions. */
+function appendAccount(
+  config: AccountStorageConfig,
+  account: NewAccount,
+  now: number,
+  guard?: AccountWriteGuard,
+) {
+  const saved = createPersistedSiteAccount({
+    account,
+    id: safeRandomUUID("account"),
+    now,
+  })
+  guard?.(config, saved)
+  config.accounts.push(saved)
+  return saved
+}
+
 /** Provider cleanup follows the committed write and never changes its outcome. */
 async function cleanupDeletedAccounts(accounts: SiteAccount[]): Promise<void> {
+  await forgetAddJobs(new Set(accounts.map((account) => account.id))).catch(
+    () => logger.warn("Could not remove local key provisioning notices"),
+  )
   for (const account of accounts) {
     try {
       await getSiteTypeCapabilities(
@@ -839,6 +863,24 @@ class AccountMutations {
     }
   }
 
+  /** Commit the account and the local work in the same browser storage operation. */
+  async addAccountWithProvisioning(
+    accountData: NewAccount,
+    mode: AccountKeyAutoProvisionMode,
+    guard?: AccountWriteGuard,
+  ) {
+    return accountConfigStore.runExclusive(async (transaction) => {
+      const config = await transaction.read()
+      const account = appendAccount(config, accountData, Date.now(), guard)
+      const provisioningQueued = await transaction.writeWithProvisioning(
+        config,
+        account,
+        mode,
+      )
+      return { accountId: account.id, provisioningQueued }
+    })
+  }
+
   /**
    * Appends one account under the account storage lock.
    *
@@ -847,10 +889,7 @@ class AccountMutations {
    * with the in-memory config untouched.
    */
   async addAccount(
-    accountData: Omit<
-      SiteAccount,
-      "id" | "created_at" | "updated_at" | "user_updated_at"
-    >,
+    accountData: NewAccount,
     options: { guard?: AccountWriteGuard } = {},
   ): Promise<string> {
     const [id] = await this.addAccounts([accountData], options)
@@ -863,9 +902,7 @@ class AccountMutations {
    * the whole write. Canonical creation matches the single-account path.
    */
   async addAccounts(
-    accountsData: ReadonlyArray<
-      Omit<SiteAccount, "id" | "created_at" | "updated_at" | "user_updated_at">
-    >,
+    accountsData: ReadonlyArray<NewAccount>,
     options: { guard?: AccountWriteGuard } = {},
   ): Promise<string[]> {
     if (accountsData.length === 0) return []
@@ -873,16 +910,10 @@ class AccountMutations {
       logger.info("开始添加账号", { count: accountsData.length })
       return await accountConfigStore.mutate((config) => {
         const now = Date.now()
-        const ids = accountsData.map((accountData) => {
-          const account = createPersistedSiteAccount({
-            account: accountData,
-            id: safeRandomUUID("account"),
-            now,
-          })
-          options.guard?.(config, account)
-          config.accounts.push(account)
-          return account.id
-        })
+        const ids = accountsData.map(
+          (accountData) =>
+            appendAccount(config, accountData, now, options.guard).id,
+        )
         return { result: ids, changed: true }
       })
     } catch (error) {

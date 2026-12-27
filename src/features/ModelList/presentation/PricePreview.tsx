@@ -363,6 +363,7 @@ function PreviewControls({
   return (
     <section
       aria-label={t("pricePreview.title")}
+      data-model-price-preview={sticky ? "" : undefined}
       className={cn(
         "@container mb-density-3 min-w-0 space-y-density-1 border-y border-border-subtle bg-card px-4 py-density-2 text-xs shadow-sm",
         sticky &&

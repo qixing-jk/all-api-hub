@@ -19,6 +19,12 @@ export type TaskParams<TKind extends TempContextTask["kind"]> = Extract<
   { kind: TKind }
 >["params"]
 
+/** Report a tab reply before awaiting any per-delivery cleanup. */
+export type TempContextFetchDelivery<T> = (
+  recheckAdmission: () => Promise<void>,
+  onReply: (reply: T) => void,
+) => Promise<T>
+
 /** Process-local guards; never part of a serialized protected-task request. */
 export interface TempContextTaskLocalHooks {
   /** Only the verified document may submit a session-bound request. */
@@ -30,8 +36,12 @@ export interface TempContextTaskLocalHooks {
     ) => Promise<() => Promise<void>>
   }
   beforeFetchDispatch?: () => Promise<void>
+  /** Acquire the provider's budget only once verification has completed. */
+  withFetchDispatch?: <T>(send: TempContextFetchDelivery<T>) => Promise<T>
   /** Wait for the actionable selector before checking assistance and identity. */
   waitForTargetBeforeGuard?: boolean
+  /** Verify identity on every delivery and recheck admission before resending. */
+  recheckNativePageActionOnRetry?: boolean
   dispatchDeadlineAt?: number
   beforeNativePageAction?: () => Promise<
     | typeof TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.AccountUnavailable

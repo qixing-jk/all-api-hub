@@ -125,6 +125,28 @@
     },
     "title": "Still not recognized? Try these alternatives"
   },
+  "backgroundKeys": {
+    "busy": "Keys are being created for this account. Wait for that to finish, then check what’s still missing.",
+    "changed": "Account changed or unavailable. Creation stopped.",
+    "check": "Check again",
+    "checkAccess": "Check this account’s credentials and key creation permissions.",
+    "enableAccount": "Enable this account to continue.",
+    "failed": "Could not complete keys. Check the account or verify on the site.",
+    "input": "Key details needed",
+    "lost": "Key created. The full key is no longer available. Check Key Management.",
+    "notice": "Keys are created in the background after saving. One-time keys go into the API credential library, full backups and any sync that includes the library.",
+    "restoreIdentity": "This task belongs to a different account. Restore the original site and user identity to continue.",
+    "retry": "Retry saving",
+    "running": "Creating missing keys. You can close this window.",
+    "stop": "Stop",
+    "stopping": "Stopping. Requests already sent may still succeed.",
+    "stored": "One-time key saved to the API credential library",
+    "temporary": "Key created. Saving failed. Retry before closing the browser.",
+    "unavailable": "Account saved. Automatic creation could not be scheduled. Check existing keys in Key Management before creating one.",
+    "uncertain": "Creation unconfirmed. Automatic creation paused.",
+    "unlinked": "One-time key saved to the API credential library. Confirm the link.",
+    "verified": "Key found. If shown only once, its full value may not have been saved. Check the API credential library before replacing it."
+  },
   "checkInFeedback": {
     "accounts": "Return to accounts",
     "accountUnavailable": "This account could not be found or read. Return to the account list.",
@@ -135,6 +157,7 @@
     "copy": "Copy content",
     "copyAndOpen": "Copy report and open GitHub",
     "copyFailed": "Copy failed. Retry, or expand the submission and copy it manually.",
+    "dailyRewardSessionRequired": "Reading daily reward status requires a website session. This scan skipped that query.",
     "details": "Extension and check-in status",
     "disclosure": "This report opens on GitHub for you to review and submit. Remove anything you do not want to share publicly.",
     "editReport": "Edit diagnostic details",
@@ -207,6 +230,7 @@
       "automatic": {
         "enabled": "Enable daily automatic check-in",
         "enabledDesc": "Whether this account participates in daily check-in when global auto check-in is enabled",
+        "manualOnlyDesc": "This preference is saved for other methods. This method never checks in automatically.",
         "pausedBySiteDesc": "This setting is preserved, and automatic check-in will resume when the site enables check-in.",
         "pendingDesc": "Automatic check-in is enabled for this account, but it will not run until an available method is detected."
       },
@@ -265,7 +289,8 @@
         "desc": "Set this when the site changed its built-in check-in endpoint. Leave it empty to use the default path; Detect method tries to read it automatically first.",
         "forMethod": "{{method}} API path (optional)",
         "invalid": "Enter a same-site path starting with /, without a host, query, or fragment.",
-        "label": "Check-in API path (optional)"
+        "label": "Check-in API path (optional)",
+        "otherMethodDesc": "This API path applies only to the method named above. It does not affect the Rewards Center."
       },
       "selection": {
         "automatic": "When auto check-in is on, unsupported methods trigger re-detection.",
@@ -283,6 +308,7 @@
       "status": {
         "desc": "Refreshing the account only checks today's check-in status. It does not perform check-in.",
         "disabled": "This site has not enabled check-in, so automatic check-in is paused.",
+        "expired": "The previous status has expired. Select “{{action}}” to check again.",
         "label": "No confirmed built-in check-in method",
         "manualOnly": "Open the site’s task page from the account list to check in manually.",
         "pending": "A candidate check-in method is available. Re-detect to confirm whether this deployment supports it.",

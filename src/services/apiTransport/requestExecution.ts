@@ -8,12 +8,17 @@ import {
   fetchWithHeaderOverrides,
   normalizeHeaderOverrides,
 } from "~/services/apiTransport/headerOverrides"
+import { isSafeHttpMethod } from "~/services/apiTransport/httpMethods"
 import { assertNotProtectionResponse } from "~/services/apiTransport/response"
 import {
   reportSiteRateLimit,
   resolveSiteRequestLimitKey,
   withSiteApiRequestLease,
 } from "~/services/apiTransport/siteRequestLimiter"
+import {
+  API_OPERATION_SEMANTICS,
+  type ApiOperationSemantics,
+} from "~/services/apiTransport/type"
 import type {
   ApiTransportRequest,
   ApiTransportRequestObserver,
@@ -34,6 +39,7 @@ type RequestExecutionControls = Pick<
   | "bypassSiteRequestLimit"
   | "isRequestCurrent"
   | "beforeDispatch"
+  | "beforeMutationDispatch"
   | "observer"
   | "fetchObserver"
   | "requestHeaders"
@@ -44,6 +50,7 @@ type RequestExecutionControls = Pick<
 interface PreparedHttpRequest {
   url: string
   options: RequestInit
+  operationSemantics?: ApiOperationSemantics
   beforeDispatch?: () => Promise<void>
 }
 
@@ -83,11 +90,12 @@ function composeDispatchGuards(
   signal: AbortSignal | undefined,
   operation?: () => Promise<void>,
   endpoint?: () => Promise<void>,
+  mutation?: () => Promise<void>,
 ) {
-  if (!operation && !endpoint) return undefined
+  if (!operation && !endpoint && !mutation) return undefined
   return async () => {
     signal?.throwIfAborted()
-    for (const guard of [operation, endpoint]) {
+    for (const guard of [operation, endpoint, mutation]) {
       if (!guard) continue
       await guard()
       signal?.throwIfAborted()
@@ -163,6 +171,11 @@ export async function executePreparedRequest<T>(
             signal,
             request.beforeDispatch,
             prepared.beforeDispatch,
+            prepared.operationSemantics === API_OPERATION_SEMANTICS.Mutation ||
+              (!prepared.operationSemantics &&
+                !isSafeHttpMethod(options.method?.toUpperCase() ?? "GET"))
+              ? request.beforeMutationDispatch
+              : undefined,
           )
           // A draft belongs to the initiating page. Check it locally without
           // treating it as a guard the background must run after handoff.

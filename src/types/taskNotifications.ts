@@ -5,6 +5,7 @@ export const TASK_NOTIFICATION_TASKS = {
   UsageHistorySync: "usageHistorySync",
   BalanceHistoryCapture: "balanceHistoryCapture",
   SiteAnnouncements: "siteAnnouncements",
+  CredentialAllowance: "credentialAllowance",
 } as const
 
 export type TaskNotificationTask =
@@ -97,6 +98,7 @@ const TASK_NOTIFICATION_TASK_ORDER = [
   TASK_NOTIFICATION_TASKS.UsageHistorySync,
   TASK_NOTIFICATION_TASKS.BalanceHistoryCapture,
   TASK_NOTIFICATION_TASKS.SiteAnnouncements,
+  TASK_NOTIFICATION_TASKS.CredentialAllowance,
 ] as const satisfies readonly TaskNotificationTask[]
 
 const TASK_NOTIFICATION_ID_PREFIX = "all-api-hub:task:" as const
@@ -221,7 +223,12 @@ export function normalizeTaskNotificationPreferences(
  * Builds the stable browser notification id for a task notification.
  */
 export function getTaskNotificationId(task: TaskNotificationTask): string {
-  return `${TASK_NOTIFICATION_ID_PREFIX}${task}`
+  // Each credential can cross independently during one alarm.
+  const suffix =
+    task === TASK_NOTIFICATION_TASKS.CredentialAllowance
+      ? `:${crypto.randomUUID()}`
+      : ""
+  return `${TASK_NOTIFICATION_ID_PREFIX}${task}${suffix}`
 }
 
 /**
@@ -235,6 +242,11 @@ export function parseTaskNotificationId(
   }
 
   const task = notificationId.slice(TASK_NOTIFICATION_ID_PREFIX.length)
+  if (
+    task.startsWith(TASK_NOTIFICATION_TASKS.CredentialAllowance + ":") &&
+    /^[a-f0-9-]{36}$/i.test(task.split(":").slice(1).join(":"))
+  )
+    return TASK_NOTIFICATION_TASKS.CredentialAllowance
   return TASK_NOTIFICATION_TASK_ORDER.includes(task as TaskNotificationTask)
     ? (task as TaskNotificationTask)
     : null

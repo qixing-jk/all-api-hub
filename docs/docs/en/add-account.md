@@ -302,15 +302,16 @@ If you keep AI relay sites in browser bookmarks, use "Import from Bookmarks" to 
 Under **Settings → Basic Settings → Account Management**, you can enable these options to make adding accounts faster:
 
 - ⚡ **Auto-fill Current Page URL**: Automatically fills the current browser tab's URL when you click "Add Account".
-- 🔑 **Automatically Create a Default Token after Adding an Account**: After an account is added successfully, the extension attempts to create a default API key (Token) on the site so it can be exported immediately.
-  - **AIHubMix**: A full AIHubMix API key is shown only when it is created. After adding a new AIHubMix account (excluding the "Configure to Managed Site" flow), the extension first checks whether the account already has a key. If it does, the creation prompt is skipped. Otherwise, a confirmation dialog asks whether to create a default key and shows the full one-time key. If you cancel, create one later in Key Management and save the full key immediately.
+- 🔑 **Automatically create keys after adding an account** is off by default. Turn it on and choose **Default key only** or **All available groups**. When you add an account on a supported site, you can close the popup as soon as the account is saved. The extension checks for missing keys and creates them in the background. It skips existing accounts. Saving and configuring a managed site still follows the usual steps.
+  - In the account list, you can check progress, stop further key creation, or provide missing details. Requests already sent may still succeed. If the outcome is unclear, check again before creating another key to avoid duplicates.
+  - The extension automatically saves keys shown only once to the API credential library when it creates them in the background. Full backups and any sync that includes the library also include these keys. Keys you can retrieve from the site stay on the site. If a key is marked as temporarily stored, retry saving it before you quit the browser.
 - ⚠️ **Warn When Adding Duplicate Accounts**: When you add an existing site with the same URL, the extension asks for confirmation. You can continue, cancel, or disable future duplicate-account warnings and continue this addition.
 
 ::: tip Defaults for a new profile
 For a new profile with no account settings configured, these options default to:
 
 - Auto-fill URL: Off
-- Automatically create a default token after adding an account: Off
+- Automatically create keys after adding an account: Off
 - Warn when adding duplicate accounts: On
 - Sorting priorities: All 10 enabled
 

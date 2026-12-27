@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { probeTurnstilePageApi } from "~/services/checkin/turnstile/pageApi"
+import {
+  probeTurnstilePageApi,
+  probeTurnstilePageStatus,
+} from "~/services/checkin/turnstile/pageApi"
 
 type TurnstileTestWindow = Window & {
   turnstile?: {
@@ -87,5 +90,64 @@ describe("probeTurnstilePageApi", () => {
       token: null,
       executed: false,
     })
+  })
+
+  it("reports response presence without returning the page token", () => {
+    ;(window as TurnstileTestWindow).turnstile = {
+      getResponse: () => "  token-from-api  ",
+    }
+
+    const result = probeTurnstilePageStatus(true)
+    expect(result).toEqual({
+      hasApi: true,
+      hasToken: true,
+      executed: false,
+    })
+    expect(result).not.toHaveProperty("token")
+    expect(JSON.stringify(result)).not.toContain("token-from-api")
+  })
+
+  it("keeps the status unknown when the page API is unavailable", () => {
+    delete (window as TurnstileTestWindow).turnstile
+    expect(probeTurnstilePageStatus(false)).toEqual({
+      hasApi: false,
+      hasToken: false,
+      executed: false,
+    })
+  })
+
+  it("reports a missing or empty response without executing a quiet probe", () => {
+    const execute = vi.fn()
+    ;(window as TurnstileTestWindow).turnstile = {
+      getResponse: () => "",
+      execute,
+    }
+
+    expect(probeTurnstilePageStatus(false)).toEqual({
+      hasApi: true,
+      hasToken: false,
+      executed: false,
+    })
+    expect(execute).not.toHaveBeenCalled()
+  })
+
+  it("executes once and reports status only for a pending page", () => {
+    const execute = vi.fn()
+    ;(window as TurnstileTestWindow).turnstile = {
+      getResponse: () => "",
+      execute,
+    }
+
+    expect(probeTurnstilePageStatus(true)).toEqual({
+      hasApi: true,
+      hasToken: false,
+      executed: true,
+    })
+    expect(probeTurnstilePageStatus(true)).toEqual({
+      hasApi: true,
+      hasToken: false,
+      executed: true,
+    })
+    expect(execute).toHaveBeenCalledTimes(1)
   })
 })

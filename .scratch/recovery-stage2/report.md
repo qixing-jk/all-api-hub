@@ -1,6 +1,8 @@
 # Saved account refresh and recovery, stages 2 and 3
 
-**Ready for review after publication approval.** On 2026-12-27 the fetched main and merge base were both `12dce2b4b0`. The reviewed candidate was `b05c0dfad1`. Preflight removed one unused Routerpark re-export. The adapter still imports its implementation directly. The older sections below and the [spec](spec.md) retain evidence from their original revisions. Earlier baselines and pending work there describe those increments only.
+**Ready for review against `cb0415efd2`.** The merge of `03857a17a8` with main retains the same 82 recovery paths, including main's site-aware check-in selection alongside the AnyRouter setup changes. See [677 targeted checks](artifacts/s4/unit.log) and [three Chromium scenarios plus a fresh build](artifacts/s4/browser.log). The older sections and [spec](spec.md) retain evidence from their original revisions. Earlier baselines and pending work there describe those increments only.
+
+Four additional check-in test files use the existing Web Locks isolation helper. The [merge hook](artifacts/s4/merge.log) hit timeouts followed by unexpected requests. [Parallel diagnostics](artifacts/s4/locks.log) showed four Vitest workers waiting on the same request-header lock despite using independent fake browsers. With separate lock names all 298 checks passed in [two](artifacts/s4/confirmed1.log) [parallel runs](artifacts/s4/confirmed2.log). Timer overflow warnings remain in the fake-clock scenarios. Assertions, timeouts and production locking are unchanged.
 
 ## What users can expect
 

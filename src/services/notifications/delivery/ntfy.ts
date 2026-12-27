@@ -1,4 +1,7 @@
-import { fetchNotification } from "~/services/notifications/delivery/http"
+import {
+  fetchNotification,
+  type NotificationDispatch,
+} from "~/services/notifications/delivery/http"
 import { getNotificationHttpErrorMessage } from "~/services/notifications/delivery/httpErrors"
 import type { TaskNotificationContent } from "~/services/notifications/taskNotificationContracts"
 import {
@@ -30,6 +33,7 @@ function encodeNotificationHeaderValue(value: string): string {
 export async function sendNtfyNotification(
   content: TaskNotificationContent,
   config: TaskNotificationPreferences["channels"][typeof TASK_NOTIFICATION_CHANNELS.Ntfy],
+  dispatch?: NotificationDispatch,
 ): Promise<boolean> {
   const topicInput = config.topicUrl.trim()
   if (!topicInput) {
@@ -72,6 +76,7 @@ export async function sendNtfyNotification(
 
   const response = await fetchNotification(parsedUrl.toString(), {
     method: "POST",
+    ...dispatch,
     headers,
     body: content.message,
   })

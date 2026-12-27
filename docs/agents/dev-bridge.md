@@ -9,8 +9,8 @@ Use the [owner guide](../docs/dev-bridge.md) for settings and the [implementatio
 | Check counts, settings or diagnostics | Ask for only the relevant redacted snapshot domain. Masked accounts additionally expose origins. |
 | Verify that a saved account imports and renders | Ask for five minutes of raw access and one confirmed reference. Use the offline verifier below. No snapshot switches are needed. |
 | Inspect a specific raw field | Require explicit consent for that account and field. Filter the authenticated response in memory. Never print, redirect or trace the raw response. |
-| Observe onboarding, interactive login or an existing browser session | Follow the [live extension workflow](../../.agents/skills/live-extension-ui-automation/SKILL.md) with separate authorization. Offline card checks do not establish these outcomes. |
-| Claim a reward | Obtain separate approval for one live check-in, including any required login or network access. Never replay an uncertain claim. |
+| Observe onboarding, interactive login or an existing browser session | Follow the [live extension workflow](../../.agents/skills/live-extension-ui-automation/SKILL.md) under the [test account defaults](task-acceptance.md#live-verification-on-test-accounts). Access to existing personal sessions still requires authorization. |
+| Claim a reward | A normal eligible check-in is covered by the same live test scope. An offline verification request or raw grant alone does not authorize it. Never replay an uncertain claim. |
 
 Never ask for a token, cookie, password or raw JSON in chat. Do not put secrets in arguments, command history, logs, project files or screenshots. Do not probe consecutive references. A grant covering several accounts still requires one owner-confirmed reference per read.
 

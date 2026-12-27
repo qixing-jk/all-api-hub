@@ -7,6 +7,7 @@ import {
 } from "~/services/apiService/newApiFamily/dashboardAuth"
 import { resolveNewApiFamilyEndpoint } from "~/services/apiService/newApiFamily/dialect"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
+import { HTTP_METHODS } from "~/services/apiTransport/httpMethods"
 import {
   API_DIRECT_REQUEST_REASONS,
   API_TRANSPORT_CURRENT_TAB_FALLBACK_MODES,
@@ -17,9 +18,17 @@ import { AuthTypeEnum, type SiteAccount } from "~/types"
 import type { TempWindowFetch } from "~/types/tempWindowFetch"
 import { isRecord } from "~/utils/core/object"
 
+export const NEW_API_SESSION_IDENTITY_ERRORS = {
+  Missing: "missing",
+  Mismatch: "mismatch",
+} as const
+
+type SessionIdentityErrorKind =
+  (typeof NEW_API_SESSION_IDENTITY_ERRORS)[keyof typeof NEW_API_SESSION_IDENTITY_ERRORS]
+
 /** A verified dashboard identity cannot authorize this saved account. */
 export class NewApiSessionIdentityError extends Error {
-  constructor(readonly kind: "missing" | "mismatch") {
+  constructor(readonly kind: SessionIdentityErrorKind) {
     super("New API dashboard account identity is unconfirmed")
   }
 }
@@ -28,7 +37,9 @@ export class NewApiSessionIdentityError extends Error {
 function assertSessionIdentity(actual: unknown, expected: string): void {
   if (String(actual) !== expected)
     throw new NewApiSessionIdentityError(
-      actual == null || actual === "" ? "missing" : "mismatch",
+      actual == null || actual === ""
+        ? NEW_API_SESSION_IDENTITY_ERRORS.Missing
+        : NEW_API_SESSION_IDENTITY_ERRORS.Mismatch,
     )
 }
 
@@ -53,11 +64,11 @@ export async function createNewApiAuthenticatedSessionRequest(
               resolveNewApiFamilyEndpoint(
                 origin,
                 NEW_API_DASHBOARD_AUTH_REFRESH_PATH,
-                "POST",
+                HTTP_METHODS.Post,
               ),
               origin,
             ).href,
-            fetchOptions: { method: "POST", credentials: "include" },
+            fetchOptions: { method: HTTP_METHODS.Post, credentials: "include" },
             responseType: "json",
           },
         )
@@ -92,12 +103,27 @@ export async function createNewApiAuthenticatedSessionRequest(
     abortSignal: session.abortSignal,
     directRequestReason: API_DIRECT_REQUEST_REASONS.ProviderProtocol,
   }
-  const self = await newApiFamilyRequests.envelope(request, {
-    endpoint: "/api/user/self",
-    options: { method: "GET", cache: "no-store" },
-  })
-  if (self.success !== true || !isRecord(self.data))
-    throw new Error("New API dashboard account identity is unconfirmed")
-  assertSessionIdentity(self.data.id, identity)
+  await verifyNewApiSessionIdentity(request, identity)
   return request
 }
+
+/** Verify the user served by this exact transport before a dashboard action. */
+export async function verifyNewApiSessionIdentity(
+  request: ApiServiceRequest,
+  identity: string,
+  beforeDispatch?: () => Promise<void>,
+) {
+  const self = await newApiFamilyRequests.envelope(request, {
+    endpoint: "/api/user/self",
+    ...(beforeDispatch ? { beforeDispatch } : {}),
+    options: { method: HTTP_METHODS.Get, cache: "no-store" },
+  })
+  if (self.success !== true || !isRecord(self.data))
+    throw new NewApiSessionResponseError(
+      "New API dashboard account identity is unconfirmed",
+    )
+  assertSessionIdentity(self.data.id, identity)
+}
+
+/** An invalid self envelope does not establish whether the browser changed users. */
+export class NewApiSessionResponseError extends Error {}

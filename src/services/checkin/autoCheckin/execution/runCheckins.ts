@@ -488,14 +488,18 @@ export async function runCheckins(options: {
       const runtimeSkippedCount = checkinOutcomes.filter(
         (outcome) => outcome.result.status === CHECKIN_RESULT_STATUS.SKIPPED,
       ).length
+      // Do not restore a pruned snapshot when its late receipt was discarded.
+      const publishedSnapshots = accountSnapshots.filter(
+        ({ accountId }) => results[accountId],
+      )
       const skippedCount =
-        accountSnapshots.length - runnableAccounts.length + runtimeSkippedCount
+        publishedSnapshots.length - checkinOutcomes.length + runtimeSkippedCount
       const summaryNeedsRetry = checkinOutcomes.some((outcome) =>
         isRetryableCheckinResult(outcome.result),
       )
 
       const currentRunSummary: AutoCheckinRunSummary = {
-        totalEligible: accountSnapshots.length,
+        totalEligible: publishedSnapshots.length,
         executed: successCount + failedCount + uncertainCount,
         successCount,
         ...(alreadyCheckedCount > 0 ? { alreadyCheckedCount } : {}),
@@ -540,7 +544,7 @@ export async function runCheckins(options: {
           const perAccount = mergePerAccountIfNeeded(current, currentResults)
           const accountsSnapshot = mergeAccountsSnapshotIfNeeded(
             current,
-            accountSnapshots,
+            publishedSnapshots,
             currentResults,
           )
           const mergedSummary = mergeSummaryIfNeeded(
@@ -548,7 +552,7 @@ export async function runCheckins(options: {
             currentRunSummary,
             perAccount,
             results,
-            accountSnapshots,
+            publishedSnapshots,
           )
           return {
             result: {
@@ -645,7 +649,7 @@ export async function runCheckins(options: {
         failedCount,
         uncertainCount,
         skippedCount,
-        total: runnableAccounts.length + skippedCount,
+        total: currentRunSummary.totalEligible,
       })
       trackBackgroundAutoCheckinCompleted({
         summary: mergedSummary,

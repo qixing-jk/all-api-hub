@@ -139,14 +139,14 @@
   "autoProvisionKeyOnAccountAdd": {
     "description": "Prepare chaves de API ao adicionar uma conta: uma chave padrão ou chaves para todos os grupos disponíveis.",
     "manualHint": "Para contas salvas, use Gerenciamento de chaves → {{actionLabel}} para completar as chaves ausentes de todos os grupos disponíveis.",
-    "modeDescription": "O modo padrão prepara uma chave quando não há nenhuma ativa. Todos os grupos preenche cada grupo ausente; sites sem grupos preparam uma chave padrão. Ambos os modos podem abrir uma janela para solicitar dados ou salvar chaves exibidas apenas uma vez.",
+    "modeDescription": "O modo padrão cria uma chave se não houver nenhuma ativa. No AIHubMix, se já existir uma chave, mesmo inativa, nenhuma outra será criada. Todos os grupos completa os grupos sem chave e usa o modo padrão quando não há grupos obrigatórios. Se faltarem dados, continue pela lista de contas.",
     "modeLabel": "Escopo da criação automática",
     "modes": {
       "allGroups": "Todos os grupos disponíveis",
       "default": "Apenas chave padrão"
     },
     "title": "Chaves API",
-    "toggleDesc": "Após salvar a conta, as chaves ausentes são verificadas e criadas dentro do escopo selecionado.",
+    "toggleDesc": "Após salvar, as chaves são criadas em segundo plano. Chaves exibidas uma única vez ficam na biblioteca de credenciais de API, nos backups completos e na sincronização conforme suas configurações.",
     "toggleLabel": "Criar chaves automaticamente ao adicionar uma conta"
   },
   "axonHub": {
@@ -1136,6 +1136,7 @@
     "taskDescriptions": {
       "autoCheckin": "Notificar após o término do check-in automático diário e das novas tentativas automáticas.",
       "balanceHistoryCapture": "Notificar após o término da captura do histórico de saldo de final de dia.",
+      "credentialAllowance": "Notificar quando a cota ou o saldo estiver baixo ou esgotado, ou quando uma chave estiver prestes a expirar ou já tiver expirado.",
       "managedSiteModelSync": "Notificar após o término da sincronização agendada do modelo de site gerenciado.",
       "usageHistorySync": "Notificar após o término da sincronização do histórico de uso programado.",
       "webdavAutoSync": "Notificar após o término da sincronização automática programada do WebDAV."
@@ -1143,6 +1144,7 @@
     "tasks": {
       "autoCheckin": "Check-in automático",
       "balanceHistoryCapture": "Captura de saldo no final do dia",
+      "credentialAllowance": "Alertas de margem de credenciais",
       "managedSiteModelSync": "Sincronização de modelo",
       "usageHistorySync": "Sincronização do histórico de uso",
       "webdavAutoSync": "Sincronização automática WebDAV"

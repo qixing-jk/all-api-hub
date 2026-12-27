@@ -125,6 +125,28 @@
     },
     "title": "Ainda não é reconhecido? Experimente estas alternativas"
   },
+  "backgroundKeys": {
+    "busy": "As chaves desta conta estão sendo criadas. Quando terminar, confira se ainda falta alguma.",
+    "changed": "Conta alterada ou indisponível. Criação interrompida.",
+    "check": "Verificar novamente",
+    "checkAccess": "Verifique as credenciais da conta e a permissão para criar chaves.",
+    "enableAccount": "Ative esta conta para continuar.",
+    "failed": "Não foi possível completar as chaves. Confira a conta ou faça a verificação no site.",
+    "input": "Informe os dados da chave",
+    "lost": "Chave criada. A chave completa não está mais disponível. Confira o gerenciamento de chaves.",
+    "notice": "Após salvar, as chaves são criadas em segundo plano. Chaves exibidas uma única vez ficam na biblioteca de credenciais de API, nos backups completos e na sincronização conforme suas configurações.",
+    "restoreIdentity": "Esta tarefa pertence a outra conta. Volte ao site e ao usuário originais para continuar.",
+    "retry": "Tentar salvar novamente",
+    "running": "Criando chaves. Você pode fechar a janela.",
+    "stop": "Parar",
+    "stopping": "Parando. As solicitações enviadas ainda podem ser concluídas.",
+    "stored": "Chave de exibição única salva na biblioteca de credenciais de API.",
+    "temporary": "Chave criada. Falha ao salvar. Tente novamente antes de sair do navegador.",
+    "unavailable": "Conta salva. Não foi possível agendar a criação automática. Confira as chaves existentes no gerenciamento de chaves antes de criar uma.",
+    "uncertain": "Criação não confirmada. Criação automática pausada.",
+    "unlinked": "Chave de exibição única salva na biblioteca de credenciais de API. Confirme o vínculo.",
+    "verified": "Chave encontrada. Se for exibida só uma vez, talvez não tenha sido salva. Confira a biblioteca de credenciais de API antes de substituí-la."
+  },
   "checkInFeedback": {
     "accounts": "Voltar às contas",
     "accountUnavailable": "Esta conta não foi encontrada ou não pôde ser lida. Volte à lista de contas.",
@@ -135,6 +157,7 @@
     "copy": "Copiar conteúdo",
     "copyAndOpen": "Copiar relatório e abrir GitHub",
     "copyFailed": "Não foi possível copiar. Tente novamente ou expanda o conteúdo e copie manualmente.",
+    "dailyRewardSessionRequired": "Consultar o status da recompensa diária exige uma sessão no site. Essa consulta foi ignorada na verificação.",
     "details": "Status da extensão e do check-in",
     "disclosure": "O relatório será aberto no GitHub para você revisar e enviar. Remova informações que não queira compartilhar publicamente.",
     "editReport": "Editar dados de diagnóstico",
@@ -207,6 +230,7 @@
       "automatic": {
         "enabled": "Habilitar check-in automático diário",
         "enabledDesc": "Se esta conta participa do check-in diário quando o check-in automático global está ativado",
+        "manualOnlyDesc": "Esta preferência fica salva para outros métodos. Este método nunca faz check-in automático.",
         "pausedBySiteDesc": "Esta configuração será mantida; o check-in automático será retomado quando o site habilitar o check-in.",
         "pendingDesc": "O check-in automático está ativado para esta conta, mas não será executado até que um método disponível seja detectado."
       },
@@ -265,7 +289,8 @@
         "desc": "Defina quando o site alterou o endpoint de check-in integrado. Deixe vazio para usar o caminho padrão; «Detectar método» tenta lê-lo automaticamente primeiro.",
         "forMethod": "Caminho da API de {{method}} (opcional)",
         "invalid": "Informe um caminho do mesmo site começando com /, sem host, consulta ou fragmento.",
-        "label": "Caminho da API de check-in (opcional)"
+        "label": "Caminho da API de check-in (opcional)",
+        "otherMethodDesc": "Este caminho de API vale apenas para o método indicado acima e não afeta a central de recompensas."
       },
       "selection": {
         "automatic": "Com o check-in automático ativado, uma nova detecção é feita se o método deixar de ser compatível.",
@@ -283,6 +308,7 @@
       "status": {
         "desc": "Ao atualizar a conta, o status do check-in de hoje é apenas consultado e exibido. O check-in não é realizado.",
         "disabled": "O site ainda não habilitou o check-in, portanto o check-in automático está pausado.",
+        "expired": "O status anterior expirou. Selecione “{{action}}” para consultar novamente.",
         "label": "Nenhum método de check-in integrado confirmado",
         "manualOnly": "Abra a página de tarefas do site na lista de contas para fazer o check-in manualmente.",
         "pending": "Há um método de check-in candidato. Detecte novamente para confirmar se esta implantação oferece suporte.",

@@ -11,10 +11,6 @@ import {
 } from "~/services/apiService/sub2api/checkin/standaloneCheckInProtocol"
 import type { Sub2ApiCheckInStatusAuth } from "~/services/apiService/sub2api/checkin/statusAuthentication"
 import {
-  SUB2API_CHECK_IN_RECOVERY_REASONS,
-  Sub2ApiCheckInRecoveryBlockedError,
-} from "~/services/apiService/sub2api/checkin/unauthorizedRecovery"
-import {
   CHECK_IN_CONFIRMATION_KINDS,
   createUnconfirmedCheckInResult,
   withCheckInConfirmation,
@@ -28,6 +24,7 @@ import {
 
 import type { AutoCheckinProviderReadContext } from "./contracts"
 import { AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS as messages } from "./shared"
+import { reserveStandaloneClaim } from "./standaloneClaim"
 import { standaloneWalletCredit } from "./standaloneWalletCredit"
 import {
   createSub2ApiStatusDetector,
@@ -82,26 +79,11 @@ export const omniAiProvider = withSub2ApiCheckInExecution(
       const site = account as SiteAccount
       const request =
         attempt?.request ?? createSub2ApiCheckInMutationRequest(site, context)
-      const lifecycle = context.mutationLifecycle
       try {
         const result = await performOmniAiCheckIn(
           request,
           deadline,
-          async () => {
-            const mutation = { startedAt: Date.now(), resetTimeZone }
-            await lifecycle?.reserveClaim?.({
-              ...mutation,
-              siteDay: admission.day,
-            })
-            if (
-              context.beforeRecoveredMutation &&
-              !(await context.beforeRecoveredMutation())
-            )
-              throw new Sub2ApiCheckInRecoveryBlockedError(
-                SUB2API_CHECK_IN_RECOVERY_REASONS.PreconditionFailed,
-              )
-            if (lifecycle) lifecycle.admittedMutation = mutation
-          },
+          reserveStandaloneClaim(context, admission.day, resetTimeZone),
         )
         if (result.kind === claims.Paused)
           return failedSub2ApiCheckIn(AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED)

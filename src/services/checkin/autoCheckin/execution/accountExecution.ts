@@ -1,4 +1,5 @@
 import {
+  AUTO_CHECKIN_METHOD_IDS,
   CHECK_IN_EXECUTION_SKIP_REASONS,
   CHECK_IN_METHOD_EXECUTION_RESULT_KINDS,
   CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES,
@@ -80,7 +81,7 @@ export type VerifiedCheckinGrants = {
 }
 
 /**
- * Only grants need serialization with identity edits. Acquire the account
+ * Serialize subject-bound receipts with identity edits. Acquire the account
  * lock before the status lock and release both before refresh or notification.
  */
 export function withVerifiedCheckinGrants<T>(
@@ -89,14 +90,26 @@ export function withVerifiedCheckinGrants<T>(
   publish: (verified: VerifiedCheckinGrants) => Promise<T>,
 ): Promise<T> {
   const changedSubjects = new Set<string>()
-  if (!outcomes.some((outcome) => outcome.matchesGrantSubject))
+  // A deletion during the admission read can produce a skip without a grant.
+  if (
+    !outcomes.some(
+      ({ matchesGrantSubject, result }) =>
+        matchesGrantSubject ||
+        result.methodId === AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn,
+    )
+  )
     return publish({ outcomes, changedSubjects })
   const original = new Map(accounts.map((account) => [account.id, account]))
-  return accountCheckInState.withLockedCheckInAccounts((currentAccounts) => {
-    const latest = new Map(
-      currentAccounts.map((account) => [account.id, account]),
+  return accountCheckInState.withLockedCheckInAccounts((rows, isDeleted) => {
+    const latest = new Map(rows.map((account) => [account.id, account]))
+    // Only a deletion record proves a missing account was deliberately removed.
+    const retained = outcomes.filter(
+      ({ result }) =>
+        result.methodId !== AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn ||
+        latest.has(result.accountId) ||
+        !isDeleted?.(result.accountId),
     )
-    const verified = outcomes.map((outcome): AccountCheckinExecutionOutcome => {
+    const verified = retained.map((outcome): AccountCheckinExecutionOutcome => {
       if (!outcome.matchesGrantSubject) return outcome
       const { accountId, accountName, timestamp } = outcome.result
       const before = original.get(accountId)
@@ -363,17 +376,23 @@ export async function executeAccountCheckin(
       result.pendingClaimIdentity = execution.pendingClaimIdentity
     const matchesSubject = (current: SiteAccount) =>
       hasSameAccountRequestIdentity(current, account)
+    const completed =
+      providerResult.status === CHECKIN_RESULT_STATUS.SUCCESS ||
+      providerResult.status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED
+    // ZDXJL submissions and completed Infistar claims can lack a reward amount.
+    const verifySubject =
+      result.awards?.length ||
+      execution.methodId === AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn ||
+      (completed &&
+        execution.methodId === AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn)
     const outcome: AccountCheckinExecutionOutcome = {
       result,
       ...(execution.reused ? { reused: true } : {}),
-      ...(result.awards?.length ? { matchesGrantSubject: matchesSubject } : {}),
+      ...(verifySubject ? { matchesGrantSubject: matchesSubject } : {}),
       ...(result.status === CHECKIN_RESULT_STATUS.SUCCESS
         ? { matchesRefreshAccount: matchesSubject }
         : {}),
     }
-    const completed =
-      providerResult.status === CHECKIN_RESULT_STATUS.SUCCESS ||
-      providerResult.status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED
     // A new day's status is independent of an uncertain or stopped claim.
     const observedStatus =
       (providerResult.status === CHECKIN_RESULT_STATUS.UNCERTAIN ||

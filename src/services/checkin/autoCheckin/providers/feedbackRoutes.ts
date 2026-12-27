@@ -42,7 +42,15 @@ export function getCheckInFeedbackStatusRoutes(
     const declared = definition.feedbackStatusRoutes
     const methodRoutes =
       typeof declared === "function" ? declared(now) : declared
-    for (const route of methodRoutes) routes.set(route.path, route)
+    for (const route of methodRoutes) {
+      routes.set(route.path, route)
+      // Saved overrides omit the month query, but require the same authentication.
+      if (route.requiresSession) {
+        const [path] = route.path.split("?")
+        if (path && routes.has(path))
+          routes.set(path, { path, requiresSession: true })
+      }
+    }
   }
   // The scan reader owns request, byte and time budgets; never silently discard
   // a registered candidate here as new methods are introduced.

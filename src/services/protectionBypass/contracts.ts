@@ -634,21 +634,34 @@ function isOptionalPositiveNumber(value: unknown): value is number | undefined {
   )
 }
 
-/** A saved read can cross contexts only with a request-bound fingerprint and a safe method. */
-function hasValidSavedReadHandoff(
+/** Saved reads and account-key repairs use disjoint guards and methods. */
+function hasValidFetchHandoff(
   value: Record<string, unknown>,
   method: unknown,
 ): boolean {
-  if (value.savedReadFingerprint === undefined) return true
-  return (
-    isNonEmptyString(value.accountId) &&
-    isNonEmptyString(value.requestId) &&
-    (method === undefined ||
-      (typeof method === "string" &&
-        isSafeHttpMethod(method.trim().toUpperCase()))) &&
-    typeof value.savedReadFingerprint === "string" &&
-    /^[a-f0-9]{64}$/.test(value.savedReadFingerprint)
+  const { savedReadFingerprint, repairFingerprint, repairRequirementKey } =
+    value
+  if (
+    repairRequirementKey !== undefined &&
+    (repairFingerprint === undefined || !isNonEmptyString(repairRequirementKey))
   )
+    return false
+  if (savedReadFingerprint === undefined && repairFingerprint === undefined)
+    return true
+  if (savedReadFingerprint !== undefined && repairFingerprint !== undefined)
+    return false
+  const fingerprint = savedReadFingerprint ?? repairFingerprint
+  if (
+    !isNonEmptyString(value.accountId) ||
+    !isNonEmptyString(value.requestId) ||
+    typeof fingerprint !== "string" ||
+    !/^[a-f0-9]{64}$/.test(fingerprint)
+  )
+    return false
+  if (method === undefined) return repairFingerprint === undefined
+  if (!isNonEmptyString(method)) return false
+  const safe = isSafeHttpMethod(method.trim().toUpperCase())
+  return repairFingerprint === undefined ? safe : !safe
 }
 
 /** Checks optional shared fetch fields without duplicating RequestInit. */
@@ -658,7 +671,7 @@ function hasValidSharedFetchParams(value: Record<string, unknown>): boolean {
     isHttpUrl(value.fetchUrl) &&
     (value.fetchOptions === undefined || isPlainObject(value.fetchOptions)) &&
     isOptionalRequestId(value.requestId) &&
-    hasValidSavedReadHandoff(value, value.fetchOptions?.method) &&
+    hasValidFetchHandoff(value, value.fetchOptions?.method) &&
     (value.responseType === undefined ||
       TEMP_WINDOW_RESPONSE_TYPE_VALUES.has(
         value.responseType as TempWindowResponseType,
@@ -875,6 +888,7 @@ export function isTempContextTask(value: unknown): value is TempContextTask {
     case TEMP_CONTEXT_TASK_KINDS.TurnstileFetch:
       return (
         params.savedReadFingerprint === undefined &&
+        params.repairFingerprint === undefined &&
         hasValidSharedFetchParams(params) &&
         isHttpUrl(params.pageUrl) &&
         isOptionalBoolean(params.discoverCheckInPage) &&

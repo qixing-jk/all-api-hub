@@ -40,6 +40,24 @@ describe("registered check-in feedback status routes", () => {
     expect(routes("https://www.sui-xiang.vip")[0]).toBe(status)
     expect(routes("https://other.example")).not.toContain(status)
   })
+
+  it("includes Xmiaom's monthly dashboard query only for its own New API origin", () => {
+    const daily = (url: string) =>
+      getCheckInFeedbackStatusRoutes(SITE_TYPES.NEW_API, url).filter(
+        ({ path }) => path.includes("daily-reward"),
+      )
+    expect(daily("https://ai.xmiaom.com/")).toEqual([
+      {
+        requiresSession: true,
+        path: expect.stringMatching(
+          /^\/api\/user\/daily-reward\?month=\d{4}-\d{2}$/,
+        ),
+      },
+    ])
+    expect(daily("https://ai.xmiaom.com.example.org")).toEqual([])
+    expect(daily("http://ai.xmiaom.com")).toEqual([])
+  })
+
   it("limits OpenMinds feedback to the deployment's read-only claim status", () => {
     const claims = (origin: string) =>
       getCheckInFeedbackStatusRoutes(SITE_TYPES.SUB2API, origin).filter(

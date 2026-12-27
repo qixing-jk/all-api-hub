@@ -1,4 +1,7 @@
-import { fetchNotification } from "~/services/notifications/delivery/http"
+import {
+  fetchNotification,
+  type NotificationDispatch,
+} from "~/services/notifications/delivery/http"
 import { getNotificationParsedErrorMessage } from "~/services/notifications/delivery/httpErrors"
 import type { TaskNotificationContent } from "~/services/notifications/taskNotificationContracts"
 import {
@@ -20,6 +23,7 @@ const FEISHU_CUSTOM_BOT_WEBHOOK_PREFIX =
 export async function sendFeishuNotification(
   content: TaskNotificationContent,
   config: TaskNotificationPreferences["channels"][typeof TASK_NOTIFICATION_CHANNELS.Feishu],
+  dispatch?: NotificationDispatch,
 ): Promise<boolean> {
   const webhookInput = config.webhookKey.trim()
   if (!webhookInput) {
@@ -34,6 +38,7 @@ export async function sendFeishuNotification(
 
   const response = await fetchNotification(webhookUrl, {
     method: "POST",
+    ...dispatch,
     headers: {
       "Content-Type": "application/json",
     },

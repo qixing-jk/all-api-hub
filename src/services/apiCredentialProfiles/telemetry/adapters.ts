@@ -5,10 +5,11 @@ import {
   attemptFromError,
   createAttempt,
 } from "~/services/apiCredentialProfiles/telemetry/attempts"
-import { resolveApiCredentialTelemetryRequestTarget } from "~/services/apiCredentialProfiles/telemetry/config"
+import { resolveCustomTelemetryTarget } from "~/services/apiCredentialProfiles/telemetry/config"
 import {
   TELEMETRY_PROVIDER_PROTOCOL,
   type TelemetryPatch,
+  type TelemetryQuery,
 } from "~/services/apiCredentialProfiles/telemetry/contracts"
 import { API_CREDENTIAL_TELEMETRY_ENDPOINTS } from "~/services/apiCredentialProfiles/telemetry/endpoints"
 import {
@@ -29,11 +30,14 @@ import {
   queryTeamorouterUsage,
   TEAMOROUTER_TELEMETRY_ENDPOINTS,
 } from "~/services/apiCredentialProfiles/telemetry/teamorouter"
-import { fetchTelemetryJson } from "~/services/apiCredentialProfiles/telemetry/transport"
+import {
+  fetchTelemetryJson,
+  TELEMETRY_REQUEST_TIMEOUT_MS,
+} from "~/services/apiCredentialProfiles/telemetry/transport"
 import { newApiTokenUsageAmount } from "~/services/apiService/newApiFamily/quotaAsset"
+import { runAbortableTask } from "~/services/apiTransport/abortableTask"
 import { API_AUTH_TOKEN_MODES } from "~/services/apiTransport/type"
 import type {
-  ApiCredentialProfile,
   ApiCredentialTelemetryAttempt,
   ApiCredentialTelemetryCapabilityMode,
   ApiCredentialTelemetryConfig,
@@ -59,7 +63,7 @@ export type AdapterSuccess = {
 /**
  * Resolves the model catalog endpoint used for telemetry attempts.
  */
-function getModelsEndpoint(profile: ApiCredentialProfile): string {
+function getModelsEndpoint(profile: TelemetryQuery): string {
   return profile.apiType === "google"
     ? API_CREDENTIAL_TELEMETRY_ENDPOINTS.models.google
     : API_CREDENTIAL_TELEMETRY_ENDPOINTS.models.openAiCompatible
@@ -81,9 +85,10 @@ function createOpenAiBillingUsageEndpoint(start: string, end: string): string {
  * Queries OpenAI-compatible billing endpoints for balance and usage data.
  */
 async function queryOpenAiBilling(
-  profile: ApiCredentialProfile,
+  profile: TelemetryQuery,
 ): Promise<AdapterSuccess> {
   const subscription = await fetchTelemetryJson({
+    beforeDispatch: profile.beforeDispatch,
     baseUrl: profile.baseUrl,
     endpoint: API_CREDENTIAL_TELEMETRY_ENDPOINTS.openAiBilling.subscription,
     bearerToken: profile.apiKey,
@@ -108,6 +113,7 @@ async function queryOpenAiBilling(
   let usage
   try {
     usage = await fetchTelemetryJson({
+      beforeDispatch: profile.beforeDispatch,
       baseUrl: profile.baseUrl,
       endpoint: usageEndpoint,
       bearerToken: profile.apiKey,
@@ -142,9 +148,10 @@ async function queryOpenAiBilling(
 // returns balance_infos with string-or-number currency amounts.
 /** Queries DeepSeek's provider-native balance endpoint. */
 async function queryDeepSeekBalance(
-  profile: ApiCredentialProfile,
+  profile: TelemetryQuery,
 ): Promise<AdapterSuccess> {
   const result = await fetchTelemetryJson({
+    beforeDispatch: profile.beforeDispatch,
     baseUrl: profile.baseUrl,
     endpoint: API_CREDENTIAL_TELEMETRY_ENDPOINTS.deepSeekBalance,
     bearerToken: profile.apiKey,
@@ -163,10 +170,9 @@ async function queryDeepSeekBalance(
 // Both open.bigmodel.cn and api.z.ai expose this path. The official usage
 // plugin sends the API token as a raw Authorization value (not Bearer).
 /** Queries GLM's provider-native quota endpoint. */
-async function queryGlmQuota(
-  profile: ApiCredentialProfile,
-): Promise<AdapterSuccess> {
+async function queryGlmQuota(profile: TelemetryQuery): Promise<AdapterSuccess> {
   const result = await fetchTelemetryJson({
+    beforeDispatch: profile.beforeDispatch,
     baseUrl: getTelemetryOrigin(profile.baseUrl),
     endpoint: API_CREDENTIAL_TELEMETRY_ENDPOINTS.glmQuota,
     bearerToken: profile.apiKey,
@@ -185,9 +191,10 @@ async function queryGlmQuota(
 // exposes weekly/5-hour/total windows and an optional booster wallet.
 /** Queries Kimi's provider-native quota endpoint using an API key. */
 async function queryKimiQuota(
-  profile: ApiCredentialProfile,
+  profile: TelemetryQuery,
 ): Promise<AdapterSuccess> {
   const result = await fetchTelemetryJson({
+    beforeDispatch: profile.beforeDispatch,
     baseUrl: getTelemetryOrigin(profile.baseUrl),
     endpoint: API_CREDENTIAL_TELEMETRY_ENDPOINTS.kimiQuota,
     bearerToken: profile.apiKey,
@@ -203,9 +210,10 @@ async function queryKimiQuota(
 
 /** Queries Kimi Open Platform's pay-as-you-go wallet endpoint. */
 async function queryKimiOpenPlatformBalance(
-  profile: ApiCredentialProfile,
+  profile: TelemetryQuery,
 ): Promise<AdapterSuccess> {
   const result = await fetchTelemetryJson({
+    beforeDispatch: profile.beforeDispatch,
     baseUrl: getTelemetryOrigin(profile.baseUrl),
     endpoint: API_CREDENTIAL_TELEMETRY_ENDPOINTS.kimiOpenPlatformBalance,
     bearerToken: profile.apiKey,
@@ -227,9 +235,10 @@ async function queryKimiOpenPlatformBalance(
 
 /** Queries OpenCode Go's provider-owned plan quota windows. */
 async function queryOpenCodeGoUsage(
-  profile: ApiCredentialProfile,
+  profile: TelemetryQuery,
 ): Promise<AdapterSuccess> {
   const result = await fetchTelemetryJson({
+    beforeDispatch: profile.beforeDispatch,
     baseUrl: profile.baseUrl,
     endpoint: API_CREDENTIAL_TELEMETRY_ENDPOINTS.openCodeGoUsage,
     bearerToken: profile.apiKey,
@@ -247,9 +256,10 @@ async function queryOpenCodeGoUsage(
  * Queries New API token usage endpoints for quota-based usage data.
  */
 async function queryNewApiTokenUsage(
-  profile: ApiCredentialProfile,
+  profile: TelemetryQuery,
 ): Promise<AdapterSuccess> {
   const result = await fetchTelemetryJson({
+    beforeDispatch: profile.beforeDispatch,
     baseUrl: profile.baseUrl,
     endpoint: API_CREDENTIAL_TELEMETRY_ENDPOINTS.newApiTokenUsage,
     bearerToken: profile.apiKey,
@@ -273,6 +283,11 @@ async function queryNewApiTokenUsage(
   const totalGranted = data.total_granted
   const totalUsed = data.total_used
   const totalAvailable = data.total_available
+  // Only tokens with allow_user_quota_query expose their funding wallet.
+  const userAvailableUsd = isRecord(data.user_quota)
+    ? newApiTokenUsageAmount(data.user_quota.total_available, profile.baseUrl)
+        .value
+    : undefined
   const denomination = newApiTokenUsageAmount(undefined, profile.baseUrl)
   const monetary = (value: unknown) =>
     value == null
@@ -313,6 +328,7 @@ async function queryNewApiTokenUsage(
         used: monetary(totalUsed),
       },
       ...(unlimitedQuota ? { unlimitedQuota: true } : {}),
+      ...(userAvailableUsd !== undefined ? { userAvailableUsd } : {}),
       ...(normalizeTimestamp(data.expires_at) !== undefined
         ? { expiresAt: normalizeTimestamp(data.expires_at) }
         : {}),
@@ -324,9 +340,10 @@ async function queryNewApiTokenUsage(
  * Queries Sub2API usage endpoints for balance and daily usage data.
  */
 async function querySub2ApiUsage(
-  profile: ApiCredentialProfile,
+  profile: TelemetryQuery,
 ): Promise<AdapterSuccess> {
   const result = await fetchTelemetryJson({
+    beforeDispatch: profile.beforeDispatch,
     baseUrl: profile.baseUrl,
     endpoint: API_CREDENTIAL_TELEMETRY_ENDPOINTS.sub2ApiUsage,
     bearerToken: profile.apiKey,
@@ -377,26 +394,27 @@ async function querySub2ApiUsage(
  * Queries a configured custom read-only endpoint for telemetry data.
  */
 async function queryCustomReadOnlyEndpoint(
-  profile: ApiCredentialProfile,
+  profile: TelemetryQuery,
   config: ApiCredentialTelemetryConfig,
 ): Promise<AdapterSuccess> {
   if (!config.customEndpoint) {
     throw new Error("Custom endpoint is not configured")
   }
 
-  const requestTarget = resolveApiCredentialTelemetryRequestTarget(
+  const requestTarget = resolveCustomTelemetryTarget(
     profile.baseUrl,
-    config.customEndpoint.endpoint,
+    config.customEndpoint,
   )
   const result = await fetchTelemetryJson({
+    beforeDispatch: profile.beforeDispatch,
     baseUrl: requestTarget.baseUrl,
     requestHeaders: requestTarget.isCrossOrigin
       ? undefined
       : profile.requestHeaders,
     endpoint: requestTarget.endpoint,
-    bearerToken:
-      config.customEndpoint.bearerToken ??
-      (requestTarget.isCrossOrigin ? undefined : profile.apiKey),
+    bearerToken: requestTarget.usesProfileKey
+      ? profile.apiKey
+      : config.customEndpoint.bearerToken,
   })
 
   return {
@@ -415,16 +433,25 @@ async function queryCustomReadOnlyEndpoint(
  * Queries the profile's model endpoint and records the outcome as telemetry.
  */
 export async function queryModels(
-  profile: ApiCredentialProfile,
+  profile: TelemetryQuery,
   attempts: ApiCredentialTelemetryAttempt[],
 ) {
   try {
-    const modelIds = await fetchApiCredentialModelIds({
-      apiType: profile.apiType,
-      baseUrl: profile.baseUrl,
-      apiKey: profile.apiKey,
-      requestHeaders: profile.requestHeaders,
-    })
+    const discover = (abortSignal?: AbortSignal) =>
+      fetchApiCredentialModelIds({
+        abortSignal,
+        beforeDispatch: profile.beforeDispatch,
+        apiType: profile.apiType,
+        baseUrl: profile.baseUrl,
+        apiKey: profile.apiKey,
+        requestHeaders: profile.requestHeaders,
+      })
+    // A scheduled sweep must move on even if a provider stalls between pages.
+    const modelIds = profile.beforeDispatch
+      ? await runAbortableTask(discover, {
+          timeoutMs: TELEMETRY_REQUEST_TIMEOUT_MS,
+        })
+      : await discover()
     attempts.push(
       createAttempt(
         API_CREDENTIAL_TELEMETRY_SOURCES.Models,
@@ -459,7 +486,7 @@ type TelemetryAdapterDefinition = {
   source: ApiCredentialTelemetrySource
   defaultEndpoint: string
   query: (
-    profile: ApiCredentialProfile,
+    profile: TelemetryQuery,
     config: ApiCredentialTelemetryConfig,
   ) => Promise<AdapterSuccess>
 }
@@ -502,7 +529,7 @@ const TELEMETRY_ADAPTERS: Partial<
     source: API_CREDENTIAL_TELEMETRY_SOURCES.OpenAiBilling,
     defaultEndpoint:
       API_CREDENTIAL_TELEMETRY_ENDPOINTS.openAiBilling.subscription,
-    query: (profile) => queryOpenAiBilling(profile),
+    query: queryOpenAiBilling,
   },
   [API_CREDENTIAL_TELEMETRY_MODES.NewApiTokenUsage]: {
     source: API_CREDENTIAL_TELEMETRY_SOURCES.NewApiTokenUsage,
@@ -534,7 +561,7 @@ export function getTelemetryAdapter(
  * Runs the selected telemetry adapter for a profile.
  */
 export async function runUsageAdapter(
-  profile: ApiCredentialProfile,
+  profile: TelemetryQuery,
   mode: ApiCredentialTelemetryCapabilityMode,
   config: ApiCredentialTelemetryConfig,
 ): Promise<AdapterSuccess> {

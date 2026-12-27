@@ -104,6 +104,29 @@ afterEach(() => {
 })
 
 describe("check-in feedback workflow", () => {
+  it("distinguishes a skipped daily reward read from completed token queries", async () => {
+    vi.mocked(collectCheckInEvidenceInBrowser).mockResolvedValueOnce({
+      status: FEEDBACK_SCAN_STATUSES.Partial,
+      routes: [],
+      statusQueries: [
+        { path: "/api/user/checkin", keys: ["data"], status: 200 },
+      ],
+      authenticatedQueriesUnavailable: false,
+      sessionQuerySkipped: true,
+    })
+    render(
+      wrap(<CheckInFeedbackDialog source={{ snapshot }} onClose={vi.fn()} />),
+    )
+    expect(
+      await screen.findByText(
+        /daily reward status requires a website session/i,
+      ),
+    ).toBeVisible()
+    expect(
+      screen.queryByText(accountDialogLocale.checkInFeedback.authUnavailable),
+    ).not.toBeInTheDocument()
+  })
+
   it("discloses unavailable authenticated queries while retaining public scan results", async () => {
     vi.mocked(collectCheckInEvidenceInBrowser).mockResolvedValueOnce({
       status: FEEDBACK_SCAN_STATUSES.Partial,

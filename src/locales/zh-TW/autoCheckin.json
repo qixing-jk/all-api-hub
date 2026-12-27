@@ -148,6 +148,7 @@
       "retryFailed": "重新嘗試失敗：{{error}}",
       "runFailed": "執行自動簽到失敗：{{error}}",
       "statusVerificationFailed": "無法驗證所選簽到狀態。請重試或開啟帳號網站。",
+      "statusVerificationMethodChanged": "簽到方式已變更，這筆記錄僅適用於原來的方式。",
       "statusVerificationNotSaved": "簽到狀態已讀取，但沒有保存",
       "statusVerificationUnsupported": "這個簽到方式不能讀取當天狀態",
       "uiOpenPretriggerDidNotStart": "介面開啟預觸發未啟動：{{reason}}",
@@ -179,8 +180,10 @@
       "uiOpenPretriggerEligible": "介面開啟預觸發條件滿足。"
     },
     "warning": {
+      "quickWebsiteCheckIn": "請在官網簽到。完成後前往「{{page}} → {{results}}」，在該帳號列選擇「{{more}} → {{verify}}」。",
       "runCompletedPendingConfirmation": "這輪有帳號的簽到結果待確認，請查看執行結果。",
-      "runCompletedWithFailures": "這輪自動簽到有失敗的帳號，請查看執行結果。"
+      "runCompletedWithFailures": "這輪自動簽到有失敗的帳號，請查看執行結果。",
+      "websiteCheckInPending": "尚未查到今天的簽到記錄。"
     }
   },
   "methods": {
@@ -203,6 +206,14 @@
       "hold": "原簽到記錄待核對，請在站點確認後重試。",
       "ineligible": "目前帳號暫不符合簽到條件，詳情請聯絡站點管理員。",
       "migration": "站點正在移轉原簽到記錄，移轉完成後才能簽到。"
+    },
+    "infistar": {
+      "blocked": "目前帳號暫時無法領取這項獎勵。",
+      "checked": "上次查詢時，當天已簽到。",
+      "description": "擴充功能會讀取獎勵中心狀態，並在符合條件時自動領取每日獎勵。儲存後，帳號清單的簽到圖示預設開啟獎勵中心。若已設定簽到頁面路徑，則優先使用該路徑。",
+      "exhausted": "本月獎池已用完，下月 1 日恢復。",
+      "manual": "可以領取每日簽到獎勵。",
+      "paymentRequired": "獎勵中心需要官網有效付費紀錄，兌換碼和活動贈送不計入。"
     },
     "kakouAi": {
       "assistanceOff": "請在福利頁手動簽到，或在此帳號中選擇「等我完成驗證」。",
@@ -229,12 +240,15 @@
       "guguga": "咕咕嘎 API",
       "hanhegufei": "寒鶴的小破站",
       "hiyo": "Hiyo Free",
+      "hqb": "華強北AI",
       "hubway": "HUBWAY",
       "huihui": "慧慧雲",
+      "infistar": "Infistar",
       "jarvisAi": "賈維斯公益站",
       "kakouAi": "卡扣 AI",
       "linxi": "100xLabs",
       "loxo": "Loxo",
+      "nbapi": "NBAPI",
       "nexavlinks": "NexaVlinks",
       "omniAi": "OmniAi",
       "openMinds": "OpenMinds",
@@ -249,10 +263,18 @@
       "xingchi": "星馳",
       "xingya": "星芽",
       "xishuApi": "熙數API",
-      "ybo": "YBO"
+      "xmiaom": "小喵",
+      "ybo": "YBO",
+      "zdxjl": "綠蘿中轉站"
+    },
+    "stellaisle": {
+      "monthlyRecharge": "此站點要求本月儲值任意金額後才能每日簽到。"
     },
     "vcGift": {
       "description": "獎勵存入贈金帳戶，僅可用於允許贈金的群組，不可提領或轉贈。需要安全驗證時，請前往站點儀表板簽到。"
+    },
+    "websiteCheckIn": {
+      "description": "擴充功能只查詢簽到狀態，請在 {{source}} 官網自行簽到。"
     },
     "wuxiankeneng": {
       "alreadyCheckedOn": "{{day}} 嘗試簽到，網站回覆已簽到。",
@@ -271,9 +293,15 @@
     "authorizationVerification": "登入 AgentRouter 時，未完成 {{provider}} 的人機驗證。",
     "checkinAppRequired": "站點拒絕了簽到請求，請在官方用戶端查看領取資格。",
     "checkinFailed": "簽到失敗，站點沒有回報具體原因。可稍後重試，或手動簽到。",
+    "checkinRulesConfirmation": "請開啟簽到頁閱讀規則。如果同意，請在網站確認並簽到，再回到擴充功能重新整理帳號。{{checkInUrl}}",
+    "checkinSessionUnconfirmed": "無法確認簽到結果。請用此帳號登入網站，核對本次簽到日期的紀錄後再決定是否重試。",
     "checkinSuccessful": "簽到成功",
     "checkinVerificationRequired": "請在簽到頁完成驗證，核對今日簽到記錄，再回到擴充功能重新整理帳號。{{checkInUrl}}",
     "creditDelayed": "簽到成功，點數將延遲入帳。",
+    "dailyLoginCookie": "請今天用同一帳號重新登入網站，在「編輯帳號」中匯入目前的登入資訊。儲存後重試簽到。",
+    "dailyLoginRequired": "請今天用同一帳號重新登入網站。編輯帳號時，Cookie 驗證請匯入目前的登入資訊，權杖驗證請設定登入方式。儲存後重試簽到。",
+    "dailyLoginToken": "請今天用同一帳號重新登入網站，在「編輯帳號」中設定登入方式。儲存後重試簽到。",
+    "dashboardSessionRequired": "簽到需要與此帳號一致的官網登入工作階段。請編輯帳號，改用 Cookie 認證或設定登入。",
     "endpointNotSupported": "簽到過程中請求的介面無法使用或不受支援。請開啟網站確認登入和簽到流程；如仍失敗，請提供新的執行回饋。",
     "linuxDoLogin": "登入 AgentRouter 時停在 Linux DO 登入頁。請先在此瀏覽器登入 Linux DO，再重試簽到。",
     "linuxDoTimeout": "透過 Linux DO 登入 AgentRouter 逾時，無法確認登入狀態。請檢查 Linux DO 登入狀態和今日簽到結果，再決定是否重試。",
@@ -357,6 +385,7 @@
     "execution_context_invalid": "這次沒能取得可用的登入工作階段，請重新發起簽到。",
     "login_provider_in_use": "該登入方式已被另一個 AgentRouter 帳號佔用，請改選或調整。",
     "login_provider_required": "尚未設定帳號登入。請編輯帳號並完成「帳號登入」設定。",
+    "manual_checkin_required": "請在官網簽到，完成後選擇「更多 → 驗證狀態」。",
     "manual_verification_required": "人機驗證未完成，需要你到站點處理。",
     "method_disabled": "該站點目前未開啟簽到功能。",
     "method_not_matched": "簽到方式與站點已不相符，請重新偵測。",
@@ -384,7 +413,8 @@
       "methodSelected": "已選擇",
       "pending": "待執行",
       "providerAvailable": "可用",
-      "providerUnavailable": "不可用"
+      "providerUnavailable": "不可用",
+      "statusOnly": "僅可查詢狀態"
     },
     "description": "顯示最近一次執行記錄的帳號準備狀態。處於待執行狀態的帳號會在點擊「立即執行」或到達計劃時間後參與簽到。",
     "filters": {
@@ -405,6 +435,7 @@
       "statusAll": "全部最近狀態",
       "statusLabel": "依最近狀態篩選"
     },
+    "manualRewardUnconfirmed": "領取資格尚未確認，請重新偵測簽到方式。",
     "table": {
       "autoCheckin": "自動簽到",
       "lastResult": "更新時間",

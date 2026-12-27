@@ -28,6 +28,7 @@ import {
   SCOPE_SELECTION_KINDS,
 } from "~/services/amounts/financialConstants"
 import { EMRANK_TOKEN_ASSET } from "~/services/apiService/emrank/constants"
+import { checkInAccountIdentity } from "~/services/checkin/autoCheckin/execution/checkInMutationAdmission"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
   PRODUCT_ANALYTICS_ENTRYPOINTS,
@@ -37,15 +38,19 @@ import {
 import { AuthTypeEnum } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
+  CHECK_IN_RESULT_MESSAGE_KEYS,
+  CHECKIN_RECONCILIATION_OUTCOME,
   CHECKIN_RESULT_STATUS,
   type CheckinAccountResult,
 } from "~/types/autoCheckin"
+import { formatLocalDayKey } from "~/utils/core/dayKey"
 import { toggleDevUnlocked } from "~/utils/core/devMode"
 import * as navigation from "~/utils/navigation"
 import { openTargetedOptionsPage } from "~/utils/navigation/optionsPage"
 import {
   buildCheckInConfig,
   buildDisplaySiteData,
+  buildSiteAccount,
 } from "~~/tests/test-utils/factories"
 import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
 import { render } from "~~/tests/test-utils/render"
@@ -156,6 +161,72 @@ const confirmedAward = (
 })
 
 describe("AutoCheckin ResultsTable", () => {
+  it.each([
+    [
+      CHECKIN_RESULT_STATUS.UNCERTAIN,
+      CHECKIN_RECONCILIATION_OUTCOME.UNAVAILABLE,
+    ],
+    [CHECKIN_RESULT_STATUS.FAILED, CHECKIN_RECONCILIATION_OUTCOME.NOT_CHECKED],
+  ] as const)(
+    "keeps same-account recovery guidance for a %s claim",
+    async (status, reconciliation) => {
+      const i18n = await createResourceTestI18n({
+        en: { autoCheckin: autoCheckinLocale, account: accountLocale },
+      })
+      render(
+        <I18nextProvider i18n={i18n}>
+          <ResultsTable
+            results={[
+              {
+                ...failedResult,
+                status,
+                methodId: AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+                reasonCode: AUTO_CHECKIN_SKIP_REASON.MUTATION_OUTCOME_UNKNOWN,
+                messageKey: CHECK_IN_RESULT_MESSAGE_KEYS.SessionUnconfirmed,
+                reconciliation,
+                retryable: false,
+              },
+            ]}
+          />
+        </I18nextProvider>,
+        { withUserPreferencesProvider: false, withThemeProvider: false },
+      )
+      expect(
+        screen.getByRole("row", { name: /Private Account/ }),
+      ).toHaveTextContent(
+        "Sign in to the site with this account and check the record for the attempted date before retrying.",
+      )
+    },
+  )
+
+  it("keeps attempted-date guidance when manual verification finds no check-in after an unknown receipt", async () => {
+    const i18n = await createResourceTestI18n({
+      en: { autoCheckin: autoCheckinLocale, account: accountLocale },
+    })
+    render(
+      <I18nextProvider i18n={i18n}>
+        <ResultsTable
+          results={[
+            {
+              ...failedResult,
+              methodId: AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+              reasonCode: AUTO_CHECKIN_SKIP_REASON.MUTATION_OUTCOME_UNKNOWN,
+              messageKey: CHECK_IN_RESULT_MESSAGE_KEYS.MutationOutcomeUnknown,
+              reconciliation: CHECKIN_RECONCILIATION_OUTCOME.NOT_CHECKED,
+              retryable: false,
+            },
+          ]}
+        />
+      </I18nextProvider>,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    const row = screen.getByRole("row", { name: /Private Account/ })
+    expect(row).toHaveTextContent(
+      "Check the record for the attempted date before retrying.",
+    )
+    expect(row).not.toHaveTextContent("autoCheckin:")
+  })
+
   it("shows Wuxiankeneng credit in native units and explains the withdrawal restriction", async () => {
     const i18n = await createResourceTestI18n({
       en: { autoCheckin: autoCheckinLocale, account: accountLocale },
@@ -846,6 +917,11 @@ describe("AutoCheckin ResultsTable", () => {
       recommendSettings: false,
     },
     {
+      messageKey: CHECK_IN_RESULT_MESSAGE_KEYS.RulesConfirmation,
+      messageParams: { checkInUrl: "https://gateway.example/dashboard" },
+      recommendSettings: false,
+    },
+    {
       messageKey: "autoCheckin:providerFallback.verificationAssistanceDisabled",
       messageParams: { checkInUrl: "https://gateway.example/console" },
       recommendSettings: true,
@@ -952,6 +1028,108 @@ describe("AutoCheckin ResultsTable", () => {
     expect(screen.getByTitle("common:status.opening")).toHaveTextContent(
       "common:status.opening",
     )
+  })
+
+  it("offers verification for a newer ZDXJL claim behind an earlier receipt only to its owner", async () => {
+    const methodId = AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn
+    const account = buildDisplaySiteData({
+      siteType: SITE_TYPES.SUB2API,
+      baseUrl: "https://zdxjl.com",
+      checkIn: buildCheckInConfig({
+        selection: { mode: "manual", methodId },
+        methodKnowledge: {
+          methods: {
+            [methodId]: {
+              detection: {
+                outcome: "matched",
+                evidence: { source: "probe", observedAt: Date.now() },
+              },
+            },
+          },
+        },
+      }),
+    })
+    const result = {
+      accountId: account.id,
+      accountName: account.name,
+      timestamp: Date.now() - 86400000,
+      status: CHECKIN_RESULT_STATUS.SUCCESS,
+      methodId,
+    }
+    const pending = {
+      ...result,
+      status: CHECKIN_RESULT_STATUS.UNCERTAIN,
+      reconciliation: "unavailable" as const,
+      timestamp: Date.now(),
+      siteDay: formatLocalDayKey(),
+      executionReceiptId: "later",
+      pendingClaimIdentity: checkInAccountIdentity(
+        buildSiteAccount({
+          site_type: SITE_TYPES.SUB2API,
+          site_url: account.baseUrl,
+        }),
+      ),
+    }
+    const props = {
+      results: [result],
+      accountInfoById: { [account.id]: account },
+      onVerifyAccountStatus: vi.fn(),
+    }
+    const title = "autoCheckin:execution.actions.verifyStatus"
+    const { rerender } = render(
+      <ResultsTable {...props} pendingClaims={[pending]} />,
+    )
+    fireEvent.click(await screen.findByTitle(title))
+    expect(props.onVerifyAccountStatus).toHaveBeenCalledWith(account.id)
+    for (const pendingClaims of [
+      [],
+      [{ ...pending, pendingClaimIdentity: "another-user" }],
+      [{ ...pending, timestamp: result.timestamp - 1 }],
+    ]) {
+      rerender(<ResultsTable {...props} pendingClaims={pendingClaims} />)
+      expect(screen.queryByTitle(title)).not.toBeInTheDocument()
+    }
+  })
+
+  it("removes the website action when the saved method changes", async () => {
+    const result = {
+      accountId: "website",
+      accountName: "Website",
+      timestamp: 1700000000000,
+      status: CHECKIN_RESULT_STATUS.SKIPPED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_CHECKIN_REQUIRED,
+      methodId: AUTO_CHECKIN_METHOD_IDS.NbapiDailyCheckIn,
+      messageKey: "autoCheckin:skipReasons.manual_checkin_required",
+    } as const
+    const account = buildDisplaySiteData({
+      id: result.accountId,
+      checkIn: buildCheckInConfig({
+        selection: {
+          mode: "manual",
+          methodId: AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+        },
+      }),
+    })
+    const props = {
+      results: [result],
+      onOpenManualSignIn: vi.fn(),
+      onVerifyAccountStatus: vi.fn(),
+    }
+    const { rerender } = render(<ResultsTable {...props} />)
+    const title = "autoCheckin:execution.actions.continueOnPage"
+    expect(await screen.findByTitle(title)).toBeVisible()
+    rerender(
+      <ResultsTable {...props} accountInfoById={{ [account.id]: account }} />,
+    )
+    expect(
+      await screen.findByText(
+        "autoCheckin:messages.error.statusVerificationMethodChanged",
+      ),
+    ).toBeVisible()
+    expect(screen.queryByTitle(title)).not.toBeInTheDocument()
+    expect(
+      screen.queryByTitle("autoCheckin:execution.actions.verifyStatus"),
+    ).not.toBeInTheDocument()
   })
 
   it("offers direct web recovery for a supported verification failure", async () => {
@@ -1523,6 +1701,75 @@ describe("AutoCheckin ResultsTable", () => {
       screen.getByText("autoCheckin:execution.uncertainUnknown"),
     ).toBeVisible()
   })
+
+  it.each([
+    [
+      AuthTypeEnum.Cookie,
+      "account-auth",
+      "autoCheckin:providerFallback.dailyLoginCookie",
+    ],
+    [
+      AuthTypeEnum.AccessToken,
+      "account-login",
+      "autoCheckin:providerFallback.dailyLoginToken",
+    ],
+  ] as const)(
+    "offers same-day login recovery and an explicit manual retry for %s",
+    async (authType, focusSection, remedy) => {
+      const account = buildDisplaySiteData({
+        id: failedResult.accountId,
+        siteType: SITE_TYPES.NEW_API,
+        authType,
+      })
+      const onRetryAccount = vi.fn()
+      const onOpenAccountSite = vi.fn()
+      const user = userEvent.setup()
+      render(
+        <ResultsTable
+          dailyLoginAccounts={{ [account.id]: account }}
+          onRetryAccount={onRetryAccount}
+          onOpenAccountSite={onOpenAccountSite}
+          results={[
+            {
+              ...failedResult,
+              methodId: AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+              reasonCode: AUTO_CHECKIN_SKIP_REASON.AUTHENTICATION_REQUIRED,
+              messageKey: CHECK_IN_RESULT_MESSAGE_KEYS.DailyLoginRequired,
+              retryable: false,
+            },
+          ]}
+        />,
+      )
+      expect(await screen.findByText(remedy)).toBeVisible()
+      expect(
+        screen.queryByText("accountDialog:login.checkInFailureDescription"),
+      ).not.toBeInTheDocument()
+      await user.click(
+        await screen.findByRole("button", {
+          name: "autoCheckin:execution.actions.openSite",
+        }),
+      )
+      expect(onOpenAccountSite).toHaveBeenCalledExactlyOnceWith(account.id)
+      await user.click(
+        screen.getByRole("button", { name: "accountDialog:title.edit" }),
+      )
+      expect(openTargetedOptionsPage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          inPageSearchParams: expect.objectContaining({
+            accountId: account.id,
+            focusSection,
+          }),
+        }),
+      )
+      expect(onRetryAccount).not.toHaveBeenCalled()
+      await user.click(
+        screen.getByRole("button", {
+          name: "autoCheckin:execution.actions.retryAccount",
+        }),
+      )
+      expect(onRetryAccount).toHaveBeenCalledExactlyOnceWith(account.id)
+    },
+  )
 
   it("offers a retry when status discovery was temporarily unavailable", async () => {
     const user = userEvent.setup()

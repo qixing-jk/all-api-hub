@@ -212,6 +212,14 @@ export type ApiCredentialTelemetryAttempt = {
   endpoint: string
   status: ApiCredentialTelemetryAttemptStatus
   message?: string
+  /**
+   * Server-provided cooldown parsed from a 429/503 `Retry-After` header.
+   *
+   * Kept as a number so the background scheduler can honour the provider's own
+   * backoff without parsing the human-readable message.
+   */
+  retryAfterMs?: number
+  httpStatus?: number
 }
 
 /** Provider-native balance facts whose currency is not necessarily USD. */
@@ -337,6 +345,14 @@ export type ApiCredentialTelemetryUsageFacts = {
   totalUsed?: ApiCredentialTelemetryAmount
   totalGranted?: ApiCredentialTelemetryAmount
   totalAvailable?: ApiCredentialTelemetryAmount
+  /**
+   * Account-wallet balance the token is allowed to expose.
+   *
+   * new-api returns `user_quota.total_available` only when the token opts in
+   * with `allow_user_quota_query`; the wallet funds requests behind the token
+   * quota, so it is judged separately from the token grant.
+   */
+  userAvailable?: ApiCredentialTelemetryAmount
   expiresAt?: number
   unlimited?: boolean
 }
@@ -364,6 +380,8 @@ export type ApiCredentialTelemetrySnapshot = {
   health: HealthStatus
   lastSyncTime: number
   lastSuccessTime?: number
+  /** Deadline for scheduled reminders only, never a fresh usage fact. */
+  lastConfirmedExpiry?: number
   lastError?: string
   source?: ApiCredentialTelemetrySource
   /** Canonical unit-aware product facts. */
@@ -407,6 +425,12 @@ export type ApiCredentialProfile = {
    * day-level timestamp from the API credential library form.
    */
   expiresAt?: number
+  /** Provider expiry muted for this credential identity only. */
+  pausedExpiry?: number
+  /** Only the advance warning was muted. Expiry itself remains actionable. */
+  pausedBeforeExpiry?: boolean
+  /** Last explicit pause or resume, independent of profile edits during sync. */
+  expiryReminderUpdatedAt?: number
   telemetryConfig?: ApiCredentialTelemetryConfig
   telemetrySnapshot?: ApiCredentialTelemetrySnapshot
   /** Cross-context admission order, independent of request completion time. */

@@ -190,6 +190,7 @@ import {
   SHAREDCHAT_HOSTNAMES,
   SHAREDCHAT_WEB_ORIGIN,
   SITE_TYPES,
+  STELLAISLE_ORIGIN,
   SUIXIANG_CHECK_IN_PAGE,
   SUIXIANG_ORIGINS,
   TEAMO_ROUTER_API_KEYS_PATH,
@@ -211,6 +212,7 @@ import {
   WORKBUDDY_USAGE_PATH,
   WORKBUDDY_WEB_ORIGIN,
   XIAOEN_HOSTNAMES,
+  XMIAOM_ORIGIN,
 } from "./identifiers"
 
 /**
@@ -968,6 +970,8 @@ const ACCOUNT_SITE_DEFINITIONS = [
     checkInPathsByOrigin: {
       // The custom console serves its native check-in on /dashboard (#1785).
       "https://ai.facai.cloudns.org": "/dashboard",
+      [STELLAISLE_ORIGIN]: "/start",
+      [XMIAOM_ORIGIN]: "/dashboard/overview",
     },
   },
   {
@@ -1179,6 +1183,7 @@ const ACCOUNT_SITE_DEFINITIONS = [
         SUIXIANG_ORIGINS.map((origin) => [origin, SUIXIANG_CHECK_IN_PAGE]),
       ),
       [VC_ORIGIN]: VC_CHECK_IN_PAGE_PATH,
+      "https://nbapi.moyuhut.top": "/checkin",
       "https://ybo50.cloud": "/checkin",
       "https://tokenfuture.si": "/custom/public-benefits",
     },

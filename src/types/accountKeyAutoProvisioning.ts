@@ -13,6 +13,34 @@ export const ACCOUNT_KEY_AUTO_PROVISION_MODES = {
 export type AccountKeyAutoProvisionMode =
   (typeof ACCOUNT_KEY_AUTO_PROVISION_MODES)[keyof typeof ACCOUNT_KEY_AUTO_PROVISION_MODES]
 
+/** Persisted local states for key creation after account saves. */
+export const ADD_JOB_STATUSES = {
+  Queued: "queued",
+  Writing: "writing",
+  Stopped: "stopped",
+  Input: "input",
+  Failed: "failed",
+  Uncertain: "uncertain",
+  Saved: "saved",
+  Temporary: "temporary",
+  Lost: "lost",
+  Changed: "changed",
+  Retry: "retry",
+  Checking: "checking",
+  Verified: "verified",
+} as const
+
+export const ADD_JOB_ACTIONS = {
+  Stop: "stop",
+  Continue: "continue",
+  Dismiss: "dismiss",
+  RetryCapture: "retry",
+  Check: "checking",
+} as const
+
+export type AddJobAction =
+  (typeof ADD_JOB_ACTIONS)[keyof typeof ADD_JOB_ACTIONS]
+
 export const ACCOUNT_KEY_REPAIR_PROGRESS_SCHEMA_VERSION = 2 as const
 export const IDLE_ACCOUNT_KEY_REPAIR_JOB_ID = "idle"
 

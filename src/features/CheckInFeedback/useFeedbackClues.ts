@@ -32,6 +32,7 @@ export function useFeedbackClues(
     FEEDBACK_COLLECTION_STATUSES.Idle,
   )
   const [authUnavailable, setAuthUnavailable] = useState(false)
+  const [sessionQuerySkipped, setSessionQuerySkipped] = useState(false)
   const origin = getFeedbackOrigin(snapshot.baseUrl)
   useEffect(() => {
     if (!origin) {
@@ -58,6 +59,7 @@ export function useFeedbackClues(
         setClues(formatCheckInFeedbackClues(result))
         setScanStatus(result.status)
         setAuthUnavailable(result.authenticatedQueriesUnavailable)
+        setSessionQuerySkipped(!!result.sessionQuerySkipped)
       } catch {
         if (!run.signal.aborted) setScanStatus(FEEDBACK_SCAN_STATUSES.Empty)
       }
@@ -70,6 +72,7 @@ export function useFeedbackClues(
     setClues,
     scanStatus,
     authUnavailable,
+    sessionQuerySkipped,
     scanning:
       scanStatus === FEEDBACK_COLLECTION_STATUSES.Running ||
       scanStatus === FEEDBACK_COLLECTION_STATUSES.Idle,

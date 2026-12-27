@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest"
 
 import {
+  AUTO_CHECKIN_METHOD_IDS,
+  CHECK_IN_AVAILABILITY_MESSAGE_KEYS,
+} from "~/constants/checkIn"
+import {
   countAutoCheckinResultReasonCategories,
   countAutoCheckinResultReasons,
   countAutoCheckinResults,
@@ -20,12 +24,14 @@ import {
 } from "~/features/AutoCheckin/utils/autoCheckin"
 import accountDialog from "~/locales/en/accountDialog.json"
 import autoCheckin from "~/locales/en/autoCheckin.json"
+import { AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS } from "~/services/checkin/autoCheckin/providers/shared"
 import {
   AUTO_CHECKIN_SKIP_CATEGORY,
   type AutoCheckinSkipCategory,
 } from "~/services/checkin/autoCheckin/reasonCatalog"
 import {
   AUTO_CHECKIN_SKIP_REASON,
+  CHECK_IN_RESULT_MESSAGE_KEYS,
   CHECKIN_RESULT_STATUS,
   type AutoCheckinSkipReason,
   type CheckinAccountResult,
@@ -111,7 +117,29 @@ describe("autoCheckin utils", () => {
     ).toEqual([])
   })
 
+  it("does not describe an undated duplicate as today's check-in", async () => {
+    const { t } = await createResourceTestI18n({ en: { autoCheckin } })
+    expect(
+      getAutoCheckinResultMessage(t, {
+        status: "already_checked",
+        messageKey: "autoCheckin:execution.status.alreadyChecked",
+      }),
+    ).toBe("Already checked in")
+  })
+
   describe("translateAutoCheckinMessageKey", () => {
+    it.each(Object.values(AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS))(
+      "renders provider feedback instead of exposing %s",
+      async (key) => {
+        const i18n = await createResourceTestI18n({ en: { autoCheckin } })
+        const params = { checkInUrl: "https://gateway.example/dashboard" }
+        expect(i18n.exists(key)).toBe(true)
+        expect(translateAutoCheckinMessageKey(i18n.t, key, params)).toBe(
+          i18n.t(key, params),
+        )
+      },
+    )
+
     it.each([
       "autoCheckin:providerFallback.alreadyCheckedToday",
       "autoCheckin:providerFallback.checkinSuccessful",
@@ -142,6 +170,7 @@ describe("autoCheckin utils", () => {
       "autoCheckin:skipReasons.detection_disabled",
       "autoCheckin:skipReasons.device_claimed_today",
       "autoCheckin:skipReasons.execution_context_invalid",
+      "autoCheckin:skipReasons.manual_checkin_required",
       "autoCheckin:skipReasons.manual_verification_required",
       "autoCheckin:skipReasons.method_disabled",
       "autoCheckin:skipReasons.method_not_matched",
@@ -260,6 +289,53 @@ describe("autoCheckin utils", () => {
       ).toBe(message)
     },
   )
+
+  it("localizes new unconfirmed skips without reinterpreting previous reward messages", async () => {
+    const { t } = await createResourceTestI18n({ en: { autoCheckin } })
+    const skipped = {
+      status: CHECKIN_RESULT_STATUS.SKIPPED,
+      methodId: AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED,
+    } as const
+    expect(
+      getAutoCheckinResultMessage(t, {
+        ...skipped,
+        messageKey: CHECK_IN_AVAILABILITY_MESSAGE_KEYS.InfistarManual,
+      }),
+    ).toBe(autoCheckin.methods.infistar.manual)
+    expect(
+      getAutoCheckinResultMessage(t, {
+        ...skipped,
+        messageKey: CHECK_IN_RESULT_MESSAGE_KEYS.ManualRewardUnconfirmed,
+      }),
+    ).toBe(autoCheckin.snapshot.manualRewardUnconfirmed)
+  })
+
+  it("explains the daily login requirement even when the session still works", async () => {
+    const { t } = await createResourceTestI18n({ en: { autoCheckin } })
+    expect(
+      getAutoCheckinResultMessage(t, {
+        status: CHECKIN_RESULT_STATUS.FAILED,
+        reasonCode: AUTO_CHECKIN_SKIP_REASON.AUTHENTICATION_REQUIRED,
+        messageKey: CHECK_IN_RESULT_MESSAGE_KEYS.DailyLoginRequired,
+      }),
+    ).toBe(
+      "Sign in to the site again today with this account. In Edit account, import the current session for Cookie authentication or set up login for token authentication. Save and retry check-in.",
+    )
+  })
+
+  it("explains how to use a dashboard session when a site rejects token check-in", async () => {
+    const { t } = await createResourceTestI18n({ en: { autoCheckin } })
+    expect(
+      getAutoCheckinResultMessage(t, {
+        status: CHECKIN_RESULT_STATUS.SKIPPED,
+        reasonCode: AUTO_CHECKIN_SKIP_REASON.PERMISSION_DENIED,
+        messageKey: CHECK_IN_RESULT_MESSAGE_KEYS.DashboardSessionRequired,
+      }),
+    ).toBe(
+      "Check-in requires a website session for this account. Edit the account to use Cookie Authentication or set up login.",
+    )
+  })
 
   it("describes a full balance at the time of the skipped run without current advice", async () => {
     const { t } = await createResourceTestI18n({ en: { autoCheckin } })
@@ -943,6 +1019,7 @@ describe("autoCheckin utils", () => {
         [AUTO_CHECKIN_SKIP_REASON.ACCOUNT_STATE_WRITE_FAILED]: 0,
         [AUTO_CHECKIN_SKIP_REASON.AUTHENTICATION_REQUIRED]: 0,
         [AUTO_CHECKIN_SKIP_REASON.CREDENTIALS_MISSING]: 2,
+        [AUTO_CHECKIN_SKIP_REASON.MANUAL_CHECKIN_REQUIRED]: 0,
         [AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED]: 0,
         [AUTO_CHECKIN_SKIP_REASON.EXECUTION_CONTEXT_INVALID]: 0,
         [AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED]: 0,

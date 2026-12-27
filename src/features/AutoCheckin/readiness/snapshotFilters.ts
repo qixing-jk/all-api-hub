@@ -4,14 +4,20 @@ import {
   AUTO_CHECKIN_METHOD_IDS,
   CHECK_IN_CAMPAIGN_END_MESSAGES,
 } from "~/constants/checkIn"
+import { translateAutoCheckinMessageKey } from "~/features/AutoCheckin/utils/autoCheckin"
 import { getDisabledMethodMessage } from "~/features/CheckIn/disabledMethodMessage"
 import { compareAccountDisplayNames } from "~/services/accounts/utils/accountDisplayName"
+import {
+  isManualOnlyCheckInMethod,
+  isRewardStateCheckInMethod,
+} from "~/services/checkin/autoCheckin/providers/registry"
 import {
   AUTO_CHECKIN_SKIP_CATEGORY,
   getCheckinSkipReasonCategory,
 } from "~/services/checkin/autoCheckin/reasonCatalog"
 import {
   AUTO_CHECKIN_SKIP_REASON,
+  CHECK_IN_RESULT_MESSAGE_KEYS,
   CHECKIN_RESULT_STATUS,
   translateAutoCheckinSkipReason,
   type AutoCheckinAccountSnapshot,
@@ -94,6 +100,13 @@ function reasonMessage(
   message?: AutoCheckinAccountSnapshot["skipMessage"],
 ) {
   if (!reason) return ""
+  if (
+    reason === AUTO_CHECKIN_SKIP_REASON.AUTHENTICATION_REQUIRED &&
+    typeof message === "object" &&
+    message?.messageKey ===
+      CHECK_IN_RESULT_MESSAGE_KEYS.DashboardSessionRequired
+  )
+    return t(CHECK_IN_RESULT_MESSAGE_KEYS.DashboardSessionRequired)
   if (reason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED) {
     const disabled = getDisabledMethodMessage(t, methodId, message)
     if (disabled) return disabled
@@ -107,6 +120,16 @@ export function getAutoCheckinSnapshotStatusReason(
   t: TFunction,
 ) {
   const latest = snapshot.lastResult
+  if (
+    !snapshot.skipReason &&
+    latest?.reasonCode === AUTO_CHECKIN_SKIP_REASON.AUTHENTICATION_REQUIRED &&
+    latest.messageKey === CHECK_IN_RESULT_MESSAGE_KEYS.DailyLoginRequired
+  )
+    return translateAutoCheckinMessageKey(
+      t,
+      latest.messageKey,
+      latest.messageParams,
+    )
   if (
     !snapshot.skipReason ||
     (latest?.methodId === AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn &&
@@ -123,6 +146,13 @@ export function getAutoCheckinSnapshotStatusReason(
     snapshot.campaignEnd
   )
     return t(CHECK_IN_CAMPAIGN_END_MESSAGES[snapshot.campaignEnd])
+  if (
+    snapshot.skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED &&
+    (isManualOnlyCheckInMethod(snapshot.disabledMethodId) ||
+      isRewardStateCheckInMethod(snapshot.disabledMethodId)) &&
+    !snapshot.skipMessage
+  )
+    return t("autoCheckin:snapshot.manualRewardUnconfirmed")
   return reasonMessage(
     t,
     snapshot.skipReason,

@@ -4,6 +4,7 @@ import { RuntimeMessageTypes } from "~/constants/runtimeActions"
 import { SITE_TYPES } from "~/constants/siteType"
 import { getRepairRetryTargets } from "~/services/accounts/accountKeyAutoProvisioning/repairRecovery"
 import { assertInvalidResourceDeleteRequest } from "~/services/accounts/accountKeyAutoProvisioning/repairRequestValidation"
+import { accountRequestIdentityFingerprint } from "~/services/accounts/identity/accountIdentity"
 import {
   ACCOUNT_KEY_RECONCILIATION_INVENTORY_STATUSES,
   ACCOUNT_KEY_RECONCILIATION_OUTCOMES,
@@ -22,7 +23,10 @@ import {
   NATIVE_RESOURCE_MUTATION_CERTAINTIES,
   RESOURCE_FAILURE_CODES,
 } from "~/services/apiAdapters/contracts/resourceNative"
-import { USER_PREFERENCES_STORAGE_KEYS } from "~/services/core/storageKeys"
+import {
+  ACCOUNT_KEY_AUTO_PROVISIONING_STORAGE_KEYS,
+  USER_PREFERENCES_STORAGE_KEYS,
+} from "~/services/core/storageKeys"
 import { API_TYPES } from "~/services/verification/aiApiVerification"
 import { AuthTypeEnum, type SiteAccount } from "~/types"
 import {
@@ -32,8 +36,12 @@ import {
   ACCOUNT_KEY_REPAIR_OUTCOMES,
   ACCOUNT_KEY_REPAIR_PROGRESS_SCHEMA_VERSION,
   ACCOUNT_KEY_REPAIR_SKIP_REASONS,
+  ADD_JOB_ACTIONS as Action,
+  ACCOUNT_KEY_AUTO_PROVISION_MODES as Modes,
+  ADD_JOB_STATUSES as Status,
   type AccountKeyRepairProgress,
 } from "~/types/accountKeyAutoProvisioning"
+import { buildAccountKeyAddJob } from "~~/tests/test-utils/accountKeyAddJob"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 import {
   buildDisplaySiteData,
@@ -1271,6 +1279,94 @@ describe("accountKeyRepair", () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it.each([true, false])(
+    "preserves uncertain add jobs and only blocks batch writes for the same identity (%s)",
+    async (same) => {
+      const account = buildRepairAccount("batch", SITE_TYPES.NEW_API)
+      const job = {
+        ...buildAccountKeyAddJob(account.id, Status.Uncertain),
+        pending: "default",
+        identityFingerprint: await accountRequestIdentityFingerprint(
+          same
+            ? account
+            : {
+                ...account,
+                account_info: { ...account.account_info, id: "202" },
+              },
+        ),
+      }
+      mocks.storageMap.set(
+        ACCOUNT_KEY_AUTO_PROVISIONING_STORAGE_KEYS.ADD_JOBS,
+        [job],
+      )
+      mocks.getAllAccounts.mockResolvedValue([account])
+      const provision = vi.fn(async () => ({
+        certainty: "applied" as const,
+        value: { ref: createRef(account.id, "new") },
+      }))
+      mocks.sessionsByAccountId.set(
+        account.id,
+        createSession({
+          inspect: async () => ({
+            requirements: [automaticRequirement("default", "Default")],
+            items: [],
+          }),
+          provision,
+        }),
+      )
+      const { accountKeyRepairRunner } = await loadRepair()
+      await accountKeyRepairRunner.start()
+      await waitForStoredState(ACCOUNT_KEY_REPAIR_JOB_STATES.Completed)
+      expect(provision).toHaveBeenCalledTimes(same ? 0 : 1)
+      expect(
+        mocks.storageMap.get(
+          ACCOUNT_KEY_AUTO_PROVISIONING_STORAGE_KEYS.ADD_JOBS,
+        ),
+      ).toEqual([job])
+    },
+  )
+  it("excludes add-job retries during a batch creation and releases the account afterwards", async () => {
+    const account = buildRepairAccount("batch", SITE_TYPES.NEW_API)
+    const { actOnAddJob, readAddJobs } =
+      await import("~/services/accounts/accountKeyAutoProvisioning/addJobs")
+    mocks.storageMap.set(ACCOUNT_KEY_AUTO_PROVISIONING_STORAGE_KEYS.ADD_JOBS, [
+      buildAccountKeyAddJob(account.id, Status.Failed, Modes.AllGroups),
+    ])
+    const job = (await readAddJobs())[0]!
+    mocks.getAllAccounts.mockResolvedValue([account])
+    const gate = createDeferred<void>()
+    const provision = vi.fn(async () => {
+      await gate.promise
+      return {
+        certainty: "applied" as const,
+        value: { ref: createRef(account.id, "new") },
+      }
+    })
+    mocks.sessionsByAccountId.set(
+      account.id,
+      createSession({
+        inspect: async () => ({
+          requirements: [automaticRequirement("default", "Default")],
+          items: [],
+        }),
+        provision,
+      }),
+    )
+    const { accountKeyRepairRunner } = await loadRepair()
+    await accountKeyRepairRunner.start()
+    try {
+      await vi.waitFor(() => expect(provision).toHaveBeenCalledOnce())
+      await expect(actOnAddJob(job, Action.Continue)).rejects.toMatchObject({
+        failure: { code: "unavailable" },
+      })
+    } finally {
+      gate.resolve()
+      await waitForStoredState(ACCOUNT_KEY_REPAIR_JOB_STATES.Completed)
+    }
+    await actOnAddJob(job, Action.Continue)
+    expect((await readAddJobs())[0]?.status).toBe("queued")
   })
 
   it("times out a stuck inspection and advances the same origin without accepting late work", async () => {

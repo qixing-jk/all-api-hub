@@ -1,13 +1,19 @@
 import { SITE_TYPES } from "~/constants/siteType"
 import { TURNSTILE_DEFAULT_WAIT_TIMEOUT_MS } from "~/constants/turnstile"
-import type { NewApiCheckInResponse } from "~/services/apiService/newApiFamily/checkInDto"
+import { XMIAOM_REWARD_REFUSALS } from "~/services/apiService/newApiFamily/variants/xmiaomCheckInProtocol"
+import type { XmiaomRewardResponse } from "~/services/apiService/newApiFamily/variants/xmiaomRewardRequests"
 import { buildCompatUserIdHeaders } from "~/services/apiTransport/compatHeaders"
 import { REQUEST_CONFIG } from "~/services/apiTransport/constant"
+import type { AutoCheckinProviderContext } from "~/services/checkin/autoCheckin/providers/contracts"
 import { resolveNativePageCheckinResult } from "~/services/checkin/autoCheckin/providers/newApiNativePage"
 import {
-  fetchCheckedInTodayStatus,
+  checkInPostOptions,
+  createCheckInRequest,
+  getCheckInAccessToken,
+  getCheckInAuthType,
   NEW_API_AWARD_SOURCES,
   NEW_API_MESSAGE_KEYS,
+  readClaimStatus,
   readNewApiAwards,
   resolveCheckInEndpoint,
   resolveCheckInUrl,
@@ -15,18 +21,25 @@ import {
   resolveStandardCheckinResult,
   resolveTurnstilePreTrigger,
   toNewApiMethodStatus,
+  uncertainNewApiClaim,
+  usesDashboardReward,
+  usesDashboardTokenAccount,
   withNewApiStatusConfirmation,
 } from "~/services/checkin/autoCheckin/providers/newApiProtocol"
 import {
   AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS,
   AUTO_CHECKIN_USER_CHECKIN_ENDPOINT,
   createTerminalFailureResult,
-  getEffectiveAuthType,
   manualVerificationMessageKey,
   matchTerminalFailureReason,
   normalizeCheckinMessage,
 } from "~/services/checkin/autoCheckin/providers/shared"
 import type { AutoCheckinProviderOutcome } from "~/services/checkin/autoCheckin/providers/types"
+import {
+  deliverVerifiedReward,
+  isDashboardClientRejection,
+  requireDailyLogin,
+} from "~/services/checkin/autoCheckin/providers/xmiaom/mutation"
 import { reconcileCheckInResult } from "~/services/checkin/autoCheckin/resultReconciliation"
 import { isCheckInObservationCurrent } from "~/services/checkin/statusObservation"
 import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
@@ -34,11 +47,13 @@ import type { SiteAccount } from "~/types"
 import { AuthTypeEnum } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
+  CHECK_IN_RESULT_MESSAGE_KEYS,
   CHECKIN_RESULT_STATUS,
   getAutoCheckinSkipReasonTranslationKey,
 } from "~/types/autoCheckin"
 import {
   TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS,
+  TEMP_WINDOW_RESPONSE_TYPES,
   TEMP_WINDOW_TURNSTILE_STATUSES,
   type TempWindowCheckinPageAction,
 } from "~/types/tempWindowFetch"
@@ -57,6 +72,7 @@ import { joinUrl } from "~/utils/core/url"
 
 import { CHECK_IN_CONFIRMATION_KINDS } from "../confirmation"
 import { resolveVerificationContinuation } from "./verificationContinuationPreference"
+import { reconcileDashboardReceipt } from "./xmiaom/receipt"
 
 type CheckinResult = AutoCheckinProviderOutcome
 
@@ -64,7 +80,7 @@ type CheckinResult = AutoCheckinProviderOutcome
 function supportsSignInCap(account: SiteAccount): boolean {
   return (
     account.site_type === SITE_TYPES.NEW_API &&
-    getEffectiveAuthType(account) === AuthTypeEnum.AccessToken &&
+    getCheckInAuthType(account) === AuthTypeEnum.AccessToken &&
     Boolean(account.account_info.access_token?.trim()) &&
     resolveCheckInEndpoint(account) === AUTO_CHECKIN_USER_CHECKIN_ENDPOINT
   )
@@ -101,7 +117,7 @@ export function isTurnstileRelatedMessage(message: string): boolean {
  * Fetch options used for the verification-assisted replay of the account's check-in route.
  */
 function getAssistedFetchOptions(account: SiteAccount): RequestInit {
-  const authType = getEffectiveAuthType(account)
+  const authType = getCheckInAuthType(account)
 
   const userIdHeaders = buildCompatUserIdHeaders(account.account_info?.id)
 
@@ -111,14 +127,13 @@ function getAssistedFetchOptions(account: SiteAccount): RequestInit {
     ...userIdHeaders,
   }
 
-  const accessToken = account.account_info?.access_token
+  const accessToken = getCheckInAccessToken(account)
   if (accessToken) {
     headers["Authorization"] = `Bearer ${accessToken}`
   }
 
   return {
-    method: "POST",
-    body: "{}",
+    ...checkInPostOptions(account),
     headers,
     credentials: authType === AuthTypeEnum.Cookie ? "include" : "omit",
   }
@@ -140,9 +155,9 @@ function buildAssistedParams(
     pageUrl: checkInUrl,
     fetchUrl,
     fetchOptions: getAssistedFetchOptions(account),
-    responseType: "json",
+    responseType: TEMP_WINDOW_RESPONSE_TYPES.Json,
     accountId: account.id,
-    authType: getEffectiveAuthType(account),
+    authType: getCheckInAuthType(account),
     cookieAuthSessionCookie: account.cookieAuth?.sessionCookie,
     ...(supportsSignInCap(account) ? { allowSignInCap: true } : {}),
     turnstileTimeoutMs: TURNSTILE_DEFAULT_WAIT_TIMEOUT_MS,
@@ -157,18 +172,6 @@ type AssistedParams = ReturnType<typeof buildAssistedParams>
 type AssistedAttempt = {
   response: TempWindowTurnstileFetch | null
   result: CheckinResult
-}
-
-/** A sign-in replay without a definitive outcome must not enter the retry queue. */
-function uncertainSignInClaim(data: unknown): CheckinResult {
-  return {
-    status: CHECKIN_RESULT_STATUS.UNCERTAIN,
-    reasonCode: AUTO_CHECKIN_SKIP_REASON.MUTATION_OUTCOME_UNKNOWN,
-    messageKey: getAutoCheckinSkipReasonTranslationKey(
-      AUTO_CHECKIN_SKIP_REASON.MUTATION_OUTCOME_UNKNOWN,
-    ),
-    data,
-  }
 }
 
 /** Interpret one transport reply independently of which window produced it. */
@@ -186,8 +189,22 @@ function resolveAssistedResponse(
       rawMessage: responseMessage,
       data: undefined,
     }
-  const payload = assisted.data as NewApiCheckInResponse | undefined
+  const payload = assisted.data as XmiaomRewardResponse | undefined
+  if (
+    assisted.success &&
+    usesDashboardReward(account) &&
+    typeof payload?.success !== "boolean"
+  )
+    return uncertainNewApiClaim()
   const message = normalizeCheckinMessage(payload?.message)
+  if (
+    usesDashboardReward(account) &&
+    payload?.success === false &&
+    payload.error_code === XMIAOM_REWARD_REFUSALS.LoginRequired &&
+    !assisted.localError &&
+    (assisted.success || isDashboardClientRejection(assisted.status, message))
+  )
+    return requireDailyLogin()
   // HTTP failures retain the parsed provider refusal in the transport payload.
   const terminalReason =
     payload?.success === false && matchTerminalFailureReason(message)
@@ -227,7 +244,7 @@ function resolveAssistedResponse(
     assisted.transportLifecycle?.upstreamRequestDispatched !== false &&
     payload?.success !== false
   )
-    return uncertainSignInClaim(payload)
+    return uncertainNewApiClaim(payload)
   return {
     status:
       payload?.success === false
@@ -252,6 +269,7 @@ function resolveAssistedResponse(
 async function runAssistedAttempt(input: {
   account: SiteAccount
   assistedParams: AssistedParams
+  beforeRecoveredMutation?: AutoCheckinProviderContext["beforeRecoveredMutation"]
   beforeFetchDispatch?: () => Promise<void>
   useIncognito: boolean
   afterSignInCap?: boolean
@@ -269,11 +287,26 @@ async function runAssistedAttempt(input: {
     ...(input.useIncognito ? { useIncognito: true } : {}),
   }
   // The account may have changed while the user was completing verification.
-  const response = input.beforeFetchDispatch
+  const response = usesDashboardReward(input.account)
     ? await tempWindowTurnstileFetch(request, {
-        beforeFetchDispatch: input.beforeFetchDispatch,
+        withFetchDispatch: (send) =>
+          deliverVerifiedReward(
+            input.account,
+            createCheckInRequest(
+              input.account,
+              request.tempWindowRequestSource,
+              request.protectionBypassExecution,
+            ),
+            input.beforeRecoveredMutation,
+            request.fetchUrl,
+            send,
+          ),
       })
-    : await tempWindowTurnstileFetch(request)
+    : input.beforeFetchDispatch
+      ? await tempWindowTurnstileFetch(request, {
+          beforeFetchDispatch: input.beforeFetchDispatch,
+        })
+      : await tempWindowTurnstileFetch(request)
   const result = resolveAssistedResponse(
     input.account,
     response,
@@ -281,6 +314,19 @@ async function runAssistedAttempt(input: {
     input.responseMessage,
   )
   if (!response) return { response, result }
+  if (
+    usesDashboardReward(input.account) &&
+    result.status === CHECKIN_RESULT_STATUS.UNCERTAIN
+  )
+    return {
+      response,
+      result: await reconcileDashboardReceipt(
+        input.account,
+        response.turnstile?.replayDispatchedAt,
+        input.assistedParams.tempWindowRequestSource,
+        input.assistedParams.protectionBypassExecution,
+      ),
+    }
   const accepted =
     result.status === CHECKIN_RESULT_STATUS.SUCCESS ||
     result.status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED
@@ -291,7 +337,7 @@ async function runAssistedAttempt(input: {
     return { response, result }
 
   // The page may have submitted its own claim before our replay consumed a token.
-  const readback = await fetchCheckedInTodayStatus(
+  const readback = await readClaimStatus(
     input.account,
     input.assistedParams.tempWindowRequestSource,
     input.assistedParams.protectionBypassExecution,
@@ -330,10 +376,19 @@ async function runAssistedAttempt(input: {
     // A sign-in control has no account identity. Confirm the saved account's day.
     const outcome = observation?.checkedInToday
       ? { ...result, awards: result.awards ?? awards }
-      : uncertainSignInClaim(result.data)
+      : uncertainNewApiClaim(result.data)
     return {
       response,
       result: withNewApiStatusConfirmation(input.account, outcome, observation),
+    }
+  }
+  // The dashboard calendar can prove completion despite a rejected replay.
+  if (result.messageKey === CHECK_IN_RESULT_MESSAGE_KEYS.DailyLoginRequired) {
+    return {
+      response,
+      result:
+        resolveNewApiCheckInReadback(observation, { account: input.account }) ??
+        result,
     }
   }
   const reconciled = reconcileCheckInResult({
@@ -357,7 +412,11 @@ async function runAssistedAttempt(input: {
 /** A confirmed outcome or a replay response is stronger than a missing-widget failure. */
 function hasDecisiveAssistedResult(attempt: AssistedAttempt): boolean {
   const { result, response } = attempt
-  if (result.status !== CHECKIN_RESULT_STATUS.FAILED || response?.success)
+  if (
+    result.messageKey === CHECK_IN_RESULT_MESSAGE_KEYS.DailyLoginRequired ||
+    result.status !== CHECKIN_RESULT_STATUS.FAILED ||
+    response?.success
+  )
     return true
   const verification = response?.turnstile
   if (verification?.provider === PAGE_VERIFICATION_PROVIDERS.Cap) {
@@ -379,12 +438,25 @@ function hasDecisiveAssistedResult(attempt: AssistedAttempt): boolean {
 
 /** Choose at most one fallback context; each attempt owns reply parsing and readback. */
 export async function resolveAssistedCheckinResult(params: {
+  beforeRecoveredMutation?: AutoCheckinProviderContext["beforeRecoveredMutation"]
   beforeFetchDispatch?: () => Promise<void>
   account: SiteAccount
   responseMessage: string
   tempWindowRequestSource: TempWindowRequestSource
   protectionBypassExecution: ProtectionBypassExecution
 }): Promise<CheckinResult> {
+  const dashboardReward = usesDashboardReward(params.account)
+  // Avoid opening a verification page for an account disabled during readback.
+  // Navigation and verification can still outlive this check.
+  if (
+    dashboardReward &&
+    params.beforeRecoveredMutation &&
+    !(await params.beforeRecoveredMutation())
+  )
+    return {
+      status: CHECKIN_RESULT_STATUS.SKIPPED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.ACCOUNT_UNAVAILABLE,
+    }
   const checkInUrl = await resolveCheckInUrl(params.account)
   if (!checkInUrl)
     return {
@@ -406,6 +478,9 @@ export async function resolveAssistedCheckinResult(params: {
       native.status !== CHECKIN_RESULT_STATUS.FAILED ||
       action?.trigger?.clicked ||
       action?.clickUnconfirmed ||
+      (usesDashboardTokenAccount(params.account) &&
+        native.reasonCode ===
+          AUTO_CHECKIN_SKIP_REASON.AUTHENTICATION_REQUIRED) ||
       ![
         TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMissing,
         TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMismatch,
@@ -423,13 +498,14 @@ export async function resolveAssistedCheckinResult(params: {
     params.protectionBypassExecution,
   )
   const incognitoAllowed =
-    getEffectiveAuthType(params.account) === AuthTypeEnum.AccessToken
+    getCheckInAuthType(params.account) === AuthTypeEnum.AccessToken
       ? await isAllowedIncognitoAccess()
       : null
   const useIncognito = incognitoAllowed === true
   const attemptInput = {
     account: params.account,
     assistedParams,
+    beforeRecoveredMutation: params.beforeRecoveredMutation,
     beforeFetchDispatch: assistedParams.allowSignInCap
       ? params.beforeFetchDispatch
       : undefined,

@@ -1,6 +1,6 @@
 import { Storage } from "@plasmohq/storage"
 
-import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
+import { accountReadModels } from "~/services/accounts/accountStorage/accountReadModels"
 import { STORAGE_KEYS, STORAGE_LOCKS } from "~/services/core/storageKeys"
 import { withExtensionStorageWriteLock } from "~/services/core/storageWriteLock"
 import { createLogger } from "~/utils/core/logger"
@@ -36,10 +36,14 @@ class StarPromotionStateService {
 
   /** Reads the normalized promotion state, falling back to defaults. */
   async getState(): Promise<StarPromotionState> {
+    return (await this.readState())?.state ?? createDefaultStarPromotionState()
+  }
+
+  private async readState() {
     try {
       const raw = await this.storage.get(STORAGE_KEYS.STAR_PROMOTION_STATE)
       if (this.hasStoredAccountBaseline(raw)) {
-        return normalizeStarPromotionState(raw)
+        return { state: normalizeStarPromotionState(raw), hasBaseline: true }
       }
 
       return await withExtensionStorageWriteLock(
@@ -48,21 +52,25 @@ class StarPromotionStateService {
           const currentRaw = await this.storage.get(
             STORAGE_KEYS.STAR_PROMOTION_STATE,
           )
-          if (this.hasStoredAccountBaseline(currentRaw)) {
-            return normalizeStarPromotionState(currentRaw)
-          }
-
-          const initialized =
+          const snapshot =
             await this.normalizeStateAtStorageBoundary(currentRaw)
-          await this.storage.set(STORAGE_KEYS.STAR_PROMOTION_STATE, initialized)
-          return initialized
+          if (
+            snapshot.hasBaseline &&
+            !this.hasStoredAccountBaseline(currentRaw)
+          ) {
+            await this.storage.set(
+              STORAGE_KEYS.STAR_PROMOTION_STATE,
+              snapshot.state,
+            )
+          }
+          return snapshot
         },
       )
     } catch (error) {
       logger.warn("Failed to read star promotion state", {
         error: error instanceof Error ? error.message : String(error),
       })
-      return createDefaultStarPromotionState()
+      return undefined
     }
   }
 
@@ -79,19 +87,18 @@ class StarPromotionStateService {
 
   private async normalizeStateAtStorageBoundary(
     raw: unknown,
-  ): Promise<StarPromotionState> {
-    if (this.hasStoredAccountBaseline(raw)) {
-      return normalizeStarPromotionState(raw)
-    }
-
-    const accountCount = await this.readAccountCount()
-    if (typeof accountCount !== "number") {
-      throw new Error("Account count unavailable for star promotion baseline")
-    }
-
+    refreshCount = false,
+  ) {
+    const state = normalizeStarPromotionState(raw)
+    const stored = this.hasStoredAccountBaseline(raw)
+    const accountCount =
+      refreshCount || !stored ? await this.readAccountCount() : undefined
+    if (!stored && accountCount !== undefined)
+      state.baselineAccountCount = accountCount
     return {
-      ...normalizeStarPromotionState(raw),
-      baselineAccountCount: accountCount,
+      state,
+      accountCount,
+      hasBaseline: stored || accountCount !== undefined,
     }
   }
 
@@ -101,25 +108,52 @@ class StarPromotionStateService {
    * Account count is read live; failures degrade to the check-in signal only.
    */
   async isThresholdPromptDue(): Promise<boolean> {
-    const [state, accountCount] = await Promise.all([
-      this.getState(),
+    const [snapshot, liveCount] = await Promise.all([
+      this.readState(),
       this.readAccountCount(),
     ])
 
-    const resolvedBaseline = resolveAccountBaseline(state, accountCount)
-    if (resolvedBaseline !== state.baselineAccountCount) {
-      // Persist the lowered high-water mark so a user who deleted accounts is
-      // not stranded below an old peak until their next deferral.
-      await this.mutateState((current) => ({
-        ...current,
-        baselineAccountCount: resolveAccountBaseline(current, accountCount),
-      }))
-    }
+    if (!snapshot) return false
 
-    return shouldShowThresholdPromptOnState(state, {
-      now: Date.now(),
-      accountCount,
-    })
+    // A deferral can land during the count, even if no accounts were removed.
+    // Decide against the latest promotion state without nesting storage locks.
+    try {
+      return await withExtensionStorageWriteLock(
+        STORAGE_LOCKS.STAR_PROMOTION,
+        async () => {
+          const raw = await this.storage.get(STORAGE_KEYS.STAR_PROMOTION_STATE)
+          const state = normalizeStarPromotionState(raw)
+          let accountCount =
+            snapshot.hasBaseline && this.hasStoredAccountBaseline(raw)
+              ? liveCount
+              : undefined
+          // Never compare a pre-lock total with a different baseline.
+          // Also confirm any decrease before writing it back.
+          if (
+            accountCount !== undefined &&
+            (snapshot.state.baselineAccountCount !==
+              state.baselineAccountCount ||
+              accountCount < state.baselineAccountCount)
+          ) {
+            accountCount = await this.readAccountCount()
+          }
+          const baseline = resolveAccountBaseline(state, accountCount)
+          if (baseline !== state.baselineAccountCount) {
+            state.baselineAccountCount = baseline
+            await this.storage.set(STORAGE_KEYS.STAR_PROMOTION_STATE, state)
+          }
+          return shouldShowThresholdPromptOnState(state, {
+            now: Date.now(),
+            accountCount,
+          })
+        },
+      )
+    } catch (error) {
+      logger.warn("Failed to recheck star promotion baseline", {
+        error: error instanceof Error ? error.message : String(error),
+      })
+      return false
+    }
   }
 
   /** Accumulates successful auto check-ins toward the next threshold. */
@@ -133,11 +167,10 @@ class StarPromotionStateService {
 
   /** Applies a non-star exit ("not now" or the close control). */
   async deferThresholdPrompt(): Promise<void> {
-    // Pass the live count: a deferral anchors the next ask to the accounts the
-    // user actually has right now.
-    const accountCount = await this.readAccountCount()
-    await this.mutateState((state) =>
-      deferThresholdPromptOnState(state, { now: Date.now(), accountCount }),
+    await this.mutateState(
+      (state, accountCount) =>
+        deferThresholdPromptOnState(state, { now: Date.now(), accountCount }),
+      { refreshCount: true },
     )
   }
 
@@ -154,42 +187,44 @@ class StarPromotionStateService {
     starred: boolean,
     observation?: { starRemoved: boolean },
   ): Promise<void> {
-    const accountCount = starred ? undefined : await this.readAccountCount()
-    await this.mutateState((state) => {
-      // An initial unstarred page can be stale in a different repository tab.
-      if (
-        !starred &&
-        !observation?.starRemoved &&
-        state.completionSource === STAR_PROMOTION_COMPLETION_SOURCES.Detected
-      )
-        return state
-      if (
-        !starred &&
-        state.completionSource === STAR_PROMOTION_COMPLETION_SOURCES.Detected
-      ) {
-        return {
-          ...deferThresholdPromptOnState(
-            {
-              ...state,
-              status: STAR_PROMOTION_STATUSES.Active,
-              completionSource: undefined,
-            },
-            { now: Date.now(), accountCount },
-          ),
-          githubStarred: false,
+    await this.mutateState(
+      (state, accountCount) => {
+        // An initial unstarred page can be stale in a different repository tab.
+        if (
+          !starred &&
+          !observation?.starRemoved &&
+          state.completionSource === STAR_PROMOTION_COMPLETION_SOURCES.Detected
+        )
+          return state
+        if (
+          !starred &&
+          state.completionSource === STAR_PROMOTION_COMPLETION_SOURCES.Detected
+        ) {
+          return {
+            ...deferThresholdPromptOnState(
+              {
+                ...state,
+                status: STAR_PROMOTION_STATUSES.Active,
+                completionSource: undefined,
+              },
+              { now: Date.now(), accountCount },
+            ),
+            githubStarred: false,
+          }
         }
-      }
-      return {
-        ...(starred ? completeStarPromotionOnState(state) : state),
-        ...(starred &&
-        state.completionSource !==
-          STAR_PROMOTION_COMPLETION_SOURCES.Confirmed &&
-        state.status !== STAR_PROMOTION_STATUSES.Completed
-          ? { completionSource: STAR_PROMOTION_COMPLETION_SOURCES.Detected }
-          : {}),
-        githubStarred: starred,
-      }
-    })
+        return {
+          ...(starred ? completeStarPromotionOnState(state) : state),
+          ...(starred &&
+          state.completionSource !==
+            STAR_PROMOTION_COMPLETION_SOURCES.Confirmed &&
+          state.status !== STAR_PROMOTION_STATUSES.Completed
+            ? { completionSource: STAR_PROMOTION_COMPLETION_SOURCES.Detected }
+            : {}),
+          githubStarred: starred,
+        }
+      },
+      { refreshCount: !starred && !!observation?.starRemoved },
+    )
   }
 
   /** Subscribes to normalized promotion-state changes across extension contexts. */
@@ -223,7 +258,7 @@ class StarPromotionStateService {
    */
   private async readAccountCount(): Promise<number | undefined> {
     try {
-      return (await accountQueries.getAllAccounts()).length
+      return await accountReadModels.getManagedAccountCount()
     } catch (error) {
       logger.debug("Account count unavailable for star prompt evaluation", {
         error: error instanceof Error ? error.message : String(error),
@@ -233,18 +268,26 @@ class StarPromotionStateService {
   }
 
   private async mutateState(
-    transform: (state: StarPromotionState) => StarPromotionState,
+    transform: (
+      state: StarPromotionState,
+      accountCount?: number,
+    ) => StarPromotionState,
+    options?: { refreshCount: boolean },
   ): Promise<void> {
     try {
       await withExtensionStorageWriteLock(
         STORAGE_LOCKS.STAR_PROMOTION,
         async () => {
-          const current = await this.normalizeStateAtStorageBoundary(
-            await this.storage.get(STORAGE_KEYS.STAR_PROMOTION_STATE),
-          )
+          const { state, hasBaseline, accountCount } =
+            await this.normalizeStateAtStorageBoundary(
+              await this.storage.get(STORAGE_KEYS.STAR_PROMOTION_STATE),
+              options?.refreshCount,
+            )
+          const next = transform(state, accountCount)
+          // Save independent choices without persisting the normalized placeholder zero.
           await this.storage.set(
             STORAGE_KEYS.STAR_PROMOTION_STATE,
-            transform(current),
+            hasBaseline ? next : { ...next, baselineAccountCount: undefined },
           )
         },
       )

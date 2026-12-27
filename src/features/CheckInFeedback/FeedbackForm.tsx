@@ -57,8 +57,14 @@ export function FeedbackForm({
     reloading,
     handleReloadExecution,
   } = useFeedbackDetails(initialSnapshot, auth, reloadExecution)
-  const { clues, setClues, scanStatus, authUnavailable, scanning } =
-    useFeedbackClues(initialSnapshot, auth)
+  const {
+    clues,
+    setClues,
+    scanStatus,
+    authUnavailable,
+    sessionQuerySkipped,
+    scanning,
+  } = useFeedbackClues(initialSnapshot, auth)
   const origin = getFeedbackOrigin(snapshot.baseUrl)
   const sharedOrigin = includeAddress ? origin : null
   const reportInput = {
@@ -179,6 +185,7 @@ export function FeedbackForm({
           scanStatus={scanStatus}
           scanning={scanning}
           authUnavailable={authUnavailable}
+          sessionQuerySkipped={sessionQuerySkipped}
           recordState={recordState}
           reloading={reloading}
           reloadExecution={reloadExecution ? handleReloadExecution : undefined}

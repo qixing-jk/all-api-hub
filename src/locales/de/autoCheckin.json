@@ -150,6 +150,7 @@
       "retryFailed": "Wiederholung fehlgeschlagen: {{error}}",
       "runFailed": "Fehler beim Ausführen des automatischen Check-ins: {{error}}",
       "statusVerificationFailed": "Der ausgewählte Check-in-Status konnte nicht verifiziert werden. Versuchen Sie es erneut oder öffnen Sie die Kontoseite.",
+      "statusVerificationMethodChanged": "Die Check-in-Methode wurde geändert. Dieses Ergebnis gehört zur vorherigen Methode.",
       "statusVerificationNotSaved": "Der Check-in-Status wurde gelesen, aber nicht gespeichert",
       "statusVerificationUnsupported": "Diese Check-in-Methode kann den Status von heute nicht lesen",
       "uiOpenPretriggerDidNotStart": "UI-Open-Pre-Trigger wurde nicht gestartet: {{reason}}",
@@ -183,8 +184,10 @@
       "uiOpenPretriggerEligible": "UI-Open-Pre-Trigger ist berechtigt."
     },
     "warning": {
+      "quickWebsiteCheckIn": "Auf der Website einchecken. Unter „{{page}} → {{results}}“ in der Zeile dieses Kontos „{{more}} → {{verify}}“ auswählen.",
       "runCompletedPendingConfirmation": "Einige Check-ins warten auf Bestätigung. Details finden Sie in den Ergebnissen.",
-      "runCompletedWithFailures": "Beim automatischen Check-in sind Fehler aufgetreten. Details finden Sie in den Ergebnissen."
+      "runCompletedWithFailures": "Beim automatischen Check-in sind Fehler aufgetreten. Details finden Sie in den Ergebnissen.",
+      "websiteCheckInPending": "Für heute liegt noch kein Check-in vor."
     }
   },
   "methods": {
@@ -207,6 +210,14 @@
       "hold": "Ihr vorheriger Check-in wird überprüft. Versuchen Sie es erneut, sobald die Website ihn bestätigt hat.",
       "ineligible": "Dieses Konto ist derzeit nicht für den Check-in berechtigt. Wenden Sie sich an die Websiteverwaltung.",
       "migration": "Der Check-in ist möglich, sobald die Website die bisherigen Check-in-Einträge übertragen hat."
+    },
+    "infistar": {
+      "blocked": "Dieses Konto kann die Belohnung derzeit nicht erhalten.",
+      "checked": "Bei der letzten Abfrage war der tägliche Check-in abgeschlossen.",
+      "description": "Die Erweiterung liest den Status des Prämiencenters und holt eine berechtigte tägliche Belohnung automatisch ab. Nach dem Speichern öffnet das Check-in-Symbol in der Kontoliste standardmäßig das Prämiencenter. Eine eigene Check-in-Seite hat Vorrang.",
+      "exhausted": "Der monatliche Prämienpool ist leer. Er wird am Ersten des nächsten Monats erneuert.",
+      "manual": "Der tägliche Check-in ist verfügbar.",
+      "paymentRequired": "Das Prämiencenter setzt eine gültige Zahlung auf der offiziellen Website voraus. Gutscheincodes und Aktionsguthaben zählen nicht."
     },
     "kakouAi": {
       "assistanceOff": "Nutzen Sie die Prämienseite oder wählen Sie im Konto „Auf mich warten“.",
@@ -233,12 +244,15 @@
       "guguga": "GuGuGa API",
       "hanhegufei": "Hanhegufei",
       "hiyo": "Hiyo Free",
+      "hqb": "Huaqiangbei AI",
       "hubway": "HUBWAY",
       "huihui": "Huihui Cloud",
+      "infistar": "Infistar",
       "jarvisAi": "JarvisAI",
       "kakouAi": "Kakou AI",
       "linxi": "100xLabs",
       "loxo": "Loxo",
+      "nbapi": "NBAPI",
       "nexavlinks": "NexaVlinks",
       "omniAi": "OmniAi",
       "openMinds": "OpenMinds",
@@ -253,10 +267,18 @@
       "xingchi": "Xingchi",
       "xingya": "Xingya",
       "xishuApi": "Xishu API",
-      "ybo": "YBO"
+      "xmiaom": "Xmiaom",
+      "ybo": "YBO",
+      "zdxjl": "ZDXJL"
+    },
+    "stellaisle": {
+      "monthlyRecharge": "Für den täglichen Check-in auf dieser Website ist in diesem Monat eine Aufladung in beliebiger Höhe erforderlich."
     },
     "vcGift": {
       "description": "Prämien werden dem Geschenkguthaben gutgeschrieben und gelten nur für berechtigte Gruppen. Auszahlung und Übertragung sind nicht möglich. Falls eine Sicherheitsprüfung nötig ist, melden Sie sich im Dashboard der Website für den täglichen Bonus an."
+    },
+    "websiteCheckIn": {
+      "description": "Die Erweiterung prüft nur den Status. Checke selbst bei {{source}} ein."
     },
     "wuxiankeneng": {
       "alreadyCheckedOn": "Versuch am {{day}}. Die Website meldete einen bereits erfolgten Check-in.",
@@ -275,9 +297,15 @@
     "authorizationVerification": "Die Prüfung bei {{provider}} hat die Anmeldung bei AgentRouter blockiert.",
     "checkinAppRequired": "Die Website hat den Check-in abgelehnt. Prüfe in der offiziellen App, ob du teilnehmen kannst.",
     "checkinFailed": "Check-in fehlgeschlagen, die Website hat keinen Grund genannt. Versuchen Sie es später erneut oder checken Sie manuell ein.",
+    "checkinRulesConfirmation": "Lies die Check-in-Regeln auf der Website. Wenn du einverstanden bist, bestätige sie und checke dort ein. Aktualisiere dann dein Konto in der Erweiterung. {{checkInUrl}}",
+    "checkinSessionUnconfirmed": "Check-in nicht bestätigt. Melde dich mit diesem Konto auf der Website an und prüfe den Eintrag für den Tag des Versuchs, bevor du es erneut versuchst.",
     "checkinSuccessful": "Check-in erfolgreich",
     "checkinVerificationRequired": "Schließen Sie die Verifizierung auf der Check-in-Seite ab. Prüfen Sie den heutigen Eintrag und aktualisieren Sie dann das Konto in der Erweiterung. {{checkInUrl}}",
     "creditDelayed": "Check-in erfolgreich. Die Punkte werden später gutgeschrieben.",
+    "dailyLoginCookie": "Melde dich heute mit diesem Konto erneut auf der Website an. Importiere unter „Konto bearbeiten“ die aktuelle Sitzung. Speichere und versuche den Check-in erneut.",
+    "dailyLoginRequired": "Melde dich heute mit diesem Konto erneut auf der Website an. Importiere unter „Konto bearbeiten“ bei Cookie-Authentifizierung die aktuelle Sitzung oder richte bei Token-Authentifizierung die Anmeldung ein. Speichere und versuche den Check-in erneut.",
+    "dailyLoginToken": "Melde dich heute mit diesem Konto erneut auf der Website an. Richte unter „Konto bearbeiten“ eine Anmeldemethode ein. Speichere und versuche den Check-in erneut.",
+    "dashboardSessionRequired": "Zum Einchecken brauchst du eine Sitzung auf der Website für dieses Konto. Bearbeite das Konto und wähle die Cookie-Authentifizierung oder richte die Anmeldung ein.",
     "endpointNotSupported": "Ein während des Check-ins angefragter Endpunkt ist nicht verfügbar oder wird nicht unterstützt. Öffnen Sie die Website und prüfen Sie den Anmelde- und Check-in-Ablauf. Falls das Problem weiterhin besteht, stellen Sie einen neuen Ausführungsbericht bereit.",
     "linuxDoLogin": "Die Anmeldung bei AgentRouter blieb auf der Anmeldeseite von Linux DO stehen. Melde dich in diesem Browser bei Linux DO an und versuche es erneut.",
     "linuxDoTimeout": "Zeitüberschreitung bei der Anmeldung bei AgentRouter über Linux DO. Prüfe vor einem neuen Versuch deine Linux DO-Sitzung und den heutigen Check-in.",
@@ -361,6 +389,7 @@
     "execution_context_invalid": "Dieser Lauf konnte keine nutzbare Anmeldung herstellen. Starten Sie den Check-in erneut.",
     "login_provider_in_use": "Diese Anmeldemethode nutzt bereits ein anderes AgentRouter-Konto. Wählen Sie eine andere oder ändern Sie es dort.",
     "login_provider_required": "Kontoanmeldung nicht konfiguriert. Bearbeiten Sie das Konto und richten Sie die Anmeldung ein.",
+    "manual_checkin_required": "Checke auf der Website ein und wähle dann Mehr → Status prüfen.",
     "manual_verification_required": "Menschliche Verifizierung offen. Bitte auf der Website abschließen.",
     "method_disabled": "Diese Website hat den Check-in derzeit ausgeschaltet.",
     "method_not_matched": "Die Check-in-Methode passt nicht mehr zu dieser Website. Erkennen Sie sie erneut.",
@@ -388,7 +417,8 @@
       "methodSelected": "Ausgewählt",
       "pending": "Ausstehend",
       "providerAvailable": "Verfügbar",
-      "providerUnavailable": "Nicht verfügbar"
+      "providerUnavailable": "Nicht verfügbar",
+      "statusOnly": "Nur Statusabfrage"
     },
     "description": "Zeigt die beim letzten Lauf erfasste Kontobereitschaft. Ausstehende Konten nehmen am Check-in teil, wenn Sie auf „Jetzt ausführen“ klicken oder wenn die geplante Zeit erreicht ist.",
     "filters": {
@@ -409,6 +439,7 @@
       "statusAll": "Alle letzten Status",
       "statusLabel": "Nach letztem Status filtern"
     },
+    "manualRewardUnconfirmed": "Der Anspruch auf die Belohnung ist unbestätigt. Erkenne die Check-in-Methode erneut.",
     "table": {
       "autoCheckin": "Automatischer Check-in",
       "lastResult": "Aktualisiert",

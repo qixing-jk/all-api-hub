@@ -4,7 +4,10 @@ import { RuntimeActionIds } from "~/constants/runtimeActions"
 import type { VerificationContext } from "~/services/browserLogin/verificationContexts"
 import { focusVerificationWindow } from "~/services/browsingContext/verificationFocus"
 import { deliverTurnstileAssistNotice } from "~/services/checkin/turnstile/assistDelivery"
-import { probeTurnstilePageApi } from "~/services/checkin/turnstile/pageApi"
+import {
+  probeTurnstilePageApi,
+  probeTurnstilePageStatus,
+} from "~/services/checkin/turnstile/pageApi"
 import {
   BROWSER_NOTIFICATION_AVAILABILITY,
   getBrowserNotificationAvailability,
@@ -307,9 +310,26 @@ export function createTempContextTurnstileAssist({
   async function readTurnstilePageApiForTab(
     tabId: number | undefined,
     allowExecute: boolean,
+    statusOnly = false,
   ) {
     if (typeof tabId !== "number" || !hasTab(tabId)) {
-      return { success: false, token: null, hasApi: false }
+      return statusOnly
+        ? { success: false, hasApi: false, hasToken: false }
+        : { success: false, token: null, hasApi: false }
+    }
+
+    if (statusOnly) {
+      const probe = await executeMainWorldFunction(
+        tabId,
+        probeTurnstilePageStatus,
+        [allowExecute],
+      )
+      return {
+        success: true,
+        hasApi: Boolean(probe?.hasApi),
+        hasToken: probe?.hasToken === true,
+        executed: probe?.executed === true,
+      }
     }
 
     const probe = await executeMainWorldFunction(tabId, probeTurnstilePageApi, [
@@ -326,7 +346,12 @@ export function createTempContextTurnstileAssist({
    * Handles Turnstile assist messages from the temp tab content script.
    */
   function handleTurnstileAssistMessage(
-    request: { action?: string; requestId?: unknown; allowExecute?: unknown },
+    request: {
+      action?: string
+      requestId?: unknown
+      allowExecute?: unknown
+      statusOnly?: unknown
+    },
     sender: browser.runtime.MessageSender,
     sendResponse: (response?: unknown) => void,
   ) {
@@ -353,6 +378,7 @@ export function createTempContextTurnstileAssist({
       void readTurnstilePageApiForTab(
         sender.tab?.id,
         request.allowExecute === true,
+        request.statusOnly === true,
       ).then(sendResponse)
       return true
     }

@@ -3,43 +3,62 @@ import {
   LOGIN_VERIFICATION_REASONS,
 } from "~/constants/browserLogin"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
+import { CHECKIN_PAGE_ACTION_TARGET_MAX_WAIT_MS } from "~/constants/turnstile"
 import { loginAccount } from "~/services/accountLogin"
-import { resolveAccountLogin } from "~/services/accountLogin/configCodec"
 import { accountCheckInState } from "~/services/accounts/accountStorage/accountCheckInState"
 import { normalizeAccountIdentity } from "~/services/accounts/identity/accountIdentity"
+import { isStellaisleDeployment } from "~/services/accountSiteDefinitions/deployments"
 import type { AccountAuthenticatedSession } from "~/services/apiAdapters/contracts/accountLogin"
 import {
   createNewApiAuthenticatedSessionRequest,
+  NEW_API_SESSION_IDENTITY_ERRORS,
   NewApiSessionIdentityError,
+  verifyNewApiSessionIdentity,
 } from "~/services/apiAdapters/newApi/account/authenticatedSession"
+import { type XmiaomRule } from "~/services/apiService/newApiFamily/variants/xmiaomRewardRequests"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
+import type { TempContextTaskLocalHooks } from "~/services/browsingContext/tempPage/contracts"
 import { ProtectionPageTimeoutError } from "~/services/browsingContext/tempPage/tempContextProtectionGuards"
 import { readNativeCheckInPageHint } from "~/services/checkin/autoCheckin/configuration/nativePagePath"
+import {
+  CHECK_IN_CONFIRMATION_KINDS,
+  withCheckInConfirmation,
+} from "~/services/checkin/autoCheckin/confirmation"
 import type { AutoCheckinProviderContext } from "~/services/checkin/autoCheckin/providers/contracts"
 import {
+  alreadyCheckedResult,
   fetchCheckedInTodayStatus,
+  getCheckInAuthType,
   getProviderErrorMessage,
-  NEW_API_AWARD_SOURCES,
-  readNewApiAwards,
+  isCheckInAccountCurrent,
+  readClaimStatus,
+  resolveCheckInLogin,
   resolveCheckInUrl,
   resolveNewApiCheckInReadback,
   resolveTurnstilePreTrigger,
+  unavailableCheckInStatus,
+  uncertainNewApiClaim,
+  usesDashboardReward,
+  usesDashboardTokenAccount,
   withNewApiStatusConfirmation,
 } from "~/services/checkin/autoCheckin/providers/newApiProtocol"
 import {
   AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS,
-  getEffectiveAuthType,
+  createTerminalFailureResult,
   manualVerificationMessageKey,
   resolveCheckinLoginFailure,
   resolveNativePageFailureResult,
   resolveProviderErrorResult,
 } from "~/services/checkin/autoCheckin/providers/shared"
 import type { AutoCheckinProviderOutcome } from "~/services/checkin/autoCheckin/providers/types"
+import { requireCheckInRuleConfirmation } from "~/services/checkin/autoCheckin/providers/xmiaom/mutation"
 import {
   discoverNativeCheckInPage,
   type NativeCheckInPageProbe,
 } from "~/services/checkin/discovery/nativePageDiscovery"
 import { scanNativeCheckInPageSources } from "~/services/checkin/discovery/nativePageScan"
+import type { TriggerCheckinPageActionResult } from "~/services/checkin/pageActionMessage"
+import { isCheckInObservationCurrent } from "~/services/checkin/statusObservation"
 import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import type { SiteAccount } from "~/types"
 import {
@@ -56,15 +75,20 @@ import {
   PAGE_VERIFICATION_STATUSES,
   TURNSTILE_PRE_TRIGGER_KINDS,
   type CheckinPageActionTriggerResult,
+  type TurnstilePreTrigger,
 } from "~/types/turnstile"
+import { isMessageReceiverUnavailableError } from "~/utils/browser/runtimeMessages"
 import { tempWindowTriggerCheckinPageAction } from "~/utils/browser/tempWindowFetch"
 import { safeRandomUUID } from "~/utils/core/identifier"
 
 import { resolveVerificationContinuation } from "./verificationContinuationPreference"
+import { unconfirmedDashboardSession } from "./xmiaom/receipt"
 
 type CheckinResult = AutoCheckinProviderOutcome
 const NATIVE_PAGE_STATUS_POLL_TIMEOUT_MS = 8_000
 const NATIVE_PAGE_STATUS_POLL_INTERVAL_MS = 1_000
+/** The /start calendar places its single check-in control in the card header. */
+const STELLAISLE_CHECK_IN_BUTTON_SELECTOR = "#checkin header button"
 /**
  * Poll the server-side check-in status after a native page click.
  */
@@ -78,13 +102,10 @@ async function pollCheckedInTodayStatus(
   let lastStatus: Awaited<ReturnType<typeof fetchCheckedInTodayStatus>>
 
   while (Date.now() <= deadline) {
-    lastStatus = await fetchCheckedInTodayStatus(
+    lastStatus = await readClaimStatus(
       account,
       tempWindowRequestSource,
       protectionBypassExecution,
-      false,
-      request?.abortSignal,
-      Boolean(request),
       request,
     )
     if (lastStatus?.checkedInToday === true) return lastStatus
@@ -107,6 +128,10 @@ async function pollCheckedInTodayStatus(
 type NativePageParams = {
   account: SiteAccount
   responseMessage: string
+  confirmRule?: (
+    rule: XmiaomRule,
+    request: ApiServiceRequest,
+  ) => Promise<CheckinResult | undefined>
   tempWindowRequestSource: TempWindowRequestSource
   protectionBypassExecution: ProtectionBypassExecution
   mutationLifecycle?: AutoCheckinProviderContext["mutationLifecycle"]
@@ -117,10 +142,17 @@ type NativePageParams = {
 async function checkInWithAccountSession(
   params: NativePageParams,
   checkInUrl: string,
-  login: NonNullable<ReturnType<typeof resolveAccountLogin>>,
+  login: NonNullable<ReturnType<typeof resolveCheckInLogin>>,
 ): Promise<CheckinResult> {
   let outcome: CheckinResult | undefined
   let attempted = false
+  const unconfirmed = (): CheckinResult =>
+    usesDashboardReward(params.account)
+      ? unconfirmedDashboardSession()
+      : {
+          status: CHECKIN_RESULT_STATUS.UNCERTAIN,
+          reasonCode: AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
+        }
   const result = await loginAccount({
     account: params.account,
     methodId: login.methodId,
@@ -151,10 +183,7 @@ async function checkInWithAccountSession(
         )
       } catch (error) {
         if (attempted) {
-          outcome = {
-            status: CHECKIN_RESULT_STATUS.UNCERTAIN,
-            reasonCode: AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
-          }
+          outcome = unconfirmed()
           return
         }
         if (error instanceof ProtectionPageTimeoutError) {
@@ -171,7 +200,7 @@ async function checkInWithAccountSession(
             action: {
               success: false,
               reason:
-                error.kind === "missing"
+                error.kind === NEW_API_SESSION_IDENTITY_ERRORS.Missing
                   ? TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMissing
                   : TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMismatch,
             },
@@ -188,11 +217,7 @@ async function checkInWithAccountSession(
   })
   if (result.status === BROWSER_LOGIN_STATUS.Authenticated && outcome)
     return outcome
-  if (attempted)
-    return {
-      status: CHECKIN_RESULT_STATUS.UNCERTAIN,
-      reasonCode: AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
-    }
+  if (attempted) return unconfirmed()
   return resolveCheckinLoginFailure(result, checkInUrl, login.methodId)
 }
 
@@ -212,6 +237,28 @@ async function performNativeSessionCheckin(
     await session.waitForReadyPage(url)
   }
   await navigate(checkInUrl)
+  const dashboard = usesDashboardReward(params.account)
+  const readSessionStatus = async () => {
+    const request = await createNewApiAuthenticatedSessionRequest(
+      session,
+      params.account,
+    )
+    const status = await fetchCheckedInTodayStatus(
+      params.account,
+      params.tempWindowRequestSource,
+      params.protectionBypassExecution,
+      false,
+      session.abortSignal,
+      true,
+      request,
+    )
+    if (dashboard && status?.checkedInToday)
+      await verifyNewApiSessionIdentity(
+        request,
+        String(params.account.account_info.id),
+      )
+    return { request, status }
+  }
   const pageTrigger = resolveTurnstilePreTrigger(params.account)
   if (pageTrigger.kind !== TURNSTILE_PRE_TRIGGER_KINDS.None) {
     const discovered = await discoverNativeCheckInPage({
@@ -233,7 +280,14 @@ async function performNativeSessionCheckin(
           send: (action, details) => session.sendSiteAction(action, details),
         }),
     })
-    if (!discovered)
+    if (!discovered) {
+      // A completed dashboard can hide its claim button.
+      if (usesDashboardTokenAccount(params.account)) {
+        const { status } = await readSessionStatus()
+        if (status?.checkedInToday)
+          return alreadyCheckedResult(params.account, status)
+        if (status?.enabled === false) return unavailableCheckInStatus(false)
+      }
       return resolveNativePageFailureResult({
         action: {
           success: false,
@@ -241,6 +295,7 @@ async function performNativeSessionCheckin(
         },
         checkInUrl,
       })
+    }
     checkInUrl = discovered
   }
 
@@ -252,52 +307,41 @@ async function performNativeSessionCheckin(
     if (!prepared.success)
       throw new Error("Native check-in target is unavailable")
   }
-  let trigger:
-    (CheckinPageActionTriggerResult & { success: boolean }) | undefined
+  let trigger: CheckinPageActionTriggerResult | undefined
   let preparationOutcome: CheckinResult | undefined
-  let dispatched = false
+  let dispatchedAt: number | undefined
   let request: ApiServiceRequest | undefined
+  const beforeSend = async () => {
+    if (
+      await isCheckInAccountCurrent(
+        params.account,
+        params.beforeRecoveredMutation,
+      )
+    )
+      return
+    preparationOutcome = {
+      status: CHECKIN_RESULT_STATUS.SKIPPED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.ACCOUNT_UNAVAILABLE,
+    }
+    throw new Error("Dashboard check-in is no longer admitted")
+  }
   try {
-    trigger = await session.sendSiteAction(
+    const reply = await session.sendSiteAction<TriggerCheckinPageActionResult>(
       RuntimeActionIds.ContentTriggerCheckinPageAction,
       async () => {
         // Both page protection and target rendering have settled before proof.
-        request = await createNewApiAuthenticatedSessionRequest(
-          session,
-          params.account,
-        )
-        const status = await fetchCheckedInTodayStatus(
-          params.account,
-          params.tempWindowRequestSource,
-          params.protectionBypassExecution,
-          false,
-          session.abortSignal,
-          true,
-          request,
-        )
-        if (status?.checkedInToday === true)
-          preparationOutcome = withNewApiStatusConfirmation(
-            params.account,
-            {
-              status: CHECKIN_RESULT_STATUS.ALREADY_CHECKED,
-              awards: readNewApiAwards(
-                params.account,
-                status.todayRecord,
-                NEW_API_AWARD_SOURCES.Status,
-              ),
-            },
-            status,
-          )
-        else if (status?.enabled !== true || status.checkedInToday !== false)
-          preparationOutcome = {
-            status: CHECKIN_RESULT_STATUS.FAILED,
-            reasonCode:
-              status?.enabled === false
-                ? AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED
-                : AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE,
-          }
-        if (
-          !preparationOutcome &&
+        const observation = await readSessionStatus()
+        const { status } = observation
+        request = observation.request
+        if (status?.checkedInToday === true) {
+          preparationOutcome = alreadyCheckedResult(params.account, status)
+        } else if (status?.enabled !== true || status.checkedInToday !== false)
+          preparationOutcome = unavailableCheckInStatus(status?.enabled)
+        else if (status.rule?.requires_confirmation === true) {
+          preparationOutcome = params.confirmRule
+            ? await params.confirmRule(status.rule, request)
+            : requireCheckInRuleConfirmation(checkInUrl)
+        } else if (
           params.beforeRecoveredMutation &&
           !(await params.beforeRecoveredMutation())
         ) {
@@ -309,9 +353,17 @@ async function performNativeSessionCheckin(
         if (preparationOutcome)
           throw new Error("Native check-in does not require a click")
         onDispatch()
-        dispatched = true
+        dispatchedAt = Date.now()
         return {
           allowManualVerification,
+          // The receiving document may have changed after the last session read.
+          ...(dashboard
+            ? {
+                expectedUserId: String(params.account.account_info.id),
+                siteType: params.account.site_type,
+                url: checkInUrl,
+              }
+            : {}),
           trigger: {
             ...pageTrigger,
             ...(pageTrigger.kind === TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector
@@ -321,10 +373,33 @@ async function performNativeSessionCheckin(
           },
         }
       },
+      dashboard && params.beforeRecoveredMutation ? beforeSend : undefined,
     )
+    if (
+      reply?.success === false &&
+      (reply.reason ===
+        TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMissing ||
+        reply.reason ===
+          TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMismatch)
+    )
+      return resolveNativePageFailureResult({
+        action: { success: false, reason: reply.reason },
+        checkInUrl,
+      })
+    if (reply?.success) trigger = reply
   } catch (error) {
     if (preparationOutcome) return preparationOutcome
-    if (!dispatched) throw error
+    if (dispatchedAt === undefined) throw error
+    // Preparation runs before delivery. Exhausting receiver retries proves
+    // that none of the attempts could have clicked the dashboard button.
+    if (dashboard && isMessageReceiverUnavailableError(error))
+      return resolveNativePageFailureResult({
+        action: {
+          success: false,
+          reason: TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.TriggerFailed,
+        },
+        checkInUrl,
+      })
     // A lost reply cannot authorize another click. Confirm using reads only.
   }
   if (trigger?.clicked === false) {
@@ -346,6 +421,21 @@ async function performNativeSessionCheckin(
     params.protectionBypassExecution,
     request,
   )
+  // Neither a grant nor permission to retry can come from a different session.
+  if (dashboard) {
+    if (
+      !request ||
+      !observed ||
+      dispatchedAt === undefined ||
+      !isCheckInObservationCurrent(dispatchedAt, undefined, observed.observedAt)
+    )
+      return unconfirmedDashboardSession()
+    await verifyNewApiSessionIdentity(
+      request,
+      String(params.account.account_info.id),
+    )
+    if (!trigger && !observed.checkedInToday) return uncertainNewApiClaim()
+  }
   const confirmed = resolveNewApiCheckInReadback(observed, {
     account: params.account,
     status: CHECKIN_RESULT_STATUS.SUCCESS,
@@ -385,8 +475,15 @@ export async function resolveNativePageCheckinResult(
       rawMessage: params.responseMessage,
     }
   }
-  const login = resolveAccountLogin(params.account)
+  const isStellaisle = isStellaisleDeployment(params.account.site_url)
+  const login = isStellaisle ? undefined : resolveCheckInLogin(params.account)
   if (login) return checkInWithAccountSession(params, checkInUrl, login)
+  // The site's button sends its own request. Even a matching browser user
+  // cannot bind that click to the private Cookie used by a token account.
+  if (usesDashboardTokenAccount(params.account))
+    return createTerminalFailureResult({
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.AUTHENTICATION_REQUIRED,
+    })
   const expectedUserId = normalizeAccountIdentity(
     params.account.account_info?.id,
   )
@@ -404,24 +501,66 @@ export async function resolveNativePageCheckinResult(
   const allowManualVerification = await resolveVerificationContinuation(
     params.account.checkIn ?? {},
   )
+  const trigger: TurnstilePreTrigger = isStellaisle
+    ? {
+        kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
+        selector: STELLAISLE_CHECK_IN_BUTTON_SELECTOR,
+        targetWaitMs: CHECKIN_PAGE_ACTION_TARGET_MAX_WAIT_MS,
+        throttle: { maxAttempts: 1 },
+      }
+    : resolveTurnstilePreTrigger(params.account)
+  const dashboard = usesDashboardReward(params.account)
+  const beforeNativePageAction: NonNullable<
+    TempContextTaskLocalHooks["beforeNativePageAction"]
+  > = async () => {
+    if (!params.beforeRecoveredMutation) return
+    const admitted = dashboard
+      ? await isCheckInAccountCurrent(
+          params.account,
+          params.beforeRecoveredMutation,
+        )
+      : await params.beforeRecoveredMutation()
+    if (!admitted)
+      return TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.AccountUnavailable
+  }
+  const actionParams = {
+    allowManualVerification,
+    originUrl: params.account.site_url,
+    pageUrl: checkInUrl,
+    // The registered /start route renders its verification widget directly,
+    // and its check-in control is disabled until that widget has a token.
+    discoverCheckInPage: !isStellaisle,
+    ...(isStellaisle
+      ? { waitForVerificationBeforeClick: true }
+      : {
+          learnedPagePath: readNativeCheckInPageHint(params.account),
+        }),
+    requestId: safeRandomUUID(`native-checkin-${params.account.id}`),
+    accountId: params.account.id,
+    authType: getCheckInAuthType(params.account),
+    cookieAuthSessionCookie: params.account.cookieAuth?.sessionCookie,
+    siteType: params.account.site_type,
+    expectedUserId,
+    trigger,
+    tempWindowRequestSource: params.tempWindowRequestSource,
+    protectionBypassExecution: params.protectionBypassExecution,
+  }
+  const localHooks =
+    isStellaisle || params.beforeRecoveredMutation
+      ? {
+          beforeNativePageAction,
+          ...(dashboard ? { recheckNativePageActionOnRetry: true } : {}),
+          ...(trigger.kind === TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector
+            ? { waitForTargetBeforeGuard: true }
+            : {}),
+        }
+      : undefined
+  const startedAt = Date.now()
   let action: TempWindowCheckinPageAction
   try {
-    action = await tempWindowTriggerCheckinPageAction({
-      allowManualVerification,
-      originUrl: params.account.site_url,
-      pageUrl: checkInUrl,
-      discoverCheckInPage: true,
-      learnedPagePath: readNativeCheckInPageHint(params.account),
-      requestId: safeRandomUUID(`native-checkin-${params.account.id}`),
-      accountId: params.account.id,
-      authType: getEffectiveAuthType(params.account),
-      cookieAuthSessionCookie: params.account.cookieAuth?.sessionCookie,
-      siteType: params.account.site_type,
-      expectedUserId,
-      trigger: resolveTurnstilePreTrigger(params.account),
-      tempWindowRequestSource: params.tempWindowRequestSource,
-      protectionBypassExecution: params.protectionBypassExecution,
-    })
+    action = localHooks
+      ? await tempWindowTriggerCheckinPageAction(actionParams, localHooks)
+      : await tempWindowTriggerCheckinPageAction(actionParams)
   } catch (error: unknown) {
     const errorMessage = getProviderErrorMessage(error)
     return {
@@ -435,18 +574,52 @@ export async function resolveNativePageCheckinResult(
   }
 
   if (action.pageUrl) checkInUrl = action.pageUrl
+  const lostReply =
+    dashboard &&
+    action.clickUnconfirmed &&
+    !isMessageReceiverUnavailableError(action.error)
   if (
-    !action.success ||
-    action.reason !== TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.Clicked
+    !lostReply &&
+    (!action.success ||
+      action.reason !== TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.Clicked)
   ) {
-    return resolveNativePageFailureResult({ action, checkInUrl })
+    const failure = resolveNativePageFailureResult({ action, checkInUrl })
+    // An explicit manual-verification failure submitted nothing. Keep that
+    // signal so a later status read cannot credit another page's claim here.
+    return !action.clickUnconfirmed &&
+      failure.status === CHECKIN_RESULT_STATUS.FAILED &&
+      failure.reasonCode ===
+        AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED
+      ? withCheckInConfirmation(params.account, failure, {
+          kind: CHECK_IN_CONFIRMATION_KINDS.NotRequired,
+        })
+      : failure
   }
 
-  const observedAfterNativeAction = await pollCheckedInTodayStatus(
-    params.account,
-    params.tempWindowRequestSource,
-    params.protectionBypassExecution,
+  // The click was delivered. A failed session check cannot authorize a retry.
+  let observedAfterNativeAction
+  try {
+    // A missing reply proves neither a failed click nor a safe retry.
+    const read = lostReply ? readClaimStatus : pollCheckedInTodayStatus
+    observedAfterNativeAction = await read(
+      params.account,
+      params.tempWindowRequestSource,
+      params.protectionBypassExecution,
+    )
+  } catch (error) {
+    if (dashboard) return unconfirmedDashboardSession()
+    throw error
+  }
+  if (
+    lostReply &&
+    (!observedAfterNativeAction?.checkedInToday ||
+      !isCheckInObservationCurrent(
+        startedAt,
+        undefined,
+        observedAfterNativeAction.observedAt,
+      ))
   )
+    return uncertainNewApiClaim()
   const confirmed = resolveNewApiCheckInReadback(observedAfterNativeAction, {
     account: params.account,
     status: CHECKIN_RESULT_STATUS.SUCCESS,

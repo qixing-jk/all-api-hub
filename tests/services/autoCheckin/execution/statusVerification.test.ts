@@ -319,6 +319,69 @@ describe("execution/statusVerification", () => {
       expect(mockedMethods.executeSelectedCheckIn).not.toHaveBeenCalled()
     },
   )
+  it.each([
+    { today: "checked", sameMethod: false },
+    { today: "not_checked", sameMethod: false },
+    { today: "not_checked", sameMethod: true },
+  ] as const)(
+    "keeps a pending website check-in on $today (same method $sameMethod)",
+    async ({ today, sameMethod }) => {
+      const account = verificationAccount
+      const previous = {
+        accountId: account.id,
+        accountName: "Website",
+        methodId: sameMethod
+          ? AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn
+          : AUTO_CHECKIN_METHOD_IDS.NbapiDailyCheckIn,
+        status: CHECKIN_RESULT_STATUS.SKIPPED,
+        reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_CHECKIN_REQUIRED,
+        messageKey: "autoCheckin:skipReasons.manual_checkin_required",
+        timestamp: Date.now() - 1000,
+      }
+      const history = {
+        perAccount: { [account.id]: previous },
+        accountsSnapshot: [{ accountId: account.id, lastResult: previous }],
+      }
+      schedulerTestState.storedStatus = history
+      mockedAccountStorage.getAccountById.mockResolvedValue(account)
+      mockedAccountStorage.getAllAccounts.mockResolvedValue([account])
+      mockedAccountStorage.prepareAccountForSelectedCheckIn.mockResolvedValue(
+        account,
+      )
+      mockedRefreshSelectedStatus.mockImplementation(
+        async ({ onOutcome, config }: any) => {
+          onOutcome(CHECK_IN_STATUS_REFRESH_OUTCOMES.Read)
+          return config
+        },
+      )
+      mockedInspection.getSelectedCheckInStatus.mockReturnValue({
+        outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
+        today,
+        evidence: { source: "probe", observedAt: Date.now() },
+      })
+      const outcome = await autoCheckinScheduler.verifyAccountStatus(account.id)
+      if (sameMethod) {
+        expect(outcome).toMatchObject({
+          outcome: "verified",
+          verifiedStatus: "not_checked",
+        })
+        const saved = await autoCheckinStorage.getStatus()
+        expect(saved?.perAccount?.[account.id]).toMatchObject({
+          status: previous.status,
+          reasonCode: previous.reasonCode,
+          methodId: previous.methodId,
+        })
+        expect(saved?.retryState?.pendingAccountIds ?? []).not.toContain(
+          account.id,
+        )
+      } else {
+        expect(schedulerTestState.storedStatus).toEqual(history)
+        expect(outcome).toMatchObject({ outcome: "not_saved" })
+      }
+      expect(mockedMethods.executeSelectedCheckIn).not.toHaveBeenCalled()
+    },
+  )
+
   it("verifies status before persisting the selected method", async () => {
     mockedAccountStorage.getAccountById.mockResolvedValue(verificationAccount)
     mockedAccountStorage.prepareAccountForSelectedCheckIn.mockResolvedValue(

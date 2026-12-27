@@ -66,6 +66,8 @@ export interface SendTabMessageRetryOptions
   documentId?: string
   /** Runs locally before each attempt to hand the message to a tab. */
   beforeSend?: () => Promise<void>
+  /** Hold a local request lease through one delivery, including its reply. */
+  withSend?: <T>(send: () => Promise<T>) => Promise<T>
 }
 
 const RECOVERABLE_MESSAGE_SNIPPETS = [
@@ -209,19 +211,19 @@ export async function sendTabMessageWithRetry<TResponse>(
   // webextension-polyfill types do not yet model Chrome's documentId tab-message target.
   const typedSendOptions = sendOptions as browser.tabs._SendMessageOptions
 
+  const send = async () => {
+    if (options?.beforeSend) await options.beforeSend()
+    options?.abortSignal?.throwIfAborted()
+    options?.retrySignal?.throwIfAborted()
+    return (
+      hasSendOptions
+        ? browser.tabs.sendMessage(tabId, message, typedSendOptions)
+        : browser.tabs.sendMessage(tabId, message)
+    ) as Promise<TResponse>
+  }
+  const withSend = options?.withSend
   return await withMessageRetry(
-    async () => {
-      if (options?.beforeSend) {
-        await options.beforeSend()
-        options.abortSignal?.throwIfAborted()
-        options.retrySignal?.throwIfAborted()
-      }
-      return (
-        hasSendOptions
-          ? browser.tabs.sendMessage(tabId, message, typedSendOptions)
-          : browser.tabs.sendMessage(tabId, message)
-      ) as Promise<TResponse>
-    },
+    withSend ? () => withSend(send) : send,
     options,
     { maxAttempts: 5, delayMs: 400 },
   )

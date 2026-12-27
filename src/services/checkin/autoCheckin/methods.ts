@@ -35,7 +35,6 @@ import {
   checkInAccountIdentity,
   hasSameCheckInAccountIdentity,
   inspectCheckInMutationAdmission,
-  toProviderReadinessSkipReason,
 } from "~/services/checkin/autoCheckin/execution/checkInMutationAdmission"
 import { canAutomaticallyRetryCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers"
@@ -84,6 +83,7 @@ import {
   getAutoCheckinSkipReasonTranslationKey,
   getCheckInAvailabilityResultMessage,
   type CheckinAccountResult,
+  type CheckInReadinessMessageKey,
 } from "~/types/autoCheckin"
 import type {
   CheckInConfig,
@@ -212,10 +212,17 @@ const canRetryStatusConfirmationFailure = (
 
 const statusReadFailure = (
   reason: CheckInExecutionSkipReason,
+  accessFailureMessageKey?: CheckInReadinessMessageKey,
 ): ExecuteSelectedCheckInResult =>
   reason === CHECK_IN_EXECUTION_SKIP_REASONS.AuthenticationRequired ||
   reason === CHECK_IN_EXECUTION_SKIP_REASONS.PermissionDenied
-    ? { kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Skipped, reason }
+    ? {
+        kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Skipped,
+        reason,
+        ...(accessFailureMessageKey
+          ? { messageKey: accessFailureMessageKey }
+          : {}),
+      }
     : {
         kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Blocked,
         reason,
@@ -566,7 +573,7 @@ const confirmSelectedCheckInMethod = async (input: {
     if (isAccountAccessFailure(reason)) {
       return {
         outcome: SELECTED_METHOD_CONFIRMATION_OUTCOMES.Finished,
-        result: statusReadFailure(reason),
+        result: statusReadFailure(reason, attempt.accessFailureMessageKey),
       }
     }
   }
@@ -678,6 +685,7 @@ type AccountExecutionGroup = {
 }
 
 const accountExecutionQueue = createKeyedTaskQueue()
+const zdxjlUserQueue = createKeyedTaskQueue()
 const activeAccountExecutions = new Map<string, AccountExecutionGroup>()
 
 /** Use the same period as result attribution, including a grant confirmed after reset. */
@@ -893,9 +901,17 @@ export async function executeSelectedCheckIn(
   }
   const execute = (next: ExecuteSelectedCheckInInput) => {
     const executionReceiptId = safeRandomUUID("checkin-execution")
+    // Queue the actual selection after a batch reload. Each entry reads the
+    // latest status under its own credentials and keeps its own receipt.
+    const run = () => executeSelectedCheckInOnce(next, executionReceiptId)
+    const outcome =
+      next.account.checkIn.selection.methodId ===
+      AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn
+        ? zdxjlUserQueue.run(checkInAccountIdentity(next.account), run)
+        : run()
     const attempt: ActiveAccountExecution = {
       input: next,
-      promise: executeSelectedCheckInOnce(next, executionReceiptId)
+      promise: outcome
         .then((result) => {
           // Never mark a successful or uncertain write as replayable.
           const retryableCommand =
@@ -1019,7 +1035,10 @@ async function executeSelectedCheckInOnce(
   if (!initialReadiness.ready) {
     return {
       kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Skipped,
-      reason: toProviderReadinessSkipReason(initialReadiness.reason),
+      reason: initialReadiness.reason,
+      ...(initialReadiness.messageKey
+        ? { messageKey: initialReadiness.messageKey }
+        : {}),
     }
   }
   const requiresAuthoritativeStatus =
@@ -1050,7 +1069,7 @@ async function executeSelectedCheckInOnce(
         if (status.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Unknown) {
           const reason = toUnknownStatusSkipReason(status.reason)
           if (requiresAuthoritativeStatus || isAccountAccessFailure(reason)) {
-            return statusReadFailure(reason)
+            return statusReadFailure(reason, attempt?.accessFailureMessageKey)
           }
         }
         if (status.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known) {
@@ -1097,7 +1116,7 @@ async function executeSelectedCheckInOnce(
         reason === CHECK_IN_EXECUTION_SKIP_REASONS.AuthenticationRequired ||
         reason === CHECK_IN_EXECUTION_SKIP_REASONS.PermissionDenied
       ) {
-        return statusReadFailure(reason)
+        return statusReadFailure(reason, attempt?.accessFailureMessageKey)
       }
     }
   }
@@ -1174,6 +1193,18 @@ async function executeSelectedCheckInOnce(
       if (!reservation.ok) stoppedClaim = accountStateWriteFailure()
       else if (
         reservation.result &&
+        reservation.result.accountId !== account.id
+      )
+        // Another entry owns this unresolved submission. Never copy its receipt.
+        stoppedClaim = {
+          kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Skipped,
+          reason: CHECK_IN_EXECUTION_SKIP_REASONS.StatusUnavailable,
+          messageKey: getAutoCheckinSkipReasonTranslationKey(
+            AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
+          ),
+        }
+      else if (
+        reservation.result &&
         reservation.result.executionReceiptId !== executionReceiptId
       )
         stoppedClaim = {
@@ -1200,7 +1231,12 @@ async function executeSelectedCheckInOnce(
     ...(statusProof ? { statusProof } : {}),
     ...(beforeRecoveredMutation ? { beforeRecoveredMutation } : {}),
   })
-  if (reserved && !mutationLifecycle.dispatched) {
+  // ZDXJL duplicates can run before batch persistence. Release a definitive
+  // rejection here, keeping ambiguous submissions guarded across entries.
+  const rejected =
+    registration.id === AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn &&
+    providerResult.status === CHECKIN_RESULT_STATUS.FAILED
+  if (reserved && (!mutationLifecycle.dispatched || rejected)) {
     const released = await autoCheckinStorage.releaseClaim(executionReceiptId)
     if (!released.ok) return accountStateWriteFailure(executionReceiptId)
   }

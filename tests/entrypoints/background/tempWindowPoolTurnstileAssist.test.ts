@@ -1602,6 +1602,31 @@ describe("tempWindowPool Turnstile assist turns", () => {
       hasApi: true,
     })
 
+    // Status-only reads never return the page token to the extension.
+    ;(globalThis as any).browser.scripting.executeScript.mockResolvedValueOnce([
+      { result: { hasApi: true, hasToken: true, executed: false } },
+    ])
+    const replyStatusOnly = vi.fn()
+    expect(
+      handler(
+        {
+          action: RuntimeActionIds.TurnstileReadPageApi,
+          allowExecute: true,
+          statusOnly: true,
+        },
+        { tab: { id: 201 } },
+        replyStatusOnly,
+      ),
+    ).toBe(true)
+    await flushAssistWork()
+    expect(replyStatusOnly).toHaveBeenCalledWith({
+      success: true,
+      hasApi: true,
+      hasToken: true,
+      executed: false,
+    })
+    expect(replyStatusOnly.mock.calls[0]?.[0]).not.toHaveProperty("token")
+
     // Probe missing tab
     const replyProbeMissing = vi.fn()
     expect(
@@ -1616,6 +1641,21 @@ describe("tempWindowPool Turnstile assist turns", () => {
       success: false,
       token: null,
       hasApi: false,
+    })
+
+    const missingStatus = vi.fn()
+    expect(
+      handler(
+        { action: RuntimeActionIds.TurnstileReadPageApi, statusOnly: true },
+        { tab: { id: 999 } },
+        missingStatus,
+      ),
+    ).toBe(true)
+    await flushAssistWork()
+    expect(missingStatus).toHaveBeenCalledWith({
+      success: false,
+      hasApi: false,
+      hasToken: false,
     })
 
     // 3. TurnstileAssistOpen - missing notice

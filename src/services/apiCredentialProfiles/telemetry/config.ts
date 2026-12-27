@@ -2,13 +2,15 @@ import { z } from "zod"
 
 import { assetSchema } from "~/services/amounts/assets"
 import { ASSET_KINDS } from "~/services/amounts/financialConstants"
+import {
+  API_CREDENTIAL_TELEMETRY_SOURCES,
+  TELEMETRY_FINANCIAL_ROLES,
+  TELEMETRY_FINANCIAL_SCOPES,
+  type ApiCredentialProfile,
+} from "~/types/apiCredentialProfiles"
 import type {
   ApiCredentialTelemetryCustomEndpoint,
   ApiCredentialTelemetryJsonPathMap,
-} from "~/types/apiCredentialProfiles"
-import {
-  TELEMETRY_FINANCIAL_ROLES,
-  TELEMETRY_FINANCIAL_SCOPES,
 } from "~/types/apiCredentialProfiles"
 
 export const telemetryFinancialMappingSchema = z.strictObject({
@@ -104,6 +106,21 @@ export function resolveApiCredentialTelemetryRequestTarget(
   }
 }
 
+/** Keep expiry attribution aligned with the credentials sent by the adapter. */
+export function resolveCustomTelemetryTarget(
+  baseUrl: string,
+  config: ApiCredentialTelemetryCustomEndpoint,
+) {
+  const target = resolveApiCredentialTelemetryRequestTarget(
+    baseUrl,
+    config.endpoint,
+  )
+  return {
+    ...target,
+    usesProfileKey: !target.isCrossOrigin && config.bearerToken == null,
+  }
+}
+
 /**
  * Accepts root-relative paths or absolute HTTP(S) telemetry URLs.
  */
@@ -161,4 +178,41 @@ export function coerceApiCredentialTelemetryCustomEndpoint(
         }
       : {}),
   }
+}
+
+/** An overridden Authorization header can identify a different key. */
+export function confirmedProfileExpiry(
+  profile: ApiCredentialProfile,
+  snapshot = profile.telemetrySnapshot,
+) {
+  const expiry = snapshot?.facts?.usage?.expiresAt
+  if (
+    !expiry ||
+    Object.keys(profile.requestHeaders ?? {}).some(
+      (name) => name.trim().toLowerCase() === "authorization",
+    )
+  )
+    return undefined
+  if (
+    snapshot?.source !== API_CREDENTIAL_TELEMETRY_SOURCES.CustomReadOnlyEndpoint
+  )
+    return expiry
+  const custom = profile.telemetryConfig?.customEndpoint
+  try {
+    return custom &&
+      resolveCustomTelemetryTarget(profile.baseUrl, custom).usesProfileKey
+      ? expiry
+      : undefined
+  } catch {
+    // Invalid legacy endpoints cannot establish which key was queried.
+    return undefined
+  }
+}
+
+/** A reminder can use the last confirmed deadline after an unsuccessful check. */
+export function reminderDate(profile: ApiCredentialProfile) {
+  return (
+    confirmedProfileExpiry(profile) ??
+    profile.telemetrySnapshot?.lastConfirmedExpiry
+  )
 }

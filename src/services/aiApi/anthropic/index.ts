@@ -27,6 +27,7 @@ type AnthropicAuthParams = {
   apiKey: string
   requestHeaders?: Record<string, string>
   abortSignal?: AbortSignal
+  beforeDispatch?: () => Promise<void>
 }
 
 type AnthropicModelItem = {
@@ -62,6 +63,7 @@ export async function discoverAnthropicModels(
   if (!baseUrl) throw new Error("Invalid Anthropic API base URL")
   const request = {
     directRequestReason: API_DIRECT_REQUEST_REASONS.CredentialIsolation,
+    beforeDispatch: params.beforeDispatch,
     requestHeaders: params.requestHeaders,
     baseUrl,
     auth: { authType: AuthTypeEnum.None },

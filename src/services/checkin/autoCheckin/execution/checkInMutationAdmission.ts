@@ -1,32 +1,25 @@
-import {
-  CHECK_IN_EXECUTION_SKIP_REASONS,
-  CHECK_IN_PROVIDER_READINESS_REASONS,
-} from "~/constants/checkIn"
+import { CHECK_IN_EXECUTION_SKIP_REASONS } from "~/constants/checkIn"
 import { normalizeAccountSiteProfileUrlForOriginKey } from "~/services/accounts/accountSiteProfile/urls"
 import { normalizeAccountIdentity } from "~/services/accounts/identity/accountIdentity"
-import { readCheckInRoutePath } from "~/services/checkin/autoCheckin/configuration/routeOverrides"
 import { inspectAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/inspection"
 import type { AutoCheckinMethodRegistration } from "~/services/checkin/autoCheckin/providers/registry"
-import type { SiteAccount } from "~/types"
-import type { CheckInConfig, CheckInExecutionSkipReason } from "~/types/checkIn"
-
-export const toProviderReadinessSkipReason = (
-  reason:
-    | typeof CHECK_IN_PROVIDER_READINESS_REASONS.AccountDataMissing
-    | typeof CHECK_IN_PROVIDER_READINESS_REASONS.CredentialsMissing,
-): CheckInExecutionSkipReason =>
-  reason === CHECK_IN_PROVIDER_READINESS_REASONS.CredentialsMissing
-    ? CHECK_IN_EXECUTION_SKIP_REASONS.CredentialsMissing
-    : CHECK_IN_EXECUTION_SKIP_REASONS.AccountDataMissing
+import type { DisplaySiteData, SiteAccount } from "~/types"
+import type { CheckInExecutionSkipReason } from "~/types/checkIn"
 
 /** A saved account can be edited to point at another deployment or user. */
-export function checkInAccountIdentity(account: SiteAccount): string {
+export function checkInAccountIdentity(
+  account: SiteAccount | DisplaySiteData,
+): string {
+  const stored = "site_type" in account
+  const siteType = stored ? account.site_type : account.siteType
   return JSON.stringify([
-    account.site_type,
-    normalizeAccountIdentity(account.account_info?.id),
+    siteType,
+    normalizeAccountIdentity(
+      stored ? account.account_info?.id : account.userId,
+    ),
     normalizeAccountSiteProfileUrlForOriginKey({
-      siteType: account.site_type,
-      url: account.site_url,
+      siteType,
+      url: stored ? account.site_url : account.baseUrl,
     }),
   ])
 }
@@ -38,20 +31,6 @@ export const hasSameCheckInAccountIdentity = (
   latestAccount.id === currentAccount.id &&
   checkInAccountIdentity(latestAccount) ===
     checkInAccountIdentity(currentAccount)
-
-/** Compare the routes that will be requested, regardless of override metadata. */
-function hasSameCheckInRoute(
-  registration: AutoCheckinMethodRegistration,
-  expected: CheckInConfig,
-  latest: CheckInConfig,
-): boolean {
-  const canonicalRoute = registration.provider.canonicalRoutePath
-  return (
-    !canonicalRoute ||
-    readCheckInRoutePath(expected, registration.id, canonicalRoute) ===
-      readCheckInRoutePath(latest, registration.id, canonicalRoute)
-  )
-}
 
 /** Shared POST policy; callers own account reload and their failure presentation. */
 export async function inspectCheckInMutationAdmission(input: {
@@ -74,7 +53,8 @@ export async function inspectCheckInMutationAdmission(input: {
   if (
     !account ||
     !hasSameCheckInAccountIdentity(expectedAccount, account) ||
-    !hasSameCheckInRoute(registration, expectedAccount.checkIn, account.checkIn)
+    provider.resolveRoutePath?.(expectedAccount) !==
+      provider.resolveRoutePath?.(account)
   )
     return accountUnavailable
 
@@ -120,7 +100,7 @@ export async function inspectCheckInMutationAdmission(input: {
   if (!readiness.ready) {
     return {
       eligible: false,
-      reason: toProviderReadinessSkipReason(readiness.reason),
+      reason: readiness.reason,
     }
   }
   if (

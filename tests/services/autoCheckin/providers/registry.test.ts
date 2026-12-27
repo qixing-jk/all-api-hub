@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
+import { STELLAISLE_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
 import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers"
 import { aiRouterProvider } from "~/services/checkin/autoCheckin/providers/aiRouter"
 import { anyrouterProvider } from "~/services/checkin/autoCheckin/providers/anyrouter"
@@ -24,6 +25,7 @@ import {
   decodePersistedCheckInMethodId,
   getAutoCheckinCandidateMethodIds,
   getAutoCheckinMethodSource,
+  getCheckInAccountLoginMode,
   getCheckInResetTimeZone,
   getLegacyAutoCheckinMethodIds,
   getNewAccountCompatibilityMethodIds,
@@ -77,6 +79,21 @@ const getAnyrouterRegistration = () =>
   registrationFor(AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn)
 
 describe("autoCheckinMethodRegistry", () => {
+  it("does not advertise browser login for Stellaisle's saved-credential page", () => {
+    expect(
+      getCheckInAccountLoginMode(
+        AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+        STELLAISLE_ORIGIN,
+      ),
+    ).toBeUndefined()
+    expect(
+      getCheckInAccountLoginMode(
+        AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+        "https://example.com",
+      ),
+    ).toBeDefined()
+  })
+
   it("offers the preference for methods that honor web assistance", () => {
     const methods = Object.values(AUTO_CHECKIN_METHOD_DEFINITIONS)
     expect(
@@ -90,6 +107,7 @@ describe("autoCheckinMethodRegistry", () => {
       AUTO_CHECKIN_METHOD_IDS.DaiguaDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.NexaVlinksDailyCheckIn,
+      AUTO_CHECKIN_METHOD_IDS.XmiaomDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.KakouAiDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.SuixiangDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.LunaAiDailyCheckIn,
@@ -100,11 +118,18 @@ describe("autoCheckinMethodRegistry", () => {
         "https://qulink.cyou",
       ),
     ).toBe(false)
+    expect(
+      supportsCheckInWebAssist(
+        AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+        STELLAISLE_ORIGIN,
+      ),
+    ).toBe(true)
     expect(supportsCheckInWebAssist("unknown-method")).toBe(false)
   })
 
   it.each([
     AUTO_CHECKIN_METHOD_IDS.XingyaDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.XmiaomDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.AgentRouterLoginCheckIn,
   ])(
     "exposes site-specific extension %s as a third-party source",
@@ -356,6 +381,35 @@ describe("autoCheckinMethodRegistry", () => {
     expect(getNewAccountCompatibilityMethodIds(SITE_TYPES.UNKNOWN)).toEqual([])
   })
 
+  it("offers the dedicated Xmiaom provider only on its verified New API origin", () => {
+    const id = "xmiaom:daily-checkin"
+    const url = "https://ai.xmiaom.com/dashboard/overview"
+    const candidate = autoCheckinMethodRegistry
+      .getCandidates(SITE_TYPES.NEW_API, url)
+      .find((entry) => entry.id === id)
+    expect(candidate).toBeDefined()
+    expect(candidate?.provider).not.toBe(newApiProvider)
+    expect(getAutoCheckinCandidateMethodIds(SITE_TYPES.NEW_API, url)).toContain(
+      id,
+    )
+    for (const other of [
+      undefined,
+      "http://ai.xmiaom.com",
+      "https://ai.xmiaom.com:9443",
+      "https://ai.xmiaom.com.example.org",
+    ])
+      expect(
+        getAutoCheckinCandidateMethodIds(SITE_TYPES.NEW_API, other),
+      ).not.toContain(id)
+    expect(
+      getAutoCheckinCandidateMethodIds(SITE_TYPES.UNKNOWN, url),
+    ).not.toContain(id)
+    expect(
+      getNewAccountCompatibilityMethodIds(SITE_TYPES.NEW_API),
+    ).not.toContain(id)
+    expect(supportsCheckInStatusReadback(id)).toBe(true)
+  })
+
   it("probes Xingya as a protocol candidate without replacing generic compatibility", () => {
     expect(
       autoCheckinMethodRegistry
@@ -512,6 +566,7 @@ describe("autoCheckinMethodRegistry", () => {
       AUTO_CHECKIN_METHOD_IDS.XishuApiDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.ChatflowsDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.OmniAiDailyCheckIn,
+      AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.ApiKeyCasaDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.LunaAiDailyCheckIn,

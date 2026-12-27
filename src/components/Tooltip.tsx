@@ -40,7 +40,8 @@ interface TooltipProps {
   className?: string
   wrapperClassName?: string
   anchorAsChild?: boolean
-  includeAccessibleDescription?: boolean
+  /** Use "whenOpen" to keep the closed description out of a live region. */
+  includeAccessibleDescription?: boolean | "whenOpen"
   /** Allow touch/click activation in addition to hover and keyboard focus. */
   openOnClick?: boolean
   /** Suspend an inline disclosure hint without remounting its focused trigger. */
@@ -105,8 +106,10 @@ export default function Tooltip({
 
   const isString = typeof content === "string"
   const shouldRenderDescription =
-    anchorAsChild && isString && includeAccessibleDescription
-  const tooltipId = anchorAsChild && isString ? undefined : popupId
+    anchorAsChild && isString && includeAccessibleDescription === true
+  const describeWhenOpen = includeAccessibleDescription === "whenOpen"
+  const tooltipId =
+    anchorAsChild && isString && !describeWhenOpen ? undefined : popupId
   const childProps = children.props as TooltipChildProps
   const anchorId =
     anchorAsChild && childProps.id ? childProps.id : generatedAnchorId
@@ -116,7 +119,7 @@ export default function Tooltip({
         childProps["aria-describedby"],
         shouldRenderDescription
           ? descriptionId
-          : anchorAsChild && !isString
+          : anchorAsChild && (!isString || (describeWhenOpen && isOpen))
             ? popupId
             : undefined,
       ]
@@ -293,7 +296,7 @@ export default function Tooltip({
         id={tooltipId}
         role={isOpen ? "tooltip" : "presentation"}
         className={cn(
-          "w-max max-w-[90vw] rounded-sm bg-surface-inverse px-3 py-density-2 text-xs text-inverse-foreground opacity-90 shadow-lg dark:bg-secondary dark:text-foreground",
+          "w-max max-w-[90vw] rounded-sm bg-surface-inverse px-3 py-density-2 text-xs text-inverse-foreground opacity-100 shadow-lg dark:bg-secondary dark:text-foreground",
           className,
         )}
       >

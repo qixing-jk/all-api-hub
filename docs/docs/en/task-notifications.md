@@ -8,10 +8,16 @@
 - **"Run Now"** on the Automatic Check-in page and per-account **"Quick Check-in"** do **not** send scheduled-task notifications because they are manual runs.
 - **"Refresh data and the interface after automatic check-in completes"** in the Automatic Check-in settings is **not** a notification-channel switch. It controls only whether interface data is refreshed after check-in.
 
+## Credential allowance alerts
+
+The [API Credential Library](./api-credential-profiles.md) checks quotas, balances, and key expiry in the background. The extension alerts you through enabled channels when an allowance first reaches a low or critical level, when it gets worse, or when it drops again after recovering. Once the extension records delivery through any channel, it stops repeating the alert while the condition stays at that level. You may receive an alert twice if the background process stops before recording delivery or a channel accepts the alert but does not confirm it in time. If no channel confirms delivery, the extension tries again at the next scheduled check if the condition still applies. A manual refresh only updates the data.
+
+This task is selected by default. To receive alerts, enable task notifications and at least one channel. **The title sent to third-party channels includes the credential name.** Keep API keys and other sensitive information out of the name. Turning off this task stops alerts. Background checks continue.
+
 <a id="channels"></a>
 ## Supported Channels
 
-After enabling task notifications in **`Settings → General → Notifications`**, you can configure reminders for auto check-in, WebDAV auto sync, model sync, usage history sync, balance history capture, and site announcements.
+After enabling task notifications in **`Settings → General → Notifications`**, you can configure reminders for auto check-in, WebDAV auto sync, model sync, usage history sync, balance history capture, site announcements, and credential allowance alerts.
 
 Currently supported channels:
 

@@ -3013,6 +3013,165 @@ test("model group selection preserves other models and account group filters", a
   })
 })
 
+/** Load one comparable offer per account, optionally with another scheduled model. */
+async function openVariableHeightComparison(
+  {
+    page,
+    context,
+    extensionId,
+  }: { page: Page; context: BrowserContext; extensionId: string },
+  count: number,
+  scheduledModel?: ModelPricing,
+) {
+  const accounts = Array.from({ length: count }, (_, index) =>
+    createStoredAccount({
+      id: `long-account-${index}`,
+      site_name: `Long Account ${String(index).padStart(2, "0")}`,
+      site_url: `https://long-comparison-${index}.example.com`,
+      account_info: {
+        id: `${index}`,
+        username: `long-user-${index}`,
+        access_token: `long-token-${index}`,
+      },
+    }),
+  )
+  await seedStoredAccounts(await getServiceWorker(context), accounts)
+  for (const [index, account] of accounts.entries()) {
+    const pricingModels: ModelPricing[] = [
+      {
+        model_name: PRICE_COMPARISON_MODEL_ID,
+        model_description: "Variable height description. ".repeat(
+          1 + (index % 4) * 20,
+        ),
+        quota_type: 0,
+        model_ratio: index + 1,
+        completion_ratio: 1,
+        model_price: 0,
+        enable_groups: ["default", "vip"],
+        supported_endpoint_types: ["chat_completions"],
+      },
+    ]
+    if (index === 1 && scheduledModel) pricingModels.push(scheduledModel)
+    await stubNewApiSiteRoutes(context, {
+      baseUrl: account.site_url,
+      models: pricingModels.map((model) => model.model_name),
+      pricingModels,
+      groups: {
+        default: { desc: "Default", ratio: 1 },
+        vip: { desc: "VIP", ratio: 100 },
+      },
+    })
+  }
+  await verifyAccountModelCatalogUsage({
+    page,
+    extensionId,
+    account: { accountId: "long-account-0" },
+    expectations: {
+      sourceLabel: "Long Account 00",
+      modelNames: [PRICE_COMPARISON_MODEL_ID],
+      totalModels: 1,
+    },
+  })
+  await page
+    .getByTestId(MODEL_LIST_TEST_IDS.headerPriceComparisonButton)
+    .click()
+  // All-account loading outlives the first rendered offer on slower runners.
+  // A trial action waits for the loading button to become usable without refreshing.
+  await page
+    .getByRole("button", { name: "Refresh Data", exact: true })
+    .click({ trial: true })
+  await expect(
+    page.getByRole("region", {
+      name: `${PRICE_COMPARISON_MODEL_ID} Token-based billing`,
+    }),
+  ).toContainText(`Comparable offers: ${count}`)
+}
+
+test("keeps expanded offer actions reachable below the sticky price preview", async ({
+  context,
+  extensionId,
+  extensionDir,
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 650 })
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  const scheduledModel = {
+    ...atIndex(PRICING_MODELS, 0),
+    model_name: "half-hour-clock",
+    billing_mode: "tiered_expr",
+    billing_expr:
+      '(tier("base", p * 1 + c * 2)) * (minute("UTC") < 30 ? 0.5 : 1)',
+  }
+  await openVariableHeightComparison(
+    { context, extensionId, page },
+    12,
+    scheduledModel,
+  )
+  const preview = page.getByRole("region", { name: "Preview prices" })
+  await expect(preview).toHaveCSS("position", "sticky")
+  const target = page
+    .locator("[data-model-row-key]")
+    .filter({ hasText: "Long Account 00" })
+  const select = target.getByRole("combobox", { name: "Model group" })
+  const expand = target.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton)
+  await expand.click()
+  const actions = [
+    target.getByRole("button", { name: "Copy model name" }),
+    target.getByTestId(MODEL_LIST_TEST_IDS.modelKeyDialogButton),
+    target.getByTestId(MODEL_LIST_TEST_IDS.verifyApiButton),
+    target.getByTestId(MODEL_LIST_TEST_IDS.verifyCliSupportButton),
+    select,
+  ]
+  const changeGroup = async (name: string, id: string) => {
+    await select.click()
+    await page.getByRole("option", { name, exact: true }).click()
+    await expect(select).toHaveText(name)
+    await expect(target).toHaveAttribute("data-group-change-highlight")
+    await expect(expand).toHaveAttribute("aria-expanded", "true")
+    // A click would scroll a covered control back into view. Hit-test the
+    // settled card before performing any more actions or capturing a view.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    )
+    const hits = await Promise.all(
+      actions.map((control) =>
+        control.evaluate((node) => {
+          const rect = node.getBoundingClientRect()
+          return node.contains(
+            document.elementFromPoint(
+              rect.x + rect.width / 2,
+              rect.y + rect.height / 2,
+            ),
+          )
+        }),
+      ),
+    )
+    expect.soft(hits, id).toEqual([true, true, true, true, true])
+    const previewBox = await preview.boundingBox()
+    const cardBox = await target.boundingBox()
+    expect
+      .soft(cardBox!.y, id)
+      .toBeGreaterThanOrEqual(previewBox!.y + previewBox!.height - 1)
+    await captureVisualViews({
+      page,
+      extensionDir,
+      ready: preview,
+      id,
+      beforeCapture: () => waitForModelToast(page),
+    })
+  }
+  await changeGroup("vip (100x)", "offer-preview-vip")
+  await expect(await openPreviewTime(preview)).toBeVisible()
+  // Make room to operate the selector after opening the time editor.
+  await select.evaluate((node) =>
+    node.scrollIntoView({ block: "center", behavior: "instant" }),
+  )
+  await changeGroup(ALL_GROUPS_OPTION, "offer-preview-all")
+})
+
 for (const grouped of [true, false]) {
   test(`tracks the same offer across a long variable-height list (grouped: ${grouped})`, async ({
     context,
@@ -3027,66 +3186,7 @@ for (const grouped of [true, false]) {
     }
     await page.setViewportSize({ width: 1100, height: 560 })
     await page.emulateMedia({ reducedMotion: "no-preference" })
-    const accounts = Array.from({ length: 80 }, (_, index) =>
-      createStoredAccount({
-        id: `long-account-${index}`,
-        site_name: `Long Account ${String(index).padStart(2, "0")}`,
-        site_url: `https://long-comparison-${index}.example.com`,
-        account_info: {
-          id: `${index}`,
-          username: `long-user-${index}`,
-          access_token: `long-token-${index}`,
-        },
-      }),
-    )
-    await seedStoredAccounts(await getServiceWorker(context), accounts)
-    for (const [index, account] of accounts.entries()) {
-      await stubNewApiSiteRoutes(context, {
-        baseUrl: account.site_url,
-        models: [PRICE_COMPARISON_MODEL_ID],
-        pricingModels: [
-          {
-            model_name: PRICE_COMPARISON_MODEL_ID,
-            model_description: "Variable height description. ".repeat(
-              1 + (index % 4) * 20,
-            ),
-            quota_type: 0,
-            model_ratio: index + 1,
-            completion_ratio: 1,
-            model_price: 0,
-            enable_groups: ["default", "vip"],
-            supported_endpoint_types: ["chat_completions"],
-          },
-        ],
-        groups: {
-          default: { desc: "Default", ratio: 1 },
-          vip: { desc: "VIP", ratio: 100 },
-        },
-      })
-    }
-    await verifyAccountModelCatalogUsage({
-      page,
-      extensionId,
-      account: { accountId: "long-account-0" },
-      expectations: {
-        sourceLabel: "Long Account 00",
-        modelNames: [PRICE_COMPARISON_MODEL_ID],
-        totalModels: 1,
-      },
-    })
-    await page
-      .getByTestId(MODEL_LIST_TEST_IDS.headerPriceComparisonButton)
-      .click()
-    // All-account loading outlives the first rendered offer on slower runners.
-    // A trial action waits for the loading button to become usable without refreshing.
-    await page
-      .getByRole("button", { name: "Refresh Data", exact: true })
-      .click({ trial: true })
-    await expect(
-      page.getByRole("region", {
-        name: `${PRICE_COMPARISON_MODEL_ID} Token-based billing`,
-      }),
-    ).toContainText("Comparable offers: 80")
+    await openVariableHeightComparison({ context, extensionId, page }, 80)
     if (!grouped) {
       await page
         .getByRole("combobox")

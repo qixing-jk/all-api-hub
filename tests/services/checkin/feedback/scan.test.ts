@@ -23,6 +23,47 @@ afterEach(() => {
 })
 
 describe("optional check-in clue scan", () => {
+  it("skips dashboard-only rewards in token scans including saved Xmiaom routes", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      response('{"success":true}'),
+    )
+    const clues = await collectCheckInEvidence(
+      {
+        baseUrl: "https://ai.xmiaom.com",
+        siteType: SITE_TYPES.NEW_API,
+        auth: {
+          authType: AuthTypeEnum.AccessToken,
+          accessToken: "management",
+          userId: "1",
+        },
+        routePaths: ["/api/user/daily-reward"],
+      },
+      new AbortController().signal,
+      { fetch },
+    )
+    expect(
+      fetch.mock.calls.some(([url]) => String(url).includes("/daily-reward")),
+    ).toBe(false)
+    expect(clues.authenticatedQueriesUnavailable).toBe(false)
+    const report = formatCheckInFeedbackClues(clues)
+    expect(report).toContain(
+      "daily_reward_status: skipped (website session required)",
+    )
+    expect(report).not.toMatch(/authenticated_status: unavailable|management/)
+    expect(report).toContain("GET /api/user/checkin: 200")
+    expect(
+      fetch.mock.calls.some(
+        ([url, init]) =>
+          String(url).includes("/api/user/checkin?") &&
+          new Headers(init?.headers).get("authorization") ===
+            "Bearer management",
+      ),
+    ).toBe(true)
+    expect(clues.statusQueries.some(({ path }) => path === "/api/status")).toBe(
+      true,
+    )
+  })
+
   it("ignores malformed route literals without losing valid source clues", () => {
     expect(
       extractCheckInRoutes(

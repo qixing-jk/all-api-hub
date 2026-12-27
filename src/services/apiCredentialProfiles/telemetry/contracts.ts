@@ -4,15 +4,24 @@ import type { EvidenceRef } from "~/services/amounts/balance"
 import type { BudgetWindow } from "~/services/amounts/budgets"
 import { type FINANCIAL_COVERAGE } from "~/services/amounts/financialConstants"
 import type {
+  ApiCredentialProfile,
   ApiCredentialTelemetryBalance,
   ApiCredentialTelemetryFinancialMapping,
   ApiCredentialTelemetryQuota,
   ApiCredentialTelemetryTokenUsage,
 } from "~/types/apiCredentialProfiles"
 
+/** The local dispatch guard is never part of a stored profile. */
+export type TelemetryQuery = ApiCredentialProfile & {
+  beforeDispatch?: () => Promise<void>
+}
+
+/** The scheduler can still evaluate a saved expiry when it cannot query safely. */
+export class ScheduledTelemetryDeferredError extends Error {}
+
 /** A completed request whose result was invalidated by newer credential work. */
 export class TelemetryRefreshSupersededError extends Error {
-  constructor() {
+  constructor(readonly retryAfterMs?: number) {
     super("Telemetry refresh superseded by a newer request or configuration")
     this.name = "TelemetryRefreshSupersededError"
   }
@@ -87,5 +96,10 @@ export type TelemetryPatch = {
   totalGrantedUsd?: number | string
   /** Availability in the mapped asset, otherwise unverified. */
   totalAvailableUsd?: number | string
+  /**
+   * USD-equivalent account-wallet balance the token is allowed to expose.
+   * new-api's `user_quota.total_available`, gated by `allow_user_quota_query`.
+   */
+  userAvailableUsd?: number | string
   expiresAt?: number
 }

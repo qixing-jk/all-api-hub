@@ -10,6 +10,10 @@ Use the official experience to discover capabilities, constraints and usability 
 
 Judge the result by task completion, clarity, effort and recovery across the actual UI states. Keep useful capabilities discoverable and communicate uncertainty where it affects decisions. Record deliberate differences and verify the intended outcome against both the existing project experience and the upstream contract.
 
+For model cards, follow the [shared layout and pricing contract](../development/model-card-layout.md) for single-account route comparisons, amount placement and per-offer channel statistics.
+
+When optimizing busy views such as the model list, measure resource use during representative interactions. Trace repeated computation across data loading, filtering and rendering, then compare the same interactions after the change.
+
 ## Dependency selection
 
 - For dependencies bundled with the extension, make size decisive only when measured output, startup, memory, or distribution impact is material; bundled code adds no per-use network request.

@@ -150,6 +150,7 @@
       "retryFailed": "Retry failed: {{error}}",
       "runFailed": "Failed to run auto check-in: {{error}}",
       "statusVerificationFailed": "We couldn't verify the selected check-in status. Try again or open the account site.",
+      "statusVerificationMethodChanged": "The check-in method has changed. This result belongs to the previous method.",
       "statusVerificationNotSaved": "The check-in status was read but could not be saved",
       "statusVerificationUnsupported": "This check-in method cannot read today's status",
       "uiOpenPretriggerDidNotStart": "UI-open pre-trigger did not start: {{reason}}",
@@ -183,8 +184,10 @@
       "uiOpenPretriggerEligible": "UI-open pre-trigger is eligible."
     },
     "warning": {
+      "quickWebsiteCheckIn": "Check in on the website. In {{page}} → {{results}}, choose {{more}} → {{verify}} on this account’s row.",
       "runCompletedPendingConfirmation": "Some check-ins are pending confirmation. See the results for details.",
-      "runCompletedWithFailures": "Auto check-in finished with failures. See the results for details."
+      "runCompletedWithFailures": "Auto check-in finished with failures. See the results for details.",
+      "websiteCheckInPending": "No check-in recorded for today."
     }
   },
   "methods": {
@@ -207,6 +210,14 @@
       "hold": "Your previous check-in is under review. Try again once the site confirms it.",
       "ineligible": "This account is currently ineligible for check-in. Contact the site administrator for details.",
       "migration": "Check-in will open after the site finishes migrating previous records."
+    },
+    "infistar": {
+      "blocked": "This account cannot claim this reward.",
+      "checked": "The last check found a completed daily check-in.",
+      "description": "The extension reads the Rewards Center status and claims an eligible daily reward automatically. After saving, the check-in icon in the account list opens the Rewards Center by default. A custom check-in page takes priority.",
+      "exhausted": "The monthly rewards pool is empty. It resets on the first of next month.",
+      "manual": "Daily check-in is available.",
+      "paymentRequired": "The Rewards Center requires a qualifying payment on the official site. Redeem codes and promotional credits do not count."
     },
     "kakouAi": {
       "assistanceOff": "Check in on the rewards page or choose “Wait for me to verify” for this account.",
@@ -233,12 +244,15 @@
       "guguga": "GuGuGa API",
       "hanhegufei": "Hanhegufei",
       "hiyo": "Hiyo Free",
+      "hqb": "Huaqiangbei AI",
       "hubway": "HUBWAY",
       "huihui": "Huihui Cloud",
+      "infistar": "Infistar",
       "jarvisAi": "JarvisAI",
       "kakouAi": "Kakou AI",
       "linxi": "100xLabs",
       "loxo": "Loxo",
+      "nbapi": "NBAPI",
       "nexavlinks": "NexaVlinks",
       "omniAi": "OmniAi",
       "openMinds": "OpenMinds",
@@ -253,10 +267,18 @@
       "xingchi": "Xingchi",
       "xingya": "Xingya",
       "xishuApi": "Xishu API",
-      "ybo": "YBO"
+      "xmiaom": "Xmiaom",
+      "ybo": "YBO",
+      "zdxjl": "ZDXJL"
+    },
+    "stellaisle": {
+      "monthlyRecharge": "This site requires a top-up of any amount this month to unlock daily check-in."
     },
     "vcGift": {
       "description": "Rewards go to the gift wallet for eligible groups only. They cannot be withdrawn or transferred. If security verification is required, check in on the site dashboard."
+    },
+    "websiteCheckIn": {
+      "description": "The extension checks your status. Check in yourself on {{source}}."
     },
     "wuxiankeneng": {
       "alreadyCheckedOn": "Attempted on {{day}}. The site reported an existing check-in.",
@@ -275,9 +297,15 @@
     "authorizationVerification": "{{provider}} verification blocked sign-in to AgentRouter.",
     "checkinAppRequired": "The site declined check-in. Check your eligibility in the official app.",
     "checkinFailed": "Check-in failed and the site did not say why. Try again later, or check in manually.",
+    "checkinRulesConfirmation": "Review the check-in rules on the site. If you agree, confirm and check in there, then refresh your account in the extension. {{checkInUrl}}",
+    "checkinSessionUnconfirmed": "Check-in unconfirmed. Sign in to the site with this account and check the record for the attempted date before retrying.",
     "checkinSuccessful": "Check-in successful",
     "checkinVerificationRequired": "Complete verification on the check-in page. Check today’s record, then refresh the account in the extension. {{checkInUrl}}",
     "creditDelayed": "Check-in succeeded. Credits will arrive later.",
+    "dailyLoginCookie": "Sign in to the site again today with this account. In Edit account, import the current session. Save and retry check-in.",
+    "dailyLoginRequired": "Sign in to the site again today with this account. In Edit account, import the current session for Cookie authentication or set up login for token authentication. Save and retry check-in.",
+    "dailyLoginToken": "Sign in to the site again today with this account. In Edit account, set up a login method. Save and retry check-in.",
+    "dashboardSessionRequired": "Check-in requires a website session for this account. Edit the account to use Cookie Authentication or set up login.",
     "endpointNotSupported": "A request made during check-in reached an unavailable or unsupported endpoint. Open the site to check its login and check-in flow; include a fresh execution report if the problem persists.",
     "linuxDoLogin": "AgentRouter sign-in stopped at the Linux DO login page. Sign in to Linux DO in this browser, then retry.",
     "linuxDoTimeout": "AgentRouter did not confirm sign-in via Linux DO in time. Check your Linux DO session and today’s check-in before retrying.",
@@ -361,6 +389,7 @@
     "execution_context_invalid": "This run could not get a usable signed-in session. Start the check-in again.",
     "login_provider_in_use": "This login method is already used by another AgentRouter account. Pick another or adjust that account.",
     "login_provider_required": "Account login not configured. Edit the account to configure login for check-in.",
+    "manual_checkin_required": "Check in on the website, then choose More → Verify status.",
     "manual_verification_required": "Human verification needs your action on the site.",
     "method_disabled": "This site currently has check-in turned off.",
     "method_not_matched": "The check-in method no longer matches this site. Re-detect it.",
@@ -388,7 +417,8 @@
       "methodSelected": "Selected",
       "pending": "Pending",
       "providerAvailable": "Available",
-      "providerUnavailable": "Unavailable"
+      "providerUnavailable": "Unavailable",
+      "statusOnly": "Status check only"
     },
     "description": "Shows the account readiness recorded by the latest run. Pending accounts join check-in when you click \"Run now\" or when the scheduled time arrives.",
     "filters": {
@@ -409,6 +439,7 @@
       "statusAll": "All latest statuses",
       "statusLabel": "Filter by latest status"
     },
+    "manualRewardUnconfirmed": "Reward eligibility is unconfirmed. Detect the check-in method again.",
     "table": {
       "autoCheckin": "Auto check-in",
       "lastResult": "Updated",

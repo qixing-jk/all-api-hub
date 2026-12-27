@@ -8,6 +8,7 @@ import esAutoCheckin from "~/locales/es-419/autoCheckin.json"
 import jaAutoCheckin from "~/locales/ja/autoCheckin.json"
 import ptBrAutoCheckin from "~/locales/pt-BR/autoCheckin.json"
 import viAutoCheckin from "~/locales/vi/autoCheckin.json"
+import zhCnDialog from "~/locales/zh-CN/accountDialog.json"
 import zhCnAutoCheckin from "~/locales/zh-CN/autoCheckin.json"
 import zhCnSettings from "~/locales/zh-CN/settings.json"
 import zhTwAutoCheckin from "~/locales/zh-TW/autoCheckin.json"
@@ -50,6 +51,12 @@ describe("Kakou AI web assistance", () => {
 })
 
 describe("auto-checkin result category copy", () => {
+  it("keeps Chinese login recovery actionable with automatic scheduling on or off", () => {
+    const hint = zhCnDialog.login.checkInFailureDescription
+    expect(hint).not.toMatch(/自动签到|批量签到/)
+    expect(hint).toContain("重新执行签到")
+  })
+
   it("describes skipped check-in outcomes as not executed in Chinese", () => {
     expect(zhCnAutoCheckin.execution.filters.skipped).toBe("未执行")
     expect(zhCnAutoCheckin.execution.status.skipped).toBe("未执行")

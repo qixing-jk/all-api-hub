@@ -1,5 +1,5 @@
 import type { RefObject } from "react"
-import { useCallback, useState } from "react"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { DIALOG_MODES, type DialogMode } from "~/constants/dialogModes"
@@ -9,7 +9,7 @@ import { startAccountDialogAnalyticsAction } from "~/features/AccountManagement/
 import type { createAccountCredentialEvidence } from "~/features/AccountManagement/components/AccountDialog/form/accountCredentialEvidence"
 import {
   getAccountDialogSitePolicy,
-  shouldDeferAccountSaveSuccessForAccountDialogSite,
+  shouldProvisionOnAccountAdd,
 } from "~/features/AccountManagement/components/AccountDialog/form/sitePolicy"
 import type { DraftCredentialPersistenceLease } from "~/features/AccountManagement/components/AccountDialog/form/useDraftCredentialOwnership"
 import { type useOpenRouterAccountOnboarding } from "~/features/AccountManagement/components/AccountDialog/form/useOpenRouterAccountOnboarding"
@@ -41,7 +41,6 @@ import type { CheckInMethodSelection } from "~/types/checkIn"
 import {
   ACCOUNT_SAVE_CONFIRMATIONS,
   type AccountMigrationConfirmation,
-  type AccountSaveResponse,
 } from "~/types/serviceResponse"
 import type { TempWindowRequestSource } from "~/types/tempWindowFetch"
 import {
@@ -51,6 +50,7 @@ import {
 import { getCurrentTempWindowRequestSource } from "~/utils/browser/tempWindowRequestSource"
 import { getErrorMessage } from "~/utils/core/error"
 import { createLogger } from "~/utils/core/logger"
+import { openKeysPage } from "~/utils/navigation"
 
 import { getAccountSiteTypeDisplayName } from "../form/siteTypeSelectorOptions"
 
@@ -165,7 +165,7 @@ type SaveWorkflowInput = {
   >["confirmSavedCredential"]
   postSaveWorkflow: Pick<
     ReturnType<typeof useAccountPostSaveWorkflow>,
-    "beginProvisioning" | "openDefaultKeyPrompt"
+    "openDefaultKeyPrompt"
   >
   checkInSelectionChangedRef: RefObject<boolean>
   checkInDiscoveryBaseSelectionRef: RefObject<CheckInMethodSelection | null>
@@ -207,32 +207,8 @@ export function useAccountDialogSaveWorkflow({
     authType,
     cookieAuthSessionCookie,
   } = draft
-  const shouldDeferAccountSaveSuccess = useCallback(
-    (result: AccountSaveResponse) => {
-      const policy = getAccountDialogSitePolicy(siteType, url)
-
-      return (
-        shouldDeferAccountSaveSuccessForAccountDialogSite({
-          policy,
-          isAddMode: mode === DIALOG_MODES.ADD,
-          autoProvisionKeyOnAccountAdd,
-          autoProvisionKeyOnAccountAddMode,
-          skipAutoProvisionKeyOnAccountAdd: false,
-        }) &&
-        result.success === true &&
-        typeof result.accountId === "string" &&
-        result.accountId.trim().length > 0
-      )
-    },
-    [
-      autoProvisionKeyOnAccountAdd,
-      autoProvisionKeyOnAccountAddMode,
-      mode,
-      siteType,
-      url,
-    ],
-  )
-
+  const isAddMode = mode === DIALOG_MODES.ADD
+  const automaticAdd = isAddMode && autoProvisionKeyOnAccountAdd
   const handleSaveAccount = async (options?: {
     migrationConfirmation?: AccountMigrationConfirmation
     skipSub2ApiKeyPrompt?: boolean
@@ -266,15 +242,14 @@ export function useAccountDialogSaveWorkflow({
         // Let callers distinguish cancellation from a failed save.
         return null
       }
-      const shouldDeferSuccessForSitePolicy =
-        shouldDeferAccountSaveSuccessForAccountDialogSite({
-          policy,
-          isAddMode: mode === DIALOG_MODES.ADD,
-          autoProvisionKeyOnAccountAdd,
-          autoProvisionKeyOnAccountAddMode,
-          skipAutoProvisionKeyOnAccountAdd:
-            options?.skipAutoProvisionKeyOnAccountAdd === true,
-        })
+      const skipAutoProvisionKeyOnAccountAdd =
+        options?.skipAutoProvisionKeyOnAccountAdd === true
+      const queueProvisioning = shouldProvisionOnAccountAdd({
+        isAddMode,
+        autoProvisionKeyOnAccountAdd,
+        policy,
+        skipAutoProvisionKeyOnAccountAdd,
+      })
       const sub2apiAuth = sub2ApiSession.auth
       const { loadedSub2ApiAuth } = credentialEvidence.read()
       const clearSub2ApiRefreshCredentials =
@@ -314,9 +289,10 @@ export function useAccountDialogSaveWorkflow({
               ...saveInput,
               options: {
                 deferDataRefresh: true,
-                skipAutoProvisionKeyOnAccountAdd:
-                  options?.skipAutoProvisionKeyOnAccountAdd === true ||
-                  shouldDeferSuccessForSitePolicy,
+                skipAutoProvisionKeyOnAccountAdd,
+                ...(queueProvisioning
+                  ? { backgroundProvisioning: autoProvisionKeyOnAccountAddMode }
+                  : {}),
                 ...(draft.kimiOpenPlatformAuth
                   ? { kimiOpenPlatformAuth: draft.kimiOpenPlatformAuth }
                   : {}),
@@ -537,8 +513,14 @@ export function useAccountDialogSaveWorkflow({
                 }
               : undefined,
         })
-      } else {
-        toast.success(feedbackMessage)
+      } else if (result.provisioningQueued !== false) {
+        toast.success(
+          result.provisioningQueued
+            ? [feedbackMessage, t("accountDialog:backgroundKeys.running")].join(
+                " · ",
+              )
+            : feedbackMessage,
+        )
       }
 
       if (savedAccountId) {
@@ -561,26 +543,25 @@ export function useAccountDialogSaveWorkflow({
         )
       }
 
-      if (shouldDeferSuccessForSitePolicy && savedAccountId) {
-        await postSaveWorkflow.beginProvisioning({
-          accountId: savedAccountId,
-          accountName: name || policy.defaultSiteName || siteType,
-          mode: autoProvisionKeyOnAccountAddMode,
-          confirmOneTimeKey: policy.deferSuccessForOneTimeKeyPostSaveFlow,
+      if (result.provisioningQueued === false)
+        toast.warning(t("accountDialog:backgroundKeys.unavailable"), {
+          action: savedAccountId
+            ? {
+                label: t("account:actions.keyManagement"),
+                onClick: () => openKeysPage(savedAccountId),
+              }
+            : undefined,
         })
-      }
 
-      // A single provisioning owner must finish before any legacy default-key prompt opens.
       const autoProvisioningAllGroups =
-        mode === DIALOG_MODES.ADD &&
-        autoProvisionKeyOnAccountAdd &&
+        automaticAdd &&
         autoProvisionKeyOnAccountAddMode ===
           ACCOUNT_KEY_AUTO_PROVISION_MODES.AllGroups &&
-        options?.skipAutoProvisionKeyOnAccountAdd !== true
+        !skipAutoProvisionKeyOnAccountAdd
       const skipSub2ApiKeyPrompt =
         options?.skipSub2ApiKeyPrompt === true ||
         autoProvisioningAllGroups ||
-        shouldDeferSuccessForSitePolicy
+        queueProvisioning
       if (
         savedAccountId &&
         policy.openSub2ApiTokenDialogPostSave &&
@@ -617,5 +598,11 @@ export function useAccountDialogSaveWorkflow({
     }
   }
 
-  return { isSaving, handleSaveAccount, shouldDeferAccountSaveSuccess }
+  return {
+    isSaving,
+    handleSaveAccount,
+    showProvisioningHint:
+      automaticAdd &&
+      getAccountDialogSitePolicy(siteType, url).supportsKeyProvisioning,
+  }
 }

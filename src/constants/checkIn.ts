@@ -23,6 +23,7 @@ export const AUTO_CHECKIN_METHOD_IDS = {
   GeniusProgrammerDailyCheckIn: "genius-programmer:daily-checkin",
   DenxioDailyCheckIn: "denxio:daily-checkin",
   XiaobaiCodeDailyCheckIn: "xiaobai-code:daily-checkin",
+  NbapiDailyCheckIn: "nbapi:daily-checkin",
   WuxiankenengDailyCheckIn: "wuxiankeneng:daily-checkin",
   AiRouterDailyCheckIn: "ai-router:daily-checkin",
   ToolcodeDailyCheckIn: "toolcode:daily-checkin",
@@ -45,6 +46,7 @@ export const AUTO_CHECKIN_METHOD_IDS = {
   NexaVlinksDailyCheckIn: "nexavlinks:daily-checkin",
   ChatflowsDailyCheckIn: "chatflows:daily-checkin",
   OmniAiDailyCheckIn: "omniai:daily-checkin",
+  HqbDailyCheckIn: "hqb:daily-checkin",
   WorkBuddyDailyCheckIn: "workbuddy:daily-checkin",
   EmrankDailyCheckIn: "emrank:daily-checkin",
   RelayForDailyCheckIn: "relayfor:daily-checkin",
@@ -53,10 +55,13 @@ export const AUTO_CHECKIN_METHOD_IDS = {
   GugugaDailyCheckIn: "guguga:daily-checkin",
   OpenMindsDailyCheckIn: "openminds:daily-checkin",
   BaiApiDailyCheckIn: "bai-api:daily-checkin",
+  ZdxjlDailyCheckIn: "zdxjl:daily-checkin",
   XishuApiDailyCheckIn: "xishuapi:daily-checkin",
   ApiKeyCasaDailyCheckIn: "apikey-casa:daily-checkin",
   HubwayDailyCheckIn: "hubway:daily-checkin",
+  InfistarDailyCheckIn: "infistar:daily-checkin",
   XingyaDailyCheckIn: "xingya:daily-checkin",
+  XmiaomDailyCheckIn: "xmiaom:daily-checkin",
   PmplanDailyCheckIn: "pmplan:daily-checkin",
   GptGodDailyCheckIn: "gptgod:daily-checkin",
   RouterParkDailyCheckIn: "routerpark:daily-checkin",
@@ -103,6 +108,7 @@ export const CHECK_IN_METHOD_UNKNOWN_REASONS = [
 ] as const
 
 export const CHECK_IN_PROVIDER_READINESS_REASONS = {
+  AuthenticationRequired: "authentication_required",
   AccountDataMissing: "account_data_missing",
   CredentialsMissing: "credentials_missing",
 } as const
@@ -154,6 +160,12 @@ export const CHECK_IN_CAMPAIGN_END_MESSAGES = {
 
 /** Localizable explanations accepted from saved check-in status. */
 export const CHECK_IN_AVAILABILITY_MESSAGE_KEYS = {
+  MonthlyRechargeRequired: "autoCheckin:methods.stellaisle.monthlyRecharge",
+  InfistarBlocked: "autoCheckin:methods.infistar.blocked",
+  InfistarChecked: "autoCheckin:methods.infistar.checked",
+  InfistarExhausted: "autoCheckin:methods.infistar.exhausted",
+  InfistarManual: "autoCheckin:methods.infistar.manual",
+  InfistarPaymentRequired: "autoCheckin:methods.infistar.paymentRequired",
   HanhegufeiHold: "autoCheckin:methods.hanhegufei.hold",
   HanhegufeiMigration: "autoCheckin:methods.hanhegufei.migration",
   HanhegufeiIneligible: "autoCheckin:methods.hanhegufei.ineligible",
@@ -216,7 +228,8 @@ export const CHECK_IN_EXECUTION_SKIP_REASONS = {
   StatusUnavailable: "status_unavailable",
   NoProvider: "no_provider",
   AccountDataMissing: CHECK_IN_PROVIDER_READINESS_REASONS.AccountDataMissing,
-  AuthenticationRequired: "authentication_required",
+  AuthenticationRequired:
+    CHECK_IN_PROVIDER_READINESS_REASONS.AuthenticationRequired,
   CredentialsMissing: CHECK_IN_PROVIDER_READINESS_REASONS.CredentialsMissing,
   NetworkError: "network_error",
   SourceUnavailable: "source_unavailable",
