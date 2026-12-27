@@ -45,6 +45,7 @@ type RetryScheduleOptions = {
 class AutoCheckinAlarmSchedule {
   // Browser alarm changes and status writes form one operation in this worker.
   private readonly retryUpdates = new PQueue({ concurrency: 1 })
+  private stoppedRetryDay?: string
 
   private async syncDailyScheduleStatus(
     scheduledTime: Date,
@@ -192,6 +193,8 @@ class AutoCheckinAlarmSchedule {
   }
 
   private async restoreSiteRetry(previous: unknown, current: unknown) {
+    // Saving an account cannot revive the uncommitted attempts of a stopped run.
+    if (this.stoppedRetryDay === formatLocalDayKey()) return
     const status = await autoCheckinStorage.getStatus()
     const now = new Date()
     if (status?.retryState?.day !== formatLocalDayKey(now)) return
@@ -410,6 +413,14 @@ class AutoCheckinAlarmSchedule {
     await this.retryUpdates.add(() => this.removeRetryAlarm(maxAttempts))
   }
 
+  /** Block account-save restoration until normal scheduling takes over again. */
+  async stopAfterRetryPersistenceFailure() {
+    await this.retryUpdates.add(async () => {
+      this.stoppedRetryDay = formatLocalDayKey()
+      await this.removeRetryAlarm()
+    })
+  }
+
   private async removeRetryAlarm(maxAttempts?: number) {
     await clearAlarm(AUTO_CHECKIN_ALARM_NAMES.Retry)
     const today = formatLocalDayKey()
@@ -523,7 +534,10 @@ class AutoCheckinAlarmSchedule {
     config: AutoCheckinPreferences,
     options?: RetryScheduleOptions,
   ) {
-    await this.retryUpdates.add(() => this.reconcileRetryAlarm(config, options))
+    await this.retryUpdates.add(async () => {
+      await this.reconcileRetryAlarm(config, options)
+      this.stoppedRetryDay = undefined
+    })
   }
 
   private async reconcileRetryAlarm(

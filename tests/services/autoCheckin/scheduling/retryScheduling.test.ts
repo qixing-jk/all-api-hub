@@ -821,22 +821,32 @@ describe("autoCheckinScheduler retry scheduling", () => {
     schedulerTestState.storedStatus = {
       lastRunAt: "2024-01-01T09:16:00.000Z",
       lastDailyRunDay: "2024-01-01",
+      perAccount: {
+        b: {
+          siteRetryOrigin: "https://limited.example",
+          messageParams: { siteRetryAt: Date.now() + 3600000 },
+        },
+      },
       retryState: {
         day: "2024-01-01",
-        pendingAccountIds: ["a"],
-        attemptsByAccount: { a: 1 },
+        pendingAccountIds: ["a", "b"],
+        attemptsByAccount: { a: 1, b: 1 },
       },
       pendingRetry: true,
     } as any
 
-    mockedAccountStorage.getAccountById.mockResolvedValue({
-      id: "a",
-      disabled: false,
-      site_name: "Failing Site",
-      site_type: SITE_TYPES.ANYROUTER,
-      account_info: { username: "user-a" },
-      checkIn: runnableCheckIn(),
-    })
+    mockedAccountStorage.getAccountById.mockImplementation(
+      async (id: string) => ({
+        site_url:
+          id === "b" ? "https://limited.example" : "https://other.example",
+        id,
+        disabled: false,
+        site_name: "Failing Site",
+        site_type: SITE_TYPES.ANYROUTER,
+        account_info: { username: "user-a" },
+        checkIn: runnableCheckIn(),
+      }),
+    )
     resolveProviderForTest.mockReturnValue({
       getReadiness: vi.fn(() => ({ ready: true })),
       checkIn: vi.fn(async () => ({ status: "failed", retryable: true })),
@@ -861,9 +871,17 @@ describe("autoCheckinScheduler retry scheduling", () => {
     expect(schedulerTestState.alarmStore.autoCheckinRetry).toBeUndefined()
     expect(schedulerTestState.storedStatus.retryState).toEqual({
       day: "2024-01-01",
-      pendingAccountIds: ["a"],
-      attemptsByAccount: { a: 1 },
+      pendingAccountIds: ["a", "b"],
+      attemptsByAccount: { a: 1, b: 1 },
     })
+
+    const accounts = [{ id: "b", site_url: "https://new.example" }]
+    mockedAccountStorage.getAllAccounts.mockResolvedValue(accounts)
+    await autoCheckinAlarmSchedule.restoreRetryAfterSiteChange(
+      { accounts: [{ id: "b", site_url: "https://limited.example" }] },
+      { accounts },
+    )
+    expect(mockedBrowserApi.createAlarm).not.toHaveBeenCalled()
 
     vi.useRealTimers()
   })

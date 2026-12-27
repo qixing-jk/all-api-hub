@@ -29,6 +29,7 @@ export const fetchOctopusCookieApi = async (params: {
   baseUrl: string
   endpoint: string
   fetchOptions: RequestInit
+  onUnauthorized?: () => void
   protectionBypassExecution?: ProtectionBypassExecution
   requestScheduling?: RequestScheduling
   resourceBinding?: OctopusApiResourceBinding
@@ -69,6 +70,7 @@ export const fetchOctopusCookieApi = async (params: {
 
   let response = await perform(params.endpoint, params.fetchOptions)
   if (response.status !== 401) return response
+  params.onUnauthorized?.()
 
   throwIfOctopusRequestAborted(params.fetchOptions.signal ?? undefined)
   const login = await perform(OCTOPUS_LOGIN_PATH, {

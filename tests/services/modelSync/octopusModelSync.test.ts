@@ -345,6 +345,37 @@ describe("runOctopusBatch", () => {
     },
   )
 
+  it.each([undefined, 45000])(
+    "reports a rejected write and never replays a deferred login (%s)",
+    async (delay) => {
+      vi.useFakeTimers()
+      const retryAt = delay && Date.now() + delay
+      fetchRemoteModelsMock.mockResolvedValue(["model-b"])
+      updateModelsMock.mockResolvedValue({
+        outcome: "rejected",
+        diagnostic: {
+          message: "HTTP 401: Unauthorized",
+          statusCode: 401,
+          raw: new SiteRequestDeferred(retryAt),
+        },
+      })
+      const batch = runOctopusBatch(config, [createChannel()], {
+        concurrency: 1,
+        maxRetries: 2,
+      })
+      await vi.runAllTimersAsync()
+      const result = await batch
+      expect(updateModelsMock).toHaveBeenCalledOnce()
+      expect(result.items[0]).toMatchObject({
+        ok: false,
+        httpStatus: 401,
+        attempts: 1,
+        message: "HTTP 401: Unauthorized",
+      })
+      expect(result.items[0]?.retryAt).toBe(retryAt)
+    },
+  )
+
   it("records cancellation of an unsent Octopus write without retrying", async () => {
     fetchRemoteModelsMock.mockResolvedValueOnce(["model-b"])
     updateModelsMock.mockRejectedValueOnce(new SiteRequestDeferred())

@@ -14,6 +14,7 @@ import {
   createSiteRequestLeaseLimiter,
   withSiteApiRequestLease,
 } from "~/services/apiTransport/siteRequestLimiter"
+import { RateLimiter } from "~/services/models/modelSync/rateLimiter"
 import {
   createTaskLease,
   createTaskLimiter,
@@ -33,6 +34,34 @@ describe("createTaskLimiter", () => {
   afterEach(() => {
     vi.useRealTimers()
   })
+
+  it.each(["single", "pair"])(
+    "wakes queued %s work when a reserved write is released",
+    async (kind) => {
+      const budget = new RateLimiter(20, kind === "single" ? 2 : 3)
+      const first = budget.beginReadWrite()
+      expect(first.read.tryAcquire()).toBe(true)
+      const next = budget.beginReadWrite()
+      const limit = createTaskLimiter({
+        maxConcurrentPerSite: 2,
+        requestsPerMinute: 120,
+        burst: 4,
+      })
+      const send = vi.fn(async () => true)
+      const result = limit("site", send, undefined, {
+        priority: "foreground",
+        budget: kind === "single" ? budget : next.read,
+        deadlineAt: 1000,
+      }).catch(() => false)
+      await vi.advanceTimersByTimeAsync(100)
+      expect(send).not.toHaveBeenCalled()
+      first.release()
+      await vi.advanceTimersByTimeAsync(900)
+      expect(await result).toBe(true)
+      expect(send).toHaveBeenCalledOnce()
+      next.release()
+    },
+  )
 
   it("expires a queued request independently of its sibling and unsubscribes cooldown listeners", async () => {
     const limit = createSiteRequestLeaseLimiter({

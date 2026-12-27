@@ -417,7 +417,7 @@ class AutoCheckinScheduler {
       } else {
         // The run could not persist its results, so the stored queue is stale.
         // Re-arming from it would replay the same pending accounts in a loop.
-        await autoCheckinAlarmSchedule.clearRetryAlarm()
+        await autoCheckinAlarmSchedule.stopAfterRetryPersistenceFailure()
       }
     }
   }

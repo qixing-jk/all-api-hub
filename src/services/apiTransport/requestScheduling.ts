@@ -34,6 +34,7 @@ export interface RequestBudget {
   delayMs(): number
   tryAcquire(): boolean
   beginReadWrite?(): ReadWriteBudget
+  onRelease?(wake: () => void): () => void
 }
 
 export interface ReadWriteBudget {
@@ -61,6 +62,15 @@ export interface ScheduledReadOptions {
 }
 
 /**
+ * Only priority is shared. Cancellation belongs to each consumer's signal.
+ * Use independent requests for private budgets, admission deadlines or wait UI.
+ */
+export interface SharedReadOptions {
+  signal?: AbortSignal
+  requestScheduling?: Pick<RequestScheduling, "priority">
+}
+
+/**
  * Shares only pending reads for identical serializable connection configs. Each wrapper
  * owns its request identity; credentials and URL paths must not be collapsed.
  * Nested values retain their serialized identity. Completed or orphaned reads
@@ -75,7 +85,7 @@ export function sharePendingConfigRead<TConfig extends object, TResult>(
   const pending = new Map<string, SharedRead<TResult>>()
   return (
     config: TConfig,
-    options: ScheduledReadOptions = {},
+    options: SharedReadOptions = {},
   ): Promise<TResult> => {
     if (options.signal?.aborted) return Promise.reject(options.signal.reason)
     const key = JSON.stringify(
@@ -117,7 +127,7 @@ export class SharedRead<T> {
   }
 
   /** Joins once, promotes queued work for active consumers, and detaches on cancellation. */
-  read(options: ScheduledReadOptions = {}): Promise<T> {
+  read(options: SharedReadOptions = {}): Promise<T> {
     if (options.signal?.aborted) return Promise.reject(options.signal.reason)
     if (this.signal.aborted) return Promise.reject(this.signal.reason)
     const id = Symbol()

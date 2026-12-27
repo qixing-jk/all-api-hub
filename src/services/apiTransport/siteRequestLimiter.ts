@@ -34,6 +34,7 @@ type QueueItem = {
   id: number
   wait?: SiteRequestWait
   expiry?: ReturnType<typeof setTimeout>
+  unsubscribeBudget?: () => void
   /** A token-only admission runs inside a slot already held by the caller. */
   task?: () => SiteRequestLease<unknown>
   resolve: (value: unknown) => void
@@ -104,6 +105,7 @@ const notifyWait = (item: QueueItem, wait: SiteRequestWait | undefined) => {
 
 const detachAbortListener = (item: QueueItem): void => {
   clearTimeout(item.expiry)
+  item.unsubscribeBudget?.()
   if (item.wait) notifyWait(item, undefined)
   if (!item.signal || !item.abortListener) return
 
@@ -554,6 +556,9 @@ export function createSiteRequestLeaseLimiter(
           Math.max(0, scheduling.deadlineAt - Date.now()),
         )
       }
+      item.unsubscribeBudget = scheduling?.budget?.onRelease?.(() =>
+        schedule(key, state),
+      )
       state.queue.push(item)
       schedule(key, state)
     })

@@ -154,10 +154,14 @@ async function updateChannelModels(
 ): Promise<void> {
   throwIfAborted(abortSignal)
   const result = await client.updateModels(channel.id, models, abortSignal)
-  let retryAt: number | undefined
+  const recovery =
+    result?.outcome === "rejected" ? result.diagnostic?.raw : undefined
+  const deferred =
+    recovery instanceof SiteRequestDeferred ? recovery : undefined
+  let retryAt = deferred?.retryAt
   await consumeManagedSiteMutationResult(result, {
     idempotent: true,
-    retryableRejection: true,
+    retryableRejection: !deferred,
     knownSecrets: collectManagedConfigSecrets(config),
     knownSecretsComplete: true,
     reconcile: async () => {
@@ -358,6 +362,12 @@ async function runForChannel(
     lastError instanceof OctopusModelSyncMutationError
       ? lastError.statusCode
       : undefined
+  const retryAt =
+    lastError instanceof OctopusModelSyncMutationError
+      ? lastError.retryAt
+      : undefined
+  const limited =
+    httpStatus === 429 || (httpStatus === 401 && retryAt !== undefined)
   return {
     resourceRef: createManagedChannelResourceRef(
       SITE_TYPES.OCTOPUS,
@@ -366,15 +376,7 @@ async function runForChannel(
     ),
     channelName: channel.name,
     ok: false,
-    ...(httpStatus === 429
-      ? {
-          retryAt:
-            getSiteCooldown(config.baseUrl) ??
-            (lastError instanceof OctopusModelSyncMutationError
-              ? lastError.retryAt
-              : undefined),
-        }
-      : {}),
+    ...(limited ? { retryAt: getSiteCooldown(config.baseUrl) ?? retryAt } : {}),
     httpStatus,
     message: getErrorMessage(lastError),
     attempts,

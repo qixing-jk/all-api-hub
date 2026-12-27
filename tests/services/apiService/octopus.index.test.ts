@@ -437,6 +437,50 @@ describe("Octopus API service", () => {
     }
   })
 
+  it.each(["login", "repeat"])(
+    "retains the dispatched 401 when the cookie %s is deferred",
+    async (phase) => {
+      mockGetValidSession.mockResolvedValue(currentCookieSession())
+      mockTempWindowOctopusApiFetch.mockResolvedValueOnce({
+        success: false,
+        status: 401,
+      })
+      const admission = vi
+        .spyOn(limiter, "withSiteApiRequestTask")
+        .mockImplementationOnce((_url, task) => task())
+      if (phase === "repeat") {
+        mockTempWindowOctopusApiFetch.mockResolvedValueOnce({
+          success: true,
+          status: 200,
+          data: { code: 200 },
+        })
+        admission.mockImplementationOnce((_url, task) => task())
+      }
+      const deferred = new limiter.SiteRequestDeferred(Date.now() + 45000)
+      admission.mockRejectedValueOnce(deferred)
+      try {
+        await expect(
+          updateChannel(
+            config,
+            { id: 7, model: "model-b" },
+            { requestScheduling: { priority: "foreground" } },
+          ),
+        ).rejects.toMatchObject({
+          dispatch: "dispatched",
+          responseReceived: true,
+          confirmedNonApplication: true,
+          statusCode: 401,
+          raw: deferred,
+        })
+        expect(mockTempWindowOctopusApiFetch).toHaveBeenCalledTimes(
+          phase === "repeat" ? 2 : 1,
+        )
+      } finally {
+        admission.mockRestore()
+      }
+    },
+  )
+
   it("lists channels with JWT auth headers", async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(
       new Response(

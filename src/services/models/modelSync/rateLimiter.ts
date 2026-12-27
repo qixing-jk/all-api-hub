@@ -4,6 +4,15 @@
  */
 export class RateLimiter {
   private reservedWrites = 0
+  private readonly wakeups = new Set<() => void>()
+  /** A cancelled write can make tokens usable before the refill timer fires. */
+  onRelease = (wake: () => void) => {
+    this.wakeups.add(wake)
+    return () => {
+      this.wakeups.delete(wake)
+    }
+  }
+
   private tokens: number
   private lastRefill: number
   private readonly capacity: number
@@ -61,8 +70,10 @@ export class RateLimiter {
   beginReadWrite() {
     let held = false
     const release = () => {
-      if (held) this.reservedWrites--
+      if (!held) return
+      this.reservedWrites--
       held = false
+      for (const wake of this.wakeups) wake()
     }
     const readDelay = () =>
       this.delayFor(
@@ -70,6 +81,7 @@ export class RateLimiter {
       )
     return {
       read: {
+        onRelease: this.onRelease,
         delayMs: readDelay,
         tryAcquire: () => {
           if (readDelay() > 0) return false
@@ -80,12 +92,14 @@ export class RateLimiter {
         },
       },
       write: {
+        onRelease: this.onRelease,
         delayMs: () => (held ? this.delayFor(1) : this.delayMs()),
         tryAcquire: () => {
           if (!held) return this.tryAcquire()
           if (this.delayFor(1) > 0) return false
           this.tokens--
-          release()
+          this.reservedWrites--
+          held = false
           return true
         },
       },

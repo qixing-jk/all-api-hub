@@ -56,6 +56,7 @@ export async function fetchOctopusApi<T>(
   const isMutation = requestKind === "mutation"
   let fetchStarted = false
   let responseReceived = false
+  let mutationUnauthorized = false
   let responseStatus: number | undefined
   let pair: ReadWriteBudget | undefined
 
@@ -220,6 +221,9 @@ export async function fetchOctopusApi<T>(
         baseUrl,
         endpoint,
         fetchOptions: nativeRequest.init,
+        onUnauthorized: () => {
+          mutationUnauthorized = isMutation
+        },
         protectionBypassExecution,
         resourceBinding,
         requestScheduling:
@@ -382,6 +386,16 @@ export async function fetchOctopusApi<T>(
       message: (responseData.message as string) || "success",
     }
   } catch (error) {
+    // Deferring login or the second attempt does not undo the first response.
+    if (mutationUnauthorized && error instanceof SiteRequestDeferred) {
+      throw new OctopusMutationApiError("HTTP 401: Unauthorized", {
+        dispatch: "dispatched",
+        responseReceived: true,
+        confirmedNonApplication: true,
+        statusCode: 401,
+        raw: error,
+      })
+    }
     if (
       error instanceof SiteRequestDeferred ||
       !isMutation ||
