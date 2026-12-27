@@ -37,6 +37,8 @@ import { refreshAccountData as refreshNewApiAccountData } from "~/services/apiSe
 import { getSub2ApiAuthSession } from "~/services/apiService/sub2api/auth/authSession"
 import { refreshAccountData as refreshVoApiV2AccountData } from "~/services/apiService/voapiV2/accountData"
 import * as postSaveDiscovery from "~/services/checkin/autoCheckin/discovery/postSaveDiscovery"
+import { mergeCheckInDiscoveryResults } from "~/services/checkin/autoCheckin/domain"
+import { replaceCheckInMethodStatus } from "~/services/checkin/autoCheckin/state"
 import { AccountWriteRejectedError } from "~/services/core/accountWriteGuard"
 import {
   ACCOUNT_STORAGE_KEYS,
@@ -6011,6 +6013,154 @@ describe("accountStorage core behaviors", () => {
     ).toBeUndefined()
   })
 
+  describe("Xiaoen check-in evidence after an account edit", () => {
+    const methodId = AUTO_CHECKIN_METHOD_IDS.XiaoenDailyCheckIn
+    const free = "https://free.supxh.xin"
+    const go = "https://go.toter.me"
+    const checkIn: SiteAccount["checkIn"] = {
+      automaticExecutionEnabled: false,
+      selection: { mode: "manual", methodId },
+      methodKnowledge: {
+        lastFullDiscoveryAt: 100,
+        methods: {
+          [methodId]: {
+            detection: {
+              outcome: "matched",
+              evidence: { source: "probe", observedAt: 100 },
+            },
+            status: {
+              outcome: "known",
+              today: "checked",
+              evidence: { source: "probe", observedAt: 100 },
+            },
+          },
+        },
+      },
+    }
+
+    async function edit(
+      from: string,
+      to: string,
+      original: SiteAccount["checkIn"],
+      discovery?: SiteAccount["checkIn"],
+      refreshed?: SiteAccount["checkIn"],
+    ) {
+      const account = createAccount({
+        site_type: SITE_TYPES.XIAOEN,
+        site_url: from,
+        authType: AuthTypeEnum.Cookie,
+        checkIn: original,
+      })
+      seedStorage([account])
+      expect(
+        await accountMutations.updateAccountWithCheckInDraft(
+          account.id,
+          { site_url: to },
+          discovery ?? original,
+          {
+            userTimestampMode: AccountUpdateUserTimestampMode.Touch,
+            discoveryBaseSelection: discovery && original.selection,
+            refreshed,
+          },
+        ),
+      ).toBe(true)
+      return (await accountStorage.getAccountById(account.id))?.checkIn
+    }
+
+    it.each([
+      [free + ":443/dashboard?view=account", true],
+      ["free.supxh.xin", true],
+      ["go.toter.me", false],
+      ["http://free.supxh.xin", false],
+      [free + ":8443", false],
+    ] as const)(
+      "scopes the last confirmed result to the saved origin of %s",
+      async (url, sameOrigin) => {
+        const original = replaceCheckInMethodStatus({
+          config: checkIn,
+          methodId,
+          status: { outcome: "unknown", attemptedAt: 200, reason: "network" },
+        })
+        expect(
+          original.methodKnowledge.methods[methodId]?.status,
+        ).toMatchObject({ lastKnown: { today: "checked" } })
+        expect(await edit(free, url, original)).toEqual({
+          ...original,
+          methodKnowledge: sameOrigin
+            ? original.methodKnowledge
+            : { methods: {} },
+        })
+      },
+    )
+
+    it.each([true, false])(
+      "keeps only confirmed destination evidence after redetection (confirmed: %s)",
+      async (confirmed) => {
+        const evidence = { source: "probe", observedAt: 200 } as const
+        const draft = mergeCheckInDiscoveryResults({
+          config: checkIn,
+          candidateMethodIds: [methodId],
+          completedAt: evidence.observedAt,
+          detections: {
+            [methodId]: confirmed
+              ? { outcome: "matched", evidence }
+              : {
+                  outcome: "unknown",
+                  attemptedAt: evidence.observedAt,
+                  reason: "network",
+                },
+          },
+          statuses: confirmed
+            ? {
+                [methodId]: {
+                  outcome: "known",
+                  today: "not_checked",
+                  evidence,
+                },
+              }
+            : {},
+        })
+        const refreshed = replaceCheckInMethodStatus({
+          config: draft,
+          methodId,
+          status: {
+            outcome: "known",
+            today: "checked",
+            evidence: { source: "probe", observedAt: 300 },
+          },
+        })
+        expect(await edit(go, free, checkIn, draft, refreshed)).toEqual({
+          ...checkIn,
+          methodKnowledge: {
+            lastFullDiscoveryAt: 200,
+            methods: {
+              [methodId]: {
+                detection: {
+                  outcome: "matched",
+                  evidence: {
+                    source: "probe",
+                    observedAt: confirmed ? 200 : 300,
+                  },
+                },
+                status: refreshed.methodKnowledge.methods[methodId]?.status,
+              },
+            },
+          },
+        })
+        if (!confirmed) {
+          expect(await edit(go, free, checkIn, draft, checkIn)).toEqual({
+            ...checkIn,
+            methodKnowledge: { methods: {} },
+          })
+        }
+        expect(await edit(go, free, checkIn, draft)).toEqual({
+          ...checkIn,
+          methodKnowledge: confirmed ? draft.methodKnowledge : { methods: {} },
+        })
+      },
+    )
+  })
+
   it("keeps account fields and the check-in draft unchanged when their atomic save fails", async () => {
     const account = createAccount({
       id: "atomic-dialog-save",
@@ -6092,7 +6242,19 @@ describe("accountStorage core behaviors", () => {
             },
           },
           methodKnowledge: {
-            methods: {},
+            methods: {
+              [AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn]: {
+                detection: {
+                  outcome: "matched",
+                  evidence: { source: "probe", observedAt: 100 },
+                },
+                status: {
+                  outcome: "known",
+                  today: "checked",
+                  evidence: { source: "probe", observedAt: 100 },
+                },
+              },
+            },
             lastFullDiscoveryAt: 100,
             lastAutomaticDiscoveryAttemptAt: 100,
           },
@@ -6112,6 +6274,9 @@ describe("accountStorage core behaviors", () => {
       expect(
         updated?.checkIn.methodKnowledge.lastAutomaticDiscoveryAttemptAt,
       ).toBeUndefined()
+      expect(updated?.checkIn.methodKnowledge.methods).toEqual(
+        account.checkIn.methodKnowledge.methods,
+      )
       expect(updated?.checkIn.selection).toEqual(account.checkIn.selection)
       expect(updated?.checkIn.routeOverrides).toEqual(
         "site_url" in updates

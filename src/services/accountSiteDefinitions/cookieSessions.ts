@@ -15,7 +15,6 @@ import {
   SITE_TYPES,
   WEIWAN_ORIGINS,
   WORKBUDDY_WEB_ORIGIN,
-  XIAOEN_WEB_ORIGIN,
 } from "./identifiers"
 
 /** Shared by console requests and account import/save. Never match a login name globally. */
@@ -71,12 +70,9 @@ export const CONSOLE_COOKIE_SESSIONS = {
     origin: WORKBUDDY_WEB_ORIGIN,
     loginCookieName: GENERIC_SESSION_COOKIE_NAME,
   },
-  [SITE_TYPES.XIAOEN]: {
-    siteType: SITE_TYPES.XIAOEN,
-    origin: XIAOEN_WEB_ORIGIN,
-    loginCookieName: "auth_token",
-  },
 } as const
+
+export const XIAOEN_SESSION_COOKIE_NAME = "auth_token"
 
 export const PMPLAN_SESSION_COOKIE_NAME = "pmplan_session"
 
@@ -98,17 +94,28 @@ export type ConsoleCookieCredential = {
   companion?: string
 }
 
+/** Parse an HTTP(S) session URL without accepting embedded credentials. */
+export function parseConsoleCookieUrl(url: string | undefined) {
+  const parsed = tryParseHttpUrl(url)
+  if (parsed && !parsed.username && !parsed.password) return parsed
+}
+
 /** Resolve exact console names without granting access to that origin. */
 export function getAccountCookieCredential(
   siteType: string | undefined,
   url: string,
 ): ConsoleCookieCredential | undefined {
-  const parsed = tryParseHttpUrl(url)
-  if (!siteType || !parsed || parsed.username || parsed.password) return
+  const parsed = parseConsoleCookieUrl(url)
+  if (!siteType || !parsed) return
   if (siteType === SITE_TYPES.PMPLAN)
     return {
       origin: parsed.origin,
       loginCookieName: PMPLAN_SESSION_COOKIE_NAME,
+    }
+  if (siteType === SITE_TYPES.XIAOEN)
+    return {
+      origin: parsed.origin,
+      loginCookieName: XIAOEN_SESSION_COOKIE_NAME,
     }
   if (siteType === SITE_TYPES.WEIWAN) {
     const origin = WEIWAN_ORIGINS.find((value) => value === parsed.origin)

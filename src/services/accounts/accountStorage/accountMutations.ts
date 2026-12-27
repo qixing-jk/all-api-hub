@@ -54,6 +54,7 @@ import {
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { getAutoCheckinCandidateMethodIds } from "~/services/checkin/autoCheckin/providers/registry"
 import {
+  getOriginCheckInKnowledge,
   invalidateCheckInDiscovery,
   mergeDiscoveredCheckInDraft,
   mergeRefreshedCheckInStatus,
@@ -574,6 +575,7 @@ class AccountMutations {
             mutationOptions.discoveryBaseSelection &&
             (checkIn.methodKnowledge.lastFullDiscoveryAt ?? 0) >
               (account.checkIn.methodKnowledge.lastFullDiscoveryAt ?? 0)
+          const siteUrlChanged = nextAccount.site_url !== account.site_url
           if (
             !hasSameCheckInRequestCredentials(nextAccount, account) &&
             !hasFreshDraftDiscovery
@@ -582,8 +584,32 @@ class AccountMutations {
             // must establish its own completed discovery after this save.
             nextAccount.checkIn = invalidateCheckInDiscovery(
               nextAccount.checkIn,
-              { siteUrlChanged: nextAccount.site_url !== account.site_url },
+              { siteUrlChanged },
             )
+          }
+          // For origin-only consoles, the normalized URL identifies the
+          // deployment. A dashboard path edit has already collapsed here.
+          if (
+            siteUrlChanged &&
+            getAccountSiteProductProfile(nextAccount.site_type).urls
+              .storeOriginOnly
+          ) {
+            nextAccount.checkIn.methodKnowledge = getOriginCheckInKnowledge(
+              hasFreshDraftDiscovery ? draft.methodKnowledge : undefined,
+              mutationOptions.refreshed,
+            )
+            // A save-time refresh can be newer than destination discovery.
+            // Never reintroduce a previous console's status after a failed probe.
+            if (
+              nextAccount.checkIn.methodKnowledge.lastFullDiscoveryAt !==
+                undefined &&
+              mutationOptions.refreshed
+            ) {
+              nextAccount.checkIn = mergeRefreshedCheckInStatus({
+                latest: nextAccount.checkIn,
+                refreshed: mutationOptions.refreshed,
+              })
+            }
           }
           return {
             nextAccount,
