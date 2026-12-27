@@ -66,18 +66,23 @@ export function setupContentMessageHandlers() {
   return onRuntimeMessage((request, sender, sendResponse) => {
     if (
       request.action === RuntimeActionIds.ContentPrepareNewApiTokenSession ||
+      request.action === RuntimeActionIds.ContentCancelNewApiTokenSession ||
       request.action === RuntimeActionIds.ContentNewApiTokenPasskey ||
       request.action === RuntimeActionIds.ContentCancelNewApiTokenPasskey
     ) {
       void import("~/services/apiService/newApiFamily/accessTokens/content")
         .then(async (module) => {
           if (
-            request.action === RuntimeActionIds.ContentCancelNewApiTokenPasskey
+            request.action ===
+              RuntimeActionIds.ContentCancelNewApiTokenPasskey ||
+            request.action === RuntimeActionIds.ContentCancelNewApiTokenSession
           ) {
-            module.cancelNewApiTokenPasskey(
-              request.expectedOrigin,
-              request.requestId,
-            )
+            const cancel =
+              request.action ===
+              RuntimeActionIds.ContentCancelNewApiTokenSession
+                ? module.cancelNewApiTokenSession
+                : module.cancelNewApiTokenPasskey
+            cancel(request.expectedOrigin, request.requestId)
             sendResponse({ success: true })
             return
           }
@@ -86,6 +91,7 @@ export function setupContentMessageHandlers() {
               ? await module.prepareNewApiTokenSession(
                   request.expectedOrigin,
                   request.expectedIdentity,
+                  request.requestId,
                 )
               : await module.requestNewApiTokenPasskey(
                   request.expectedOrigin,

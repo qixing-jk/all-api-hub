@@ -1,0 +1,706 @@
+import type { BrowserContext, Locator, Page, Route } from "@playwright/test"
+
+import { OPTIONS_PAGE_PATH, POPUP_PAGE_PATH } from "~/constants/extensionPages"
+import { RuntimeActionIds } from "~/constants/runtimeActions"
+import { expect, test } from "~~/e2e/fixtures/extensionTest"
+import {
+  E2E_NEW_API_RC22_AUTH,
+  forceExtensionLanguage,
+  seedUserPreferences,
+  stubLlmMetadataIndex,
+  stubNewApiSiteRoutes,
+} from "~~/e2e/utils/commonUserFlows"
+import { getServiceWorker } from "~~/e2e/utils/extensionState"
+import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
+import {
+  autoDetectAccountFromAddDialog,
+  getAccountAddDialog,
+  openAccountManagementPage,
+} from "~~/e2e/utils/realSite/accountAdd"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
+import { createDeferred } from "~~/tests/test-utils/deferred"
+
+parallelizeShardableSpec()
+const origin = "https://oauth-flow.example.invalid"
+const provider = "https://provider.example.invalid"
+const token = "nap_oauth-fixture"
+const rejected = {
+  status: 401,
+  json: { success: false, message: "Session expired" },
+}
+const scenarios = [
+  "progress",
+  "initial-protection",
+  "reload-protection",
+  "cancel-loading",
+  "options-open-failed",
+  "cancel-read",
+  "cancel-recovery",
+  "cancel-late-401",
+  "cancel-late-identity",
+  "expired",
+  "HTML",
+  "challenge",
+  "switched",
+  "closed",
+  "timeout",
+  "missing",
+  "callback",
+  "issuing",
+  "disconnected",
+  "popup",
+  "reload",
+  "login",
+  "callback-rejected",
+] as const
+
+/** Observe the first recovery's real completion even when the UI stops waiting for it. */
+async function observeRecovery(page: Page) {
+  const observer = await page.evaluateHandle(
+    ({ prepare, read, expectedOrigin }) => {
+      let tabId: number
+      const done = new Promise<void>((resolve, reject) => {
+        chrome.tabs.sendMessage = new Proxy(chrome.tabs.sendMessage, {
+          apply(send, target, args) {
+            const result = Reflect.apply(send, target, args)
+            if (args[1]?.action === prepare) {
+              chrome.tabs.sendMessage = send
+              tabId = args[0]
+              Promise.resolve(result).then(() => resolve(), reject)
+            }
+            return result
+          },
+        })
+      })
+      return async (wait: boolean) => {
+        if (wait) await done
+        const cached = await chrome.tabs.sendMessage(
+          tabId,
+          { action: read, expectedOrigin },
+          { frameId: 0 },
+        )
+        return cached?.data?.session?.sid
+      }
+    },
+    {
+      prepare: RuntimeActionIds.ContentPrepareNewApiTokenSession,
+      read: RuntimeActionIds.ContentNewApiDashboardSessionAuth,
+      expectedOrigin: origin,
+    },
+  )
+  return (wait: boolean) => observer.evaluate((read, wait) => read(wait), wait)
+}
+
+/** Install the controlled site responses separately from the user actions and assertions. */
+async function setupOAuthRoutes(
+  context: BrowserContext,
+  scenario: (typeof scenarios)[number],
+) {
+  const counts = { state: 0, callback: 0, issue: 0, refresh: 0, logout: 0 }
+  const gates = {
+    connecting: createDeferred<void>(),
+    confirming: createDeferred<void>(),
+    issuing: createDeferred<void>(),
+    checking: createDeferred<void>(),
+  }
+  const tracking = {
+    active: false,
+    reconnecting: false,
+    reconnectTab: undefined as string | undefined,
+  }
+  const interruptedRefresh = createDeferred<void>()
+  const interruptedRead = createDeferred<void>()
+  const late401 = scenario === "cancel-late-401"
+  const lateIdentity = scenario === "cancel-late-identity"
+  let identityReads = 0
+  const ok = (route: Route, data: unknown) =>
+    route.fulfill({ json: { success: true, data } })
+  await context.route(origin + "/api/user/auth/*", async (route) => {
+    if (tracking.active) {
+      if (route.request().url().endsWith("/logout")) counts.logout++
+      else counts.refresh++
+      if (scenario === "cancel-recovery") {
+        interruptedRefresh.resolve()
+        await gates.connecting.promise
+      }
+      if (scenario === "login") return route.fulfill(rejected)
+      if (late401 || lateIdentity) {
+        const session = counts.refresh === 1 ? "session-B" : "session-C"
+        return ok(route, {
+          access_token: session,
+          token_type: "Bearer",
+          access_expires_at: Date.now() / 1000 + 300,
+          user: { id: 1 },
+          session: { sid: session, current: true },
+        })
+      }
+      if (scenario === "switched")
+        return ok(route, {
+          access_token: "other",
+          token_type: "Bearer",
+          access_expires_at: Date.now() / 1000 + 300,
+          user: { id: 99 },
+          session: { sid: "other", current: true },
+        })
+    }
+    return route.fallback()
+  })
+  await context.route(origin + "/api/user/self", async (route) => {
+    if (tracking.reconnecting)
+      tracking.reconnectTab = route.request().frame().url()
+    if (!tracking.active) return route.fallback()
+    if (route.request().headers().authorization === "Bearer " + token) {
+      if (scenario === "progress") await gates.checking.promise
+    } else if (late401 || lateIdentity) {
+      identityReads++
+      const auth = route.request().headers().authorization
+      if (
+        (late401 && identityReads === 2) ||
+        (lateIdentity && auth === "Bearer session-B")
+      ) {
+        interruptedRead.resolve()
+        await gates.connecting.promise
+        if (late401) return route.fulfill(rejected)
+      } else if (
+        identityReads === 1 ||
+        (lateIdentity && auth !== "Bearer session-C")
+      )
+        return route.fulfill(rejected)
+      return ok(route, { id: 1 })
+    } else if (!counts.refresh) {
+      if (
+        [
+          "reload",
+          "reload-protection",
+          "cancel-read",
+          "cancel-loading",
+        ].includes(scenario)
+      ) {
+        interruptedRead.resolve()
+        await gates.connecting.promise
+      }
+      if (
+        scenario === "cancel-recovery" ||
+        scenario === "expired" ||
+        scenario === "switched" ||
+        scenario === "login"
+      )
+        return route.fulfill(rejected)
+      if (scenario === "HTML" || scenario === "challenge")
+        return route.fulfill({
+          status: 401,
+          headers:
+            scenario === "challenge" ? { "cf-mitigated": "challenge" } : {},
+          contentType: "text/html",
+          body: "<html>Intermediary</html>",
+        })
+    }
+    return route.fallback()
+  })
+  await context.route(origin + "/api/user/access_tokens/catalog", (route) =>
+    ok(route, {
+      default_expiry_days: 10,
+      max_tokens: 5,
+      groups: [
+        {
+          group: "user",
+          resources: [
+            {
+              resource: "profile",
+              label_key: "Profile",
+              actions: [{ action: "read", label_key: "Read" }],
+            },
+          ],
+        },
+      ],
+    }),
+  )
+  await context.route(origin + "/api/verify/methods**", (route) =>
+    ok(route, {
+      scope: "access_token.generate",
+      methods: [{ method: "oauth", available: true }],
+      oauth_providers: [{ slug: "company", name: "Example ID" }],
+      password_encryption_enabled: false,
+    }),
+  )
+  await context.route(origin + "/api/oauth/state", async (route) => {
+    counts.state++
+    expect(route.request().postDataJSON()).toMatchObject({
+      intent: "verify",
+      provider: "company",
+      scope: "access_token.generate",
+      context: { expires_at: 0, scopes: ["profile:read"] },
+    })
+    if (scenario === "progress") await gates.connecting.promise
+    return ok(route, {
+      flow_token: "fixture-state",
+      expires_at: Date.now() / 1000 + 300,
+      authorization_url: provider + "/authorize?state=fixture-state",
+    })
+  })
+  await context.route(provider + "/**", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<a href="${origin}/oauth/company?state=fixture-state${scenario === "missing" ? "" : "&amp;code=once"}">Approve</a>`,
+    }),
+  )
+  await context.route(origin + "/oauth/company**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "Return" }),
+  )
+  await context.route(origin + "/api/oauth/company**", async (route) => {
+    counts.callback++
+    expect(new URL(route.request().url()).searchParams.get("code")).toBe("once")
+    if (scenario === "progress" || scenario === "callback")
+      await gates.confirming.promise
+    if (scenario === "callback" || scenario === "callback-rejected")
+      return route.fulfill(rejected)
+    return ok(route, {
+      proof_token: "proof",
+      method: "oauth",
+      scope: "access_token.generate",
+      expires_at: Date.now() / 1000 + 300,
+    })
+  })
+  await context.route(origin + "/api/user/access_tokens", async (route) => {
+    if (route.request().method() === "GET") return ok(route, { items: [] })
+    expect(route.request().method()).toBe("POST")
+    counts.issue++
+    expect(route.request().headers()["x-security-proof"]).toBe("proof")
+    if (scenario === "progress" || scenario === "issuing")
+      await gates.issuing.promise
+    if (scenario === "issuing") return route.abort()
+    return ok(route, {
+      token,
+      item: { ...route.request().postDataJSON(), id: 7 },
+    })
+  })
+  return {
+    counts,
+    gates,
+    tracking,
+    interruptedRefresh,
+    interruptedRead,
+    late401,
+    lateIdentity,
+  }
+}
+
+for (const scenario of scenarios) {
+  test(`OAuth token creation across tab changes: ${scenario}`, async ({
+    context,
+    page,
+    extensionId,
+    extensionDir,
+  }) => {
+    if (process.env.AAH_VISUAL_CAPTURE_DIR || scenario.endsWith("-protection"))
+      test.setTimeout(160_000)
+    if (scenario === "timeout") await page.clock.install()
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await forceExtensionLanguage(page, "en")
+    await stubLlmMetadataIndex(context)
+    await stubNewApiSiteRoutes(context, {
+      baseUrl: origin,
+      dashboardAuthMode: "auth-bundle",
+      accessToken: token,
+    })
+    const site = await context.newPage()
+    await site.goto(origin)
+    const {
+      counts,
+      gates,
+      tracking,
+      interruptedRefresh,
+      interruptedRead,
+      late401,
+      lateIdentity,
+    } = await setupOAuthRoutes(context, scenario)
+    try {
+      const worker = await getServiceWorker(context)
+      await seedUserPreferences(worker, {
+        autoFillCurrentSiteUrlOnAccountAdd: false,
+        openChangelogOnUpdate: false,
+      })
+      if (scenario === "popup") {
+        await page.goto(
+          "chrome-extension://" + extensionId + "/" + POPUP_PAGE_PATH,
+        )
+        await waitForExtensionRoot(page)
+        // Exercise the full-page handoff on browsers without a side panel.
+        await page.evaluate(() => {
+          Object.defineProperty(chrome, "sidePanel", { value: undefined })
+        })
+      } else await openAccountManagementPage({ page, extensionId })
+      let { dialog, accessTokenInput } = await autoDetectAccountFromAddDialog(
+        page,
+        origin,
+      )
+      const button = (name: string) =>
+        dialog.getByRole("button", { name, exact: true })
+      const protectedPage = async () => {
+        await context.route(origin + "/guard", (route) =>
+          route.fulfill({
+            contentType: "text/html",
+            body: '<title>Just a moment</title><div id="cf-wrapper">Security check</div><img src="/pending">',
+          }),
+        )
+        await context.route(origin + "/pending", async (route) => {
+          await gates.checking.promise
+          await route.fulfill({ status: 204 })
+        })
+        await site.goto(origin + "/guard", { waitUntil: "domcontentloaded" })
+      }
+      if (scenario === "initial-protection") await protectedPage()
+      let blockOptions = scenario === "options-open-failed"
+      if (blockOptions)
+        await context.route(
+          origin + "/api/user/access_tokens/catalog",
+          (route) =>
+            blockOptions ? route.fulfill(rejected) : route.fallback(),
+        )
+      if (scenario === "popup") {
+        await button("Open full form").click()
+        await dialog
+          .getByPlaceholder("Optional, enter notes")
+          .fill("Keep these notes")
+        const opened = context.waitForEvent("page")
+        await button("Create token in extension").click()
+        const destination = await opened
+        await expect(destination).toHaveURL(new RegExp(OPTIONS_PAGE_PATH))
+        await page.close()
+        page = destination
+        ;({ dialog, accessTokenInput } = getAccountAddDialog(page))
+      } else await button("Create token in extension").click()
+      const name = dialog.getByLabel("Token name", { exact: true })
+      const capture = async (id: string, ready: Locator) => {
+        await expect(ready).toBeVisible()
+        await page.bringToFront()
+        await captureVisualViews({
+          page,
+          extensionDir,
+          id: "oauth-" + id,
+          ready:
+            id === "HTML" || id === "reload-protection"
+              ? button("Reconnect website session")
+              : ready,
+          captureTarget: dialog,
+          assertView: async () => {
+            if (id === "HTML") {
+              await expect(dialog.getByRole("alert")).toBeFocused()
+              await expect(button("Reconnect website session")).toBeVisible()
+            }
+            if (id === "authorizing") {
+              const cancel = await button("Cancel").boundingBox()
+              const go = await button("Go to authorization").boundingBox()
+              expect(go?.y).toBe(cancel?.y)
+            }
+          },
+          views: [
+            { id: "desktop", width: 1249, height: 900, theme: "light" },
+            ...([
+              "authorizing",
+              "HTML",
+              "initial-protection",
+              "reload-protection",
+              "open-failed",
+              "options-open-failed",
+            ].includes(id)
+              ? [
+                  {
+                    id: "narrow",
+                    width: 340,
+                    height: 680,
+                    theme: "light" as const,
+                  },
+                  {
+                    id: "dark",
+                    width: 1249,
+                    height: 900,
+                    theme: "dark" as const,
+                  },
+                ]
+              : []),
+          ],
+        })
+      }
+      const checkOpenFailure = async (id: string) => {
+        await page.evaluate(() => {
+          const update = chrome.tabs.update
+          chrome.tabs.update = () => {
+            chrome.tabs.update = update
+            throw new Error("Site tab closed")
+          }
+        })
+        await button("Open site page").click()
+        const failed = dialog.getByText("Could not open the site page.", {
+          exact: false,
+        })
+        await capture(id, failed)
+        await expect(
+          dialog.locator('[data-slot="modal-footer"]').getByRole("alert"),
+        ).toHaveCount(0)
+      }
+      if (scenario === "options-open-failed") {
+        await expect(button("Open site page")).toBeVisible()
+        await checkOpenFailure(scenario)
+        blockOptions = false
+        await button("Reconnect website session").click()
+        await expect(name).toBeEnabled()
+        return
+      }
+      const checkProtection = async () => {
+        gates.checking.resolve()
+        const warning = dialog.getByRole("alert")
+        await expect(warning).toBeVisible({ timeout: 30_000 })
+        if (scenario === "reload-protection") {
+          await expect(warning).toBeFocused()
+          await expect(warning).toBeInViewport({ ratio: 1 })
+          await expect(button("Reconnect website session")).toBeInViewport({
+            ratio: 1,
+          })
+          await expect(button("Open site page")).toBeInViewport({ ratio: 1 })
+        }
+        await capture(scenario, warning)
+        await expect(warning).toContainText("Complete the security check")
+        await button("Open site page").click()
+        await expect
+          .poll(() => site.evaluate(() => document.visibilityState))
+          .toBe("visible")
+        await site.goto(origin)
+        await page.bringToFront()
+        tracking.active = false
+        await button("Reconnect website session").click()
+        await expect(warning).toHaveCount(0)
+        await expect(name).toBeEnabled()
+        expect(counts).toEqual({
+          state: 0,
+          callback: 0,
+          issue: 0,
+          refresh: 0,
+          logout: 0,
+        })
+      }
+      if (scenario === "initial-protection") {
+        await expect(dialog.getByText("Still loading…")).toBeVisible()
+        await checkProtection()
+        return
+      }
+      await name.fill("My draft")
+      const phase = async (stage: keyof typeof gates, label: string) => {
+        await capture(stage, button(label))
+        gates[stage].resolve()
+      }
+      if (
+        [
+          "progress",
+          "expired",
+          "switched",
+          "login",
+          "cancel-recovery",
+        ].includes(scenario)
+      )
+        await site.reload()
+      if (scenario === "disconnected") await site.close()
+      if (scenario === "reload-protection")
+        await page.setViewportSize({ width: 340, height: 680 })
+      const readCache =
+        late401 || lateIdentity ? await observeRecovery(page) : undefined
+      tracking.active = true
+      await button("Verify and create token").click()
+      if (scenario === "reload-protection") {
+        await interruptedRead.promise
+        await protectedPage()
+        gates.connecting.resolve()
+        await checkProtection()
+        await expect(name).toHaveValue("My draft")
+        return
+      }
+      if (
+        scenario === "cancel-read" ||
+        scenario === "cancel-recovery" ||
+        scenario === "cancel-loading" ||
+        readCache
+      ) {
+        await (
+          scenario === "cancel-recovery" ? interruptedRefresh : interruptedRead
+        ).promise
+        if (scenario === "cancel-loading") await protectedPage()
+        await button("Cancel").click()
+        const retry = button("Verify and create token")
+        await expect(retry).toBeEnabled({ timeout: 2000 })
+        if (!readCache) await capture(scenario, retry)
+        await expect(name).toHaveValue("My draft")
+        expect(counts).toEqual({
+          state: 0,
+          callback: 0,
+          issue: 0,
+          refresh: scenario === "cancel-recovery" || lateIdentity ? 1 : 0,
+          logout: 0,
+        })
+        if (!readCache) gates.connecting.resolve()
+        if (scenario === "cancel-loading") {
+          gates.checking.resolve()
+          await site.goto(origin)
+        }
+        await retry.click()
+      }
+      if (scenario === "reload") {
+        await interruptedRead.promise
+        await site.reload()
+        gates.connecting.resolve()
+      }
+      if (
+        scenario === "HTML" ||
+        scenario === "challenge" ||
+        scenario === "switched" ||
+        scenario === "disconnected" ||
+        scenario === "login"
+      ) {
+        const expected = {
+          HTML: "We can’t confirm",
+          challenge: "Complete the security check",
+          switched: "does not match",
+          disconnected: "site tab disconnected",
+          login: "Sign in to oauth-flow.example.invalid with account ID 1",
+        }[scenario]
+        await capture(
+          scenario,
+          dialog.getByRole("alert").filter({ hasText: expected }),
+        )
+        await expect(name).toHaveValue("My draft")
+        if (scenario === "HTML") {
+          await checkOpenFailure("open-failed")
+          const other = await context.newPage()
+          await other.goto(origin + "/other")
+          await button("Open site page").click()
+          await expect
+            .poll(() => site.evaluate(() => document.visibilityState))
+            .toBe("visible")
+          await other.bringToFront()
+          tracking.active = false
+          tracking.reconnecting = true
+          await button("Reconnect website session").click()
+          await expect.poll(() => tracking.reconnectTab).toBe(site.url())
+          await expect(dialog.getByRole("alert")).toHaveCount(0)
+          await expect(name).toHaveValue("My draft")
+        }
+        expect(counts).toEqual({
+          state: 0,
+          callback: 0,
+          issue: 0,
+          refresh: scenario === "switched" || scenario === "login" ? 1 : 0,
+          logout: 0,
+        })
+        return
+      }
+      if (scenario === "progress")
+        await phase("connecting", "Connecting to site…")
+      const findProvider = () =>
+        context.pages().find((tab) => tab.url().startsWith(provider))
+      await expect.poll(() => Boolean(findProvider())).toBe(true)
+      const auth = findProvider()!
+      await expect(auth.getByText("Approve")).toBeVisible()
+      if (readCache) {
+        const expected = lateIdentity
+          ? "session-C"
+          : E2E_NEW_API_RC22_AUTH.sessionId
+        expect(await readCache(false)).toBe(expected)
+        gates.connecting.resolve()
+        const cached = await readCache(true)
+        expect({ refresh: counts.refresh, cached }).toEqual({
+          refresh: lateIdentity ? 2 : 0,
+          cached: expected,
+        })
+      }
+      if (scenario === "progress") {
+        await capture(
+          "authorizing",
+          dialog.getByText(
+            "Authorize with Example ID. Keep the original site tab open.",
+          ),
+        )
+        await button("Go to authorization").click()
+        await expect
+          .poll(() => auth.evaluate(() => document.visibilityState))
+          .toBe("visible")
+        await site.reload()
+      }
+      if (scenario === "timeout") await page.clock.fastForward(301000)
+      if (scenario === "closed") await auth.close()
+      else if (scenario !== "timeout") await auth.getByText("Approve").click()
+      if (
+        scenario === "closed" ||
+        scenario === "timeout" ||
+        scenario === "missing"
+      ) {
+        const expected = {
+          closed: "verification was cancelled",
+          timeout: "Verification timed out",
+          missing: "Authorization could not be confirmed",
+        }[scenario]
+        await capture(scenario, dialog.getByText(expected, { exact: false }))
+        await expect(name).toHaveValue("My draft")
+        await expect(button("Verify and create token")).toBeEnabled()
+        expect(counts).toEqual({
+          state: 1,
+          callback: 0,
+          issue: 0,
+          refresh: 0,
+          logout: 0,
+        })
+        return
+      }
+      if (scenario === "progress") {
+        await phase("confirming", "Confirming authorization…")
+        await phase("issuing", "Creating token…")
+        await phase("checking", "Checking token…")
+      }
+      if (scenario === "callback" || scenario === "issuing") {
+        await expect
+          .poll(() =>
+            scenario === "callback" ? counts.callback : counts.issue,
+          )
+          .toBe(1)
+        await site.reload()
+        gates[scenario === "callback" ? "confirming" : "issuing"].resolve()
+        if (scenario === "issuing") {
+          await capture(scenario + "-lost", button("Review existing tokens"))
+          await expect(button("Verify and create token")).toHaveCount(0)
+        } else {
+          await capture(scenario + "-lost", dialog.getByRole("alert"))
+          await expect(name).toHaveValue("My draft")
+        }
+      } else if (scenario === "callback-rejected") {
+        await capture(
+          scenario,
+          dialog.getByText(
+            "Sign in to oauth-flow.example.invalid with account ID 1",
+            { exact: false },
+          ),
+        )
+        await expect(name).toHaveValue("My draft")
+      } else {
+        await expect(accessTokenInput).toHaveValue(token)
+        if (scenario === "popup")
+          await expect(
+            dialog.getByPlaceholder("Optional, enter notes"),
+          ).toHaveValue("Keep these notes")
+      }
+      expect(counts).toEqual({
+        state: 1,
+        callback: 1,
+        issue:
+          scenario === "callback" || scenario === "callback-rejected" ? 0 : 1,
+        refresh: lateIdentity
+          ? 2
+          : ["expired", "reload", "cancel-recovery"].includes(scenario)
+            ? 1
+            : 0,
+        logout: 0,
+      })
+    } finally {
+      for (const gate of Object.values(gates)) gate.resolve()
+      await site.close()
+    }
+  })
+}

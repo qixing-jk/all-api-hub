@@ -16,6 +16,7 @@ vi.mock("~/services/browsingContext/newApiAccessTokenPage/cue", () => ({
 }))
 vi.mock("~/services/apiService/newApiFamily/accessTokens/content", () => ({
   cancelNewApiTokenPasskey: vi.fn(),
+  cancelNewApiTokenSession: vi.fn(),
   prepareNewApiTokenSession: vi.fn(),
   requestNewApiTokenPasskey: vi.fn(),
 }))
@@ -79,6 +80,7 @@ it.each(["success", "identity-mismatch", "unexpected"] as const)(
           action: RuntimeActionIds.ContentPrepareNewApiTokenSession,
           expectedOrigin: "https://api.example.com",
           expectedIdentity: "42",
+          requestId: "session-request",
         },
         {},
         reply,
@@ -93,9 +95,40 @@ it.each(["success", "identity-mismatch", "unexpected"] as const)(
             : { success: false },
       ),
     )
-    expect(prepare).toHaveBeenCalledWith("https://api.example.com", "42")
+    expect(prepare).toHaveBeenCalledWith(
+      "https://api.example.com",
+      "42",
+      "session-request",
+    )
   },
 )
+
+it("routes session cancellation to the requested recovery without cancelling a passkey", async () => {
+  setupContentMessageHandlers()
+  const receive = vi.mocked(onRuntimeMessage).mock.lastCall![0]
+  const reply = vi.fn()
+  const expectedOrigin = "https://api.example.com"
+  const requestId = "session-request"
+  expect(
+    receive(
+      {
+        action: RuntimeActionIds.ContentCancelNewApiTokenSession,
+        expectedOrigin,
+        requestId,
+      },
+      {},
+      reply,
+    ),
+  ).toBe(true)
+  await vi.waitFor(() =>
+    expect(reply).toHaveBeenCalledExactlyOnceWith({ success: true }),
+  )
+  expect(tokenContent.cancelNewApiTokenSession).toHaveBeenCalledExactlyOnceWith(
+    expectedOrigin,
+    requestId,
+  )
+  expect(tokenContent.cancelNewApiTokenPasskey).not.toHaveBeenCalled()
+})
 
 it("routes passkey requests and cancellation to the owning content operation", async () => {
   const request = vi

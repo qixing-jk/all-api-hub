@@ -7,13 +7,18 @@ import {
   readNewApiDashboardSessionAuth,
   rememberVerifiedNewApiDashboardSession,
 } from "~/services/apiService/newApiFamily/passwordUi"
+import { decodeNewApiResponseError } from "~/services/apiService/newApiFamily/responseError"
 import { composeAbortSignals } from "~/services/apiTransport/abortableTask"
+import { mapCompatibilityResponse } from "~/services/apiTransport/compatibilityResponse"
+import { isRecord } from "~/utils/core/object"
 
 import {
   NEW_API_TOKEN_ENDPOINTS as ENDPOINTS,
   NEW_API_TOKEN_VERIFICATION_ERRORS as VERIFICATION_ERRORS,
 } from "./protocol"
 import {
+  isTokenSessionChallenge,
+  isTokenSessionRejected,
   NewApiTokenSessionError,
   NEW_API_TOKEN_SESSION_ERRORS as SESSION_ERRORS,
 } from "./sessionError"
@@ -21,10 +26,58 @@ import {
 const SESSION_REQUEST_TIMEOUT_MS = 15_000
 const PASSKEY_PROMPT_TIMEOUT_MS = 120_000
 
+/** A proxy or challenge response does not establish that the user signed out. */
+async function readSessionResponse(response: Response) {
+  const text = await response.text()
+  let body: unknown
+  try {
+    body = JSON.parse(text)
+  } catch {
+    body = text
+  }
+  try {
+    return mapCompatibilityResponse(
+      {
+        ok: response.ok,
+        body,
+        status: response.status,
+        headers: Object.fromEntries(response.headers),
+      },
+      {
+        endpoint: response.url,
+        responseType: "json",
+        onlyData: false,
+        decodeApplicationError: false,
+        errorResponseDecoder: decodeNewApiResponseError,
+      },
+    )
+  } catch (error) {
+    if (isTokenSessionChallenge(error))
+      throw new NewApiTokenSessionError(SESSION_ERRORS.CHALLENGE)
+    throw new NewApiTokenSessionError(
+      isTokenSessionRejected(error)
+        ? SESSION_ERRORS.LOGIN_REQUIRED
+        : SESSION_ERRORS.UNAVAILABLE,
+    )
+  }
+}
+
+const sessionRequests = new Map<string, AbortController>()
+
+/** Stop this recovery attempt without affecting an immediate retry on the same page. */
+export function cancelNewApiTokenSession(
+  expectedOrigin: unknown,
+  requestId: unknown,
+) {
+  if (expectedOrigin === location.origin && typeof requestId === "string")
+    sessionRequests.get(requestId)?.abort()
+}
+
 /** Acquire only a modern session from this exact website, never a saved PAT or another identity. */
 export async function prepareNewApiTokenSession(
   expectedOrigin: unknown,
   expectedIdentity: unknown,
+  requestId?: unknown,
 ) {
   if (
     expectedOrigin !== location.origin ||
@@ -32,13 +85,43 @@ export async function prepareNewApiTokenSession(
     !expectedIdentity
   )
     throw new Error(VERIFICATION_ERRORS.INVALID_CONTEXT)
+  if (typeof requestId !== "string") return acquireSession(expectedIdentity)
+  const controller = new AbortController()
+  sessionRequests.set(requestId, controller)
+  try {
+    return await acquireSession(expectedIdentity, controller.signal)
+  } finally {
+    sessionRequests.delete(requestId)
+  }
+}
+
+/** Recheck the cached identity or refresh once, retaining only a verified, active result. */
+async function acquireSession(expectedIdentity: string, signal?: AbortSignal) {
+  const request = async (url: string, options: RequestInit) => {
+    signal?.throwIfAborted()
+    const abort = composeAbortSignals([
+      signal,
+      AbortSignal.timeout(SESSION_REQUEST_TIMEOUT_MS),
+    ])
+    try {
+      const response = await fetch(url, { ...options, signal: abort.signal })
+      if (
+        options.method === "POST" &&
+        (response.status === 404 || response.status === 405)
+      )
+        throw new NewApiTokenSessionError(SESSION_ERRORS.UNSUPPORTED)
+      return await readSessionResponse(response)
+    } finally {
+      abort.dispose()
+    }
+  }
   const remembered = readNewApiDashboardSessionAuth(location.origin)
   const cached =
     remembered && String(remembered.data.user.id) === expectedIdentity
       ? remembered
       : null
-  const refresh = async () => {
-    const response = await fetch(
+  const refresh = () =>
+    request(
       resolveNewApiFamilyEndpoint(
         location.origin,
         NEW_API_DASHBOARD_AUTH_REFRESH_PATH,
@@ -48,15 +131,8 @@ export async function prepareNewApiTokenSession(
         method: "POST",
         credentials: "include",
         redirect: "error",
-        signal: AbortSignal.timeout(SESSION_REQUEST_TIMEOUT_MS),
       },
     )
-    if (response.status === 404 || response.status === 405)
-      throw new NewApiTokenSessionError(SESSION_ERRORS.UNSUPPORTED)
-    if (!response.ok)
-      throw new NewApiTokenSessionError(SESSION_ERRORS.UNAVAILABLE)
-    return response.json()
-  }
   const readBundle = (envelope: unknown) => {
     const parsed = parseNewApiDashboardAuthBundleResponse(envelope)
     if (parsed.kind !== "valid" || parsed.bundle.user.id == null)
@@ -67,24 +143,34 @@ export async function prepareNewApiTokenSession(
   }
   let session = readBundle(cached ?? (await refresh()))
   const readIdentity = (token: string) =>
-    fetch(ENDPOINTS.SELF, {
+    request(ENDPOINTS.SELF, {
       credentials: "omit",
       redirect: "error",
       headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(SESSION_REQUEST_TIMEOUT_MS),
     })
-  let response = await readIdentity(session.token)
-  if (cached && response.status === 401) {
+  let self: unknown
+  try {
+    self = await readIdentity(session.token)
+  } catch (error) {
+    if (
+      !cached ||
+      !(error instanceof NewApiTokenSessionError) ||
+      error.code !== SESSION_ERRORS.LOGIN_REQUIRED
+    )
+      throw error
     session = readBundle(await refresh())
-    response = await readIdentity(session.token)
+    self = await readIdentity(session.token)
   }
-  if (!response.ok)
-    throw new NewApiTokenSessionError(SESSION_ERRORS.UNAVAILABLE)
-  const self = await response.json()
-  if (self?.success !== true || self.data?.id == null)
+  if (
+    !isRecord(self) ||
+    self.success !== true ||
+    !isRecord(self.data) ||
+    self.data.id == null
+  )
     throw new NewApiTokenSessionError(SESSION_ERRORS.UNAVAILABLE)
   if (String(self.data.id) !== expectedIdentity)
     throw new NewApiTokenSessionError(SESSION_ERRORS.IDENTITY_MISMATCH)
+  signal?.throwIfAborted()
   rememberVerifiedNewApiDashboardSession(session)
   return session
 }

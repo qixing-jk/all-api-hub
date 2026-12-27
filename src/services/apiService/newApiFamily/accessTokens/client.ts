@@ -14,13 +14,10 @@ import {
   SITE_TAB_REINJECT_RETRY_OPTIONS,
   waitForSiteTabReady,
 } from "~/services/browsingContext/siteTabRecovery"
+import { ProtectionPageTimeoutError } from "~/services/browsingContext/tempPage/tempContextProtectionGuards"
 import { AuthTypeEnum } from "~/types"
-import {
-  isMessageReceiverUnavailableError,
-  sendTabMessageWithRetry,
-} from "~/utils/browser/runtimeMessages"
+import { sendTabMessageWithRetry } from "~/utils/browser/runtimeMessages"
 import { injectContentScript } from "~/utils/browser/scripting"
-import { getErrorMessage } from "~/utils/core/error"
 
 import { createNewApiTokenInteraction } from "./browser"
 import { NewApiAccessTokenCreation } from "./creation"
@@ -28,53 +25,18 @@ import { createTokenIssuanceJournal } from "./issuanceJournal"
 import { NEW_API_TOKEN_VERIFICATION_ERRORS as VERIFICATION_ERRORS } from "./protocol"
 import {
   isTokenSessionContentErrorCode,
+  isTokenTabDisconnected,
   NewApiTokenSessionError,
   NEW_API_TOKEN_SESSION_ERRORS as SESSION_ERRORS,
 } from "./sessionError"
 
-/** Recognizes both a missing receiver and an older receiver that drops the probe. */
-function isStaleSessionReceiver(error: unknown) {
-  return (
-    isMessageReceiverUnavailableError(error) ||
-    /(?:message port closed|message channel closed) before a response was received/iu.test(
-      getErrorMessage(error),
-    )
-  )
-}
-
-/** Focus the selected site tab so the user can sign in or switch accounts. */
-export async function focusNewApiTokenTab(
-  siteUrl: string,
-  preferredTabId?: number,
-) {
-  await focusSiteTab(siteUrl, preferredTabId)
-}
-
-/** Refresh the affected tab and return its ID once the site has loaded. */
-export async function reloadNewApiTokenTab(
-  siteUrl: string,
-  preferredTabId?: number,
-) {
-  return reloadSiteTabAndWait({
-    siteUrl,
-    preferredTabId,
-    createIfMissing: true,
-  })
-}
-
-/** Open a session-bound creator; only its independently checked PAT may enter the account form. */
-export async function openNewApiAccessTokenCreation(
-  siteUrl: string,
+/** Reacquire within the selected tab only. Never rediscover a different tab automatically. */
+async function prepareSession(
+  tabId: number,
+  origin: string,
   userId: string,
-  preferredTabId?: number,
+  abortSignal?: AbortSignal,
 ) {
-  if (!userId) throw new Error(VERIFICATION_ERRORS.INVALID_CONTEXT)
-  const { tabId, origin, existing } = await resolveOrCreateSiteTab(
-    siteUrl,
-    preferredTabId,
-  )
-  if (existing) await assertSiteTabOrigin(tabId, origin)
-  else await waitForSiteTabReady(tabId, origin)
   let injected = false
   try {
     // Probe a read-only action before considering reinjection; preserve the
@@ -85,10 +47,10 @@ export async function openNewApiAccessTokenCreation(
         action: RuntimeActionIds.ContentNewApiDashboardSessionAuth,
         expectedOrigin: origin,
       },
-      { maxAttempts: 1, frameId: 0 },
+      { maxAttempts: 1, frameId: 0, abortSignal },
     )
   } catch (error) {
-    if (!isStaleSessionReceiver(error)) throw error
+    if (!isTokenTabDisconnected(error)) throw error
     injected = await injectContentScript(tabId, origin)
     if (!injected)
       throw new NewApiTokenSessionError(SESSION_ERRORS.RELOAD_REQUIRED, tabId)
@@ -96,6 +58,20 @@ export async function openNewApiAccessTokenCreation(
   let response:
     | { success: boolean; data?: NewApiDashboardAuthBundle; code?: unknown }
     | undefined
+  const requestId = abortSignal ? crypto.randomUUID() : undefined
+  const cancel = () => {
+    // Stopping the local message wait does not stop the site's fetch or cache write.
+    void sendTabMessageWithRetry(
+      tabId,
+      {
+        action: RuntimeActionIds.ContentCancelNewApiTokenSession,
+        expectedOrigin: origin,
+        requestId,
+      },
+      { maxAttempts: 1, frameId: 0 },
+    ).catch(() => undefined)
+  }
+  abortSignal?.addEventListener("abort", cancel, { once: true })
   try {
     response = await sendTabMessageWithRetry(
       tabId,
@@ -103,16 +79,20 @@ export async function openNewApiAccessTokenCreation(
         action: RuntimeActionIds.ContentPrepareNewApiTokenSession,
         expectedOrigin: origin,
         expectedIdentity: userId,
+        requestId,
       },
       {
         ...(injected ? SITE_TAB_REINJECT_RETRY_OPTIONS : { maxAttempts: 1 }),
         frameId: 0,
+        abortSignal,
       },
     )
   } catch (error) {
-    if (isStaleSessionReceiver(error))
+    if (isTokenTabDisconnected(error))
       throw new NewApiTokenSessionError(SESSION_ERRORS.RELOAD_REQUIRED, tabId)
     throw error
+  } finally {
+    abortSignal?.removeEventListener("abort", cancel)
   }
   if (!response?.success)
     throw new NewApiTokenSessionError(
@@ -132,6 +112,59 @@ export async function openNewApiAccessTokenCreation(
     throw new NewApiTokenSessionError(SESSION_ERRORS.UNAVAILABLE, tabId)
   if (String(session.user.id) !== userId)
     throw new NewApiTokenSessionError(SESSION_ERRORS.IDENTITY_MISMATCH, tabId)
+  return session
+}
+
+/** Focus the selected site tab so the user can sign in or switch accounts. */
+export async function focusNewApiTokenTab(
+  siteUrl: string,
+  preferredTabId?: number,
+) {
+  await focusSiteTab(siteUrl, preferredTabId)
+}
+
+/** Keep the affected tab available for manual verification and reconnect. */
+function handleTabWaitError(error: unknown, tabId?: number): never {
+  if (error instanceof ProtectionPageTimeoutError)
+    throw new NewApiTokenSessionError(SESSION_ERRORS.CHALLENGE, tabId)
+  throw error
+}
+
+/** Refresh the affected tab and return its ID once the site has loaded. */
+export async function reloadNewApiTokenTab(
+  siteUrl: string,
+  preferredTabId?: number,
+) {
+  return reloadSiteTabAndWait({
+    siteUrl,
+    preferredTabId,
+    createIfMissing: true,
+  }).catch((error) => handleTabWaitError(error, preferredTabId))
+}
+
+/** Open a session-bound creator; only its independently checked PAT may enter the account form. */
+export async function openNewApiAccessTokenCreation(
+  siteUrl: string,
+  userId: string,
+  preferredTabId?: number,
+) {
+  if (!userId) throw new Error(VERIFICATION_ERRORS.INVALID_CONTEXT)
+  const { tabId, origin, existing } = await resolveOrCreateSiteTab(
+    siteUrl,
+    preferredTabId,
+  )
+  const prepare = async (newTab: boolean, signal?: AbortSignal) => {
+    if (
+      newTab ||
+      (await assertSiteTabOrigin(tabId, origin)).status === "loading"
+    )
+      await waitForSiteTabReady(tabId, origin, signal).catch((error) =>
+        handleTabWaitError(error, tabId),
+      )
+    signal?.throwIfAborted()
+    return prepareSession(tabId, origin, userId, signal)
+  }
+  const session = await prepare(!existing)
   const abort = new AbortController()
   const flow = new NewApiAccessTokenCreation(
     {
@@ -154,8 +187,11 @@ export async function openNewApiAccessTokenCreation(
       abortSignal: abort.signal,
     },
     userId,
-    createNewApiTokenInteraction(tabId, origin),
+    {
+      ...createNewApiTokenInteraction(tabId, origin),
+      recover: (signal) => prepare(false, signal),
+    },
     createTokenIssuanceJournal(origin, userId),
   )
-  return { flow, cancel: () => abort.abort() }
+  return { tabId, flow, cancel: () => abort.abort() }
 }

@@ -81,9 +81,13 @@ export async function focusSiteTab(siteUrl: string, preferredTabId?: number) {
 }
 
 /** Wait for site readiness and confirm that navigation stayed on the requested origin. */
-export async function waitForSiteTabReady(tabId: number, origin: string) {
+export async function waitForSiteTabReady(
+  tabId: number,
+  origin: string,
+  signal?: AbortSignal,
+) {
   const { waitForTabComplete } = await import("./tempPage/browserAdapter")
-  await waitForTabComplete(tabId, { origin })
+  await waitForTabComplete(tabId, { origin, signal })
   await assertSiteTabOrigin(tabId, origin)
 }
 

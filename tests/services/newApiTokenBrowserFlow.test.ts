@@ -8,7 +8,9 @@ import {
   NEW_API_TOKEN_ACCESS_SCOPES as ACCESS_SCOPES,
   NEW_API_TOKEN_VERIFICATION_METHODS as METHODS,
   NEW_API_TOKEN_OPERATION_SCOPES as OPERATION_SCOPES,
+  NEW_API_TOKEN_VERIFICATION_ERRORS as VERIFICATION_ERRORS,
 } from "~/services/apiService/newApiFamily/accessTokens/protocol"
+import { ProtectionPageTimeoutError } from "~/services/browsingContext/tempPage/tempContextProtectionGuards"
 import { AuthTypeEnum } from "~/types"
 import { server } from "~~/tests/msw/server"
 import { createDeferred } from "~~/tests/test-utils/deferred"
@@ -111,6 +113,22 @@ it.each(["probe", "prepare"] as const)(
     expect(inject).not.toHaveBeenCalled()
   },
 )
+
+it("keeps the original tab and security guidance when the protection page times out", async () => {
+  const tab = mockOwningSiteTab()
+  tab.status = "loading"
+  const adapter =
+    await import("~/services/browsingContext/tempPage/browserAdapter")
+  vi.spyOn(adapter, "waitForTabComplete").mockRejectedValueOnce(
+    new ProtectionPageTimeoutError(),
+  )
+  await expect(
+    client.openNewApiAccessTokenCreation(tokenSite, "42"),
+  ).rejects.toMatchObject({
+    code: "SITE_CHALLENGE",
+    tabId: tab.id,
+  })
+})
 
 it("needs an account identity before opening the site session", async () => {
   const open = vi.spyOn(browser.tabs, "create")
@@ -266,9 +284,10 @@ it.each([
   },
 )
 
-it.each([true, false])(
+it.each(["matched", "changed origin", "protection timeout"])(
   "reloads the preferred tab only while it still belongs to the site (%s)",
-  async (preferredMatches) => {
+  async (outcome) => {
+    const preferredMatches = outcome !== "changed origin"
     const siteTab = mockOwningSiteTab()
     const preferred = {
       ...siteTab,
@@ -283,7 +302,7 @@ it.each([true, false])(
     )
     const reload = vi.spyOn(browser.tabs, "reload").mockResolvedValue()
     const watch = vi.spyOn(browser.tabs.onUpdated, "addListener")
-    const { promise, resolve } = createDeferred<void>()
+    const { promise, resolve, reject } = createDeferred<void>()
     const adapter =
       await import("~/services/browsingContext/tempPage/browserAdapter")
     const wait = vi
@@ -309,6 +328,14 @@ it.each([true, false])(
     await vi.waitFor(() =>
       expect(wait).toHaveBeenCalledWith(target, { origin: tokenSite }),
     )
+    if (outcome === "protection timeout") {
+      reject(new ProtectionPageTimeoutError())
+      await expect(reloading).rejects.toMatchObject({
+        code: "SITE_CHALLENGE",
+        tabId: target,
+      })
+      return
+    }
     resolve()
     await expect(reloading).resolves.toBe(target)
   },
@@ -482,7 +509,7 @@ it.each([
           action: "newApiTokenOAuthCallback",
           requestId: marker!.requestId,
           ...(outcome === "cancelled"
-            ? { error: "OAUTH_CANCELLED" }
+            ? { error: VERIFICATION_ERRORS.OAUTH_CANCELLED }
             : {
                 callback: {
                   state: "flow-state",
@@ -574,16 +601,16 @@ it.each([
     else {
       const rejection = expect(result).rejects.toThrow(
         {
-          expired: "OAUTH_TIMEOUT",
-          cancelled: "OAUTH_CANCELLED",
-          invalid: "OAUTH_CALLBACK_INVALID",
-          "state-expired": "OAUTH_STATE_INVALID",
-          "state-without-token": "OAUTH_STATE_INVALID",
-          "no-tab": "OAUTH_TAB_UNAVAILABLE",
-          "closed-tab": "OAUTH_CANCELLED",
-          "navigation-failed": "OAUTH_NAVIGATION_FAILED",
-          aborted: "OAUTH_CANCELLED",
-          "response-timeout": "OAUTH_TIMEOUT",
+          expired: VERIFICATION_ERRORS.OAUTH_TIMEOUT,
+          cancelled: VERIFICATION_ERRORS.OAUTH_CANCELLED,
+          invalid: VERIFICATION_ERRORS.OAUTH_CALLBACK_INVALID,
+          "state-expired": VERIFICATION_ERRORS.OAUTH_STATE_INVALID,
+          "state-without-token": VERIFICATION_ERRORS.OAUTH_STATE_INVALID,
+          "no-tab": VERIFICATION_ERRORS.OAUTH_TAB_UNAVAILABLE,
+          "closed-tab": VERIFICATION_ERRORS.OAUTH_CANCELLED,
+          "navigation-failed": VERIFICATION_ERRORS.OAUTH_NAVIGATION_FAILED,
+          aborted: VERIFICATION_ERRORS.OAUTH_CANCELLED,
+          "response-timeout": VERIFICATION_ERRORS.OAUTH_TIMEOUT,
         }[outcome],
       )
       if (outcome === "response-timeout") {
@@ -699,7 +726,7 @@ it.each([
   else
     await expect(result).rejects.toThrow(
       {
-        dismissed: "PASSKEY_CANCELLED",
+        dismissed: VERIFICATION_ERRORS.PASSKEY_CANCELLED,
         "invalid-challenge": "PASSKEY_CHALLENGE_INVALID",
         "missing-response": "PASSKEY_VERIFICATION_FAILED",
         navigated: "SITE_TAB_ORIGIN_CHANGED",

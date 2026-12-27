@@ -19,6 +19,10 @@ import {
   type NewApiCreatedToken,
   type NewApiTokenVerification,
 } from "~/services/apiService/newApiFamily/accessTokens/creation"
+import {
+  NEW_API_TOKEN_OAUTH_STAGES as STAGES,
+  NEW_API_TOKEN_VERIFICATION_ERRORS as VERIFICATION_ERRORS,
+} from "~/services/apiService/newApiFamily/accessTokens/protocol"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { AuthTypeEnum } from "~/types"
 import { server } from "~~/tests/msw/server"
@@ -118,9 +122,29 @@ it.each([
       undefined,
       API_ERROR_CODES.ROBOT_CHALLENGE,
     ),
-    "failed",
+    "challenge",
   ],
-  ["native Passkey dismissal", new Error("PASSKEY_CANCELLED"), "cancelled"],
+  [
+    "HTML 401",
+    Object.assign(new ApiError("proxy", 401), { unattributedMessage: true }),
+    "unconfirmed",
+  ],
+  [
+    "challenge 401",
+    new ApiError("challenge", 401, undefined, API_ERROR_CODES.ROBOT_CHALLENGE),
+    "challenge",
+  ],
+  ["lost tab", new Error("SITE_TAB_ORIGIN_CHANGED"), "disconnected"],
+  [
+    "missing callback",
+    new Error(VERIFICATION_ERRORS.OAUTH_CALLBACK_INVALID),
+    "restart",
+  ],
+  [
+    "native Passkey dismissal",
+    new Error(VERIFICATION_ERRORS.PASSKEY_CANCELLED),
+    "cancelled",
+  ],
   ["unknown messaging failure", "unstructured message", "failed"],
 ] as const)(
   "uses actionable verification feedback for %s",
@@ -471,8 +495,8 @@ it.each([
 )
 
 it.each([
-  ["passkey", "PASSKEY_CANCELLED"],
-  ["oauth", "OAUTH_CANCELLED"],
+  ["passkey", VERIFICATION_ERRORS.PASSKEY_CANCELLED],
+  ["oauth", VERIFICATION_ERRORS.OAUTH_CANCELLED],
 ] as const)(
   "shows a neutral retry status for external %s cancellation",
   async (method, reason) => {
@@ -491,9 +515,58 @@ it.each([
   },
 )
 
+it("guides OAuth through the owned tab and the single issuance", async () => {
+  const { user, create } = setupGrantForm(true, 30, "oauth")
+  const request = createDeferred<NewApiCreatedToken>()
+  create.mockReturnValueOnce(request.promise)
+  await user.click(
+    await screen.findByRole("button", { name: "tokenCreation.create" }),
+  )
+  const progress = create.mock.calls[0]![2]
+  const focus = vi.fn().mockResolvedValue(undefined)
+  act(() => progress({ stage: STAGES.CONNECTING }))
+  expect(screen.getByText("tokenCreation.oauth.connecting")).toBeVisible()
+  act(() => progress({ stage: STAGES.AUTHORIZING, focus }))
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "tokenCreation.oauth.authorizing",
+  )
+  await user.click(
+    screen.getByRole("button", { name: "tokenCreation.oauth.focus" }),
+  )
+  expect(focus).toHaveBeenCalledOnce()
+  for (const stage of [STAGES.CONFIRMING, STAGES.ISSUING, STAGES.CHECKING]) {
+    act(() => progress({ stage }))
+    expect(screen.getByText("tokenCreation.oauth." + stage)).toBeVisible()
+    expect(screen.queryByText("tokenCreation.oauth.focus")).toBeNull()
+  }
+  await act(async () =>
+    request.resolve({ verified: true, id: 7, token: "nap_done" }),
+  )
+  expect(create).toHaveBeenCalledOnce()
+})
+
+it("does not mark the password invalid when a challenge interrupts verification", async () => {
+  const { user, create } = setupGrantForm()
+  create.mockRejectedValueOnce(
+    new ApiError(
+      "Challenge",
+      403,
+      "/api/verify",
+      API_ERROR_CODES.ROBOT_CHALLENGE,
+    ),
+  )
+  const password = await screen.findByLabelText("tokenCreation.password")
+  await user.type(password, "typed secret{Enter}")
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "tokenCreation.connection.challenge",
+  )
+  expect(password).toHaveValue("typed secret")
+  expect(password).not.toHaveAttribute("aria-invalid", "true")
+})
+
 it("shows actionable timeout feedback and the site fallback after OAuth times out", async () => {
   const { user, create } = setupGrantForm(true, 30, "oauth")
-  create.mockRejectedValueOnce(new Error("OAUTH_TIMEOUT"))
+  create.mockRejectedValueOnce(new Error(VERIFICATION_ERRORS.OAUTH_TIMEOUT))
   await user.click(
     await screen.findByRole("button", { name: "tokenCreation.create" }),
   )
@@ -511,12 +584,6 @@ it.each([
     500,
     "/api/verify",
     API_ERROR_CODES.BUSINESS_ERROR,
-  ),
-  new ApiError(
-    "Challenge",
-    403,
-    "/api/verify",
-    API_ERROR_CODES.ROBOT_CHALLENGE,
   ),
   new ApiError(
     "Invalid content",

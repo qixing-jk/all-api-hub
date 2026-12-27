@@ -6,6 +6,7 @@ import {
   type NewApiAccessTokenCreation,
   type NewApiTokenCapabilities,
   type NewApiTokenVerification,
+  type TokenOAuthProgress,
 } from "~/services/apiService/newApiFamily/accessTokens/creation"
 import {
   NEW_API_TOKEN_ACCESS_SCOPES as ACCESS_SCOPES,
@@ -14,6 +15,7 @@ import {
 
 import {
   classifyVerificationError,
+  connectionErrors,
   TOKEN_CREATION_FEEDBACK as FEEDBACK,
   secretErrors,
   type TokenCreationError,
@@ -59,6 +61,7 @@ export function useNewApiTokenCreation({
     DEFAULT_TOKEN_VERIFICATION_INPUT,
   )
   const [provider, setProvider] = useState("")
+  const [progress, setProgress] = useState<TokenOAuthProgress>()
   const [pending, setPending] = useState(false)
   const [showSlowCancel, setShowSlowCancel] = useState(false)
   const [created, setCreated] = useState(false)
@@ -110,8 +113,10 @@ export function useNewApiTokenCreation({
             : (providers[0]?.slug ?? ""),
         )
       })
-      .catch(() => {
-        if (active) setError(FEEDBACK.UNAVAILABLE)
+      .catch((error: unknown) => {
+        const reason = classifyVerificationError(error, METHODS.OAUTH)
+        if (active)
+          setError(connectionErrors.has(reason) ? reason : FEEDBACK.UNAVAILABLE)
       })
     return () => {
       active = false
@@ -178,6 +183,7 @@ export function useNewApiTokenCreation({
                     expiryDays * SECONDS_PER_DAY,
             },
             input,
+            ...(method === METHODS.OAUTH ? [setProgress] : []),
           )
       if (!created)
         setVerificationInput((current) => ({ ...current, secret: "" }))
@@ -201,6 +207,7 @@ export function useNewApiTokenCreation({
     } finally {
       cancelledByUser.current = false
       busy.current = false
+      setProgress(undefined)
       setPending(false)
       setShowSlowCancel(false)
     }
@@ -251,15 +258,18 @@ export function useNewApiTokenCreation({
     },
     hasAvailableMethods: availableMethods.length > 0,
     complete,
-    created,
     disabled,
-    pending,
-    canSubmit,
-    canCancel: pending && (canCancelImmediately || showSlowCancel),
-    cancelVerification,
+    actions: {
+      created,
+      pending,
+      progress,
+      canSubmit,
+      canCancel: pending && (canCancelImmediately || showSlowCancel),
+      cancelVerification,
+      submit,
+    },
     error,
     retryLoad,
-    submit,
     recovery: {
       uncertain,
       finishReview,
