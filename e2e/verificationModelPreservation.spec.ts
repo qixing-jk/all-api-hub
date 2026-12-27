@@ -457,6 +457,29 @@ for (const source of ["profile", "account", "profile-vi"] as const) {
       }
       await expectSilentMatch("gpt-5", "已获取 2 个模型。")
       await capture("independent")
+      await context.route(
+        baseUrl + "/v1beta/models**",
+        (route) => route.fulfill({ json: { models: [] } }),
+        { times: 1 },
+      )
+      await choose(client, "Gemini CLI")
+      await expect(config).toContainText("未返回模型")
+      await context.route(
+        baseUrl + "/v1beta/models**",
+        (route) =>
+          route.fulfill({
+            json: { models: [{ name: "models/cli-only" }] },
+          }),
+        { times: 1 },
+      )
+      await models.getByTestId(IDS.verifyProbeRunButton).click()
+      await expect(models).toContainText("通过")
+      await expect(config).toContainText("Google/Gemini (普通 API) 未返回模型")
+      await expect(picker).toContainText("gpt-5")
+      await expect(
+        config.getByRole("button", { name: "重新获取列表" }),
+      ).toBeEnabled()
+      await capture("empty-with-cli")
     },
   )
 }

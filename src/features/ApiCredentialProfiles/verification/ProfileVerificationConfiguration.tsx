@@ -105,6 +105,7 @@ export function ProfileVerificationConfiguration({
     loading: isFetchingModels,
     failed: !!fetchModelsError,
     fetched: fetchedModelCount !== null,
+    emptyCatalog: fetchedModelCount === 0,
     disabled: !canClose,
     onChange: onModelChange,
     onRetry: () => void fetchModels(apiType),

@@ -46,6 +46,7 @@ type ModelCheckProps = {
   loading: boolean
   failed: boolean
   fetched: boolean
+  emptyCatalog?: boolean
   incomplete?: boolean
   keySuggestions?: boolean
   disabled: boolean
@@ -117,6 +118,7 @@ export function VerificationModelFeedback({
   loading,
   failed,
   fetched,
+  emptyCatalog,
   incomplete,
   keySuggestions,
   disabled,
@@ -128,7 +130,13 @@ export function VerificationModelFeedback({
   const { t } = useTranslation("aiApiVerification")
   const id = modelId.trim()
   const protocol = getApiVerificationApiTypeLabel(t, apiType)
-  const args = { model: id, protocol }
+  const args = {
+    model: id,
+    protocol:
+      emptyCatalog && ids.length
+        ? `${protocol} (${t("verifyDialog.requestProfiles.default")})`
+        : protocol,
+  }
   const { carried, remembered } = modelSwitch
   const checkList = keySuggestions && onRetry && (
     <NoticeActionButton disabled={disabled} onClick={onRetry}>
@@ -146,7 +154,7 @@ export function VerificationModelFeedback({
           {t("verifyDialog.modelCheck.loading", args)}
         </InlineMessage>
       )
-    const empty = !ids.length && !incomplete
+    const empty = emptyCatalog || (!ids.length && !incomplete)
     if (failed || (fetched && empty)) {
       return (
         <InlineMessage

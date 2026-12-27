@@ -50,13 +50,15 @@ export function useProfileModelDiscovery({
     null,
   )
   // A CLI response can offer choices but cannot settle the ordinary lookup.
-  const useCliFallback =
+  const usesCliFallback =
     !discovery.catalog?.ids.length &&
     !discovery.catalog?.incomplete &&
     simulatedCatalog !== null
-  const catalog = useCliFallback ? simulatedCatalog : discovery.catalog
+  const choices = usesCliFallback ? simulatedCatalog : discovery.catalog
+  // Keep a successful zero-count lookup retryable even when the CLI offers choices.
+  const catalog = discovery.catalog ?? simulatedCatalog
   const fetchModelsDiagnostic =
-    useCliFallback &&
+    usesCliFallback &&
     !simulatedCatalog.incomplete &&
     simulatedCatalog.ids.includes(modelId.trim())
       ? null
@@ -164,7 +166,7 @@ export function useProfileModelDiscovery({
     setSimulatedCatalog(null)
   }, [updateDiscovery])
   return {
-    modelOptions: catalog?.ids ?? [],
+    modelOptions: choices?.ids ?? [],
     incompleteCatalog: catalog?.incomplete,
     clearSimulatedCatalog: () => setSimulatedCatalog(null),
     acceptProbeModels: (

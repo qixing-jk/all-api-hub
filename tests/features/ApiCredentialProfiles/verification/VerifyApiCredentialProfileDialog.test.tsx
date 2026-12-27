@@ -2004,8 +2004,9 @@ describe("VerifyApiCredentialProfileDialog", () => {
 
   it("keeps partial profile choices without reporting a completed count after an empty lookup", async () => {
     const user = userEvent.setup()
+    const initialLookup = createDeferred<string[]>()
     mockFetchOpenAICompatibleModelIds
-      .mockResolvedValueOnce([])
+      .mockReturnValueOnce(initialLookup.promise)
       .mockResolvedValueOnce(["model"])
     mockRunApiVerificationProbe.mockResolvedValueOnce({
       id: "models",
@@ -2015,7 +2016,9 @@ describe("VerifyApiCredentialProfileDialog", () => {
       output: { modelCount: 2, modelIdsPreview: ["other"] },
     })
     render(<VerifyApiCredentialProfileDialog {...sessionProps} />)
-    await screen.findByText(/modelCheck.empty/)
+    await screen.findByTestId(API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId)
+    await act(async () => initialLookup.resolve([]))
+    expect(screen.getByText(/modelCheck.empty/)).toBeVisible()
     const row = screen.getByTestId(
       getApiCredentialProfileVerifyProbeTestId("models"),
     )
@@ -2109,6 +2112,52 @@ describe("VerifyApiCredentialProfileDialog", () => {
     })
     expect(result.current.modelOptions).toEqual(["model", "new"])
     expect(result.current.fetchModelsError).toBeNull()
+  })
+
+  it("keeps empty credential recovery alongside CLI suggestions", async () => {
+    const user = userEvent.setup()
+    mockFetchAnthropicModelCatalog
+      .mockResolvedValueOnce({ ids: [], incomplete: false })
+      .mockResolvedValueOnce({ ids: ["model"], incomplete: false })
+    mockRunApiVerificationProbe.mockResolvedValueOnce({
+      id: "models",
+      status: "pass",
+      latencyMs: 1,
+      summary: "Simulated",
+      output: { modelIdsPreview: ["cli-only"] },
+    })
+    render(
+      <VerifyApiCredentialProfileDialog
+        {...sessionProps}
+        initialRequestProfile={API_VERIFICATION_REQUEST_PROFILES.Claude}
+      />,
+    )
+    await screen.findByText(/modelCheck.empty/)
+    const row = screen.getByTestId(
+      getApiCredentialProfileVerifyProbeTestId("models"),
+    )
+    await user.click(
+      within(row).getByRole("button", { name: /actions.runOne/ }),
+    )
+    const picker = screen.getByTestId(
+      API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId,
+    )
+    await user.click(picker)
+    expect(
+      await screen.findByRole("option", { name: "cli-only" }),
+    ).toBeVisible()
+    await user.keyboard("{Escape}")
+    expect(
+      within(picker).getByTitle(/searchableSelect.fetchEmptyLabel/),
+    ).toBeVisible()
+    expect(screen.getByText(/modelCheck.empty/)).toBeVisible()
+    expect(screen.queryByText(/modelCheck.missing/)).toBeNull()
+    await user.click(screen.getByRole("button", { name: /modelCheck.retry/ }))
+    expect(
+      await within(picker).findByTitle(/searchableSelect.fetchSuccess/),
+    ).toBeVisible()
+    expect(picker).toHaveTextContent("model")
+    expect(screen.queryByText(/modelCheck.empty/)).toBeNull()
   })
 
   it.each(["failure", "truncated", "empty"])(
