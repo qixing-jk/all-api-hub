@@ -593,10 +593,15 @@ test("checks candidate groups and restores automatic route prices in the preview
   await candidates.getByRole("button", { name: "Restore auto" }).click()
   await expect(summaryRate).toContainText("$2.00")
   await shape("07")
-  await expect(cards).toHaveCount(10)
+  await expect(cards).toHaveCount(12)
   await expect(preview.getByRole("status")).toContainText(
-    "6/6 applicable sites · 0 missing · 0 failed",
+    "7/7 applicable sites · 0 missing · 0 failed",
   )
+  const square = sample("apione")
+  await expect(square.first()).toContainText("$0.3000/M")
+  await expect(square.first()).toContainText("$0.0750/M")
+  await expect(square.first()).toContainText("$1.20/M")
+  await expect(square.last()).not.toContainText("$")
   const discounted = sample("daya").first()
   await expect(discounted).toContainText("$2.00/M")
   await expect(discounted).toContainText("$8.00/M")
