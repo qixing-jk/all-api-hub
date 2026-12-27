@@ -105,6 +105,12 @@ describe("content drawing message boundary", () => {
         ).toContain("Drawing service unavailable")
         expect(result.current.view.verificationTools.pelican).toBeNull()
       }
+      act(() => result.current.actions.setModelId("another-model"))
+      expect(result.current.view.verificationTools.pelican).toBeNull()
+      expect(
+        result.current.view.verificationTools.pelicanErrorMessage,
+      ).toBeNull()
+      expect(result.current.view.verificationTools.pelicanStatus).toBe("idle")
     },
   )
 })

@@ -20,6 +20,7 @@ import { API_CHECK_VALIDATION_ERRORS } from "~/features/WebAiApiCheck/content/mo
 import type { ApiCheckValidationError } from "~/features/WebAiApiCheck/content/modal/apiCheckModalTypes"
 import { useApiCheckModalShell } from "~/features/WebAiApiCheck/content/modal/useApiCheckModalShell"
 import { useApiCheckModelDiscovery } from "~/features/WebAiApiCheck/content/models/useApiCheckModelDiscovery"
+import { getApiCheckProbeContextKey } from "~/features/WebAiApiCheck/content/probes/apiCheckProbeSession"
 import {
   contextHistoryInBackground,
   discardContextCheckpointsInBackground,
@@ -195,6 +196,7 @@ export function useApiCheckModalViewModel() {
     isStoppingRunAll,
     testStoppedMessage,
     hasAnyResult,
+    hasSessionResult,
     isAnyProbeRunning,
     resetProbeState,
     runProbe,
@@ -228,6 +230,12 @@ export function useApiCheckModalViewModel() {
     ])
 
   const verificationTools = useVerificationTools({
+    drawingContextKey: getApiCheckProbeContextKey({
+      apiType,
+      baseUrl,
+      apiKey,
+      modelId,
+    }),
     runIdentityRequest: runIdentityInBackground,
     runQuestionAnswerRequest: runQuestionAnswerInBackground,
     modelId: modelId,
@@ -386,7 +394,7 @@ export function useApiCheckModalViewModel() {
 
   const close = () => {
     const reason =
-      hasAnyResult || hasFetchedModels
+      hasSessionResult || hasFetchedModels
         ? API_CHECK_MODAL_CLOSE_REASONS.Completed
         : API_CHECK_MODAL_CLOSE_REASONS.Dismissed
     if (reason === API_CHECK_MODAL_CLOSE_REASONS.Dismissed) {
