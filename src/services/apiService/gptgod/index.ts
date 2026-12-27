@@ -30,7 +30,11 @@ import {
   GPTGOD_REGISTER_PATH,
 } from "./constants"
 import { parseGptGodIdentity } from "./identity"
-import { invalidGptGodResponse, readGptGod } from "./transport"
+import {
+  GptGodSignedOutError,
+  invalidGptGodResponse,
+  readGptGod,
+} from "./transport"
 
 export type GptGodUserFacts = {
   identity: { id: string; username: string; access_token: null }
@@ -73,7 +77,7 @@ export async function fetchGptGodUserFacts(
       isRecord(data.feature) &&
       isRecord(data.settings)
     )
-      throw new ApiError(
+      throw new GptGodSignedOutError(
         "GPT-GOD console session expired",
         401,
         endpoint,

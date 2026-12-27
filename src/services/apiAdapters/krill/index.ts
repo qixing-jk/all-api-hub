@@ -1,7 +1,6 @@
 import { DEFAULT_USD_TO_CNY_RATE } from "~/constants/money"
 import { ACCOUNT_SITE_ADAPTER_FAMILIES, SITE_TYPES } from "~/constants/siteType"
 import { accountBalanceScope } from "~/services/accounts/balanceSnapshot"
-import { readAccountRefreshResult } from "~/services/accounts/refresh/accountRefreshResult"
 import { KRILL_DISPLAY_NAME } from "~/services/accountSiteDefinitions/identifiers"
 import { confirmedAward } from "~/services/amounts/awards"
 import {
@@ -15,6 +14,7 @@ import {
   fetchKrillInviteLink,
   fetchKrillUserInfo,
   redeemKrillCode,
+  refreshAccount,
 } from "~/services/apiService/krill"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { AuthTypeEnum } from "~/types"
@@ -81,10 +81,7 @@ export const krillCapabilities: SiteTypeCapabilities = {
       },
     },
     data: { fetchData: fetchAccountData },
-    refresh: {
-      refreshAccount: (request) =>
-        readAccountRefreshResult(() => fetchAccountData(request)),
-    },
+    refresh: { refreshAccount },
     keyResourceManagement: krillKeyResources,
     modelCatalog: krillModelCatalog,
     modelPricing: krillModelPricing,

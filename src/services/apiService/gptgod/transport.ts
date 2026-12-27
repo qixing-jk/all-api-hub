@@ -1,6 +1,9 @@
 import { CONSOLE_COOKIE_SESSIONS } from "~/services/accountSiteDefinitions/cookieSessions"
 import { GPTGOD_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
-import { createCookieOperationSession } from "~/services/apiTransport/cookieOperationSession"
+import {
+  createCookieOperationSession,
+  UnchangedRejectedCookieError,
+} from "~/services/apiTransport/cookieOperationSession"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { fetchApi } from "~/services/apiTransport/request"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
@@ -14,7 +17,9 @@ import { GPTGOD_ENDPOINTS, GPTGOD_RESPONSE_CODES } from "./constants"
  * client exposes no personal access token: `POST /api/user/app-auth-token`
  * mints a single-use app login ticket that cannot call console routes.
  */
-const session = createCookieOperationSession(CONSOLE_COOKIE_SESSIONS.gptgod)
+export const gptgodSession = createCookieOperationSession(
+  CONSOLE_COOKIE_SESSIONS.gptgod,
+)
 
 const operationReads = new WeakMap<
   ApiServiceRequest,
@@ -28,7 +33,7 @@ export async function withGptGodSession<TRequest extends ApiServiceRequest, T>(
   request: TRequest,
   run: (request: TRequest) => Promise<T>,
 ): Promise<T> {
-  return session.withSession(request, async (scoped) => {
+  return gptgodSession.withSession(request, async (scoped) => {
     if (operationReads.has(scoped)) return run(scoped)
     operationReads.set(scoped, new Map())
     try {
@@ -38,6 +43,9 @@ export async function withGptGodSession<TRequest extends ApiServiceRequest, T>(
     }
   })
 }
+
+/** Only provider sign-out evidence qualifies for saved refresh recovery. */
+export class GptGodSignedOutError extends ApiError {}
 
 export const invalidGptGodResponse = (endpoint: string) =>
   new ApiError(
@@ -54,7 +62,7 @@ async function fetchGptGodRaw(
   options: RequestInit = {},
 ): Promise<unknown> {
   return withGptGodSession(request, async (request) => {
-    const prepared = await session.prepareRequest(
+    const prepared = await gptgodSession.prepareRequest(
       request,
       new URL(endpoint, GPTGOD_WEB_ORIGIN),
     )
@@ -69,6 +77,16 @@ async function fetchGptGodRaw(
       },
       {
         endpoint,
+        errorResponseDecoder: ({ status, body }) =>
+          status === 401 &&
+          isRecord(body) &&
+          body.code === GPTGOD_RESPONSE_CODES.Unauthenticated
+            ? {
+                kind: "http",
+                message: "GPT-GOD console session expired",
+                upstreamCode: String(body.code),
+              }
+            : null,
         options: { cache: "no-store", ...options },
         ...prepared.transport,
       },
@@ -80,9 +98,8 @@ async function fetchGptGodRaw(
 
 /**
  * Console routes answer `{code, msg, trace_id, data?}`; `code === 0` is success
- * and mutating routes may omit `data`. Missing sessions fail with HTTP 401
- * before the envelope, but a business `-4` is mapped to the same code so
- * callers never mistake an expired session for a generic failure.
+ * and mutating routes may omit `data`. Only a native `-4` on a successful
+ * response or HTTP 401 establishes sign-out for browser recovery.
  */
 export async function fetchGptGodEnvelope(
   request: ApiServiceRequest,
@@ -93,20 +110,26 @@ export async function fetchGptGodEnvelope(
   try {
     body = await fetchGptGodRaw(request, endpoint, options)
   } catch (error) {
-    if (error instanceof ApiError && error.statusCode === 401)
-      throw new ApiError(
+    if (error instanceof UnchangedRejectedCookieError) throw error
+    if (error instanceof ApiError && error.statusCode === 401) {
+      const SessionError =
+        error.upstreamCode === String(GPTGOD_RESPONSE_CODES.Unauthenticated)
+          ? GptGodSignedOutError
+          : ApiError
+      throw new SessionError(
         "GPT-GOD console session expired",
         401,
         endpoint,
         API_ERROR_CODES.HTTP_401,
       )
+    }
     throw error
   }
   if (!isRecord(body) || typeof body.code !== "number")
     throw invalidGptGodResponse(endpoint)
   const msg = typeof body.msg === "string" ? body.msg : ""
   if (body.code === GPTGOD_RESPONSE_CODES.Unauthenticated)
-    throw new ApiError(
+    throw new GptGodSignedOutError(
       msg || "GPT-GOD console session expired",
       401,
       endpoint,

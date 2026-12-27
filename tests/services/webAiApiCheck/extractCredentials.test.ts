@@ -1027,6 +1027,40 @@ describe("webAiApiCheck extractCredentials", () => {
     expect(result.summary.enhancedAutoPromptEligible).toBe(true)
   })
 
+  it.each([
+    ["post paragraphs", "\n\nbase64：", "\n"],
+    ["two bare lines", "\n", "\r\n"],
+  ])("decodes a line-terminated key in %s", (_, separator, ending) => {
+    const apiKey = buildKnownKey("0123456789abcdef".repeat(2))
+    const encoded = encodeUnpaddedBase64(apiKey + ending)
+    const text = `https://proxy.example.com/v1${separator}${encoded}`
+
+    for (const automaticPrompt of [true, false]) {
+      const result = extractApiCheckCredentialsFromText(text, {
+        automaticPrompt,
+      })
+      expect(result.apiKey).toBe(apiKey)
+      expect(result.apiKeyCandidates).toEqual([apiKey, encoded])
+      expect(result.candidates.apiKeys[0]?.reasons).toContain("base64Decoded")
+      expect(result.summary.enhancedAutoPromptEligible).toBe(true)
+      expect(result.summary.autoPromptEligible).toBe(false)
+    }
+  })
+
+  it.each(["\n", "\r\n", "\0"])(
+    "does not join decoded key fragments across %j",
+    (separator) => {
+      const encoded = encodeUnpaddedBase64(
+        buildKnownKey(`0123456789abcdef${separator}0123456789abcdef`),
+      )
+      const result = extractApiCheckCredentialsFromText(
+        `https://proxy.example.com/v1\n${encoded}`,
+      )
+      expect(result.apiKeyCandidates).toEqual([encoded])
+      expect(result.summary.enhancedAutoPromptEligible).toBe(false)
+    },
+  )
+
   it("recursively decodes nested base64 token candidates", () => {
     const apiKey = buildKnownKey(
       "nestedBase64Aa1Bb2Cc3Dd4Ee5Ff6Gg7Hh8Ii9Jj0Kk1A",

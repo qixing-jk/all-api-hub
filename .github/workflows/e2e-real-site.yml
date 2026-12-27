@@ -20,7 +20,8 @@ on:
         default: all
         type: string
   schedule:
-    - cron: "17 19 * * *"
+    # 08:07 Singapore time, leaving room for cleanup before browser checks.
+    - cron: "7 0 * * *"
 
 permissions:
   contents: read

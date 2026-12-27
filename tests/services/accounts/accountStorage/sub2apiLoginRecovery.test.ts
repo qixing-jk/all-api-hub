@@ -13,6 +13,7 @@ import { executeAuthenticatedSub2ApiRequest } from "~/services/apiService/sub2ap
 import { fetchSub2ApiKeys } from "~/services/apiService/sub2api/keys"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
+import { maybeCaptureDailyBalanceSnapshot } from "~/services/history/dailyBalanceHistory/capture"
 import { createAccountModelPricingRequest } from "~/services/modelCatalog/accountRequest"
 import { loadAccountCatalogRuntimeKeys } from "~/services/modelCatalog/loader"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
@@ -137,6 +138,19 @@ describe("stored Sub2API account login recovery", () => {
         },
       }
     })
+  })
+
+  it("does not record a daily balance for a different Sub2API user", async () => {
+    deps.identity.mockResolvedValueOnce({
+      identity: { userId: "18", username: "other", balanceUsd: 99 },
+    })
+    expect(
+      await refreshStoredAccount("saved", true, {
+        includeTodayCashflow: false,
+      }),
+    ).toBeNull()
+    expect(maybeCaptureDailyBalanceSnapshot).not.toHaveBeenCalled()
+    expect(deps.login).not.toHaveBeenCalled()
   })
 
   const display = {

@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { runInNewContext } from "node:vm"
 import { describe, expect, it } from "vitest"
 
 import { bashPath, workflowCommand } from "./workflowCommand.mjs"
@@ -280,15 +281,104 @@ describe("browser compatibility matrix selection", () => {
   )
 })
 
-describe("scheduled E2E build reuse", () => {
+describe("daily E2E scheduling", () => {
+  it.each([
+    ["e2e-real-site", "08:07"],
+    ["e2e-browser-compat", "08:53"],
+  ])(
+    "schedules %s once a day at %s Singapore time (UTC+8)",
+    (name, localTime) => {
+      const [hour, minute] = localTime.split(":")
+      const expectedCron = `${Number(minute)} ${Number(hour) - 8} * * *`
+      const crons = workflow(name).matchAll(/^ +- cron: ["']?([^"'\r\n]+)/gm)
+      expect(Array.from(crons, (match) => match[1])).toEqual([expectedCron])
+    },
+  )
+})
+
+describe("compiled unit test modules", () => {
+  const source = job(workflow("test"), "unit-tests")
+  function moduleStep(action: "Restore" | "Save") {
+    const step = source
+      .split(`- name: ${action} compiled test modules`)[1]
+      ?.split("- name:")[0]
+    if (!step) throw new Error(`Missing module cache step: ${action}`)
+    return step
+  }
+
+  it("rotates the runner output at three-hour UTC boundaries", () => {
+    const directory = mkdtempSync(join(tmpdir(), "module-cache-"))
+    const output = join(directory, "output").replaceAll("\\", "/")
+    try {
+      const command = workflowCommand("test.yml", "Record runner capacity")
+      const script = `
+        date() { [[ "$*" == "-u +%s" ]] && echo "$epoch"; }
+        for epoch in 0 10799 10800; do
+          ${command}
+        done
+      `
+      const result = spawnSync(
+        bashPath(),
+        ["--noprofile", "--norc", "-ec", script],
+        {
+          encoding: "utf8",
+          env: { ...process.env, GITHUB_OUTPUT: output },
+        },
+      )
+      expect(result.status, result.stderr).toBe(0)
+      expect(
+        readFileSync(output, "utf8").match(/^module_bucket=.+$/gm),
+      ).toEqual([
+        "module_bucket=utc3h-0",
+        "module_bucket=utc3h-0",
+        "module_bucket=utc3h-1",
+      ])
+    } finally {
+      rmSync(directory, { recursive: true, force: true })
+    }
+  })
+
+  it("shares a module snapshot within a UTC bucket only on the default branch", () => {
+    const restore = moduleStep("Restore")
+    const key = restore.match(/^ +key: (.+)$/m)![1]!
+    const prefix = restore.match(/^ +restore-keys: \|\r?\n +(.+)$/m)![1]!
+    function render(
+      ref: string,
+      module_bucket: string,
+      sourceHash: string,
+      template = key,
+    ) {
+      const context = {
+        github: { ref, event: { repository: { default_branch: "trunk" } } },
+        runner: { os: "Linux", arch: "X64" },
+        matrix: { shard: 2 },
+        steps: { runtime: { outputs: { node: "v24", module_bucket } } },
+        format: (pattern: string, name: string) => pattern.replace("{0}", name),
+        hashFiles: (first: string) =>
+          first === "src/**" ? sourceHash : "config",
+      }
+      return template.replace(/\$\{\{(.*?)\}\}/g, (_, expr) =>
+        runInNewContext(expr, context),
+      )
+    }
+    const main = "refs/heads/trunk"
+    const first = render(main, "utc3h-1", "old")
+    expect(first).toBe("unit-test-modules-Linux-X64-v24-config-2-utc3h-1")
+    expect(first).toBe(render(main, "utc3h-1", "new"))
+    expect(first).not.toBe(render(main, "utc3h-2", "old"))
+    expect(render(main, "utc3h-1", "old", prefix)).toBe(
+      "unit-test-modules-Linux-X64-v24-config-2-",
+    )
+    for (const ref of ["refs/pull/42/merge", "refs/heads/develop"]) {
+      expect(render(ref, "utc3h-1", "new")).toBe(
+        "unit-test-modules-Linux-X64-v24-config-2-new",
+      )
+    }
+  })
+
   it("keeps PR module-cache reads and only saves shared updates or a cold prefix", () => {
-    const source = job(workflow("test"), "unit-tests")
-    const restore = source
-      .split("- name: Restore compiled test modules")[1]
-      ?.split("- name:")[0]
-    const save = source
-      .split("- name: Save compiled test modules")[1]
-      ?.split("- name:")[0]
+    const restore = moduleStep("Restore")
+    const save = moduleStep("Save")
     expect(restore).toContain("uses: actions/cache/restore@v5")
     expect(restore).toContain("restore-keys:")
     expect(restore).not.toContain("if:")
@@ -302,7 +392,9 @@ describe("scheduled E2E build reuse", () => {
     )
     expect(source).toContain('VITEST_FS_MODULE_CACHE: "1"')
   })
+})
 
+describe("scheduled E2E build reuse", () => {
   it("caches only the recorder and installs it before compatibility tests use ordinary page fixtures", () => {
     const source = job(workflow("e2e-browser-compat"), "chrome-compat")
     const cache = source

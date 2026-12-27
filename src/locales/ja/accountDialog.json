@@ -522,6 +522,7 @@
     "refreshBrowserSession": "開いているタブでサイトにログインしてください。接続時にサイトのセッションが一度更新される場合があります。"
   },
   "login": {
+    "anyRouterAutomaticRecoveryDescription": "Cookie が無効になると、拡張機能は選択した方法で再ログインし、保存済みの Cookie を更新します。ウェブページが開き、OAuth の承認やサイトの認証が必要になる場合があります。サイトのデイリーチェックインが実行されることもあります。",
     "automaticRecovery": "ログインを自動復旧",
     "automaticRecoveryDescription": "認証情報が無効になった場合、選択した方法で再ログインし、拡張機能に保存された認証情報を更新します。サイトの認証に操作が必要な場合があります。",
     "change": "ログイン方法を変更",

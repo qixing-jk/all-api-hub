@@ -522,6 +522,7 @@
     "refreshBrowserSession": "Inicia sesión en el sitio en una pestaña abierta. Al conectar, la sesión del sitio puede renovarse una vez."
   },
   "login": {
+    "anyRouterAutomaticRecoveryDescription": "Cuando vence la cookie guardada, la extensión vuelve a iniciar sesión con el método elegido y actualiza la cookie. Esto puede abrir una página web, pedirte autorización de OAuth o una verificación y activar el registro diario en el sitio.",
     "automaticRecovery": "Recuperar el inicio de sesión automáticamente",
     "automaticRecoveryDescription": "Si las credenciales vencen, vuelve a iniciar sesión con el método seleccionado y actualiza las credenciales guardadas en la extensión. La verificación del sitio puede requerir tu ayuda.",
     "change": "Cambiar inicio de sesión",

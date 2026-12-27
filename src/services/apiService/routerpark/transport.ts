@@ -50,6 +50,11 @@ export async function withRouterParkSession<
   return session.withSession(request, run)
 }
 
+export const routerparkSavedSession = {
+  withSession: session.withSession,
+  forFollowUp: session.forFollowUp,
+}
+
 /** Integer cents; a missing or fractional value is not read as zero. */
 export function routerParkCents(value: unknown, endpoint: string): number {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)

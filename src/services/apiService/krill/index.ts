@@ -1,5 +1,6 @@
 import { ACCOUNT_USAGE_SCOPES } from "~/constants/accountUsage"
 import { CURRENCIES, QUOTA_PER_USD } from "~/constants/money"
+import { defineCookieAccountRefresh } from "~/services/accountCredentialRecovery/savedRead"
 import type {
   AccountData,
   ApiServiceAccountRequest,
@@ -51,6 +52,7 @@ import {
 import { fetchKrillIdentity } from "./identity"
 import {
   invalidKrillResponse,
+  krillSession,
   readKrillEnvelope,
   withKrillSession,
 } from "./transport"
@@ -190,155 +192,162 @@ export async function fetchAccountData(
 ): Promise<AccountData> {
   return withKrillSession(request, async (scoped) => {
     await fetchKrillIdentity(scoped)
-    const subscriptionBody = await readKrillEnvelope(
-      scoped,
-      KRILL_ENDPOINTS.Subscription,
-    )
-    const data = subscriptionBody.data
-    if (!isRecord(data)) invalidKrillResponse(KRILL_ENDPOINTS.Subscription)
-    const endpoint = KRILL_ENDPOINTS.Subscription
-    const observedAt = Date.now()
-    const scope = accountBalanceScope(scoped)
-    const source = {
-      adapter: "krill",
-      operation: endpoint,
-      contractVersion: "usd-wallet/v1",
-      kind: EVIDENCE_KINDS.Reported,
-    }
-    const result: AccountData = {
-      ...accountBalanceObservation(
-        scope,
-        [
-          balancePosition({
-            id: "credit_balance_usd",
-            collectionKey: WALLET_BALANCE_COLLECTION_KEY,
-            scope,
-            source,
-            observedAt,
-            asset: { kind: ASSET_KINDS.Currency, code: CURRENCIES.USD },
-            value: data.credit_balance_usd,
-            role: BALANCE_ROLES.Available,
-            nature: BALANCE_NATURES.Prepaid,
-          }),
-        ],
-        observedAt,
-        FINANCIAL_ENUMERATION.Complete,
-      ),
-      ...subscriptionSummary(data, endpoint, scope, observedAt),
-      today_quota_consumption: 0,
-      today_requests_count: 0,
-      today_prompt_tokens: 0,
-      today_completion_tokens: 0,
-      today_income: 0,
-      todayStatsAvailability: createUnavailableTodayStatsAvailability(
-        ACCOUNT_TODAY_METRIC_REASONS.NotCollected,
-      ),
-      checkIn: request.checkIn,
-    }
-    result.todayStatsAvailability!.income = {
-      status: ACCOUNT_TODAY_METRIC_STATUSES.Unavailable,
-      reason: ACCOUNT_TODAY_METRIC_REASONS.Unsupported,
-    }
-    if (request.includeTodayCashflow === false) return result
-    try {
-      const { start, end } = todayRange()
-      const body = await readKrillEnvelope(scoped, KRILL_ENDPOINTS.TodayStats, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ start_time: start, end_time: end }),
-      })
-      const stats = body.data
-      if (!isRecord(stats)) invalidKrillResponse(KRILL_ENDPOINTS.TodayStats)
-      const cost = parseDecimal(stats.total_cost_usd)
-      const costObservation = observeAmount(
-        cost,
-        { ...source, operation: KRILL_ENDPOINTS.TodayStats },
-        Date.now(),
-      )
-      const rangeStart = parseAllowanceInstant(stats.range_start)
-      const rangeEnd = parseAllowanceInstant(stats.range_end)
-      if (
-        rangeStart !== undefined &&
-        rangeEnd !== undefined &&
-        rangeStart <= rangeEnd
-      )
-        result.settledConsumption = [
-          {
-            scope: accountReportingScope(scoped),
-            asset: { kind: ASSET_KINDS.Currency, code: CURRENCIES.USD },
-            amount: costObservation,
-            window: {
-              start: rangeStart,
-              end: rangeEnd + 1000,
-              timeZone: "Asia/Shanghai",
-            },
-            settlement: FINANCIAL_SETTLEMENT_STATUSES.Settled,
-            coverage: FINANCIAL_COVERAGE.Complete,
-            cumulative: true,
-          },
-        ]
-      else
-        result.usage = {
-          scope: ACCOUNT_USAGE_SCOPES.Unknown,
-          cost: {
-            scope: accountReportingScope(scoped),
-            asset: { kind: ASSET_KINDS.Currency, code: CURRENCIES.USD },
-            amount: costObservation,
-          },
-        }
-      const counter = (key: string) => {
-        const value = stats[key]
-        return typeof value === "number" && Number.isFinite(value) && value >= 0
-          ? value
-          : undefined
-      }
-      const input = counter("input_tokens"),
-        output = counter("output_tokens"),
-        cacheCreation = counter("cache_creation_input_tokens"),
-        cacheRead = counter("cache_read_input_tokens"),
-        requests = counter("total_requests")
-      const completeTokens = [input, output, cacheCreation, cacheRead].every(
-        (value) => value !== undefined,
-      )
-      result.today_quota_consumption = Number(cost ?? 0) * QUOTA_PER_USD
-      result.today_requests_count = requests ?? 0
-      result.today_prompt_tokens = completeTokens
-        ? input! + cacheCreation! + cacheRead!
-        : 0
-      result.today_completion_tokens = output ?? 0
-      for (const [key, known] of [
-        ["consumption", cost !== undefined],
-        ["requests", requests !== undefined],
-        ["tokens", completeTokens],
-      ] as const)
-        result.todayStatsAvailability![key] = known
-          ? { status: ACCOUNT_TODAY_METRIC_STATUSES.Complete }
-          : {
-              status: ACCOUNT_TODAY_METRIC_STATUSES.Unavailable,
-              reason: ACCOUNT_TODAY_METRIC_REASONS.InvalidPayload,
-            }
-    } catch (error) {
-      if (
-        scoped.abortSignal?.aborted ||
-        (error instanceof ApiError &&
-          (error.statusCode === 401 ||
-            error.statusCode === 403 ||
-            error.code === API_ERROR_CODES.ACCOUNT_IDENTITY_MISMATCH))
-      )
-        throw error
-      const reason =
-        error instanceof ApiError &&
-        error.code === API_ERROR_CODES.JSON_PARSE_ERROR
-          ? ACCOUNT_TODAY_METRIC_REASONS.InvalidPayload
-          : ACCOUNT_TODAY_METRIC_REASONS.RequestFailed
-      for (const key of ["consumption", "requests", "tokens"] as const)
-        result.todayStatsAvailability![key] = {
-          status: ACCOUNT_TODAY_METRIC_STATUSES.Unavailable,
-          reason,
-        }
-    }
-    return result
+    return readBalance(scoped)
   })
+}
+
+/** Collect dashboard facts for the verified account. */
+async function readBalance(
+  scoped: ApiServiceAccountRequest,
+): Promise<AccountData> {
+  const subscriptionBody = await readKrillEnvelope(
+    scoped,
+    KRILL_ENDPOINTS.Subscription,
+  )
+  const data = subscriptionBody.data
+  if (!isRecord(data)) invalidKrillResponse(KRILL_ENDPOINTS.Subscription)
+  const endpoint = KRILL_ENDPOINTS.Subscription
+  const observedAt = Date.now()
+  const scope = accountBalanceScope(scoped)
+  const source = {
+    adapter: "krill",
+    operation: endpoint,
+    contractVersion: "usd-wallet/v1",
+    kind: EVIDENCE_KINDS.Reported,
+  }
+  const result: AccountData = {
+    ...accountBalanceObservation(
+      scope,
+      [
+        balancePosition({
+          id: "credit_balance_usd",
+          collectionKey: WALLET_BALANCE_COLLECTION_KEY,
+          scope,
+          source,
+          observedAt,
+          asset: { kind: ASSET_KINDS.Currency, code: CURRENCIES.USD },
+          value: data.credit_balance_usd,
+          role: BALANCE_ROLES.Available,
+          nature: BALANCE_NATURES.Prepaid,
+        }),
+      ],
+      observedAt,
+      FINANCIAL_ENUMERATION.Complete,
+    ),
+    ...subscriptionSummary(data, endpoint, scope, observedAt),
+    today_quota_consumption: 0,
+    today_requests_count: 0,
+    today_prompt_tokens: 0,
+    today_completion_tokens: 0,
+    today_income: 0,
+    todayStatsAvailability: createUnavailableTodayStatsAvailability(
+      ACCOUNT_TODAY_METRIC_REASONS.NotCollected,
+    ),
+    checkIn: scoped.checkIn,
+  }
+  result.todayStatsAvailability!.income = {
+    status: ACCOUNT_TODAY_METRIC_STATUSES.Unavailable,
+    reason: ACCOUNT_TODAY_METRIC_REASONS.Unsupported,
+  }
+  if (scoped.includeTodayCashflow === false) return result
+  try {
+    const { start, end } = todayRange()
+    const body = await readKrillEnvelope(scoped, KRILL_ENDPOINTS.TodayStats, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ start_time: start, end_time: end }),
+    })
+    const stats = body.data
+    if (!isRecord(stats)) invalidKrillResponse(KRILL_ENDPOINTS.TodayStats)
+    const cost = parseDecimal(stats.total_cost_usd)
+    const costObservation = observeAmount(
+      cost,
+      { ...source, operation: KRILL_ENDPOINTS.TodayStats },
+      Date.now(),
+    )
+    const rangeStart = parseAllowanceInstant(stats.range_start)
+    const rangeEnd = parseAllowanceInstant(stats.range_end)
+    if (
+      rangeStart !== undefined &&
+      rangeEnd !== undefined &&
+      rangeStart <= rangeEnd
+    )
+      result.settledConsumption = [
+        {
+          scope: accountReportingScope(scoped),
+          asset: { kind: ASSET_KINDS.Currency, code: CURRENCIES.USD },
+          amount: costObservation,
+          window: {
+            start: rangeStart,
+            end: rangeEnd + 1000,
+            timeZone: "Asia/Shanghai",
+          },
+          settlement: FINANCIAL_SETTLEMENT_STATUSES.Settled,
+          coverage: FINANCIAL_COVERAGE.Complete,
+          cumulative: true,
+        },
+      ]
+    else
+      result.usage = {
+        scope: ACCOUNT_USAGE_SCOPES.Unknown,
+        cost: {
+          scope: accountReportingScope(scoped),
+          asset: { kind: ASSET_KINDS.Currency, code: CURRENCIES.USD },
+          amount: costObservation,
+        },
+      }
+    const counter = (key: string) => {
+      const value = stats[key]
+      return typeof value === "number" && Number.isFinite(value) && value >= 0
+        ? value
+        : undefined
+    }
+    const input = counter("input_tokens"),
+      output = counter("output_tokens"),
+      cacheCreation = counter("cache_creation_input_tokens"),
+      cacheRead = counter("cache_read_input_tokens"),
+      requests = counter("total_requests")
+    const completeTokens = [input, output, cacheCreation, cacheRead].every(
+      (value) => value !== undefined,
+    )
+    result.today_quota_consumption = Number(cost ?? 0) * QUOTA_PER_USD
+    result.today_requests_count = requests ?? 0
+    result.today_prompt_tokens = completeTokens
+      ? input! + cacheCreation! + cacheRead!
+      : 0
+    result.today_completion_tokens = output ?? 0
+    for (const [key, known] of [
+      ["consumption", cost !== undefined],
+      ["requests", requests !== undefined],
+      ["tokens", completeTokens],
+    ] as const)
+      result.todayStatsAvailability![key] = known
+        ? { status: ACCOUNT_TODAY_METRIC_STATUSES.Complete }
+        : {
+            status: ACCOUNT_TODAY_METRIC_STATUSES.Unavailable,
+            reason: ACCOUNT_TODAY_METRIC_REASONS.InvalidPayload,
+          }
+  } catch (error) {
+    if (
+      scoped.abortSignal?.aborted ||
+      (error instanceof ApiError &&
+        (error.statusCode === 401 ||
+          error.statusCode === 403 ||
+          error.code === API_ERROR_CODES.ACCOUNT_IDENTITY_MISMATCH))
+    )
+      throw error
+    const reason =
+      error instanceof ApiError &&
+      error.code === API_ERROR_CODES.JSON_PARSE_ERROR
+        ? ACCOUNT_TODAY_METRIC_REASONS.InvalidPayload
+        : ACCOUNT_TODAY_METRIC_REASONS.RequestFailed
+    for (const key of ["consumption", "requests", "tokens"] as const)
+      result.todayStatsAvailability![key] = {
+        status: ACCOUNT_TODAY_METRIC_STATUSES.Unavailable,
+        reason,
+      }
+  }
+  return result
 }
 
 export { fetchKrillUserInfo } from "./identity"
@@ -353,3 +362,11 @@ export {
   fetchKrillModelPricing,
   type KrillModelPricingEntry,
 } from "./catalog"
+
+export const refreshAccount = defineCookieAccountRefresh({
+  identity: fetchKrillIdentity,
+  readBalance,
+  session: krillSession,
+  isRejected: (error) =>
+    error instanceof ApiError && error.upstreamCode === "krill_signed_out",
+})

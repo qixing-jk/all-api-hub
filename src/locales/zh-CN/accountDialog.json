@@ -522,6 +522,7 @@
     "refreshBrowserSession": "请在已打开的标签页登录该站点。连接时可能续期一次网站会话。"
   },
   "login": {
+    "anyRouterAutomaticRecoveryDescription": "Cookie 失效时，扩展会用所选方式重新登录并更新保存的 Cookie。登录时可能打开网页、需要你完成 OAuth 授权或网站验证，也可能触发网站签到。",
     "automaticRecovery": "自动恢复登录",
     "automaticRecoveryDescription": "凭据失效时，使用所选登录方式重新登录并更新扩展保存的凭据。遇到网站验证时可能需要你操作。",
     "change": "修改登录方式",

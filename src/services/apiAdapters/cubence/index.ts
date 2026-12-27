@@ -1,16 +1,15 @@
 import { DEFAULT_USD_TO_CNY_RATE } from "~/constants/money"
 import { ACCOUNT_SITE_ADAPTER_FAMILIES, SITE_TYPES } from "~/constants/siteType"
-import { determineHealthStatus } from "~/services/accounts/accountHealth"
 import type { SiteTypeCapabilities } from "~/services/apiAdapters/contracts/siteTypeCapabilities"
 import {
   fetchAccountData,
   fetchInviteLink,
+  refreshAccount,
 } from "~/services/apiService/cubence"
 import { fetchAnnouncements } from "~/services/apiService/cubence/announcements"
 import { fetchUserInfo } from "~/services/apiService/cubence/identity"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
-import { AuthTypeEnum, SiteHealthStatus } from "~/types"
-import { t } from "~/utils/i18n/core"
+import { AuthTypeEnum } from "~/types"
 
 import { resolveStaticAccountRoutePath } from "../accountRoutes"
 import { cubenceKeyResources } from "./keyResources"
@@ -71,22 +70,7 @@ export const cubenceCapabilities: SiteTypeCapabilities = {
       },
     },
     data: { fetchData: fetchAccountData },
-    refresh: {
-      async refreshAccount(request) {
-        try {
-          return {
-            success: true,
-            data: await fetchAccountData(request),
-            healthStatus: {
-              status: SiteHealthStatus.Healthy,
-              message: t("account:healthStatus.normal"),
-            },
-          }
-        } catch (error) {
-          return { success: false, healthStatus: determineHealthStatus(error) }
-        }
-      },
-    },
+    refresh: { refreshAccount },
     keyResourceManagement: cubenceKeyResources,
     modelCatalog: cubenceModelCatalog,
     modelPricing: cubenceModelPricing,

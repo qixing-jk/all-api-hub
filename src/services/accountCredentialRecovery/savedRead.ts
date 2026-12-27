@@ -15,6 +15,7 @@ import {
 import { runAbortableTask } from "~/services/apiTransport/abortableTask"
 import {
   getSavedCookieHeader,
+  UnchangedRejectedCookieError,
   type createCookieOperationSession,
 } from "~/services/apiTransport/cookieOperationSession"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
@@ -47,13 +48,22 @@ function manualRead<
   return { owner: SAVED_READ_OWNERS.Manual, reason } as const
 }
 
-type CookieReads = {
+type CookieReads<Profile> = {
+  /** Keep the permission guidance of providers that already offered browser recovery. */
+  reportRecoveryPermissionFailure?: boolean
+  canReEnable?: (data: AccountData) => boolean
+  healthStatus?: (
+    profile: Profile,
+  ) => RefreshAccountResult["healthStatus"] | undefined
   session: Pick<
     ReturnType<typeof createCookieOperationSession>,
     "withSession" | "forFollowUp"
   >
-  identity: (request: RefreshRequest) => Promise<{ id: unknown }>
-  readBalance: (request: RefreshRequest) => Promise<AccountData>
+  identity: (request: RefreshRequest) => Promise<Profile>
+  readBalance: (
+    request: RefreshRequest,
+    profile: Profile,
+  ) => Promise<AccountData>
   isRejected: (error: unknown) => boolean
 }
 
@@ -72,20 +82,25 @@ type TokenReads<Profile> = {
 }
 
 type Observation = {
+  canReEnable?: boolean
+  healthStatus?: RefreshAccountResult["healthStatus"]
   data: AccountData
   checkInRequest?: ApiServiceRequest
   authUpdate?: Pick<BrowserResyncedToken, "accessToken" | "username">
 }
 
-/** Only a pre-existing token may tolerate an omitted profile ID. */
-function verifyIdentity(
+/** An account-bound read cannot be published or recorded as history. */
+export class SavedReadIdentityError extends ApiError {}
+
+/** Only pre-existing credentials may tolerate a legacy response with no profile ID. */
+export function verifySavedReadIdentity(
   id: unknown,
   expected: string | null,
   requireId: boolean,
 ) {
   const actual = normalizeAccountIdentity(id)
   if ((!actual && requireId) || (actual && expected && actual !== expected)) {
-    throw new ApiError(
+    throw new SavedReadIdentityError(
       actual
         ? t("accountDialog:messages.autoDetectIdentityMismatch")
         : t("messages:errors.api.invalidResponseFormat"),
@@ -110,12 +125,15 @@ export function resolveSavedReadPlan(
   plan: SavedReadPlan | undefined,
   request: RefreshRequest,
 ) {
-  if (!plan)
+  if (!plan || plan.source === "current")
     return {
       owner: SAVED_READ_OWNERS.Native,
       reason: "adapterManaged",
     } as const
-  if (!request.accountId || request.allowAccountCredentialRecovery !== true)
+  if (
+    !request.accountId?.trim() ||
+    request.allowAccountCredentialRecovery !== true
+  )
     return manualRead(MANUAL_READ_REASONS.NotAdmitted)
   if (request.auth.authType !== plan.authType)
     return manualRead(MANUAL_READ_REASONS.UnsupportedAuth)
@@ -243,7 +261,7 @@ function defineSavedRead(
       return {
         success: true,
         ...observation,
-        healthStatus: {
+        healthStatus: observation.healthStatus ?? {
           status: SiteHealthStatus.Healthy,
           message: t("account:healthStatus.normal"),
         },
@@ -256,8 +274,33 @@ function defineSavedRead(
   return Object.assign(refreshAccount, { savedRead: plan })
 }
 
+/** Share saved-read cancellation and identity safeguards without selecting a second session. */
+export function defineCurrentCookieRefresh<Profile extends { id: unknown }>(
+  protocol: Pick<CookieReads<Profile>, "identity" | "readBalance"> & {
+    withSession?: CookieReads<Profile>["session"]["withSession"]
+  },
+) {
+  return defineSavedRead(
+    SAVED_READ_PLANS.CurrentCookie,
+    () => false,
+    async (request, expected, _replacement, isCurrent) => {
+      const read = async (scoped: RefreshRequest) => {
+        const identity = await protocol.identity(scoped)
+        verifySavedReadIdentity(identity?.id, expected, true)
+        await assertCurrentRead(scoped, isCurrent)
+        return { data: await protocol.readBalance(scoped, identity) }
+      }
+      return protocol.withSession
+        ? protocol.withSession(request, read)
+        : read(request)
+    },
+  )
+}
+
 /** A rejected saved Cookie may borrow a verified, URL-scoped snapshot for this refresh only. */
-export function defineCookieAccountRefresh(protocol: CookieReads) {
+export function defineCookieAccountRefresh<Profile extends { id: unknown }>(
+  protocol: CookieReads<Profile>,
+) {
   return defineSavedRead(
     { ...SAVED_READ_PLANS.Cookie },
     protocol.isRejected,
@@ -276,17 +319,23 @@ export function defineCookieAccountRefresh(protocol: CookieReads) {
             cookieAuthSessionCookie: undefined,
           }
         : request
-      return protocol.session.withSession(
+      const observation = protocol.session.withSession(
         attempt,
         async (scoped) => {
           if (!getSavedCookieHeader(scoped))
             await assertCurrentRead(scoped, isCurrent)
           const identity = await protocol.identity(scoped)
-          verifyIdentity(identity?.id, expected, true)
+          verifySavedReadIdentity(identity?.id, expected, true)
           await assertCurrentRead(scoped, isCurrent)
-          const data = await protocol.readBalance(scoped)
+          const data = await protocol.readBalance(scoped, identity)
           return {
             data,
+            ...(protocol.canReEnable
+              ? { canReEnable: protocol.canReEnable(data) }
+              : {}),
+            ...(protocol.healthStatus
+              ? { healthStatus: protocol.healthStatus(identity) }
+              : {}),
             ...(borrowed
               ? { checkInRequest: protocol.session.forFollowUp(scoped) }
               : {}),
@@ -294,6 +343,19 @@ export function defineCookieAccountRefresh(protocol: CookieReads) {
         },
         rejectedHeader,
       )
+      if (!borrowed) return observation
+      // Preserve the site's own sign-out reason if the browser cannot supply
+      // a different credential. An actual retry still reports its own result.
+      return observation.catch((error) => {
+        if (error instanceof UnchangedRejectedCookieError) return null
+        if (
+          error instanceof ApiError &&
+          error.code === API_ERROR_CODES.COOKIE_PERMISSION_REQUIRED &&
+          !protocol.reportRecoveryPermissionFailure
+        )
+          return null
+        throw error
+      })
     },
   )
 }
@@ -315,7 +377,7 @@ export function defineBrowserTokenAccountRefresh<
           profile,
           protocol.readBalance(request, profile),
         ])
-        verifyIdentity(user?.id, expected, false)
+        verifySavedReadIdentity(user?.id, expected, false)
         return { data }
       }
       if (!expected) return null
@@ -341,7 +403,7 @@ export function defineBrowserTokenAccountRefresh<
         cookieAuthSessionCookie: undefined,
       }
       const profile = await protocol.identity(scoped)
-      verifyIdentity(profile?.id, expected, true)
+      verifySavedReadIdentity(profile?.id, expected, true)
       await assertCurrentRead(scoped, isCurrent)
       const data = await protocol.readBalance(scoped, Promise.resolve(profile))
       return {

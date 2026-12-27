@@ -1,21 +1,22 @@
 import { DEFAULT_USD_TO_CNY_RATE } from "~/constants/money"
 import { ACCOUNT_SITE_ADAPTER_FAMILIES, SITE_TYPES } from "~/constants/siteType"
-import { determineHealthStatus } from "~/services/accounts/accountHealth"
 import {
   ROUTERPARK_ANNOUNCEMENTS_PATH,
   ROUTERPARK_DISPLAY_NAME,
   ROUTERPARK_LOGIN_PATH,
 } from "~/services/accountSiteDefinitions/identifiers"
 import type { SiteTypeCapabilities } from "~/services/apiAdapters/contracts/siteTypeCapabilities"
-import { fetchAccountData } from "~/services/apiService/routerpark/accountData"
+import {
+  fetchAccountData,
+  refreshAccount,
+} from "~/services/apiService/routerpark/accountData"
 import { fetchRouterParkUserInfo } from "~/services/apiService/routerpark/identity"
 import {
   fetchCheckInState,
   fetchInviteLink,
 } from "~/services/apiService/routerpark/surfaces"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
-import { AuthTypeEnum, SiteHealthStatus } from "~/types"
-import { t } from "~/utils/i18n/core"
+import { AuthTypeEnum } from "~/types"
 
 import { routerParkAnnouncements } from "./announcements"
 import { routerParkKeyResources } from "./keyResources"
@@ -116,22 +117,7 @@ export const routerParkCapabilities: SiteTypeCapabilities = {
       },
     },
     data: { fetchData: fetchAccountData },
-    refresh: {
-      async refreshAccount(request) {
-        try {
-          return {
-            success: true,
-            data: await fetchAccountData(request),
-            healthStatus: {
-              status: SiteHealthStatus.Healthy,
-              message: t("account:healthStatus.normal"),
-            },
-          }
-        } catch (error) {
-          return { success: false, healthStatus: determineHealthStatus(error) }
-        }
-      },
-    },
+    refresh: { refreshAccount },
     keyResourceManagement: routerParkKeyResources,
     modelCatalog: routerParkModelCatalog,
     modelPricing: routerParkModelPricing,

@@ -1,24 +1,38 @@
 import { CONSOLE_COOKIE_SESSIONS } from "~/services/accountSiteDefinitions/cookieSessions"
 import { DAYA_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
+import { createMessageEnvelopeResponseErrorDecoder } from "~/services/apiService/common/responseError"
 import { createCookieOperationSession } from "~/services/apiTransport/cookieOperationSession"
-import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
+import {
+  API_ERROR_CODES,
+  ApiError,
+  isAuthenticationRequiredError,
+} from "~/services/apiTransport/errors"
 import { fetchApi } from "~/services/apiTransport/request"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import { isRecord } from "~/utils/core/object"
+
+import { DAYA_ENDPOINTS } from "./constants"
+
+const decodeSessionError = createMessageEnvelopeResponseErrorDecoder({
+  isBusinessEnvelope: (body) =>
+    body.code === 401 || body.code === "UNAUTHORIZED",
+})
 
 /**
  * The only verified console credential is the HttpOnly `daya_sid` Cookie
  * (`domain=.dayaai.com`, browser-session scope, verified 2026-10-20); the site
  * client exposes no personal-access-token or refresh contract.
  */
-const session = createCookieOperationSession(CONSOLE_COOKIE_SESSIONS.daya)
+export const dayaSession = createCookieOperationSession(
+  CONSOLE_COOKIE_SESSIONS.daya,
+)
 
 /** Bind the console Cookie across identity checks, native writes and readback. */
 export async function withDayaSession<TRequest extends ApiServiceRequest, T>(
   request: TRequest,
   run: (request: TRequest) => Promise<T>,
 ): Promise<T> {
-  return session.withSession(request, run)
+  return dayaSession.withSession(request, run)
 }
 
 /** Malformed console payloads are protocol errors, never partial data. */
@@ -43,11 +57,15 @@ export async function fetchDayaEnvelope(
   options: RequestInit = {},
 ): Promise<{ code: number; message: unknown; data: unknown }> {
   return withDayaSession(request, async (request) => {
-    const prepared = await session.prepareRequest(
+    const prepared = await dayaSession.prepareRequest(
       request,
       new URL(endpoint, DAYA_WEB_ORIGIN),
     )
     const method = (options.method ?? "GET").toUpperCase()
+    const dashboardRead =
+      method === "GET" &&
+      (endpoint === DAYA_ENDPOINTS.Identity ||
+        endpoint.startsWith(DAYA_ENDPOINTS.TodayStats + "?"))
     let body: unknown
     try {
       body = await fetchApi<unknown>(
@@ -61,12 +79,19 @@ export async function fetchDayaEnvelope(
         {
           endpoint,
           options: { cache: "no-store", ...options },
+          ...(dashboardRead
+            ? { errorResponseDecoder: decodeSessionError }
+            : {}),
           ...prepared.transport,
         },
         false,
       )
     } catch (error) {
-      if (error instanceof ApiError && error.statusCode === 401)
+      if (
+        dashboardRead
+          ? isAuthenticationRequiredError(error)
+          : error instanceof ApiError && error.statusCode === 401
+      )
         throw new ApiError(
           "Daya API session expired",
           401,

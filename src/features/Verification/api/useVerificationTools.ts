@@ -87,6 +87,8 @@ export type UseVerificationToolsOptions = {
   runContextCapacityRequest: typeof runContextCapacity
   enableContextCapacity?: boolean
   contextCapacityKey?: string
+  /** In-page credentials can change without a saved drawing history target. */
+  drawingContextKey?: string
   historyTarget?: ApiVerificationHistoryTarget | null
   historyApiType?: ApiVerificationApiType
 
@@ -122,6 +124,7 @@ export function useVerificationTools({
   runPelicanRequest,
   enableContextCapacity = false,
   contextCapacityKey = "",
+  drawingContextKey,
   runContextCapacityRequest,
   contextHistoryAccess,
   resolveContextHistoryRequest,
@@ -140,6 +143,7 @@ export function useVerificationTools({
     : null
   const contextKey = `${historyKey}:${historyApiType}:${contextCapacityKey}`
   const drawing = usePelicanTest({
+    drawingContextKey,
     resolveRequest,
     historyTarget,
     historyApiType,

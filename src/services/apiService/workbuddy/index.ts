@@ -1,3 +1,4 @@
+import { defineCookieAccountRefresh } from "~/services/accountCredentialRecovery/savedRead"
 import type {
   AccountData,
   ApiServiceAccountRequest,
@@ -30,12 +31,13 @@ import { readWorkBuddyData } from "./response"
 const session = createCookieOperationSession(CONSOLE_COOKIE_SESSIONS.workbuddy)
 
 /** Give the login redirect and explicit 401 the same recovery action. */
-function signedOut(endpoint: string) {
+function signedOut(endpoint: string, redirect = false) {
   return new ApiError(
     t("messages:cookieTransport.sessionUnavailable"),
     WORKBUDDY_CONSOLE.Unauthorized,
     endpoint,
     API_ERROR_CODES.HTTP_401,
+    redirect ? "workbuddy_identity_redirect" : undefined,
   )
 }
 
@@ -73,7 +75,11 @@ async function read(
         error.code === API_ERROR_CODES.CONTENT_TYPE_MISMATCH ||
         error.code === API_ERROR_CODES.HTTP_401)
     )
-      throw signedOut(endpoint)
+      throw signedOut(
+        endpoint,
+        endpoint === endpoints.Identity &&
+          error.code === API_ERROR_CODES.HTTP_REDIRECT,
+      )
     throw error
   }
 }
@@ -219,27 +225,44 @@ export async function fetchWorkBuddyAccountData(
 ): Promise<AccountData> {
   return session.withSession(request, async (scoped) => {
     await fetchWorkBuddyUserInfo(scoped)
-    const response = await read(scoped, endpoints.Summary, {})
-    const summary = readWorkBuddyData(response)
-    const total = parseDecimal(summary?.TotalCredits)
-    if (!summary || total === undefined)
-      throw new ApiError(
-        t("account:workBuddy.summaryUnavailable"),
-        undefined,
-        endpoints.Summary,
-        API_ERROR_CODES.JSON_PARSE_ERROR,
-      )
-    const packages =
-      total === "0" ? undefined : await readPackages(scoped, summary.Packages)
-    return {
-      ...buildWorkBuddyBalance(scoped, total, summary.CreditGroups, packages),
-      today_quota_consumption: 0,
-      today_prompt_tokens: 0,
-      today_completion_tokens: 0,
-      today_requests_count: 0,
-      today_income: 0,
-      todayStatsAvailability: createUnsupportedTodayStatsAvailability(),
-      checkIn: scoped.checkIn,
-    }
+    return readBalance(scoped)
   })
 }
+
+/** Collect dashboard facts for the verified account. */
+async function readBalance(
+  scoped: ApiServiceAccountRequest,
+): Promise<AccountData> {
+  const response = await read(scoped, endpoints.Summary, {})
+  const summary = readWorkBuddyData(response)
+  const total = parseDecimal(summary?.TotalCredits)
+  if (!summary || total === undefined)
+    throw new ApiError(
+      t("account:workBuddy.summaryUnavailable"),
+      undefined,
+      endpoints.Summary,
+      API_ERROR_CODES.JSON_PARSE_ERROR,
+    )
+  const packages =
+    total === "0" ? undefined : await readPackages(scoped, summary.Packages)
+  return {
+    ...buildWorkBuddyBalance(scoped, total, summary.CreditGroups, packages),
+    today_quota_consumption: 0,
+    today_prompt_tokens: 0,
+    today_completion_tokens: 0,
+    today_requests_count: 0,
+    today_income: 0,
+    todayStatsAvailability: createUnsupportedTodayStatsAvailability(),
+    checkIn: scoped.checkIn,
+  }
+}
+
+export const refreshAccount = defineCookieAccountRefresh({
+  identity: fetchWorkBuddyUserInfo,
+  readBalance,
+  session,
+  isRejected: (error) =>
+    error instanceof ApiError &&
+    error.upstreamCode === "workbuddy_identity_redirect",
+  canReEnable: () => true,
+})

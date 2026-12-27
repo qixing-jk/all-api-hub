@@ -49,6 +49,7 @@ const collectedRequests = {
   newApiIncome: 0,
   sub2ApiUsage: 0,
   aihubmixAccount: 0,
+  sharedChatProfile: 0,
   sharedChatUsage: 0,
   voApiV2Stats: 0,
   openRouterCredits: 0,
@@ -806,6 +807,13 @@ const producerFixturesByFamily = {
       income: unavailable(ACCOUNT_TODAY_METRIC_REASONS.Unsupported),
     },
     handlers: [
+      http.get("https://sharedchat.example.invalid/frontend-api/getme", () => {
+        collectedRequests.sharedChatProfile += 1
+        return HttpResponse.json({
+          code: 1,
+          data: { id: "user-1", name: "member" },
+        })
+      }),
       http.get(
         "https://sharedchat.example.invalid/frontend-api/vibe-code/quota",
         () => {
@@ -828,6 +836,8 @@ const producerFixturesByFamily = {
       ),
     ],
     expectRequests: (snapshotCount: number) => {
+      // Direct reads only fetch quota. Saved refresh verifies identity first.
+      expect(collectedRequests.sharedChatProfile).toBe(snapshotCount - 1)
       expect(collectedRequests.sharedChatUsage).toBe(snapshotCount)
     },
   },
@@ -1629,6 +1639,7 @@ describe("AccountData availability producer conformance", () => {
       newApiIncome: 0,
       sub2ApiUsage: 0,
       aihubmixAccount: 0,
+      sharedChatProfile: 0,
       sharedChatUsage: 0,
       voApiV2Stats: 0,
       openRouterCredits: 0,

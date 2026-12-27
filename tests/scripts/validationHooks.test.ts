@@ -67,7 +67,7 @@ describe("pnpm invocation", () => {
 })
 
 /** Create a real isolated Git repository with a recording pnpm substitute. */
-function createRepository() {
+function createRepository(pnpmBehavior = "") {
   const root = mkdtempSync(path.join(tmpdir(), "all-api-hub-validation-"))
   temporaryRoots.push(root)
   const cwd = path.join(root, "repo")
@@ -76,7 +76,9 @@ function createRepository() {
   const pnpmPath = path.join(root, "pnpm.cjs")
   writeFileSync(
     pnpmPath,
-    `require("node:fs").appendFileSync(process.env.VALIDATION_CALLS_PATH, JSON.stringify(process.argv.slice(2)) + "\\n"); process.exit(Number(process.env.VALIDATION_EXIT_CODE || 0));`,
+    `require("node:fs").appendFileSync(process.env.VALIDATION_CALLS_PATH, JSON.stringify(process.argv.slice(2)) + "\\n");
+     ${pnpmBehavior}
+     process.exitCode = Number(process.env.VALIDATION_EXIT_CODE || 0);`,
   )
   const env = { ...process.env }
   // Hooks inherit Git state and may export uppercase NPM_EXECPATH on Windows.
@@ -189,6 +191,7 @@ function createRepository() {
   }
 
   return {
+    env,
     git,
     write,
     commit,
@@ -240,7 +243,8 @@ describe("staged i18n validation", () => {
     repo.git("add", ".")
     const result = repo.run("run-i18n-check-if-staged.mjs")
     expect(result.status, result.stderr).toBe(0)
-    expect(result.calls).toEqual(expectedCalls)
+    expect(result.calls.slice(0, 2).sort()).toEqual(expectedCalls.slice(0, 2))
+    expect(result.calls.slice(2)).toEqual(expectedCalls.slice(2))
   })
 
   it.each(["delete", "rename"])(
@@ -253,21 +257,74 @@ describe("staged i18n validation", () => {
       else repo.git("mv", "src/示例 input.ts", "README.example.md")
       const result = repo.run("run-i18n-check-if-staged.mjs")
       expect(result.status).toBe(0)
-      expect(result.calls).toEqual([
-        ["run", "i18n:extract:ci"],
-        ["run", "i18n:status"],
-      ])
+      expect(result.calls.sort()).toEqual(EXTRACT_AND_STATUS)
     },
   )
 
-  it("fails the gate without running status after extraction fails", () => {
-    const repo = createRepository()
-    repo.write("src/example.ts")
+  it("interrupts both pnpm subtrees without starting registry", () => {
+    const repo = createRepository(`
+      require("node:child_process").spawn(process.execPath, ["-e",
+        'require("node:fs").writeFileSync(process.argv[1], ""); setTimeout(() => console.log("orphan"), 10000)',
+        process.argv[3] === "i18n:status" ? "status" : "extract"
+      ], {stdio: "inherit"})
+    `)
+    repo.write("src/locales/en/example.json")
+    repo.write(
+      "interrupt.cjs",
+      `
+      if (process.argv[1].endsWith("run-i18n-check-if-staged.mjs")) {
+        const fs = require("node:fs")
+        const timer = setInterval(() => {
+          if (fs.existsSync("extract") && fs.existsSync("status")) {
+            clearInterval(timer)
+            // Windows process.kill would bypass Node's signal handlers.
+            process.emit("SIGINT", "SIGINT")
+          }
+        }, 10)
+        timer.unref()
+      }
+    `,
+    )
     repo.git("add", ".")
-    const result = repo.run("run-i18n-check-if-staged.mjs", "", 1)
-    expect(result.status).not.toBe(0)
-    expect(result.calls).toEqual([["run", "i18n:extract:ci"]])
+    repo.env.NODE_OPTIONS = "--require=./interrupt.cjs"
+    const result = repo.run("run-i18n-check-if-staged.mjs")
+    expect(result.stdout).not.toContain("orphan")
+    expect(result.status).toBe(130)
+    expect(result.calls.sort()).toEqual(EXTRACT_AND_STATUS)
   })
+
+  it.each([
+    [7, 0, 7],
+    [0, 9, 9],
+    [7, 9, 7],
+  ])(
+    "drains both checks on failure (%i, %i) before blocking registry",
+    (extract, status, code) => {
+      const repo = createRepository(`
+      const extraction = process.argv[3] === "i18n:extract:ci"
+      if (extraction) {
+        const fs = require("node:fs")
+        const deadline = Date.now() + 3000
+        while (!fs.existsSync("status-started")) {
+          if (Date.now() > deadline) process.exit(99)
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10)
+        }
+        console.log("extraction output")
+        process.exit(${extract})
+      }
+      require("node:fs").writeFileSync("status-started", "")
+      console.error("status diagnostic")
+      process.exit(${status})
+    `)
+      repo.write("src/locales/en/example.json")
+      repo.git("add", ".")
+      const result = repo.run("run-i18n-check-if-staged.mjs")
+      expect(result.status).toBe(code)
+      expect(result.stdout).toContain("extraction output")
+      expect(result.stderr).toContain("status diagnostic")
+      expect(result.calls.sort()).toEqual(EXTRACT_AND_STATUS)
+    },
+  )
 })
 
 describe("permission warning validation", () => {
