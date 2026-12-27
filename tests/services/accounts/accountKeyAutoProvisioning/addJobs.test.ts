@@ -295,6 +295,28 @@ describe("adding an account with background key creation", () => {
     ).toBeUndefined()
   })
 
+  it("does not start library capture after deletion completes", async () => {
+    const id = await add()
+    const capture = vi.spyOn(apiCredentialProfilesStorage, "captureProfile")
+    capture.mockClear()
+    prepare.mockResolvedValue({
+      coveredCount: 0,
+      entries: [
+        {
+          key: "first",
+          label: "first",
+          create: async () => {
+            await accountMutations.deleteAccount(id)
+            return { createdSecret: oneTime(id), ref: null, facts: null }
+          },
+        },
+      ],
+    })
+    await resumeAddJobs()
+    expect(await readAddJobs()).toEqual([])
+    expect(capture).not.toHaveBeenCalled()
+  })
+
   it("does not cache a late response after deletion", async () => {
     const id = await add()
     const key = keys.ADD_SECRET_PREFIX + id

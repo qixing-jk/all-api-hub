@@ -125,6 +125,17 @@ async function capture(
   secret: CreatedRuntimeSecret,
 ): Promise<Delivery> {
   try {
+    // Deletion can finish while the provider request is in flight. Admit
+    // library capture against the same queue and account snapshot as deletion.
+    let owned = false
+    await updateAttempt(job, async (current) => {
+      if (current.status !== Status.Writing && current.status !== Status.Retry)
+        return
+      owned = (await accountConfigStore.read()).accounts.some(
+        (account) => account.id === current.accountId,
+      )
+    })
+    if (!owned) return {}
     const result = await captureProfileFromAccountToken(
       creationProfileInput(secret),
     )
