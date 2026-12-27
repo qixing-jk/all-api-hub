@@ -39,6 +39,7 @@ import {
   updateSnapshotWithResult,
 } from "~/services/checkin/autoCheckin/execution/runResults"
 import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers"
+import { usesDeviceCheckInCalendar } from "~/services/checkin/autoCheckin/providers/registry"
 import {
   createConfirmedCheckInResult,
   getObservedCompletionStatus,
@@ -341,6 +342,14 @@ export async function verifyAccountStatus(
       verifiedToday === CHECK_IN_METHOD_TODAY_STATUSES.Checked
 
     const currentResult = current.perAccount?.[account.id]
+    // A later activity observation updates the account, but cannot redate
+    // or reverse a confirmed ZDXJL receipt (including an undated duplicate).
+    if (
+      selectedMethodId === AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn &&
+      currentResult?.methodId === selectedMethodId &&
+      isSuccessfulCheckinStatus(currentResult.status)
+    )
+      return { patch: null, result: verifiedToday }
     // A read updates the selected account method, but cannot confirm a
     // different method's outstanding website action after an account edit.
     if (
@@ -449,7 +458,7 @@ export async function verifyAccountStatus(
         result: verifiedToday,
       }
     if (
-      selectedMethodId === AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn &&
+      usesDeviceCheckInCalendar(selectedMethodId) &&
       currentResult?.methodId === selectedMethodId &&
       currentResult.status === CHECKIN_RESULT_STATUS.UNCERTAIN
     ) {

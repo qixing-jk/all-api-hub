@@ -12,7 +12,10 @@ import {
   performZdxjlCheckIn,
 } from "~/services/apiService/sub2api/checkin/zdxjlCheckIn"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
-import { withCheckInResponseConfirmation } from "~/services/checkin/autoCheckin/confirmation"
+import {
+  CHECK_IN_CONFIRMATION_KINDS,
+  withCheckInConfirmation,
+} from "~/services/checkin/autoCheckin/confirmation"
 import { createConfirmedCheckInResult } from "~/services/checkin/autoCheckin/resultReconciliation"
 import { getCheckInDayDispatchDeadline } from "~/services/checkin/statusObservation"
 import type { SiteAccount } from "~/types"
@@ -42,7 +45,10 @@ export const zdxjlProvider = withSub2ApiCheckInExecution({
       createSub2ApiCheckInReadRequest(context),
       auth,
     )
-    return toSub2ApiCheckInStatus(status, context.observedAt)
+    return {
+      ...toSub2ApiCheckInStatus(status, context.observedAt),
+      resetTimeZone: status.resetTimeZone,
+    }
   },
   async checkIn(account, context, attempt) {
     const status = context.statusProof
@@ -54,6 +60,7 @@ export const zdxjlProvider = withSub2ApiCheckInExecution({
       return failedSub2ApiCheckIn(AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE)
     const site = account as SiteAccount
     const resetTimeZone =
+      status.resetTimeZone ??
       AUTO_CHECKIN_METHOD_DEFINITIONS[AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn]
         .resetTimeZone
     const siteDay = getDayKeyFromUnixSeconds(
@@ -87,13 +94,14 @@ export const zdxjlProvider = withSub2ApiCheckInExecution({
           },
         },
       )
-      const response = withCheckInResponseConfirmation(
+      const response = withCheckInConfirmation(
         site,
         createConfirmedCheckInResult({
           status: receipt.alreadyChecked
             ? CHECKIN_RESULT_STATUS.ALREADY_CHECKED
             : CHECKIN_RESULT_STATUS.SUCCESS,
         }),
+        { kind: CHECK_IN_CONFIRMATION_KINDS.Response, resetTimeZone },
       )
       // A late receipt confirms the outcome but cannot date the grant.
       if (response.confirmation.observedAt < dispatchDeadlineAt) return response
@@ -106,7 +114,7 @@ export const zdxjlProvider = withSub2ApiCheckInExecution({
       }
     } catch (error) {
       if (error instanceof ApiError) {
-        if (error.statusCode === 403)
+        if (error.statusCode === 403 && error.upstreamCode === "403")
           return failedSub2ApiCheckIn(
             AUTO_CHECKIN_SKIP_REASON.PERMISSION_DENIED,
           )

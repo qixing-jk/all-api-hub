@@ -1,5 +1,6 @@
 import { parseDecimal } from "~/services/amounts/decimal"
 import { executeAuthenticatedSub2ApiRequest } from "~/services/apiService/sub2api/auth/authLifecycle"
+import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import type {
   ApiServiceRequest,
   ApiTransportResponse,
@@ -14,6 +15,7 @@ import {
   type Sub2ApiCheckInStatusAuth,
 } from "./statusAuthentication"
 import { getCheckInStatusResponse } from "./statusRequest"
+import { resolveUserCheckInTimezone } from "./userCheckInProtocol"
 import {
   ZDXJL_ACTIVITY_STATUS,
   ZDXJL_CHECK_IN,
@@ -47,14 +49,19 @@ export function fetchZdxjlStatus(
     request,
     ZDXJL_ACTIVITY_STATUS,
     async (authenticated) => {
+      const resetTimeZone = resolveUserCheckInTimezone()
       const response = await getCheckInStatusResponse(
         authenticated,
-        zdxjlStatusRoute(),
+        zdxjlStatusRoute(resetTimeZone),
       )
       const data = readActivity(response, ZDXJL_ACTIVITY_STATUS)
       if (typeof data.checked_in_today !== "boolean")
         throw invalidResponse(ZDXJL_ACTIVITY_STATUS)
-      return { enabled: true, checkedInToday: data.checked_in_today }
+      return {
+        enabled: true,
+        checkedInToday: data.checked_in_today,
+        resetTimeZone,
+      }
     },
     auth,
   )
@@ -73,6 +80,19 @@ export function performZdxjlCheckIn(
         body: "{}",
         ...guard,
       })
+      // A bare HTTP 403 can come from an intermediary after submission.
+      // Only the activity's own rejection code confirms permission denial.
+      if (response.status === 403) {
+        if (!isRecord(response.body) || response.body.code !== 403)
+          throw invalidResponse(ZDXJL_CHECK_IN)
+        throw new ApiError(
+          "ZDXJL check-in denied",
+          403,
+          ZDXJL_CHECK_IN,
+          API_ERROR_CODES.HTTP_403,
+          "403",
+        )
+      }
       const data = readActivity(response, ZDXJL_CHECK_IN)
       if (data.already_checked_in === true) return { alreadyChecked: true }
       // The native UI displays amount on a fresh receipt. Its asset and conversion are unverified.

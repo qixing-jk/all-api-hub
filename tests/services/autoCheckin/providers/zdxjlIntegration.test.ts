@@ -165,6 +165,21 @@ describe("Zdxjl discovery and execution", () => {
     const methods = () => fetchMock.mock.calls.map(([, init]) => init?.method)
     const history = async () =>
       (await autoCheckinStorage.getStatus())?.perAccount?.[account.id]
+    const verify = () =>
+      verifyAutoCheckinAccountStatus(
+        account.id,
+        userCommandExecution(
+          PROTECTION_BYPASS_USER_COMMANDS.VerifyCheckinStatus,
+        ),
+      )
+    const startInUtc = () => {
+      const options = Intl.DateTimeFormat().resolvedOptions()
+      const zone = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+      zone.mockReturnValue({ ...options, timeZone: "UTC" })
+      vi.setSystemTime(new Date("2026-12-26T23:00:00Z"))
+      return (timeZone: string) =>
+        zone.mockReturnValue({ ...options, timeZone })
+    }
 
     beforeEach(async () => {
       vi.useFakeTimers({ toFake: ["Date"] })
@@ -176,6 +191,124 @@ describe("Zdxjl discovery and execution", () => {
       })
       fetchMock.mockResolvedValueOnce(state(false))
     })
+
+    it.each([
+      { checked: false, html: false },
+      { checked: true, html: false },
+      { checked: false, html: true },
+    ])(
+      "reconciles an unrecognized 403 from status (checked=$checked, html=$html)",
+      async ({ checked, html }) => {
+        fetchMock
+          .mockResolvedValueOnce(
+            html
+              ? new Response("<html>Forbidden</html>", {
+                  status: 403,
+                  headers: { "Content-Type": "text/html" },
+                })
+              : Response.json({}, { status: 403 }),
+          )
+          .mockResolvedValueOnce(state(checked))
+        await run()
+        expect(methods()).toEqual(["GET", "POST", "GET"])
+        expect(await history()).toMatchObject(
+          checked
+            ? { status: "already_checked" }
+            : { status: "uncertain", retryable: false },
+        )
+        expect(
+          (await autoCheckinStorage.getStatus())?.pendingClaims,
+        ).toHaveLength(checked ? 0 : 1)
+      },
+    )
+
+    it("reserves and dates a receipt in the timezone of the admission GET", async () => {
+      const travel = startInUtc()
+      fetchMock
+        .mockReset()
+        .mockImplementationOnce(async () => {
+          travel("Asia/Shanghai")
+          return state(false)
+        })
+        .mockResolvedValueOnce(Response.json({ amount: 1 }))
+      await run()
+      expect(String(fetchMock.mock.calls[0]?.[0])).toContain("timezone=UTC")
+      expect(methods()).toEqual(["GET", "POST"])
+      expect(await history()).toMatchObject({
+        status: "success",
+        siteDay: "2026-12-26",
+        resetTimeZone: "UTC",
+      })
+    })
+
+    it.each(["America/Los_Angeles", "Asia/Shanghai"])(
+      "verifies a missing receipt in the original day after travel to %s",
+      async (zone) => {
+        const travel = startInUtc()
+        fetchMock
+          .mockRejectedValueOnce(new TypeError("Response lost"))
+          .mockResolvedValueOnce(state(false))
+        await run()
+        const first = await history()
+        const east = zone === "Asia/Shanghai"
+        travel(zone)
+        vi.setSystemTime(
+          new Date(east ? "2026-12-26T23:30:00Z" : "2026-12-27T01:00:00Z"),
+        )
+        fetchMock.mockResolvedValueOnce(state(true))
+        await expect(verify()).resolves.toMatchObject({
+          verifiedStatus: "checked",
+        })
+        if (east) {
+          expect(await history()).toMatchObject({
+            status: "already_checked",
+            siteDay: "2026-12-26",
+            resetTimeZone: "UTC",
+          })
+        } else expect(await history()).toEqual(first)
+        expect(
+          (await autoCheckinStorage.getStatus())?.pendingClaims,
+        ).toHaveLength(east ? 0 : 1)
+      },
+    )
+
+    it("does not resubmit an unresolved attempt after travel advances the device date", async () => {
+      const travel = startInUtc()
+      fetchMock
+        .mockRejectedValueOnce(new TypeError("Response lost"))
+        .mockResolvedValueOnce(state(false))
+      await run()
+      const first = await history()
+      travel("Asia/Shanghai")
+      vi.setSystemTime(Date.now() + 1000)
+      fetchMock.mockImplementation(async () => state(false))
+      await run()
+      expect(methods().filter((method) => method === "POST")).toHaveLength(1)
+      expect(await history()).toEqual(first)
+    })
+
+    it.each([false, true])(
+      "preserves a confirmed receipt on later verification (crossed midnight=%s)",
+      async (late) => {
+        fetchMock
+          .mockImplementationOnce(async () => {
+            if (late) vi.setSystemTime(tomorrow)
+            return Response.json({ amount: 1 })
+          })
+          .mockImplementation(async () => state(late))
+        await run()
+        const original = await history()
+        expect(original).toMatchObject({
+          status: "success",
+          siteDay: late ? null : "2026-12-26",
+        })
+        vi.setSystemTime(Date.now() + 100)
+        await expect(verify()).resolves.toMatchObject({
+          verifiedStatus: late ? "checked" : "not_checked",
+        })
+        expect(await history()).toEqual(original)
+      },
+    )
 
     it("keeps today's message for a duplicate received before midnight", async () => {
       fetchMock.mockResolvedValueOnce(
@@ -278,14 +411,10 @@ describe("Zdxjl discovery and execution", () => {
         if (mode !== "immediate") {
           vi.setSystemTime(mode === "same day" ? Date.now() + 500 : tomorrow)
           fetchMock.mockResolvedValueOnce(state(true))
-          await expect(
-            verifyAutoCheckinAccountStatus(
-              account.id,
-              userCommandExecution(
-                PROTECTION_BYPASS_USER_COMMANDS.VerifyCheckinStatus,
-              ),
-            ),
-          ).resolves.toMatchObject({ success: true, verifiedStatus: "checked" })
+          await expect(verify()).resolves.toMatchObject({
+            success: true,
+            verifiedStatus: "checked",
+          })
           expect(methods()).toEqual(["GET", "POST", "GET", "GET"])
           if (mode === "same day") {
             expect(await history()).toMatchObject({

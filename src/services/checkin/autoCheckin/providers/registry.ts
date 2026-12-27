@@ -1467,6 +1467,14 @@ export function getUnknownCheckInDiscoveryPriority(
   )
 }
 
+/** These deployments have no server day. A pending claim keeps the device calendar used at admission. */
+export function usesDeviceCheckInCalendar(methodId: string | undefined) {
+  return (
+    methodId === AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn ||
+    methodId === AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn
+  )
+}
+
 /** Only methods with a timezone-bearing protocol can override their default calendar. */
 export function getCheckInResetTimeZone(
   methodId: CheckInMethodId,
@@ -1474,9 +1482,7 @@ export function getCheckInResetTimeZone(
 ): string | undefined {
   const definition: AutoCheckinMethodDefinition =
     AUTO_CHECKIN_METHOD_DEFINITIONS[methodId]
-  // The widget has no server calendar. Keep a captured device zone through
-  // fallback and history attribution even if the live device zone changes.
-  if (methodId === AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn && observedTimeZone)
+  if (usesDeviceCheckInCalendar(methodId) && observedTimeZone)
     return observedTimeZone
   return (
     (definition.reportsResetTimeZone ? observedTimeZone : undefined) ??
