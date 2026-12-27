@@ -116,6 +116,8 @@ Select **Replace key → Save and check** to save the new key before checking it
 
 The extension normally checks models and usage in the background every 30 minutes, including for older credentials with no query method set. It waits longer after repeated failures or when the provider asks it to retry later. Checks continue even if you turn off [credential allowance alerts](./task-notifications.md). To stop background checks for a credential, set its query method to **Disabled**.
 
+If the browser’s extension background process cannot use Web Locks, scheduled checks skip network requests and writes to the credential library to protect your edits. Previously confirmed expiry dates can still trigger reminders. You can refresh models and usage manually. After you update or switch to a browser that supports Web Locks, automatic queries resume at the next eligible scheduled check.
+
 ### Displayable Metrics
 
 Each credential card can display a balance and usage overview, with common metrics including:

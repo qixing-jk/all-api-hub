@@ -9,6 +9,7 @@ import {
   scheduledContext,
 } from "~/services/apiCredentialProfiles/telemetryRefreshBackoff"
 import { credentialTelemetryScheduler } from "~/services/apiCredentialProfiles/telemetryScheduler"
+import * as notifications from "~/services/notifications/taskNotificationService"
 import { API_TYPES } from "~/services/verification/aiApiVerification"
 import { SiteHealthStatus } from "~/types"
 import { createDeferred } from "~~/tests/test-utils/deferred"
@@ -1762,7 +1763,7 @@ describe("api credential profile telemetry", () => {
     )
     expect((await refresh()).lastConfirmedExpiry).toBeUndefined()
   })
-  it("keeps manual and scheduled checks usable without Web Locks", async () => {
+  it("without Web Locks, only the manual check can write and the alarm still evaluates expiry", async () => {
     vi.stubGlobal("navigator", {})
     const profile = await apiCredentialProfilesStorage.createProfile({
       name: "NewAPI",
@@ -1771,16 +1772,57 @@ describe("api credential profile telemetry", () => {
       apiKey: "sk-newapi",
       telemetryConfig: { mode: "newApiTokenUsage" },
     })
-    vi.stubGlobal("fetch", async () => jsonResponse({}, 401))
-    for (const trigger of ["manual", "scheduled"] as const) {
-      const result = await refreshApiCredentialProfileTelemetry(
+    const started = createDeferred<void>()
+    const release = createDeferred<void>()
+    const fetchMock = vi.fn(async (): Promise<Response> => {
+      if (fetchMock.mock.calls.length === 1) {
+        started.resolve()
+        await release.promise
+        return jsonResponse({
+          code: true,
+          data: {
+            object: "token_usage",
+            total_granted: 500000,
+            total_available: 0,
+            total_used: 500000,
+            unlimited_quota: false,
+            expires_at: 1700000000,
+          },
+        })
+      }
+      return jsonResponse({}, 401)
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    const manual = refreshApiCredentialProfileTelemetry(profile.id)
+    await started.promise
+    const during = await apiCredentialProfilesStorage.getProfileById(profile.id)
+    const sweep = await credentialTelemetryScheduler.runScheduledRefresh()
+    const afterSweep = await apiCredentialProfilesStorage.getProfileById(
+      profile.id,
+    )
+    release.resolve()
+    await expect(manual).resolves.toMatchObject({ source: "newApiTokenUsage" })
+    expect(sweep).toMatchObject({ skipped: 1, notified: 0 })
+    expect(afterSweep).toEqual(during)
+
+    const notify = vi
+      .spyOn(notifications, "notifyTaskResult")
+      .mockResolvedValue(true)
+    try {
+      const saved = await apiCredentialProfilesStorage.getProfileById(
         profile.id,
-        profile,
-        trigger,
       )
-      expect(result.attempts).toContainEqual(
-        expect.objectContaining({ httpStatus: 401 }),
-      )
+      expect(
+        await credentialTelemetryScheduler.runScheduledRefresh(),
+      ).toMatchObject({ skipped: 1, notified: 1 })
+      expect(notify.mock.calls[0]![0].message).not.toContain("\n")
+      expect(
+        await apiCredentialProfilesStorage.getProfileById(profile.id),
+      ).toEqual(saved)
+      expect(fetchMock).toHaveBeenCalledOnce()
+      expect(fetchApiCredentialModelIdsMock).toHaveBeenCalledOnce()
+    } finally {
+      notify.mockRestore()
     }
   })
 

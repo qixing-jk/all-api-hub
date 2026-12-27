@@ -52,7 +52,12 @@ export async function refreshApiCredentialProfileTelemetry(
   const admit = () =>
     apiCredentialProfilesStorage.beginTelemetryRefresh(profileId, expected)
   const locks = globalThis.navigator?.locks
-  if (!locks?.request) return refreshAdmittedProfile(await admit(), trigger)
+  if (!locks?.request) {
+    // The storage fallback only serializes writes in one context. An alarm
+    // must not overwrite a replacement or deletion saved by the options page.
+    if (trigger === "scheduled") throw new ScheduledTelemetryDeferredError()
+    return refreshAdmittedProfile(await admit(), trigger)
+  }
 
   // Manual checks can still supersede each other. An alarm must yield to them,
   // and holds the exclusive lock only during admission, never over the network.

@@ -10,7 +10,7 @@ import type {
   ApiCredentialTelemetryTokenUsage,
 } from "~/types/apiCredentialProfiles"
 
-/** A manual check or provider cooldown deferred this scheduled query. */
+/** The scheduler can still evaluate a saved expiry when it cannot query safely. */
 export class ScheduledTelemetryDeferredError extends Error {}
 
 /** A completed request whose result was invalidated by newer credential work. */
