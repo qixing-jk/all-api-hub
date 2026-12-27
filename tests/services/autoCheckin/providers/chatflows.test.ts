@@ -15,6 +15,7 @@ import {
   getChatflowsCheckInPeriodBounds,
   getChatflowsCheckInPeriodStartAt,
 } from "~/services/apiService/sub2api/checkin/chatflowsCheckInProtocol"
+import { STANDALONE_CLAIM_KINDS as claims } from "~/services/apiService/sub2api/checkin/standaloneCheckInProtocol"
 import { ApiError } from "~/services/apiTransport/errors"
 import { isCheckInMethodStatusCurrent } from "~/services/checkin/autoCheckin/domain"
 import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
@@ -116,7 +117,7 @@ describe("ChatflowsAI check-in integration", () => {
       .mockResolvedValue(status())
     vi.mocked(performChatflowsCheckIn)
       .mockReset()
-      .mockResolvedValue({ kind: "applied", amount: 50 })
+      .mockResolvedValue({ kind: claims.Applied, amount: 50 })
   })
   afterEach(() => vi.useRealTimers())
 
@@ -159,6 +160,7 @@ describe("ChatflowsAI check-in integration", () => {
     expect(fetchChatflowsCheckInStatus).toHaveBeenCalledWith(
       expect.objectContaining({ abortSignal: signal }),
       { allowAuthenticationRecovery: false },
+      undefined,
     )
     expect(performChatflowsCheckIn).not.toHaveBeenCalled()
   })
@@ -302,6 +304,7 @@ describe("ChatflowsAI check-in integration", () => {
         baseUrl: "https://relay.example",
       }),
       expect.objectContaining({ allowAuthenticationRecovery: true }),
+      undefined,
     )
     expect(fetchChatflowsCheckInStatus).toHaveBeenNthCalledWith(
       2,
@@ -339,7 +342,7 @@ describe("ChatflowsAI check-in integration", () => {
       .mockResolvedValueOnce(status(true, afterNoon, "2026-11-24"))
     vi.mocked(performChatflowsCheckIn).mockImplementationOnce(async () => {
       vi.setSystemTime(afterNoon)
-      return { kind: "applied", amount: 50 }
+      return { kind: claims.Applied, amount: 50 }
     })
 
     const execution = await executeSelectedCheckIn({
@@ -396,6 +399,7 @@ describe("ChatflowsAI check-in integration", () => {
     expect(fetchChatflowsCheckInStatus).toHaveBeenCalledExactlyOnceWith(
       expect.anything(),
       { allowAuthenticationRecovery: false },
+      undefined,
     )
   })
 
@@ -443,7 +447,7 @@ describe("ChatflowsAI check-in integration", () => {
         status(true, Date.parse("2026-11-24T03:58:00Z")),
       )
       vi.mocked(performChatflowsCheckIn).mockResolvedValue({
-        kind: "applied",
+        kind: claims.Applied,
         amount,
       })
       expect(
@@ -468,7 +472,7 @@ describe("ChatflowsAI check-in integration", () => {
 
   it("confirms a 409 duplicate by status without a second POST", async () => {
     vi.mocked(performChatflowsCheckIn).mockResolvedValue({
-      kind: "already_checked",
+      kind: claims.AlreadyChecked,
     })
     vi.mocked(fetchChatflowsCheckInStatus).mockResolvedValue(status(true))
     expect(
@@ -485,6 +489,7 @@ describe("ChatflowsAI check-in integration", () => {
     expect(fetchChatflowsCheckInStatus).toHaveBeenLastCalledWith(
       expect.anything(),
       { allowAuthenticationRecovery: false },
+      undefined,
     )
   })
 
@@ -492,7 +497,7 @@ describe("ChatflowsAI check-in integration", () => {
     "keeps a conflict unconfirmed when readback is %s",
     async (readback) => {
       vi.mocked(performChatflowsCheckIn).mockResolvedValue({
-        kind: "already_checked",
+        kind: claims.AlreadyChecked,
       })
       if (readback === false)
         vi.mocked(fetchChatflowsCheckInStatus).mockResolvedValue(status())

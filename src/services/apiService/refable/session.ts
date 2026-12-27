@@ -51,6 +51,7 @@ async function mintAccessToken(request: ApiServiceRequest): Promise<string> {
     auth: { ...request.auth, userId: undefined },
     abortSignal: undefined,
     abortDeadline: undefined,
+    fetchObserver: undefined,
     requestTimeoutMs: REFABLE_REFRESH_TIMEOUT_MS,
   }
   const data = await fetchRefableData(

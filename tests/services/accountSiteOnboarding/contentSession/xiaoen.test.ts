@@ -1,6 +1,7 @@
 import { http, HttpResponse } from "msw"
 import { expect, it, vi } from "vitest"
 
+import { SITE_TYPES } from "~/constants/siteType"
 import { getAccountSiteDefinition } from "~/services/accountSiteDefinitions/registry"
 import { xiaoenContentSessionExtractor as extractor } from "~/services/accountSiteOnboarding/contentSession/xiaoen"
 import { xiaoenBrowserIdentity } from "~/services/apiAdapters/xiaoen/browserIdentity"
@@ -8,61 +9,100 @@ import { AuthTypeEnum } from "~/types"
 import { server } from "~~/tests/msw/server"
 
 const origin = "https://free.supxh.xin"
-const context = { url: `${origin}/dashboard`, siteTypeHint: "xiaoen" as const }
+const context = { url: `${origin}/dashboard`, siteTypeHint: SITE_TYPES.XIAOEN }
 
 it("rejects malformed URLs and unrelated site types before extraction", () => {
   expect(extractor.canExtract({ ...context, url: "invalid-url" })).toBe(false)
   expect(extractor.canExtract({ ...context, url: "" })).toBe(false)
-  expect(extractor.canExtract({ ...context, siteTypeHint: "new-api" })).toBe(
-    false,
-  )
+  expect(
+    extractor.canExtract({ ...context, siteTypeHint: SITE_TYPES.NEW_API }),
+  ).toBe(false)
   expect(
     xiaoenBrowserIdentity.canObserve({
-      origin,
-      siteType: "xiaoen",
-      candidateUserIds: [],
-    }),
-  ).toBe(true)
-  expect(
-    xiaoenBrowserIdentity.canObserve({
-      origin: "https://go.toter.me",
-      siteType: "xiaoen",
+      origin: "file:///not-a-console",
+      siteType: SITE_TYPES.XIAOEN,
       candidateUserIds: [],
     }),
   ).toBe(false)
   expect(
     xiaoenBrowserIdentity.canObserve({
       origin,
-      siteType: "new-api",
+      siteType: SITE_TYPES.NEW_API,
       candidateUserIds: [],
     }),
   ).toBe(false)
 })
 
-it("detects the authenticated Cookie identity without exposing the inference credential", async () => {
-  expect(
-    getAccountSiteDefinition("xiaoen")?.productProfile?.auth,
-  ).toMatchObject({
-    defaultAuthType: AuthTypeEnum.Cookie,
-    allowedAuthTypes: [AuthTypeEnum.Cookie],
-  })
-  server.use(
-    http.get(`${origin}/api/auth/me`, () =>
-      HttpResponse.json({
-        success: true,
-        data: { id: "opaque-user", username: "Member", apiKey: "sk-private" },
+it.each([
+  "file:///not-a-console",
+  "https://user@go.toter.me",
+  "https://user:pass@another.example",
+])(
+  "skips identity requests outside the console boundary at %s",
+  async (url) => {
+    const input = { ...context, url }
+    expect(extractor.canExtract(input)).toBe(false)
+    const fetch = vi.spyOn(globalThis, "fetch")
+    try {
+      expect(await extractor.extract(input)).toBeNull()
+      expect(fetch).not.toHaveBeenCalled()
+    } finally {
+      fetch.mockRestore()
+    }
+  },
+)
+
+it.each([origin, "https://go.toter.me", "http://another.example:8443"])(
+  "detects only the Cookie identity at %s",
+  async (origin) => {
+    const context = {
+      url: `${origin}/dashboard`,
+      siteTypeHint: SITE_TYPES.XIAOEN,
+    }
+    expect(
+      xiaoenBrowserIdentity.canObserve({
+        origin,
+        siteType: SITE_TYPES.XIAOEN,
+        candidateUserIds: [],
       }),
-    ),
+    ).toBe(true)
+    expect(
+      getAccountSiteDefinition(SITE_TYPES.XIAOEN)?.productProfile?.auth,
+    ).toMatchObject({
+      defaultAuthType: AuthTypeEnum.Cookie,
+      allowedAuthTypes: [AuthTypeEnum.Cookie],
+    })
+    server.use(
+      http.get(`${origin}/api/auth/me`, () =>
+        HttpResponse.json({
+          success: true,
+          data: { id: "opaque-user", username: "Member", apiKey: "sk-private" },
+        }),
+      ),
+    )
+    expect(extractor.canExtract(context)).toBe(true)
+    expect(await extractor.extract(context)).toEqual({
+      userId: "opaque-user",
+      user: { id: "opaque-user", username: "Member" },
+      siteTypeHint: "xiaoen",
+    })
+  },
+)
+
+it("does not follow a console redirect to another signed-in account", async () => {
+  const other = vi.fn(() =>
+    HttpResponse.json({
+      success: true,
+      data: { id: "other", username: "Other" },
+    }),
   )
-  expect(extractor.canExtract(context)).toBe(true)
-  expect(await extractor.extract(context)).toEqual({
-    userId: "opaque-user",
-    user: { id: "opaque-user", username: "Member" },
-    siteTypeHint: "xiaoen",
-  })
-  expect(
-    extractor.canExtract({ ...context, url: "https://go.toter.me/dashboard" }),
-  ).toBe(false)
+  const target = "https://go.toter.me/api/auth/me"
+  server.use(
+    http.get(`${origin}/api/auth/me`, () => HttpResponse.redirect(target)),
+    http.get(target, other),
+  )
+  expect(await extractor.extract(context)).toBeNull()
+  expect(other).not.toHaveBeenCalled()
 })
 
 it.each([
@@ -78,7 +118,7 @@ it.each([
 it("revalidates the current Cookie identity without cached results", async () => {
   const observation = xiaoenBrowserIdentity.observe({
     origin,
-    siteType: "xiaoen",
+    siteType: SITE_TYPES.XIAOEN,
     candidateUserIds: ["opaque-user"],
   })!
   const read = vi

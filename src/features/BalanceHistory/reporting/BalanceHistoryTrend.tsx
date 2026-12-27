@@ -17,6 +17,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu"
+import { CURRENCIES } from "~/constants/money"
 import {
   BALANCE_HISTORY_TREND_CHART_TYPES,
   BALANCE_HISTORY_TREND_SERIES_SCOPES,
@@ -35,7 +36,12 @@ import { cn } from "~/lib/utils"
 import { DAILY_BALANCE_HISTORY_METRICS } from "~/services/history/dailyBalanceHistory/constants"
 
 import { BalanceHistoryChartSwitch } from "./BalanceHistoryChartSwitch"
-import { getTrendLegendInfo, reserveTrendNoteSpace } from "./echartsOptions"
+import { BalanceHistoryComparisonChart } from "./BalanceHistoryComparisonChart"
+import {
+  comparisonName,
+  getTrendLegendInfo,
+  reserveTrendNoteSpace,
+} from "./echartsOptions"
 
 /** Render this reporting section from its existing ViewModel snapshot. */
 export function BalanceHistoryTrend({
@@ -88,9 +94,25 @@ export function BalanceHistoryTrend({
   const metricLabel =
     nativeTrend?.label ?? getBalanceHistoryMetricLabel(t, effectiveTrendMetric)
   const singleDayRows = nativeTrendPresentation?.singleDayRows
+  const comparison = nativeTrendPresentation?.comparison
+  const comparisonEntries = comparison?.legend.map((entry) => ({
+    ...entry,
+    name: comparisonName(
+      entry.archived ? t("trend.archive") : t("trend.wallet"),
+      entry.name,
+    ),
+  }))
+  const formatSourceDates = ({ start, end }: { start: string; end: string }) =>
+    new Intl.DateTimeFormat(i18n.resolvedLanguage ?? i18n.language, {
+      timeZone: "UTC",
+      month: "numeric",
+      day: "numeric",
+      ...(start.slice(0, 4) !== end.slice(0, 4) && { year: "numeric" }),
+    }).formatRange(new Date(start), new Date(end))
   const { hasGapBridge, crowdedLegend } = getTrendLegendInfo(trendOption)
   const recordedRange =
     nativeTrendPresentation &&
+    !comparison &&
     (nativeTrendPresentation.isCropped || singleDayRows)
       ? new Intl.DateTimeFormat(i18n.resolvedLanguage ?? i18n.language, {
           dateStyle: "medium",
@@ -108,14 +130,17 @@ export function BalanceHistoryTrend({
   const date = recordedRange && (
     <span>{t("native.recordedRange", { range: recordedRange })}</span>
   )
-  const showNotes = Boolean((wide && date) || gaps)
+  const showNotes = !comparison && Boolean((wide && date) || gaps)
   const shareLegend = showNotes && (wide || !crowdedLegend)
   const chartOption = useMemo(
     () =>
       shareLegend ? reserveTrendNoteSpace(trendOption, wide) : trendOption,
     [shareLegend, trendOption, wide],
   )
-  const scopeLabel = getBalanceHistoryTrendScopeLabel(t, trendScope)
+  const scopeLabel = getBalanceHistoryTrendScopeLabel(
+    t,
+    comparison ? BALANCE_HISTORY_TREND_SERIES_SCOPES.Accounts : trendScope,
+  )
   const ScopeIcon =
     trendScope === BALANCE_HISTORY_TREND_SERIES_SCOPES.Total ? Layers : Users
   if (!nativeTrendMetrics.length && model.referenceMetrics.length === 0) {
@@ -241,6 +266,32 @@ export function BalanceHistoryTrend({
             {t("hints.incompleteSelection.title")}
           </InlineMessage>
         )}
+        {comparison && nativeTrend && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                aria-hidden
+                className="w-4 border-t-2 border-dashed border-current opacity-70"
+              />
+              {t("trend.leftArchive", { unit: model.currencyType })}{" "}
+              {formatSourceDates(comparison.archive)}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span aria-hidden className="w-4 border-t-2 border-current" />
+              {t("trend.rightWallet", { unit: nativeTrend.unit })}{" "}
+              {formatSourceDates(comparison.wallet)}
+            </span>
+            <span>
+              {nativeTrend.unit === model.currencyType
+                ? t("trend.sharedScale")
+                : t("trend.independentScales")}
+            </span>
+            {model.currencyType === CURRENCIES.CNY && (
+              <span>{t("trend.archiveRate")}</span>
+            )}
+            {gaps && <span>{gaps}</span>}
+          </div>
+        )}
         {singleDayRows ? (
           <div className="space-y-density-2 border-t border-border pt-density-2">
             <div className="text-xs text-muted-foreground">{date}</div>
@@ -283,17 +334,37 @@ export function BalanceHistoryTrend({
                 )}
               </div>
             )}
-            <div
-              className="h-56 w-full min-w-0 sm:h-80"
-              role={nativeTrend ? "img" : undefined}
-              aria-label={
-                nativeTrend
-                  ? `${metricLabel}. ${scopeLabel}. ${nativeTrend.series.map(({ name }) => name).join(", ")}`
-                  : undefined
-              }
-            >
-              <EChart option={chartOption} />
-            </div>
+            {comparisonEntries ? (
+              <BalanceHistoryComparisonChart
+                key={JSON.stringify([
+                  nativeTrend?.key,
+                  comparisonEntries.map(({ accountId, name }) => [
+                    accountId,
+                    name,
+                  ]),
+                ])}
+                option={chartOption}
+                entries={comparisonEntries}
+                bars={trendChartType === BALANCE_HISTORY_TREND_CHART_TYPES.Bar}
+                label={`${metricLabel}. ${scopeLabel}`}
+              />
+            ) : (
+              <div
+                className="h-56 w-full min-w-0 sm:h-80"
+                role={nativeTrend ? "img" : undefined}
+                aria-label={
+                  nativeTrend
+                    ? [
+                        metricLabel,
+                        scopeLabel,
+                        nativeTrend.series.map(({ name }) => name).join(", "),
+                      ].join(". ")
+                    : undefined
+                }
+              >
+                <EChart option={chartOption} />
+              </div>
+            )}
             {!wide && date && <div className="mt-2">{date}</div>}
           </div>
         ) : (

@@ -167,6 +167,17 @@ GitHub Stable 和 Nightly 属于手动安装通道。必须从 GitHub 安装时�
 <hr>
 
 <div>
+  <a href="https://apione.ai/?source=all-api-hub">
+    <img src="resources/partners/apione.png" alt="APIONE" width="128" align="left" hspace="10" vspace="4">
+  </a>
+  <p>
+    感谢 <a href="https://apione.ai/?source=all-api-hub">APIONE</a> 对本项目的赞助！还在为模型掺水、提示词注入、上游不稳定而烦恼？APIONE 坚持 0 掺水、0 注入，支持 Claude、GPT、Gemini 等主流模型，兼容 Claude Code、Codex 等 AI 编程工具。欢迎各大中转站个人用户接入，提供专属代理价格，量大更优惠！
+  </p>
+</div>
+
+<hr>
+
+<div>
   <a href="https://sui-xiang.com/">
     <img src="resources/partners/suixiang.jpg" alt="随想AI中转站" width="128" align="left" hspace="10" vspace="4">
   </a>
@@ -220,6 +231,17 @@ GitHub Stable 和 Nightly 属于手动安装通道。必须从 GitHub 安装时�
     <b>火山引擎方舟 Coding-Plan</b> 是字节跳动推出的开发者生产力计划。Lite 套餐仅需 <b>9.9 元/月</b>，即可畅享豆包、DeepSeek、GLM 等顶级大模型。
     完美适配 Cursor、Claude Code、Windsurf 等 IDE 工具，提供极速响应、高并发稳定性及独家 Auto 模型自动切换体验。
     现在通过<a href="https://dis.chatdesks.cn/chatdesk/hsyqallapihub.html">活动链接</a>加入，还可享受好友邀请返利及首单优惠。
+  </p>
+</div>
+
+<hr>
+
+<div>
+  <a href="https://mozhenzhen.com/go/all-api-hub">
+    <img src="resources/partners/mozhenzhen.png" alt="模真真" width="64" align="left" hspace="10" vspace="4">
+  </a>
+  <p>
+    模真真：买 AI 别花冤枉钱！API/套餐比价、模型验真、免费额度与免密钥 MCP，全部免费查：<a href="https://mozhenzhen.com/go/all-api-hub">mozhenzhen.com</a><br clear="all">
   </p>
 </div>
 

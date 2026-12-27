@@ -27,24 +27,43 @@ export async function getServiceWorker(
   return await getExtensionServiceWorker(context)
 }
 
+export const COOKIE_OVERRIDE_SCOPES = {
+  Tab: "tab",
+  Extension: "extension",
+} as const
+
 /** Playwright intercepts a routed request before Chromium applies tab-scoped DNR rules. */
 export function readTempWindowCookieOverrides(worker: Worker, url: string) {
-  return worker.evaluate(async (url) => {
-    const rules = await chrome.declarativeNetRequest.getSessionRules()
-    return rules
-      .filter(
-        ({ condition }) =>
-          condition.tabIds?.length === 1 &&
-          condition.regexFilter &&
-          new RegExp(condition.regexFilter).test(url),
-      )
-      .flatMap(({ action }) => action.requestHeaders ?? [])
-      .filter(
-        ({ header, operation }) =>
-          header.toLowerCase() === "cookie" && operation === "set",
-      )
-      .map(({ value }) => value ?? "")
-  }, url)
+  return readCookieOverrides(worker, url, COOKIE_OVERRIDE_SCOPES.Tab)
+}
+
+/** Check the selected Cookie while routing a synthetic browser request before DNR dispatch. */
+export function readCookieOverrides(
+  worker: Worker,
+  url: string,
+  scope: (typeof COOKIE_OVERRIDE_SCOPES)[keyof typeof COOKIE_OVERRIDE_SCOPES],
+) {
+  return worker.evaluate(
+    async ({ url, tabScoped }) => {
+      const rules = await chrome.declarativeNetRequest.getSessionRules()
+      return rules
+        .filter(
+          ({ condition }) =>
+            (tabScoped
+              ? condition.tabIds?.length === 1
+              : condition.initiatorDomains?.includes(chrome.runtime.id)) &&
+            condition.regexFilter &&
+            new RegExp(condition.regexFilter).test(url),
+        )
+        .flatMap(({ action }) => action.requestHeaders ?? [])
+        .filter(
+          ({ header, operation }) =>
+            header.toLowerCase() === "cookie" && operation === "set",
+        )
+        .map(({ value }) => value ?? "")
+    },
+    { url, tabScoped: scope === COOKIE_OVERRIDE_SCOPES.Tab },
+  )
 }
 
 /**

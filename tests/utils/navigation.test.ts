@@ -1289,6 +1289,34 @@ describe("navigation utilities", () => {
     replaceStateSpy.mockRestore()
   })
 
+  describe("openAccountBaseUrl", () => {
+    const consoleRoot = "https://c.icooku.com"
+
+    it.each([consoleRoot, `${consoleRoot}/`, "HTTPS://C.ICOOKU.COM/"])(
+      "opens the CubeAI dashboard for the console root %s",
+      async (baseUrl) => {
+        await openAccountBaseUrl({ baseUrl })
+        expect(mockedCreateTab).toHaveBeenCalledExactlyOnceWith(
+          "https://c.icooku.com/dashboard",
+          true,
+        )
+      },
+    )
+
+    it.each([
+      `${consoleRoot}/profile`,
+      `${consoleRoot}/#custom`,
+      `${consoleRoot}/?view=Custom`,
+      `${consoleRoot}:8443`,
+      "http://c.icooku.com",
+      "https://icooku.com",
+      "https://cubeai.chat",
+    ])("preserves the supplied site URL %s", async (baseUrl) => {
+      await openAccountBaseUrl({ baseUrl })
+      expect(mockedCreateTab).toHaveBeenCalledExactlyOnceWith(baseUrl, true)
+    })
+  })
+
   it("opens the remaining wrapper destinations in fresh tabs", async () => {
     const account = {
       baseUrl: "https://example.com",

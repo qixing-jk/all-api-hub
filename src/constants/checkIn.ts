@@ -44,6 +44,7 @@ export const AUTO_CHECKIN_METHOD_IDS = {
   TokenFutureDailyCheckIn: "tokenfuture:daily-checkin",
   NexaVlinksDailyCheckIn: "nexavlinks:daily-checkin",
   ChatflowsDailyCheckIn: "chatflows:daily-checkin",
+  OmniAiDailyCheckIn: "omniai:daily-checkin",
   WorkBuddyDailyCheckIn: "workbuddy:daily-checkin",
   EmrankDailyCheckIn: "emrank:daily-checkin",
   RelayForDailyCheckIn: "relayfor:daily-checkin",

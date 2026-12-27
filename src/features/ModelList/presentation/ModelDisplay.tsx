@@ -541,6 +541,20 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
     t,
   ])
 
+  const timeZone = useMemo(
+    () =>
+      previewTimeZone(
+        models.flatMap(({ model, calculatedPrice, offerPricingPlans }) => [
+          ...publishedOfferRules(model),
+          ...(calculatedPrice.publishedPricing?.schedule ??
+            calculatedPrice.quote?.publishedSchedule ??
+            []),
+          ...(offerPricingPlans?.flatMap((plan) => plan.rules) ?? []),
+        ]),
+      ),
+    [models],
+  )
+
   if (models.length === 0) {
     // Retain the selected instant while hiding controls and suspending live ticks.
     const withoutPrices = (content: ReactNode) => (
@@ -594,19 +608,13 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
     )
   }
 
-  const timeZone = previewTimeZone(
-    models.flatMap(({ model, calculatedPrice, offerPricingPlans }) => [
-      ...publishedOfferRules(model),
-      ...(calculatedPrice.publishedPricing?.schedule ??
-        calculatedPrice.quote?.publishedSchedule ??
-        []),
-      ...(offerPricingPlans?.flatMap((plan) => plan.rules) ?? []),
-    ]),
-  )
   return (
     <PricePreview timeZone={timeZone} sticky>
       <div data-testid={MODEL_LIST_TEST_IDS.modelDisplay}>
         <Virtuoso
+          // A comparison group may contain dozens of cards. Measure its own
+          // first row instead of filling the viewport with card-sized estimates.
+          key={displayEntries[0]?.kind}
           ref={listRef}
           useWindowScroll
           data={displayEntries}

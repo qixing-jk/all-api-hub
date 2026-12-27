@@ -1,4 +1,5 @@
 import {
+  AUTO_CHECKIN_METHOD_IDS,
   CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES,
   CHECK_IN_METHOD_DETECTION_OUTCOMES,
   CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES,
@@ -290,6 +291,61 @@ const selectionsEqual = (
   left: CheckInMethodSelection,
   right: CheckInMethodSelection,
 ) => left.mode === right.mode && left.methodId === right.methodId
+
+/**
+ * A failed redetection can carry forward both a previous match and its daily
+ * status. Only keep observations from the destination's own discovery round.
+ */
+export function getOriginCheckInKnowledge(
+  discovery?: CheckInConfig["methodKnowledge"],
+  refreshed?: CheckInConfig,
+): CheckInConfig["methodKnowledge"] {
+  if (discovery?.lastFullDiscoveryAt === undefined) return { methods: {} }
+  const observedAt = discovery.lastFullDiscoveryAt
+  const methods = Object.fromEntries(
+    Object.entries(discovery.methods).filter(([, method]) => {
+      const detection = method?.detection
+      return (
+        detection?.outcome === CHECK_IN_METHOD_DETECTION_OUTCOMES.Matched &&
+        detection.evidence.source ===
+          CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES.Probe &&
+        detection.evidence.observedAt === observedAt &&
+        method.status?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
+        getCheckInMethodStatusTimestamp(method.status) === observedAt
+      )
+    }),
+  )
+  // Xiaoen detects support by reading status. A later successful read can
+  // establish the destination match even if discovery retained an old match.
+  const xiaoen = AUTO_CHECKIN_METHOD_IDS.XiaoenDailyCheckIn
+  if (
+    refreshed &&
+    refreshed.selection.methodId === xiaoen &&
+    !methods[xiaoen]
+  ) {
+    const status = refreshed.methodKnowledge.methods[xiaoen]?.status
+    if (
+      status?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
+      status.evidence.source ===
+        CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.Probe &&
+      status.evidence.observedAt > observedAt
+    ) {
+      methods[xiaoen] = {
+        detection: {
+          outcome: CHECK_IN_METHOD_DETECTION_OUTCOMES.Matched,
+          evidence: {
+            source: CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES.Probe,
+            observedAt: status.evidence.observedAt,
+          },
+        },
+        status,
+      }
+    }
+  }
+  return Object.keys(methods).length
+    ? { methods, lastFullDiscoveryAt: observedAt }
+    : { methods: {} }
+}
 
 /** Keeps established facts while requiring discovery for a new credential scope. */
 export function invalidateCheckInDiscovery(

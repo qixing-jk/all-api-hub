@@ -168,7 +168,10 @@ export function buildCheckInFeedbackDetails(
           const reason =
             detection?.outcome === CHECK_IN_METHOD_DETECTION_OUTCOMES.Unknown
               ? detection.reason
-              : detection?.lastUnknownAttempt?.reason
+              : choice.detectionOutcome ===
+                  CHECK_IN_METHOD_DETECTION_OUTCOMES.Unknown
+                ? detection?.lastUnknownAttempt?.reason
+                : undefined
           const status = knowledge?.status
           const statusDetails =
             status?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known

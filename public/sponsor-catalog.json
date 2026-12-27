@@ -117,6 +117,67 @@
       }
     },
     {
+      "id": "apione",
+      "enabled": true,
+      "rank": 100,
+      "supportStatus": "unsupported",
+      "urls": {
+        "primaryAffiliate": "https://apione.ai/?source=all-api-hub",
+        "website": "https://api.apione.ai/v1",
+        "apiKeyCreate": "https://apione.ai/en/app/api-keys"
+      },
+      "fallbackHints": {
+        "apiCredentialProfiles": true
+      },
+      "locales": {
+        "zh-CN": {
+          "name": "APIONE",
+          "tagline": "0 掺水、0 注入，支持 Claude、GPT、Gemini，兼容 Claude Code、Codex。",
+          "postClickNote": "欢迎各大中转站个人用户接入，提供专属代理价格，量大更优惠！"
+        },
+        "zh-TW": {
+          "name": "APIONE",
+          "tagline": "0 摻水、0 注入，支援 Claude、GPT、Gemini，相容於 Claude Code、Codex。",
+          "postClickNote": "歡迎各大中轉站與個人使用者接入，提供專屬代理價格，量大更優惠！"
+        },
+        "en": {
+          "name": "APIONE",
+          "tagline": "No model substitution or prompt injection. Claude, GPT and Gemini for Claude Code and Codex.",
+          "postClickNote": "API relay operators and individual users are welcome. Special reseller rates and volume discounts are available."
+        },
+        "pt-BR": {
+          "name": "APIONE",
+          "tagline": "Sem troca de modelos nem injeção de prompts. Claude, GPT e Gemini no Claude Code e no Codex.",
+          "postClickNote": "Para serviços de intermediação de APIs e usuários individuais. Tarifas especiais para revendedores e descontos por volume."
+        },
+        "ja": {
+          "name": "APIONE",
+          "tagline": "モデルのすり替えゼロ、プロンプト注入ゼロ。Claude、GPT、Gemini に対応し、Claude Code や Codex でも利用可能。",
+          "postClickNote": "API 中継事業者も個人の方も歓迎します。代理店向けの特別料金や大口割引があります。"
+        },
+        "vi": {
+          "name": "APIONE",
+          "tagline": "Không tráo mô hình hay chèn prompt. Dùng Claude, GPT và Gemini với Claude Code và Codex.",
+          "postClickNote": "Dành cho các trạm trung chuyển API và người dùng cá nhân. Có giá riêng cho đại lý và ưu đãi theo sản lượng."
+        },
+        "ru": {
+          "name": "APIONE",
+          "tagline": "Без подмены моделей и инъекций промптов. Claude, GPT и Gemini в Claude Code и Codex.",
+          "postClickNote": "Для посредников API и частных пользователей. Специальные тарифы для реселлеров и скидки за объём."
+        },
+        "de": {
+          "name": "APIONE",
+          "tagline": "Kein Modellaustausch, keine Prompt-Injection. Claude, GPT und Gemini in Claude Code und Codex.",
+          "postClickNote": "Für API-Vermittler und Einzelpersonen. Sonderpreise für Wiederverkäufer und Mengenrabatte verfügbar."
+        },
+        "es-419": {
+          "name": "APIONE",
+          "tagline": "Sin sustitución de modelos ni inyección de prompts. Claude, GPT y Gemini en Claude Code y Codex.",
+          "postClickNote": "Para intermediarios de API y usuarios individuales. Tarifas especiales para distribuidores y descuentos por volumen."
+        }
+      }
+    },
+    {
       "id": "suixiang",
       "enabled": true,
       "rank": 110,

@@ -54,6 +54,7 @@ import {
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { getAutoCheckinCandidateMethodIds } from "~/services/checkin/autoCheckin/providers/registry"
 import {
+  getOriginCheckInKnowledge,
   invalidateCheckInDiscovery,
   mergeDiscoveredCheckInDraft,
   mergeRefreshedCheckInStatus,
@@ -80,8 +81,10 @@ import { safeRandomUUID } from "~/utils/core/identifier"
 import { createLogger } from "~/utils/core/logger"
 import { t } from "~/utils/i18n/core"
 
+import type { AccountMutation } from "./accountConfigStore"
 import { accountConfigStore } from "./accountConfigStore"
 import { createAccountDeletedEntryRecord } from "./configPolicies"
+import type { RefreshStorageBatch } from "./refreshStorageBatch"
 
 const logger = createLogger("AccountMutations")
 
@@ -376,15 +379,17 @@ class AccountMutations {
   async beginBalanceRefresh(
     id: string,
     requestSnapshot: SiteAccount,
-    options?: { requireEnabled: boolean },
+    options?: { requireEnabled: boolean; batch?: RefreshStorageBatch },
   ): Promise<number | null> {
+    // The account can be disabled while site detection is in flight.
+    const accepts = (account: SiteAccount) =>
+      !(options?.requireEnabled && account.disabled) &&
+      hasSameAccountRequestIdentity(account, requestSnapshot)
+    if (options?.batch) return options.batch.reserve({ id, accepts })
     return accountConfigStore.runExclusive(async (transaction) => {
       const config = await transaction.read()
       const account = config.accounts.find((item) => item.id === id)
-      if (!account) return null
-      // The account can be disabled while site detection is in flight.
-      if (options?.requireEnabled && account.disabled) return null
-      if (!hasSameAccountRequestIdentity(account, requestSnapshot)) return null
+      if (!account || !accepts(account)) return null
       const generation = await transaction.reserveFinancialGeneration(config)
       account.balanceRefreshGeneration = generation
       await transaction.write(config)
@@ -570,6 +575,7 @@ class AccountMutations {
             mutationOptions.discoveryBaseSelection &&
             (checkIn.methodKnowledge.lastFullDiscoveryAt ?? 0) >
               (account.checkIn.methodKnowledge.lastFullDiscoveryAt ?? 0)
+          const siteUrlChanged = nextAccount.site_url !== account.site_url
           if (
             !hasSameCheckInRequestCredentials(nextAccount, account) &&
             !hasFreshDraftDiscovery
@@ -578,8 +584,32 @@ class AccountMutations {
             // must establish its own completed discovery after this save.
             nextAccount.checkIn = invalidateCheckInDiscovery(
               nextAccount.checkIn,
-              { siteUrlChanged: nextAccount.site_url !== account.site_url },
+              { siteUrlChanged },
             )
+          }
+          // For origin-only consoles, the normalized URL identifies the
+          // deployment. A dashboard path edit has already collapsed here.
+          if (
+            siteUrlChanged &&
+            getAccountSiteProductProfile(nextAccount.site_type).urls
+              .storeOriginOnly
+          ) {
+            nextAccount.checkIn.methodKnowledge = getOriginCheckInKnowledge(
+              hasFreshDraftDiscovery ? draft.methodKnowledge : undefined,
+              mutationOptions.refreshed,
+            )
+            // A save-time refresh can be newer than destination discovery.
+            // Never reintroduce a previous console's status after a failed probe.
+            if (
+              nextAccount.checkIn.methodKnowledge.lastFullDiscoveryAt !==
+                undefined &&
+              mutationOptions.refreshed
+            ) {
+              nextAccount.checkIn = mergeRefreshedCheckInStatus({
+                latest: nextAccount.checkIn,
+                refreshed: mutationOptions.refreshed,
+              })
+            }
           }
           return {
             nextAccount,
@@ -664,12 +694,13 @@ class AccountMutations {
           disabled: boolean
           requireSameCredentials: boolean
         },
+    batch?: RefreshStorageBatch,
   ): Promise<SiteAccount | null> {
     const savedRead = typeof reservation === "object" ? reservation : undefined
     const balanceGeneration =
       typeof reservation === "number" ? reservation : savedRead?.generation
     try {
-      return await accountConfigStore.mutateAccount(id, (account) => {
+      const mutation: AccountMutation<SiteAccount | null> = (account) => {
         if (
           (balanceGeneration !== undefined &&
             account.balanceRefreshGeneration !== balanceGeneration) ||
@@ -798,7 +829,10 @@ class AccountMutations {
           result: nextAccount,
           changed: true,
         }
-      })
+      }
+      return await (batch
+        ? batch.commit({ id, mutation })
+        : accountConfigStore.mutateAccount(id, mutation))
     } catch (error) {
       logger.error(t("messages:storage.updateFailed", { error: "" }), error)
       return null
