@@ -290,7 +290,8 @@
         "forMethod": "{{method}}的签到接口路径（可选）",
         "invalid": "请填写以 / 开头的同站路径，不要包含域名、查询参数或片段。",
         "label": "签到接口路径（可选）",
-        "otherMethodDesc": "此接口路径只用于上方标注的签到方式，不影响奖励中心。"
+        "otherMethodDesc": "此接口路径只用于上方标注的签到方式，不影响奖励中心。",
+        "unaffectedMethod": "此路径只用于上方标明的签到方式，不影响当前选择的「{{selected}}」。"
       },
       "selection": {
         "automatic": "开启自动签到后，当前方式失效时会重新检测。",

@@ -76,6 +76,8 @@ import {
   type RegisteredAccountSiteDefinition,
 } from "./contracts"
 import {
+  A6API_FREE_TOKEN_CHECK_IN_PAGE,
+  A6API_ORIGIN,
   AIHUBMIX_API_ORIGIN,
   AIHUBMIX_HOSTNAMES,
   AIHUBMIX_LOGIN_PATH,
@@ -970,6 +972,8 @@ const ACCOUNT_SITE_DEFINITIONS = [
     checkInPathsByOrigin: {
       // The custom console serves its native check-in on /dashboard (#1785).
       "https://ai.facai.cloudns.org": "/dashboard",
+      // A6API serves its separate Free Tokens daily check-in on this hash route.
+      [A6API_ORIGIN]: A6API_FREE_TOKEN_CHECK_IN_PAGE,
       [STELLAISLE_ORIGIN]: "/start",
       [XMIAOM_ORIGIN]: "/dashboard/overview",
     },

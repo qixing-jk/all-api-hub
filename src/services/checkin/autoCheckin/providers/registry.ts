@@ -17,6 +17,8 @@ import {
   isStellaisleDeployment,
 } from "~/services/accountSiteDefinitions/deployments"
 import {
+  A6API_FREE_TOKEN_CHECK_IN_PAGE,
+  A6API_ORIGIN,
   HANHEGUFEI_CHECK_IN_PAGE_PATH,
   HANHEGUFEI_ORIGIN,
   HUBWAY_ORIGIN,
@@ -33,6 +35,10 @@ import {
 import { getSub2ApiBrowserSessionPolicy } from "~/services/accountSiteDefinitions/sub2apiBrowserSessions"
 import { EMRANK_ENDPOINTS } from "~/services/apiService/emrank/constants"
 import { GPTGOD_ENDPOINTS } from "~/services/apiService/gptgod/constants"
+import {
+  A6API_FREE_TOKEN_CHECKIN_ENDPOINT,
+  A6API_FREE_TOKEN_RESET_TIME_ZONE,
+} from "~/services/apiService/newApiFamily/variants/a6apiFreeTokenConfig"
 import {
   FREEGG_ALLOWANCE_RESET_TIME_ZONE,
   FREEGG_DAILY_ALLOWANCE_ORIGINS,
@@ -203,11 +209,13 @@ type CheckInMethodLabelKey =
   | "methods.login.name"
   | "methods.bizDecipherFreeGift.name"
   | "methods.freeGgAllowance.name"
+  | "methods.a6ApiFreeToken.name"
 type CheckInMethodDisclosureKey =
   | "methods.daily.description"
   | "methods.login.description"
   | "methods.bizDecipherFreeGift.description"
   | "methods.freeGgAllowance.description"
+  | "methods.a6ApiFreeToken.description"
   | "methods.kakouAi.description"
   | "methods.websiteCheckIn.description"
   | "methods.wuxiankeneng.description"
@@ -255,7 +263,8 @@ type CheckInMethodSourceNameKey = `methods.sources.${
   | "omniAi"
   | "hqb"
   | "hubway"
-  | "agentRouter"}`
+  | "agentRouter"
+  | "a6Api"}`
 
 export type CheckInMethodPresentationMetadata = {
   /** Account balance reads can also claim this method on the deployment. */
@@ -346,6 +355,8 @@ export const NON_REPEAT_SAFE_CHECKIN_METHOD_IDS: ReadonlySet<CheckInMethodId> =
     // Hosted Huihui fork: duplicate guarantees have not been verified.
     AUTO_CHECKIN_METHOD_IDS.HuihuiDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.WuxiankenengDailyCheckIn,
+    // The slider verification is solved before a single daily claim; replay is unsafe.
+    AUTO_CHECKIN_METHOD_IDS.A6ApiFreeTokenCheckIn,
   ])
 
 /**
@@ -1384,6 +1395,27 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     legacy: false,
     newAccountCompatibility: false,
   },
+  [AUTO_CHECKIN_METHOD_IDS.A6ApiFreeTokenCheckIn]: {
+    id: AUTO_CHECKIN_METHOD_IDS.A6ApiFreeTokenCheckIn,
+    siteTypes: [SITE_TYPES.NEW_API],
+    origins: [A6API_ORIGIN],
+    discoveryOrigins: [A6API_ORIGIN],
+    nativePagePath: A6API_FREE_TOKEN_CHECK_IN_PAGE,
+    resetTimeZone: A6API_FREE_TOKEN_RESET_TIME_ZONE,
+    presentation: {
+      sourceNameKey: "methods.sources.a6Api",
+      labelKey: "methods.a6ApiFreeToken.name",
+      disclosureKey: "methods.a6ApiFreeToken.description",
+    },
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "A6API",
+    },
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: [{ path: A6API_FREE_TOKEN_CHECKIN_ENDPOINT }],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
   [AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn]: {
     id: AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn,
     siteTypes: [SITE_TYPES.NEW_API],
@@ -1570,7 +1602,8 @@ export function reportsCheckInServerDay(
   return (
     methodId === AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn ||
     methodId === AUTO_CHECKIN_METHOD_IDS.XishuApiDailyCheckIn ||
-    methodId === AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn
+    methodId === AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn ||
+    methodId === AUTO_CHECKIN_METHOD_IDS.A6ApiFreeTokenCheckIn
   )
 }
 

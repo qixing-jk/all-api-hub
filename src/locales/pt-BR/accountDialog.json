@@ -290,7 +290,8 @@
         "forMethod": "Caminho da API de {{method}} (opcional)",
         "invalid": "Informe um caminho do mesmo site começando com /, sem host, consulta ou fragmento.",
         "label": "Caminho da API de check-in (opcional)",
-        "otherMethodDesc": "Este caminho de API vale apenas para o método indicado acima e não afeta a central de recompensas."
+        "otherMethodDesc": "Este caminho de API vale apenas para o método indicado acima e não afeta a central de recompensas.",
+        "unaffectedMethod": "Este caminho se aplica apenas ao método indicado acima. Ele não afeta “{{selected}}”."
       },
       "selection": {
         "automatic": "Com o check-in automático ativado, uma nova detecção é feita se o método deixar de ser compatível.",

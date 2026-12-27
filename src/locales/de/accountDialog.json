@@ -290,7 +290,8 @@
         "forMethod": "{{method}} API-Pfad (optional)",
         "invalid": "Geben Sie einen Pfad derselben Website ein, der mit / beginnt, ohne Host, Query oder Fragment.",
         "label": "Check-in-API-Pfad (optional)",
-        "otherMethodDesc": "Dieser API-Pfad gilt nur für die oben genannte Methode und hat keinen Einfluss auf das Prämiencenter."
+        "otherMethodDesc": "Dieser API-Pfad gilt nur für die oben genannte Methode und hat keinen Einfluss auf das Prämiencenter.",
+        "unaffectedMethod": "Dieser Pfad gilt nur für die oben genannte Methode. Er hat keinen Einfluss auf „{{selected}}“."
       },
       "selection": {
         "automatic": "Bei aktivem automatischem Check-in wird erneut gesucht, wenn die Methode nicht mehr unterstützt wird.",

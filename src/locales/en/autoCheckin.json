@@ -191,6 +191,10 @@
     }
   },
   "methods": {
+    "a6ApiFreeToken": {
+      "description": "Claims the Free Tokens daily check-in that unlocks today’s free models. The site’s slider verification is solved automatically and the result is confirmed by reading the site status.",
+      "name": "{{source}} Free Tokens daily check-in"
+    },
     "bizDecipherFreeGift": {
       "description": "Only claims the daily free gift. Draws that cost points or balance are available on the site.",
       "name": "{{source}} daily free gift"
@@ -228,6 +232,7 @@
       "name": "{{source}} login check-in"
     },
     "sources": {
+      "a6Api": "A6API",
       "agentRouter": "Agent Router",
       "aiRouter": "AI-ROUTER",
       "apiKeyCasa": "ApiKey Casa",
@@ -300,7 +305,10 @@
     "checkinRulesConfirmation": "Review the check-in rules on the site. If you agree, confirm and check in there, then refresh your account in the extension. {{checkInUrl}}",
     "checkinSessionUnconfirmed": "Check-in unconfirmed. Sign in to the site with this account and check the record for the attempted date before retrying.",
     "checkinSuccessful": "Check-in successful",
+    "checkinVerificationLimited": "The site temporarily limited verification attempts{{cooldown}}. Try again later on the check-in page. {{checkInUrl}}",
+    "checkinVerificationMinutes": " ({{cooldown}} min)",
     "checkinVerificationRequired": "Complete verification on the check-in page. Check today’s record, then refresh the account in the extension. {{checkInUrl}}",
+    "checkinVerificationSeconds": " ({{cooldown}} s)",
     "creditDelayed": "Check-in succeeded. Credits will arrive later.",
     "dailyLoginCookie": "Sign in to the site again today with this account. In Edit account, import the current session. Save and retry check-in.",
     "dailyLoginRequired": "Sign in to the site again today with this account. In Edit account, import the current session for Cookie authentication or set up login for token authentication. Save and retry check-in.",

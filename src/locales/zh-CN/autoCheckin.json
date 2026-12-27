@@ -187,6 +187,10 @@
     }
   },
   "methods": {
+    "a6ApiFreeToken": {
+      "description": "领取 Free Tokens 每日签到，解锁今日免费模型。扩展会自动完成站点滑块验证，并通过读取站点状态确认签到结果。",
+      "name": "{{source}} Free Tokens 每日签到"
+    },
     "bizDecipherFreeGift": {
       "description": "仅领取每日免费礼物。消耗积分或余额的抽奖需在站内手动参与。",
       "name": "{{source}} 每日免费礼物"
@@ -224,6 +228,7 @@
       "name": "{{source}} 登录签到"
     },
     "sources": {
+      "a6Api": "A6API",
       "agentRouter": "Agent Router",
       "aiRouter": "AI-ROUTER",
       "apiKeyCasa": "ApiKey Casa",
@@ -296,7 +301,10 @@
     "checkinRulesConfirmation": "请打开签到页阅读规则。如果同意，请在站点确认并签到，然后回到扩展刷新账号。{{checkInUrl}}",
     "checkinSessionUnconfirmed": "无法确认签到结果。请用此账号登录站点，核对本次签到日期的记录后再决定是否重试。",
     "checkinSuccessful": "签到成功",
+    "checkinVerificationLimited": "站点暂时限制了验证次数{{cooldown}}。请稍后在签到页重试。{{checkInUrl}}",
+    "checkinVerificationMinutes": "（{{cooldown}} 分钟）",
     "checkinVerificationRequired": "请在签到页完成验证，核对今日签到记录，再回到扩展刷新账号。{{checkInUrl}}",
+    "checkinVerificationSeconds": "（{{cooldown}} 秒）",
     "creditDelayed": "签到成功，积分将延迟到账。",
     "dailyLoginCookie": "请今天用同一账号重新登录网站，在「编辑账号」中选择「从当前登录导入」。保存后重试签到。",
     "dailyLoginRequired": "请今天用同一账号重新登录网站。编辑账号时，Cookie 认证请选择「从当前登录导入」，令牌认证请设置登录方式。保存后重试签到。",

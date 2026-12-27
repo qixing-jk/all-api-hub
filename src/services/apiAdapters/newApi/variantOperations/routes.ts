@@ -1,3 +1,5 @@
+import { isA6ApiBaseUrl } from "~/services/accountSiteDefinitions/deployments"
+import { A6API_FREE_TOKEN_CHECK_IN_PAGE } from "~/services/accountSiteDefinitions/identifiers"
 import {
   resolveRixApiMajorVersion,
   RIX_API_V6_MIN_MAJOR_VERSION,
@@ -42,6 +44,21 @@ const NEW_API_DEFAULT_THEME_ROUTE_PATHS: Record<
   [SITE_ROUTE_KINDS.Usage]: "/usage-logs",
   [SITE_ROUTE_KINDS.CheckIn]: "/profile",
   [SITE_ROUTE_KINDS.Redeem]: "/wallet",
+}
+
+/**
+ * A6API's default console is a hash-router SPA. Its legacy non-hash paths either
+ * redirect or render the generic landing shell; the verified screens live under
+ * these hash routes (observed 2026-12-27, r1039-7fb38a95f).
+ */
+const A6API_SETTINGS_PATH = "/#/user/settings"
+const A6API_ROUTE_PATHS: Partial<Record<DynamicRouteKind, string>> = {
+  [SITE_ROUTE_KINDS.Login]: "/#/login",
+  [SITE_ROUTE_KINDS.Usage]: "/#/console/logs",
+  [SITE_ROUTE_KINDS.CheckIn]: A6API_FREE_TOKEN_CHECK_IN_PAGE,
+  [SITE_ROUTE_KINDS.AdminCredentials]: A6API_SETTINGS_PATH,
+  [SITE_ROUTE_KINDS.AccessToken]: A6API_SETTINGS_PATH,
+  [SITE_ROUTE_KINDS.Redeem]: "/#/user/wallet",
 }
 
 const SITE_ROUTE_FACTS_CACHE_TTL_MS = 5 * 60 * 1000
@@ -122,6 +139,8 @@ export const resolveNewApiThemeRoute: DynamicAccountRouteResolver = async (
   accountBootstrap,
   staticPath,
 ) => {
+  if (isA6ApiBaseUrl(target.baseUrl))
+    return A6API_ROUTE_PATHS[route] ?? staticPath
   // Account onboarding and administrator configuration share this credential.
   if (
     route === SITE_ROUTE_KINDS.AdminCredentials ||

@@ -290,7 +290,8 @@
         "forMethod": "{{method}}的簽到介面路徑（可選）",
         "invalid": "請填寫以 / 開頭的同一站點路徑，不要包含網域、查詢參數或片段。",
         "label": "簽到介面路徑（可選）",
-        "otherMethodDesc": "此 API 路徑僅用於上方標示的簽到方式，不影響獎勵中心。"
+        "otherMethodDesc": "此 API 路徑僅用於上方標示的簽到方式，不影響獎勵中心。",
+        "unaffectedMethod": "此路徑只適用於上方標示的簽到方式，不影響目前選擇的「{{selected}}」。"
       },
       "selection": {
         "automatic": "啟用自動簽到後，目前方式失效時會重新偵測。",

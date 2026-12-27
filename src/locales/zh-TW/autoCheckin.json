@@ -187,6 +187,10 @@
     }
   },
   "methods": {
+    "a6ApiFreeToken": {
+      "description": "領取 Free Tokens 每日簽到，解鎖今日免費模型。擴充功能會自動完成站點滑塊驗證，並透過讀取站點狀態確認簽到結果。",
+      "name": "{{source}} Free Tokens 每日簽到"
+    },
     "bizDecipherFreeGift": {
       "description": "僅領取每日免費禮物。消耗點數或餘額的抽獎需在站內手動參加。",
       "name": "{{source}} 每日免費禮物"
@@ -224,6 +228,7 @@
       "name": "{{source}} 登入簽到"
     },
     "sources": {
+      "a6Api": "A6API",
       "agentRouter": "Agent Router",
       "aiRouter": "AI-ROUTER",
       "apiKeyCasa": "ApiKey Casa",
@@ -296,7 +301,10 @@
     "checkinRulesConfirmation": "請開啟簽到頁閱讀規則。如果同意，請在網站確認並簽到，再回到擴充功能重新整理帳號。{{checkInUrl}}",
     "checkinSessionUnconfirmed": "無法確認簽到結果。請用此帳號登入網站，核對本次簽到日期的紀錄後再決定是否重試。",
     "checkinSuccessful": "簽到成功",
+    "checkinVerificationLimited": "站點暫時限制了驗證次數{{cooldown}}。請稍後在簽到頁重試。{{checkInUrl}}",
+    "checkinVerificationMinutes": "（{{cooldown}} 分鐘）",
     "checkinVerificationRequired": "請在簽到頁完成驗證，核對今日簽到記錄，再回到擴充功能重新整理帳號。{{checkInUrl}}",
+    "checkinVerificationSeconds": "（{{cooldown}} 秒）",
     "creditDelayed": "簽到成功，點數將延遲入帳。",
     "dailyLoginCookie": "請今天用同一帳號重新登入網站，在「編輯帳號」中匯入目前的登入資訊。儲存後重試簽到。",
     "dailyLoginRequired": "請今天用同一帳號重新登入網站。編輯帳號時，Cookie 驗證請匯入目前的登入資訊，權杖驗證請設定登入方式。儲存後重試簽到。",

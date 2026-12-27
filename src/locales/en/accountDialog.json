@@ -290,7 +290,8 @@
         "forMethod": "{{method}} API path (optional)",
         "invalid": "Enter a same-site path starting with /, without a host, query, or fragment.",
         "label": "Check-in API path (optional)",
-        "otherMethodDesc": "This API path applies only to the method named above. It does not affect the Rewards Center."
+        "otherMethodDesc": "This API path applies only to the method named above. It does not affect the Rewards Center.",
+        "unaffectedMethod": "This path applies only to the method named above. It does not affect {{selected}}."
       },
       "selection": {
         "automatic": "When auto check-in is on, unsupported methods trigger re-detection.",

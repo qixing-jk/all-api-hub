@@ -2091,6 +2091,36 @@ describe("AccountDialog AccountForm", () => {
     ).not.toBeInTheDocument()
   })
 
+  it("explains that the editable daily check-in route does not change the selected Free Tokens method", async () => {
+    const props = createProps()
+    props.draft.siteType = SITE_TYPES.NEW_API
+    props.siteUrl = "https://a6api.cc"
+    const methodId = AUTO_CHECKIN_METHOD_IDS.A6ApiFreeTokenCheckIn
+    props.draft.checkIn = mergeCheckInDiscoveryResults({
+      config: createCheckIn({ siteType: SITE_TYPES.NEW_API, supported: true }),
+      candidateMethodIds: [methodId],
+      detections: {
+        [methodId]: {
+          outcome: "matched",
+          evidence: { source: "probe", observedAt: 300 },
+        },
+      },
+      completedAt: 300,
+    })
+    render(<AccountForm {...withSitePolicy(props)} />)
+    expect(
+      await screen.findByRole("textbox", {
+        name: "accountDialog:form.checkIn.route.forMethod",
+      }),
+    ).toBeEnabled()
+    expect(
+      screen.getByText("accountDialog:form.checkIn.route.unaffectedMethod"),
+    ).toBeVisible()
+    expect(
+      screen.queryByText("accountDialog:form.checkIn.route.desc"),
+    ).not.toBeInTheDocument()
+  })
+
   it("does not promise account refresh is read-only on the FreeGG allowance deployment", async () => {
     const props = createProps()
     props.draft.siteType = SITE_TYPES.NEW_API

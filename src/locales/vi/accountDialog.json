@@ -290,7 +290,8 @@
         "forMethod": "Đường dẫn API của {{method}} (tùy chọn)",
         "invalid": "Nhập đường dẫn cùng trang bắt đầu bằng /, không kèm host, query hay fragment.",
         "label": "Đường dẫn API điểm danh (tùy chọn)",
-        "otherMethodDesc": "Đường dẫn API này chỉ áp dụng cho phương thức nêu trên và không ảnh hưởng đến trung tâm phần thưởng."
+        "otherMethodDesc": "Đường dẫn API này chỉ áp dụng cho phương thức nêu trên và không ảnh hưởng đến trung tâm phần thưởng.",
+        "unaffectedMethod": "Đường dẫn này chỉ áp dụng cho phương thức nêu trên và không ảnh hưởng đến “{{selected}}”."
       },
       "selection": {
         "automatic": "Khi bật tự động điểm danh, hệ thống sẽ dò lại nếu phương thức không còn được hỗ trợ.",
