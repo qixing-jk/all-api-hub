@@ -154,7 +154,7 @@ function PopupContent({ inPopup }: { inPopup: boolean }) {
         />
         <PopupInterruptionHintBanner surfaceClassName="rounded-none border-x-0 shadow-none" />
 
-        <section className="sm:py-density-2.5 shrink-0 border-b border-border bg-linear-to-br from-theme-50/50 to-theme-50/30 px-3 py-density-2 sm:px-4 dark:from-theme-900/20 dark:to-theme-900/10">
+        <section className="sm:py-density-2.5 shrink-0 border-b border-border bg-linear-to-br from-theme-50/50 to-theme-50/30 px-3 py-density-2 sm:px-4 dark:from-card dark:to-background">
           <ProductAnalyticsScope
             entrypoint={entrypoint}
             surfaceId={viewTabsSurface}
