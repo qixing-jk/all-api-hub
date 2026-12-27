@@ -35,6 +35,11 @@ const projectOverview = (
 })
 
 class AccountReadModels {
+  /** Include disabled accounts. Propagate failures so they cannot reset a baseline to zero. */
+  async getManagedAccountCount(): Promise<number> {
+    return (await accountConfigStore.read()).accounts.length
+  }
+
   async getAccountOverviewSnapshot(): Promise<AccountOverviewSnapshot> {
     const accounts = await accountQueries.getAllAccounts()
     return projectOverview({ accounts })
