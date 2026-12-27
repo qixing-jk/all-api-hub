@@ -19,6 +19,7 @@ import {
 } from "~~/e2e/utils/commonUserFlows"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 import { buildNewApiToken } from "~~/tests/test-utils/newApiToken"
 
 test.use({ isolatedProfile: true })
@@ -29,6 +30,7 @@ test("account Responses recovery follows the failed model and runtime key", asyn
   page,
   context,
   extensionId,
+  extensionDir,
 }) => {
   const baseUrl = "https://responses-account.example.test"
   await stubLlmMetadataIndex(context)
@@ -93,9 +95,12 @@ test("account Responses recovery follows the failed model and runtime key", asyn
     await expect(
       page.getByText(en.verifyDialog.generation.partial),
     ).toHaveCount(0)
-    await page.locator('[data-slot="modal-panel"]').screenshot({
-      path: test.info().outputPath(name + ".png"),
-      animations: "disabled",
+    await captureVisualViews({
+      page,
+      extensionDir,
+      id: name,
+      ready: page.getByRole("alert").filter({ hasText: exclusive }),
+      captureTarget: page.locator('[data-slot="modal-panel"]'),
     })
   }
   await model.fill("gpt-next")
@@ -121,7 +126,7 @@ for (const [scenario, language, width, theme] of [
 ] as const)
   test(
     "Responses recovery " + scenario,
-    async ({ page, context, extensionId }) => {
+    async ({ page, context, extensionId, extensionDir }) => {
       const copy = (language === "en" ? en : zh).verifyDialog
       const baseUrl = "https://responses.example.test"
       const requests: string[] = []
@@ -191,9 +196,13 @@ for (const [scenario, language, width, theme] of [
           await document.fonts.ready
           document.documentElement.classList.toggle("dark", dark)
         }, theme === "dark")
-        await page.locator('[data-slot="modal-panel"]').screenshot({
-          path: test.info().outputPath(scenario + "-" + name + ".png"),
-          animations: "disabled",
+        const panel = page.locator('[data-slot="modal-panel"]')
+        await captureVisualViews({
+          page,
+          extensionDir,
+          id: scenario + "-" + name,
+          ready: panel,
+          captureTarget: panel,
         })
       }
       await run.click({ timeout: 8000 })

@@ -2638,6 +2638,7 @@ test("keeps empty model recovery compact and allows a manual model", async ({
 test("web Responses recovery follows the failed URL, key and model", async ({
   context,
   page,
+  extensionDir,
 }) => {
   await seedAutoDetectApiCheckPreferences(await getServiceWorker(context))
   await page.setViewportSize({ width: 1440, height: 1000 })
@@ -2682,12 +2683,19 @@ test("web Responses recovery follows the failed URL, key and model", async ({
     await expect(
       modal.getByText(enVerification.verifyDialog.generation.partial),
     ).toHaveCount(0)
-    await modal
-      .getByRole("dialog", { name: "API Testing", exact: true })
-      .screenshot({
-        path: test.info().outputPath(name + ".png"),
-        animations: "disabled",
-      })
+    await expect(
+      modal.getByRole("alert").filter({ hasText: message }),
+    ).toHaveCount(0)
+    await captureVisualViews({
+      page,
+      extensionDir,
+      id: name,
+      ready: model,
+      captureTarget: modal.getByRole("dialog", {
+        name: "API Testing",
+        exact: true,
+      }),
+    })
   }
   await model.click()
   await contentHost
@@ -2732,6 +2740,18 @@ test("web Responses recovery follows the failed URL, key and model", async ({
     "/api/v1/models",
     "/api/v1/responses",
   ])
+  await model.click()
+  await contentHost
+    .getByRole("option", { name: "gpt-next", exact: true })
+    .click()
+  await expect(model).toContainText("gpt-next")
+  await expect(
+    modal.getByRole("combobox", { name: "API type", exact: true }),
+  ).toHaveText("OpenAI-compatible")
+  await checkStale("web-model-after-switch")
+  await run.click()
+  await expect(change).toBeEnabled()
+  expect(requests.slice(7)).toEqual(["/api/v1/chat/completions"])
 })
 
 test("refreshes models inside the dropdown without changing the selection", async ({

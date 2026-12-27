@@ -88,10 +88,10 @@ export function useApiCheckModalViewModel() {
     useState<ApiVerificationApiType>(API_TYPES.OPENAI_COMPATIBLE)
   // The host stays mounted between openings. Keep one-click recovery
   // separate from the user's last manually selected API type.
-  const [responsesOverride, setResponsesOverride] = useState(false)
-  const apiType = responsesOverride ? API_TYPES.OPENAI : selectedApiType
+  const [responsesTarget, setResponsesTarget] = useState<string | null>(null)
+  const apiType = responsesTarget ? API_TYPES.OPENAI : selectedApiType
   const setApiType = (next: ApiVerificationApiType) => {
-    setResponsesOverride(false)
+    setResponsesTarget(null)
     setSelectedApiType(next)
   }
   const [verificationMode, setVerificationMode] = useState<ApiVerificationMode>(
@@ -156,7 +156,9 @@ export function useApiCheckModalViewModel() {
   const modelDiscovery = useApiCheckModelDiscovery({
     t,
     isOpen,
-    apiType,
+    // Chat and Responses share the model list. A temporary switch and
+    // its expiry must both preserve the model the user picked.
+    apiType: selectedApiType,
     baseUrl,
     apiKey,
     historyConfirmationCount,
@@ -180,6 +182,17 @@ export function useApiCheckModalViewModel() {
     clearHistoryPrefilledFetchKey,
     setHistoryPrefilledFetchKey,
   } = modelDiscovery
+
+  const probeContextKey = getApiCheckProbeContextKey({
+    apiType,
+    baseUrl,
+    apiKey,
+    modelId,
+  })
+  // Discard the override before a new target can run or save a profile.
+  if (responsesTarget && responsesTarget !== probeContextKey) {
+    setResponsesTarget(null)
+  }
 
   const probeRunner = useApiCheckProbeRunner({
     getProbePromptOverrides: (): ApiVerificationProbePromptOverrides =>
@@ -238,12 +251,7 @@ export function useApiCheckModalViewModel() {
     ])
 
   const verificationTools = useVerificationTools({
-    drawingContextKey: getApiCheckProbeContextKey({
-      apiType,
-      baseUrl,
-      apiKey,
-      modelId,
-    }),
+    drawingContextKey: probeContextKey,
     runIdentityRequest: runIdentityInBackground,
     runQuestionAnswerRequest: runQuestionAnswerInBackground,
     modelId: modelId,
@@ -292,9 +300,8 @@ export function useApiCheckModalViewModel() {
     if (prevApiTypeRef.current === apiType) return
     prevApiTypeRef.current = apiType
     resetProbeState(apiType)
-    resetModelList({ clearSelection: true })
     setValidationError(null)
-  }, [apiType, resetModelList, resetProbeState])
+  }, [apiType, resetProbeState])
 
   useEffect(() => {
     const handleOpen = (event: Event) => {
@@ -422,7 +429,7 @@ export function useApiCheckModalViewModel() {
       trigger,
       reason,
     })
-    setResponsesOverride(false)
+    setResponsesTarget(null)
     resetModelList()
     setExtractionMetadata(undefined)
     setIsOpen(false)
@@ -544,7 +551,10 @@ export function useApiCheckModalViewModel() {
       removeBaseUrlHistory,
       setApiKey,
       setApiKeyVisible,
-      setApiType,
+      setApiType: (next: ApiVerificationApiType) => {
+        if (next !== selectedApiType) resetModelList({ clearSelection: true })
+        setApiType(next)
+      },
       matchesProbeTarget,
       switchToResponses: (result: ApiVerificationProbeResult) => {
         if (
@@ -554,9 +564,15 @@ export function useApiCheckModalViewModel() {
           apiType !== API_TYPES.OPENAI_COMPATIBLE
         )
           return
-        modelDiscovery.reuseModelsForResponses()
         prevApiTypeRef.current = API_TYPES.OPENAI
-        setResponsesOverride(true)
+        setResponsesTarget(
+          getApiCheckProbeContextKey({
+            apiType: API_TYPES.OPENAI,
+            baseUrl,
+            apiKey,
+            modelId,
+          }),
+        )
         resetProbeState(API_TYPES.OPENAI)
         setValidationError(null)
       },

@@ -177,7 +177,8 @@ describe("web API verification modes", () => {
     )
   }
 
-  it("rejects an old Responses action before the new URL discovers the same model", async () => {
+  /** Run the initial Chat request against the original target. */
+  async function failCompatibleGeneration() {
     mockResponsesOnlyGateway()
     const { result } = renderHook(useApiCheckModalViewModel)
     act(() =>
@@ -197,7 +198,67 @@ describe("web API verification modes", () => {
         ?.result
     act(() => result.current.actions.runProbe(PROBE.TextGeneration))
     await waitFor(() => expect(failure()?.status).toBe(STATUS.Fail))
-    const previous = failure()!
+    return { result, failure, previous: failure()! }
+  }
+
+  it("keeps an explicit OpenAI selection across target edits after leaving recovery", async () => {
+    const { result, previous } = await failCompatibleGeneration()
+    act(() => result.current.actions.switchToResponses(previous))
+    act(() => result.current.actions.setApiType(API_TYPES.OPENAI_COMPATIBLE))
+    expect(result.current.view.apiType).toBe(API_TYPES.OPENAI_COMPATIBLE)
+    act(() => result.current.actions.setApiType(API_TYPES.OPENAI))
+    await waitFor(() => expect(result.current.view.modelId).toBe("gpt-test"))
+    act(() => result.current.actions.setModelId("next-model"))
+    expect(result.current.view.apiType).toBe(API_TYPES.OPENAI)
+    await act(async () => result.current.actions.runProbe(PROBE.TextGeneration))
+    expect(
+      getApiCheckMessageCalls(WebAiApiCheckMessageTypes.RunProbe).at(-1)?.[1],
+    ).toMatchObject({ apiType: API_TYPES.OPENAI, modelId: "next-model" })
+  })
+
+  it.each(["URL", "key", "model"])(
+    "does not run or save a new %s with another target's Responses switch",
+    async (field) => {
+      const { result, previous } = await failCompatibleGeneration()
+      act(() => result.current.actions.switchToResponses(previous))
+      expect(result.current.view.apiType).toBe(API_TYPES.OPENAI)
+      act(() => {
+        if (field === "URL")
+          result.current.actions.updateBaseUrl("https://next.invalid")
+        if (field === "key") result.current.actions.setApiKey("next-key")
+        if (field === "model") result.current.actions.setModelId("next-model")
+      })
+      expect(result.current.view.apiType).toBe(API_TYPES.OPENAI_COMPATIBLE)
+      const modelId = field === "model" ? "next-model" : "gpt-test"
+      await waitFor(() => expect(result.current.view.modelId).toBe(modelId))
+      await act(async () => result.current.actions.saveProfile())
+      expect(
+        getApiCheckMessageCalls(WebAiApiCheckMessageTypes.SaveProfile).at(
+          -1,
+        )?.[1],
+      ).toMatchObject({
+        apiType: API_TYPES.OPENAI_COMPATIBLE,
+      })
+      await act(async () =>
+        result.current.actions.runProbe(PROBE.TextGeneration),
+      )
+      expect(
+        getApiCheckMessageCalls(WebAiApiCheckMessageTypes.RunProbe).at(-1)?.[1],
+      ).toMatchObject({
+        apiType: API_TYPES.OPENAI_COMPATIBLE,
+        modelId,
+      })
+      expect(
+        getApiCheckMessageCalls(WebAiApiCheckMessageTypes.RunProbe),
+      ).toHaveLength(2)
+      expect(
+        getApiCheckMessageCalls(WebAiApiCheckMessageTypes.FetchModels),
+      ).toHaveLength(field === "model" ? 1 : 2)
+    },
+  )
+
+  it("rejects an old Responses action before the new URL discovers the same model", async () => {
+    const { result, failure, previous } = await failCompatibleGeneration()
     act(() => result.current.actions.updateBaseUrl("https://next.invalid"))
     act(() => result.current.actions.switchToResponses(previous))
     expect(result.current.view.apiType).toBe(API_TYPES.OPENAI_COMPATIBLE)

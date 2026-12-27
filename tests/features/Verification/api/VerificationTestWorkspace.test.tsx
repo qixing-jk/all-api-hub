@@ -20,10 +20,14 @@ import { VerificationResultCard } from "~/features/Verification/api/Verification
 import { VerificationSettingsCard } from "~/features/Verification/api/VerificationSettingsCard"
 import zhCN from "~/locales/zh-CN/aiApiVerification.json"
 import {
+  API_TYPES,
   API_VERIFICATION_PROBE_IDS,
   API_VERIFICATION_PROBE_STATUSES,
 } from "~/services/verification/aiApiVerification"
-import { REQUEST_TIMEOUT_SUMMARY_KEY } from "~/services/verification/aiApiVerification/types"
+import {
+  API_VERIFICATION_MODES,
+  REQUEST_TIMEOUT_SUMMARY_KEY,
+} from "~/services/verification/aiApiVerification/types"
 import { createResourceTestI18n, testI18n } from "~~/tests/test-utils/i18n"
 
 const viewport = vi.hoisted(() => ({ wide: true }))
@@ -40,6 +44,59 @@ beforeEach(() => {
 })
 
 describe("Verification test workspace", () => {
+  it("opens collapsed settings and highlights the API type without switching protocols", async () => {
+    viewport.wide = false
+    const user = userEvent.setup()
+    const animate = vi.fn()
+    const switchToResponses = vi.fn()
+    const apiType = API_TYPES.OPENAI_COMPATIBLE
+    const probeId = API_VERIFICATION_PROBE_IDS.TextGeneration
+    render(
+      <VerificationTestSection
+        tools={null}
+        configuration={
+          <>
+            <button>Client simulation</button>
+            <button
+              data-verification-api-type=""
+              ref={(node) => {
+                if (node) node.animate = animate
+              }}
+            >
+              API type
+            </button>
+          </>
+        }
+      >
+        <VerificationProbeRow
+          probeId={probeId}
+          protocol={{ apiType, disabled: false, switchToResponses }}
+          result={{
+            id: probeId,
+            mode: API_VERIFICATION_MODES.Streaming,
+            status: API_VERIFICATION_PROBE_STATUSES.Fail,
+            input: { apiType },
+            summary: "HTTP 400 Only the Responses API is supported.",
+            latencyMs: 1,
+          }}
+          runButtonProps={{ children: "Run" }}
+        />
+      </VerificationTestSection>,
+    )
+    await user.click(
+      screen.getByRole("button", { name: /probes.text-generation/ }),
+    )
+    await user.click(
+      screen.getByRole("button", { name: /responsesOnly.goToApiType/ }),
+    )
+    await waitFor(() => expect(animate).toHaveBeenCalledOnce())
+    expect(screen.getByRole("button", { name: "API type" })).toHaveFocus()
+    expect(switchToResponses).not.toHaveBeenCalled()
+    expect(
+      screen.queryByText(/responsesOnly.goToApiType/),
+    ).not.toBeInTheDocument()
+  })
+
   it("keeps focus on the settings toggle when closed before the opening frame", async () => {
     const frames = new Map<number, FrameRequestCallback>()
     let nextFrame = 0

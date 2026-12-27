@@ -37,7 +37,7 @@ const MODEL_FETCH_ORIGINS = {
 type ModelFetchOrigin =
   (typeof MODEL_FETCH_ORIGINS)[keyof typeof MODEL_FETCH_ORIGINS]
 
-/** Recovery, automatic discovery and history prefill must agree on the same target. */
+/** Automatic discovery, manual refresh and history prefill share a target. */
 function modelFetchKey(
   apiType: ApiVerificationApiType,
   baseUrl: string,
@@ -96,13 +96,6 @@ export function useApiCheckModelDiscovery({
   const lastObservedModelFetchKeyRef = useRef<string | null>(null)
   const historyPrefilledFetchKeyRef = useRef<string | null>(null)
   const fetchModelsRequestIdRef = useRef(0)
-
-  // Chat and Responses use the same model list. Carry it over only for
-  // explicit recovery, leaving ordinary API type edits unchanged.
-  const reuseModelsKeyRef = useRef<string | null>(null)
-  const reuseModelsForResponses = () => {
-    reuseModelsKeyRef.current = modelFetchKey(API_TYPES.OPENAI, baseUrl, apiKey)
-  }
 
   const modelListSupported =
     apiType === API_TYPES.OPENAI_COMPATIBLE ||
@@ -309,15 +302,6 @@ export function useApiCheckModelDiscovery({
         ? modelFetchKey(apiType, trimmedBaseUrl, trimmedApiKey)
         : null
 
-    const reuseModels =
-      currentFetchKey && reuseModelsKeyRef.current === currentFetchKey
-    reuseModelsKeyRef.current = null
-    if (reuseModels) {
-      lastObservedModelFetchKeyRef.current = currentFetchKey
-      lastAutoFetchKeyRef.current = currentFetchKey
-      return
-    }
-
     fetchModelsRequestIdRef.current += 1
     if (lastObservedModelFetchKeyRef.current !== currentFetchKey) {
       lastAutoFetchKeyRef.current = null
@@ -380,7 +364,6 @@ export function useApiCheckModelDiscovery({
     canFetchModels,
     fetchModelsManually,
     resetModelList,
-    reuseModelsForResponses,
     resetAutoFetchMarker,
     clearHistoryPrefilledFetchKey,
     setHistoryPrefilledFetchKey,
