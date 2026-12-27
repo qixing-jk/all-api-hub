@@ -157,6 +157,22 @@ it("does not inject a write if another response starts a cooldown during admissi
   expect(send).not.toHaveBeenCalled()
 })
 
+it("stops a queued mutation when a square 429 arrives during identity verification", async () => {
+  const identity = createDeferred<Response>()
+  send.mockReturnValueOnce(identity.promise)
+  const observer = { onDispatch: vi.fn(), onResponse: vi.fn() }
+  const pending = deleteKey({ ...request, observer }, 17)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(send.mock.calls[0]?.[0]).toBe(session)
+  send.mockResolvedValueOnce(limited())
+  await expect(models()).rejects.toMatchObject({ statusCode: 429 })
+  identity.resolve(success(session))
+  await expect(pending).rejects.toBeDefined()
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(send.mock.calls.map(([url]) => url)).toEqual([session, square])
+  expect(observer.onDispatch).not.toHaveBeenCalled()
+})
+
 it("charges identity and key reads separately alongside ordinary and square traffic", async () => {
   await Promise.all([listKeys(request), listKeys(request)])
   const pending = models()

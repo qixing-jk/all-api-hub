@@ -23,17 +23,26 @@ type Operation<Body = Record<string, unknown>> = {
   body?: Body
 }
 
-/** Executed in the isolated world. Console authorization stays on the website. */
-async function personalOperation(
-  origin: string,
-  email: string,
-  operation: Operation<string>,
-): Promise<{
+type PersonalResult = {
   status: number
   retryAfter?: string
   dispatched?: boolean
   data?: unknown
-}> {
+}
+
+// Each operation owns a fresh temporary tab. Only that document's isolated
+// world can consume its pending request, once. Navigation drops the callback.
+type IsolatedConsole = typeof globalThis & {
+  [key: string]: (() => Promise<PersonalResult>) | undefined
+}
+
+/** Keep the verified session inside the isolated world while the extension checks admission. */
+async function preparePersonalOperation(
+  origin: string,
+  email: string,
+  operation: Operation<string>,
+  dispatchId: string,
+): Promise<PersonalResult> {
   if (location.origin !== origin || !email) return { status: 401 }
   const session = localStorage.getItem("apione.memberAccessToken")
   if (!session) return { status: 401 }
@@ -61,32 +70,50 @@ async function personalOperation(
   if (!identityBody) return { status: 503 }
   const user = identityBody.data?.user
   if (user?.email !== email) return { status: 401 }
-  // Personal is workspace zero. Never inherit a selected team's project.
-  const workspace = localStorage.getItem(
-    "apione.current-organization-id:" + user.id,
-  )
-  if (workspace && workspace !== "0") return { status: 403 }
-  const { method, body, path } = operation
-  const response = await fetch("/maxx-api" + path, {
-    ...options,
-    method: method ?? "GET",
-    headers: {
-      ...headers,
-      ...(body ? { "Content-Type": "application/json" } : {}),
-      ...(method === "POST" ? { "Idempotency-Key": crypto.randomUUID() } : {}),
-    },
-    body,
-  })
-  if (!response.ok || method === "DELETE")
-    return { dispatched: true, ...status(response) }
-  return {
-    dispatched: true,
-    status: response.status,
-    data: (await response.json().catch(() => null))?.data,
+  const isolated = globalThis as IsolatedConsole
+  isolated[dispatchId] = async () => {
+    if (localStorage.getItem("apione.memberAccessToken") !== session)
+      return { status: 401 }
+    // Personal is workspace zero. Never inherit a selected team's project.
+    const workspace = localStorage.getItem(
+      "apione.current-organization-id:" + user.id,
+    )
+    if (workspace && workspace !== "0") return { status: 403 }
+    const { method, body, path } = operation
+    const response = await fetch("/maxx-api" + path, {
+      ...options,
+      method: method ?? "GET",
+      headers: {
+        ...headers,
+        ...(body ? { "Content-Type": "application/json" } : {}),
+        ...(method === "POST"
+          ? { "Idempotency-Key": crypto.randomUUID() }
+          : {}),
+      },
+      body,
+    })
+    if (!response.ok || method === "DELETE")
+      return { dispatched: true, ...status(response) }
+    return {
+      dispatched: true,
+      status: response.status,
+      data: (await response.json().catch(() => null))?.data,
+    }
   }
+  return { status: 200 }
 }
 
-/** Keep both requests in one injection so the verified session never leaves the site. */
+/** Consume the pending action only in the same temporary document. */
+async function dispatchPersonalOperation(
+  dispatchId: string,
+): Promise<PersonalResult> {
+  const isolated = globalThis as IsolatedConsole
+  const dispatch = isolated[dispatchId]
+  delete isolated[dispatchId]
+  return dispatch ? dispatch() : { status: 401 }
+}
+
+/** Charge and revalidate the shared lease across both network requests. */
 function runPersonalOperation(
   request: ApiServiceRequest,
   operation: Operation,
@@ -103,13 +130,34 @@ function runPersonalOperation(
     if (operation.method) await request.beforeMutationDispatch?.()
     request.abortSignal?.throwIfAborted()
     if (!current()) throw new ApiError("APIONE request paused before dispatch")
-    const result = await executeIsolatedFunction(id, personalOperation, [
-      APIONE_ORIGIN,
-      String(request.auth.userId ?? ""),
-      // Chromium can drop null properties from injected arguments. APIONE
-      // requires an explicit expiresAt: null to clear a fixed deadline.
-      { ...operation, body: JSON.stringify(operation.body) },
-    ]).catch((error) => {
+    const dispatchId = crypto.randomUUID()
+    const identity = await executeIsolatedFunction(
+      id,
+      preparePersonalOperation,
+      [
+        APIONE_ORIGIN,
+        String(request.auth.userId ?? ""),
+        // Chromium can drop null properties from injected arguments. APIONE
+        // requires an explicit expiresAt: null to clear a fixed deadline.
+        { ...operation, body: JSON.stringify(operation.body) },
+        dispatchId,
+      ],
+    )
+    if (!identity || identity.status !== 200) {
+      if (identity?.status === 429)
+        reportSiteRateLimit(
+          resolveSiteRequestLimitKey(APIONE_ORIGIN),
+          identity.retryAfter,
+        )
+      return identity
+    }
+    request.abortSignal?.throwIfAborted()
+    if (!current()) throw new ApiError("APIONE request paused before dispatch")
+    const result = await executeIsolatedFunction(
+      id,
+      dispatchPersonalOperation,
+      [dispatchId],
+    ).catch((error) => {
       if (operation.method) request.observer?.onDispatch()
       throw error
     })

@@ -510,7 +510,7 @@
       "allowWallet": "Cho phép dùng số dư",
       "allowWalletHelp": "Giữ cho khóa này tiếp tục hoạt động bằng số dư tài khoản sau khi hết hạn ngạch gói.",
       "apione": {
-        "awaitingUse": "Sau lần dùng đầu tiên, hết hạn sau {{days}} ngày không sử dụng",
+        "awaitingUse_other": "Sau lần dùng đầu tiên, hết hạn sau {{count}} ngày không sử dụng",
         "expiryHelp": "Ngày hết hạn cố định được ưu tiên hơn thời gian không sử dụng.",
         "idleDays": "Số ngày không sử dụng trước khi hết hạn (0 là vô hạn)",
         "lockedGroup": "APIONE đã khóa nhóm giá của khóa này.",

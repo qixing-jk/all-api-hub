@@ -143,6 +143,10 @@ function* mutations(raw: unknown, segments: string[]): Generator<unknown> {
         yield { ...raw, [name]: raw[name] === 0 ? 1 : 0 }
         continue
       }
+      if (name === "billingMode" && raw[name] === "duration" && !tail.length) {
+        yield { ...raw, [name]: undefined }
+        continue
+      }
       if (name === "effective_upstream_rate" && !tail.length) {
         yield { ...raw, [name]: raw[name] === 1 ? 3 : 0.5 }
         continue
@@ -228,6 +232,14 @@ function inactive(
     index === 1
   )
     return "unsupported-tool-charge"
+  if (
+    fixture === "apione" &&
+    path.endsWith("PriceMicro") &&
+    isRecord(body) &&
+    Array.isArray(body.items) &&
+    body.items[index]?.price?.billingMode
+  )
+    return "variable-billing"
   if (fixture === "daya" && path === "[].display_discount_multiplier")
     return "discount-already-included"
   if (fixture === "daya" && index === 1 && path.endsWith("_price_per_million"))

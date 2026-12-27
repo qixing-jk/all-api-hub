@@ -9,6 +9,7 @@ import { fetchApioneWallet } from "~/services/apiService/apione/console"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { AuthTypeEnum } from "~/types"
 import * as scripting from "~/utils/browser/scripting"
+import { createAccountCompletionHelpersMock } from "~~/tests/services/apiAdapters/checkInFixtures"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
 
 const request = {
@@ -24,6 +25,7 @@ describe("APIONE browser account", () => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
     vi.useRealTimers()
+    document.body.innerText = ""
     document.body.replaceChildren()
   })
   function show(view: typeof alice | "login" | "team" | null) {
@@ -75,10 +77,17 @@ describe("APIONE browser account", () => {
       settings.onclick = () => {
         const nav = document.createElement("aside")
         nav.className = "ConsoleSettingsModal_nav__1"
-        nav.innerHTML =
-          "<button>常规</button><button><span>账号</span></button>"
+        nav.innerHTML = "<button>常规</button>"
+        setTimeout(
+          () =>
+            nav.insertAdjacentHTML(
+              "beforeend",
+              "<button><span>账号</span></button>",
+            ),
+          200,
+        )
         document.body.append(nav)
-        nav.querySelectorAll("button")[1]!.onclick = () => {
+        nav.onclick = () => {
           nav.insertAdjacentHTML(
             "afterend",
             '<span class="ConsoleSettingsModal_identityMail__1">alice@example.org</span>',
@@ -111,6 +120,113 @@ describe("APIONE browser account", () => {
       success: false,
     })
     expect(browser.tabs.remove).toHaveBeenCalledWith(44)
+  })
+  it("completes the detected identity with browser login and no credential or check-in", async () => {
+    const siteType = SITE_TYPES.APIONE
+    const { helpers } = createAccountCompletionHelpersMock(siteType, {
+      automaticExecutionEnabled: false,
+    })
+    const bootstrap = account.bootstrap!
+    const facts = await bootstrap.loadBootstrapFacts(request)
+    expect(await bootstrap.fetchCheckInSupport(request, facts)).toBe(false)
+    expect(
+      await bootstrap.resolveRoutePath(
+        { baseUrl: request.baseUrl, siteType },
+        "usage",
+      ),
+    ).toBe("/zh/app/usage")
+    await expect(bootstrap.getOrCreateAccessToken(request)).rejects.toThrow(
+      "browser sign-in",
+    )
+    for (const username of ["Alice", ""]) {
+      const result = await account.completion!.complete(
+        {
+          url: request.baseUrl,
+          requestedAuthType: AuthTypeEnum.Cookie,
+          detected: { userId: alice.id, user: { username }, siteType },
+          context: {},
+        },
+        helpers,
+      )
+      expect(result).toMatchObject({
+        userId: alice.id,
+        username: username || alice.id,
+        accessToken: "",
+        siteName: "APIONE",
+        authType: AuthTypeEnum.Cookie,
+      })
+    }
+  })
+
+  it("does not inject a wallet reader without a tab id", async () => {
+    show(alice)
+    vi.mocked(browser.tabs.create).mockResolvedValue({} as browser.tabs.Tab)
+    await expect(fetchApioneWallet(request)).rejects.toThrow("unavailable")
+    expect(scripting.executeIsolatedFunction).not.toHaveBeenCalled()
+  })
+
+  it("rejects foreign wallet origins before opening a console", async () => {
+    show(alice)
+    await expect(
+      fetchApioneWallet({ ...request, baseUrl: "https://example.org" }),
+    ).rejects.toThrow("origin")
+    expect(browser.tabs.create).not.toHaveBeenCalled()
+  })
+
+  it.each(["login", "team", "redirect", "unavailable", "loading"] as const)(
+    "closes the temporary tab when the console shows %s",
+    async (state) => {
+      show(null)
+      vi.useFakeTimers()
+      vi.stubGlobal(
+        "location",
+        new URL(
+          state === "redirect" ? "/other" : "/zh/app/billing",
+          request.baseUrl,
+        ),
+      )
+      document.body.innerText = state === "login" ? "Sign in to APIONE" : ""
+      document.body.innerHTML =
+        '<div class="BillingPage_targetRow__1"></div><div class="BillingPage_targetRow__2"><span>Personal balance</span><b>—</b></div>'
+      if (state === "team")
+        document.body.insertAdjacentHTML(
+          "beforeend",
+          '<div class="BillingPage_targetRow__3"><span>Team balance</span></div>',
+        )
+      if (state === "loading")
+        vi.mocked(browser.tabs.get).mockResolvedValue({
+          status: "loading",
+        } as browser.tabs.Tab)
+      vi.mocked(scripting.executeIsolatedFunction).mockImplementation(
+        async (_tab, reader, args) => reader(...args),
+      )
+      const failure = expect(fetchApioneWallet(request)).rejects.toThrow(
+        state === "login"
+          ? "Sign in"
+          : state === "loading"
+            ? "unavailable"
+            : "personal workspace",
+      )
+      await vi.advanceTimersByTimeAsync(11000)
+      await failure
+      expect(browser.tabs.remove).toHaveBeenCalledWith(44)
+    },
+  )
+
+  it("retains a successful wallet result if the temporary tab already closed", async () => {
+    show(alice)
+    vi.mocked(browser.tabs.remove).mockRejectedValueOnce(
+      new Error("already closed"),
+    )
+    const result = await account.refresh!.refreshAccount(request)
+    expect(result).toMatchObject({
+      success: true,
+      data: {
+        balance: {
+          positions: [{ id: "balance", amount: { value: "1234.56" } }],
+        },
+      },
+    })
   })
   it("keeps a genuine zero", async () => {
     show({ ...alice, amount: "$0.00" })

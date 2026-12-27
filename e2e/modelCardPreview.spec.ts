@@ -61,6 +61,7 @@ const expectedModels = {
   "pm-unknown": ["group-chat"],
   "pm-unpriced": ["group-chat"],
   cubence: ["shared-chat", "shared-schedule", "shared-tier"],
+  apione: ["square-chat", "square-video"],
   daya: ["discount-chat", "image-only"],
   refable: ["dual-price"],
   pmplan: ["plan-chat", "plan-pro"],
@@ -212,7 +213,7 @@ async function createPreviewSession(
     if (id === SCENARIO.MIXED) {
       const count = preview.getByRole("status")
       await expect(count).toContainText(
-        "65/65 scenarios loaded · 79 cards · 49/49 applicable sites · 0 missing · 0 failed · 10 not applicable",
+        "66/66 scenarios loaded · 81 cards · 50/50 applicable sites · 0 missing · 0 failed · 10 not applicable",
       )
     }
   }
@@ -1273,7 +1274,7 @@ test("browses model card workbench", async ({
   await expect(sample("six-groups")).toBeVisible()
   await capture("start", search)
   await preview.getByRole("button", { name: "All sites", exact: true }).click()
-  await expect(preview.getByRole("status")).toContainText("79 cards")
+  await expect(preview.getByRole("status")).toContainText("81 cards")
   await expect(directory.locator("summary").first()).toContainText(
     "Common ratios",
   )
@@ -1375,7 +1376,7 @@ test("locks and restores a sixth group across workbench display settings", async
   await expect(cards).toHaveCount(0)
   await expect(preview.getByText(/Management only ·/)).toHaveCount(7)
   await page.setViewportSize({ width: 1536, height: 1250 })
-  const direct = directory.getByRole("button", { name: "Direct (40)" })
+  const direct = directory.getByRole("button", { name: "Direct (41)" })
   await direct.press("Enter")
   await expect(direct).toBeFocused()
   await previewSession.site("sub2api")
@@ -1503,7 +1504,7 @@ test("navigates and searches the workbench across canvas widths", async ({
   const canvas = toolbar.locator("..")
   await expect(sample("route")).toBeVisible()
   await expect(
-    directory.getByRole("button", { name: "All (59)" }),
+    directory.getByRole("button", { name: "All (60)" }),
   ).toHaveAttribute("aria-pressed", "false")
   await capture("preset", search)
   const heading = sample("route").getByRole("heading", { level: 2 })

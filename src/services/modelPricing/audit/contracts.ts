@@ -94,6 +94,12 @@ const native: Partial<Record<SiteType, Record<string, Fields>>> = {
     },
     groups: { "data[]": "multiplier" },
   },
+  [S.APIONE]: {
+    catalog: {
+      "items[].price":
+        "inputPriceMicro outputPriceMicro cacheReadPriceMicro billingMode",
+    },
+  },
   [S.DAYA]: {
     catalog: {
       "[]": "display_discount_multiplier input_price_per_million output_price_per_million",

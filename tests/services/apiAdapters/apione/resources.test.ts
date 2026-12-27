@@ -2,7 +2,10 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
-import { readAddJobs } from "~/services/accounts/accountKeyAutoProvisioning/addJobs"
+import {
+  actOnAddJob,
+  readAddJobs,
+} from "~/services/accounts/accountKeyAutoProvisioning/addJobs"
 import { resumeAddJobs } from "~/services/accounts/accountKeyAutoProvisioning/runAddJobs"
 import { accountMutations } from "~/services/accounts/accountStorage/accountMutations"
 import { APIONE_KEY_FIELD_IDS as ids } from "~/services/apiAdapters/apione/keyResourceFields"
@@ -13,9 +16,11 @@ import {
 } from "~/services/apiAdapters/contracts/accountKeyResource"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { apiCredentialProfilesStorage } from "~/services/apiCredentialProfiles/storage/profiles"
+import { listKeys } from "~/services/apiService/apione/keys"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { AuthTypeEnum } from "~/types"
 import {
+  ADD_JOB_ACTIONS,
   ADD_JOB_STATUSES,
   ACCOUNT_KEY_AUTO_PROVISION_MODES as modes,
 } from "~/types/accountKeyAutoProvisioning"
@@ -104,7 +109,7 @@ beforeEach(() => {
               id: 3,
               title: "Update",
               body: "Release",
-              startsAt: "2026-12-21T00:00:00Z",
+              createdAt: "2026-12-21T00:00:00Z",
             },
           ],
         })
@@ -161,6 +166,189 @@ it("lists masks, hands off the creation secret and only patches changed fields b
   await collection.delete(item.ref)
   expect(writes.map((x) => x.method)).toEqual(["POST", "PATCH", "DELETE"])
 })
+it("checks a lost creation response against masked inventory without claiming credential delivery or replaying", async () => {
+  emptyInventory = true
+  writeResponse = () => {
+    throw new TypeError("lost")
+  }
+  const { accountId } = await accountMutations.addAccountWithProvisioning(
+    buildSiteAccount({
+      site_type: SITE_TYPES.APIONE,
+      site_url: request.baseUrl,
+      authType: AuthTypeEnum.Cookie,
+      account_info: {
+        ...buildSiteAccount().account_info,
+        id: email,
+        access_token: "",
+      },
+    }),
+    modes.Default,
+  )
+  const job = async () =>
+    (await readAddJobs()).find((item) => item.accountId === accountId)!
+  try {
+    await resumeAddJobs()
+    expect((await job()).status).toBe(ADD_JOB_STATUSES.Uncertain)
+    emptyInventory = false
+    await actOnAddJob(await job(), ADD_JOB_ACTIONS.Check)
+    await resumeAddJobs()
+    expect(await job()).toMatchObject({
+      status: ADD_JOB_STATUSES.Verified,
+      profileIds: [],
+    })
+    expect(writes).toHaveLength(1)
+  } finally {
+    await accountMutations.deleteAccount(accountId)
+  }
+})
+
+it("requires the saved owner and the same document up to dispatch", async () => {
+  await expect(
+    listKeys({ ...request, auth: { authType: AuthTypeEnum.Cookie } }),
+  ).rejects.toMatchObject({ statusCode: 401 })
+  const editor = await (await open()).openCreateEditor("account")
+  vi.mocked(scripting.executeIsolatedFunction).mockImplementation(
+    async (_id, func, args) => {
+      const result = await func(...args)
+      if (args.length === 4) Reflect.deleteProperty(globalThis, String(args[3]))
+      return result
+    },
+  )
+  await expect(editor.submit(editor.initialValues)).rejects.toBeDefined()
+  expect(writes).toHaveLength(0)
+})
+
+it("rejects a changed sign-in between identity verification and dispatch", async () => {
+  const editor = await (await open()).openCreateEditor("account")
+  vi.mocked(fetch).mockImplementationOnce(async () => {
+    localStorage.clear()
+    return Response.json({ data: { user: { email, id: 9 } } })
+  })
+  await expect(editor.submit(editor.initialValues)).rejects.toBeDefined()
+  expect(writes).toHaveLength(0)
+})
+
+it("treats a lost bridge response after dispatch as uncertain", async () => {
+  const editor = await (await open()).openCreateEditor("account")
+  vi.mocked(scripting.executeIsolatedFunction).mockImplementation(
+    async (_id, func, args) => {
+      const result = await func(...args)
+      return writes.length ? undefined : result
+    },
+  )
+  await expect(editor.submit(editor.initialValues)).rejects.toMatchObject({
+    failure: { code: failures.MutationStateUncertain },
+  })
+  expect(writes).toHaveLength(1)
+})
+
+it("keeps read failures retryable if the tab closes during inventory loading", async () => {
+  vi.mocked(scripting.executeIsolatedFunction).mockImplementation(
+    async (_id, func, args) => {
+      const value = await func(...args)
+      if (args.length === 1) throw new Error("tab closed")
+      return value
+    },
+  )
+  await expect(listKeys(request)).rejects.toThrow("tab closed")
+  expect(writes).toHaveLength(0)
+})
+
+it("rejects a non-console request and malformed masked inventory", async () => {
+  await expect(
+    listKeys({ ...request, baseUrl: "https://other.example" }),
+  ).rejects.toThrow("origin")
+  expect(fetch).not.toHaveBeenCalled()
+  listed = { id: "bad" }
+  await expect(listKeys(request)).rejects.toThrow("Invalid APIONE keys")
+})
+
+it.each([
+  "team",
+  "signed-out",
+  "network",
+  "redirect",
+  "missing owner",
+] as const)("prevents writes on %s", async (state) => {
+  const editor = await (await open()).openCreateEditor("account")
+  if (state === "team")
+    localStorage.setItem("apione.current-organization-id:9", "5")
+  if (state === "signed-out") localStorage.clear()
+  if (state === "network")
+    vi.mocked(fetch).mockRejectedValueOnce(new Error("offline"))
+  if (state === "redirect")
+    vi.stubGlobal("location", new URL("https://example.org"))
+  if (state === "missing owner") email = ""
+  await expect(editor.submit(editor.initialValues)).rejects.not.toMatchObject({
+    failure: { code: failures.MutationStateUncertain },
+  })
+  expect(writes).toHaveLength(0)
+})
+
+it("uses the API default group when the key-specific default is absent", async () => {
+  const original = fetch
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+    url.endsWith("/pricing-groups")
+      ? Promise.resolve(
+          Response.json({
+            data: { items: [{ id: 7, name: "API default" }], apiDefaultId: 7 },
+          }),
+        )
+      : original(url, init),
+  )
+  const editor = await (await open()).openCreateEditor("account")
+  expect(editor.initialValues[ids.Group]).toBe("7")
+  expect(
+    editor.validate({ ...editor.initialValues, [ids.Name]: null }).valid,
+  ).toBe(false)
+  await editor.submit({ ...editor.initialValues, [ids.Name]: "personal" })
+  expect(JSON.parse(String(writes[0]?.body))).toMatchObject({
+    pricingGroupId: 7,
+  })
+})
+
+it("keeps a retired group and allowed models editable when the public catalogue is offline", async () => {
+  listed = {
+    pricingGroupId: 0,
+    effectivePricingGroupId: 8,
+    allowedModels: ["retired"],
+    pricingGroupLocked: true,
+  }
+  const keys = await (await open()).openCollection("account")
+  const { ref } = (await keys.list()).items[0]!
+  const original = fetch
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+    url.endsWith("/square/models")
+      ? Promise.reject(new Error("offline"))
+      : original(url, init),
+  )
+  const editor = await keys.openEditEditor(ref)
+  expect(editor.initialValues).toMatchObject({
+    [ids.Group]: "8",
+    [ids.Models]: ["retired"],
+  })
+  expect(editor.validate(editor.initialValues).valid).toBe(true)
+  expect(
+    editor.validate({ ...editor.initialValues, [ids.Name]: " " }).valid,
+  ).toBe(false)
+  expect(
+    editor.validate({ ...editor.initialValues, [ids.Group]: "99" }).valid,
+  ).toBe(false)
+})
+
+it.each([
+  [{ code: "a b" }, "https://apione.ai/?ref=a%20b"],
+  [{ link: "https://other.example" }, null],
+  [{}, null],
+] as const)("checks referral fallback %j", async (summary, expected) => {
+  vi.mocked(fetch)
+    .mockResolvedValueOnce(Response.json({ data: { user: { email, id: 9 } } }))
+    .mockResolvedValueOnce(Response.json({ data: { summary } }))
+  const link = cap.account!.inviteLink!.fetchInviteLink({ request })
+  if (expected) await expect(link).resolves.toBe(expected)
+  else await expect(link).rejects.toThrow("referral")
+})
+
 it("links the one-time key from a background add to the saved APIONE account", async () => {
   emptyInventory = true
   const { accountId } = await accountMutations.addAccountWithProvisioning(
@@ -209,9 +397,38 @@ it("resolves the native referral query and announcement body", async () => {
     "https://apione.ai/?ref=example",
   )
   expect(await cap.site!.announcements!.fetch(request)).toMatchObject([
-    { id: "3", title: "Update", content: "Release" },
+    {
+      id: "3",
+      title: "Update",
+      content: "Release",
+      createdAt: Date.parse("2026-12-21T00:00:00Z"),
+    },
   ])
 })
+it.each(["create", "update", "delete"])(
+  "does not dispatch a cancelled %s",
+  async (action) => {
+    const controller = new AbortController()
+    const session = await open(async () => controller.abort())
+    const keys = await session.openCollection("account")
+    const { ref } = (await keys.list()).items[0]!
+    const options = { signal: controller.signal }
+    const submit = async () => {
+      if (action === "delete") return keys.delete(ref, options)
+      const editor =
+        action === "create"
+          ? await session.openCreateEditor("account")
+          : await keys.openEditEditor(ref)
+      return editor.submit(
+        { ...editor.initialValues, [ids.Name]: "renamed" },
+        options,
+      )
+    }
+    await expect(submit()).rejects.toBeDefined()
+    expect(writes).toHaveLength(0)
+  },
+)
+
 it("checks the saved identity again before a mutation", async () => {
   const collection = await (await open()).openCollection("account")
   const item = (await collection.list()).items[0]!

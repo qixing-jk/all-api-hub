@@ -105,6 +105,14 @@ const facts = (
 type Detail = ApioneKey & { editor?: Awaited<ReturnType<typeof keyEditor>> }
 const locator = (key: ApioneKey) => String(key.id)
 
+/** Preserve background cancellation when no editor signal is supplied. */
+function withSignal(
+  request: ApiServiceRequest,
+  options?: { signal?: AbortSignal },
+) {
+  return options?.signal ? { ...request, abortSignal: options.signal } : request
+}
+
 /** Both detail views resolve their locator against the current personal inventory. */
 async function getKey(request: ApiServiceRequest, id: string): Promise<Detail> {
   const item = (await listKeys(request)).find((key) => locator(key) === id)
@@ -132,23 +140,25 @@ export const apioneKeyResources = defineAccountKeyResourceCapability({
   decodeLocator: (id: string) => id,
   locatorFromListItem: locator,
   locatorFromDetail: locator,
-  list: async ({ request }) => {
-    const items = await listKeys(request)
+  list: async ({ request }, _scope, _query, options) => {
+    const items = await listKeys(withSignal(request, options))
     return { items, total: items.length }
   },
-  get: ({ request }, _scope, id) => getKey(request, id),
+  get: ({ request }, _scope, id, options) =>
+    getKey(withSignal(request, options), id),
   toListFacts: facts,
   toDetailFacts: facts,
-  createEditor: ({ request }, _scope, _options, _inventory, intent) =>
-    keyEditor(request, undefined, intent?.nameHint),
-  getEditDetail: async ({ request }, _scope, id) => {
+  createEditor: ({ request }, _scope, options, _inventory, intent) =>
+    keyEditor(withSignal(request, options), undefined, intent?.nameHint),
+  getEditDetail: async (config, _scope, id, options) => {
+    const request = withSignal(config.request, options)
     const item = await getKey(request, id)
     return { ...item, editor: await keyEditor(request, item) }
   },
   editEditor: (_config, _scope, detail: Detail) => detail.editor!,
-  create: ({ account, request }, scope, command: ApioneKeyChanges) =>
+  create: ({ account, request }, scope, command: ApioneKeyChanges, options) =>
     runNativeResourceMutation({
-      request,
+      request: withSignal(request, options),
       execute: async (scoped) => {
         const { apiKey, secret } = await createKey(scoped, command)
         return {
@@ -176,18 +186,24 @@ export const apioneKeyResources = defineAccountKeyResourceCapability({
       },
       mapFailure: mapAccountKeyResourceFailure,
     }),
-  update: ({ request }, _scope, { current }, command: ApioneKeyChanges) =>
+  update: (
+    { request },
+    _scope,
+    { current },
+    command: ApioneKeyChanges,
+    options,
+  ) =>
     runNativeResourceMutation({
-      request,
+      request: withSignal(request, options),
       execute: async (scoped) =>
         Object.keys(command).length
           ? updateKey(scoped, current.id, command)
           : current,
       mapFailure: mapAccountKeyResourceFailure,
     }),
-  delete: ({ request }, _scope, id) =>
+  delete: ({ request }, _scope, id, options) =>
     runNativeResourceMutation({
-      request,
+      request: withSignal(request, options),
       execute: (scoped) => deleteKey(scoped, Number(id)),
       mapFailure: mapAccountKeyResourceFailure,
     }),

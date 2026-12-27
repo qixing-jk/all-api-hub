@@ -122,7 +122,11 @@ it("reopens an APIONE offset expiry in local time and preserves untouched second
         siteType: SITE_TYPES.APIONE,
         mode: editorModes.Edit,
         fields: [
-          ...apioneFields,
+          ...apioneFields.map((field) =>
+            field.fieldId === apione.Group
+              ? { ...field, readOnly: true }
+              : field,
+          ),
           { fieldId: apione.Enabled, type: types.Boolean },
         ],
         initialValues: values,
@@ -142,6 +146,9 @@ it("reopens an APIONE offset expiry in local time and preserves untouched second
       timeStyle: "short",
     }).format(new Date(expiresAt)),
   )
+  expect(
+    screen.getByText("keyManagement:native.editor.apione.lockedGroup"),
+  ).toBeInTheDocument()
   expect(screen.queryByRole("spinbutton")).toBeNull()
   await userEvent.click(
     screen.getByTestId(KEY_MANAGEMENT_TEST_IDS.nativeEditorSubmitButton),

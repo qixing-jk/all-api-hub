@@ -334,6 +334,24 @@ describe("useAccountDialog save and auto-config flows", () => {
     })
   }
 
+  it("publishes a synchronous APIONE save without a second wallet read", async () => {
+    mockValidateAndSaveAccount.mockResolvedValueOnce({
+      success: true,
+      accountId: "saved-account-id",
+    })
+    const reload = vi.fn()
+    await saveApione(reload)
+    expect(accountStorage.refreshAccount).not.toHaveBeenCalled()
+    expect(reload).toHaveBeenCalledExactlyOnceWith(["saved-account-id"])
+    expect(mockSendRuntimeMessage).toHaveBeenCalledWith(
+      {
+        action: RuntimeActionIds.AccountRefreshCompleted,
+        updatedAccountIds: ["saved-account-id"],
+      },
+      { maxAttempts: 1 },
+    )
+  })
+
   it("publishes a successful APIONE warning retry to the current and other account lists", async () => {
     mockValidateAndSaveAccount.mockResolvedValueOnce({
       success: true,

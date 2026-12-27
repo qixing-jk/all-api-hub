@@ -510,7 +510,7 @@
       "allowWallet": "允许使用余额",
       "allowWalletHelp": "套餐额度用完后，该密钥仍可从账户余额扣费继续使用。",
       "apione": {
-        "awaitingUse": "首次使用后，连续闲置 {{days}} 天到期",
+        "awaitingUse": "首次使用后，连续闲置 {{count}} 天到期",
         "expiryHelp": "设置固定到期时间后，闲置天数不再生效。",
         "idleDays": "闲置多少天后过期（0 表示永不过期）",
         "lockedGroup": "APIONE 已锁定此密钥的计价分组，无法更改。",

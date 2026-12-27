@@ -11,6 +11,7 @@ import {
   createAimlApiCatalogRows,
   createAimlApiCatalogSnapshot,
 } from "~/services/apiAdapters/aimlapi/modelCatalog"
+import { buildApioneCatalog } from "~/services/apiAdapters/apione/modelCatalog"
 import { buildBananaRouterModelCatalog } from "~/services/apiAdapters/bananarouter/modelPricing"
 import { buildCubenceCatalog } from "~/services/apiAdapters/cubence/modelCatalog"
 import { createDahlSnapshot } from "~/services/apiAdapters/dahl/modelPricing"
@@ -52,6 +53,7 @@ import { parseXiaoenPricing } from "~/services/apiAdapters/xiaoen/modelCatalog"
 import { AIMLAPI_CATALOG_PRICING_URL } from "~/services/apiService/aimlapi/constants"
 import { parseAimlApiModelCatalog } from "~/services/apiService/aimlapi/models"
 import { parseAimlApiPrices } from "~/services/apiService/aimlapi/pricing"
+import { parseSquare } from "~/services/apiService/apione/catalog"
 import {
   parseBananaRouterGroups,
   parseBananaRouterModels,
@@ -232,6 +234,7 @@ export const projections: {
       parseCubenceModels(p.plaza),
       parseCubenceGroups(p.groups),
     ),
+  apione: (p) => buildApioneCatalog(parseSquare(p.catalog)),
   daya: (p) => buildDayaCatalog(p.catalog, base),
   refable: (p) =>
     buildRefableCatalog(

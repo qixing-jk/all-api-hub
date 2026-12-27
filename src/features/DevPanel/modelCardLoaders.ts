@@ -15,6 +15,7 @@ import {
   createAimlApiCatalogRows,
   createAimlApiCatalogSnapshot,
 } from "~/services/apiAdapters/aimlapi/modelCatalog"
+import { buildApioneCatalog } from "~/services/apiAdapters/apione/modelCatalog"
 import { buildBananaRouterModelCatalog } from "~/services/apiAdapters/bananarouter/modelPricing"
 import type { ProviderModelCatalogCapability } from "~/services/apiAdapters/contracts/providerModelCatalog"
 import { buildCubenceCatalog } from "~/services/apiAdapters/cubence/modelCatalog"
@@ -88,6 +89,7 @@ import { extractAIHubMixData } from "~/services/apiService/aihubmix/transport"
 import { AIMLAPI_CATALOG_PRICING_URL } from "~/services/apiService/aimlapi/constants"
 import { parseAimlApiModelCatalog } from "~/services/apiService/aimlapi/models"
 import { parseAimlApiPrices } from "~/services/apiService/aimlapi/pricing"
+import { parseSquare } from "~/services/apiService/apione/catalog"
 import {
   parseBananaRouterGroups,
   parseBananaRouterModels,
@@ -145,6 +147,7 @@ import { normalizeModelDescriptors } from "~/services/models/modelDescriptor"
 import { API_TYPES } from "~/services/verification/aiApiVerification"
 
 import {
+  apione,
   cubence,
   daya,
   grsai,
@@ -567,6 +570,9 @@ const loaders: Record<SyncModelSample, (selected?: string) => ModelListItem[]> =
         parseCubenceModels(cubence.plaza),
         parseCubenceGroups(cubence.groups),
       ),
+    ),
+    apione: accountPacket("apione", () =>
+      buildApioneCatalog(parseSquare(apione)),
     ),
     daya: accountPacket("daya", () =>
       buildDayaCatalog(daya, "https://preview-daya.example.invalid"),

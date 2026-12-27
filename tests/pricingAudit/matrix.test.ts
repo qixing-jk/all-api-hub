@@ -89,7 +89,7 @@ it("accounts for every supported route and every required raw dependency", () =>
     ]),
   )
   expect(Object.fromEntries(counts)).toEqual({
-    [routes.DirectPricing]: 40,
+    [routes.DirectPricing]: 41,
     [routes.ProviderCatalog]: 7,
     [routes.TokenScopedRuntimeCatalog]: 2,
     [routes.Unsupported]: 3,

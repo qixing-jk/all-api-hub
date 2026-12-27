@@ -554,6 +554,17 @@ export function useAccountDialogSaveWorkflow({
               }
             : undefined,
         )
+      } else if (savedAccountId && !partial) {
+        // The synchronous wallet read already persisted the balance.
+        void publishPostSaveRefresh(
+          savedAccountId,
+          onPostSaveAccountRefresh,
+        ).catch((error) =>
+          logger.warn("Post-save list update failed", {
+            accountId: savedAccountId,
+            error: getErrorMessage(error),
+          }),
+        )
       }
 
       if (result.provisioningQueued === false)

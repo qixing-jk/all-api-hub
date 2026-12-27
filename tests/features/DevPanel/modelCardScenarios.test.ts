@@ -30,7 +30,7 @@ it("accounts for every registered site exactly once and identifies unsupported s
     routes.filter(
       (route) => route === MODEL_LIST_ACCOUNT_SOURCE_ROUTES.DirectPricing,
     ),
-  ).toHaveLength(40)
+  ).toHaveLength(41)
   expect(
     routes.filter(
       (route) => route === MODEL_LIST_ACCOUNT_SOURCE_ROUTES.ProviderCatalog,

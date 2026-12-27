@@ -1,11 +1,15 @@
 import { SITE_TYPES } from "~/constants/siteType"
-import { APIONE_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
+import {
+  APIONE_ORIGIN,
+  APIONE_SQUARE_PATH,
+} from "~/services/accountSiteDefinitions/identifiers"
 import { ApiError } from "~/services/apiTransport/errors"
 import {
   reportSiteRateLimitResponse,
   withSiteApiRequestTask,
 } from "~/services/apiTransport/siteRequestLimiter"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
+import { observePricingWire } from "~/services/modelPricing/audit/session"
 import { isRecord } from "~/utils/core/object"
 
 /** The square includes generation models omitted from the web chat picker. */
@@ -23,7 +27,8 @@ export function fetchSquare(
 
 /** Read the anonymous catalogue without sending console credentials. */
 async function readSquare(signal?: AbortSignal) {
-  const response = await fetch(APIONE_ORIGIN + "/maxx-api/square/models", {
+  const url = APIONE_ORIGIN + APIONE_SQUARE_PATH
+  const response = await fetch(url, {
     credentials: "omit",
     signal,
     cache: "no-store",
@@ -31,7 +36,15 @@ async function readSquare(signal?: AbortSignal) {
   reportSiteRateLimitResponse(APIONE_ORIGIN, response)
   if (!response.ok)
     throw new ApiError("APIONE model catalogue unavailable", response.status)
-  const items: unknown = (await response.json())?.data?.items
+  const raw: unknown = await response.json()
+  if (import.meta.env.MODE === "development" || import.meta.env.MODE === "test")
+    observePricingWire(SITE_TYPES.APIONE, url, raw)
+  return parseSquare(isRecord(raw) ? raw.data : undefined)
+}
+
+/** Parse the public response payload shared with the offline pricing audit. */
+export function parseSquare(payload: unknown) {
+  const items = isRecord(payload) ? payload.items : undefined
   if (!Array.isArray(items))
     throw new ApiError("Invalid APIONE model catalogue")
   return items.map((item: unknown) => {

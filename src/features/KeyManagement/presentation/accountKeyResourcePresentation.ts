@@ -194,7 +194,7 @@ const nativeDetailFacts = (
         value:
           fact.idleDays !== undefined
             ? t("keyManagement:native.editor.apione.awaitingUse", {
-                days: fact.idleDays,
+                count: fact.idleDays,
               })
             : fact.timestampMs === ACCOUNT_KEY_EXPIRY_STATES.Never
               ? t("keyManagement:keyDetails.neverExpires")

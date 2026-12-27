@@ -534,7 +534,9 @@
       "allowWallet": "Permitir uso del saldo",
       "allowWalletHelp": "Permite que esta clave siga funcionando con el saldo de la cuenta cuando se agote la cuota del plan.",
       "apione": {
-        "awaitingUse": "Tras el primer uso, vence después de {{days}} días de inactividad",
+        "awaitingUse_one": "Tras el primer uso, vence después de {{count}} día de inactividad",
+        "awaitingUse_many": "Tras el primer uso, vence después de {{count}} días de inactividad",
+        "awaitingUse_other": "Tras el primer uso, vence después de {{count}} días de inactividad",
         "expiryHelp": "La fecha de vencimiento fija tiene prioridad sobre la inactividad.",
         "idleDays": "Días de inactividad hasta el vencimiento (0 para nunca)",
         "lockedGroup": "APIONE bloqueó el grupo de precios de esta clave.",

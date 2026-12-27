@@ -522,7 +522,8 @@
       "allowWallet": "Guthaben zulassen",
       "allowWalletHelp": "Lässt diesen Schlüssel nach Ausschöpfen des Kontingents weiter über das Kontoguthaben laufen.",
       "apione": {
-        "awaitingUse": "Ab erster Nutzung nach {{days}} Tagen Inaktivität",
+        "awaitingUse_one": "Ab erster Nutzung nach {{count}} Tag Inaktivität",
+        "awaitingUse_other": "Ab erster Nutzung nach {{count}} Tagen Inaktivität",
         "expiryHelp": "Ein festes Ablaufdatum hat Vorrang vor der Inaktivitätsfrist.",
         "idleDays": "Ablauf nach inaktiven Tagen (0 für nie)",
         "lockedGroup": "APIONE hat die Preisgruppe dieses Schlüssels gesperrt.",

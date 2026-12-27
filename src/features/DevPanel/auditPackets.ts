@@ -167,6 +167,7 @@ export const auditPackets = {
     },
   },
   cubence: access.cubence,
+  apione: { catalog: access.apione },
   daya: { catalog: access.daya },
   refable: access.refable,
   qulink: { pricing: catalog.qulink },
