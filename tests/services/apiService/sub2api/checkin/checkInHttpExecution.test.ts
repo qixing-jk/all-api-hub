@@ -56,6 +56,7 @@ import { userCommandExecution } from "~~/tests/services/protectionBypass/fixture
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
 import { installCheckInPageFetch } from "~~/tests/test-utils/checkInPageFetch"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
+import { availableHqbWidget } from "~~/tests/test-utils/hqbWidget"
 
 type HttpReply = { status: number; body: unknown }
 
@@ -344,6 +345,15 @@ const protocols = [
     receipt: () => ({ checked_in_today: true, today_amount: 1 }),
   },
   {
+    name: "ZDXJL",
+    methodId: AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn,
+    routedHosts: ["https://zdxjl.com"],
+    statusPath: "/api/v1/activity/state",
+    claimPath: "/api/v1/activity/checkin",
+    status: (checked: boolean) => ({ checked_in_today: checked }),
+    receipt: () => ({ already_checked_in: false, amount: 0.37 }),
+  },
+  {
     name: "BaiAPI",
     methodId: AUTO_CHECKIN_METHOD_IDS.BaiApiDailyCheckIn,
     statusPath: "/api/v1/daily-rewards/checkin/status",
@@ -444,6 +454,44 @@ const protocols = [
       },
     }),
   },
+  {
+    name: "NBAPI",
+    routedHosts: ["https://nbapi.moyuhut.top"],
+    methodId: AUTO_CHECKIN_METHOD_IDS.NbapiDailyCheckIn,
+    statusPath: "/api/v1/user/daily-checkin",
+    claimPath: "/api/v1/user/daily-checkin/claim",
+    status: (checked: boolean) => ({
+      checked_in: checked,
+      balance: checked ? 23 : 10,
+      reward: checked ? 13 : null,
+      checkin_date: checked
+        ? getDayKeyFromUnixSeconds(Date.now() / 1000, "Asia/Shanghai")
+        : null,
+      next_reset_at: new Date(
+        Date.parse(
+          getDayKeyFromUnixSeconds(Date.now() / 1000, "Asia/Shanghai") +
+            "T00:00:00+08:00",
+        ) + 86_400_000,
+      ).toISOString(),
+      min_reward: 5,
+      max_reward: 20,
+    }),
+    receipt: () => ({
+      claimed: true,
+      already_checked_in: false,
+      reward: 13,
+      balance: 23,
+      checked_in_at: new Date().toISOString(),
+      next_reset_at: new Date(
+        Date.parse(
+          getDayKeyFromUnixSeconds(Date.now() / 1000, "Asia/Shanghai") +
+            "T00:00:00+08:00",
+        ) + 86_400_000,
+      ).toISOString(),
+      min_reward: 5,
+      max_reward: 20,
+    }),
+  },
 ]
 
 const statusProtocols: HttpCheckInProtocol[] = [
@@ -474,6 +522,18 @@ const statusProtocols: HttpCheckInProtocol[] = [
       }
     },
     receipt: () => ({ code: 0, data: { amount: 50 } }),
+  },
+  {
+    name: "Huaqiangbei",
+    methodId: AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn,
+    statusPath: "/api/checkin/status",
+    status: (checked) => ({
+      ...availableHqbWidget,
+      checked,
+      today_amount: 8.75,
+      balance: 12.75,
+    }),
+    receipt: () => ({ code: 0, data: { amount: 8.75, balance: 12.75 } }),
   },
   {
     name: "OmniAi",
@@ -3154,6 +3214,7 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
     protocol.methodId === AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn ||
     protocol.methodId === gugugaProtocol.methodId ||
     protocol.methodId === AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn ||
+    protocol.methodId === AUTO_CHECKIN_METHOD_IDS.NbapiDailyCheckIn ||
     protocol.methodId === gogogoProtocol.methodId
       ? [get]
       : []
@@ -3274,6 +3335,7 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
       kind: "executed",
       result:
         protocol.methodId === xishuProtocol.methodId ||
+        protocol.methodId === AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn ||
         protocol.methodId === AUTO_CHECKIN_METHOD_IDS.HanhegufeiDailyCheckIn
           ? {
               status: "already_checked",

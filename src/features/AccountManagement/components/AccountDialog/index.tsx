@@ -256,8 +256,7 @@ export default function AccountDialog({
       return
     cancelTokenVerification()
     const result = await handlers.handleSaveAccount(options)
-    if (result?.success && !handlers.shouldDeferAccountSaveSuccess(result))
-      onSuccess(result)
+    if (result?.success) onSuccess(result)
     return result
   }
   const saveWithMigrationConfirmation = useAccountMigrationConfirmation({
@@ -759,49 +758,58 @@ export default function AccountDialog({
           isCreatingToken ? (
             <div ref={creation.setFooter} />
           ) : (
-            <ActionButtons
-              balanceOnly={siteOnboarding?.balanceOnly}
-              showAccountActions={activeTokenSetup}
-              compactTokenActions={
-                tokenStep ? (
-                  <div
-                    ref={setTokenStepActions}
-                    className="w-full min-w-0 sm:ml-auto sm:w-auto"
-                  />
-                ) : undefined
-              }
-              migrationStaged={
-                handlers.detectionFeedback?.kind ===
-                PROTOCOL_TRANSITION_KINDS.StagedMigration
-              }
-              hasValidationIssues={hasValidationIssues}
-              mode={mode}
-              url={state.url}
-              autoDetectPresentation={autoDetectPresentation?.action}
-              phase={state.phase}
-              formSource={state.formSource}
-              isDetecting={state.isDetecting}
-              onAutoDetect={handlers.handleAutoDetect}
-              detectFromCredential={
-                needsAimlApiVerification && hasManagementAccessToken
-              }
-              onShowManualForm={handlers.handleShowManualForm}
-              onClose={handleClose}
-              isFormValid={state.isFormValid}
-              isSubmissionBlocked={
-                isAccountSubmissionBlocked || recoveryContinuation?.isOpening
-              }
-              isSaving={state.isSaving}
-              onAutoConfig={async () => {
-                if (!formElementRef.current?.reportValidity()) return
-                cancelTokenVerification()
-                return handlers.handleAutoConfig()
-              }}
-              isAutoConfiguring={state.isAutoConfiguring}
-              accountPostSaveWorkflowStep={state.accountPostSaveWorkflowStep}
-              // ensure submit button in footer can submit the form by linking via form id
-              formId={ACCOUNT_FORM_ID}
-            />
+            <>
+              {state.showProvisioningHint &&
+                state.phase === ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM &&
+                !tokenStep && (
+                  <p className="mb-density-2 text-xs text-muted-foreground">
+                    {tAccountDialog("backgroundKeys.notice")}
+                  </p>
+                )}
+              <ActionButtons
+                balanceOnly={siteOnboarding?.balanceOnly}
+                showAccountActions={activeTokenSetup}
+                compactTokenActions={
+                  tokenStep ? (
+                    <div
+                      ref={setTokenStepActions}
+                      className="w-full min-w-0 sm:ml-auto sm:w-auto"
+                    />
+                  ) : undefined
+                }
+                migrationStaged={
+                  handlers.detectionFeedback?.kind ===
+                  PROTOCOL_TRANSITION_KINDS.StagedMigration
+                }
+                hasValidationIssues={hasValidationIssues}
+                mode={mode}
+                url={state.url}
+                autoDetectPresentation={autoDetectPresentation?.action}
+                phase={state.phase}
+                formSource={state.formSource}
+                isDetecting={state.isDetecting}
+                onAutoDetect={handlers.handleAutoDetect}
+                detectFromCredential={
+                  needsAimlApiVerification && hasManagementAccessToken
+                }
+                onShowManualForm={handlers.handleShowManualForm}
+                onClose={handleClose}
+                isFormValid={state.isFormValid}
+                isSubmissionBlocked={
+                  isAccountSubmissionBlocked || recoveryContinuation?.isOpening
+                }
+                isSaving={state.isSaving}
+                onAutoConfig={async () => {
+                  if (!formElementRef.current?.reportValidity()) return
+                  cancelTokenVerification()
+                  return handlers.handleAutoConfig()
+                }}
+                isAutoConfiguring={state.isAutoConfiguring}
+                accountPostSaveWorkflowStep={state.accountPostSaveWorkflowStep}
+                // ensure submit button in footer can submit the form by linking via form id
+                formId={ACCOUNT_FORM_ID}
+              />
+            </>
           )
         }
       >

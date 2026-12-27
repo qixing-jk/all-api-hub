@@ -1,3 +1,4 @@
+import { act, renderHook } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -5,6 +6,7 @@ import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { SITE_TYPES } from "~/constants/siteType"
 import * as userPreferencesContext from "~/contexts/UserPreferencesContext"
 import AutoCheckin from "~/entrypoints/options/pages/AutoCheckin"
+import { useAutoCheckinStatusWorkspace } from "~/features/AutoCheckin/workspace/useAutoCheckinStatusWorkspace"
 import { DevPanel } from "~/features/DevPanel/DevPanel"
 import { DevPanelProvider } from "~/features/DevPanel/DevPanelSectionsContext"
 import { UpdateLogDialogProvider } from "~/features/UpdateLog"
@@ -363,6 +365,53 @@ describe("AutoCheckin quick run", () => {
         name: "autoCheckin:execution.retryStatusLoad",
       }),
     ).not.toBeInTheDocument()
+  })
+
+  it("keeps the latest website account without dropping other pending lookups", async () => {
+    const pending = createDeferred<void>()
+    const lookups: string[] = []
+    sendAutoCheckinMessageMock.mockImplementation(async (type, payload) => {
+      if (type === AutoCheckinMessageTypes.GetAccountInfo) {
+        const id = payload.accountId
+        lookups.push(id)
+        await pending.promise
+        return { success: true, data: buildDisplaySiteData({ id }) }
+      }
+      return {
+        success: true,
+        data: {
+          perAccount: {
+            website: {
+              accountId: "website",
+              accountName: "Website",
+              status: CHECKIN_RESULT_STATUS.SKIPPED,
+              reasonCode: "manual_checkin_required",
+              timestamp: 1,
+            },
+            other: {
+              accountId: "other",
+              accountName: "Other",
+              status: CHECKIN_RESULT_STATUS.SUCCESS,
+              timestamp: 2,
+            },
+          },
+        },
+      }
+    })
+    const { result } = renderHook(() => useAutoCheckinStatusWorkspace(false))
+    await waitFor(() => expect(lookups).toHaveLength(2))
+    const saved = buildSiteAccount({
+      id: "website",
+      site_url: "https://updated.example",
+    })
+    vi.mocked(accountQueries.getAllAccounts).mockResolvedValue([saved])
+    await act(async () => {
+      await result.current.loadStatus()
+      pending.resolve()
+    })
+    expect(result.current.accountInfoById.website?.baseUrl).toBe(saved.site_url)
+    expect(result.current.accountInfoById.other?.id).toBe("other")
+    expect(lookups).toHaveLength(2)
   })
 
   it("refreshes the displayed CNY reward when the saved account rate changes", async () => {

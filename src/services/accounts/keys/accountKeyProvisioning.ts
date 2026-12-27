@@ -1,25 +1,40 @@
+import type { AddJob } from "~/services/accounts/accountKeyAutoProvisioning/addJobs"
+import { checkAddJobBeforeRepair } from "~/services/accounts/accountKeyAutoProvisioning/repairGuard"
+import {
+  ACCOUNT_SITE_CREATED_TOKEN_SECRET_HANDLING,
+  getAccountSiteProductProfile,
+} from "~/services/accounts/accountSiteProfile"
 import {
   accountKeySourceSignature,
   prepareDefaultAccountKeyCreation,
+  type AccountKeyCreationOptions,
   type AccountKeyCreationPlan,
   type AccountKeyCreationResult,
 } from "~/services/accounts/keys/accountKeyCreation"
 import { analyzeAccountKeyProvisioningSnapshot } from "~/services/accounts/keys/accountKeyInventoryReconciliation"
-import { isInferenceCapableAccountRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
+import {
+  isActiveAccountRuntimeKey,
+  isInferenceCapableAccountRuntimeKey,
+} from "~/services/accounts/keys/accountRuntimeKeys"
 import {
   createDisplayAccountApiContext,
   fetchDisplayAccountRuntimeKeys,
 } from "~/services/accounts/utils/apiServiceRequest"
 import {
   AccountKeyResourceError,
+  ACCOUNT_KEY_RESOURCE_FAILURE_CODES as Failure,
+  ACCOUNT_KEY_REQUIREMENT_PROVISIONING_KINDS as ProvisioningKinds,
   type AccountKeyResourceEditor,
   type AccountKeyResourceSession,
   type EditableResourceProjection,
   type ResourceOperationOptions,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
-import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
+import { NATIVE_RESOURCE_MUTATION_CERTAINTIES as Certainty } from "~/services/apiAdapters/contracts/resourceNative"
 import type { DisplaySiteData } from "~/types"
-import type { AccountKeyAutoProvisionMode } from "~/types/accountKeyAutoProvisioning"
+import {
+  ACCOUNT_KEY_AUTO_PROVISION_MODES as Modes,
+  type AccountKeyAutoProvisionMode,
+} from "~/types/accountKeyAutoProvisioning"
 
 export type AccountKeyProvisioningEntry = {
   readonly key: string
@@ -30,14 +45,25 @@ export type AccountKeyProvisioningEntry = {
 
 export type AccountKeyProvisioningPlan = {
   readonly coveredCount: number
+  readonly coveredKeys?: ReadonlySet<string>
   readonly entries: readonly AccountKeyProvisioningEntry[]
 }
 
-type Options = ResourceOperationOptions & {
-  protectionBypassExecution?: ProtectionBypassExecution
+type Options = Omit<AccountKeyCreationOptions, "intent"> & {
+  backgroundAdd?: boolean
+  inputJob?: AddJob
 }
 
-const writeGuards = new Map<string, "pending" | "applied" | "uncertain">()
+const DEFAULT_REQUIREMENT_KEY = "default"
+const WriteState = {
+  Pending: "pending",
+  Applied: "applied",
+  Uncertain: "uncertain",
+} as const
+const writeGuards = new Map<
+  string,
+  (typeof WriteState)[keyof typeof WriteState]
+>()
 type WriteGuards = typeof writeGuards
 
 type AccountKeyProvisioningSource = {
@@ -64,7 +90,10 @@ const assertWritable = (guards: WriteGuards, identity: string) => {
   const guard = guards.get(identity)
   if (guard)
     throw new AccountKeyResourceError({
-      code: guard === "uncertain" ? "mutation_state_uncertain" : "unavailable",
+      code:
+        guard === WriteState.Uncertain
+          ? Failure.MutationStateUncertain
+          : Failure.Unavailable,
     })
 }
 
@@ -81,33 +110,33 @@ function once(
   return (values?: EditableResourceProjection) =>
     (pending ??= Promise.resolve().then(async () => {
       assertWritable(guards, identity)
-      guards.set(identity, "pending")
+      guards.set(identity, WriteState.Pending)
       let writeStarted = false
       try {
         const result = await operation(values, () => {
           writeStarted = true
         })
-        guards.set(identity, "applied")
+        guards.set(identity, WriteState.Applied)
         return result
       } catch (error) {
         if (
           (error instanceof AccountKeyResourceError &&
-            error.failure.code === "mutation_state_uncertain") ||
+            error.failure.code === Failure.MutationStateUncertain) ||
           (writeStarted &&
             !(
               error instanceof AccountKeyResourceError &&
-              error.mutationCertainty === "not-applied"
+              error.mutationCertainty === Certainty.NotApplied
             ))
         ) {
-          guards.set(identity, "uncertain")
+          guards.set(identity, WriteState.Uncertain)
           if (
             error instanceof AccountKeyResourceError &&
-            error.failure.code === "mutation_state_uncertain"
+            error.failure.code === Failure.MutationStateUncertain
           )
             throw error
           throw new AccountKeyResourceError(
-            { code: "mutation_state_uncertain" },
-            "possibly-applied",
+            { code: Failure.MutationStateUncertain },
+            Certainty.PossiblyApplied,
           )
         } else {
           guards.delete(identity)
@@ -122,15 +151,31 @@ function once(
 export async function prepareAccountKeyProvisioning(
   account: DisplaySiteData,
   mode: AccountKeyAutoProvisionMode,
-  options: Options = {},
+  { inputJob, ...options }: Options = {},
 ): Promise<AccountKeyProvisioningPlan> {
   options.signal?.throwIfAborted()
+  const guard = options.backgroundAdd
+    ? undefined
+    : await checkAddJobBeforeRepair(account, inputJob)
+  const admit = guard?.beforeMutationDispatch
+  if (admit) {
+    const previous = options.beforeMutationDispatch
+    // Only the standalone repair check can be reconstructed in the background.
+    options.beforeMutationDispatch = previous
+      ? async () => {
+          await previous()
+          await admit()
+        }
+      : admit
+  }
   const { accountKeyResources, request } = createDisplayAccountApiContext(
     account,
     options.protectionBypassExecution,
   )
   if (!accountKeyResources)
-    throw new AccountKeyResourceError({ code: "unavailable" })
+    throw new AccountKeyResourceError({ code: Failure.Unavailable })
+  if (options.beforeMutationDispatch)
+    request.beforeMutationDispatch = options.beforeMutationDispatch
   const session = await accountKeyResources.open(
     {
       account,
@@ -138,7 +183,14 @@ export async function prepareAccountKeyProvisioning(
     },
     options,
   )
-  return preparePlan(
+  // Preserve the previous default one-time flow: any existing key suppresses another creation.
+  const keepExisting =
+    options.backgroundAdd &&
+    mode === Modes.Default &&
+    getAccountSiteProductProfile(account.siteType).createdToken
+      .secretHandling ===
+      ACCOUNT_SITE_CREATED_TOKEN_SECRET_HANDLING.OneTimeSecretDialog
+  const plan = await preparePlan(
     {
       identity: accountKeySourceSignature(account),
       label: account.name,
@@ -151,7 +203,9 @@ export async function prepareAccountKeyProvisioning(
           })
         ).some(
           (key) =>
-            key.status === "active" && isInferenceCapableAccountRuntimeKey(key),
+            keepExisting ||
+            (isActiveAccountRuntimeKey(key) &&
+              isInferenceCapableAccountRuntimeKey(key)),
         ),
       prepareDefaultCreation: (operationOptions) =>
         prepareDefaultAccountKeyCreation(account, {
@@ -161,8 +215,17 @@ export async function prepareAccountKeyProvisioning(
     },
     mode,
     options,
-    writeGuards,
+    options.backgroundAdd ? new Map() : writeGuards,
+    inputJob?.completed,
   )
+  if (!guard) return plan
+  return {
+    ...plan,
+    entries: plan.entries.map((entry) => ({
+      ...entry,
+      create: (values) => guard.run(() => entry.create(values), entry.key),
+    })),
+  }
 }
 
 /** Plans against adapter facts while keeping coverage, validation and write guards in one owner. */
@@ -171,6 +234,7 @@ async function preparePlan(
   mode: AccountKeyAutoProvisionMode,
   options: Options,
   guards: WriteGuards,
+  completed: readonly string[] = [],
 ): Promise<AccountKeyProvisioningPlan> {
   options.signal?.throwIfAborted()
   const { session } = source
@@ -190,7 +254,7 @@ async function preparePlan(
       const validation = editor.validate(projection)
       if (!validation.valid)
         throw new AccountKeyResourceError({
-          code: "validation_failed",
+          code: Failure.ValidationFailed,
           fieldIssues: validation.issues,
         })
       markWriteStarted()
@@ -199,13 +263,13 @@ async function preparePlan(
     }),
   })
 
-  if (mode === "all-groups" && session.provisioning) {
+  if (mode === Modes.AllGroups && session.provisioning) {
     const provisioning = session.provisioning
     const snapshot = await provisioning.inspect(options)
     const analysis = analyzeAccountKeyProvisioningSnapshot(snapshot)
     if (analysis.incomplete)
       throw new AccountKeyResourceError(
-        snapshot.partialFailure ?? { code: "unavailable" },
+        snapshot.partialFailure ?? { code: Failure.Unavailable },
       )
     const entries: AccountKeyProvisioningEntry[] = []
     if (!snapshot.requirements.length) {
@@ -215,8 +279,8 @@ async function preparePlan(
         !snapshot.items.length &&
         snapshot.emptyRequirementsAction === "default-creation"
       )
-        return preparePlan(source, "default", options, guards)
-      throw new AccountKeyResourceError({ code: "unavailable" })
+        return preparePlan(source, Modes.Default, options, guards, completed)
+      throw new AccountKeyResourceError({ code: Failure.Unavailable })
     }
     for (const requirement of snapshot.requirements) {
       options.signal?.throwIfAborted()
@@ -224,8 +288,10 @@ async function preparePlan(
         guards.delete(identity(requirement.requirementKey))
         continue
       }
+      // A prior page may have confirmed this group before inventory caught up.
+      if (completed.includes(requirement.requirementKey)) continue
       assertWritable(guards, identity(requirement.requirementKey))
-      if (requirement.provisioning.kind === "input-required") {
+      if (requirement.provisioning.kind === ProvisioningKinds.InputRequired) {
         entries.push(
           editorEntry(
             requirement.requirementKey,
@@ -252,19 +318,22 @@ async function preparePlan(
                 requirement.requirementKey,
                 options,
               )
-              if (result.certainty !== "applied")
+              if (result.certainty !== Certainty.Applied)
                 throw new AccountKeyResourceError(
                   {
                     ...result.failure,
-                    ...(result.certainty !== "not-applied"
-                      ? { code: "mutation_state_uncertain" as const }
+                    ...(result.certainty !== Certainty.NotApplied
+                      ? { code: Failure.MutationStateUncertain }
                       : {}),
                   },
-                  result.certainty === "not-applied"
-                    ? "not-applied"
-                    : "possibly-applied",
+                  result.certainty === Certainty.NotApplied
+                    ? Certainty.NotApplied
+                    : Certainty.PossiblyApplied,
                 )
               const { ref, createdSecret } = result.value
+              // Capture the response before any optional detail read can stall or lose it.
+              if (options.backgroundAdd)
+                return { ref, facts: null, createdSecret }
               let facts: AccountKeyCreationResult["facts"] = null
               try {
                 facts = await (
@@ -279,25 +348,35 @@ async function preparePlan(
         })
       }
     }
-    return { coveredCount: analysis.coveredRequirementKeys.size, entries }
+    return {
+      coveredCount: analysis.coveredRequirementKeys.size,
+      coveredKeys: analysis.coveredRequirementKeys,
+      entries,
+    }
   }
 
   if (await source.hasUsableRuntimeKey(options)) {
-    guards.delete(identity("default"))
-    return { coveredCount: 1, entries: [] }
+    guards.delete(identity(DEFAULT_REQUIREMENT_KEY))
+    return {
+      coveredCount: 1,
+      coveredKeys: new Set([DEFAULT_REQUIREMENT_KEY]),
+      entries: [],
+    }
   }
-  assertWritable(guards, identity("default"))
+  if (completed.includes(DEFAULT_REQUIREMENT_KEY))
+    return { coveredCount: 0, entries: [] }
+  assertWritable(guards, identity(DEFAULT_REQUIREMENT_KEY))
   const defaultPlan = await source.prepareDefaultCreation(options)
   if (defaultPlan.kind === "ready")
     return {
       coveredCount: 0,
       entries: [
         {
-          key: "default",
+          key: DEFAULT_REQUIREMENT_KEY,
           label: source.label,
           create: once(
             guards,
-            identity("default"),
+            identity(DEFAULT_REQUIREMENT_KEY),
             (_values, markWriteStarted) => {
               options.signal?.throwIfAborted()
               markWriteStarted()
@@ -312,7 +391,7 @@ async function preparePlan(
     coveredCount: 0,
     entries: [
       editorEntry(
-        "default",
+        DEFAULT_REQUIREMENT_KEY,
         source.label,
         await session.openCreateEditor(scope.scopeKey, options),
       ),

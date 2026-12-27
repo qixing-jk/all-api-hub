@@ -14,6 +14,7 @@ import {
   type KimiOpenPlatformAuthConfig,
   type Sub2ApiAuthConfig,
 } from "~/types"
+import type { AccountKeyAutoProvisionMode } from "~/types/accountKeyAutoProvisioning"
 import type { AccountLoginConfiguration } from "~/types/accountLogin"
 import type { CheckInMethodSelection } from "~/types/checkIn"
 import type { AccountMigrationConfirmation } from "~/types/serviceResponse"
@@ -61,7 +62,10 @@ export type LoadedSub2ApiAuth = Readonly<
 >
 
 export interface AccountCreateRequest extends AccountSaveInput {
-  options?: AccountSaveOptions & { skipAutoProvisionKeyOnAccountAdd?: boolean }
+  options?: AccountSaveOptions & {
+    skipAutoProvisionKeyOnAccountAdd?: boolean
+    backgroundProvisioning?: AccountKeyAutoProvisionMode
+  }
 }
 
 export interface AccountUpdateRequest extends AccountSaveInput {

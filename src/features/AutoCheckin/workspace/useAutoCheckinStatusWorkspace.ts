@@ -1,11 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { RuntimeActionIds } from "~/constants/runtimeActions"
+import {
+  getManualCheckInTimeZone,
+  useManualCheckInDayChange,
+} from "~/features/CheckIn/useManualCheckInDayChange"
 import { loginProviderEvidence } from "~/services/accountLogin/providerEvidence"
+import { accountPresentation } from "~/services/accounts/accountStorage/accountPresentation"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
-import { refreshAutoCheckinAccountSnapshots } from "~/services/checkin/autoCheckin/accountSnapshot"
+import {
+  refreshAutoCheckinAccountSnapshots,
+  withoutManualRewardObservation,
+} from "~/services/checkin/autoCheckin/accountSnapshot"
 import { isAutomaticCheckInConfiguredForAccount } from "~/services/checkin/autoCheckin/discovery/inspection"
+import { isWebsiteCheckInRequired } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { sendAutoCheckinMessage } from "~/services/checkin/autoCheckin/messaging"
+import { isCheckInObservationCurrent } from "~/services/checkin/statusObservation"
 import { AutoCheckinMessageTypes } from "~/services/runtimeMessaging/messageTypes"
 import {
   siteTypeObservations,
@@ -71,6 +81,7 @@ export function useAutoCheckinStatusWorkspace(autoCheckinEnabled: boolean) {
   >({})
   const activeStatusLoadCountRef = useRef(0)
   const latestStatusLoadIdRef = useRef(0)
+  const websiteAccountLoadIdsRef = useRef(new Map<string, number>())
   const attemptedAccountInfoIdsRef = useRef<Set<string>>(new Set())
 
   const loadStatus = useCallback(async () => {
@@ -110,6 +121,27 @@ export function useAutoCheckinStatusWorkspace(autoCheckinEnabled: boolean) {
       }
 
       if (loadId === latestStatusLoadIdRef.current) {
+        // A saved account can change methods without changing its id. Project
+        // website actions from this load, even when the result is unchanged.
+        const websiteAccounts = accountSetup.accounts.filter((account) => {
+          const result = displayStatus?.perAccount?.[account.id]
+          return result && isWebsiteCheckInRequired(result)
+        })
+        if (websiteAccounts.length) {
+          const fresh = accountPresentation.convertToDisplayData(
+            websiteAccounts,
+            accountSetup.accounts,
+          )
+          for (const account of fresh) {
+            websiteAccountLoadIdsRef.current.set(account.id, loadId)
+          }
+          setAccountInfoById((prev) => ({
+            ...prev,
+            ...Object.fromEntries(
+              fresh.map((account) => [account.id, account]),
+            ),
+          }))
+        }
         setAccountSetupState(accountSetup.state)
         setSiteTypeMismatches(siteTypeMismatches)
         setStatusLoadFailed(false)
@@ -167,6 +199,31 @@ export function useAutoCheckinStatusWorkspace(autoCheckinEnabled: boolean) {
     })
   }, [loadStatus])
 
+  // Expire only the current guidance. The last run and its timestamps stay fixed.
+  useManualCheckInDayChange(
+    status?.accountsSnapshot?.map(
+      (row) => row.rewardMethodId ?? row.disabledMethodId,
+    ) ?? [],
+    (zone) => {
+      setStatus((current) =>
+        current?.accountsSnapshot
+          ? {
+              ...current,
+              accountsSnapshot: current.accountsSnapshot.map((row) =>
+                getManualCheckInTimeZone(
+                  row.rewardMethodId ?? row.disabledMethodId,
+                ) === zone &&
+                (row.rewardObservedAt === undefined ||
+                  !isCheckInObservationCurrent(row.rewardObservedAt, zone))
+                  ? withoutManualRewardObservation(row)
+                  : row,
+              ),
+            }
+          : current,
+      )
+    },
+  )
+
   const accountResultIds = useMemo(
     () =>
       Object.values(status?.perAccount ?? {}).map((result) => result.accountId),
@@ -177,6 +234,7 @@ export function useAutoCheckinStatusWorkspace(autoCheckinEnabled: boolean) {
       accountId: string,
       options?: { includeDisabled?: boolean },
     ): Promise<DisplaySiteData> => {
+      const loadId = websiteAccountLoadIdsRef.current.get(accountId)
       const response = await sendAutoCheckinMessage(
         AutoCheckinMessageTypes.GetAccountInfo,
         {
@@ -196,6 +254,9 @@ export function useAutoCheckinStatusWorkspace(autoCheckinEnabled: boolean) {
         throw new Error("Account info not found")
       }
 
+      // Never overwrite a newer status projection with an earlier lookup.
+      if (loadId !== websiteAccountLoadIdsRef.current.get(accountId))
+        return displayData
       setAccountInfoById((prev) =>
         prev[accountId] === displayData
           ? prev
@@ -220,7 +281,6 @@ export function useAutoCheckinStatusWorkspace(autoCheckinEnabled: boolean) {
       return
     }
 
-    let cancelled = false
     // A failed display lookup must not be retried on every status update.
     // Explicit account actions still perform their own fresh lookup.
     for (const accountId of missingAccountIds) {
@@ -231,28 +291,7 @@ export function useAutoCheckinStatusWorkspace(autoCheckinEnabled: boolean) {
       missingAccountIds.map((accountId) =>
         resolveAutoCheckinAccount(accountId, { includeDisabled: true }),
       ),
-    ).then((results) => {
-      if (cancelled) return
-
-      const loadedAccounts = results.flatMap((result) =>
-        result.status === "fulfilled" ? [result.value] : [],
-      )
-
-      if (!loadedAccounts.length) {
-        return
-      }
-
-      setAccountInfoById((prev) => ({
-        ...prev,
-        ...Object.fromEntries(
-          loadedAccounts.map((account) => [account.id, account]),
-        ),
-      }))
-    })
-
-    return () => {
-      cancelled = true
-    }
+    )
   }, [accountInfoById, accountResultIds, resolveAutoCheckinAccount])
 
   return {

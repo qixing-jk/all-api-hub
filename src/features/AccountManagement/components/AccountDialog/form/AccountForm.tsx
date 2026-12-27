@@ -375,7 +375,7 @@ export default function AccountForm({
     siteUrl,
   })
   const usesLoginCheckIn = Boolean(
-    getCheckInAccountLoginMode(checkInMethod) && loginMethods.length,
+    getCheckInAccountLoginMode(checkInMethod, siteUrl) && loginMethods.length,
   )
   const usesAccountLogin =
     usesLoginCheckIn || supportsAccountCredentialRecovery(loginTarget)

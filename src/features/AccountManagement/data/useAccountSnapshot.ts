@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { RuntimeActionIds } from "~/constants/runtimeActions"
+import {
+  getManualCheckInTimeZone,
+  useManualCheckInDayChange,
+} from "~/features/CheckIn/useManualCheckInDayChange"
 import { useLocalDayChange } from "~/hooks/useLocalDayChange"
 import { accountCheckInState } from "~/services/accounts/accountStorage/accountCheckInState"
 import { accountPresentation } from "~/services/accounts/accountStorage/accountPresentation"
@@ -414,6 +418,20 @@ export function useAccountSnapshot({
   useLocalDayChange(() => {
     void loadAccountData()
   })
+
+  // Invalidate both memoized counts and individual rows without querying the site.
+  useManualCheckInDayChange(
+    displayData.map((site) => site.checkIn?.selection?.methodId),
+    (zone) => {
+      setDisplayData((sites) =>
+        sites.map((site) =>
+          getManualCheckInTimeZone(site.checkIn?.selection?.methodId) === zone
+            ? { ...site }
+            : site,
+        ),
+      )
+    },
+  )
 
   // 监听后台自动刷新的更新通知
   useEffect(() => {

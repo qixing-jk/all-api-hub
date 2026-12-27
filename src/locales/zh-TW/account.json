@@ -251,6 +251,7 @@
       "pending": "尚未查詢",
       "placeholder": "簽到狀態",
       "query-failed": "查詢失敗",
+      "reward-unavailable": "暫時無法領取",
       "site-disabled": "站點未開啟",
       "unsupported": "不支援"
     },
@@ -504,6 +505,8 @@
       "lastSync": "上次同步",
       "notAvailable": "不可用",
       "notCheckedInToday": "今日未簽到，點我去簽到",
+      "openCheckInPage": "點擊開啟簽到頁面",
+      "openCustomCheckInPage": "將開啟自訂簽到頁面",
       "openTabsBoost": "相關頁面已開啟",
       "openTabsBoostHint": "帳號站點或已設定的簽到、兌換頁面已開啟，優先於未符合規則的置頂帳號顯示；目前站點帳號更優先，已停用帳號仍排在末尾。",
       "reason": "原因",

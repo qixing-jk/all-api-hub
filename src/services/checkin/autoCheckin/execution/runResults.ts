@@ -4,9 +4,15 @@ import { preserveCheckinAwards } from "~/services/checkin/autoCheckin/awards"
 import { checkInAccountIdentity } from "~/services/checkin/autoCheckin/execution/checkInMutationAdmission"
 import { isRetryableCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers"
+import {
+  isManualOnlyCheckInMethod,
+  isRewardStateCheckInMethod,
+  usesDeviceCheckInCalendar,
+} from "~/services/checkin/autoCheckin/providers/registry"
 import { type SiteAccount } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
+  CHECK_IN_RESULT_MESSAGE_KEYS,
   CHECKIN_RESULT_STATUS,
   getAutoCheckinSkipReasonTranslationKey,
   getCheckInAvailabilityResultMessage,
@@ -16,6 +22,7 @@ import {
   type CheckinResultStatus,
   type PendingCheckinClaim,
 } from "~/types/autoCheckin"
+import { getDayKeyFromUnixSeconds } from "~/utils/core/dayKey"
 
 /** Lets a ready provider confirm a cached status before attempting a check-in. */
 export function allowSnapshotStatusRecheck(
@@ -25,17 +32,39 @@ export function allowSnapshotStatusRecheck(
   const methodId = account.checkIn.selection.methodId
   const provider =
     methodId && autoCheckinMethodRegistry.resolveById(methodId)?.provider
-  if (
-    provider &&
-    (snapshot.skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED
-      ? provider.revalidateDisabledStatusOnRun &&
-        (provider.forExecution || provider.getStatus)
-      : provider.forExecution) &&
-    provider.getReadiness(account).ready
-  ) {
-    delete snapshot.skipReason
-    delete snapshot.skipMessage
-    delete snapshot.campaignEnd
+  if (!provider) return
+  if (snapshot.skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED) {
+    const policy = provider.revalidateDisabledStatusOnRun
+    const revalidate = typeof policy === "function" ? policy(account) : policy
+    if (!revalidate || !(provider.forExecution || provider.getStatus)) return
+  } else if (!provider.forExecution) {
+    return
+  }
+  if (!provider.getReadiness(account).ready) return
+  delete snapshot.skipReason
+  delete snapshot.skipMessage
+  delete snapshot.campaignEnd
+}
+
+/** Only a method-level skip can be explained by its native eligibility. */
+function getSnapshotSkipMessage(snapshot: AutoCheckinAccountSnapshot) {
+  if (snapshot.skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED) {
+    if (snapshot.campaignEnd)
+      return {
+        messageKey: CHECK_IN_CAMPAIGN_END_MESSAGES[snapshot.campaignEnd],
+      }
+    if (snapshot.skipMessage)
+      return getCheckInAvailabilityResultMessage(snapshot.skipMessage)
+    if (
+      isManualOnlyCheckInMethod(snapshot.disabledMethodId) ||
+      isRewardStateCheckInMethod(snapshot.disabledMethodId)
+    )
+      return {
+        messageKey: CHECK_IN_RESULT_MESSAGE_KEYS.ManualRewardUnconfirmed,
+      }
+  }
+  return {
+    messageKey: getAutoCheckinSkipReasonTranslationKey(snapshot.skipReason!),
   }
 }
 
@@ -44,21 +73,11 @@ export function buildSkippedSnapshotResult(
   snapshot: AutoCheckinAccountSnapshot,
   timestamp: number,
 ): CheckinAccountResult {
-  const methodDisabled =
-    snapshot.skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED
   return {
     accountId: snapshot.accountId,
     accountName: snapshot.accountName,
     status: CHECKIN_RESULT_STATUS.SKIPPED,
-    ...(methodDisabled && snapshot.campaignEnd
-      ? { messageKey: CHECK_IN_CAMPAIGN_END_MESSAGES[snapshot.campaignEnd] }
-      : methodDisabled && snapshot.skipMessage
-        ? getCheckInAvailabilityResultMessage(snapshot.skipMessage)
-        : {
-            messageKey: getAutoCheckinSkipReasonTranslationKey(
-              snapshot.skipReason!,
-            ),
-          }),
+    ...getSnapshotSkipMessage(snapshot),
     reasonCode: snapshot.skipReason,
     timestamp,
   }
@@ -110,8 +129,9 @@ export function selectCurrentRunResults(
             ) &&
             (result.status === CHECKIN_RESULT_STATUS.FAILED ||
               (result.status === CHECKIN_RESULT_STATUS.SKIPPED &&
-                result.reasonCode !==
-                  AUTO_CHECKIN_SKIP_REASON.ALREADY_CHECKED_TODAY))) ||
+                (result.reasonCode !==
+                  AUTO_CHECKIN_SKIP_REASON.ALREADY_CHECKED_TODAY ||
+                  !matchesCheckInClaimDay(previous, result))))) ||
           (previous.timestamp === result.timestamp &&
             isSuccessfulCheckinStatus(previous.status) &&
             !isSuccessfulCheckinStatus(result.status)))
@@ -120,6 +140,21 @@ export function selectCurrentRunResults(
       })
       return [accountId, accepted]
     }),
+  )
+}
+
+/** A repeated date after travel may already be tomorrow in the claim's original zone. */
+export function matchesCheckInClaimDay(
+  claim: CheckinAccountResult,
+  observation: CheckinAccountResult,
+) {
+  if (!usesDeviceCheckInCalendar(claim.methodId) || !claim.resetTimeZone)
+    return claim.siteDay === observation.siteDay
+  return (
+    getDayKeyFromUnixSeconds(
+      observation.timestamp / 1000,
+      claim.resetTimeZone,
+    ) === claim.siteDay
   )
 }
 
@@ -137,7 +172,7 @@ export function remainingPendingClaims(
     if (
       result.timestamp < claim.timestamp ||
       result.methodId !== claim.methodId ||
-      result.siteDay !== claim.siteDay ||
+      !matchesCheckInClaimDay(claim, result) ||
       !(
         isSuccessfulCheckinStatus(result.status) ||
         result.reasonCode === AUTO_CHECKIN_SKIP_REASON.ALREADY_CHECKED_TODAY

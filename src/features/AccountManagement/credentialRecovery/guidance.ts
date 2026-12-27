@@ -30,7 +30,7 @@ export function supportsCheckInAccountLogin(
 ): boolean {
   return Boolean(
     !account.disabled &&
-    getCheckInAccountLoginMode(methodId) &&
+    getCheckInAccountLoginMode(methodId, account.baseUrl) &&
     getAccountLoginMethods({
       site_type: account.siteType,
       site_url: account.baseUrl,

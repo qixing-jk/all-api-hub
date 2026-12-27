@@ -297,6 +297,11 @@ export type TurnstilePageTokenRead = (params: {
   allowExecute: boolean
 }) => Promise<string | null>
 
+/** Presence-only page verification read for flows that keep the token in the page. */
+export type TurnstilePageVerificationRead = (params: {
+  allowExecute: boolean
+}) => Promise<boolean>
+
 /**
  * Optional hand-off used when the official widget does not complete on its own.
  * Interactive Turnstile checks require a trusted user gesture, which a content
@@ -312,6 +317,7 @@ export type TurnstileUserAssist = {
   pageTokenIntervalMs?: number
   requestAssist: () => Promise<unknown> | unknown
   readPageToken?: TurnstilePageTokenRead
+  readPageVerification?: TurnstilePageVerificationRead
 }
 
 /**
@@ -340,6 +346,19 @@ export async function readAssistedPageToken(
     return normalized
   } catch {
     return null
+  }
+}
+
+/** Read whether the page-world Turnstile client has produced a response. */
+async function readAssistedPageVerification(
+  assist: TurnstileUserAssist | undefined,
+  allowExecute: boolean,
+): Promise<boolean> {
+  if (!assist?.readPageVerification) return false
+  try {
+    return (await assist.readPageVerification({ allowExecute })) === true
+  } catch {
+    return false
   }
 }
 
@@ -386,6 +405,14 @@ export async function waitForTurnstileToken(params: {
       return {
         status: TURNSTILE_TOKEN_WAIT_STATUSES.TokenObtained,
         token: initialPageToken,
+        detection,
+      }
+    }
+    if (await readAssistedPageVerification(assist, false)) {
+      clearTurnstileGuardState(params.requestId)
+      return {
+        status: TURNSTILE_TOKEN_WAIT_STATUSES.TokenObtained,
+        token: null,
         detection,
       }
     }
@@ -442,10 +469,10 @@ export async function waitForTurnstileToken(params: {
       }
 
       const now = Date.now()
-      if (
-        assist?.readPageToken &&
-        now - lastPageTokenReadAt >= pageTokenIntervalMs
-      ) {
+      const readsPageApi = Boolean(
+        assist?.readPageToken || assist?.readPageVerification,
+      )
+      if (readsPageApi && now - lastPageTokenReadAt >= pageTokenIntervalMs) {
         lastPageTokenReadAt = now
         const pageToken = await readAssistedPageToken(assist, sawTurnstile)
         if (pageToken) {
@@ -454,6 +481,15 @@ export async function waitForTurnstileToken(params: {
           return {
             status: TURNSTILE_TOKEN_WAIT_STATUSES.TokenObtained,
             token: pageToken,
+            detection,
+          }
+        }
+        if (await readAssistedPageVerification(assist, sawTurnstile)) {
+          detection = detectTurnstileWidget()
+          clearTurnstileGuardState(params.requestId)
+          return {
+            status: TURNSTILE_TOKEN_WAIT_STATUSES.TokenObtained,
+            token: null,
             detection,
           }
         }

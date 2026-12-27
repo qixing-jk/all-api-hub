@@ -139,14 +139,14 @@
   "autoProvisionKeyOnAccountAdd": {
     "description": "Tự động chuẩn bị khóa API sau khi thêm tài khoản: khóa mặc định hoặc khóa cho tất cả nhóm khả dụng.",
     "manualHint": "Với tài khoản đã lưu, dùng Quản lý khóa → {{actionLabel}} để bổ sung khóa còn thiếu cho tất cả nhóm khả dụng.",
-    "modeDescription": "Chế độ mặc định chuẩn bị một khóa khi không có khóa hoạt động. Tất cả nhóm bổ sung từng nhóm còn thiếu; trang không yêu cầu nhóm sẽ chuẩn bị một khóa mặc định. Cả hai chế độ đều có thể mở hộp thoại để nhập thông tin hoặc xử lý khóa chỉ hiển thị một lần.",
+    "modeDescription": "Chế độ mặc định tạo một khóa khi chưa có khóa hoạt động. Với AIHubMix, nếu đã có khóa, kể cả khóa không hoạt động, hệ thống sẽ không tạo thêm khóa. Chế độ tất cả nhóm bổ sung khóa cho từng nhóm còn thiếu và dùng chế độ mặc định nếu không yêu cầu nhóm. Nếu cần nhập thêm, hãy tiếp tục từ danh sách tài khoản.",
     "modeLabel": "Phạm vi tạo tự động",
     "modes": {
       "allGroups": "Tất cả nhóm khả dụng",
       "default": "Chỉ khóa mặc định"
     },
     "title": "API Key",
-    "toggleDesc": "Sau khi lưu tài khoản, kiểm tra và tạo khóa còn thiếu trong phạm vi đã chọn.",
+    "toggleDesc": "Sau khi lưu, khóa sẽ được tạo trong nền. Khóa chỉ hiển thị một lần sẽ được lưu vào thư viện thông tin xác thực API, bản sao lưu đầy đủ và đồng bộ theo cài đặt hiện tại.",
     "toggleLabel": "Tự động tạo khóa sau khi thêm tài khoản"
   },
   "axonHub": {

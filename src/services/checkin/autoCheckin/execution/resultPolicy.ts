@@ -76,6 +76,14 @@ export function canAutomaticallyRetryCheckinResult(
   )
 }
 
+/** A website check-in awaits the member's action, not a retry or a CAPTCHA. */
+export function isWebsiteCheckInRequired(result: CheckinAccountResult) {
+  return (
+    result.status === CHECKIN_RESULT_STATUS.SKIPPED &&
+    result.reasonCode === AUTO_CHECKIN_SKIP_REASON.MANUAL_CHECKIN_REQUIRED
+  )
+}
+
 /** Only new, explicitly classified authorization failures offer a fresh login. */
 export function isAgentRouterAuthorizationFailure(
   result: CheckinAccountResult,

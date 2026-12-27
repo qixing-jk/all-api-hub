@@ -68,6 +68,8 @@ export interface SavedReadHandoff {
 
 export interface TempWindowFetchParams {
   savedReadFingerprint?: string
+  repairFingerprint?: string
+  repairRequirementKey?: string
   siteType?: SiteType
   originUrl: string
   fetchUrl: string
@@ -266,8 +268,14 @@ export interface TempWindowFallbackAllowlist {
   codes?: ApiErrorCode[]
 }
 
+export type RepairHandoff = (requestId: string) => Promise<{
+  repairFingerprint: string
+  repairRequirementKey?: string
+}>
+
 export interface TempWindowFallbackContext {
   savedRead?: SavedReadHandoff
+  repairHandoff?: RepairHandoff
   siteType?: SiteType
   /** A direct-first console request retains this binding for an admitted retry. */
   firefoxCookieBinding?: ApiTransportRequest["firefoxCookieBinding"]

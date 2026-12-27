@@ -14,6 +14,7 @@ import {
   AGENT_ROUTER_ORIGINS,
   ANYROUTER_CONSOLE,
   isQulinkBaseUrl,
+  isStellaisleDeployment,
 } from "~/services/accountSiteDefinitions/deployments"
 import {
   HANHEGUFEI_CHECK_IN_PAGE_PATH,
@@ -35,6 +36,11 @@ import {
   FREEGG_ALLOWANCE_RESET_TIME_ZONE,
   FREEGG_DAILY_ALLOWANCE_ORIGINS,
 } from "~/services/apiService/newApiFamily/variants/freeggDailyAllowanceConfig"
+import {
+  INFISTAR_REWARDS_ORIGIN,
+  INFISTAR_REWARDS_PAGE,
+  INFISTAR_REWARDS_STATUS,
+} from "~/services/apiService/newApiFamily/variants/infistarRewardsProtocol"
 import {
   XINGYA_CHECK_IN_ORIGINS,
   XINGYA_CHECK_IN_STATUS_ENDPOINT,
@@ -131,6 +137,7 @@ import {
   createXishuApiStatusEndpoint,
   XISHU_SOURCE_NAME,
 } from "~/services/apiService/sub2api/checkin/xishuApiCheckInProtocol"
+import { zdxjlStatusRoute } from "~/services/apiService/sub2api/checkin/zdxjlCheckInProtocol"
 import { HTTP_METHODS } from "~/services/apiTransport/httpMethods"
 import type { AuthTypeEnum } from "~/types/auth"
 import type { CheckInMethodId, PersistedCheckInMethodId } from "~/types/checkIn"
@@ -197,12 +204,15 @@ type CheckInMethodDisclosureKey =
   | "methods.bizDecipherFreeGift.description"
   | "methods.freeGgAllowance.description"
   | "methods.kakouAi.description"
+  | "methods.websiteCheckIn.description"
   | "methods.wuxiankeneng.description"
+  | "methods.infistar.description"
   | "methods.vcGift.description"
 type CheckInMethodSourceNameKey = `methods.sources.${
   | "geniusProgrammer"
   | "denxio"
   | "xiaobaiCode"
+  | "nbapi"
   | "clawhud"
   | "huihui"
   | "freeApi"
@@ -214,6 +224,7 @@ type CheckInMethodSourceNameKey = `methods.sources.${
   | "guguga"
   | "openMinds"
   | "baiApi"
+  | "zdxjl"
   | "xishuApi"
   | "sub2apiPro"
   | "toolcode"
@@ -229,12 +240,14 @@ type CheckInMethodSourceNameKey = `methods.sources.${
   | "jarvisAi"
   | "sidrune"
   | "nexavlinks"
+  | "infistar"
   | "xingya"
   | "linxi"
   | "gogogo"
   | "apiKeyCasa"
   | "chatflows"
   | "omniAi"
+  | "hqb"
   | "hubway"
   | "agentRouter"}`
 
@@ -243,6 +256,14 @@ export type CheckInMethodPresentationMetadata = {
   readonly accountRefreshMayGrant?: boolean
   /** A finished campaign cannot resume when the site re-enables check-in. */
   readonly oneTimeCampaign?: boolean
+  /** The extension reads status and opens the native page for manual claims. */
+  readonly manualOnly?: boolean
+  /**
+   * Disabled statuses carry this account's reward restriction (payment,
+   * restriction, exhausted pool) instead of a site-wide method switch. The
+   * method can still claim when its status reports `enabled`.
+   */
+  readonly rewardStates?: boolean
   readonly kind: "daily" | "login"
   readonly labelKey: CheckInMethodLabelKey
   readonly disclosureKey?: CheckInMethodDisclosureKey
@@ -287,10 +308,12 @@ interface AutoCheckinMethodDefinitionBase {
 export const NON_REPEAT_SAFE_CHECKIN_METHOD_IDS: ReadonlySet<CheckInMethodId> =
   new Set([
     AUTO_CHECKIN_METHOD_IDS.WorkBuddyDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.BizDecipherFreeCheckIn,
     AUTO_CHECKIN_METHOD_IDS.HiyoDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.YboDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.OmniAiDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.DaiguaDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn,
@@ -305,6 +328,7 @@ export const NON_REPEAT_SAFE_CHECKIN_METHOD_IDS: ReadonlySet<CheckInMethodId> =
     AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.GugugaDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.XishuApiDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.XingyaDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.ApiKeyCasaDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn,
@@ -826,6 +850,26 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     legacy: false,
     newAccountCompatibility: false,
   },
+  [AUTO_CHECKIN_METHOD_IDS.NbapiDailyCheckIn]: {
+    id: AUTO_CHECKIN_METHOD_IDS.NbapiDailyCheckIn,
+    siteTypes: [SITE_TYPES.SUB2API],
+    origins: ["https://nbapi.moyuhut.top"],
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "NBAPI",
+    },
+    presentation: {
+      sourceNameKey: "methods.sources.nbapi",
+    },
+    resetTimeZone: "Asia/Shanghai",
+    nativePagePath: "/checkin",
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: (): FeedbackStatusRoutes => [
+      { path: createUserDailyCheckInStatusEndpoint() },
+    ],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
   [AUTO_CHECKIN_METHOD_IDS.WuxiankenengDailyCheckIn]: {
     id: AUTO_CHECKIN_METHOD_IDS.WuxiankenengDailyCheckIn,
     siteTypes: [SITE_TYPES.SUB2API],
@@ -1154,6 +1198,29 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     legacy: false,
     newAccountCompatibility: false,
   },
+  [AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn]: {
+    id: AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn,
+    siteTypes: [SITE_TYPES.SUB2API],
+    // Other deployments also return checked_in_today for unrelated protocols.
+    origins: ["https://zdxjl.com"],
+    // Activity reports no server day. Use the status GET's device calendar
+    // for reservations, response checks and later verification.
+    get resetTimeZone() {
+      return resolveUserCheckInTimezone()
+    },
+    nativePagePath: "/activity",
+    presentation: { sourceNameKey: "methods.sources.zdxjl" },
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "绿萝中转站",
+    },
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: (): FeedbackStatusRoutes => [
+      { path: zdxjlStatusRoute() },
+    ],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
   [AUTO_CHECKIN_METHOD_IDS.GugugaDailyCheckIn]: {
     id: AUTO_CHECKIN_METHOD_IDS.GugugaDailyCheckIn,
     siteTypes: [SITE_TYPES.SUB2API],
@@ -1215,6 +1282,25 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     },
     resetTimeZone: OMNIAI_RESET_TIME_ZONE,
     nativePagePath: "/checkin/",
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: [{ path: STANDALONE_CHECK_IN_STATUS_ENDPOINT }],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
+  [AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn]: {
+    id: AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn,
+    presentation: { sourceNameKey: "methods.sources.hqb" },
+    siteTypes: [SITE_TYPES.SUB2API],
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "华强北AI",
+    },
+    // The widget supplies no server day. Bind claims and later observations
+    // to the same device calendar without assuming a site reset time.
+    get resetTimeZone() {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone
+    },
+    nativePagePath: "/profile",
     supportsStatusReadback: true,
     feedbackStatusRoutes: [{ path: STANDALONE_CHECK_IN_STATUS_ENDPOINT }],
     legacy: false,
@@ -1290,6 +1376,26 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     source: OFFICIAL_CHECK_IN_METHOD_SOURCE,
     supportsStatusReadback: true,
     feedbackStatusRoutes: [{ path: "/api/user/checkin-campaigns" }],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
+  [AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn]: {
+    id: AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn,
+    siteTypes: [SITE_TYPES.NEW_API],
+    origins: [INFISTAR_REWARDS_ORIGIN],
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "Infistar",
+    },
+    presentation: {
+      sourceNameKey: "methods.sources.infistar",
+      rewardStates: true,
+      disclosureKey: "methods.infistar.description",
+    },
+    nativePagePath: INFISTAR_REWARDS_PAGE,
+    resetTimeZone: "Asia/Shanghai",
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: [{ path: INFISTAR_REWARDS_STATUS }],
     legacy: false,
     newAccountCompatibility: false,
   },
@@ -1398,6 +1504,14 @@ export function getUnknownCheckInDiscoveryPriority(
   )
 }
 
+/** These deployments have no server day. A pending claim keeps the device calendar used at admission. */
+export function usesDeviceCheckInCalendar(methodId: string | undefined) {
+  return (
+    methodId === AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn ||
+    methodId === AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn
+  )
+}
+
 /** Only methods with a timezone-bearing protocol can override their default calendar. */
 export function getCheckInResetTimeZone(
   methodId: CheckInMethodId,
@@ -1405,6 +1519,8 @@ export function getCheckInResetTimeZone(
 ): string | undefined {
   const definition: AutoCheckinMethodDefinition =
     AUTO_CHECKIN_METHOD_DEFINITIONS[methodId]
+  if (usesDeviceCheckInCalendar(methodId) && observedTimeZone)
+    return observedTimeZone
   return (
     (definition.reportsResetTimeZone ? observedTimeZone : undefined) ??
     definition.resetTimeZone
@@ -1444,6 +1560,26 @@ export function reportsCheckInResetTimeZone(
   return definition.reportsResetTimeZone === true
 }
 
+/** Read-only methods expose eligibility even though automatic execution is disabled. */
+export function isManualOnlyCheckInMethod(
+  methodId: string | undefined,
+): boolean {
+  if (!isCheckInMethodId(methodId)) return false
+  const definition: AutoCheckinMethodDefinition =
+    AUTO_CHECKIN_METHOD_DEFINITIONS[methodId]
+  return definition.presentation?.manualOnly === true
+}
+
+/** Reads a per-account reward state whose disabled status is not a site switch. */
+export function isRewardStateCheckInMethod(
+  methodId: string | undefined,
+): boolean {
+  if (!isCheckInMethodId(methodId)) return false
+  const definition: AutoCheckinMethodDefinition =
+    AUTO_CHECKIN_METHOD_DEFINITIONS[methodId]
+  return definition.presentation?.rewardStates === true
+}
+
 /** Returns whether the selected method can verify today without posting. */
 export function supportsCheckInStatusReadback(
   methodId: string | undefined,
@@ -1454,8 +1590,27 @@ export function supportsCheckInStatusReadback(
   )
 }
 
-/** Qulink uses a points API even though it shares the New API method ID. */
+/** This console uses its saved credential; browser login is not part of its check-in path. */
+function disablesConfiguredCheckInLogin(
+  methodId: string | null | undefined,
+  siteUrl?: string,
+) {
+  return (
+    methodId === AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn &&
+    isStellaisleDeployment(siteUrl)
+  )
+}
+
+/** A user can complete verification in the extension's assisted check-in window. */
 export function supportsCheckInWebAssist(
+  methodId: string | null | undefined,
+  siteUrl?: string,
+): boolean {
+  return supportsManualCheckInRecovery(methodId, siteUrl)
+}
+
+/** Qulink uses a points API even though it shares the New API method ID. */
+export function supportsManualCheckInRecovery(
   methodId: string | null | undefined,
   siteUrl?: string,
 ): boolean {
@@ -1488,7 +1643,9 @@ export function supportsCheckInRouteOverride(
 /** Returns how a selected check-in method uses the account's login configuration. */
 export function getCheckInAccountLoginMode(
   methodId: string | null | undefined,
+  siteUrl?: string,
 ) {
+  if (disablesConfiguredCheckInLogin(methodId, siteUrl)) return undefined
   if (!isCheckInMethodId(methodId)) return undefined
   const definition: AutoCheckinMethodDefinition =
     AUTO_CHECKIN_METHOD_DEFINITIONS[methodId]

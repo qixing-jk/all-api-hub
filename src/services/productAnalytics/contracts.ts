@@ -1125,6 +1125,7 @@ export const PRODUCT_ANALYTICS_AUTO_CHECKIN_SKIP_REASONS = {
   AccountStateWriteFailed: "account_state_write_failed",
   AuthenticationRequired: "authentication_required",
   CredentialsMissing: "credentials_missing",
+  ManualCheckInRequired: "manual_checkin_required",
   ManualVerificationRequired: "manual_verification_required",
   OriginRejected: "origin_rejected",
   NetworkError: "network_error",

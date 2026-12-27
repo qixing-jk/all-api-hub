@@ -17,7 +17,6 @@ import {
 import { getSub2ApiBrowserSessionPolicy } from "~/services/accountSiteDefinitions/sub2apiBrowserSessions"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { AuthTypeEnum, type Sub2ApiAuthConfig } from "~/types"
-import { type AccountKeyAutoProvisionMode } from "~/types/accountKeyAutoProvisioning"
 
 /**
  * Describes site-specific account-dialog behavior that must stay pure and UI-free.
@@ -230,13 +229,12 @@ export function buildSub2ApiAuthFromAccountDialogDraft(params: {
 }
 
 /**
- * Defers add completion while the foreground owner provisions keys in either mode.
+ * Only ordinary, opted-in adds with native key management enqueue work.
  */
-export function shouldDeferAccountSaveSuccessForAccountDialogSite(params: {
+export function shouldProvisionOnAccountAdd(params: {
   policy: AccountDialogSitePolicy
   isAddMode: boolean
   autoProvisionKeyOnAccountAdd: boolean
-  autoProvisionKeyOnAccountAddMode: AccountKeyAutoProvisionMode
   skipAutoProvisionKeyOnAccountAdd: boolean
 }): boolean {
   const {

@@ -11,7 +11,10 @@ import {
 } from "~/services/apiService/grsai/signature"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { fetchPreparedJsonResponse } from "~/services/apiTransport/requestExecution"
-import type { ApiServiceRequest } from "~/services/apiTransport/type"
+import {
+  API_OPERATION_SEMANTICS,
+  type ApiServiceRequest,
+} from "~/services/apiTransport/type"
 import { getErrorMessage } from "~/utils/core/error"
 import { joinUrl } from "~/utils/core/url"
 import { t } from "~/utils/i18n/core"
@@ -121,6 +124,10 @@ export async function fetchGrsaiConsole<T>(
     { ...request, baseUrl: GRSAI_CONSOLE_API_ORIGIN },
     {
       url: joinUrl(GRSAI_CONSOLE_API_ORIGIN, endpoint),
+      // Session preparation and inventory reads also use POST.
+      operationSemantics: options.sign
+        ? API_OPERATION_SEMANTICS.Mutation
+        : API_OPERATION_SEMANTICS.Read,
       options: {
         method: "POST",
         headers,

@@ -11,7 +11,11 @@ import {
   useState,
 } from "react"
 import { useTranslation } from "react-i18next"
-import { Virtuoso, type VirtuosoHandle } from "react-virtuoso"
+import {
+  Virtuoso,
+  type CalculateViewLocation,
+  type VirtuosoHandle,
+} from "react-virtuoso"
 
 import { Badge, EmptyState } from "~/components/ui"
 import type {
@@ -126,6 +130,96 @@ const ModelRowsItem = forwardRef<
 
 const modelRowsComponents = { Item: ModelRowsItem, List: ModelRowsList }
 
+/**
+ * Mount offscreen groups only. A visible group can be many screens tall,
+ * and Virtuoso retries edge alignment after a resize, undoing the card reveal.
+ */
+const locateComparisonGroup: CalculateViewLocation = ({
+  itemBottom,
+  itemTop,
+  viewportBottom,
+  viewportTop,
+  locationParams,
+}) => {
+  if (itemBottom <= viewportTop) return { ...locationParams, align: "start" }
+  if (itemTop >= viewportBottom) return { ...locationParams, align: "end" }
+  return null
+}
+
+const verticalScrollKeys = new Set([
+  "ArrowUp",
+  "ArrowDown",
+  "PageUp",
+  "PageDown",
+  "Home",
+  "End",
+  " ",
+])
+
+/** Keep a reordered offer below the header, toolbar and pinned price preview. */
+function keepComparisonOfferVisible(element: HTMLElement) {
+  const header = document.querySelector("[data-options-header]")
+  const source = element.closest("[data-model-source]")
+  const toolbar = source?.querySelector("[data-model-toolbar]")
+  const preview = source?.querySelector("[data-model-price-preview]")
+
+  const correctOverlap = () => {
+    const visibleTop = Math.max(
+      header?.getBoundingClientRect().bottom ?? 0,
+      toolbar?.getBoundingClientRect().bottom ?? 0,
+      // The time editor changes height and scrolls with the page below lg.
+      preview && getComputedStyle(preview).position === "sticky"
+        ? preview.getBoundingClientRect().bottom
+        : 0,
+    )
+    const row = element.getBoundingClientRect()
+    // The scroll margin can also leave the price below a short viewport.
+    // Prefer the nearest edge while keeping the top of a tall card visible.
+    const offset = Math.min(
+      row.top - visibleTop,
+      Math.max(0, row.bottom - window.innerHeight),
+    )
+    if (Math.abs(offset) >= 1)
+      window.scrollBy({ top: offset, behavior: "instant" })
+  }
+
+  // Chrome can clip the scroll margin at the group boundary. The initial
+  // reveal can also shift after the first paint of a variable-height group.
+  correctOverlap()
+  // A scroll event can come from the reveal itself. Yield to user input instead.
+  const pending = new AbortController()
+  const interrupt = () => pending.abort()
+  const options = { capture: true, passive: true, signal: pending.signal }
+  window.addEventListener("wheel", interrupt, options)
+  window.addEventListener("touchmove", interrupt, options)
+  window.addEventListener(
+    "pointerdown",
+    (event) => {
+      // Chromium targets the root element when a native scrollbar drag starts.
+      if (event.target === document.documentElement) interrupt()
+    },
+    options,
+  )
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (verticalScrollKeys.has(event.key)) interrupt()
+    },
+    options,
+  )
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      if (pending.signal.aborted) return
+      pending.abort()
+      if (
+        element.isConnected &&
+        element.hasAttribute("data-group-change-highlight")
+      )
+        correctOverlap()
+    })
+  })
+}
+
 /** Keeps virtual row identity stable across pricing and measured-height updates. */
 function getDisplayEntryKey(_: number, entry: ModelDisplayEntry) {
   return entry.kind === MODEL_DISPLAY_ENTRY_KINDS.MODEL
@@ -217,8 +311,14 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
       return
     }
     // An offscreen row must mount before its ref can reveal and highlight it.
-    listRef.current?.scrollIntoView({ index, behavior: "auto" })
-  }, [displayEntries, models])
+    listRef.current?.scrollIntoView({
+      index,
+      behavior: "auto",
+      calculateViewLocation: showPriceComparisonGroups
+        ? locateComparisonGroup
+        : undefined,
+    })
+  }, [displayEntries, models, showPriceComparisonGroups])
 
   useEffect(() => {
     const activeModelKeys = new Set(modelKeys)
@@ -301,20 +401,7 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
               },
             })
             if (isComparisonOffer) {
-              // Chrome 114 can clip the scroll margin at the group boundary.
-              // Measure what still covers the row: on short screens the
-              // toolbar scrolls away while the options header stays pinned.
-              const header = document.querySelector("[data-options-header]")
-              const toolbar = element
-                .closest("[data-model-source]")
-                ?.querySelector("[data-model-toolbar]")
-              const visibleTop = Math.max(
-                header?.getBoundingClientRect().bottom ?? 0,
-                toolbar?.getBoundingClientRect().bottom ?? 0,
-              )
-              const offset = element.getBoundingClientRect().top - visibleTop
-              if (offset < 0)
-                window.scrollBy({ top: offset, behavior: "instant" })
+              keepComparisonOfferVisible(element)
             }
           }}
         >

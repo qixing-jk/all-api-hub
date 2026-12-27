@@ -1,18 +1,25 @@
 import {
   CHECK_IN_EXECUTION_SKIP_REASONS,
   CHECK_IN_METHOD_AVAILABILITIES,
-  CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES,
   CHECK_IN_METHOD_STATUS_OUTCOMES,
   CHECK_IN_METHOD_TODAY_STATUSES,
   CHECK_IN_SELECTION_STATUSES,
 } from "~/constants/checkIn"
+import { isManualRewardAvailable } from "~/features/CheckIn/disabledMethodMessage"
 import { getAccountSiteDefinition } from "~/services/accountSiteDefinitions"
 import {
   inspectAccountCheckIn,
   resolveSelectedCheckInMethod,
 } from "~/services/checkin/autoCheckin/discovery/inspection"
-import { isCheckInMethodStatusCurrent } from "~/services/checkin/autoCheckin/domain"
-import { supportsCheckInStatusReadback } from "~/services/checkin/autoCheckin/providers/registry"
+import {
+  getCheckInObservationTime,
+  getCheckInStatusForDisplay,
+  isCheckInMethodStatusCurrent,
+} from "~/services/checkin/autoCheckin/domain"
+import {
+  isRewardStateCheckInMethod,
+  supportsCheckInStatusReadback,
+} from "~/services/checkin/autoCheckin/providers/registry"
 import type { DisplaySiteData } from "~/types"
 import type {
   CheckInExecutionSkipReason,
@@ -26,6 +33,7 @@ export const SITE_CHECK_IN_DISPLAY_KINDS = {
   Pending: "pending",
   Manual: "manual",
   SiteDisabled: "site-disabled",
+  RewardUnavailable: "reward-unavailable",
   Configuration: "configuration",
 } as const
 
@@ -53,6 +61,7 @@ type SiteCheckInDisplayState =
   | {
       kind: typeof SITE_CHECK_IN_DISPLAY_KINDS.Current
       checkedIn: boolean
+      message?: KnownStatus["availabilityMessage"]
       deviceClaimedToday?: boolean
     }
   | { kind: typeof SITE_CHECK_IN_DISPLAY_KINDS.Outdated; observedAt?: number }
@@ -68,22 +77,16 @@ type SiteCheckInDisplayState =
         | typeof SITE_CHECK_IN_DISPLAY_KINDS.SiteDisabled
     }
   | {
+      kind: typeof SITE_CHECK_IN_DISPLAY_KINDS.RewardUnavailable
+      message: KnownStatus["availabilityMessage"]
+    }
+  | {
       kind: typeof SITE_CHECK_IN_DISPLAY_KINDS.Configuration
       action:
         | typeof CHECK_IN_CONFIGURATION_ACTIONS.Configure
         | typeof CHECK_IN_CONFIGURATION_ACTIONS.Redetect
       reason: CheckInExecutionSkipReason
     }
-
-/** Returns the timestamp of a confirmed observation without reusing failed-attempt time. */
-export function getCheckInObservationTime(
-  status: KnownStatus,
-): number | undefined {
-  return status.evidence.source ===
-    CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.LegacyMigration
-    ? status.evidence.legacyObservedAt
-    : status.evidence.observedAt
-}
 
 /** Returns whether the selected status belongs to its method's current period. */
 export function isSelectedCheckInStatusCurrent(
@@ -96,7 +99,7 @@ export function isSelectedCheckInStatusCurrent(
     authType: account.authType,
   })
   if (!methodId) return false
-  const status = account.checkIn.methodKnowledge.methods[methodId]?.status
+  const status = getCheckInStatusForDisplay(account.checkIn, methodId)
   if (status?.outcome !== CHECK_IN_METHOD_STATUS_OUTCOMES.Known) return false
 
   return isCheckInMethodStatusCurrent(methodId, status)
@@ -131,14 +134,32 @@ export function getSiteCheckInDisplayState(
         : inspection.executionEligibility.skipReason,
     }
   }
-  const status = account.checkIn.methodKnowledge.methods[methodId]?.status
+  const status = getCheckInStatusForDisplay(account.checkIn, methodId)
   const current = isCheckInMethodStatusCurrent(methodId, status)
   if (
     status?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
     status.availability === CHECK_IN_METHOD_AVAILABILITIES.Disabled &&
     !(status.today === CHECK_IN_METHOD_TODAY_STATUSES.Checked && current)
-  )
-    return { kind: SITE_CHECK_IN_DISPLAY_KINDS.SiteDisabled }
+  ) {
+    if (!isRewardStateCheckInMethod(methodId))
+      return { kind: SITE_CHECK_IN_DISPLAY_KINDS.SiteDisabled }
+    if (!current)
+      return {
+        kind: SITE_CHECK_IN_DISPLAY_KINDS.Outdated,
+        observedAt: getCheckInObservationTime(status),
+      }
+    const message = status.availabilityMessage
+    if (
+      status.today === CHECK_IN_METHOD_TODAY_STATUSES.NotChecked &&
+      isManualRewardAvailable(message)
+    )
+      return {
+        kind: SITE_CHECK_IN_DISPLAY_KINDS.Current,
+        checkedIn: false,
+        message,
+      }
+    return { kind: SITE_CHECK_IN_DISPLAY_KINDS.RewardUnavailable, message }
+  }
   const readable = supportsCheckInStatusReadback(methodId)
   if (status?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Unknown) {
     return readable
@@ -183,16 +204,16 @@ export function getAccountCheckInAutomationState(
     return { kind: ACCOUNT_CHECK_IN_AUTOMATION_KINDS.ManualOnly }
   if (account.disabled)
     return { kind: ACCOUNT_CHECK_IN_AUTOMATION_KINDS.AccountDisabled }
-  if (!account.checkIn.automaticExecutionEnabled)
-    return { kind: ACCOUNT_CHECK_IN_AUTOMATION_KINDS.Disabled }
-  if (!globalEnabled)
-    return { kind: ACCOUNT_CHECK_IN_AUTOMATION_KINDS.GloballyDisabled }
   const { executionEligibility } = inspectAccountCheckIn({
     config: account.checkIn,
     siteType: account.siteType,
     siteUrl: account.baseUrl,
     authType: account.authType,
   })
+  if (!account.checkIn.automaticExecutionEnabled)
+    return { kind: ACCOUNT_CHECK_IN_AUTOMATION_KINDS.Disabled }
+  if (!globalEnabled)
+    return { kind: ACCOUNT_CHECK_IN_AUTOMATION_KINDS.GloballyDisabled }
   if (
     !executionEligibility.eligible &&
     executionEligibility.skipReason !==

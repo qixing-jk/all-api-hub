@@ -139,14 +139,14 @@
   "autoProvisionKeyOnAccountAdd": {
     "description": "Prepare API keys after adding an account: a default key or keys for all available groups.",
     "manualHint": "For saved accounts, use Key Management → {{actionLabel}} to fill missing keys across all available groups.",
-    "modeDescription": "Default prepares one key when no active key exists. All groups fills each missing group; sites without group requirements prepare one default key. Both modes may open a dialog for required input or one-time key handling.",
+    "modeDescription": "Default creates a key when no active key exists. AIHubMix skips creation if any key exists, even an inactive one. All groups fills each missing group and uses the default when there are no group requirements. Continue from the account list if input is needed.",
     "modeLabel": "Automatic creation scope",
     "modes": {
       "allGroups": "All available groups",
       "default": "Default key only"
     },
     "title": "API keys",
-    "toggleDesc": "Once the account is saved, check for missing keys and create them within the selected scope.",
+    "toggleDesc": "Keys are created in the background after saving. One-time keys go into the API credential library, full backups and any sync that includes the library.",
     "toggleLabel": "Automatically create keys after adding an account"
   },
   "axonHub": {

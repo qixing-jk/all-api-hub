@@ -318,6 +318,82 @@ describe("tempWindowPool native check-in page action", () => {
     ).toHaveLength(0)
   })
 
+  it("does not click when admission is revoked during the final identity read", async () => {
+    const original = sendMessageMock.getMockImplementation()!
+    const phases: string[] = []
+    sendMessageMock.mockImplementation(async (tabId, message) => {
+      if (message.prepareOnly) {
+        return {
+          success: true,
+          clicked: false,
+          preparedVerificationProviders: [],
+        }
+      }
+      if (message.action === RuntimeActionIds.ContentInspectCheckinPage)
+        return { success: true, hasTarget: true }
+      if (
+        message.action === RuntimeActionIds.ContentGetUserFromLocalStorage &&
+        message.prepareForAction
+      ) {
+        phases.push("identity")
+        return {
+          success: true,
+          data: {
+            userId: "target-user",
+            identityVerified: true,
+            preparedActionId: message.prepareForAction,
+          },
+        }
+      }
+      return original(tabId, message)
+    })
+    const { executeTempWindowCheckinPageAction } =
+      await import("~/services/browsingContext/tempPage/checkinTask")
+    const response = vi.fn()
+    const beforeNativePageAction = vi.fn(async () => {
+      if (phases.includes("identity")) return "account_unavailable" as const
+      phases.push("guard")
+      return undefined
+    })
+    const task = executeTempWindowCheckinPageAction(
+      {
+        originUrl: "https://example.invalid",
+        pageUrl: "https://example.invalid/start",
+        expectedUserId: "target-user",
+        siteType: SITE_TYPES.NEW_API,
+        requestId: "revoked-during-identity",
+        waitForVerificationBeforeClick: true,
+        trigger: {
+          kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
+          selector: "#checkin header button",
+        },
+      },
+      true,
+      response,
+      undefined,
+      { waitForTargetBeforeGuard: true, beforeNativePageAction },
+    )
+    await vi.waitFor(() => expect(response).toHaveBeenCalled(), {
+      timeout: 10_000,
+    })
+    await task
+    expect(beforeNativePageAction).toHaveBeenCalledTimes(2)
+    expect(phases).toEqual(["guard", "identity"])
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: false,
+        reason: "account_unavailable",
+      }),
+    )
+    expect(
+      sendMessageMock.mock.calls.filter(
+        ([, message]) =>
+          message.action === RuntimeActionIds.ContentTriggerCheckinPageAction &&
+          !message.prepareOnly,
+      ),
+    ).toHaveLength(0)
+  })
+
   it.each(["identity_mismatch", "identity_missing"])(
     "preserves a final page identity rejection without replaying the claim (%s)",
     async (reason) => {

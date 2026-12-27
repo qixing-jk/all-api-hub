@@ -139,14 +139,14 @@
   "autoProvisionKeyOnAccountAdd": {
     "description": "Nach dem Hinzufügen eines Kontos API-Schlüssel vorbereiten: einen Standardschlüssel oder Schlüssel für alle verfügbaren Gruppen.",
     "manualHint": "Für gespeicherte Konten können fehlende Schlüssel aller verfügbaren Gruppen unter Schlüsselverwaltung → {{actionLabel}} ergänzt werden.",
-    "modeDescription": "Standard bereitet einen Schlüssel vor, wenn kein aktiver vorhanden ist. Alle Gruppen ergänzt fehlende Gruppen; Seiten ohne Gruppenanforderungen erhalten einen Standardschlüssel. Beide Modi können einen Dialog für erforderliche Eingaben oder einmalig sichtbare Schlüssel öffnen.",
+    "modeDescription": "Standard erstellt einen Schlüssel, wenn keiner aktiv ist. Bei AIHubMix genügt auch ein inaktiver Schlüssel, damit kein neuer erstellt wird. Alle Gruppen ergänzt fehlende Schlüssel je Gruppe und nutzt ohne Gruppenvorgaben den Standard. Erforderliche Eingaben sind über die Kontoliste möglich.",
     "modeLabel": "Umfang der automatischen Erstellung",
     "modes": {
       "allGroups": "Alle verfügbaren Gruppen",
       "default": "Nur Standardschlüssel"
     },
     "title": "API-Schlüssel",
-    "toggleDesc": "Nach dem Speichern des Kontos werden fehlende Schlüssel im ausgewählten Umfang geprüft und erstellt.",
+    "toggleDesc": "Nach dem Speichern werden Schlüssel im Hintergrund erstellt. Einmal angezeigte Schlüssel werden in der API-Zugangsdatenbibliothek gespeichert und in vollständige Backups sowie je nach Einstellung in die Synchronisierung aufgenommen.",
     "toggleLabel": "Nach dem Hinzufügen eines Kontos automatisch Schlüssel erstellen"
   },
   "axonHub": {

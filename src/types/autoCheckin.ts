@@ -15,6 +15,7 @@ import type {
 } from "~/types/checkIn"
 
 export const CHECK_IN_RESULT_MESSAGE_KEYS = {
+  ManualRewardUnconfirmed: "autoCheckin:snapshot.manualRewardUnconfirmed",
   KakouAiAssistanceOff: "autoCheckin:methods.kakouAi.assistanceOff",
   DeviceClaimedToday: "autoCheckin:skipReasons.device_claimed_today",
 } as const
@@ -75,6 +76,7 @@ export const AUTO_CHECKIN_SKIP_REASON = {
   ACCOUNT_STATE_WRITE_FAILED: "account_state_write_failed",
   AUTHENTICATION_REQUIRED: "authentication_required",
   CREDENTIALS_MISSING: "credentials_missing",
+  MANUAL_CHECKIN_REQUIRED: "manual_checkin_required",
   MANUAL_VERIFICATION_REQUIRED: "manual_verification_required",
   NETWORK_ERROR: "network_error",
   SOURCE_UNAVAILABLE: "source_unavailable",
@@ -162,6 +164,8 @@ const SKIP_REASON_TRANSLATION_KEYS: Record<AutoCheckinSkipReason, string> = {
     "autoCheckin:skipReasons.execution_context_invalid",
   [AUTO_CHECKIN_SKIP_REASON.SESSION_BUSY]:
     "autoCheckin:skipReasons.session_busy",
+  [AUTO_CHECKIN_SKIP_REASON.MANUAL_CHECKIN_REQUIRED]:
+    "autoCheckin:skipReasons.manual_checkin_required",
   [AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED]:
     "autoCheckin:skipReasons.manual_verification_required",
   [AUTO_CHECKIN_SKIP_REASON.DAILY_BALANCE_FULL]:
@@ -487,8 +491,11 @@ export interface AutoCheckinAccountSnapshot {
   isCheckedInToday?: boolean
   lastCheckInDate?: string
   skipReason?: AutoCheckinSkipReason
-  /** Current selection when disabled, independent of the last executed method. */
+  /** Selected disabled or read-only method, independent of switch state and history. */
   disabledMethodId?: string
+  /** Reward observations follow the selected method's day even while enabled. */
+  rewardMethodId?: string
+  rewardObservedAt?: number
   /** Native eligibility explanation when the selected method is disabled. */
   skipMessage?: CheckInAvailabilityMessage
   campaignEnd?: CheckInCampaignEnd

@@ -248,6 +248,7 @@
       "pending": "尚未查询",
       "placeholder": "签到状态",
       "query-failed": "查询失败",
+      "reward-unavailable": "暂不可领取",
       "site-disabled": "站点未开启",
       "unsupported": "不支持"
     },
@@ -501,6 +502,8 @@
       "lastSync": "上次同步",
       "notAvailable": "不可用",
       "notCheckedInToday": "今日未签到，点我去签到",
+      "openCheckInPage": "点击打开签到页",
+      "openCustomCheckInPage": "将打开自定义签到页",
       "openTabsBoost": "相关页面已打开",
       "openTabsBoostHint": "账号站点或已配置的签到、兑换页面已打开，优先于未命中的置顶账号显示；当前站点账号更优先，已禁用账号仍排在末尾。",
       "reason": "原因",

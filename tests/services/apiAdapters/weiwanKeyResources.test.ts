@@ -1,18 +1,43 @@
 import { http, HttpResponse } from "msw"
-import { beforeAll, describe, expect, it, onTestFinished, vi } from "vitest"
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest"
+
+import { Storage } from "@plasmohq/storage"
 
 import { SITE_TYPES } from "~/constants/siteType"
 import { getKeyResourcePresentationPolicy } from "~/features/KeyManagement/presentation/keyResourcePresentationPolicy"
+import {
+  readAddJobs,
+  withNewAddJob,
+} from "~/services/accounts/accountKeyAutoProvisioning/addJobs"
+import { accountPresentation } from "~/services/accounts/accountStorage/accountPresentation"
+import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
+import { prepareAccountKeyProvisioning } from "~/services/accounts/keys/accountKeyProvisioning"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
+import { ACCOUNT_KEY_AUTO_PROVISIONING_STORAGE_KEYS as keys } from "~/services/core/storageKeys"
 import { createUserCommandProtectionBypassExecution } from "~/services/protectionBypass/client"
 import {
   PROTECTION_BYPASS_SURFACES,
   PROTECTION_BYPASS_USER_COMMANDS,
+  TEMP_CONTEXT_TASK_KINDS,
 } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum } from "~/types"
+import {
+  ACCOUNT_KEY_AUTO_PROVISION_MODES as Modes,
+  ADD_JOB_STATUSES as Status,
+} from "~/types/accountKeyAutoProvisioning"
 import { registerBackgroundProtectionBypassExecutor } from "~/utils/browser/tempWindowFetch"
 import { server } from "~~/tests/msw/server"
 import { installCookieTransport } from "~~/tests/test-utils/cookieTransport"
+import { buildSiteAccount } from "~~/tests/test-utils/factories"
+import { installOptionsFetchHandoff } from "~~/tests/test-utils/tempPageHandoff"
 
 const token = (overrides: Record<string, unknown> = {}) => ({
   id: 21,
@@ -50,6 +75,7 @@ const request = {
 
 describe("Weiwan native key management", () => {
   let transport: ReturnType<typeof installCookieTransport>
+  afterAll(() => vi.restoreAllMocks())
   beforeAll(() => {
     transport = installCookieTransport("storefront_qiyu_customer", "weiwan.me")
   })
@@ -298,3 +324,171 @@ describe("Weiwan native key management", () => {
     })
   })
 })
+
+it.each([
+  "continued",
+  "identity changed",
+  "job replaced",
+  "job removed",
+  "disabled",
+  "unreadable",
+  "request changed",
+  "identity changed during retry",
+  "receiver ready on retry",
+  "requirement changed",
+  "lost response",
+  "closed port",
+  "incomplete evidence",
+  "dispatched without response",
+  "origin mismatch",
+  "other identity repair",
+] as const)(
+  "guards Weiwan through the options-to-tab handoff: %s",
+  async (scenario) => {
+    installCookieTransport("storefront_qiyu_customer", "weiwan.me")
+    const storage = new Storage({ area: "local" })
+    onTestFinished(async () => {
+      vi.restoreAllMocks()
+      await storage.remove(keys.ADD_JOBS)
+    })
+    const account = buildSiteAccount({
+      id: scenario,
+      site_type: SITE_TYPES.WEIWAN,
+      site_url: request.baseUrl,
+      authType: AuthTypeEnum.Cookie,
+      cookieAuth: { sessionCookie: request.auth.cookie },
+    })
+    account.account_info.id = request.auth.userId
+    const other = {
+      ...account,
+      account_info: { ...account.account_info, id: "3957" },
+    }
+    const manual = scenario === "other identity repair"
+    const [queued] = await withNewAddJob(
+      manual ? other : account,
+      Modes.Default,
+    )
+    const job = { ...queued!, status: manual ? Status.Uncertain : Status.Input }
+    await storage.set(keys.ADD_JOBS, [job])
+    const saved = vi
+      .spyOn(accountQueries, "getAccountById")
+      .mockResolvedValue(account)
+    server.use(
+      http.get(request.baseUrl + "/api/storefront/session", () =>
+        HttpResponse.json({
+          success: true,
+          data: { authenticated: true, user: { id: 3956, username: "me" } },
+        }),
+      ),
+      http.get(request.baseUrl + "/api/token/", () =>
+        HttpResponse.json({ success: true, data: [] }),
+      ),
+    )
+    const { acquire, tab } = installOptionsFetchHandoff(
+      TEMP_CONTEXT_TASK_KINDS.ExplicitPageFetch,
+      async () => {
+        if (scenario === "identity changed") saved.mockResolvedValue(other)
+        if (scenario === "disabled")
+          saved.mockResolvedValue({ ...account, disabled: true })
+        if (scenario === "unreadable")
+          saved.mockRejectedValue(new Error("Read failed"))
+        if (scenario === "job removed") await storage.set(keys.ADD_JOBS, [])
+        if (scenario === "job replaced")
+          await storage.set(keys.ADD_JOBS, [
+            { ...job, updatedAt: job.updatedAt + 1 },
+          ])
+      },
+      (params) => {
+        if (scenario === "request changed") params.requestId = "changed"
+        if (scenario === "requirement changed")
+          params.repairRequirementKey = "different"
+      },
+    )
+    const lost =
+      scenario === "lost response" ||
+      scenario === "closed port" ||
+      scenario === "incomplete evidence" ||
+      scenario === "dispatched without response"
+    tab.mockResolvedValue({
+      success: true,
+      status: 200,
+      headers: { "content-type": "application/json" },
+      data: { success: true, data: token({ name: "New key" }) },
+    })
+    if (scenario === "lost response") tab.mockResolvedValue(undefined)
+    if (scenario === "closed port")
+      tab.mockRejectedValue(
+        new Error("The message port closed before a response was received."),
+      )
+    if (
+      scenario === "origin mismatch" ||
+      scenario === "incomplete evidence" ||
+      scenario === "dispatched without response"
+    )
+      tab.mockResolvedValueOnce({
+        success: false,
+        transportLifecycle: {
+          upstreamRequestDispatched: scenario === "dispatched without response",
+          ...(scenario !== "incomplete evidence" && {
+            upstreamResponseReceived: false,
+          }),
+        },
+      })
+    const switched = scenario === "identity changed during retry"
+    const recovered = scenario === "receiver ready on retry"
+    if (switched || recovered)
+      tab.mockImplementationOnce(async () => {
+        if (switched) saved.mockResolvedValue(other)
+        throw new Error("Receiving end does not exist")
+      })
+    const plan = await prepareAccountKeyProvisioning(
+      accountPresentation.resolveDisplayData(account),
+      Modes.Default,
+      {
+        inputJob: manual ? undefined : job,
+        protectionBypassExecution: request.protectionBypassExecution,
+      },
+    )
+    const entry = plan.entries[0]!
+    const create = () =>
+      entry.create({ ...entry.editor!.initialValues, name: "New key" })
+    if (scenario !== "continued" && !recovered && !manual && !lost) {
+      await expect(create()).rejects.toMatchObject({
+        mutationCertainty: "not-applied",
+      })
+      const unsent = switched || scenario === "origin mismatch"
+      expect(tab).toHaveBeenCalledTimes(unsent ? 1 : 0)
+      if (unsent)
+        expect((await readAddJobs())[0]).toMatchObject({ status: Status.Input })
+    } else {
+      if (lost) {
+        await expect(create()).rejects.toMatchObject({
+          failure: { code: "mutation_state_uncertain" },
+        })
+        await expect(create()).rejects.toThrow()
+        expect((await readAddJobs())[0]).toMatchObject({
+          status: Status.Uncertain,
+          pending: "default",
+        })
+      } else {
+        await expect(create()).resolves.toMatchObject({
+          ref: { resourceId: "21" },
+        })
+      }
+      if (manual) expect(await readAddJobs()).toEqual([job])
+      else if (!lost)
+        expect((await readAddJobs())[0]).toMatchObject({
+          status: Status.Input,
+          completed: ["default"],
+        })
+      expect(tab).toHaveBeenCalledTimes(recovered ? 2 : 1)
+      expect(tab.mock.calls[0]?.[1]).not.toHaveProperty("repairRequirementKey")
+      expect(tab.mock.calls[0]?.[1]).toMatchObject({
+        fetchOptions: { method: "POST" },
+        fetchUrl: request.baseUrl + "/api/token/",
+      })
+      expect(tab.mock.calls[0]?.[1]).not.toHaveProperty("repairFingerprint")
+    }
+    expect(acquire).toHaveBeenCalledOnce()
+  },
+)

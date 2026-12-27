@@ -101,6 +101,7 @@ const createdSecret = (
   baseUrl: string,
 ) =>
   createAccountKeyResourceCreatedRuntimeSecret({
+    secretAvailability: INVENTORY_SECRET_AVAILABILITIES.Recoverable,
     ref: {
       accountId: account.id,
       siteType: SITE_TYPES.PMAPI,
@@ -345,8 +346,7 @@ export const pmApiKeyResources = defineAccountKeyResourceCapability({
     command: PmApiKeyEditCommand,
     options,
   ) => {
-    // Rotation is confirmed by the response-only plaintext secret, so it is
-    // surfaced through the wrapper's top-level createdSecret slot.
+    // Deliver the rotated value immediately. The inventory also exposes it.
     let rotatedSecret: ReturnType<typeof createdSecret> | undefined
     return runNativeResourceMutation({
       request: withSignal(config.request, options),
