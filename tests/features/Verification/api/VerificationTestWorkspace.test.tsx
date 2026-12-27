@@ -11,8 +11,9 @@ import { useRef, useState } from "react"
 import { I18nextProvider } from "react-i18next"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { Modal } from "~/components/ui"
+import { Modal, SearchableSelect } from "~/components/ui"
 import { VERIFICATION_RAIL_STATUS_VARIANTS } from "~/features/Verification/api/types"
+import { VerificationConfigSection } from "~/features/Verification/api/VerificationConfigSection"
 import { VerificationTestSection } from "~/features/Verification/api/VerificationLayout"
 import { VerificationProbeDetails } from "~/features/Verification/api/VerificationProbeDetails"
 import { VerificationProbeRow } from "~/features/Verification/api/VerificationProbeRow"
@@ -49,6 +50,7 @@ describe("Verification test workspace", () => {
     viewport.wide = false
     const user = userEvent.setup()
     const animate = vi.fn()
+    const selectApiType = vi.fn()
     const switchToResponses = vi.fn()
     const apiType = API_TYPES.OPENAI_COMPATIBLE
     const probeId = API_VERIFICATION_PROBE_IDS.TextGeneration
@@ -56,17 +58,18 @@ describe("Verification test workspace", () => {
       <VerificationTestSection
         tools={null}
         configuration={
-          <>
-            <button>Client simulation</button>
-            <button
+          <VerificationConfigSection>
+            <SearchableSelect
               data-verification-api-type=""
-              ref={(node) => {
-                if (node) node.animate = animate
-              }}
-            >
-              API type
-            </button>
-          </>
+              aria-label="API type"
+              options={[
+                { value: apiType, label: "OpenAI-compatible" },
+                { value: API_TYPES.OPENAI, label: "OpenAI" },
+              ]}
+              value={apiType}
+              onChange={selectApiType}
+            />
+          </VerificationConfigSection>
         }
       >
         <VerificationProbeRow
@@ -87,11 +90,25 @@ describe("Verification test workspace", () => {
     await user.click(
       await screen.findByRole("button", { name: /probes.text-generation/ }),
     )
+    const settings = screen.getByRole("button", { name: /workspace.settings/ })
+    await user.click(settings)
+    const disclosure = screen.getByRole("button", {
+      name: /meta.configuration/,
+    })
+    const selector = screen.getByRole("combobox", { name: "API type" })
+    selector.animate = animate
+    await user.click(disclosure)
+    expect(disclosure).toHaveAttribute("aria-expanded", "false")
+    expect(selector).not.toBeVisible()
+    await user.click(settings)
     await user.click(
       screen.getByRole("button", { name: /responsesOnly.goToApiType/ }),
     )
     await waitFor(() => expect(animate).toHaveBeenCalledOnce())
-    expect(screen.getByRole("button", { name: "API type" })).toHaveFocus()
+    expect(disclosure).toHaveAttribute("aria-expanded", "true")
+    expect(selector).toBeVisible()
+    expect(selector).toHaveFocus()
+    expect(selectApiType).not.toHaveBeenCalled()
     expect(switchToResponses).not.toHaveBeenCalled()
     expect(
       screen.queryByText(/responsesOnly.goToApiType/),
