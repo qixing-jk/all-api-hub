@@ -11,8 +11,9 @@ import { useRef, useState } from "react"
 import { I18nextProvider } from "react-i18next"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { Modal } from "~/components/ui"
+import { Modal, SearchableSelect } from "~/components/ui"
 import { VERIFICATION_RAIL_STATUS_VARIANTS } from "~/features/Verification/api/types"
+import { VerificationConfigSection } from "~/features/Verification/api/VerificationConfigSection"
 import { VerificationTestSection } from "~/features/Verification/api/VerificationLayout"
 import { VerificationProbeDetails } from "~/features/Verification/api/VerificationProbeDetails"
 import { VerificationProbeRow } from "~/features/Verification/api/VerificationProbeRow"
@@ -20,11 +21,16 @@ import { VerificationResultCard } from "~/features/Verification/api/Verification
 import { VerificationSettingsCard } from "~/features/Verification/api/VerificationSettingsCard"
 import zhCN from "~/locales/zh-CN/aiApiVerification.json"
 import {
+  API_TYPES,
   API_VERIFICATION_PROBE_IDS,
   API_VERIFICATION_PROBE_STATUSES,
 } from "~/services/verification/aiApiVerification"
-import { REQUEST_TIMEOUT_SUMMARY_KEY } from "~/services/verification/aiApiVerification/types"
+import {
+  API_VERIFICATION_MODES,
+  REQUEST_TIMEOUT_SUMMARY_KEY,
+} from "~/services/verification/aiApiVerification/types"
 import { createResourceTestI18n, testI18n } from "~~/tests/test-utils/i18n"
+import { render as renderWithProviders } from "~~/tests/test-utils/render"
 
 const viewport = vi.hoisted(() => ({ wide: true }))
 vi.mock("~/features/Verification/api/useVerificationWorkspaceHeight", () => ({
@@ -40,6 +46,75 @@ beforeEach(() => {
 })
 
 describe("Verification test workspace", () => {
+  it("opens collapsed settings and highlights the API type without switching protocols", async () => {
+    viewport.wide = false
+    const user = userEvent.setup()
+    const animate = vi.fn()
+    const selectApiType = vi.fn()
+    const switchToResponses = vi.fn()
+    const apiType = API_TYPES.OPENAI_COMPATIBLE
+    const probeId = API_VERIFICATION_PROBE_IDS.TextGeneration
+    renderWithProviders(
+      <VerificationTestSection
+        tools={null}
+        configuration={
+          <VerificationConfigSection>
+            <SearchableSelect
+              data-verification-api-type=""
+              aria-label="API type"
+              options={[
+                { value: apiType, label: "OpenAI-compatible" },
+                { value: API_TYPES.OPENAI, label: "OpenAI" },
+              ]}
+              value={apiType}
+              onChange={selectApiType}
+            />
+          </VerificationConfigSection>
+        }
+      >
+        <VerificationProbeRow
+          probeId={probeId}
+          protocol={{ apiType, disabled: false, switchToResponses }}
+          result={{
+            id: probeId,
+            mode: API_VERIFICATION_MODES.Streaming,
+            status: API_VERIFICATION_PROBE_STATUSES.Fail,
+            input: { apiType },
+            summary: "HTTP 400 Only the Responses API is supported.",
+            latencyMs: 1,
+          }}
+          runButtonProps={{ children: "Run" }}
+        />
+      </VerificationTestSection>,
+    )
+    await user.click(
+      await screen.findByRole("button", { name: /probes.text-generation/ }),
+    )
+    const settings = screen.getByRole("button", { name: /workspace.settings/ })
+    await user.click(settings)
+    const disclosure = screen.getByRole("button", {
+      name: /meta.configuration/,
+    })
+    const selector = screen.getByRole("combobox", { name: "API type" })
+    selector.animate = animate
+    await user.click(disclosure)
+    expect(disclosure).toHaveAttribute("aria-expanded", "false")
+    expect(selector).not.toBeVisible()
+    await user.click(settings)
+    await user.click(
+      screen.getByRole("button", { name: /responsesOnly.goToApiType/ }),
+    )
+    await waitFor(() => expect(animate).toHaveBeenCalledOnce())
+    expect(disclosure).toHaveAttribute("aria-expanded", "true")
+    expect(selector).toBeVisible()
+    expect(selector).toHaveFocus()
+    expect(selectApiType).not.toHaveBeenCalled()
+    expect(switchToResponses).not.toHaveBeenCalled()
+    expect(
+      screen.queryByText(/responsesOnly.goToApiType/),
+    ).not.toBeInTheDocument()
+  })
+
   it("keeps focus on the settings toggle when closed before the opening frame", async () => {
     const frames = new Map<number, FrameRequestCallback>()
     let nextFrame = 0

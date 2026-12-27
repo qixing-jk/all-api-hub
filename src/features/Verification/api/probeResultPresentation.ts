@@ -49,10 +49,7 @@ export function getProbeResultPresentation(
       ? { input: result.input, output }
       : undefined
   // Direct JSON probes can report a display status without structured output.
-  const displayStatus = result?.summaryParams?.status
-  const httpStatus =
-    readHttpStatus(output) ??
-    (typeof displayStatus === "number" ? displayStatus : undefined)
+  const httpStatus = getProbeHttpStatus(result)
   // A local verdict (e.g. missing sources) says nothing about whether generation finished.
   const failed = result?.status === API_VERIFICATION_PROBE_STATUSES.Fail
   const localVerdict =
@@ -97,6 +94,15 @@ export function getProbeResultPresentation(
     failure,
     partial: retainedPartial || (generation?.partial && !localVerdict),
   }
+}
+
+/** Prefer structured transport metadata over a status inferred from the message. */
+export function getProbeHttpStatus(result?: ProbeDetailsResult | null) {
+  const displayStatus = result?.summaryParams?.status
+  return (
+    readHttpStatus(result?.output) ??
+    (typeof displayStatus === "number" ? displayStatus : undefined)
+  )
 }
 
 /** Use the status already recorded by the probe, including partial streams. */

@@ -245,6 +245,12 @@ function ApiCheckModalContent({ t, view, actions, refs }: ApiCheckModalProps) {
               >
                 <ApiCheckProbeList
                   t={t}
+                  protocol={{
+                    apiType: view.apiType,
+                    disabled: !view.canClose || view.isFetchingModels,
+                    matchesTarget: actions.matchesProbeTarget,
+                    switchToResponses: actions.switchToResponses,
+                  }}
                   probes={view.probes}
                   tools={view.verificationTools}
                   isRunningAll={view.isRunningAll}

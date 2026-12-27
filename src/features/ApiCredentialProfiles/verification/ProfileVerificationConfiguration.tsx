@@ -109,6 +109,7 @@ export function ProfileVerificationConfiguration({
               </div>
             </div>
             <SearchableSelect
+              data-verification-api-type=""
               aria-label={t("aiApiVerification:verifyDialog.meta.apiType")}
               options={Object.values(API_TYPES).map((value) => ({
                 value,

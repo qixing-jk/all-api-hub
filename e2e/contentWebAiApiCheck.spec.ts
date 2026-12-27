@@ -22,6 +22,7 @@ import enVerification from "~/locales/en/aiApiVerification.json" with { type: "j
 import enApiCheck from "~/locales/en/webAiApiCheck.json" with { type: "json" }
 import { STORAGE_KEYS, STORAGE_LOCKS } from "~/services/core/storageKeys"
 import { MODEL_METADATA_URL } from "~/services/models/modelMetadata/constants"
+import { API_VERIFICATION_PROBE_IDS as PROBE } from "~/services/verification/aiApiVerification/types"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import {
   forceExtensionLanguage,
@@ -2632,6 +2633,151 @@ test("keeps empty model recovery compact and allows a manual model", async ({
     .getByRole("option", { name: 'Use "custom-empty-model"', exact: true })
     .click()
   await expect(selector).toContainText("custom-empty-model")
+})
+
+test("web Responses recovery follows the failed URL, key and model", async ({
+  context,
+  page,
+  extensionDir,
+}) => {
+  await seedAutoDetectApiCheckPreferences(await getServiceWorker(context))
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  const requests: string[] = []
+  const message = "Only the OpenAI Responses API is supported."
+  await context.route(TEST_PAGE_ORIGIN + "/api*/v1/**", (route) => {
+    const path = new URL(route.request().url()).pathname
+    requests.push(path)
+    if (path.endsWith("/models"))
+      return route.fulfill({
+        json: { data: [{ id: "gpt-first" }, { id: "gpt-next" }] },
+      })
+    return route.fulfill({ status: 400, json: { error: { message } } })
+  })
+  const { modal, contentHost } =
+    await openApiCheckModalFromCopiedCredentials(page)
+  const model = modal.getByRole("combobox", { name: "Model ID", exact: true })
+  await expect(model).toContainText("gpt-first")
+  const probe = modal.getByTestId(
+    getWebAiApiCheckProbeTestId(PROBE.TextGeneration),
+  )
+  await probe
+    .getByRole("button", { name: "Text generation", exact: true })
+    .click()
+  const run = probe
+    .locator("[data-verification-summary]")
+    .getByRole("button", { name: /^(Run|Retry)$/ })
+  await run.click()
+  const change = modal.getByRole("button", {
+    name: enVerification.verifyDialog.responsesOnly.switch,
+    exact: true,
+  })
+  await expect(change).toBeEnabled()
+  const url = modal.getByLabel("Base URL", { exact: true })
+  const key = modal.getByPlaceholder("sk-...")
+  const checkStale = async (name: string) => {
+    await expect(change, name).toHaveCount(0)
+    await expect(
+      modal.getByText(enVerification.verifyDialog.responsesOnly.title),
+    ).toHaveCount(0)
+    await expect(
+      modal.getByText(enVerification.verifyDialog.generation.partial),
+    ).toHaveCount(0)
+    await expect(
+      modal.getByRole("alert").filter({ hasText: message }),
+    ).toHaveCount(0)
+    await captureVisualViews({
+      page,
+      extensionDir,
+      id: name,
+      ready: model,
+      captureTarget: modal.getByRole("dialog", {
+        name: "API Testing",
+        exact: true,
+      }),
+    })
+  }
+  await model.click()
+  await contentHost
+    .getByRole("option", { name: "gpt-next", exact: true })
+    .click()
+  await expect(model).toContainText("gpt-next")
+  await checkStale("web-model")
+  await url.fill(API_BASE_URL + "-b")
+  expect.soft(await change.count(), "URL edit before discovery").toBe(0)
+  await expect(model).toContainText("gpt-first")
+  await checkStale("web-url")
+  await url.fill(API_BASE_URL)
+  await expect(model).toContainText("gpt-first")
+  await expect(change).toBeEnabled()
+  await key.fill("sk-other-synthetic-key")
+  expect.soft(await change.count(), "key edit before discovery").toBe(0)
+  await expect(model).toContainText("gpt-first")
+  await checkStale("web-key")
+  await key.fill(API_KEY)
+  await expect(model).toContainText("gpt-first")
+  await expect(change).toBeEnabled()
+  await expect(
+    modal.getByRole("alert").filter({ hasText: message }),
+  ).toBeVisible()
+  await change.click()
+  await expect(
+    modal.getByText(enVerification.verifyDialog.responsesOnly.switched),
+  ).toBeVisible()
+  await expect(model).toContainText("gpt-first")
+  expect(requests).toHaveLength(6)
+  await run.click()
+  await expect(
+    modal.getByRole("alert").filter({ hasText: message }),
+  ).toBeVisible()
+  await expect(change).toHaveCount(0)
+  expect(requests).toEqual([
+    "/api/v1/models",
+    "/api/v1/chat/completions",
+    "/api-b/v1/models",
+    "/api/v1/models",
+    "/api/v1/models",
+    "/api/v1/models",
+    "/api/v1/responses",
+  ])
+  await model.click()
+  await contentHost
+    .getByRole("option", { name: "gpt-next", exact: true })
+    .click()
+  await expect(model).toContainText("gpt-next")
+  const apiType = modal.getByRole("combobox", { name: "API type", exact: true })
+  await expect(apiType).toHaveText("OpenAI-compatible")
+  await checkStale("web-model-after-switch")
+  await run.click()
+  await expect(change).toBeEnabled()
+  expect(requests.slice(7)).toEqual(["/api/v1/chat/completions"])
+
+  const client = modal.getByRole("combobox", {
+    name: "Client simulation",
+    exact: true,
+  })
+  await client.click()
+  await contentHost
+    .getByRole("option", { name: "Codex CLI", exact: true })
+    .click()
+  await expect(apiType).toHaveText("OpenAI")
+  await apiType.click()
+  await contentHost
+    .getByRole("option", { name: "OpenAI-compatible", exact: true })
+    .click()
+  await expect(model).toContainText("gpt-first")
+  await run.click()
+  await change.click()
+  await expect(apiType).toHaveText("OpenAI")
+  await client.click()
+  await contentHost
+    .getByRole("option", { name: "Ordinary API", exact: true })
+    .click()
+  await expect(apiType).toHaveText("OpenAI-compatible")
+  await expect(
+    modal.getByText(enVerification.verifyDialog.responsesOnly.switched),
+  ).toHaveCount(0)
+  await checkStale("web-default-after-switch")
 })
 
 test("refreshes models inside the dropdown without changing the selection", async ({

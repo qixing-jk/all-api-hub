@@ -86,6 +86,8 @@ export interface ApiCheckModalActions {
   removeBaseUrlHistory: (baseUrl: string) => void
   setApiKey: (value: string) => void
   setApiKeyVisible: (isVisible: boolean) => void
+  matchesProbeTarget: (result: ApiVerificationProbeResult) => boolean
+  switchToResponses: (result: ApiVerificationProbeResult) => void
   setApiType: (apiType: ApiVerificationApiType) => void
   setVerificationMode: (mode: ApiVerificationMode) => void
   setRequestProfileEnhanced: (value: boolean) => void

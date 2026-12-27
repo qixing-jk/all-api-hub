@@ -4,6 +4,7 @@ import type { VerificationTestId } from "./VerificationTestLabel"
 
 /** Targeted settings disclosures shared by the workspace and composers. */
 export const VERIFICATION_SETTINGS_TARGETS = {
+  ApiType: "api-type",
   ReferenceAnswer: "reference-answer",
 } as const
 export type VerificationSettingsTarget =
@@ -17,6 +18,7 @@ export const VerificationSelectionContext = createContext<{
   availableHeight: number
   detailTarget?: HTMLElement | null
   detailCovered?: boolean
+  settingsOpen?: boolean
   settingsTarget?: HTMLElement | null
   headerTarget?: HTMLElement | null
   headerStatusTarget?: HTMLElement | null

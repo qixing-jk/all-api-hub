@@ -255,6 +255,14 @@
     },
     "requiresModelId": "Insira um ID de modelo para executar este teste.",
     "requiresRuntimeKey": "Selecione uma chave de API na configuração para executar os testes.",
+    "responsesOnly": {
+      "gateway": "Resposta do gateway",
+      "goToApiType": "Ir para o tipo de API",
+      "guidance": "A solicitação usou “Compatível com OpenAI” (/v1/chat/completions). Em Ajustes → Tipo de API, selecione OpenAI (/v1/responses) e depois Executar.",
+      "switch": "Mudar para OpenAI",
+      "switched": "Este teste agora usa OpenAI (/v1/responses). Os resultados do protocolo anterior foram redefinidos. Selecione Executar para repetir o teste.",
+      "title": "Este endpoint pode exigir a API OpenAI Responses"
+    },
     "sections": {
       "onDemand": "Testes sob demanda",
       "routine": "Testes padrão"

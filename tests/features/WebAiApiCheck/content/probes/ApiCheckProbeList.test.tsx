@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest"
 
 import { ApiCheckProbeList } from "~/features/WebAiApiCheck/content/probes/ApiCheckProbeList"
 import type { ApiVerificationProbeResult } from "~/services/verification/aiApiVerification"
+import { API_TYPES } from "~/services/verification/aiApiVerification/types"
 import { testI18n } from "~~/tests/test-utils/i18n"
 import { render, screen } from "~~/tests/test-utils/render"
 
@@ -13,6 +14,11 @@ function renderProbe(result: ApiVerificationProbeResult | null) {
         "common",
         "aiApiVerification",
       ])}
+      protocol={{
+        apiType: API_TYPES.OPENAI_COMPATIBLE,
+        disabled: false,
+        switchToResponses: vi.fn(),
+      }}
       probes={[
         {
           id: "text-generation",

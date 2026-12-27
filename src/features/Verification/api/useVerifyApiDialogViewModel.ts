@@ -302,6 +302,12 @@ export function useVerifyApiDialogViewModel({
   })
 
   const canClose = !isRunning && !isAnyProbeRunning && !tools.isRunning
+  const probeTargetKey = JSON.stringify([
+    account.id,
+    selectedRuntimeKeyId,
+    selectedRuntimeKey?.baseUrl,
+    modelId.trim() || tokenModelHint,
+  ])
 
   const hasAnyResult = probes.some((p) => p.result !== null)
   const analyticsContext = {
@@ -321,6 +327,7 @@ export function useVerifyApiDialogViewModel({
     let executedMode: ApiVerificationMode | undefined
     const { result } = await executeDialogProbe({
       probeId,
+      targetKey: probeTargetKey,
       mode: verificationMode,
       signal: abortSignal,
       isStopped: () => isStopped(abortSignal),
@@ -569,6 +576,7 @@ export function useVerifyApiDialogViewModel({
     verificationMode,
     setVerificationMode,
     historyTarget,
+    probeTargetKey,
     probes,
     persistedSummary,
     selectedRuntimeKey,

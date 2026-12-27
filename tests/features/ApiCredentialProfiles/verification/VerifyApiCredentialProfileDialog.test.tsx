@@ -31,7 +31,11 @@ import {
   API_TYPES,
   API_VERIFICATION_PROBE_STATUSES,
 } from "~/services/verification/aiApiVerification"
-import { API_VERIFICATION_REQUEST_PROFILES } from "~/services/verification/aiApiVerification/types"
+import {
+  API_VERIFICATION_REQUEST_PROFILES,
+  API_VERIFICATION_MODES as MODE,
+  API_VERIFICATION_PROBE_IDS as PROBE,
+} from "~/services/verification/aiApiVerification/types"
 import {
   createProfileModelVerificationHistoryTarget,
   createProfileVerificationHistoryTarget,
@@ -318,6 +322,54 @@ describe("VerifyApiCredentialProfileDialog", () => {
     onClose: vi.fn(),
     initialModelId: "model",
   }
+
+  it("switches a rejected chat probe to Responses for the next run only", async () => {
+    const user = userEvent.setup()
+    const summary =
+      "本站当前仅开放 OpenAI Responses 协议（/v1/responses），请在客户端切换到 Responses 接口模式"
+    mockProbeDefinitions.mockReturnValue([
+      { id: PROBE.TextGeneration, requiresModelId: true },
+    ])
+    mockFetchOpenAICompatibleModelIds.mockResolvedValue(["model"])
+    mockRunApiVerificationProbe.mockResolvedValue({
+      id: PROBE.TextGeneration,
+      mode: MODE.Streaming,
+      status: API_VERIFICATION_PROBE_STATUSES.Fail,
+      latencyMs: 1,
+      input: { apiType: API_TYPES.OPENAI_COMPATIBLE, modelId: "model" },
+      output: { inferredHttpStatus: 400 },
+      summary,
+    })
+    render(<VerifyApiCredentialProfileDialog {...sessionProps} />)
+    const run = await screen.findByTestId(
+      API_CREDENTIAL_PROFILES_TEST_IDS.verifyProbeRunButton,
+    )
+    await user.click(run)
+    const alert = await screen.findByRole("alert")
+    expect(alert).toHaveTextContent(summary)
+    expect(alert).toHaveTextContent("HTTP 400")
+    const switchButton = within(alert).getByRole("button", {
+      name: /responsesOnly.switch/,
+    })
+    await waitFor(() => expect(switchButton).toBeEnabled())
+    await user.click(switchButton)
+    expect(getApiTypeSelect()).toHaveValue(API_TYPES.OPENAI)
+    expect(await screen.findByText(/responsesOnly.switched/)).toBeVisible()
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(1)
+    expect(mockFetchOpenAICompatibleModelIds).toHaveBeenCalledTimes(1)
+    await user.click(run)
+    await waitFor(() =>
+      expect(mockRunApiVerificationProbe).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          apiType: API_TYPES.OPENAI,
+          modelId: "model",
+          baseUrl: sessionProfile.baseUrl,
+        }),
+      ),
+    )
+    expect(screen.queryByText(/responsesOnly.switched/)).not.toBeInTheDocument()
+  })
 
   it("uses a model selected in the composer for the next profile probe", async () => {
     const user = userEvent.setup()

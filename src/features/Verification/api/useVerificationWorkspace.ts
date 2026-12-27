@@ -19,6 +19,20 @@ import {
 } from "./VerificationSelectionContext"
 import type { VerificationTestId } from "./VerificationTestLabel"
 
+const API_TYPE_HIGHLIGHT_MS = 1400
+
+/** Highlight the target when pointer navigation leaves the keyboard focus ring hidden. */
+function highlightApiType(field?: HTMLElement | null) {
+  field?.animate?.(
+    [
+      { outline: "2px solid var(--ring)", offset: 0 },
+      { outline: "2px solid var(--ring)", offset: 0.7 },
+      { outline: "2px solid transparent" },
+    ],
+    API_TYPE_HIGHLIGHT_MS,
+  )
+}
+
 /** Own selection, persistent portal targets and sidebar focus within one workspace. */
 export function useVerificationWorkspace({
   preparing,
@@ -119,10 +133,15 @@ export function useVerificationWorkspace({
       if (!isWide) setListCollapsed(true)
       settingsFocusFrame.current = requestAnimationFrame(() => {
         settingsFocusFrame.current = null
-        if (target === VERIFICATION_SETTINGS_TARGETS.ReferenceAnswer) {
-          const field = settingsTarget?.querySelector<HTMLTextAreaElement>(
-            "[data-verification-test-settings]:not([hidden]) [data-verification-reference-answer]",
-          )
+        if (target) {
+          const field =
+            target === VERIFICATION_SETTINGS_TARGETS.ApiType
+              ? settingsTarget?.parentElement?.querySelector<HTMLButtonElement>(
+                  "[data-verification-api-type]",
+                )
+              : settingsTarget?.querySelector<HTMLTextAreaElement>(
+                  "[data-verification-test-settings]:not([hidden]) [data-verification-reference-answer]",
+                )
           const disclosure = field
             ?.closest("[data-verification-settings-card]")
             ?.querySelector<HTMLButtonElement>(":scope > h6 button")
@@ -132,6 +151,9 @@ export function useVerificationWorkspace({
             settingsFocusFrame.current = null
             field?.scrollIntoView?.({ block: "nearest" })
             field?.focus()
+            if (target === VERIFICATION_SETTINGS_TARGETS.ApiType) {
+              highlightApiType(field)
+            }
           })
           return
         }
@@ -195,6 +217,7 @@ export function useVerificationWorkspace({
       availableHeight,
       detailTarget,
       detailCovered: !isWide && (settingsOpen || !listCollapsed),
+      settingsOpen,
       settingsTarget,
       headerTarget,
       headerStatusTarget,

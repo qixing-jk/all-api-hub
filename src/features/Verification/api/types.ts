@@ -30,6 +30,8 @@ export type ProbeItemState = {
   startedAt?: number
   attempts: number
   result: ApiVerificationProbeResult | null
+  /** Local selection at execution time, never part of request details or history. */
+  targetKey?: string
   /** The displayed result was restored from a persisted summary. */
   historical?: boolean
 }

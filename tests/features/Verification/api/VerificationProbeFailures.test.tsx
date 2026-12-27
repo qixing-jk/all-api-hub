@@ -27,7 +27,7 @@ const target = {
 
 async function show(
   result: ApiVerificationProbeResult,
-  hasLiveProgress = true,
+  { hasLiveProgress = true, historical = false, matchesTarget = true } = {},
 ) {
   const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
   const summary = result.summaryKey
@@ -41,6 +41,13 @@ async function show(
   render(
     <I18nextProvider i18n={i18n}>
       <VerificationProbeRow
+        historical={historical}
+        protocol={{
+          apiType: API_TYPES.OPENAI_COMPATIBLE,
+          disabled: false,
+          matchesTarget: () => matchesTarget,
+          switchToResponses: () => {},
+        }}
         probeId={result.id}
         result={result}
         summary={summary}
@@ -50,6 +57,137 @@ async function show(
     </I18nextProvider>,
   )
 }
+
+it.each([
+  [
+    PROBE.TextGeneration,
+    MODE.NonStreaming,
+    "This site only exposes the OpenAI Responses protocol (/v1/responses).",
+  ],
+  [
+    PROBE.TextGeneration,
+    MODE.Streaming,
+    "Only the OpenAI Responses API is supported.",
+  ],
+  [
+    PROBE.ToolCalling,
+    MODE.NonStreaming,
+    "This endpoint only supports /v1/responses.",
+  ],
+  [
+    PROBE.StructuredOutput,
+    MODE.Streaming,
+    "本模型仅支持 Responses API，请切换接口。",
+  ],
+] as const)(
+  "offers Responses for %s in %s mode and keeps one sanitized error",
+  async (probeId, mode, reason) => {
+    server.use(
+      http.post(target.baseUrl + "/v1/chat/completions", () =>
+        HttpResponse.json(
+          {
+            error: {
+              message: reason + " " + target.apiKey,
+              type: "invalid_request_error",
+            },
+          },
+          { status: 400 },
+        ),
+      ),
+    )
+    const result = await runApiVerificationProbe({
+      ...target,
+      modelId: "gpt-5",
+      apiType: API_TYPES.OPENAI_COMPATIBLE,
+      probeId,
+      mode,
+    })
+    await show(result)
+    const alert = screen.getByRole("alert")
+    expect(alert).toHaveTextContent(reason)
+    expect(alert).not.toHaveTextContent(target.apiKey)
+    expect(alert).toHaveTextContent(en.verifyDialog.responsesOnly.switch)
+    expect(
+      screen.queryByText(en.verifyDialog.generation.partial),
+    ).not.toBeInTheDocument()
+  },
+)
+
+const exclusive = "仅开放 OpenAI Responses 协议（/v1/responses）"
+it.each([
+  ["invalid parameter", "Unsupported parameter: temperature", 400],
+  ["weak mention", "Invalid JSON schema. /v1/responses uses text.format", 400],
+  ["parameter limitation", "Only /v1/responses supports this parameter", 400],
+  ["mode restriction", "Stream must be set to true", 400],
+  ["other HTTP status", exclusive, 403],
+  ["missing status", exclusive, undefined],
+  ["already using Responses", exclusive, 400, API_TYPES.OPENAI],
+  ["another protocol", exclusive, 400, API_TYPES.ANTHROPIC],
+  ["history", exclusive, 400, API_TYPES.OPENAI_COMPATIBLE, true],
+] as const)(
+  "leaves %s unchanged",
+  async (
+    _,
+    summary,
+    status,
+    apiType = API_TYPES.OPENAI_COMPATIBLE,
+    historical: boolean = false,
+  ) => {
+    await show(
+      {
+        id: PROBE.TextGeneration,
+        mode: MODE.Streaming,
+        status: STATUS.Fail,
+        latencyMs: 12,
+        summary,
+        input: { apiType },
+        output: { inferredHttpStatus: status },
+      },
+      { historical },
+    )
+    expect(screen.getByRole("alert")).toHaveTextContent(summary)
+    expect(screen.getByRole("alert")).not.toHaveTextContent(
+      en.verifyDialog.responsesOnly.switch,
+    )
+  },
+)
+
+it("keeps a retained failure readable without offering recovery for a different target", async () => {
+  await show(
+    {
+      id: PROBE.TextGeneration,
+      mode: MODE.Streaming,
+      status: STATUS.Fail,
+      latencyMs: 12,
+      summary: exclusive,
+      input: { apiType: API_TYPES.OPENAI_COMPATIBLE },
+      output: { httpStatus: 400 },
+    },
+    { matchesTarget: false },
+  )
+  const alert = screen.getByRole("alert")
+  expect(alert).toHaveTextContent(exclusive)
+  expect(alert).toHaveTextContent("HTTP 400")
+  expect(alert).not.toHaveTextContent(en.verifyDialog.responsesOnly.title)
+  expect(alert).not.toHaveTextContent(en.verifyDialog.responsesOnly.switch)
+  expect(
+    screen.queryByText(en.verifyDialog.generation.partial),
+  ).not.toBeInTheDocument()
+})
+
+it("recognizes an explicit HTTP 400 prefix without duplicating it", async () => {
+  await show({
+    id: PROBE.TextGeneration,
+    mode: MODE.Streaming,
+    status: STATUS.Fail,
+    latencyMs: 12,
+    summary: "HTTP 400: " + exclusive,
+    input: { apiType: API_TYPES.OPENAI_COMPATIBLE },
+  })
+  const alert = screen.getByRole("alert")
+  expect(alert).toHaveTextContent(en.verifyDialog.responsesOnly.switch)
+  expect(alert.textContent?.match(/HTTP 400/g)).toHaveLength(1)
+})
 
 it("shows the full HTTP error in the body when the direct transport only reports 403 in its message", async () => {
   const reason =
@@ -158,7 +296,7 @@ describe.each([MODE.Streaming, MODE.NonStreaming] as const)(
         })
         expect(result.output).not.toHaveProperty("text")
         // A final message can arrive without a separate progress event.
-        await show(result, mode === MODE.Streaming)
+        await show(result, { hasLiveProgress: mode === MODE.Streaming })
         if (text) expect(screen.getByText(text)).toBeVisible()
         else expect(result.generation?.parts).toEqual([])
         expect(

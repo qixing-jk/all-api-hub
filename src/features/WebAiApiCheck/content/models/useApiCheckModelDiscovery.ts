@@ -37,6 +37,15 @@ const MODEL_FETCH_ORIGINS = {
 type ModelFetchOrigin =
   (typeof MODEL_FETCH_ORIGINS)[keyof typeof MODEL_FETCH_ORIGINS]
 
+/** Automatic discovery, manual refresh and history prefill share a target. */
+function modelFetchKey(
+  apiType: ApiVerificationApiType,
+  baseUrl: string,
+  apiKey: string,
+) {
+  return `${apiType}::${baseUrl.trim()}::${apiKey.trim()}`
+}
+
 type UseApiCheckModelDiscoveryOptions = {
   t: TFunction<["webAiApiCheck", "common", "aiApiVerification"]>
   isOpen: boolean
@@ -124,9 +133,12 @@ export function useApiCheckModelDiscovery({
     historyPrefilledFetchKeyRef.current = null
   }, [])
 
-  const setHistoryPrefilledFetchKey = useCallback((fetchKey: string | null) => {
-    historyPrefilledFetchKeyRef.current = fetchKey
-  }, [])
+  const setHistoryPrefilledFetchKey = useCallback(
+    (url: string, key: string) => {
+      historyPrefilledFetchKeyRef.current = modelFetchKey(apiType, url, key)
+    },
+    [apiType],
+  )
 
   const fetchModels = useCallback(
     async (origin: ModelFetchOrigin) => {
@@ -170,7 +182,7 @@ export function useApiCheckModelDiscovery({
       }
 
       const requestId = (fetchModelsRequestIdRef.current += 1)
-      const fetchKey = `${apiType}::${trimmedBaseUrl}::${trimmedApiKey}`
+      const fetchKey = modelFetchKey(apiType, trimmedBaseUrl, trimmedApiKey)
       if (origin === MODEL_FETCH_ORIGINS.Manual) {
         historyPrefilledFetchKeyRef.current = null
         lastAutoFetchKeyRef.current = fetchKey
@@ -287,7 +299,7 @@ export function useApiCheckModelDiscovery({
     const trimmedApiKey = apiKey.trim()
     const currentFetchKey =
       trimmedBaseUrl && trimmedApiKey
-        ? `${apiType}::${trimmedBaseUrl}::${trimmedApiKey}`
+        ? modelFetchKey(apiType, trimmedBaseUrl, trimmedApiKey)
         : null
 
     fetchModelsRequestIdRef.current += 1
@@ -311,7 +323,7 @@ export function useApiCheckModelDiscovery({
     const trimmedApiKey = apiKey.trim()
     if (!trimmedBaseUrl || !trimmedApiKey) return
 
-    const fetchKey = `${apiType}::${trimmedBaseUrl}::${trimmedApiKey}`
+    const fetchKey = modelFetchKey(apiType, trimmedBaseUrl, trimmedApiKey)
     if (historyPrefilledFetchKeyRef.current === fetchKey) return
     if (lastAutoFetchKeyRef.current === fetchKey) return
     if (isFetchingModels) return

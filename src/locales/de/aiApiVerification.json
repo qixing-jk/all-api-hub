@@ -250,6 +250,14 @@
     },
     "requiresModelId": "Geben Sie eine Modell-ID ein, um diesen Test auszuführen.",
     "requiresRuntimeKey": "Wähle in der Konfiguration einen API-Schlüssel aus, um Tests auszuführen.",
+    "responsesOnly": {
+      "gateway": "Antwort des Gateways",
+      "goToApiType": "Zum API-Typ",
+      "guidance": "Diese Anfrage verwendete „OpenAI-kompatibel“ (/v1/chat/completions). Wähle unter „Optionen → API-Typ“ die Option „OpenAI“ (/v1/responses) und dann „Ausführen“.",
+      "switch": "Zu OpenAI wechseln",
+      "switched": "Dieser Test verwendet jetzt OpenAI (/v1/responses). Die Ergebnisse des vorherigen Protokolls wurden zurückgesetzt. Wähle „Ausführen“, um erneut zu testen.",
+      "title": "Dieser Endpunkt erfordert möglicherweise die OpenAI Responses API"
+    },
     "sections": {
       "onDemand": "Optionale Tests",
       "routine": "Standardtests"

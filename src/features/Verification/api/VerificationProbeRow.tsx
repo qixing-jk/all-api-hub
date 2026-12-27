@@ -21,13 +21,19 @@ import {
 } from "~/services/verification/aiApiVerification/types"
 
 import { getVerificationProbeStatusLabel } from "./ProbeStatusBadge"
+import {
+  useResponsesRecovery,
+  type VerificationProtocol,
+} from "./ResponsesRecovery"
 import { VERIFICATION_PROBE_INTERRUPTION_STATUSES } from "./types"
 import { useVerificationRunPrompt } from "./useVerificationRunPrompt"
+import { VerificationResultMessage } from "./VerificationResultMessage"
 import { VerificationStatusBadge } from "./VerificationStatusBadge"
 
 /** Shared test presentation; each workspace retains request and cancellation ownership. */
 export function VerificationProbeRow({
   controller,
+  protocol,
   probeId,
   result,
   summary,
@@ -38,6 +44,7 @@ export function VerificationProbeRow({
   historical = false,
   onManageModelKey,
 }: {
+  protocol?: VerificationProtocol
   controller?: VerificationToolsController
   probeId: ApiVerificationProbeId
   result: ApiVerificationProbeResult | null
@@ -52,6 +59,12 @@ export function VerificationProbeRow({
   onManageModelKey?: () => void
 }) {
   const { t } = useTranslation("aiApiVerification")
+  const { recovery, switched } = useResponsesRecovery({
+    result,
+    protocol,
+    historical,
+    isRunning,
+  })
   const label = getApiVerificationProbeLabel(t, probeId)
   const input = !isRunning ? result?.input : undefined
   const recordedPrompt =
@@ -128,8 +141,9 @@ export function VerificationProbeRow({
       }
       question={question}
       generation={
-        isRunning || progress
+        isRunning || progress || recovery
           ? {
+              failureContent: recovery,
               progress,
               running: isRunning,
               startedAt,
@@ -209,6 +223,13 @@ export function VerificationProbeRow({
           />
         ) : null
       }
-    />
+    >
+      {switched && (
+        <VerificationResultMessage
+          tone="info"
+          message={t("verifyDialog.responsesOnly.switched")}
+        />
+      )}
+    </VerificationProbeDetails>
   )
 }
