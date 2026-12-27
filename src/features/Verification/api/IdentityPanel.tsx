@@ -198,7 +198,7 @@ export function IdentityPanel({
                   {suspect && <p>{t("verifyDialog.tools.identity.limit")}</p>}
                 </VerificationResultMessage>
               )}
-              {report && (exploring || blocked) && (
+              {report && (exploring || blocked || covered) && (
                 <FingerprintRows report={report} inline />
               )}
               {hasEvidence && report && (

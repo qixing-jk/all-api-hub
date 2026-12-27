@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test"
 
-import { expect } from "~~/e2e/fixtures/extensionTest"
+import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import { serveFingerprintBanks } from "~~/e2e/utils/verificationResultContract"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 import {
@@ -19,6 +19,9 @@ export const SIMILAR_MODEL_SCENARIOS = {
 
 const downloads = "https://raw.githubusercontent.com/**/HEAD/data/*"
 export const PRIVATE_ROUTE = "private/GPT-5.4"
+
+// A reused profile can satisfy a lookup from IndexedDB before our routes run.
+export const similarModelTest = test.extend({ isolatedProfile: true })
 
 /** Exercise the same explicit opt-in through all three extension hosts. */
 export async function expectSimilarModels(
@@ -125,6 +128,9 @@ export async function expectSimilarModels(
   })
   const expectCovered = async (before: number) => {
     await expect(detail).toContainText("现已收录该模型")
+    await expect(detail).toContainText("Dubias · 未收录")
+    await expect(detail).toContainText("ModelTrace · 已收录")
+    await expect(detail.locator("time")).toHaveCount(2)
     await expect(probe).toHaveCount(0)
     await expect(detail).toContainText("预计发送 3 次生成请求")
     const start = detail.getByRole("button", { name: "开始检测" })

@@ -43,6 +43,7 @@ import {
   expectSimilarModels,
   PRIVATE_ROUTE,
   SIMILAR_MODEL_SCENARIOS as SIMILAR,
+  similarModelTest,
 } from "~~/e2e/utils/similarModels"
 import { expectTooltipUnobstructed } from "~~/e2e/utils/tooltipVisibility"
 import { createDrawingServer } from "~~/e2e/utils/verificationDrawingServer"
@@ -557,15 +558,18 @@ test("web probe results follow the selected API credentials and model", async ({
   await expect(active).toContainText("Fetched 2 models.")
 })
 
-test("similar models for web", async ({ context, page, extensionDir }) => {
-  await seedAutoDetectApiCheckPreferences(await getServiceWorker(context))
-  await page.setViewportSize({ width: 1280, height: 960 })
-  await context.route(API_BASE_URL + "/v1/models", (r) =>
-    r.fulfill({ json: { data: [{ id: PRIVATE_ROUTE }] } }),
-  )
-  await openApiCheckModalFromCopiedCredentials(page)
-  await expectSimilarModels(page, extensionDir, API_BASE_URL, SIMILAR.Web)
-})
+similarModelTest(
+  "similar models for web",
+  async ({ context, page, extensionDir }) => {
+    await seedAutoDetectApiCheckPreferences(await getServiceWorker(context))
+    await page.setViewportSize({ width: 1280, height: 960 })
+    await context.route(API_BASE_URL + "/v1/models", (r) =>
+      r.fulfill({ json: { data: [{ id: PRIVATE_ROUTE }] } }),
+    )
+    await openApiCheckModalFromCopiedCredentials(page)
+    await expectSimilarModels(page, extensionDir, API_BASE_URL, SIMILAR.Web)
+  },
+)
 
 test("verification result contract for web", async ({ context, page }) => {
   await seedAutoDetectApiCheckPreferences(await getServiceWorker(context))

@@ -44,6 +44,7 @@ import {
   expectSimilarModels,
   PRIVATE_ROUTE,
   SIMILAR_MODEL_SCENARIOS as SIMILAR,
+  similarModelTest,
 } from "~~/e2e/utils/similarModels"
 import { createDrawingServer } from "~~/e2e/utils/verificationDrawingServer"
 import { expectVerificationResultContract } from "~~/e2e/utils/verificationResultContract"
@@ -131,7 +132,8 @@ for (const source of [SIMILAR.Profile, SIMILAR.Account] as const) {
         SIMILAR.Single,
         SIMILAR.Offline,
       ] as const)) {
-    test(
+    const scenarioTest = scenario === RESULT_CONTRACT ? test : similarModelTest
+    scenarioTest(
       scenario === RESULT_CONTRACT
         ? "verification result contract for " + source
         : "similar models for " + scenario,

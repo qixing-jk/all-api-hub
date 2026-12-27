@@ -274,8 +274,7 @@ export async function getReferences(id: string, signal?: AbortSignal) {
     let entry = cached
     if (!entry || Date.now() - entry.fetchedAt >= ttl) {
       const fresh = await download({ name }, { signal })
-      if (!fresh && !supports(name, cached)) return
-      entry = fresh ?? cached
+      entry = fresh ?? (supports(name, cached) ? cached : undefined)
     } else {
       remember(name, entry)
     }

@@ -150,10 +150,14 @@ it("offers the first standard check after a free recheck finds coverage", async 
       ...empty,
       reason: IDENTITY_REASONS.Covered,
       dubias: { status: FINGERPRINT.Covered, version: "2026-12-11" },
-      modelTrace: { status: FINGERPRINT.Unsupported },
+      modelTrace: { status: FINGERPRINT.Unsupported, version: "2026-12-12" },
     },
     MODE.Coverage,
   )
+  expect(screen.getByText("Dubias · Covered")).toBeVisible()
+  expect(screen.getByText("ModelTrace · Not covered")).toBeVisible()
+  expect(screen.getByText(/Fingerprint library.*2026-12-11/)).toBeVisible()
+  expect(screen.getByText(/Fingerprint library.*2026-12-12/)).toBeVisible()
   expect(screen.getByText(en.verifyDialog.tools.identity.cost)).toBeVisible()
   expect(run).not.toHaveBeenCalled()
   await userEvent.click(screen.getByRole("button", { name: "Start check" }))
@@ -491,6 +495,48 @@ it("keeps similarity rankings in view and the original coverage result separate 
   expect(runner).toHaveBeenCalledTimes(2)
 })
 
+it("labels a single library's closest match as limited evidence", async () => {
+  await show(
+    {
+      ...empty,
+      valid: 3,
+      reason: undefined,
+      candidate: "gpt-5.5",
+      dubias: { status: FINGERPRINT.Unavailable },
+      modelTrace: {
+        status: FINGERPRINT.Ranked,
+        candidate: "gpt-5.5",
+        ranking: ["gpt-5.5"],
+      },
+    },
+    MODE.Explore,
+  )
+  const result = screen.getByRole("status")
+  expect(result).toHaveTextContent("Closest reference: gpt-5.5")
+  expect(result).toHaveTextContent("cannot be cross-checked")
+  expect(result).not.toHaveTextContent("Both libraries")
+})
+
+it("does not imply a pass when a probe report omits both candidate and reason", async () => {
+  await show({ ...empty, reason: undefined }, MODE.Explore)
+  expect(screen.getByRole("status")).toHaveTextContent("Inconclusive")
+  expect(screen.queryByText(en.verifyDialog.tools.identity.pass)).toBeNull()
+})
+
+it("keeps a failed similarity probe inconclusive and offers a free recheck", async () => {
+  const run = await show(
+    { ...empty, errorCategory: ERRORS.RateLimit },
+    MODE.Explore,
+  )
+  const alert = screen.getByRole("alert")
+  expect(alert).toHaveTextContent("Too many requests")
+  expect(alert).toHaveTextContent("Inconclusive")
+  await userEvent.click(
+    screen.getByRole("button", { name: /Recheck coverage/ }),
+  )
+  expect(run).toHaveBeenCalledWith(MODE.Coverage)
+})
+
 it("does not suggest a paid batch is running during a coverage-only refresh", async () => {
   const pending = createDeferred<IdentityReport>()
   const { result } = renderHook(() =>
@@ -504,15 +550,20 @@ it("does not suggest a paid batch is running during a coverage-only refresh", as
   await act(async () => {
     run = result.current.run(MODE.Coverage)
   })
-  render(<IdentityPanel controller={result.current} />)
+  const panel = render(<IdentityPanel controller={result.current} />)
   expect(await screen.findByRole("status")).toHaveTextContent(
     "Checking coverage",
   )
   expect(screen.queryByRole("progressbar")).toBeNull()
+  act(() => result.current.stop())
   await act(async () => {
     pending.resolve({ ...empty, reason: IDENTITY_REASONS.Covered })
     await run
   })
+  panel.rerender(<IdentityPanel controller={result.current} />)
+  expect(screen.getByRole("status")).toHaveTextContent("Stopped")
+  expect(screen.queryByText(/may incur charges/)).toBeNull()
+  expect(screen.getByRole("button", { name: /Recheck coverage/ })).toBeEnabled()
 })
 
 it("blocks duplicate dispatch, ignores stopped progress and allows retry after failure", async () => {
