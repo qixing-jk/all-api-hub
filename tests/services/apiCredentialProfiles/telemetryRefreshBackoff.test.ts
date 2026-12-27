@@ -5,11 +5,15 @@ import {
   apiCredentialTelemetryBackoff,
   getEffectiveRefreshIntervalMinutes,
   getRetryAfterDelayMs,
+  scheduledContext,
   shouldAttemptRefresh,
   TELEMETRY_BACKOFF_MAX_INTERVAL_MINUTES,
   TELEMETRY_REFRESH_INTERVAL_MINUTES,
 } from "~/services/apiCredentialProfiles/telemetryRefreshBackoff"
-import { API_CREDENTIAL_TELEMETRY_ATTEMPT_STATUSES as ATTEMPTS } from "~/types/apiCredentialProfiles"
+import {
+  API_CREDENTIAL_TELEMETRY_ATTEMPT_STATUSES as ATTEMPTS,
+  type ApiCredentialProfile,
+} from "~/types/apiCredentialProfiles"
 
 const storageMock = vi.hoisted(() => ({
   get: vi.fn(),
@@ -30,6 +34,23 @@ vi.mock("~/services/core/storageWriteLock", () => ({
     async (_lock: string, work: () => Promise<unknown>) => await work(),
   ),
 }))
+
+const { readProfiles } = vi.hoisted(() => ({ readProfiles: vi.fn() }))
+vi.mock("~/services/apiCredentialProfiles/storage/configReader", () => ({
+  readApiCredentialProfilesConfig: readProfiles,
+}))
+
+const credential = (apiKey: string): ApiCredentialProfile => ({
+  id: "one",
+  name: "test",
+  apiType: "openai-compatible",
+  baseUrl: "https://example.invalid",
+  apiKey,
+  notes: "",
+  tagIds: [],
+  createdAt: 1,
+  updatedAt: 1,
+})
 
 const STATE_KEY = "api_credential_telemetry_backoff_v1"
 const MINUTE = 60_000
@@ -85,6 +106,7 @@ describe("parseRetryAfterHeader", () => {
     expect(parseRetryAfterHeader("", now)).toBe(undefined)
     expect(parseRetryAfterHeader("abc", now)).toBe(undefined)
     expect(parseRetryAfterHeader("-3600", now)).toBeUndefined()
+    expect(parseRetryAfterHeader(" +3600 ", now)).toBeUndefined()
     expect(parseRetryAfterHeader("0", now)).toBeUndefined()
     expect(parseRetryAfterHeader("9".repeat(400), now)).toBeUndefined()
     expect(parseRetryAfterHeader("-5", now)).toBe(undefined)
@@ -503,9 +525,45 @@ describe("apiCredentialTelemetryBackoff", () => {
       }),
     )
   })
+  it("does not recreate retry history after the profile is deleted", async () => {
+    readProfiles.mockResolvedValue({ profiles: [] })
+    await apiCredentialTelemetryBackoff.recordOutcome({
+      profileId: "one",
+      context: await scheduledContext(credential("old")),
+      usageSucceeded: false,
+    })
+    expect(storageMock.set).not.toHaveBeenCalled()
+  })
+
+  it("preserves the replacement cooldown when an earlier outcome arrives late", async () => {
+    const state = apiCredentialTelemetryBackoff
+    const replacement = credential("replacement")
+    readProfiles.mockResolvedValue({ profiles: [replacement] })
+    const context = await scheduledContext(replacement)
+    const entry = {
+      profileId: "one",
+      context,
+      consecutiveFailures: 2,
+      lastAttemptAt: 200,
+      retryAfterMs: 7200000,
+    }
+    storageMock.get.mockResolvedValue({ version: 1, entries: { one: entry } })
+    await state.recordOutcome({
+      profileId: "one",
+      context: await scheduledContext(credential("old")),
+      now: 300,
+      usageSucceeded: true,
+    })
+    expect(storageMock.set).not.toHaveBeenCalled()
+    expect(await state.getEntry("one", context)).toEqual(entry)
+  })
+
   it("starts the new credential with an independent failure streak", async () => {
     storageMock.get.mockResolvedValue(undefined)
-    const fail = async (context: string) => {
+    const fail = async (key: string) => {
+      const profile = credential(key)
+      readProfiles.mockResolvedValue({ profiles: [profile] })
+      const context = await scheduledContext(profile)
       await apiCredentialTelemetryBackoff.recordOutcome({
         profileId: "one",
         usageSucceeded: false,
@@ -514,12 +572,13 @@ describe("apiCredentialTelemetryBackoff", () => {
       storageMock.get.mockResolvedValue(storageMock.set.mock.lastCall![1])
     }
     await fail("old")
+    const replacement = await scheduledContext(credential("replacement"))
     expect(
-      await apiCredentialTelemetryBackoff.getEntry("one", "replacement"),
+      await apiCredentialTelemetryBackoff.getEntry("one", replacement),
     ).toBeUndefined()
     await fail("replacement")
     expect(
-      (await apiCredentialTelemetryBackoff.getEntry("one", "replacement"))
+      (await apiCredentialTelemetryBackoff.getEntry("one", replacement))
         ?.consecutiveFailures,
     ).toBe(1)
   })

@@ -25,7 +25,7 @@ export function parseRetryAfterHeader(
 ): number | undefined {
   if (typeof value !== "string") return undefined
   const trimmed = value.trim()
-  if (!trimmed || trimmed.startsWith("-")) return undefined
+  if (!trimmed || /^[+-]/.test(trimmed)) return undefined
 
   if (/^\d+$/.test(trimmed)) {
     const seconds = Number(trimmed)

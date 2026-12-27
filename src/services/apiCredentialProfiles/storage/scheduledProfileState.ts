@@ -34,11 +34,16 @@ export class ScheduledProfileState<Entry extends ProfileEntry> {
   }
 
   /** Derive the replacement from the most recent record under the profile lock. */
-  async update(key: string, next: (current: Entry | undefined) => Entry) {
+  async update(
+    key: string,
+    next: (current: Entry | undefined) => Entry,
+    isCurrent?: () => Promise<boolean>,
+  ) {
     await withExtensionStorageWriteLock(
       STORAGE_LOCKS.API_CREDENTIAL_PROFILES,
       async () => {
         const entries = await this.readEntries()
+        if (isCurrent && !(await isCurrent())) return
         entries[key] = next(entries[key])
         await this.storage.set(this.key, { version: 1, entries })
       },

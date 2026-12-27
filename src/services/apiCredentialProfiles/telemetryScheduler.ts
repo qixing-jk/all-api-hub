@@ -22,6 +22,7 @@ import { refreshApiCredentialProfileTelemetry } from "~/services/apiCredentialPr
 import {
   apiCredentialTelemetryBackoff,
   getRetryAfterDelayMs,
+  scheduledContext,
   shouldAttemptRefresh,
   TELEMETRY_REFRESH_INTERVAL_MINUTES,
 } from "~/services/apiCredentialProfiles/telemetryRefreshBackoff"
@@ -50,25 +51,6 @@ import { confirmedProfileExpiry } from "./telemetry/config"
 import { TelemetryRefreshSupersededError } from "./telemetry/contracts"
 
 const logger = createLogger("CredentialTelemetryScheduler")
-
-/** Keep alert and retry records local to the same query without storing credentials twice. */
-async function scheduledContext(profile: ApiCredentialProfile) {
-  const input = JSON.stringify([
-    profile.id,
-    profile.apiType,
-    profile.baseUrl,
-    profile.apiKey,
-    profile.requestHeaders,
-    profile.telemetryConfig,
-  ])
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(input),
-  )
-  return Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("")
-}
 
 type ScheduledObservation = {
   context: string

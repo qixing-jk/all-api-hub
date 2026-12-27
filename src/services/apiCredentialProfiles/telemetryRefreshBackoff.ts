@@ -1,6 +1,8 @@
 import { API_CREDENTIAL_PROFILES_STORAGE_KEYS } from "~/services/core/storageKeys"
+import type { ApiCredentialProfile } from "~/types/apiCredentialProfiles"
 import { createLogger } from "~/utils/core/logger"
 
+import { readApiCredentialProfilesConfig } from "./storage/configReader"
 import { ScheduledProfileState } from "./storage/scheduledProfileState"
 import { coerceRetryAfterMs } from "./telemetry/retryAfter"
 
@@ -26,6 +28,25 @@ export const TELEMETRY_REFRESH_INTERVAL_MINUTES = 30
  * reaches this ceiling rather than jumping straight to it.
  */
 export const TELEMETRY_BACKOFF_MAX_INTERVAL_MINUTES = 6 * 60
+
+/** Keep alert and retry records local to the same query without storing credentials twice. */
+export async function scheduledContext(profile: ApiCredentialProfile) {
+  const input = JSON.stringify([
+    profile.id,
+    profile.apiType,
+    profile.baseUrl,
+    profile.apiKey,
+    profile.requestHeaders,
+    profile.telemetryConfig,
+  ])
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(input),
+  )
+  return Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("")
+}
 
 const MINUTE_MS = 60_000
 
@@ -161,20 +182,35 @@ class ApiCredentialTelemetryBackoffService {
     const now = params.now ?? Date.now()
 
     const retryAfterMs = coerceRetryAfterMs(params.retryAfterMs)
-    await this.state.update(params.profileId, (previous) => ({
-      profileId: params.profileId,
-      ...(params.context ? { context: params.context } : {}),
-      consecutiveFailures: params.usageSucceeded
-        ? 0
-        : (previous && previous.context === params.context
-            ? previous.consecutiveFailures
-            : 0) + 1,
-      lastAttemptAt: now,
-      ...(params.usageSucceeded && params.sweepStartedAt !== undefined
-        ? { sweepStartedAt: params.sweepStartedAt }
-        : {}),
-      ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
-    }))
+    await this.state.update(
+      params.profileId,
+      (previous) => ({
+        profileId: params.profileId,
+        ...(params.context ? { context: params.context } : {}),
+        consecutiveFailures: params.usageSucceeded
+          ? 0
+          : (previous && previous.context === params.context
+              ? previous.consecutiveFailures
+              : 0) + 1,
+        lastAttemptAt: now,
+        ...(params.usageSucceeded && params.sweepStartedAt !== undefined
+          ? { sweepStartedAt: params.sweepStartedAt }
+          : {}),
+        ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
+      }),
+      params.context
+        ? async () => {
+            // The query can change while a completed refresh waits for the profile lock.
+            const { profiles } = await readApiCredentialProfilesConfig()
+            const current = profiles.find(
+              (profile) => profile.id === params.profileId,
+            )
+            return (
+              !!current && (await scheduledContext(current)) === params.context
+            )
+          }
+        : undefined,
+    )
   }
 
   /**
