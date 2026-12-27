@@ -9,6 +9,7 @@ import {
   scheduledContext,
 } from "~/services/apiCredentialProfiles/telemetryRefreshBackoff"
 import { credentialTelemetryScheduler } from "~/services/apiCredentialProfiles/telemetryScheduler"
+import * as headerTransport from "~/services/apiTransport/headerOverrides"
 import * as notifications from "~/services/notifications/taskNotificationService"
 import { API_TYPES } from "~/services/verification/aiApiVerification"
 import { SiteHealthStatus } from "~/types"
@@ -2086,7 +2087,79 @@ describe("api credential profile telemetry", () => {
     },
   )
 
-  it("keeps a manual result usable when the separate cooldown write fails", async () => {
+  it.each([
+    [API_TYPES.OPENAI_COMPATIBLE, {}, 404],
+    [
+      API_TYPES.GOOGLE,
+      { models: [{ name: "models/one" }], nextPageToken: "next" },
+      200,
+    ],
+    [
+      API_TYPES.ANTHROPIC,
+      { data: [{ id: "one" }], has_more: true, last_id: "one" },
+      200,
+    ],
+  ] as const)(
+    "stops scheduled %s discovery before a fallback or next page",
+    async (apiType, body, status) => {
+      const catalog = await vi.importActual<
+        typeof import("~/services/apiCredentialProfiles/modelCatalog")
+      >("~/services/apiCredentialProfiles/modelCatalog")
+      fetchApiCredentialModelIdsMock.mockImplementationOnce(
+        catalog.fetchApiCredentialModelIds,
+      )
+      const storage = apiCredentialProfilesStorage
+      const profile = await storage.createProfile({
+        name: "Discovery",
+        apiType,
+        baseUrl: "https://models.example",
+        apiKey: "test-key",
+      })
+      const fetchMock = vi.fn(async () => {
+        await storage.updateProfile(profile.id, {
+          telemetryConfig: { mode: "disabled" },
+        })
+        return jsonResponse(body, status)
+      })
+      vi.stubGlobal("fetch", fetchMock)
+      await credentialTelemetryScheduler.runScheduledRefresh()
+      expect(fetchMock).toHaveBeenCalledOnce()
+      expect(
+        (await storage.getProfileById(profile.id))?.telemetrySnapshot,
+      ).toBeUndefined()
+    },
+  )
+
+  it("rechecks queued usage after the profile is disabled at the transport", async () => {
+    const storage = apiCredentialProfilesStorage
+    const profile = await storage.createProfile({
+      name: "Usage",
+      apiType: API_TYPES.OPENAI_COMPATIBLE,
+      baseUrl: "https://models.example",
+      apiKey: "test-key",
+      telemetryConfig: { mode: "newApiTokenUsage" },
+    })
+    const transport = headerTransport.fetchWithHeaderOverrides
+    const send = vi
+      .spyOn(headerTransport, "fetchWithHeaderOverrides")
+      .mockImplementationOnce(async (...args) => {
+        await storage.updateProfile(profile.id, {
+          telemetryConfig: { mode: "disabled" },
+        })
+        return transport(...args)
+      })
+    const fetchMock = vi.fn(async () => jsonResponse({}))
+    vi.stubGlobal("fetch", fetchMock)
+    try {
+      await credentialTelemetryScheduler.runScheduledRefresh()
+      expect(send).toHaveBeenCalledOnce()
+      expect(fetchMock).not.toHaveBeenCalled()
+    } finally {
+      send.mockRestore()
+    }
+  })
+
+  it("keeps a manual cooldown after a transient write failure and snapshot replacement", async () => {
     const profile = await apiCredentialProfilesStorage.createProfile({
       name: "NewAPI",
       apiType: API_TYPES.OPENAI_COMPATIBLE,
@@ -2110,6 +2183,8 @@ describe("api credential profile telemetry", () => {
       expect(result.attempts).toContainEqual(
         expect.objectContaining({ retryAfterMs: 7200000 }),
       )
+      vi.stubGlobal("fetch", async () => jsonResponse({}))
+      await refreshApiCredentialProfileTelemetry(profile.id)
       expect(
         (await credentialTelemetryScheduler.runScheduledRefresh()).skipped,
       ).toBe(1)

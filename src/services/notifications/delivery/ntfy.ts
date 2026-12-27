@@ -71,15 +71,12 @@ export async function sendNtfyNotification(
     headers.Authorization = `Bearer ${accessToken}`
   }
 
-  const response = await fetchNotification(
-    parsedUrl.toString(),
-    {
-      method: "POST",
-      headers,
-      body: content.message,
-    },
-    deliverySignal,
-  )
+  const response = await fetchNotification(parsedUrl.toString(), {
+    method: "POST",
+    signal: deliverySignal,
+    headers,
+    body: content.message,
+  })
 
   if (!response.ok) {
     throw new Error(await getNotificationHttpErrorMessage(labelKey, response))

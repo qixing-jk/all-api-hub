@@ -120,9 +120,13 @@ async function refreshAdmittedProfile(
       throw new TelemetryRefreshSupersededError(getRetryAfterDelayMs(attempts))
   }
   if (trigger === "scheduled") await assertCurrent()
+  const query =
+    trigger === "scheduled"
+      ? { ...profile, beforeDispatch: assertCurrent }
+      : profile
   const models =
     config.mode !== API_CREDENTIAL_TELEMETRY_MODES.Disabled
-      ? await queryModels(profile, attempts)
+      ? await queryModels(query, attempts)
       : undefined
   let usageResult: AdapterSuccess | null = null
 
@@ -132,12 +136,7 @@ async function refreshAdmittedProfile(
       await assertCurrent()
     }
     try {
-      const result = await runUsageAdapter(
-        profile,
-        mode,
-        config,
-        trigger === "scheduled" ? assertCurrent : undefined,
-      )
+      const result = await runUsageAdapter(query, mode, config)
       if (hasTelemetryUsageData(result.data)) {
         usageResult = result
         attempts.push(...(result.attempts ?? []))
@@ -163,7 +162,6 @@ async function refreshAdmittedProfile(
         ),
       )
     } catch (error) {
-      if (error instanceof TelemetryRefreshSupersededError) throw error
       const endpoint =
         mode === API_CREDENTIAL_TELEMETRY_MODES.CustomReadOnlyEndpoint
           ? config.customEndpoint?.endpoint || "custom"
@@ -196,8 +194,8 @@ async function refreshAdmittedProfile(
   )
   const delay = getRetryAfterDelayMs(attempts)
   if (trigger === "manual" && delay) {
-    // A superseded result has no saved snapshot to recover the deadline from.
-    const maxAttempts = accepted.accepted ? 1 : 2
+    // Even an accepted snapshot can be replaced by another manual refresh.
+    const maxAttempts = 2
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
         await apiCredentialTelemetryBackoff.recordManualCooldown(

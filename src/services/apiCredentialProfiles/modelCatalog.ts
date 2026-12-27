@@ -17,6 +17,7 @@ interface FetchApiCredentialModelCatalogParams {
   apiKey: string
   requestHeaders?: Record<string, string>
   abortSignal?: AbortSignal
+  beforeDispatch?: () => Promise<void>
 }
 
 /**
@@ -36,6 +37,7 @@ export async function fetchApiCredentialModelIds(
         ? { requestHeaders: params.requestHeaders }
         : {}),
       abortSignal: params.abortSignal,
+      beforeDispatch: params.beforeDispatch,
     })
   }
 
@@ -47,6 +49,7 @@ export async function fetchApiCredentialModelIds(
         ? { requestHeaders: params.requestHeaders }
         : {}),
       abortSignal: params.abortSignal,
+      beforeDispatch: params.beforeDispatch,
     })
   }
 
@@ -58,6 +61,7 @@ export async function fetchApiCredentialModelIds(
         ? { requestHeaders: params.requestHeaders }
         : {}),
       abortSignal: params.abortSignal,
+      beforeDispatch: params.beforeDispatch,
     })
   }
 

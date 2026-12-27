@@ -7,14 +7,13 @@ export const NOTIFICATION_REQUEST_TIMEOUT_MS = 30_000
 export function fetchNotification(
   url: string,
   init: RequestInit,
-  deliverySignal?: AbortSignal,
 ): Promise<Response> {
   return runAbortableTask(
     (signal) => fetchWithHeaderOverrides(url, { ...init, signal }),
     {
-      signals: [init.signal ?? undefined, deliverySignal],
+      signals: [init.signal ?? undefined],
       // The caller's deadline must remain connected to the response stream.
-      timeoutMs: deliverySignal ? undefined : NOTIFICATION_REQUEST_TIMEOUT_MS,
+      timeoutMs: init.signal ? undefined : NOTIFICATION_REQUEST_TIMEOUT_MS,
     },
   )
 }

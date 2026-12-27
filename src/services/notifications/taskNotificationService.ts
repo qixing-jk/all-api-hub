@@ -181,17 +181,22 @@ async function sendConfiguredChannels(
     shouldSendChannel(TASK_NOTIFICATION_CHANNELS.Browser) &&
     channels[TASK_NOTIFICATION_CHANNELS.Browser].enabled
   ) {
-    const delivered = await sendBrowserNotification(
-      payload,
-      content,
-      credentialAlert
-        ? () => canDeliver(TASK_NOTIFICATION_CHANNELS.Browser)
-        : undefined,
-    )
-    if (!delivered && options.surfaceErrors) {
-      throw new Error(t("settings:taskNotifications.test.browserFailed"))
+    try {
+      const delivered = await sendBrowserNotification(
+        payload,
+        content,
+        credentialAlert
+          ? () => canDeliver(TASK_NOTIFICATION_CHANNELS.Browser)
+          : undefined,
+      )
+      if (!delivered && options.surfaceErrors) {
+        throw new Error(t("settings:taskNotifications.test.browserFailed"))
+      }
+      deliveryResults.push(delivered)
+    } catch (error) {
+      if (!credentialAlert) throw error
+      handleChannelFailure(TASK_NOTIFICATION_CHANNELS.Browser, error)
     }
-    deliveryResults.push(delivered)
   }
 
   // Keep delivery sequential and isolate each network channel's failure.

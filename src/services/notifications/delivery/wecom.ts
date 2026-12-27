@@ -31,22 +31,19 @@ export async function sendWecomNotification(
       ? webhookInput
       : `${WECOM_BOT_WEBHOOK_PREFIX}${encodeURIComponent(webhookInput)}`
 
-  const response = await fetchNotification(
-    webhookUrl,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        msgtype: "text",
-        text: {
-          content: `${content.title}\n${content.message}`,
-        },
-      }),
+  const response = await fetchNotification(webhookUrl, {
+    method: "POST",
+    signal: deliverySignal,
+    headers: {
+      "Content-Type": "application/json",
     },
-    deliverySignal,
-  )
+    body: JSON.stringify({
+      msgtype: "text",
+      text: {
+        content: `${content.title}\n${content.message}`,
+      },
+    }),
+  })
 
   let body: WecomWebhookResponseBody | null
 

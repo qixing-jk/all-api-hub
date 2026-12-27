@@ -134,7 +134,9 @@ describe("taskNotificationService", () => {
     getPreferencesMock.mockResolvedValue({
       taskNotifications: DEFAULT_TASK_NOTIFICATION_PREFERENCES,
     })
-    getPreferencesStrictMock.mockImplementation(() => getPreferencesMock())
+    getPreferencesStrictMock
+      .mockReset()
+      .mockImplementation(() => getPreferencesMock())
     hasNotificationsAPIMock.mockReturnValue(true)
     hasPermissionMock.mockResolvedValue(true)
     createNotificationMock.mockResolvedValue(
@@ -2365,6 +2367,21 @@ describe("taskNotificationService", () => {
       expect(fetchMock).not.toHaveBeenCalled()
     },
   )
+
+  it("rechecks healthy network channels after the browser preference check fails", async () => {
+    const prefs = structuredClone(DEFAULT_TASK_NOTIFICATION_PREFERENCES)
+    prefs.channels.webhook = {
+      enabled: true,
+      url: "https://hooks.example.com/next",
+    }
+    getPreferencesStrictMock
+      .mockResolvedValueOnce({ taskNotifications: prefs })
+      .mockRejectedValueOnce(new Error("Unreadable browser preferences"))
+      .mockResolvedValueOnce({ taskNotifications: prefs })
+    await expect(notifyTaskResult(credentialAlert)).resolves.toBe(true)
+    expect(createNotificationMock).not.toHaveBeenCalled()
+    expect(fetchMock).toHaveBeenCalledOnce()
+  })
 
   it("aborts a stalled Feishu response body and continues to the next channel", async () => {
     const prefs = structuredClone(DEFAULT_TASK_NOTIFICATION_PREFERENCES)

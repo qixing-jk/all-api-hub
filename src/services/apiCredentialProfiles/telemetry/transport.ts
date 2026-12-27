@@ -21,6 +21,7 @@ const TELEMETRY_REQUEST_TIMEOUT_MS = 10_000
 
 /** Fetches one read-only telemetry endpoint and normalizes transport failures. */
 export async function fetchTelemetryJson(params: {
+  beforeDispatch?: () => Promise<void>
   baseUrl: string
   requestHeaders?: Record<string, string>
   endpoint: string
@@ -30,6 +31,7 @@ export async function fetchTelemetryJson(params: {
   try {
     const response = await fetchApiResponse<unknown>(
       {
+        beforeDispatch: params.beforeDispatch,
         directRequestReason: API_DIRECT_REQUEST_REASONS.Passive,
         baseUrl: params.baseUrl,
         requestHeaders: params.requestHeaders,

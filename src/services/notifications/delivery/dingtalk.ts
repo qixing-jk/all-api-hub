@@ -88,17 +88,14 @@ export async function sendDingtalkNotification(
     },
   }
 
-  const response = await fetchNotification(
-    webhookUrl.toString(),
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json;charset=utf-8",
-      },
-      body: JSON.stringify(requestBody),
+  const response = await fetchNotification(webhookUrl.toString(), {
+    method: "POST",
+    signal: deliverySignal,
+    headers: {
+      "Content-Type": "application/json;charset=utf-8",
     },
-    deliverySignal,
-  )
+    body: JSON.stringify(requestBody),
+  })
 
   let responseBody: DingtalkWebhookResponseBody | null
 

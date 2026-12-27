@@ -33,22 +33,19 @@ export async function sendFeishuNotification(
       ? webhookInput
       : `${FEISHU_CUSTOM_BOT_WEBHOOK_PREFIX}${encodeURIComponent(webhookInput)}`
 
-  const response = await fetchNotification(
-    webhookUrl,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        msg_type: "text",
-        content: {
-          text: `${content.title}\n${content.message}`,
-        },
-      }),
+  const response = await fetchNotification(webhookUrl, {
+    method: "POST",
+    signal: deliverySignal,
+    headers: {
+      "Content-Type": "application/json",
     },
-    deliverySignal,
-  )
+    body: JSON.stringify({
+      msg_type: "text",
+      content: {
+        text: `${content.title}\n${content.message}`,
+      },
+    }),
+  })
 
   let body: FeishuWebhookResponseBody | null
 

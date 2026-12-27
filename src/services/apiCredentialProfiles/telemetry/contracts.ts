@@ -4,11 +4,17 @@ import type { EvidenceRef } from "~/services/amounts/balance"
 import type { BudgetWindow } from "~/services/amounts/budgets"
 import { type FINANCIAL_COVERAGE } from "~/services/amounts/financialConstants"
 import type {
+  ApiCredentialProfile,
   ApiCredentialTelemetryBalance,
   ApiCredentialTelemetryFinancialMapping,
   ApiCredentialTelemetryQuota,
   ApiCredentialTelemetryTokenUsage,
 } from "~/types/apiCredentialProfiles"
+
+/** The local dispatch guard is never part of a stored profile. */
+export type TelemetryQuery = ApiCredentialProfile & {
+  beforeDispatch?: () => Promise<void>
+}
 
 /** The scheduler can still evaluate a saved expiry when it cannot query safely. */
 export class ScheduledTelemetryDeferredError extends Error {}

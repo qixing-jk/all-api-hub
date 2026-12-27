@@ -72,24 +72,21 @@ export async function sendWebhookNotification(
     throw new Error(t("settings:taskNotifications.test.webhookInvalidUrl"))
   }
 
-  const response = await fetchNotification(
-    parsedUrl.toString(),
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        source: "all-api-hub",
-        title: content.title,
-        message: content.message,
-        task: payload.task,
-        status: payload.status,
-        counts: payload.counts ?? null,
-      }),
+  const response = await fetchNotification(parsedUrl.toString(), {
+    method: "POST",
+    signal: deliverySignal,
+    headers: {
+      "Content-Type": "application/json",
     },
-    deliverySignal,
-  )
+    body: JSON.stringify({
+      source: "all-api-hub",
+      title: content.title,
+      message: content.message,
+      task: payload.task,
+      status: payload.status,
+      counts: payload.counts ?? null,
+    }),
+  })
 
   if (!response.ok) {
     throw new Error(
