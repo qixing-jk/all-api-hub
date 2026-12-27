@@ -184,6 +184,7 @@ export function buildAccountPersistenceContext(
   },
 ) {
   const manualQuota = parseManualQuotaFromUsd(input.manualBalanceUsd)
+  const siteUrl = normalizeAccountSiteProfileUrlForStorage(input)
   const browserOwned =
     getSub2ApiBrowserSessionPolicy(input)?.browserOwnedCookieSession
   const cookieFields: Pick<SiteAccount, "cookieAuth"> =
@@ -206,10 +207,7 @@ export function buildAccountPersistenceContext(
         ? { login: normalizeAccountLogin(input.loginChange) }
         : {}),
       site_name: input.siteName.trim(),
-      site_url: normalizeAccountSiteProfileUrlForStorage({
-        siteType: input.siteType,
-        url: input.url,
-      }),
+      site_url: siteUrl,
       site_type: input.siteType,
       authType: input.authType,
       excludeFromTotalBalance: input.excludeFromTotalBalance === true,

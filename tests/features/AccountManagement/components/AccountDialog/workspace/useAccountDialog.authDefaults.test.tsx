@@ -113,6 +113,51 @@ describe("useAccountDialog auth defaults", () => {
     },
   )
 
+  it.each([
+    { change: "added", listed: "", stored: "auth_token=fixture" },
+    { change: "removed", listed: "auth_token=old", stored: "" },
+  ])(
+    "validates a bare Xiaoen host after a Cookie was $change since listing",
+    async ({ listed, stored }) => {
+      const account = buildDisplaySiteData({
+        baseUrl: "https://go.toter.me",
+        siteType: SITE_TYPES.XIAOEN,
+        authType: AuthTypeEnum.Cookie,
+        cookieAuthSessionCookie: listed,
+      })
+      const getAccount = vi
+        .spyOn(accountQueries, "getAccountById")
+        .mockResolvedValue(
+          buildSiteAccount({
+            id: account.id,
+            site_url: account.baseUrl,
+            site_type: account.siteType,
+            authType: account.authType,
+            cookieAuth: { sessionCookie: stored },
+          }),
+        )
+      try {
+        const { result } = renderAccountDialogHook({
+          mode: DIALOG_MODES.EDIT,
+          account,
+          isOpen: true,
+          onClose: vi.fn(),
+        })
+        await waitFor(() =>
+          expect(result.current.state.isLoadingAccount).toBe(false),
+        )
+        expect(result.current.state.cookieAuthSessionCookie).toBe(stored)
+        expect(result.current.state.isFormValid).toBe(true)
+
+        act(() => result.current.handlers.handleUrlChange("go.toter.me"))
+        expect(result.current.state.cookieAuthSessionCookie).toBe("")
+        expect(result.current.state.isFormValid).toBe(true)
+      } finally {
+        getAccount.mockRestore()
+      }
+    },
+  )
+
   it("keeps an edit draft loading until the stored account is hydrated", async () => {
     const deferred =
       createDeferred<

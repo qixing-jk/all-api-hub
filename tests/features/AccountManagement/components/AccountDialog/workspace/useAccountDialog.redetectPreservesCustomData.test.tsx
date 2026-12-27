@@ -384,6 +384,41 @@ describe("useAccountDialog re-detect preservation", () => {
     expect(result.current.state.accessToken).toBe("draft-pat")
   })
 
+  it.each([
+    [SITE_TYPES.XIAOEN, 200],
+    [SITE_TYPES.NEW_API, undefined],
+  ] as const)(
+    "keeps discovery on a dashboard path only for origin-only sites (%s)",
+    async (siteType, timestamp) => {
+      const { result } = renderHook(() =>
+        useAccountDialog({
+          mode: DIALOG_MODES.ADD,
+          isOpen: true,
+          onClose: vi.fn(),
+        }),
+      )
+      await waitFor(() => expect(result.current).toBeTruthy())
+      act(() => {
+        result.current.setters.setUrl("https://go.toter.me")
+        result.current.setters.setSiteType(siteType)
+      })
+      act(() => {
+        result.current.setters.setCheckIn({
+          ...result.current.state.checkIn,
+          methodKnowledge: { methods: {}, lastFullDiscoveryAt: 200 },
+        })
+      })
+      act(() => result.current.setters.setUrl("https://go.toter.me/dashboard"))
+      expect(
+        result.current.state.checkIn.methodKnowledge.lastFullDiscoveryAt,
+      ).toBe(timestamp)
+      act(() => result.current.setters.setUrl("https://free.supxh.xin"))
+      expect(
+        result.current.state.checkIn.methodKnowledge.lastFullDiscoveryAt,
+      ).toBeUndefined()
+    },
+  )
+
   it.each(["token", "identity", "auth", "cookie", "url"])(
     "invalidates completed draft discovery when the user changes %s before saving",
     async (field) => {

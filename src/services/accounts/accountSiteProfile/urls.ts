@@ -121,6 +121,8 @@ export function normalizeAccountSiteProfileUrlForStorage(params: {
     ? getAccountSiteProductProfile(params.siteType)
     : null
 
+  if (profile?.urls.storeOriginOnly)
+    return sanitizeOriginUrl(params.url) ?? params.url.trim()
   return profile?.urls.storageOrigin ?? params.url.trim()
 }
 
