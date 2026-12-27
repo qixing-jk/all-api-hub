@@ -2762,19 +2762,22 @@ test("web Responses recovery follows the failed URL, key and model", async ({
     .getByRole("option", { name: "Codex CLI", exact: true })
     .click()
   await expect(apiType).toHaveText("OpenAI")
+  await expect(model).toContainText("gpt-next")
   await apiType.click()
   await contentHost
     .getByRole("option", { name: "OpenAI-compatible", exact: true })
     .click()
-  await expect(model).toContainText("gpt-first")
+  await expect(model).toContainText("gpt-next")
   await run.click()
   await change.click()
   await expect(apiType).toHaveText("OpenAI")
+  await expect(model).toContainText("gpt-next")
   await client.click()
   await contentHost
     .getByRole("option", { name: "Ordinary API", exact: true })
     .click()
   await expect(apiType).toHaveText("OpenAI-compatible")
+  await expect(model).toContainText("gpt-next")
   await expect(
     modal.getByText(enVerification.verifyDialog.responsesOnly.switched),
   ).toHaveCount(0)
