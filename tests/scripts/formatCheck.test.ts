@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs"
@@ -22,12 +23,26 @@ function write(file: string, contents: string) {
 }
 
 /** Run the real CLI and return its diagnostics. */
-function run(...args: string[]) {
+function runWithEnv(env: NodeJS.ProcessEnv, args: string[]) {
   return spawnSync(process.execPath, [script, ...args], {
     cwd: root,
-    env: { ...process.env, CI: "" },
+    env: { ...process.env, CI: "", ...env },
     encoding: "utf8",
   })
+}
+
+/** Default local invocation. */
+function run(...args: string[]) {
+  return runWithEnv({}, args)
+}
+
+/** Exercise JavaScript parsing while keeping the fixture's helper files out. */
+function configureJavaScript(plugins: string[] = []) {
+  write(".prettierignore", "*\n!*.js\n")
+  write(
+    ".prettierrc.mjs",
+    `export default { plugins: ${JSON.stringify(plugins)}, tailwindStylesheet: "./main.css", semi: false }`,
+  )
 }
 
 beforeEach(() => {
@@ -42,11 +57,7 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
 it("keeps reporting syntax errors after a previously clean file changes", () => {
-  write(".prettierignore", "*\n!*.js\n")
-  write(
-    ".prettierrc.mjs",
-    'export default { plugins: [], tailwindStylesheet: "./main.css", semi: false }',
-  )
+  configureJavaScript()
   write("example.js", "const valid = true\n")
   expect(run().status).toBe(0)
   write("example.js", "const valid =\n")
@@ -56,6 +67,83 @@ it("keeps reporting syntax errors after a previously clean file changes", () => 
     expect(result.stderr).toContain("SyntaxError")
   }
 })
+
+it.each([false, true])(
+  "does not cache a file edited while parsing (other warnings: %s)",
+  (withWarnings) => {
+    configureJavaScript(["editing"])
+    write("node_modules/editing/package.json", '{"main":"index.js"}')
+    const babel = path.resolve("node_modules/prettier/plugins/babel.js")
+    write(
+      "node_modules/editing/index.js",
+      `
+      const fs = require("node:fs")
+      const { babel } = require(${JSON.stringify(babel)}).parsers
+      exports.parsers = { babel: {
+        ...babel,
+        preprocess(text, options) {
+          if (text === "const aa = 1\\n") {
+            const stat = fs.statSync(options.filepath)
+            fs.writeFileSync(options.filepath, "const aa = ;\\n")
+            fs.utimesSync(options.filepath, stat.atime, stat.mtime)
+          }
+          return text
+        },
+      } }
+    `,
+    )
+    if (withWarnings) write("warning.js", "let x=42\n")
+    write("example.js", "const aa = 0\n")
+    const expected = withWarnings ? 1 : 0
+    expect(run().status).toBe(expected)
+    write("example.js", "const aa = 1\n")
+    const edited = run()
+    expect(edited.status, edited.stderr).toBe(expected)
+    expect(readFileSync(path.join(root, "example.js"), "utf8")).toBe(
+      "const aa = ;\n",
+    )
+    const retries = [run(), run(), run("--no-cache")]
+    expect(retries.map((result) => result.status)).toEqual([2, 2, 2])
+    for (const result of retries) {
+      expect(result.stderr).toContain("SyntaxError")
+    }
+  },
+)
+
+it.each([
+  { ci: "1", args: [] },
+  { ci: "", args: ["--no-cache"] },
+  { ci: "", args: [] },
+])(
+  "can still check files without the cache compiler (CI=$ci, args=$args)",
+  ({ ci, args }) => {
+    configureJavaScript()
+    write("example.js", "let x=42\n")
+    write(
+      "missing.cjs",
+      `
+    require("node:module").registerHooks({
+      resolve(id, context, next) {
+        if (id.startsWith("lightningcss-") || id.startsWith("../lightningcss.")) {
+          throw new Error("missing lightningcss binding")
+        }
+        return next(id, context)
+      },
+    })
+  `,
+    )
+    const result = runWithEnv(
+      { CI: ci, NODE_OPTIONS: "--require=./missing.cjs" },
+      args,
+    )
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain("example.js")
+    expect(result.stderr).toContain("Code style issues found")
+    expect(result.stderr.includes("missing lightningcss binding")).toBe(
+      !ci && !args.length,
+    )
+  },
+)
 
 it("reuses clean results only while formatter inputs match", () => {
   const check = (...args: string[]) => {

@@ -6,17 +6,19 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs"
 import path from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
-import { compile } from "@tailwindcss/node"
 
 /**
  * Prettier fingerprints each file and its options, but not installed plugins
  * or the design system used by the Tailwind class sorter.
  */
 async function prepareCache() {
+  const startedAt = Date.now()
+  const { compile } = await import("@tailwindcss/node")
   const config = ".prettierrc.mjs"
   const { default: options } = await import(pathToFileURL(config).href)
   const from = path.resolve(options.tailwindStylesheet)
@@ -35,7 +37,8 @@ async function prepareCache() {
     base: path.dirname(from),
     onDependency: (file) => inputs.add(file),
   })
-  const hash = createHash("sha256").update(process.version)
+  // Never reuse entries published before the concurrent-edit guard.
+  const hash = createHash("sha256").update("v2\0").update(process.version)
   for (const file of [...inputs].sort()) {
     hash.update(file).update("\0").update(readFileSync(file)).update("\0")
   }
@@ -54,7 +57,28 @@ async function prepareCache() {
       if (!(error instanceof SyntaxError)) throw error
     }
   }
-  return { file, temporary }
+  return { file, temporary, inputs, startedAt }
+}
+
+/**
+ * Prettier 3.9 reads the file again when saving its checksum. An editor can
+ * change a file after it was parsed, associating clean results with new text.
+ * Check only entries carrying format results (the CLI also records ignored
+ * paths), plus the external inputs used to build this cache namespace.
+ */
+async function inputsUnchanged({ temporary, inputs, startedAt }) {
+  const { parse } = await import("flatted")
+  const entries = parse(readFileSync(temporary, "utf8"))
+  for (const { key, value } of entries) {
+    if (value.data) inputs.add(key)
+  }
+  for (const file of inputs) {
+    const stat = statSync(file, { throwIfNoEntry: false })
+    // ctime also covers same-size rewrites that restore the original mtime.
+    if (!stat || stat.mtimeMs >= startedAt || stat.ctimeMs >= startedAt)
+      return false
+  }
+  return true
 }
 
 // Leave CI and explicit CLI options (including --no-cache) to Prettier.
@@ -83,7 +107,10 @@ const result = spawnSync(process.execPath, [cli, "--check", ".", ...args], {
 // Publish only complete checks, including ordinary formatting warnings (1).
 if (cache) {
   try {
-    if (result.status === 0 || result.status === 1) {
+    if (
+      (result.status === 0 || result.status === 1) &&
+      (await inputsUnchanged(cache))
+    ) {
       renameSync(cache.temporary, cache.file)
     } else {
       rmSync(cache.temporary, { force: true })
