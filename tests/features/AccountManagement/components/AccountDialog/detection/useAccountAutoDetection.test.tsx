@@ -135,6 +135,31 @@ describe("account detection onboarding outcomes", () => {
     },
   )
 
+  it("keeps the cooldown when recovering the site type invalidates detection", async () => {
+    const { run, form, result } = setup(vi.fn())
+    const until = Date.now() + 60000
+    const recoveryData = { siteType: SITE_TYPES.AIMLAPI }
+    autoDetectAccount.mockImplementationOnce(async () => {
+      vi.mocked(getSiteCooldown).mockReturnValue(until)
+      return { success: false, recoveryData }
+    })
+    form.applyRecovery.mockImplementationOnce(() => {
+      result.current.invalidate()
+      return true
+    })
+
+    await act(() => run("https://aimlapi.com"))
+    vi.mocked(getSiteCooldown).mockReset()
+    expect(form.applyRecovery).toHaveBeenCalledOnce()
+    expect(form.enterManual).not.toHaveBeenCalled()
+    expect(result.current.state).toMatchObject({
+      retryAt: until,
+      isDetecting: false,
+    })
+    act(() => result.current.invalidate())
+    expect(result.current.state.retryAt).toBeUndefined()
+  })
+
   it("cancels queued detection without changing the draft or entering manual mode", async () => {
     const { run, form, result } = setup(vi.fn())
     let signal: AbortSignal | undefined

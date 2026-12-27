@@ -167,7 +167,7 @@ async function updateChannelModels(
       new OctopusModelSyncMutationError(
         message,
         retryDecision,
-        result.outcome === "rejected"
+        result.outcome !== "succeeded"
           ? result.diagnostic.statusCode
           : undefined,
       ),

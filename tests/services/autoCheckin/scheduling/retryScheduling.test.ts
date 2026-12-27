@@ -441,6 +441,56 @@ describe("autoCheckinScheduler retry scheduling", () => {
     vi.useRealTimers()
   })
 
+  it("keeps today's queue and spent attempts when only cooldown pushes the alarm into tomorrow", async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2024, 0, 1, 23, 30))
+    const site = "https://limited.example"
+    const retryState = {
+      day: "2024-01-01",
+      pendingAccountIds: ["a"],
+      attemptsByAccount: { a: 1 },
+    }
+    const config = {
+      ...DEFAULT_PREFERENCES.autoCheckin!,
+      retryStrategy: {
+        enabled: true,
+        intervalMinutes: 1,
+        maxAttemptsPerDay: 3,
+      },
+    }
+    mockedAccountStorage.getAllAccounts.mockResolvedValue([
+      { id: "a", site_url: site },
+    ])
+    schedulerTestState.storedStatus = {
+      lastDailyRunDay: retryState.day,
+      lastRunAt: new Date().toISOString(),
+      perAccount: {
+        a: {
+          siteRetryOrigin: site,
+          messageParams: { siteRetryAt: Date.now() + 3600000 },
+        },
+      },
+      retryState,
+      pendingRetry: true,
+    } as any
+
+    await autoCheckinAlarmSchedule.scheduleRetryAlarm(config)
+    expect(mockedBrowserApi.createAlarm).not.toHaveBeenCalled()
+    expect(schedulerTestState.storedStatus.pendingRetry).toBe(false)
+    expect(schedulerTestState.storedStatus.retryState).toEqual(retryState)
+
+    mockedAccountStorage.getAllAccounts.mockResolvedValue([
+      { id: "a", site_url: "https://new.example" },
+    ])
+    await autoCheckinAlarmSchedule.scheduleRetryAlarm(config, {
+      preserveExisting: true,
+    })
+    expect(schedulerTestState.storedStatus.nextRetryScheduledAt).toBe(
+      new Date(Date.now() + 60000).toISOString(),
+    )
+    expect(schedulerTestState.storedStatus.retryState).toEqual(retryState)
+  })
+
   it("drops retry state instead of scheduling across the day boundary", async () => {
     vi.useFakeTimers()
     const now = new Date(2024, 0, 1, 23, 59, 55)

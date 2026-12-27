@@ -550,7 +550,13 @@ class AutoCheckinAlarmSchedule {
 
     // Do not schedule retries across the day boundary.
     if (retryTargetDay !== today) {
-      await this.clearRetryAlarmAndState()
+      // A site change can still make today's pending work eligible again.
+      const normal = computeNextRetryTriggerTime(config, currentStatus, now)
+      if (formatLocalDayKey(normal) === today) {
+        await this.clearRetryAlarm(maxAttempts)
+      } else {
+        await this.clearRetryAlarmAndState()
+      }
       return
     }
 

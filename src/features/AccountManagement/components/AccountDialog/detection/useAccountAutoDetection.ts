@@ -545,6 +545,8 @@ export function useAccountAutoDetection({
               return
             }
             if (!result.success) {
+              // Applying a recovered site type can invalidate this very attempt.
+              const cooldown = getSiteCooldown(requestedUrl)
               const recoveryApplied = form.applyRecovery(
                 result.recoveryData,
                 result.autoDetectContext?.siteType,
@@ -552,8 +554,9 @@ export function useAccountAutoDetection({
                   AutoDetectErrorType.ACCESS_TOKEN_VERIFICATION_REQUIRED,
                 isCurrentAutoDetectRun,
               )
-              if (getSiteCooldown(requestedUrl)) {
-                updateCooldown()
+              if (cooldown) {
+                receivedLimit = true
+                setRetryAt(cooldown)
                 analyticsAction.complete(PRODUCT_ANALYTICS_RESULTS.Failure, {
                   insights: createAutoDetectAnalyticsInsights(result, false),
                 })

@@ -6,6 +6,7 @@ import {
 } from "~/services/apiService/octopus/auth"
 import {
   fetchOctopusV013Channels,
+  octopusCookieError,
   resolveOctopusCookieApiVersion,
 } from "~/services/apiService/octopus/cookieProtocol"
 import { fetchOctopusCookieApi } from "~/services/apiService/octopus/cookieTransport"
@@ -25,6 +26,7 @@ import {
   getOctopusErrorCode,
   getOctopusMutationErrorMessage,
   OctopusMutationApiError,
+  octopusRequestError,
   parseOctopusEnvelope,
 } from "~/services/apiService/octopus/responseProtocol"
 import { octopusV013Contract } from "~/services/apiService/octopus/v013"
@@ -127,13 +129,10 @@ export async function fetchOctopusApi<T>(
         requestScheduling,
       })
       if (!detailResponse.success) {
-        throw new Error(
-          detailResponse.status
-            ? "HTTP " +
-                detailResponse.status +
-                ": " +
-                (detailResponse.error || "Octopus request failed")
-            : detailResponse.error || "Octopus request failed",
+        throw octopusCookieError(
+          detailResponse,
+          detailEndpoint,
+          requestScheduling,
         )
       }
       existingV013Detail = octopusV013Contract.parseDetail(
@@ -175,10 +174,11 @@ export async function fetchOctopusApi<T>(
           requestScheduling,
         })
         if (!confirmation.success) {
-          throw new Error(
-            confirmation.status
-              ? `HTTP ${confirmation.status}: ${confirmation.error || "Octopus session confirmation failed"}`
-              : confirmation.error || "Octopus session confirmation failed",
+          throw octopusCookieError(
+            confirmation,
+            confirmationRequest.endpoint,
+            requestScheduling,
+            "Octopus session confirmation failed",
           )
         }
         const confirmationEnvelope = parseOctopusEnvelope(
@@ -240,17 +240,7 @@ export async function fetchOctopusApi<T>(
           session.confirmed = true
           return { success: true, data: channels as T, message: "success" }
         }
-        if (requestScheduling && remote.status === 429)
-          throw new ApiError(
-            `HTTP 429: ${remote.error || "Octopus request failed"}`,
-            429,
-            endpoint,
-          )
-        throw new Error(
-          remote.status
-            ? `HTTP ${remote.status}: ${remote.error || "Octopus request failed"}`
-            : remote.error || "Octopus request failed",
-        )
+        throw octopusCookieError(remote, endpoint, requestScheduling)
       }
       data = remote.data
       if (operation.kind === OCTOPUS_API_OPERATIONS.ListChannels) {
@@ -309,14 +299,11 @@ export async function fetchOctopusApi<T>(
               errorMessage = rawBody
             }
 
-            if (requestScheduling && response.status === 429)
-              throw new ApiError(
-                `HTTP 429 ${response.statusText}: ${errorMessage}`,
-                429,
-                endpoint,
-              )
-            throw new Error(
+            throw octopusRequestError(
               `HTTP ${response.status} ${response.statusText}: ${errorMessage}`,
+              response.status,
+              endpoint,
+              requestScheduling,
             )
           }
 
@@ -390,6 +377,8 @@ export async function fetchOctopusApi<T>(
     ) {
       throw error
     }
+    // A failed preliminary request is not evidence of mutation dispatch.
+    if (error instanceof ApiError) responseStatus ??= error.statusCode
     throw new OctopusMutationApiError(getOctopusMutationErrorMessage(error), {
       dispatch: fetchStarted ? "dispatched" : "not-dispatched",
       responseReceived,

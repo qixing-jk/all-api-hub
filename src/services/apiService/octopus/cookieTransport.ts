@@ -6,6 +6,7 @@ import {
   resolveOctopusProtectionExecution,
   throwIfOctopusRequestAborted,
 } from "~/services/apiService/octopus/requestContext"
+import { octopusRequestError } from "~/services/apiService/octopus/responseProtocol"
 import { tempWindowOctopusApiFetch } from "~/services/apiService/octopus/tempContextClient"
 import type { RequestScheduling } from "~/services/apiTransport/requestScheduling"
 import {
@@ -78,7 +79,12 @@ export const fetchOctopusCookieApi = async (params: {
     }),
   })
   if (!login.success) {
-    throw new Error(login.error || "Octopus cookie login failed")
+    throw octopusRequestError(
+      login.error || "Octopus cookie login failed",
+      login.status,
+      OCTOPUS_LOGIN_PATH,
+      params.requestScheduling,
+    )
   }
   const loginData = login.data
   if (

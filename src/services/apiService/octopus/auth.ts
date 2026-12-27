@@ -4,6 +4,7 @@
  */
 import { OCTOPUS_LOGIN_PATH } from "~/constants/octopus"
 import { SITE_TYPES } from "~/constants/siteType"
+import { octopusRequestError } from "~/services/apiService/octopus/responseProtocol"
 import type { RequestScheduling } from "~/services/apiTransport/requestScheduling"
 import {
   reportSiteRateLimitResponse,
@@ -145,9 +146,12 @@ class OctopusAuthManager {
             throw new Error(`${detail}\n${corsHint}`)
           }
 
-          throw new Error(
+          throw octopusRequestError(
             serverMessage ||
               `HTTP ${response.status} - ${bodyText || "Unknown error"}`,
+            response.status,
+            OCTOPUS_LOGIN_PATH,
+            options?.requestScheduling,
           )
         }
 

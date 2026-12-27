@@ -1,4 +1,18 @@
+import { ApiError } from "~/services/apiTransport/errors"
+import type { RequestScheduling } from "~/services/apiTransport/requestScheduling"
 import { getErrorMessage } from "~/utils/core/error"
+
+/** Preserve cooldown evidence for scheduled work without changing other consumers' errors. */
+export function octopusRequestError(
+  message: string,
+  status: number | undefined,
+  endpoint: string,
+  scheduling?: RequestScheduling,
+) {
+  return scheduling && status === 429
+    ? new ApiError(message, status, endpoint)
+    : new Error(message)
+}
 
 export class OctopusMutationApiError extends Error {
   constructor(

@@ -8,14 +8,36 @@ import {
   OCTOPUS_API_OPERATIONS,
   type OctopusApiOperation,
 } from "~/services/apiService/octopus/operations"
-import { getOctopusEnvelopeData } from "~/services/apiService/octopus/responseProtocol"
+import {
+  getOctopusEnvelopeData,
+  octopusRequestError,
+} from "~/services/apiService/octopus/responseProtocol"
 import { octopusV013Contract } from "~/services/apiService/octopus/v013"
 import { ApiError } from "~/services/apiTransport/errors"
 import type { RequestScheduling } from "~/services/apiTransport/requestScheduling"
 import { type ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import { type OctopusChannel } from "~/types/octopus"
 import type { OctopusConfig } from "~/types/octopusConfig"
-import { type OctopusApiResourceBinding } from "~/types/tempWindowFetch"
+import {
+  type OctopusApiResourceBinding,
+  type TempWindowFetch,
+} from "~/types/tempWindowFetch"
+
+/** Preserve the cookie endpoint's failure message and any scheduled 429. */
+export function octopusCookieError(
+  response: TempWindowFetch,
+  endpoint: string,
+  scheduling?: RequestScheduling,
+  fallback = "Octopus request failed",
+) {
+  const message = response.error || fallback
+  return octopusRequestError(
+    response.status ? `HTTP ${response.status}: ${message}` : message,
+    response.status,
+    endpoint,
+    scheduling,
+  )
+}
 
 export const fetchOctopusV013Channels = async (params: {
   config: OctopusConfig
@@ -38,14 +60,7 @@ export const fetchOctopusV013Channels = async (params: {
       resourceBinding: params.resourceBinding,
     })
     if (!remote.success) {
-      throw new Error(
-        remote.status
-          ? "HTTP " +
-              remote.status +
-              ": " +
-              (remote.error || "Octopus request failed")
-          : remote.error || "Octopus request failed",
-      )
+      throw octopusCookieError(remote, endpoint, params.requestScheduling)
     }
     return getOctopusEnvelopeData(endpoint, remote.data)
   }
@@ -134,13 +149,11 @@ export const resolveOctopusCookieApiVersion = async (params: {
   }
 
   if (probe.status !== 404) {
-    throw new Error(
-      probe.status
-        ? "HTTP " +
-            probe.status +
-            ": " +
-            (probe.error || "Octopus session confirmation failed")
-        : probe.error || "Octopus session confirmation failed",
+    throw octopusCookieError(
+      probe,
+      probeRequest.endpoint,
+      params.requestScheduling,
+      "Octopus session confirmation failed",
     )
   }
 
@@ -156,13 +169,11 @@ export const resolveOctopusCookieApiVersion = async (params: {
     resourceBinding: params.resourceBinding,
   })
   if (!statsProbe.success) {
-    throw new Error(
-      statsProbe.status
-        ? "HTTP " +
-            statsProbe.status +
-            ": " +
-            (statsProbe.error || "Octopus session confirmation failed")
-        : statsProbe.error || "Octopus session confirmation failed",
+    throw octopusCookieError(
+      statsProbe,
+      statsEndpoint,
+      params.requestScheduling,
+      "Octopus session confirmation failed",
     )
   }
   octopusV013Contract.parseStatsList(

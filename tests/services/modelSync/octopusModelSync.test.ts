@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { ManagedResourceModelSyncBatchOptions } from "~/services/apiAdapters/contracts/managedResourceModelSync"
 import { createOctopusModelSyncCapability } from "~/services/apiAdapters/managedResources/octopus/modelSync"
 import { ApiError } from "~/services/apiTransport/errors"
+import * as siteLimiter from "~/services/apiTransport/siteRequestLimiter"
 import { SiteRequestDeferred } from "~/services/apiTransport/siteRequestLimiter"
 import {
   PROTECTION_BYPASS_AUTOMATIC_TRIGGERS,
@@ -1059,6 +1060,11 @@ describe("runOctopusBatch", () => {
   it.each(["partial", "uncertain"] as const)(
     "reconciles and never replays a %s write",
     async (outcome) => {
+      const retryAt = Date.now() + 45000
+      const cooldown = vi
+        .spyOn(siteLimiter, "getSiteCooldown")
+        .mockReturnValue(retryAt)
+      const diagnostic = { message: `${outcome} write`, statusCode: 429 }
       fetchRemoteModelsMock.mockResolvedValue(["model-b"])
       updateModelsMock.mockResolvedValue(
         outcome === "partial"
@@ -1072,11 +1078,11 @@ describe("runOctopusBatch", () => {
                 },
               ],
               completion: "uncertain",
-              diagnostic: { message: `${outcome} write` },
+              diagnostic,
             }
           : {
               outcome,
-              diagnostic: { message: `${outcome} write` },
+              diagnostic,
             },
       )
 
@@ -1085,8 +1091,10 @@ describe("runOctopusBatch", () => {
         maxRetries: 2,
       })
 
+      cooldown.mockRestore()
       expect(updateModelsMock).toHaveBeenCalledTimes(1)
       expect(apiListChannelsMock).toHaveBeenCalledTimes(2)
+      expect(result.statistics.limitedCount).toBe(1)
       expect(result.items).toEqual([
         expect.objectContaining({
           resourceRef: modelResourceRef(1, {
@@ -1095,6 +1103,8 @@ describe("runOctopusBatch", () => {
           }),
           ok: false,
           attempts: 1,
+          httpStatus: 429,
+          retryAt,
           message: `${outcome} write`,
         }),
       ])

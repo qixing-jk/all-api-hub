@@ -335,11 +335,12 @@ describe("dailyBatch", () => {
     },
   )
 
-  it.each(["blocked", "executed"])(
+  it.each(["blocked", "executed", "invalid site"])(
     "reports limited accounts in the manual response without changing persisted retry counts (%s)",
     async (kind) => {
       const account = buildSiteAccount({
-        site_url: "https://limited.example/path",
+        site_url:
+          kind === "invalid site" ? "invalid" : "https://limited.example/path",
         site_type: SITE_TYPES.VELOERA,
         checkIn: runnableCheckIn(),
       })
@@ -349,7 +350,7 @@ describe("dailyBatch", () => {
         getReadiness: () => ({ ready: true }),
       })
       mockedMethods.executeSelectedCheckIn.mockResolvedValue(
-        kind === "blocked"
+        kind !== "executed"
           ? {
               kind: "blocked",
               reason: "status_unavailable",
@@ -379,7 +380,7 @@ describe("dailyBatch", () => {
       })
       expect(
         schedulerTestState.storedStatus.perAccount[account.id].siteRetryOrigin,
-      ).toBe("https://limited.example")
+      ).toBe(kind === "invalid site" ? undefined : "https://limited.example")
       expect(schedulerTestState.storedStatus.summary).not.toHaveProperty(
         "limitedCount",
       )

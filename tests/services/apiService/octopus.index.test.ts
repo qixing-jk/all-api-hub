@@ -285,6 +285,65 @@ describe("Octopus API service", () => {
     },
   )
 
+  it.each([
+    "inventory",
+    "version",
+    "stats",
+    "relogin",
+    "detail",
+    "confirmation",
+  ])("preserves the 429 from a scheduled cookie %s request", async (stage) => {
+    const scheduled = { requestScheduling: { priority: "foreground" as const } }
+    const session =
+      stage === "inventory" || stage === "detail"
+        ? v013CookieSession()
+        : stage === "confirmation"
+          ? { ...currentCookieSession(), confirmed: false }
+          : { mode: OCTOPUS_AUTH_MODES.Cookie, confirmed: false }
+    mockGetValidSession.mockResolvedValue(session)
+    if (stage === "stats" || stage === "relogin")
+      mockTempWindowOctopusApiFetch.mockResolvedValueOnce({
+        success: false,
+        status: stage === "stats" ? 404 : 401,
+      })
+    mockTempWindowOctopusApiFetch.mockResolvedValueOnce({
+      success: false,
+      status: 429,
+      error: "limited",
+    })
+
+    if (stage === "detail" || stage === "confirmation") {
+      await expect(
+        updateChannel(config, { id: 1, name: "Updated" }, scheduled),
+      ).rejects.toMatchObject({
+        dispatch: "not-dispatched",
+        confirmedNonApplication: true,
+        responseReceived: false,
+        statusCode: 429,
+      })
+    } else if (stage === "inventory") {
+      await expect(listChannels(config, scheduled)).rejects.toMatchObject({
+        statusCode: 429,
+      })
+    } else {
+      await expect(
+        fetchRemoteModels(
+          config,
+          {
+            type: OctopusOutboundType.OpenAIChat,
+            baseUrl: "https://upstream.example",
+            key: "test",
+            proxy: false,
+          },
+          scheduled,
+        ),
+      ).rejects.toMatchObject({ statusCode: 429 })
+    }
+    expect(mockTempWindowOctopusApiFetch).toHaveBeenCalledTimes(
+      stage === "stats" || stage === "relogin" ? 2 : 1,
+    )
+  })
+
   it("lists channels with JWT auth headers", async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(
       new Response(
