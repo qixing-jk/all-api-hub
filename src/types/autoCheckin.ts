@@ -492,6 +492,7 @@ export interface AutoCheckinAccountSnapshot {
   disabledMethodId?: string
   /** Reward observations follow the selected method's day even while enabled. */
   rewardMethodId?: string
+  rewardObservedAt?: number
   /** Native eligibility explanation when the selected method is disabled. */
   skipMessage?: CheckInAvailabilityMessage
   campaignEnd?: CheckInCampaignEnd

@@ -13,6 +13,7 @@ import {
 } from "~/services/checkin/autoCheckin/accountSnapshot"
 import { isAutomaticCheckInConfiguredForAccount } from "~/services/checkin/autoCheckin/discovery/inspection"
 import { sendAutoCheckinMessage } from "~/services/checkin/autoCheckin/messaging"
+import { isCheckInObservationCurrent } from "~/services/checkin/statusObservation"
 import { AutoCheckinMessageTypes } from "~/services/runtimeMessaging/messageTypes"
 import {
   siteTypeObservations,
@@ -187,7 +188,9 @@ export function useAutoCheckinStatusWorkspace(autoCheckinEnabled: boolean) {
               accountsSnapshot: current.accountsSnapshot.map((row) =>
                 getManualCheckInTimeZone(
                   row.rewardMethodId ?? row.disabledMethodId,
-                ) === zone
+                ) === zone &&
+                (row.rewardObservedAt === undefined ||
+                  !isCheckInObservationCurrent(row.rewardObservedAt, zone))
                   ? withoutManualRewardObservation(row)
                   : row,
               ),

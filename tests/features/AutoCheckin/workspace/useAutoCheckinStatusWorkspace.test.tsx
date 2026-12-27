@@ -19,9 +19,15 @@ vi.mock("~/services/checkin/autoCheckin/messaging", () => ({
   }),
 }))
 
-it.each(["claimable", "confirmed", "restricted"] as const)(
-  "expires a %s Infistar observation on resume without rewriting the last run or other rows",
-  async (state) => {
+it.each([
+  ["claimable", false],
+  ["confirmed", false],
+  ["restricted", false],
+  ["confirmed", true],
+  ["restricted", true],
+] as const)(
+  "only expires stale %s Infistar observations on resume (refreshed before focus: %s)",
+  async (state, refreshed) => {
     vi.useFakeTimers({ toFake: ["Date"] })
     onTestFinished(() => {
       vi.useRealTimers()
@@ -51,17 +57,29 @@ it.each(["claimable", "confirmed", "restricted"] as const)(
     )
     if (state === "confirmed")
       expect(rows()?.[0]?.skipReason).toBe("already_checked_today")
+    vi.setSystemTime(Date.parse("2026-12-31T16:00:00Z"))
+    if (refreshed) {
+      status.evidence = { source: "probe", observedAt: Date.now() }
+      await act(async () => {
+        await result.current.loadStatus()
+      })
+    }
     act(() => {
-      vi.setSystemTime(Date.parse("2026-12-31T16:00:00Z"))
       window.dispatchEvent(new Event("focus"))
     })
     expect(rows()?.[0]).toMatchObject({
-      isCheckedInToday: undefined,
+      isCheckedInToday: refreshed ? true : undefined,
       lastResult: { status: "success" },
     })
-    expect(rows()?.[0]?.skipMessage).toBeUndefined()
+    expect(rows()?.[0]?.skipMessage).toEqual(
+      refreshed ? status.availabilityMessage : undefined,
+    )
     expect(rows()?.[0]?.skipReason).toBe(
-      state === "restricted" ? "method_disabled" : undefined,
+      state === "restricted"
+        ? "method_disabled"
+        : refreshed
+          ? "already_checked_today"
+          : undefined,
     )
     expect(rows()?.[1]?.isCheckedInToday).toBe(true)
   },

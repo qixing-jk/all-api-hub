@@ -10,6 +10,7 @@ import {
 } from "~/services/accountLogin/providerClaims"
 import { buildAccountDisplayNameMap } from "~/services/accounts/utils/accountDisplayName"
 import {
+  getCheckInObservationTime,
   getCheckInStatusForDisplay,
   isCheckInMethodStatusCurrent,
 } from "~/services/checkin/autoCheckin/domain"
@@ -97,7 +98,14 @@ export function buildAutoCheckinAccountSnapshot(
         ? selectedStatus.evidence.legacyDayKey
         : undefined,
     skipReason,
-    ...(rewardStates ? { rewardMethodId: methodId } : {}),
+    ...(rewardStates
+      ? {
+          rewardMethodId: methodId,
+          rewardObservedAt: checkInStatusIsCurrent
+            ? getCheckInObservationTime(selectedStatus)
+            : undefined,
+        }
+      : {}),
     ...(methodId && skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED
       ? { disabledMethodId: methodId }
       : {}),
@@ -116,6 +124,7 @@ export function withoutManualRewardObservation(
 ): AutoCheckinAccountSnapshot {
   return {
     ...snapshot,
+    rewardObservedAt: undefined,
     skipMessage: undefined,
     isCheckedInToday: undefined,
     skipReason:
