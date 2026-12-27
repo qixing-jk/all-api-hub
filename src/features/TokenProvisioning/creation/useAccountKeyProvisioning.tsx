@@ -1,5 +1,6 @@
 import { useRef, useState } from "react"
 
+import type { AddJob } from "~/services/accounts/accountKeyAutoProvisioning/addJobs"
 import { canCreateAccountKeyResources } from "~/services/accounts/keys/keyProductCapabilities"
 import type { DisplaySiteData } from "~/types"
 import type { AccountKeyAutoProvisionMode } from "~/types/accountKeyAutoProvisioning"
@@ -9,6 +10,8 @@ import { AccountKeyProvisioningDialog } from "./AccountKeyProvisioningDialog"
 type ProvisioningRequest = {
   account: DisplaySiteData
   mode: AccountKeyAutoProvisionMode
+  onCompleted?: () => void
+  inputJob?: AddJob
 }
 
 /** Captures the selected account and keeps the operation alive after its menu closes. */
@@ -20,9 +23,10 @@ export function useAccountKeyProvisioning(
   const open = (
     account: DisplaySiteData,
     mode: AccountKeyAutoProvisionMode,
+    continuation?: Pick<ProvisioningRequest, "onCompleted" | "inputJob">,
   ) => {
     if (active.current || !canCreateAccountKeyResources(account)) return
-    const next = { account: { ...account }, mode }
+    const next = { account: { ...account }, mode, ...continuation }
     active.current = next
     setRequest(next)
   }
@@ -33,6 +37,8 @@ export function useAccountKeyProvisioning(
       <AccountKeyProvisioningDialog
         account={request.account}
         mode={request.mode}
+        onCompleted={request.onCompleted}
+        inputJob={request.inputJob}
         onClose={() => {
           if (active.current !== request) return
           active.current = null

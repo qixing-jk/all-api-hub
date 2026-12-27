@@ -46,6 +46,7 @@ export function getObservedCompletionStatus(methodId?: CheckInMethodId) {
     methodId === AUTO_CHECKIN_METHOD_IDS.OmniAiDailyCheckIn ||
     methodId === AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn ||
     methodId === AUTO_CHECKIN_METHOD_IDS.XishuApiDailyCheckIn ||
+    methodId === AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn ||
     methodId === AUTO_CHECKIN_METHOD_IDS.HanhegufeiDailyCheckIn
     ? CHECKIN_RESULT_STATUS.ALREADY_CHECKED
     : CHECKIN_RESULT_STATUS.SUCCESS

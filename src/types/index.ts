@@ -581,6 +581,8 @@ export interface DisplaySiteData {
   baseUrl: string // 站点 URL，用于复制功能
   token: string // 访问令牌，用于复制功能
   userId: AccountIdentity // 站点内稳定账号身份标识
+  /** Organization scope for matching saved tasks across Kimi login renewals. */
+  kimiOrganizationId?: string
   notes?: string
   /**
    * Tag ids associated with this account (stable identifiers).

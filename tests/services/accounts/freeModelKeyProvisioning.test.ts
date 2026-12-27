@@ -67,7 +67,11 @@ describe("FreeModel foreground provisioning", () => {
         account(`freemodel-covered-${mode}`),
         mode,
       )
-      expect(plan).toEqual({ coveredCount: 1, entries: [] })
+      expect(plan).toEqual({
+        coveredCount: 1,
+        coveredKeys: new Set(["default"]),
+        entries: [],
+      })
       expect(createKey).not.toHaveBeenCalled()
     },
   )

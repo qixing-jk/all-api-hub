@@ -11,9 +11,19 @@ import {
   CHECK_IN_SELECTION_STATUSES,
 } from "~/constants/checkIn"
 import type { AccountCheckInRedetectionFeedback } from "~/features/AccountManagement/components/AccountDialog/models"
-import { getDisabledMethodMessage } from "~/features/CheckIn/disabledMethodMessage"
-import { isDailyBalanceFull } from "~/services/checkin/autoCheckin/domain"
-import { getCheckInMethodPresentationMetadata } from "~/services/checkin/autoCheckin/providers/registry"
+import {
+  getAvailabilityMessageTone,
+  getDisabledMethodMessage,
+} from "~/features/CheckIn/disabledMethodMessage"
+import {
+  getCheckInStatusForDisplay,
+  isDailyBalanceFull,
+} from "~/services/checkin/autoCheckin/domain"
+import {
+  getCheckInMethodPresentationMetadata,
+  isManualOnlyCheckInMethod,
+  isRewardStateCheckInMethod,
+} from "~/services/checkin/autoCheckin/providers/registry"
 import type {
   CheckInAccountState,
   CheckInConfig,
@@ -21,6 +31,7 @@ import type {
   CheckInMethodDetection,
   CheckInMethodId,
   CheckInMethodSelection,
+  CheckInMethodStatus,
   CheckInMethodUnknownReason,
 } from "~/types/checkIn"
 
@@ -39,7 +50,7 @@ export function createCheckInRedetectionFeedback(input: {
       ? selectionState.methodId
       : undefined
   const selectedStatus = selectedMethodId
-    ? input.config.methodKnowledge.methods[selectedMethodId]?.status
+    ? getCheckInStatusForDisplay(input.config, selectedMethodId)
     : undefined
   const retainedManualChoice =
     input.config.selection.mode === CHECK_IN_SELECTION_MODES.Manual &&
@@ -105,6 +116,7 @@ export function getCheckInSelectionPresentation(
   t: TFunction<"accountDialog">,
   state: CheckInAccountState,
   selection: CheckInMethodSelection,
+  selectedStatus?: CheckInMethodStatus,
 ) {
   const selectedChoice = state.choices.find((choice) => choice.selected)
   const selectedMethodId = selectedChoice?.methodId
@@ -114,9 +126,16 @@ export function getCheckInSelectionPresentation(
         label: t("form.checkIn.method.notSelected"),
         disclosure: null,
       }
+  // A newer status read confirms a read-only method even when discovery
+  // retains an older failed attempt for diagnostics.
   const needsConfirmation =
     selectedChoice?.detectionOutcome ===
-    CHECK_IN_METHOD_DETECTION_OUTCOMES.Unknown
+      CHECK_IN_METHOD_DETECTION_OUTCOMES.Unknown &&
+    !(
+      (isManualOnlyCheckInMethod(selectedMethodId) ||
+        isRewardStateCheckInMethod(selectedMethodId)) &&
+      selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known
+    )
   const isAutomatic = selection.mode === CHECK_IN_SELECTION_MODES.Automatic
   const selectionLabel = needsConfirmation
     ? t("form.checkIn.method.needsConfirmation", {
@@ -216,6 +235,7 @@ export function getCheckInRedetectionFeedbackPresentation(
   feedback: AccountCheckInRedetectionFeedback | null,
   // An editor draft can outlive the site day of the original detection.
   balanceStillFull = true,
+  expiredMessage?: string,
 ) {
   if (!feedback) return null
   if (feedback.kind === "failed") {
@@ -248,9 +268,18 @@ export function getCheckInRedetectionFeedbackPresentation(
         ]
       : []
   const balanceFull = feedback.dailyBalanceFull && balanceStillFull
+  if (expiredMessage && feedback.selectedMethodDisabled) {
+    return {
+      tone: "info" as const,
+      title: expiredMessage,
+      description: joinFeedbackDescription(descriptionParts),
+    }
+  }
   if (balanceFull || feedback.selectedMethodDisabled) {
     return {
-      tone: "warning" as const,
+      tone: getAvailabilityMessageTone(
+        feedback.selectedMethodUnavailableMessage,
+      ),
       title: balanceFull
         ? t("autoCheckin:providerFallback.openMindsFullHint")
         : feedback.campaignEnd

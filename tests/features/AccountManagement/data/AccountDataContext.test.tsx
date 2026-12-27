@@ -61,6 +61,7 @@ import {
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
 import { testI18n } from "~~/tests/test-utils/i18n"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
+import { infistarCheckIn } from "~~/tests/test-utils/infistar"
 import { buildNetInflowItem } from "~~/tests/test-utils/netInflow"
 
 // Hoisted fixtures load dependency-free runtime values before component imports.
@@ -472,6 +473,28 @@ function createEmptyStats() {
 }
 
 describe("AccountDataContext initial statistics", () => {
+  it("refreshes Infistar rows on a new Beijing day without refreshing providers", async () => {
+    vi.setSystemTime(Date.parse("2026-12-31T15:59:59Z"))
+    try {
+      mockGetAllAccounts.mockResolvedValue([
+        { id: "reward", checkIn: infistarCheckIn(), tagIds: [] },
+        { id: "other", tagIds: [] },
+      ])
+      const getContext = await renderAccountDataProvider()
+      await waitFor(() => expect(getContext().displayData).toHaveLength(2))
+      const before = getContext().displayData
+      act(() => {
+        vi.setSystemTime(Date.parse("2026-12-31T16:00:00Z"))
+        window.dispatchEvent(new Event("focus"))
+      })
+      expect(getContext().displayData[0]).not.toBe(before[0])
+      expect(getContext().displayData[1]).toBe(before[1])
+      expect(mockRefreshAllAccounts).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it("reloads the persisted snapshot after a local day change without a provider refresh", async () => {
     vi.setSystemTime(new Date(2026, 9, 20, 23, 59))
     try {

@@ -20,6 +20,7 @@ import {
   getCheckInResetTimeZone,
   getUnknownCheckInDiscoveryPriority,
   isCheckInMethodId,
+  isRewardStateCheckInMethod,
   reportsCheckInServerDay,
 } from "~/services/checkin/autoCheckin/providers/registry"
 import { isCheckInObservationCurrent } from "~/services/checkin/statusObservation"
@@ -69,6 +70,48 @@ export function getCheckInSiteAttribution(
     : {}
 }
 
+/** Returns the timestamp of a confirmed observation without reusing failed-attempt time. */
+export function getCheckInObservationTime(
+  status: Extract<
+    CheckInMethodStatus,
+    { outcome: typeof CHECK_IN_METHOD_STATUS_OUTCOMES.Known }
+  >,
+): number | undefined {
+  return status.evidence.source ===
+    CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.LegacyMigration
+    ? status.evidence.legacyObservedAt
+    : status.evidence.observedAt
+}
+
+/**
+ * A read-only method is detected by reading its status. A failed recheck
+ * preserves the match for selection, but supersedes the previous eligibility.
+ */
+export function getCheckInStatusForDisplay(
+  config: CheckInConfig,
+  methodId: CheckInMethodId,
+): CheckInMethodStatus | undefined {
+  const knowledge = config.methodKnowledge.methods[methodId]
+  const status = knowledge?.status
+  const attempt =
+    knowledge?.detection.outcome === CHECK_IN_METHOD_DETECTION_OUTCOMES.Matched
+      ? knowledge.detection.lastUnknownAttempt
+      : undefined
+  if (
+    attempt &&
+    status?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
+    isRewardStateCheckInMethod(methodId) &&
+    attempt.attemptedAt >= (getCheckInObservationTime(status) ?? 0)
+  ) {
+    return {
+      outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Unknown,
+      ...attempt,
+      lastKnown: status,
+    }
+  }
+  return status
+}
+
 /** Projects known daily status using the method's reset day, including migrated evidence. */
 export function isCheckInMethodStatusCurrent(
   methodId: CheckInMethodId,
@@ -80,10 +123,7 @@ export function isCheckInMethodStatusCurrent(
   const timeZone =
     getCheckInResetTimeZone(methodId, status.resetTimeZone) ?? fallbackTimeZone
   const evidence = status.evidence
-  const observedAt =
-    evidence.source === CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.LegacyMigration
-      ? evidence.legacyObservedAt
-      : evidence.observedAt
+  const observedAt = getCheckInObservationTime(status)
   if (observedAt !== undefined) {
     const periodKey = getCheckInMethodStatusPeriodKey(methodId, observedAt)
     if (periodKey !== undefined) {

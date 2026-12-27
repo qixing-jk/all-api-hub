@@ -1,15 +1,18 @@
-import {
-  AUTO_CHECKIN_METHOD_IDS,
-  CHECK_IN_CAMPAIGN_END_MESSAGES,
-} from "~/constants/checkIn"
+import { CHECK_IN_CAMPAIGN_END_MESSAGES } from "~/constants/checkIn"
 import { buildAutoCheckinAccountSnapshot } from "~/services/checkin/autoCheckin/accountSnapshot"
 import { preserveCheckinAwards } from "~/services/checkin/autoCheckin/awards"
 import { checkInAccountIdentity } from "~/services/checkin/autoCheckin/execution/checkInMutationAdmission"
 import { isRetryableCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers"
+import {
+  isManualOnlyCheckInMethod,
+  isRewardStateCheckInMethod,
+  usesDeviceCheckInCalendar,
+} from "~/services/checkin/autoCheckin/providers/registry"
 import { type SiteAccount } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
+  CHECK_IN_RESULT_MESSAGE_KEYS,
   CHECKIN_RESULT_STATUS,
   getAutoCheckinSkipReasonTranslationKey,
   getCheckInAvailabilityResultMessage,
@@ -43,26 +46,38 @@ export function allowSnapshotStatusRecheck(
   delete snapshot.campaignEnd
 }
 
+/** Only a method-level skip can be explained by its native eligibility. */
+function getSnapshotSkipMessage(snapshot: AutoCheckinAccountSnapshot) {
+  if (snapshot.skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED) {
+    if (snapshot.campaignEnd)
+      return {
+        messageKey: CHECK_IN_CAMPAIGN_END_MESSAGES[snapshot.campaignEnd],
+      }
+    if (snapshot.skipMessage)
+      return getCheckInAvailabilityResultMessage(snapshot.skipMessage)
+    if (
+      isManualOnlyCheckInMethod(snapshot.disabledMethodId) ||
+      isRewardStateCheckInMethod(snapshot.disabledMethodId)
+    )
+      return {
+        messageKey: CHECK_IN_RESULT_MESSAGE_KEYS.ManualRewardUnconfirmed,
+      }
+  }
+  return {
+    messageKey: getAutoCheckinSkipReasonTranslationKey(snapshot.skipReason!),
+  }
+}
+
 /** Preserve native eligibility feedback in runs skipped before provider execution. */
 export function buildSkippedSnapshotResult(
   snapshot: AutoCheckinAccountSnapshot,
   timestamp: number,
 ): CheckinAccountResult {
-  const methodDisabled =
-    snapshot.skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED
   return {
     accountId: snapshot.accountId,
     accountName: snapshot.accountName,
     status: CHECKIN_RESULT_STATUS.SKIPPED,
-    ...(methodDisabled && snapshot.campaignEnd
-      ? { messageKey: CHECK_IN_CAMPAIGN_END_MESSAGES[snapshot.campaignEnd] }
-      : methodDisabled && snapshot.skipMessage
-        ? getCheckInAvailabilityResultMessage(snapshot.skipMessage)
-        : {
-            messageKey: getAutoCheckinSkipReasonTranslationKey(
-              snapshot.skipReason!,
-            ),
-          }),
+    ...getSnapshotSkipMessage(snapshot),
     reasonCode: snapshot.skipReason,
     timestamp,
   }
@@ -128,15 +143,12 @@ export function selectCurrentRunResults(
   )
 }
 
-/** A repeated date after travel may already be tomorrow in the widget claim's original zone. */
+/** A repeated date after travel may already be tomorrow in the claim's original zone. */
 export function matchesCheckInClaimDay(
   claim: CheckinAccountResult,
   observation: CheckinAccountResult,
 ) {
-  if (
-    claim.methodId !== AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn ||
-    !claim.resetTimeZone
-  )
+  if (!usesDeviceCheckInCalendar(claim.methodId) || !claim.resetTimeZone)
     return claim.siteDay === observation.siteDay
   return (
     getDayKeyFromUnixSeconds(

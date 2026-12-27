@@ -203,6 +203,9 @@ class AccountPresentation {
         baseUrl: account.site_url,
         token: account.account_info.access_token,
         userId: account.account_info.id,
+        ...(account.kimiOpenPlatformAuth && {
+          kimiOrganizationId: account.kimiOpenPlatformAuth.organizationId,
+        }),
         notes: account.notes,
         tagIds: account.tagIds,
         tags: account.tags,

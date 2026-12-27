@@ -13,10 +13,6 @@
     "checkingApiKeys": "正在检查 API 密钥...",
     "tokenNotFound": "无法创建或找到 API 令牌"
   },
-  "aihubmix": {
-    "oneTimeKeyPromptCancelled": "账号已保存。你之后可以在密钥管理中手动创建 AIHubMix API 密钥。",
-    "oneTimeKeyUnavailableAfterCreate": "账号已保存，但未能获取完整 AIHubMix API 密钥。AIHubMix 密钥只在创建时显示一次，请在密钥管理中重新创建并立即保存完整密钥。"
-  },
   "aimlapi": {
     "credentialInvalid": "AI/ML API 密钥无效或已过期。",
     "credentialScopeDenied": "该 AI/ML API 凭据无法执行此操作。密钥管理需要管理密钥，余额与账单需要普通 API Key。",

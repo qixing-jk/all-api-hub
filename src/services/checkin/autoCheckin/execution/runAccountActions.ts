@@ -6,6 +6,7 @@ import {
 } from "~/constants/checkIn"
 import { accountCheckInState } from "~/services/accounts/accountStorage/accountCheckInState"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
+import { hasSameAccountRequestIdentity } from "~/services/accounts/identity/accountIdentity"
 import { buildAccountDisplayNameMap } from "~/services/accounts/utils/accountDisplayName"
 import { preserveCheckinAwards } from "~/services/checkin/autoCheckin/awards"
 import {
@@ -24,7 +25,10 @@ import {
   type VerifiedCheckinGrants,
 } from "~/services/checkin/autoCheckin/execution/accountExecution"
 import { checkInAccountIdentity } from "~/services/checkin/autoCheckin/execution/checkInMutationAdmission"
-import { canAutomaticallyRetryCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
+import {
+  canAutomaticallyRetryCheckinResult,
+  isWebsiteCheckInRequired,
+} from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { accountCheckinRunWorkflow } from "~/services/checkin/autoCheckin/execution/runAccountWorkflow"
 import type { AutoCheckinRetryScheduling } from "~/services/checkin/autoCheckin/execution/runContracts"
 import {
@@ -36,13 +40,17 @@ import {
   updateSnapshotWithResult,
 } from "~/services/checkin/autoCheckin/execution/runResults"
 import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers"
+import { usesDeviceCheckInCalendar } from "~/services/checkin/autoCheckin/providers/registry"
 import {
   createConfirmedCheckInResult,
   getObservedCompletionStatus,
 } from "~/services/checkin/autoCheckin/resultReconciliation"
 import { refreshSelectedStatus } from "~/services/checkin/autoCheckin/scheduling/refresh"
 import { mergeRunResults } from "~/services/checkin/autoCheckin/scheduling/retryQueue"
-import { autoCheckinStorage } from "~/services/checkin/autoCheckin/storage"
+import {
+  autoCheckinStorage,
+  type AutoCheckinStatusUpdate,
+} from "~/services/checkin/autoCheckin/storage"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import { userPreferences } from "~/services/preferences/userPreferences"
 import { type ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
@@ -117,7 +125,9 @@ export async function retryAccount(
     outcomes,
     changedSubjects,
   }: VerifiedCheckinGrants) => {
-    const result = outcomes[0]!.result
+    // A deleted entry has no history to publish. The caller still gets the receipt.
+    const result = outcomes[0]?.result
+    if (!result) return { result: outcome.result, retryOutcome: null, outcomes }
     const { result: retryOutcome } = await autoCheckinStorage.updateStatus(
       (current) => {
         const currentResults = selectCurrentRunResults(
@@ -187,10 +197,11 @@ export async function retryAccount(
     publish,
   )
 
-  if (!outcome.reused && isSuccessfulCheckinStatus(result.status)) {
+  const published = outcomes.length > 0 && !outcome.reused
+  if (published && isSuccessfulCheckinStatus(result.status)) {
     await accountCheckinRunWorkflow.recordStarPromotionCheckinSuccesses(1)
   }
-  if (!outcome.reused && result.status === CHECKIN_RESULT_STATUS.SUCCESS) {
+  if (published && result.status === CHECKIN_RESULT_STATUS.SUCCESS) {
     await accountCheckinRunWorkflow.refreshAccountsAfterSuccessfulCheckins({
       outcomes,
       force: true,
@@ -325,9 +336,9 @@ export async function verifyAccountStatus(
   if (!selectedMethodId || !selectedStatus || !verifiedToday)
     return unknownStatus
 
-  const statusUpdate = await autoCheckinStorage.updateStatus<
-    typeof verifiedToday | "unknown"
-  >((current) => {
+  const publish: AutoCheckinStatusUpdate<
+    typeof verifiedToday | "unknown" | "method_changed"
+  > = (current) => {
     // Waiting for another writer can carry a valid read across the site's reset.
     const now = Date.now()
     if (!isCheckInMethodStatusCurrent(selectedMethodId, selectedStatus, now))
@@ -338,6 +349,14 @@ export async function verifyAccountStatus(
       verifiedToday === CHECK_IN_METHOD_TODAY_STATUSES.Checked
 
     const currentResult = current.perAccount?.[account.id]
+    // A read updates the selected account method, but cannot confirm a
+    // different method's outstanding website action after an account edit.
+    if (
+      currentResult?.methodId &&
+      currentResult.methodId !== selectedMethodId &&
+      isWebsiteCheckInRequired(currentResult)
+    )
+      return { patch: null, result: "method_changed" }
     const timestamp = observedAt ?? now
     const attribution = siteDay
       ? { siteDay }
@@ -378,6 +397,12 @@ export async function verifyAccountStatus(
         methodId: selectedMethodId,
         timestamp,
       }
+    } else if (
+      currentResult?.methodId === selectedMethodId &&
+      isWebsiteCheckInRequired(currentResult)
+    ) {
+      // Checking before the website action is complete is still a skip.
+      updatedResult = { ...currentResult, accountName, timestamp }
     } else {
       const reasonCode =
         currentResult?.reasonCode ??
@@ -412,8 +437,13 @@ export async function verifyAccountStatus(
       { [account.id]: updatedResult },
       [account],
     )
-    // A receipt may settle this user while a different user's pending row stays visible.
-    if (
+    // Settle a separate matching reservation without redating or reversing
+    // the earlier receipt, including an undated duplicate.
+    const keepConfirmedReceipt =
+      selectedMethodId === AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn &&
+      currentResult?.methodId === selectedMethodId &&
+      isSuccessfulCheckinStatus(currentResult.status)
+    const keepPendingReceipt =
       currentResult?.methodId === selectedMethodId &&
       currentResult.status === CHECKIN_RESULT_STATUS.UNCERTAIN &&
       autoCheckinMethodRegistry.resolveById(selectedMethodId)?.provider
@@ -423,7 +453,7 @@ export async function verifyAccountStatus(
         (currentResult.pendingClaimIdentity &&
           currentResult.pendingClaimIdentity !==
             checkInAccountIdentity(account)))
-    )
+    if (keepConfirmedReceipt || keepPendingReceipt)
       return {
         patch:
           pendingClaims?.length !== current.pendingClaims?.length
@@ -432,7 +462,7 @@ export async function verifyAccountStatus(
         result: verifiedToday,
       }
     if (
-      selectedMethodId === AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn &&
+      usesDeviceCheckInCalendar(selectedMethodId) &&
       currentResult?.methodId === selectedMethodId &&
       currentResult.status === CHECKIN_RESULT_STATUS.UNCERTAIN
     ) {
@@ -488,10 +518,31 @@ export async function verifyAccountStatus(
         ),
       },
     }
-  })
+  }
 
-  if (!statusUpdate.ok || !statusUpdate.result) return notSaved()
+  // A saved entry can change users after the observation was persisted.
+  // Keep the same account-before-history lock order as receipt publication.
+  const statusUpdate =
+    selectedMethodId === AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn
+      ? await accountCheckInState.withLockedCheckInAccounts(
+          async (accounts) => {
+            if (
+              !accounts.some((current) =>
+                hasSameAccountRequestIdentity(current, account),
+              )
+            )
+              return null
+            return autoCheckinStorage.updateStatus(publish)
+          },
+        )
+      : await autoCheckinStorage.updateStatus(publish)
+  if (!statusUpdate?.ok || !statusUpdate.result) return notSaved()
   if (statusUpdate.result === "unknown") return unknownStatus
+  if (statusUpdate.result === "method_changed")
+    return {
+      outcome: "not_saved" as const,
+      error: t("autoCheckin:messages.error.statusVerificationMethodChanged"),
+    }
 
   await retryScheduling.scheduleRetryAlarm(config)
   return { outcome: "verified" as const, verifiedStatus: statusUpdate.result }

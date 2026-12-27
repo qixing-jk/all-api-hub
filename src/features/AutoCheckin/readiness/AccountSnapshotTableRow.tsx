@@ -16,6 +16,7 @@ import ResultStatusBadge from "~/features/AutoCheckin/results/ResultStatusBadge"
 import { CheckInRedetectionButton } from "~/features/CheckIn/CheckInRedetectionButton"
 import { CheckInFeedbackButton } from "~/features/CheckInFeedback/CheckInFeedbackButton"
 import { cn } from "~/lib/utils"
+import { isManualOnlyCheckInMethod } from "~/services/checkin/autoCheckin/providers/registry"
 import {
   CHECKIN_RESULT_STATUS,
   type AutoCheckinAccountSnapshot,
@@ -148,9 +149,11 @@ export default function AccountSnapshotTableRow({
             </span>
             <span aria-hidden="true"> · </span>
             <span>
-              {snapshot.providerAvailable
-                ? t("snapshot.badges.providerAvailable")
-                : t("snapshot.badges.providerUnavailable")}
+              {!snapshot.providerAvailable
+                ? t("snapshot.badges.providerUnavailable")
+                : isManualOnlyCheckInMethod(snapshot.disabledMethodId)
+                  ? t("snapshot.badges.statusOnly")
+                  : t("snapshot.badges.providerAvailable")}
             </span>
           </div>
         </div>

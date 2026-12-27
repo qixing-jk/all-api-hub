@@ -139,14 +139,14 @@
   "autoProvisionKeyOnAccountAdd": {
     "description": "Prepara claves API al agregar una cuenta: una clave predeterminada o claves para todos los grupos disponibles.",
     "manualHint": "Para cuentas guardadas, usa Administración de claves → {{actionLabel}} para completar las claves faltantes de todos los grupos disponibles.",
-    "modeDescription": "El modo predeterminado prepara una clave si no hay ninguna activa. Todas las agrupaciones completa los grupos faltantes; los sitios sin grupos preparan una clave predeterminada. Ambos modos pueden abrir un diálogo para ingresar datos o guardar claves que solo se muestran una vez.",
+    "modeDescription": "El modo predeterminado crea una clave si no hay ninguna activa. En AIHubMix, si ya existe una clave, aunque esté inactiva, no se crea otra. Todos los grupos completa los grupos sin clave y usa el modo predeterminado si no hay grupos requeridos. Si faltan datos, continúa desde la lista de cuentas.",
     "modeLabel": "Alcance de la creación automática",
     "modes": {
       "allGroups": "Todos los grupos disponibles",
       "default": "Solo clave predeterminada"
     },
     "title": "API keys",
-    "toggleDesc": "Después de guardar la cuenta, se revisan y crean las claves faltantes según el alcance seleccionado.",
+    "toggleDesc": "Al guardar, las claves se crean en segundo plano. Las claves que se muestran una sola vez se guardan en la biblioteca de credenciales API y se incluyen en las copias completas y en la sincronización según tu configuración.",
     "toggleLabel": "Crear claves automáticamente al agregar una cuenta"
   },
   "axonHub": {

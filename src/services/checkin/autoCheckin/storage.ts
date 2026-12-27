@@ -4,6 +4,7 @@ import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { confirmedAwardSchema } from "~/services/amounts/awards"
 import { readCheckinAwards } from "~/services/checkin/autoCheckin/awards"
 import { isRetryableCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
+import { usesDeviceCheckInCalendar } from "~/services/checkin/autoCheckin/providers/registry"
 import {
   AUTO_CHECKIN_STORAGE_KEYS as STORAGE_KEYS,
   STORAGE_LOCKS,
@@ -327,7 +328,7 @@ class AutoCheckinStorage {
       const onReservedDay = (row: PendingCheckinClaim) =>
         row.siteDay === claim.siteDay ||
         ((claim.methodId === AUTO_CHECKIN_METHOD_IDS.WorkBuddyDailyCheckIn ||
-          claim.methodId === AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn) &&
+          usesDeviceCheckInCalendar(claim.methodId)) &&
           row.resetTimeZone &&
           row.resetTimeZone !== claim.resetTimeZone &&
           getDayKeyFromUnixSeconds(
@@ -345,7 +346,8 @@ class AutoCheckinStorage {
       )
       const existing = active.find(
         (row) =>
-          row.accountId === claim.accountId &&
+          (row.accountId === claim.accountId ||
+            claim.methodId === AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn) &&
           row.methodId === claim.methodId &&
           onReservedDay(row) &&
           row.pendingClaimIdentity === claim.pendingClaimIdentity,
@@ -353,7 +355,7 @@ class AutoCheckinStorage {
       if (existing) {
         // Prefer the completed batch's richer evidence. If a different identity
         // displaced it, this run has just observed the original user again.
-        const shown = current?.perAccount?.[claim.accountId]
+        const shown = current?.perAccount?.[existing.accountId]
         const result =
           shown && shown.executionReceiptId === existing.executionReceiptId
             ? shown

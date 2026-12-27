@@ -1,9 +1,7 @@
 import { useTranslation } from "react-i18next"
 
-import { AihubmixDefaultKeyPromptDialog } from "~/features/AccountManagement/components/AccountDialog/postSave/AihubmixDefaultKeyPromptDialog"
 import { ManagedSiteConfigPromptDialog } from "~/features/AccountManagement/components/AccountDialog/postSave/ManagedSiteConfigPromptDialog"
 import { DuplicateAccountWarningDialog } from "~/features/AccountManagement/components/AccountDialog/saving/DuplicateAccountWarningDialog"
-import { AccountKeyProvisioningDialog } from "~/features/TokenProvisioning/creation/AccountKeyProvisioningDialog"
 import AddTokenDialog from "~/features/TokenProvisioning/creation/AddTokenDialog"
 import { buildOneTimeApiKeyProfileSaveAction } from "~/features/TokenProvisioning/secretDelivery/apiCredentialProfileSaveAction"
 import { OneTimeSecretDialog } from "~/features/TokenProvisioning/secretDelivery/OneTimeSecretDialog"
@@ -58,22 +56,6 @@ export function AccountDialogWorkflowDialogs({
         onClose={handlers.handleManagedSiteConfigPromptClose}
         onOpenSettings={handlers.handleOpenManagedSiteSettings}
       />
-
-      <AihubmixDefaultKeyPromptDialog
-        isOpen={state.aihubmixPostSaveKeyPrompt.isOpen}
-        accountName={state.aihubmixPostSaveKeyPrompt.accountName}
-        isCreating={state.aihubmixPostSaveKeyPrompt.isCreating}
-        onCancel={handlers.handleAihubmixPostSaveKeyPromptCancel}
-        onConfirm={handlers.handleAihubmixPostSaveKeyPromptConfirm}
-      />
-
-      {state.postSaveKeyProvisioning ? (
-        <AccountKeyProvisioningDialog
-          account={state.postSaveKeyProvisioning.account}
-          mode={state.postSaveKeyProvisioning.mode}
-          onClose={handlers.handlePostSaveKeyProvisioningClose}
-        />
-      ) : null}
 
       {state.postSaveKeyInputAccount ? (
         <AddTokenDialog

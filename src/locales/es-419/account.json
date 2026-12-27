@@ -286,6 +286,7 @@
       "pending": "Aún sin consultar",
       "placeholder": "Estado de check-in",
       "query-failed": "Consulta fallida",
+      "reward-unavailable": "Recompensa no disponible",
       "site-disabled": "Desactivado por el sitio",
       "unsupported": "No compatible"
     },
@@ -571,6 +572,8 @@
       "lastSync": "Última sincronización",
       "notAvailable": "N/D",
       "notCheckedInToday": "Sin check-in hoy, haz clic para ir",
+      "openCheckInPage": "Haz clic para abrir la página de registro",
+      "openCustomCheckInPage": "Abre tu página de registro personalizada",
       "openTabsBoost": "Página relacionada abierta",
       "openTabsBoostHint": "El sitio de esta cuenta o su página configurada de registro diario o canje está abierto, por lo que aparece antes que las cuentas fijadas no relacionadas, después de la cuenta del sitio actual. Las cuentas deshabilitadas permanecen al final.",
       "reason": "Motivo",

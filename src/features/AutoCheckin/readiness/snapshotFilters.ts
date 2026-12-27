@@ -7,6 +7,10 @@ import {
 import { getDisabledMethodMessage } from "~/features/CheckIn/disabledMethodMessage"
 import { compareAccountDisplayNames } from "~/services/accounts/utils/accountDisplayName"
 import {
+  isManualOnlyCheckInMethod,
+  isRewardStateCheckInMethod,
+} from "~/services/checkin/autoCheckin/providers/registry"
+import {
   AUTO_CHECKIN_SKIP_CATEGORY,
   getCheckinSkipReasonCategory,
 } from "~/services/checkin/autoCheckin/reasonCatalog"
@@ -123,6 +127,13 @@ export function getAutoCheckinSnapshotStatusReason(
     snapshot.campaignEnd
   )
     return t(CHECK_IN_CAMPAIGN_END_MESSAGES[snapshot.campaignEnd])
+  if (
+    snapshot.skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED &&
+    (isManualOnlyCheckInMethod(snapshot.disabledMethodId) ||
+      isRewardStateCheckInMethod(snapshot.disabledMethodId)) &&
+    !snapshot.skipMessage
+  )
+    return t("autoCheckin:snapshot.manualRewardUnconfirmed")
   return reasonMessage(
     t,
     snapshot.skipReason,

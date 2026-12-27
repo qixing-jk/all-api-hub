@@ -128,8 +128,10 @@ export function useAccountRowActions({
   const disableToggleInFlightRef = useRef(false)
   const suppressMoreActionsFocusRestoreRef = useRef(false)
 
-  const { isQuickCheckinEligible, handleQuickCheckin } =
-    useAccountQuickCheckin(site)
+  const { isQuickCheckinEligible, handleQuickCheckin } = useAccountQuickCheckin(
+    site,
+    preferences?.autoCheckin?.globalEnabled ?? true,
+  )
   const {
     canCopyInviteLink,
     isCopyingInviteLink,

@@ -11,6 +11,7 @@ import {
 } from "~/constants"
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { CURRENCIES } from "~/constants/money"
+import { SITE_TYPES } from "~/constants/siteType"
 import AccountList from "~/features/AccountManagement/components/AccountList"
 import * as accountListDndRuntimeLoader from "~/features/AccountManagement/components/AccountList/ordering/loadAccountListDndRuntime"
 import * as inviteLinkCopyWorkflow from "~/features/AccountManagement/inviteLinkCopyWorkflow"
@@ -63,6 +64,7 @@ import {
 import { buildDisplaySiteData, buildTag } from "~~/tests/test-utils/factories"
 import { testI18n } from "~~/tests/test-utils/i18n"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
+import { infistarCheckIn } from "~~/tests/test-utils/infistar"
 import {
   act,
   render,
@@ -2211,6 +2213,34 @@ describe("AccountList", () => {
         { exact: true },
       ),
     ).toBeVisible()
+  })
+
+  it("filters unavailable Infistar rewards separately", async () => {
+    const accounts = [
+      buildDisplaySiteData({
+        id: "infistar",
+        name: "Rewards",
+        siteType: SITE_TYPES.NEW_API,
+        baseUrl: "https://infistar.cc",
+        checkIn: infistarCheckIn(),
+      }),
+      buildDisplaySiteData({ id: "other", name: "Other" }),
+    ]
+    mockUseAccountDataContext.mockReturnValue(
+      createAccountDataContextValue({
+        sortedData: accounts,
+        displayData: accounts,
+      }),
+    )
+    const user = userEvent.setup()
+    render(<AccountList />)
+    await user.click(
+      screen.getByRole("button", {
+        name: "account:filter.checkIn.reward-unavailable",
+      }),
+    )
+    expect(screen.getByText("Rewards")).toBeVisible()
+    expect(screen.queryByText("Other")).not.toBeInTheDocument()
   })
 
   it("filters accounts by check-in status", async () => {

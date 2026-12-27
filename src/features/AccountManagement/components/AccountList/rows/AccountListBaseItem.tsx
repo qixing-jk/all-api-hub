@@ -6,6 +6,8 @@ import AccountListItem from "~/features/AccountManagement/components/AccountList
 import { cn } from "~/lib/utils"
 import type { DisplaySiteData } from "~/types"
 
+import { AccountProvisioningNotice } from "../ProvisioningNotices"
+
 export interface AccountListHandleItemProps {
   site: DisplaySiteData
   highlights?: SearchResultWithHighlight["highlights"]
@@ -50,7 +52,7 @@ export function AccountListItemRowLayout({
     <div
       data-page-motion-ready-item
       className={cn(
-        "gap-density-2 py-density-2-5 sm:py-density-3 flex items-center px-3 transition-all sm:px-4",
+        "flex items-center gap-density-2 px-3 py-density-2-5 transition-all sm:px-4 sm:py-density-3",
         className,
       )}
     >
@@ -65,6 +67,7 @@ export function AccountListItemRowLayout({
           showCreatedAt={showCreatedAt}
           showContextBoost={showContextBoost}
         />
+        <AccountProvisioningNotice account={site} />
       </div>
     </div>
   )
@@ -116,7 +119,7 @@ export function NonSortableAccountListItem({
             size="xs"
             aria-label={handleLabel}
             disabled={isDragDisabled}
-            className="text-faint-foreground hover:text-secondary-foreground shrink-0 focus-visible:ring-2 focus-visible:ring-offset-2"
+            className="shrink-0 text-faint-foreground hover:text-secondary-foreground focus-visible:ring-2 focus-visible:ring-offset-2"
             onClick={handleActivateDnd}
             onFocus={handleActivateDnd}
             onMouseEnter={handleActivateDnd}

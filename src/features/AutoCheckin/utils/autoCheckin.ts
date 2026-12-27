@@ -16,11 +16,14 @@ import {
   getDisabledMethodMessage,
   translateCheckInAvailabilityKey,
 } from "~/features/CheckIn/disabledMethodMessage"
+import { resolveSelectedCheckInMethod } from "~/services/checkin/autoCheckin/discovery/inspection"
+import { isWebsiteCheckInRequired } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import {
   AUTO_CHECKIN_SKIP_CATEGORY,
   getCheckinSkipReasonCategory,
   type AutoCheckinSkipCategory,
 } from "~/services/checkin/autoCheckin/reasonCatalog"
+import type { DisplaySiteData } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
   AUTO_CHECKIN_SKIP_REASONS,
@@ -33,6 +36,28 @@ import {
   type CheckinAccountResult,
   type CheckinResultStatus,
 } from "~/types/autoCheckin"
+
+/** Resolve the saved selection independently of the method recorded in history. */
+export function selectedMethodForAccount(account: DisplaySiteData) {
+  return resolveSelectedCheckInMethod({
+    config: account.checkIn,
+    siteType: account.siteType,
+    siteUrl: account.baseUrl,
+    authType: account.authType,
+  })
+}
+
+/** Keep the website action tied to the recorded method, including at click time. */
+export function hasWebsiteCheckInMethodChanged(
+  result: CheckinAccountResult,
+  account: DisplaySiteData,
+) {
+  return Boolean(
+    isWebsiteCheckInRequired(result) &&
+    result.methodId &&
+    result.methodId !== selectedMethodForAccount(account),
+  )
+}
 
 /**
  * Statuses whose results can carry a persisted reason code and therefore take
@@ -333,6 +358,8 @@ export function translateAutoCheckinMessageKey(
   messageParams?: Record<string, unknown>,
 ): string {
   switch (messageKey) {
+    case CHECK_IN_RESULT_MESSAGE_KEYS.ManualRewardUnconfirmed:
+      return t("autoCheckin:snapshot.manualRewardUnconfirmed")
     case "messages:cookieTransport.sessionUnavailable":
       return t("messages:cookieTransport.sessionUnavailable", messageParams)
     case "autoCheckin:methods.wuxiankeneng.alreadyCheckedOn":
@@ -344,6 +371,8 @@ export function translateAutoCheckinMessageKey(
       return t("autoCheckin:methods.wuxiankeneng.completed")
     case CHECK_IN_CAMPAIGN_END_MESSAGES.missed:
       return t("autoCheckin:methods.wuxiankeneng.missed")
+    case "autoCheckin:execution.status.alreadyChecked":
+      return t("autoCheckin:execution.status.alreadyChecked")
     case "autoCheckin:providerFallback.alreadyCheckedToday":
       return t(
         "autoCheckin:providerFallback.alreadyCheckedToday",
@@ -474,6 +503,8 @@ export function translateAutoCheckinMessageKey(
         "autoCheckin:skipReasons.execution_context_invalid",
         messageParams,
       )
+    case "autoCheckin:skipReasons.manual_checkin_required":
+      return t("autoCheckin:skipReasons.manual_checkin_required", messageParams)
     case "autoCheckin:skipReasons.manual_verification_required":
       return t(
         "autoCheckin:skipReasons.manual_verification_required",

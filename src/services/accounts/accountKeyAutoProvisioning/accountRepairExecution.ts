@@ -27,6 +27,7 @@ import {
 import { getErrorMessage } from "~/utils/core/error"
 
 import { captureRepairCreatedRuntimeSecrets } from "./repairCreatedRuntimeSecrets"
+import { checkAddJobBeforeRepair } from "./repairGuard"
 import { repairTarget } from "./repairRecovery"
 import { getControlledAccountKeyResourceFailure } from "./repairRequestValidation"
 import { createRepairSteps } from "./repairSteps"
@@ -171,9 +172,12 @@ export async function executeAccountKeyRepair({
       return unavailable()
     }
 
+    const guard = await checkAddJobBeforeRepair(account)
     // Batch capacity may have delayed this account since selection.
     const current = await steps.runStep(readCurrentAccount)
     const { request } = createAccountApiRequestFromStoredAccount(current)
+    if (guard.beforeMutationDispatch)
+      request.beforeMutationDispatch = guard.beforeMutationDispatch
     const session = await steps.runStep((signal) =>
       keyResourceManagement.open(
         {
@@ -198,18 +202,20 @@ export async function executeAccountKeyRepair({
     }
 
     let interruption: ReturnType<typeof describeRepairFailure> | undefined
-    const result = await reconcileAccountKeyInventory(
-      {
-        ...session,
-        provisioning: steps.wrapProvisioning(provisioning),
-      },
-      {
-        signal: abortSignal,
-        renameSuggestedResources: options.renameAutoTemplateTokens !== false,
-        onInterrupted: (error) => {
-          interruption = describeRepairFailure(error)
+    const result = await guard.run(() =>
+      reconcileAccountKeyInventory(
+        {
+          ...session,
+          provisioning: steps.wrapProvisioning(provisioning),
         },
-      },
+        {
+          signal: abortSignal,
+          renameSuggestedResources: options.renameAutoTemplateTokens !== false,
+          onInterrupted: (error) => {
+            interruption = describeRepairFailure(error)
+          },
+        },
+      ),
     )
 
     if (abortSignal.aborted) {

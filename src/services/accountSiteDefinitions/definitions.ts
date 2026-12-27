@@ -1181,6 +1181,7 @@ const ACCOUNT_SITE_DEFINITIONS = [
         SUIXIANG_ORIGINS.map((origin) => [origin, SUIXIANG_CHECK_IN_PAGE]),
       ),
       [VC_ORIGIN]: VC_CHECK_IN_PAGE_PATH,
+      "https://nbapi.moyuhut.top": "/checkin",
       "https://ybo50.cloud": "/checkin",
       "https://tokenfuture.si": "/custom/public-benefits",
     },

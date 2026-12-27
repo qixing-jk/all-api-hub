@@ -488,6 +488,33 @@ describe("protection bypass runtime contracts", () => {
   })
 
   it.each([
+    [{}, true],
+    [{ accountId: undefined }, false],
+    [{ requestId: undefined }, false],
+    [{ repairFingerprint: "invalid" }, false],
+    [{ repairRequirementKey: "vip" }, true],
+    [{ repairRequirementKey: "" }, false],
+    [{ repairRequirementKey: "vip", repairFingerprint: undefined }, false],
+    [{ savedReadFingerprint: "a".repeat(64) }, false],
+    [{ fetchOptions: { method: "GET" } }, false],
+  ] as const)("validates key repair handoff %j", (overrides, valid) => {
+    expect(
+      isTempContextTask({
+        kind: TEMP_CONTEXT_TASK_KINDS.ExplicitPageFetch,
+        params: {
+          originUrl: "https://example.invalid",
+          fetchUrl: "https://example.invalid/api/token/",
+          accountId: "saved",
+          requestId: "request",
+          repairFingerprint: "a".repeat(64),
+          fetchOptions: { method: "POST" },
+          ...overrides,
+        },
+      }),
+    ).toBe(valid)
+  })
+
+  it.each([
     ["", false],
     ["   ", false],
     [42, false],

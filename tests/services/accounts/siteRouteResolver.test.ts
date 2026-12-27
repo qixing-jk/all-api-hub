@@ -94,6 +94,7 @@ describe("siteRouteResolver", () => {
   )
   it.each([
     ["jarvisai:daily-checkin", "https://jarvisai.to", "/perks/"],
+    ["zdxjl:daily-checkin", "https://zdxjl.com", "/activity"],
     ["vc:daily-checkin", "https://custom-vc.example", "/dashboard"],
     ["guguga:daily-checkin", "https://v2.aicode2api.cc", "/activities"],
     [

@@ -4,6 +4,7 @@ import AccountLinkButton from "~/components/AccountLinkButton"
 import { DateTime } from "~/components/DateTime"
 import { TableCell, TableRow, WorkflowTransitionButton } from "~/components/ui"
 import { BASIC_SETTINGS_TAB_IDS } from "~/constants/basicSettingsTabs"
+import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { Z_INDEX } from "~/constants/designTokens"
 import { AccountCredentialRecoveryGuidance } from "~/features/AccountManagement/credentialRecovery/AccountCredentialRecoveryGuidance"
 import CheckinAwards from "~/features/AutoCheckin/results/CheckinAwards"
@@ -14,18 +15,24 @@ import {
   authorizationVerificationParams,
   AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS,
   getAutoCheckinResultMessage,
+  hasWebsiteCheckInMethodChanged,
   resolveAutoCheckinTroubleshootingHintKey,
+  selectedMethodForAccount,
   type AutoCheckinTroubleshootingHintKey,
 } from "~/features/AutoCheckin/utils/autoCheckin"
 import { AUTO_CHECKIN_TARGET_IDS } from "~/features/BasicSettings/components/tabs/CheckinRedeem/searchTargets"
 import { ProtectionBypassHistoryLink } from "~/features/ProtectionBypass/components/ProtectionBypassHistoryLink"
 import { cn } from "~/lib/utils"
-import { resolveSelectedCheckInMethod } from "~/services/checkin/autoCheckin/discovery/inspection"
-import { isAgentRouterAuthorizationFailure } from "~/services/checkin/autoCheckin/execution/resultPolicy"
+import { checkInAccountIdentity } from "~/services/checkin/autoCheckin/execution/checkInMutationAdmission"
+import {
+  isAgentRouterAuthorizationFailure,
+  isWebsiteCheckInRequired,
+} from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import {
   supportsCheckInWebAssist,
   supportsManualCheckInRecovery,
 } from "~/services/checkin/autoCheckin/providers/registry"
+import { isCheckInObservationCurrent } from "~/services/checkin/statusObservation"
 import type { SiteTypeMismatch } from "~/services/siteDetection/siteTypeMismatch"
 import type { CurrencyType, DisplaySiteData } from "~/types"
 import {
@@ -54,11 +61,29 @@ export default function ResultsTableRow({
   exchangeRate,
   currencyType,
   siteTypeMismatch,
+  pendingClaims,
   ...actionProps
 }: ResultsTableRowProps) {
   const { t } = useTranslation(["autoCheckin", "account", "accountDialog"])
   const authorizationFailure = isAgentRouterAuthorizationFailure(result)
-  const message = getAutoCheckinResultMessage(t, result)
+  const websiteCheckIn = isWebsiteCheckInRequired(result)
+  const hasNewerClaim =
+    result.methodId === AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn &&
+    account &&
+    selectedMethodForAccount(account) === result.methodId &&
+    pendingClaims?.some(
+      (claim) =>
+        claim.accountId === result.accountId &&
+        claim.methodId === result.methodId &&
+        claim.timestamp > result.timestamp &&
+        claim.pendingClaimIdentity === checkInAccountIdentity(account) &&
+        isCheckInObservationCurrent(claim.timestamp, claim.resetTimeZone),
+    )
+  const methodChanged =
+    account && hasWebsiteCheckInMethodChanged(result, account)
+  const message = methodChanged
+    ? t("messages.error.statusVerificationMethodChanged")
+    : getAutoCheckinResultMessage(t, result)
   const troubleshootingHintKey = resolveAutoCheckinTroubleshootingHintKey({
     methodId: result.methodId,
     status: result.status,
@@ -164,14 +189,7 @@ export default function ResultsTableRow({
                 account={account}
                 actionOnly={authorizationFailure}
                 failure
-                checkInMethodId={
-                  resolveSelectedCheckInMethod({
-                    config: account.checkIn,
-                    siteType: account.siteType,
-                    siteUrl: account.baseUrl,
-                    authType: account.authType,
-                  }) ?? undefined
-                }
+                checkInMethodId={selectedMethodForAccount(account) ?? undefined}
               />
             )}
           {(troubleshootingHintKey ===
@@ -221,6 +239,8 @@ export default function ResultsTableRow({
       >
         <ResultsTableRowActions
           result={result}
+          hasNewerClaim={hasNewerClaim}
+          requiresWebsiteCheckIn={websiteCheckIn && !methodChanged}
           offerManualRecovery={offerManualRecovery}
           {...actionProps}
         />

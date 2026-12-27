@@ -1,10 +1,13 @@
 import { useRef } from "react"
 import { useTranslation } from "react-i18next"
 
+import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { useAccountDataContext } from "~/features/AccountManagement/data/AccountDataContext"
 import { getAutoCheckinResultMessage } from "~/features/AutoCheckin/utils/autoCheckin"
+import { getMenuItemLabel } from "~/features/OptionsMenu/getMenuItemLabel"
 import toast from "~/lib/notify"
 import { isAutomaticCheckInConfiguredForAccount } from "~/services/checkin/autoCheckin/discovery/inspection"
+import { isWebsiteCheckInRequired } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { sendAutoCheckinMessage } from "~/services/checkin/autoCheckin/messaging"
 import {
   resolveProductAnalyticsErrorCategoryFromError,
@@ -89,8 +92,11 @@ const getQuickCheckinFailureAnalyticsCategory = (result: {
   return PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown
 }
 /** Own one-account check-in eligibility, duplicate suppression and result feedback. */
-export function useAccountQuickCheckin(site: DisplaySiteData) {
-  const { t } = useTranslation(["account", "autoCheckin"])
+export function useAccountQuickCheckin(
+  site: DisplaySiteData,
+  autoCheckinEnabled: boolean,
+) {
+  const { t } = useTranslation(["account", "autoCheckin", "ui", "common"])
   const { loadAccountData } = useAccountDataContext()
   const quickCheckinInFlightRef = useRef(false)
   const isAccountDisabled = site.disabled === true
@@ -174,7 +180,16 @@ export function useAccountQuickCheckin(site: DisplaySiteData) {
 
       const status = result.status
 
-      const displayMessage = getAutoCheckinResultMessage(t, result)
+      const displayMessage = isWebsiteCheckInRequired(result)
+        ? t("autoCheckin:messages.warning.quickWebsiteCheckIn", {
+            page: getMenuItemLabel(t, MENU_ITEM_IDS.AUTO_CHECKIN, {
+              autoCheckinEnabled,
+            }),
+            results: t("autoCheckin:workspace.resultsTab"),
+            more: t("common:actions.more"),
+            verify: t("autoCheckin:execution.actions.verifyStatus"),
+          })
+        : getAutoCheckinResultMessage(t, result)
 
       const toastMessage = `${site.name}: ${displayMessage}`
 
