@@ -6,6 +6,7 @@ import type { RequestScheduling } from "~/services/apiTransport/requestSchedulin
 import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import { type AuthTypeEnum } from "~/types"
 import type {
+  RepairHandoff,
   SavedReadHandoff,
   TempWindowFallbackAllowlist,
   TempWindowRequestSource,
@@ -225,6 +226,10 @@ export interface ApiTransportRequestFields {
   isRequestCurrent?: () => boolean
   /** Process-local operation guard for each dispatch, including queued follow-up reads. */
   beforeDispatch?: (() => Promise<void>) & { savedRead?: SavedReadHandoff }
+  /** Local admission for writes only, after any inventory reads and site scheduling. */
+  beforeMutationDispatch?: (() => Promise<void>) & {
+    repairHandoff?: RepairHandoff
+  }
   /** Process-local lifecycle evidence; callbacks must never cross extension messaging. */
   observer?: ApiTransportRequestObserver
   /** Process-local HTTP lifecycle, independent of adapter-specific mutation evidence. */

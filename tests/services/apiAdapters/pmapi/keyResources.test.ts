@@ -3,6 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { QUOTA_PER_USD } from "~/constants/money"
 import { SITE_TYPES } from "~/constants/siteType"
+import { readAddJobs } from "~/services/accounts/accountKeyAutoProvisioning/addJobs"
+import { resumeAddJobs } from "~/services/accounts/accountKeyAutoProvisioning/runAddJobs"
+import { accountMutations } from "~/services/accounts/accountStorage/accountMutations"
 import {
   buildAccountKeyResourceRuntimeKeyFromFacts,
   isAccountRuntimeKeyCompatibleWithModel,
@@ -14,10 +17,12 @@ import {
 } from "~/services/apiAdapters/contracts/accountKeyResource"
 import { PMAPI_KEY_EDITOR_FIELDS as pmFields } from "~/services/apiAdapters/pmapi/keyResourceFields"
 import { pmApiKeyResources } from "~/services/apiAdapters/pmapi/keyResources"
+import { apiCredentialProfilesStorage } from "~/services/apiCredentialProfiles/storage/profiles"
 import { PMAPI_KEY_STATUSES } from "~/services/apiService/pmapi/constants"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { AuthTypeEnum } from "~/types"
 import { server } from "~~/tests/msw/server"
+import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
 const origin = "https://pmcat.top"
 const envelope = (data: unknown) => ({ data, message: "", success: true })
@@ -268,7 +273,7 @@ describe("PM-API key resources", () => {
     })
   })
 
-  it("creates a key and hands the response-only secret to the credential flow", async () => {
+  it("creates a key and hands the recoverable secret to the credential flow", async () => {
     mockIdentityForCreate()
     const editor = await (await openSession()).openCreateEditor("account")
     const result = await editor.submit({
@@ -277,9 +282,53 @@ describe("PM-API key resources", () => {
     })
     expect(result.createdSecret).toMatchObject({
       secret: "sk-pm-created-secret",
+      secretAvailability: "recoverable",
     })
     expect(result.facts?.displayName).toBe("disposable")
     expect(result.facts?.runtimeKey?.modelAccess.groups).toEqual(["default"])
+  })
+
+  it("does not auto-save a key read back from PM-API after background creation", async () => {
+    const capture = vi.spyOn(apiCredentialProfilesStorage, "captureProfile")
+    let posts = 0
+    server.use(
+      http.post(`${origin}/api/tokens`, () => {
+        posts++
+        return HttpResponse.json(envelope({ keys: [wireRow.key] }))
+      }),
+      http.get(`${origin}/api/tokens`, () =>
+        HttpResponse.json(
+          envelope({ items: posts ? [wireRow] : [], total: posts }),
+        ),
+      ),
+    )
+    const { accountId } = await accountMutations.addAccountWithProvisioning(
+      buildSiteAccount({
+        site_type: SITE_TYPES.PMAPI,
+        site_url: origin,
+        authType: AuthTypeEnum.AccessToken,
+        account_info: {
+          ...buildSiteAccount().account_info,
+          id: String(identity.id),
+          access_token: "pm-test-token",
+        },
+      }),
+      "default",
+    )
+    try {
+      await resumeAddJobs()
+      expect(posts).toBe(1)
+      expect(
+        (await readAddJobs()).find((job) => job.accountId === accountId),
+      ).toMatchObject({
+        status: "saved",
+        completed: ["default"],
+        profileIds: [],
+      })
+      expect(capture).not.toHaveBeenCalled()
+    } finally {
+      await accountMutations.deleteAccount(accountId)
+    }
   })
 
   it("sends the console's own edit payload without a status field", async () => {
@@ -399,6 +448,7 @@ describe("PM-API key resources", () => {
     expect(result.facts?.runtimeKey?.modelAccess.groups).toEqual(["default"])
     expect(result.createdSecret).toMatchObject({
       secret: "sk-pm-rotated-secret",
+      secretAvailability: "recoverable",
     })
   })
 

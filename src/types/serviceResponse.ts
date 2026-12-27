@@ -71,6 +71,7 @@ export type AccountMigrationConfirmation = {
  */
 export interface AccountSaveResponse extends ServiceResponse<void> {
   accountId?: string // Present on success
+  provisioningQueued?: boolean
   feedbackLevel?: "success" | "warning"
   confirmationRequired?: AccountMigrationConfirmation
 }

@@ -1,5 +1,6 @@
 import { Storage } from "@plasmohq/storage"
 
+import { withNewAddJob } from "~/services/accounts/accountKeyAutoProvisioning/addJobs"
 import {
   canonicalizeAccountStorageConfig,
   createDefaultAccountStorageConfig,
@@ -7,6 +8,7 @@ import {
 } from "~/services/accounts/editing/accountDefaults"
 import type { AccountWriteGuard } from "~/services/core/accountWriteGuard"
 import {
+  ACCOUNT_KEY_AUTO_PROVISIONING_STORAGE_KEYS,
   ACCOUNT_STORAGE_KEYS,
   STORAGE_LOCKS,
   TAG_STORAGE_KEYS,
@@ -15,6 +17,7 @@ import { withExtensionStorageWriteLock } from "~/services/core/storageWriteLock"
 import { ensureAccountTagsStorageMigrated } from "~/services/tags/migrations/accountTagsStorageMigration"
 import { sanitizeTagStore } from "~/services/tags/tagStoreUtils"
 import type { AccountStorageConfig, SiteAccount, TagStore } from "~/types"
+import type { AccountKeyAutoProvisionMode } from "~/types/accountKeyAutoProvisioning"
 import { createLogger } from "~/utils/core/logger"
 import { t } from "~/utils/i18n/core"
 
@@ -35,6 +38,11 @@ export interface LockedAccountConfigTransaction {
   read(): Promise<AccountStorageConfig>
   readTags(): Promise<TagStore>
   write(config: AccountStorageConfig, tags?: TagStore): Promise<void>
+  writeWithProvisioning(
+    config: AccountStorageConfig,
+    account: SiteAccount,
+    mode: AccountKeyAutoProvisionMode,
+  ): Promise<boolean>
   remove(): Promise<void>
   reserveFinancialGeneration(
     config?: AccountStorageConfig,
@@ -152,6 +160,21 @@ class AccountConfigStore {
               await this.storage.get(TAG_STORAGE_KEYS.TAG_STORE),
             ),
           write: (config, tags) => this.writeSnapshot(config, tags),
+          writeWithProvisioning: async (config, account, mode) => {
+            try {
+              await this.storage.setMany({
+                [ACCOUNT_STORAGE_KEYS.ACCOUNTS]:
+                  normalizeAccountStorageConfigForWrite(config),
+                [ACCOUNT_KEY_AUTO_PROVISIONING_STORAGE_KEYS.ADD_JOBS]:
+                  await withNewAddJob(account, mode),
+              })
+              return true
+            } catch {
+              // A local queue failure must not prevent saving the account itself.
+              await this.writeSnapshot(config)
+              return false
+            }
+          },
           reserveFinancialGeneration: async (lockedConfig, count = 1) => {
             const current = await this.storage.get<number>(
               ACCOUNT_STORAGE_KEYS.BALANCE_GENERATION,
