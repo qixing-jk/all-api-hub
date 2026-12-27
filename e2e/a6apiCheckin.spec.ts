@@ -140,7 +140,7 @@ for (const scenario of ["locked", "decode", "issued"] as const) {
             { id: "desktop", width: 1360, height: 960, theme: "light" },
             { id: "narrow", width: 390, height: 844, theme: "dark" },
           ],
-          beforeCapture: async () => {
+          assertView: async () => {
             // Keep the wrapped selection above the path visible in the narrow dialog.
             const anchor =
               (page.viewportSize()?.width ?? 0) < 768

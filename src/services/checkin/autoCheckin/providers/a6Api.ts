@@ -316,6 +316,17 @@ function statusUnavailableResult(): AutoCheckinProviderOutcome {
   }
 }
 
+/** Return the skip outcome when automatic check-in intent changes before dispatch. */
+function autoCheckinDisabledResult(): AutoCheckinProviderOutcome {
+  return {
+    status: CHECKIN_RESULT_STATUS.SKIPPED,
+    reasonCode: AUTO_CHECKIN_SKIP_REASON.AUTO_CHECKIN_DISABLED,
+    messageKey: getAutoCheckinSkipReasonTranslationKey(
+      AUTO_CHECKIN_SKIP_REASON.AUTO_CHECKIN_DISABLED,
+    ),
+  }
+}
+
 /** Extract the upstream code from thrown errors without relying on one shape. */
 function claimErrorCode(error: unknown): string | undefined {
   if (error instanceof ApiError) return error.upstreamCode
@@ -517,13 +528,7 @@ async function checkInWithAutoCaptcha(
       context.beforeRecoveredMutation &&
       !(await context.beforeRecoveredMutation())
     ) {
-      return {
-        status: CHECKIN_RESULT_STATUS.SKIPPED,
-        reasonCode: AUTO_CHECKIN_SKIP_REASON.AUTO_CHECKIN_DISABLED,
-        messageKey: getAutoCheckinSkipReasonTranslationKey(
-          AUTO_CHECKIN_SKIP_REASON.AUTO_CHECKIN_DISABLED,
-        ),
-      }
+      return autoCheckinDisabledResult()
     }
 
     if (mutation) {
@@ -535,9 +540,20 @@ async function checkInWithAutoCaptcha(
     }
 
     if (Date.now() >= dispatchDeadlineAt) return statusUnavailableResult()
+    let intentChanged = false
     const mutationRequest = {
       ...createAccountCheckInRequest(account, context),
       observer: lifecycle,
+      // The reservation and earlier check can wait behind the origin queue.
+      beforeDispatch: async () => {
+        if (
+          context.beforeRecoveredMutation &&
+          !(await context.beforeRecoveredMutation())
+        ) {
+          intentChanged = true
+          throw new Error("a6api_checkin_intent_changed")
+        }
+      },
     }
     let response
     try {
@@ -547,6 +563,7 @@ async function checkInWithAutoCaptcha(
         dispatchDeadlineAt,
       )
     } catch (error) {
+      if (intentChanged) return autoCheckinDisabledResult()
       return mapMutationError(
         error,
         context.mutationLifecycle?.dispatched ?? true,

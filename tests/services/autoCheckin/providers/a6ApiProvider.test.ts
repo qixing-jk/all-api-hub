@@ -950,6 +950,54 @@ describe("a6ApiProvider", () => {
     expect(lifecycle.dispatched).toBe(false)
   })
 
+  it("rechecks automatic check-in intent at POST dispatch", async () => {
+    let checks = 0
+    const beforeRecoveredMutation = vi.fn(async () => {
+      checks += 1
+      return checks === 1
+    })
+    const lifecycle = createAutoCheckinMutationLifecycle()
+    protocol.fetchA6ApiFreeTokenStatus.mockResolvedValueOnce(statusData())
+    protocol.submitA6ApiFreeTokenCheckin.mockImplementationOnce(
+      async (request: ApiServiceRequest) => {
+        await request.beforeDispatch?.()
+        request.observer?.onDispatch()
+        return { success: true, message: "", data: {} }
+      },
+    )
+    await expect(
+      a6ApiProvider.checkIn(account(), {
+        ...readContext,
+        statusProof: proof(),
+        mutationLifecycle: lifecycle,
+        beforeRecoveredMutation,
+      }),
+    ).resolves.toMatchObject({
+      status: "skipped",
+      reasonCode: "auto_checkin_disabled",
+    })
+    expect(beforeRecoveredMutation).toHaveBeenCalledTimes(2)
+    expect(lifecycle.dispatched).toBe(false)
+
+    protocol.fetchA6ApiFreeTokenStatus
+      .mockResolvedValueOnce(statusData())
+      .mockResolvedValueOnce(statusData({ checkedInToday: true }))
+    protocol.submitA6ApiFreeTokenCheckin.mockImplementationOnce(
+      async (request: ApiServiceRequest) => {
+        await request.beforeDispatch?.()
+        request.observer?.onDispatch()
+        return { success: true, message: "", data: {} }
+      },
+    )
+    await expect(
+      a6ApiProvider.checkIn(account(), {
+        ...readContext,
+        statusProof: proof(),
+        mutationLifecycle: createAutoCheckinMutationLifecycle(),
+      }),
+    ).resolves.toMatchObject({ status: "success" })
+  })
+
   it("maps authentication failures before dispatch and keeps pre-mutation read failures failed", async () => {
     protocol.fetchA6ApiFreeTokenStatus.mockRejectedValueOnce(
       new ApiError(
