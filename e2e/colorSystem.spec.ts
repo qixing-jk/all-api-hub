@@ -55,8 +55,8 @@ test("custom color roles reach page content, controls and portals in both modes"
     },
   )
   const scopedSurface = page.locator("#content-color-scope-probe > div")
-  await expect(scopedSurface).toHaveCSS("background-color", "rgb(44, 44, 44)")
-  await expect(scopedSurface).toHaveCSS("color", "rgb(244, 244, 244)")
+  await expect(scopedSurface).toHaveCSS("background-color", "rgb(30, 41, 59)")
+  await expect(scopedSurface).toHaveCSS("color", "rgb(241, 245, 249)")
   await page
     .locator("#content-color-scope-probe")
     .evaluate((element) => element.remove())
