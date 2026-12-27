@@ -1,0 +1,25 @@
+# A6API account detection and Free Tokens check-in (#2110)
+
+[Report](https://github.com/qixing-jk/all-api-hub/issues/2110) and 2026-12-26 read-only investigation of https://a6api.cc/#/user/settings (User Settings, Security Settings, API Tokens). The public console script reads `a6api_session_user_id` as a positive integer from localStorage then sessionStorage, and sends New-Api-User for Cookie requests. Its generic `user` is associated with the admin page. Successful native GET /api/user/self requests included the matching header. Headerless rejection and legacy refresh/token behavior are fixture assumptions, and the reporter's precise failing request remains unknown.
+
+- Keep the existing New API type, family, origin, login and management token policy. This deployment's page storage differs from shipped detection (4.14.0 and 4.16.0, also reproduced on 1da6320409). No evidence establishes other console origins. No new classification, alias, permission, passive browsing change, account migration or manual step.
+- Scope the candidate to a New API request and document at the exact console origin. Preserve the authoritative AuthBundle path and fallback to generic user when the dedicated hint is absent/invalid. Let ordinary completion verify the matching self ID before token acquisition. Do not import storage credentials.
+- Acceptance with synthetic data in isolated Chromium: start in Options with a signed-in target tab and only local or only session ID, add by URL, expect New API, verified ID and username, default management token, save, refresh after closing the site, and reopen. Compare with empty ID and manual guidance on baseline. A mismatched self must not issue a token or claim success. Check invalid/missing keys, precedence, denied storage, other types/origins and existing protocol priority in focused tests. Preserve ordinary failures, retry, cancellation and saved account behavior.
+- The authorized live check confirmed detection, saving, reopening and refresh. The legacy management token request can replace an existing token before Save. Use an authorized test account when repeating this check. All browser fixtures must intercept external network requests.
+
+Reproduce with Playwright Chromium installed and `pnpm e2e e2e/a6apiOnboarding.spec.ts --project=chromium`. The test uses the official origin with intercepted traffic, a temporary profile, and synthetic identities. The mismatched session is corrected through Re-detect before saving. [Local review with screenshots](artifacts/acceptance.md) stays outside Git.
+
+## Free Tokens check-in and console routes
+
+The A6API console reports the generic New API check-in as disabled. Free Tokens has its own daily check-in, with a separate status and a midnight reset in Beijing. Keep the New API account type and limit the new method and hash routes to the verified HTTPS origin.
+
+- Discover `a6api:free-token-checkin` on add or redetection. Existing automatic accounts can run **Detect check-in method** or save again. Preserve manual selection, automatic execution preferences, and existing path overrides. Explain in the editor when the generic path does not apply to the selected method.
+- Use the saved access token and verified user ID. Require a current status before submission. Skip a checked day. Attempt slider verification automatically, allowing one fresh attempt after an explicit verification rejection. If verification cannot finish, direct users to the site's check-in page. Distinguish temporary limits and display a recognized retry interval in the current language.
+- Stop dispatch at the admitted day's deadline. A successful or duplicate receipt needs same-day checked status. Keep the next day's observation without confirming the previous day. Do not replay an uncertain claim or infer wallet credit from issued quota.
+- Open the site's login, usage, Free Tokens, wallet and user settings via hash routes. Retain custom check-in destinations and other New API deployments' routes.
+
+### Evidence and gaps
+
+On 2026-12-27 the site showed a refreshed zero balance, one masked API key, 192 models and 192 pricing records. Key writes were not exercised. The website's own check-in unlocked free models. The extension detected the method and skipped the already checked day without another claim. A first automatic grant, its destination and live throttling remain unverified. The wallet opens and an invalid code was rejected. A valid 16-character redemption and automatic recognition remain unverified.
+
+Run `pnpm e2e e2e/a6apiCheckin.spec.ts --project=chromium` for the real extension with intercepted site responses. It checks route guidance, verification failure and temporary limits without submission, and a synthetic success with readback and no monetary award. Provider tests cover day boundaries, observation persistence and uncertain receipts. See the [local acceptance report](artifacts/live-281-transfer/checkin-report.md) for the distinction between website actions, extension observations and fixtures.

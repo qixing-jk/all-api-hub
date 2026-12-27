@@ -195,6 +195,10 @@
     }
   },
   "methods": {
+    "a6ApiFreeToken": {
+      "description": "Resgata o check-in diário de Free Tokens que desbloqueia os modelos gratuitos de hoje. A verificação deslizante do site é resolvida automaticamente e o resultado é confirmado lendo o status do site.",
+      "name": "Check-in diário de Free Tokens do {{source}}"
+    },
     "bizDecipherFreeGift": {
       "description": "Resgata apenas o presente diário grátis. Participe no site dos sorteios que custam pontos ou saldo.",
       "name": "Presente diário grátis do {{source}}"
@@ -232,6 +236,7 @@
       "name": "Check-in por login em {{source}}"
     },
     "sources": {
+      "a6Api": "A6API",
       "agentRouter": "Agent Router",
       "aiRouter": "AI-ROUTER",
       "apiKeyCasa": "ApiKey Casa",
@@ -304,7 +309,10 @@
     "checkinRulesConfirmation": "Leia as regras de check-in no site. Se concordar, confirme e faça o check-in lá. Depois, atualize sua conta na extensão. {{checkInUrl}}",
     "checkinSessionUnconfirmed": "Não foi possível confirmar o check-in. Entre no site com esta conta e confira o registro da data da tentativa antes de tentar novamente.",
     "checkinSuccessful": "Check-in bem-sucedido",
+    "checkinVerificationLimited": "O site limitou temporariamente as tentativas de verificação{{cooldown}}. Tente novamente mais tarde na página de check-in. {{checkInUrl}}",
+    "checkinVerificationMinutes": " ({{cooldown}} min)",
     "checkinVerificationRequired": "Conclua a verificação na página de check-in. Confira o registro de hoje e atualize a conta na extensão. {{checkInUrl}}",
+    "checkinVerificationSeconds": " ({{cooldown}} s)",
     "creditDelayed": "Check-in concluído. Os créditos serão adicionados mais tarde.",
     "dailyLoginCookie": "Entre novamente no site hoje com a mesma conta. Em Editar conta, importe a sessão atual. Salve e tente fazer o check-in novamente.",
     "dailyLoginRequired": "Entre novamente no site hoje com a mesma conta. Em Editar conta, importe a sessão atual se usar cookies ou configure o login se usar um token. Salve e tente fazer o check-in novamente.",

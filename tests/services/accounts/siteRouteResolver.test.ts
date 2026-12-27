@@ -225,10 +225,48 @@ describe("siteRouteResolver", () => {
       ),
     ).toBe("https://api.huihuiyun.top/custom")
   })
+
+  it("resolves A6API's hash-router pages without replacing other New API origins", async () => {
+    const target = {
+      baseUrl: "https://a6api.cc/",
+      siteType: SITE_TYPES.NEW_API,
+    }
+    await expect(
+      resolveAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.Redeem),
+    ).resolves.toBe("https://a6api.cc/#/user/wallet")
+    await expect(
+      resolveAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.Usage),
+    ).resolves.toBe("https://a6api.cc/#/console/logs")
+    await expect(
+      resolveAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.Login),
+    ).resolves.toBe("https://a6api.cc/#/login")
+    await expect(
+      resolveAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.AccessToken),
+    ).resolves.toBe("https://a6api.cc/#/user/settings")
+    await expect(
+      resolveAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.AdminCredentials),
+    ).resolves.toBe("https://a6api.cc/#/user/settings")
+    expect(mockLoadBootstrapFacts).not.toHaveBeenCalled()
+
+    await expect(
+      resolveAccountSiteRouteUrl(
+        { ...target, checkIn: { nativePagePath: "/#/custom" } },
+        SITE_ROUTE_KINDS.CheckIn,
+      ),
+    ).resolves.toBe("https://a6api.cc/#/custom")
+    expect(
+      getStaticAccountSiteRouteUrl(
+        { ...target, baseUrl: "https://other.new-api.example" },
+        SITE_ROUTE_KINDS.CheckIn,
+      ),
+    ).toBe("https://other.new-api.example/console/personal")
+  })
+
   it.each([
     ["https://ai.facai.cloudns.org", "/dashboard"],
     ["https://ai.xmiaom.com", "/dashboard/overview"],
     ["https://token.stellaisle.com", "/start"],
+    ["https://a6api.cc", "/#/free-token"],
   ])(
     "uses a registered deployment's check-in page before probing its theme at %s",
     async (origin, path) => {

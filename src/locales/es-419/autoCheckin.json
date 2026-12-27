@@ -195,6 +195,10 @@
     }
   },
   "methods": {
+    "a6ApiFreeToken": {
+      "description": "Reclama el check-in diario de Free Tokens que desbloquea los modelos gratuitos de hoy. La verificación deslizante del sitio se resuelve automáticamente y el resultado se confirma leyendo el estado del sitio.",
+      "name": "Check-in diario de Free Tokens de {{source}}"
+    },
     "bizDecipherFreeGift": {
       "description": "Solo reclama el regalo diario gratis. Participa en el sitio en los sorteos que cuestan puntos o saldo.",
       "name": "Regalo diario gratis de {{source}}"
@@ -232,6 +236,7 @@
       "name": "Check-in por inicio de sesión en {{source}}"
     },
     "sources": {
+      "a6Api": "A6API",
       "agentRouter": "Agent Router",
       "aiRouter": "AI-ROUTER",
       "apiKeyCasa": "ApiKey Casa",
@@ -304,7 +309,10 @@
     "checkinRulesConfirmation": "Revisa las reglas del check-in en el sitio. Si estás de acuerdo, confírmalas y haz el check-in allí. Luego actualiza tu cuenta en la extensión. {{checkInUrl}}",
     "checkinSessionUnconfirmed": "No se pudo confirmar el registro. Inicia sesión en el sitio con esta cuenta y revisa el historial de la fecha del intento antes de volver a intentarlo.",
     "checkinSuccessful": "Check-in correcto",
+    "checkinVerificationLimited": "El sitio limitó temporalmente los intentos de verificación{{cooldown}}. Vuelve a intentarlo más tarde en la página de check-in. {{checkInUrl}}",
+    "checkinVerificationMinutes": " ({{cooldown}} min)",
     "checkinVerificationRequired": "Completa la verificación en la página de check-in. Revisa el registro de hoy y actualiza la cuenta en la extensión. {{checkInUrl}}",
+    "checkinVerificationSeconds": " ({{cooldown}} s)",
     "creditDelayed": "Registro diario completado. Los créditos se añadirán más tarde.",
     "dailyLoginCookie": "Vuelve a iniciar sesión hoy en el sitio con la misma cuenta. En Editar cuenta, importa la sesión actual. Guarda los cambios y vuelve a intentar el registro.",
     "dailyLoginRequired": "Vuelve a iniciar sesión hoy en el sitio con la misma cuenta. En Editar cuenta, importa la sesión actual si usas cookies o configura el inicio de sesión si usas un token. Guarda los cambios y vuelve a intentar el registro.",

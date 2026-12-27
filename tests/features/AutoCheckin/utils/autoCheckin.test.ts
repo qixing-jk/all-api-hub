@@ -25,6 +25,7 @@ import {
 import accountDialog from "~/locales/en/accountDialog.json"
 import autoCheckin from "~/locales/en/autoCheckin.json"
 import { AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS } from "~/services/checkin/autoCheckin/providers/shared"
+import zhAutoCheckin from "~/locales/zh-CN/autoCheckin.json"
 import {
   AUTO_CHECKIN_SKIP_CATEGORY,
   type AutoCheckinSkipCategory,
@@ -127,6 +128,52 @@ describe("autoCheckin utils", () => {
     ).toBe("Already checked in")
   })
 
+  it("shows the site verification limit and retry interval in the result", async () => {
+    const { t } = await createResourceTestI18n({ en: { autoCheckin } })
+    expect(
+      getAutoCheckinResultMessage(t, {
+        status: "failed",
+        reasonCode: "manual_verification_required",
+        messageKey: "autoCheckin:providerFallback.checkinVerificationLimited",
+        messageParams: {
+          checkInUrl: "https://a6api.cc/#/free-token",
+          cooldown: "10",
+          cooldownUnit: "minute",
+        },
+      }),
+    ).toBe(
+      "The site temporarily limited verification attempts (10 min). Try again later on the check-in page. https://a6api.cc/#/free-token",
+    )
+  })
+
+  it.each([
+    ["minute", "10", "（10 分钟）"],
+    ["second", "30", "（30 秒）"],
+    [undefined, "", ""],
+  ])(
+    "localizes verification cooldowns in Chinese (%s)",
+    async (cooldownUnit, cooldown, expected) => {
+      const { t } = await createResourceTestI18n(
+        { "zh-CN": { autoCheckin: zhAutoCheckin } },
+        "zh-CN",
+      )
+      expect(
+        getAutoCheckinResultMessage(t, {
+          status: "failed",
+          reasonCode: "manual_verification_required",
+          messageKey: "autoCheckin:providerFallback.checkinVerificationLimited",
+          messageParams: {
+            checkInUrl: "https://a6api.cc/#/free-token",
+            cooldown,
+            cooldownUnit,
+          },
+        }),
+      ).toBe(
+        `站点暂时限制了验证次数${expected}。请稍后在签到页重试。https://a6api.cc/#/free-token`,
+      )
+    },
+  )
+
   describe("translateAutoCheckinMessageKey", () => {
     it.each(Object.values(AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS))(
       "renders provider feedback instead of exposing %s",
@@ -144,6 +191,7 @@ describe("autoCheckin utils", () => {
       "autoCheckin:providerFallback.alreadyCheckedToday",
       "autoCheckin:providerFallback.checkinSuccessful",
       "autoCheckin:providerFallback.checkinVerificationRequired",
+      "autoCheckin:providerFallback.checkinVerificationLimited",
       "autoCheckin:providerFallback.checkinFailed",
       "autoCheckin:providerFallback.endpointNotSupported",
       "autoCheckin:providerFallback.loginProviderRequired",

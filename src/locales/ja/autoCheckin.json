@@ -187,6 +187,10 @@
     }
   },
   "methods": {
+    "a6ApiFreeToken": {
+      "description": "今日の無料モデルを解放する Free Tokens デイリーチェックインを受け取ります。サイトのスライダー検証は自動で完了し、サイトの状態を読み取って結果を確認します。",
+      "name": "{{source}} Free Tokens デイリーチェックイン"
+    },
     "bizDecipherFreeGift": {
       "description": "毎日無料ギフトのみを受け取ります。ポイントや残高を消費する抽選にはサイト上で参加してください。",
       "name": "{{source}} の毎日無料ギフト"
@@ -224,6 +228,7 @@
       "name": "{{source}} ログインチェックイン"
     },
     "sources": {
+      "a6Api": "A6API",
       "agentRouter": "Agent Router",
       "aiRouter": "AI-ROUTER",
       "apiKeyCasa": "ApiKey Casa",
@@ -296,7 +301,10 @@
     "checkinRulesConfirmation": "サイトでチェックインのルールをお読みください。同意する場合は、サイトで確認してチェックインし、拡張機能でアカウントを更新してください。{{checkInUrl}}",
     "checkinSessionUnconfirmed": "チェックインの結果を確認できません。このアカウントでサイトにログインし、試行日の記録を確認してから再試行してください。",
     "checkinSuccessful": "チェックインに成功しました",
+    "checkinVerificationLimited": "サイトが認証の試行回数を一時的に制限しています{{cooldown}}。しばらくしてからチェックインページで再試行してください。{{checkInUrl}}",
+    "checkinVerificationMinutes": "（{{cooldown}}分）",
     "checkinVerificationRequired": "チェックインページで認証を完了し、本日の記録を確認してから、拡張機能でアカウントを更新してください。{{checkInUrl}}",
+    "checkinVerificationSeconds": "（{{cooldown}}秒）",
     "creditDelayed": "チェックインしました。ポイントは後ほど反映されます。",
     "dailyLoginCookie": "本日中に同じアカウントでサイトに再ログインし、「アカウントを編集」で現在のセッションをインポートしてください。保存後に再度チェックインしてください。",
     "dailyLoginRequired": "本日中に同じアカウントでサイトに再ログインしてください。「アカウントを編集」で、Cookie 認証の場合は現在のセッションをインポートし、トークン認証の場合はログイン方法を設定してください。保存後に再度チェックインしてください。",

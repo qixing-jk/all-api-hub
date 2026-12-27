@@ -5,6 +5,7 @@ import { sub2apiProProvider } from "~/services/checkin/autoCheckin/providers/sub
 import { voApiV2Provider } from "~/services/checkin/autoCheckin/providers/voapiV2"
 import type { CheckInMethodId } from "~/types/checkIn"
 
+import { a6ApiProvider } from "./a6Api"
 import { aiRouterProvider } from "./aiRouter"
 import { anyrouterProvider } from "./anyrouter"
 import { apiKeyCasaProvider } from "./apiKeyCasa"
@@ -126,6 +127,7 @@ const PROVIDER_BY_METHOD_ID = {
   [AUTO_CHECKIN_METHOD_IDS.KakouAiDailyCheckIn]: kakouAiProvider,
   [AUTO_CHECKIN_METHOD_IDS.SuixiangDailyCheckIn]: suixiangProvider,
   [AUTO_CHECKIN_METHOD_IDS.LunaAiDailyCheckIn]: lunaAiProvider,
+  [AUTO_CHECKIN_METHOD_IDS.A6ApiFreeTokenCheckIn]: a6ApiProvider,
 } as const satisfies Record<CheckInMethodId, AutoCheckinProvider>
 
 export const autoCheckinMethodRegistry = createAutoCheckinMethodRegistry(

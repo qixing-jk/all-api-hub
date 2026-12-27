@@ -91,6 +91,8 @@ export const AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS = {
   checkinSessionUnconfirmed: CHECK_IN_RESULT_MESSAGE_KEYS.SessionUnconfirmed,
   dashboardSessionRequired:
     CHECK_IN_RESULT_MESSAGE_KEYS.DashboardSessionRequired,
+  checkinVerificationLimited:
+    "autoCheckin:providerFallback.checkinVerificationLimited",
   checkinVerificationRequired:
     "autoCheckin:providerFallback.checkinVerificationRequired",
   oauthPreparationFailed: "autoCheckin:providerFallback.oauthPreparationFailed",
