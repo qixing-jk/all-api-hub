@@ -107,6 +107,15 @@ describe("probeTurnstilePageApi", () => {
     expect(JSON.stringify(result)).not.toContain("token-from-api")
   })
 
+  it("keeps the status unknown when the page API is unavailable", () => {
+    delete (window as TurnstileTestWindow).turnstile
+    expect(probeTurnstilePageStatus(false)).toEqual({
+      hasApi: false,
+      hasToken: false,
+      executed: false,
+    })
+  })
+
   it("reports a missing or empty response without executing a quiet probe", () => {
     const execute = vi.fn()
     ;(window as TurnstileTestWindow).turnstile = {

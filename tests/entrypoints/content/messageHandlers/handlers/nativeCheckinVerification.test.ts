@@ -2764,6 +2764,65 @@ describe("native check-in verification", () => {
     await vi.advanceTimersByTimeAsync(500)
   })
 
+  it("prepares a generic check-in button after the page status probe recovers", async () => {
+    document.body.innerHTML =
+      '<section><button>Check in</button><script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"></script></section>'
+    let reads = 0
+    vi.mocked(sendRuntimeMessage).mockImplementation(async (message: any) => {
+      if (message?.action === RuntimeActionIds.TurnstileReadPageApi) {
+        if (++reads === 1) throw new Error("unavailable")
+        return { success: true, hasToken: true }
+      }
+      return { presented: true }
+    })
+    const response = vi.fn()
+    handleTriggerCheckinPageAction(
+      {
+        requestId: "generic-status",
+        waitForVerificationBeforeClick: true,
+        prepareOnly: true,
+      },
+      response,
+    )
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(response).toHaveBeenCalledWith({
+      success: true,
+      clicked: false,
+      preparedVerificationProviders: [],
+    })
+    expect(reads).toBeGreaterThan(1)
+  })
+
+  it("accepts an already verified page without asking for assistance", async () => {
+    document.body.innerHTML =
+      '<section><button>Check in</button><script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"></script></section>'
+    vi.mocked(sendRuntimeMessage).mockResolvedValue({
+      success: true,
+      hasToken: true,
+    })
+    const response = vi.fn()
+    handleTriggerCheckinPageAction(
+      {
+        requestId: "verified-page",
+        waitForVerificationBeforeClick: true,
+        prepareOnly: true,
+      },
+      response,
+    )
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(response).toHaveBeenCalledWith({
+      success: true,
+      clicked: false,
+      preparedVerificationProviders: [],
+    })
+    expect(sendRuntimeMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: RuntimeActionIds.TurnstileReadPageApi,
+        statusOnly: true,
+      }),
+    )
+  })
+
   it("reports expired page-only verification when the prepared button becomes disabled", async () => {
     document.body.innerHTML =
       '<section id="checkin"><header><button disabled>Check in</button></header><script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"></script></section>'

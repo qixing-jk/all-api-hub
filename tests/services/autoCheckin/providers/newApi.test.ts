@@ -4016,7 +4016,14 @@ describe("newApiProvider", () => {
       })
       mockCheckInStatusSequence(false, true)
 
-      const result = await checkInForTest(mockAccount)
+      const result = await checkInForTest(mockAccount, {
+        ...DEFAULT_PROVIDER_CONTEXT,
+        beforeRecoveredMutation: async () => true,
+      })
+      const hooks = vi.mocked(tempWindowTriggerCheckinPageAction).mock
+        .calls[0]?.[1]
+      expect(hooks?.beforeNativePageAction).toBeTypeOf("function")
+      expect(hooks?.waitForTargetBeforeGuard).toBeUndefined()
 
       expect(result.status).toBe("success")
       expect(tempWindowTriggerCheckinPageAction).toHaveBeenCalledTimes(1)

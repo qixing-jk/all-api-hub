@@ -1643,6 +1643,21 @@ describe("tempWindowPool Turnstile assist turns", () => {
       hasApi: false,
     })
 
+    const missingStatus = vi.fn()
+    expect(
+      handler(
+        { action: RuntimeActionIds.TurnstileReadPageApi, statusOnly: true },
+        { tab: { id: 999 } },
+        missingStatus,
+      ),
+    ).toBe(true)
+    await flushAssistWork()
+    expect(missingStatus).toHaveBeenCalledWith({
+      success: false,
+      hasApi: false,
+      hasToken: false,
+    })
+
     // 3. TurnstileAssistOpen - missing notice
     const replyOpenMissing = vi.fn()
     expect(
