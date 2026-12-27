@@ -166,12 +166,9 @@ it("lists masks, hands off the creation secret and only patches changed fields b
   await collection.delete(item.ref)
   expect(writes.map((x) => x.method)).toEqual(["POST", "PATCH", "DELETE"])
 })
-it("checks a lost creation response against masked inventory without claiming credential delivery or replaying", async () => {
-  emptyInventory = true
-  writeResponse = () => {
-    throw new TypeError("lost")
-  }
-  const { accountId } = await accountMutations.addAccountWithProvisioning(
+/** Queue an opted-in APIONE account against the test console. */
+function addPersonalAccount() {
+  return accountMutations.addAccountWithProvisioning(
     buildSiteAccount({
       site_type: SITE_TYPES.APIONE,
       site_url: request.baseUrl,
@@ -184,6 +181,41 @@ it("checks a lost creation response against masked inventory without claiming cr
     }),
     modes.Default,
   )
+}
+
+it("keeps an opted-in creation stoppable during identity verification", async () => {
+  emptyInventory = true
+  const { accountId } = await addPersonalAccount()
+  const job = async () =>
+    (await readAddJobs()).find((item) => item.accountId === accountId)!
+  const observed: string[] = []
+  vi.mocked(scripting.executeIsolatedFunction).mockImplementation(
+    async (_id, func, args) => {
+      const operation = args[2] as { method?: string } | undefined
+      if (operation?.method === "POST") {
+        const current = await job()
+        observed.push(current.status)
+        await actOnAddJob(current, ADD_JOB_ACTIONS.Stop)
+      }
+      return func(...args)
+    },
+  )
+  try {
+    await resumeAddJobs()
+    expect(observed).toEqual([ADD_JOB_STATUSES.Queued])
+    expect(writes).toHaveLength(0)
+    expect((await job()).status).toBe(ADD_JOB_STATUSES.Stopped)
+  } finally {
+    await accountMutations.deleteAccount(accountId)
+  }
+})
+
+it("checks a lost creation response against masked inventory without claiming credential delivery or replaying", async () => {
+  emptyInventory = true
+  writeResponse = () => {
+    throw new TypeError("lost")
+  }
+  const { accountId } = await addPersonalAccount()
   const job = async () =>
     (await readAddJobs()).find((item) => item.accountId === accountId)!
   try {
@@ -351,19 +383,7 @@ it.each([
 
 it("links the one-time key from a background add to the saved APIONE account", async () => {
   emptyInventory = true
-  const { accountId } = await accountMutations.addAccountWithProvisioning(
-    buildSiteAccount({
-      site_type: SITE_TYPES.APIONE,
-      site_url: request.baseUrl,
-      authType: AuthTypeEnum.Cookie,
-      account_info: {
-        ...buildSiteAccount().account_info,
-        id: email,
-        access_token: "",
-      },
-    }),
-    modes.Default,
-  )
+  const { accountId } = await addPersonalAccount()
   let profileId: string | undefined
   try {
     await resumeAddJobs()
@@ -383,7 +403,7 @@ it("links the one-time key from a background add to the saved APIONE account", a
   }
 })
 
-it("allows inventory reads but stops a rejected write before injection", async () => {
+it("allows identity reads but stops a rejected write before dispatch", async () => {
   const guard = vi.fn().mockRejectedValue(new Error("stopped"))
   const editor = await (await open(guard)).openCreateEditor("account")
   expect(guard).not.toHaveBeenCalled()

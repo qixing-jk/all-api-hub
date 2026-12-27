@@ -78,21 +78,18 @@ describe("APIONE browser account", () => {
         const nav = document.createElement("aside")
         nav.className = "ConsoleSettingsModal_nav__1"
         nav.innerHTML = "<button>常规</button>"
-        setTimeout(
-          () =>
-            nav.insertAdjacentHTML(
-              "beforeend",
-              "<button><span>账号</span></button>",
-            ),
-          200,
-        )
         document.body.append(nav)
-        nav.onclick = () => {
-          nav.insertAdjacentHTML(
-            "afterend",
-            '<span class="ConsoleSettingsModal_identityMail__1">alice@example.org</span>',
-          )
-        }
+        setTimeout(() => {
+          const accountTab = document.createElement("button")
+          accountTab.innerHTML = "<span>账号</span>"
+          accountTab.onclick = () => {
+            nav.insertAdjacentHTML(
+              "afterend",
+              '<span class="ConsoleSettingsModal_identityMail__1">alice@example.org</span>',
+            )
+          }
+          nav.append(accountTab)
+        }, 200)
       }
     }
 
@@ -101,6 +98,11 @@ describe("APIONE browser account", () => {
     )
     const wallet = fetchApioneWallet(request)
     const result = wallet.catch((error) => error)
+    await vi.advanceTimersByTimeAsync(1)
+    document.querySelector<HTMLButtonElement>("aside button")!.click()
+    expect(
+      document.querySelector('[class*="ConsoleSettingsModal_identityMail__"]'),
+    ).toBeNull()
     await vi.advanceTimersByTimeAsync(11000)
     expect(await result).toMatchObject({
       id: alice.id,

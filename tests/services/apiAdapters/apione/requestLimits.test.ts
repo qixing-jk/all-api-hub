@@ -108,7 +108,7 @@ it("holds console work and write admission after a square 429", async () => {
   await vi.advanceTimersByTimeAsync(1)
   expect(await refused).toEqual(new Error("stopped"))
   expect(beforeMutationDispatch).toHaveBeenCalledOnce()
-  expect(send).toHaveBeenCalledOnce()
+  expect(send.mock.calls.map(([url]) => url)).toEqual([square, session])
 })
 
 it("uses shared backoff for a key read 429 without Retry-After and never replays the read", async () => {
@@ -154,14 +154,18 @@ it("does not inject a write if another response starts a cooldown during admissi
     deleteKey({ ...request, beforeMutationDispatch }, 17),
   ).rejects.toBeDefined()
   await vi.advanceTimersByTimeAsync(60_000)
-  expect(send).not.toHaveBeenCalled()
+  expect(send.mock.calls.map(([url]) => url)).toEqual([session])
 })
 
 it("stops a queued mutation when a square 429 arrives during identity verification", async () => {
   const identity = createDeferred<Response>()
   send.mockReturnValueOnce(identity.promise)
   const observer = { onDispatch: vi.fn(), onResponse: vi.fn() }
-  const pending = deleteKey({ ...request, observer }, 17)
+  const beforeMutationDispatch = vi.fn()
+  const pending = deleteKey(
+    { ...request, observer, beforeMutationDispatch },
+    17,
+  )
   await vi.advanceTimersByTimeAsync(1)
   expect(send.mock.calls[0]?.[0]).toBe(session)
   send.mockResolvedValueOnce(limited())
@@ -171,6 +175,7 @@ it("stops a queued mutation when a square 429 arrives during identity verificati
   await vi.advanceTimersByTimeAsync(60_000)
   expect(send.mock.calls.map(([url]) => url)).toEqual([session, square])
   expect(observer.onDispatch).not.toHaveBeenCalled()
+  expect(beforeMutationDispatch).not.toHaveBeenCalled()
 })
 
 it("charges identity and key reads separately alongside ordinary and square traffic", async () => {

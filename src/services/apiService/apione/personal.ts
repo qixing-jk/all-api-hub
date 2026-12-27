@@ -126,10 +126,12 @@ function runPersonalOperation(
       request.abortSignal,
       request.requestScheduling,
     )
-    request.abortSignal?.throwIfAborted()
-    if (operation.method) await request.beforeMutationDispatch?.()
-    request.abortSignal?.throwIfAborted()
-    if (!current()) throw new ApiError("APIONE request paused before dispatch")
+    const checkAdmission = () => {
+      request.abortSignal?.throwIfAborted()
+      if (!current())
+        throw new ApiError("APIONE request paused before dispatch")
+    }
+    checkAdmission()
     const dispatchId = crypto.randomUUID()
     const identity = await executeIsolatedFunction(
       id,
@@ -151,8 +153,13 @@ function runPersonalOperation(
         )
       return identity
     }
-    request.abortSignal?.throwIfAborted()
-    if (!current()) throw new ApiError("APIONE request paused before dispatch")
+    checkAdmission()
+    // Keep background creation queued and stoppable during the identity read.
+    // Only claim the write once the console and request budget are ready.
+    if (operation.method && request.beforeMutationDispatch) {
+      await request.beforeMutationDispatch()
+      checkAdmission()
+    }
     const result = await executeIsolatedFunction(
       id,
       dispatchPersonalOperation,
