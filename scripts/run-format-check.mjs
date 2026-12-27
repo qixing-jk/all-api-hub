@@ -14,8 +14,8 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 
 /** Fingerprint external inputs by content, even across pnpm hard-link changes. */
 function cacheKey(inputs) {
-  // Never reuse entries published before the concurrent-edit guard.
-  const hash = createHash("sha256").update("v2\0").update(process.version)
+  // Older entries may reflect transient edits to ignored stylesheet imports.
+  const hash = createHash("sha256").update("v3\0").update(process.version)
   for (const file of [...inputs].sort()) {
     hash.update(file).update("\0").update(readFileSync(file)).update("\0")
   }
@@ -72,6 +72,17 @@ async function prepareCache() {
  */
 async function inputsUnchanged({ temporary, file, inputs, startedAt }) {
   if (cacheKey(inputs) !== path.basename(file)) return false
+  // Ignored imports can change and revert without changing the final hash.
+  // pnpm hard links can change ctime alone on shared, installed dependencies.
+  for (const input of inputs) {
+    const stat = statSync(input)
+    const installed = path
+      .resolve(input)
+      .split(path.sep)
+      .includes("node_modules")
+    if (stat.mtimeMs >= startedAt || (!installed && stat.ctimeMs >= startedAt))
+      return false
+  }
   const { parse } = await import("flatted")
   const entries = parse(readFileSync(temporary, "utf8"))
   for (const { key, value } of entries) {
