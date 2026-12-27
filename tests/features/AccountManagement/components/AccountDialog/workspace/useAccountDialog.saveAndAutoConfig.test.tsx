@@ -15,7 +15,6 @@ import {
   createUnattributedAccountCreatedRuntimeSecret,
 } from "~/services/accounts/keys/createdRuntimeSecret"
 import { ACCOUNT_REFRESH_SKIP_REASONS } from "~/services/accounts/refresh/constants"
-import { AccountKeyResourceError } from "~/services/apiAdapters/contracts/accountKeyResource"
 import type { NewApiToken } from "~/services/apiService/newApiFamily/tokenTypes"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import { userPreferences } from "~/services/preferences/userPreferences"
@@ -68,6 +67,7 @@ const {
   mockOpenWithCredentials,
   mockOpenDefaultTokenQuickCreateDialogForAccount,
   mockGetManagedSiteConfig,
+  mockOpenKeysPage,
   mockOpenSettingsTab,
   mockOpenSettingsTabInNewTab,
   mockSendRuntimeMessage,
@@ -85,6 +85,7 @@ const {
   mockOpenWithCredentials: vi.fn(),
   mockOpenDefaultTokenQuickCreateDialogForAccount: vi.fn(),
   mockGetManagedSiteConfig: vi.fn(),
+  mockOpenKeysPage: vi.fn().mockResolvedValue(undefined),
   mockOpenSettingsTab: vi.fn().mockResolvedValue(undefined),
   mockOpenSettingsTabInNewTab: vi.fn().mockResolvedValue(undefined),
   mockSendRuntimeMessage: vi.fn().mockResolvedValue(undefined),
@@ -206,6 +207,7 @@ vi.mock("~/utils/browser/runtimeMessages", async (importOriginal) => {
 })
 
 vi.mock("~/utils/navigation", () => ({
+  openKeysPage: mockOpenKeysPage,
   openSettingsTab: mockOpenSettingsTab,
   openSettingsTabInNewTab: mockOpenSettingsTabInNewTab,
 }))
@@ -1411,126 +1413,39 @@ describe("useAccountDialog save and auto-config flows", () => {
         expect(
           mockOpenDefaultTokenQuickCreateDialogForAccount,
         ).not.toHaveBeenCalled()
-        expect(result.current.state.postSaveKeyProvisioning).toMatchObject({
-          account: savedDisplayData,
-          mode: provisioningMode,
-        })
         expect(
           mockValidateAndSaveAccount.mock.calls.at(-1)?.[0]?.options,
-        ).toMatchObject({ skipAutoProvisionKeyOnAccountAdd: true })
+        ).toMatchObject({ backgroundProvisioning: provisioningMode })
       }
     },
   )
 
-  it.each(["display", "stored", "missing", "failed"])(
-    "finishes the saved account workflow with a %s provisioning owner",
-    async (ownerSource) => {
-      mockAutoProvisionKeyOnAccountAdd(
-        true,
-        ACCOUNT_KEY_AUTO_PROVISION_MODES.AllGroups,
-      )
-      const account = buildSiteAccount({
-        id: "saved-account-id",
-        site_type: SITE_TYPES.NEW_API,
-      })
-      const display = accountStorage.convertToDisplayData(account)
-      const read = vi.spyOn(accountStorage, "getDisplayDataById")
-      if (ownerSource === "failed")
-        read.mockRejectedValue(new Error("Read failed"))
-      else read.mockResolvedValue(ownerSource === "display" ? display : null)
-      vi.spyOn(accountStorage, "getAccountById").mockResolvedValue(
-        ownerSource === "stored" ? account : null,
-      )
-      const onSuccess = vi.fn()
-      const { result } = renderAddHook({ onSuccess })
-      await waitFor(() => expect(result.current).toBeTruthy())
-      await fillStandardAddAccountDraft(result)
-      await act(async () => {
-        await result.current.handlers.handleSaveAccount()
-      })
-      if (ownerSource === "display" || ownerSource === "stored") {
-        expect(result.current.state.postSaveKeyProvisioning).toMatchObject({
-          account: display,
-          mode: ACCOUNT_KEY_AUTO_PROVISION_MODES.AllGroups,
-        })
-        expect(onSuccess).not.toHaveBeenCalled()
-        await act(async () => {
-          result.current.handlers.handlePostSaveKeyProvisioningClose()
-        })
-      }
-      expect(result.current.state.postSaveKeyProvisioning).toBeNull()
-      expect(onSuccess).toHaveBeenCalledExactlyOnceWith(account.id)
-    },
-  )
-
-  it("closes even when a pending provisioning success callback throws", async () => {
-    mockAutoProvisionKeyOnAccountAdd(
-      true,
-      ACCOUNT_KEY_AUTO_PROVISION_MODES.AllGroups,
-    )
-    const account = buildSiteAccount({
-      id: "saved-account-id",
-      site_type: SITE_TYPES.NEW_API,
+  it("keeps a saved account and explains manual recovery if the job could not be written", async () => {
+    mockAutoProvisionKeyOnAccountAdd(true)
+    mockValidateAndSaveAccount.mockResolvedValueOnce({
+      success: true,
+      accountId: "saved-account-id",
+      provisioningQueued: false,
     })
-    vi.spyOn(accountStorage, "getDisplayDataById").mockResolvedValue(
-      accountStorage.convertToDisplayData(account),
-    )
-    const onSuccess = vi.fn(() => {
-      throw new Error("sk-success-secret")
-    })
-    const onClose = vi.fn()
-    const { result } = renderAddHook({ onSuccess, onClose })
-    await waitFor(() => expect(result.current).toBeTruthy())
+    const { result } = renderAddHook()
+    await waitFor(() => expect(result.current.state).toBeTruthy())
     await fillStandardAddAccountDraft(result)
     await act(async () => {
-      await result.current.handlers.handleSaveAccount()
+      expect((await result.current.handlers.handleSaveAccount())?.success).toBe(
+        true,
+      )
     })
-    expect(result.current.state.postSaveKeyProvisioning).not.toBeNull()
-    await act(async () => {
-      await expect(
-        result.current.handlers.handleClose(),
-      ).resolves.toBeUndefined()
-      await expect(
-        result.current.handlers.handleClose(),
-      ).resolves.toBeUndefined()
-    })
-    expect(onSuccess).toHaveBeenCalledExactlyOnceWith(account.id)
-    expect(onClose).toHaveBeenCalledOnce()
-  })
-
-  it("ignores a provisioning owner lookup that finishes after the account view closes", async () => {
-    mockAutoProvisionKeyOnAccountAdd(
-      true,
-      ACCOUNT_KEY_AUTO_PROVISION_MODES.AllGroups,
-    )
-    const account = buildSiteAccount({
-      id: "saved-account-id",
-      site_type: SITE_TYPES.NEW_API,
-    })
-    let resolve!: (value: DisplaySiteData) => void
-    const read = vi.spyOn(accountStorage, "getDisplayDataById").mockReturnValue(
-      new Promise((done) => {
-        resolve = done
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(toast.warning).toHaveBeenCalledWith(
+      "accountDialog:backgroundKeys.unavailable",
+      expect.objectContaining({
+        action: expect.objectContaining({
+          label: "account:actions.keyManagement",
+        }),
       }),
     )
-    const onSuccess = vi.fn()
-    const { result } = renderAddHook({ onSuccess })
-    await waitFor(() => expect(result.current).toBeTruthy())
-    await fillStandardAddAccountDraft(result)
-    let save!: ReturnType<typeof result.current.handlers.handleSaveAccount>
-    await act(async () => {
-      save = result.current.handlers.handleSaveAccount()
-    })
-    await waitFor(() => expect(read).toHaveBeenCalled())
-    await act(async () => {
-      await result.current.handlers.handleClose()
-    })
-    await act(async () => {
-      resolve(accountStorage.convertToDisplayData(account))
-      await save
-    })
-    expect(result.current.state.postSaveKeyProvisioning).toBeNull()
-    expect(onSuccess).toHaveBeenCalledExactlyOnceWith(account.id)
+    await vi.mocked(toast.warning).mock.calls.at(-1)?.[1]?.action?.onClick()
+    expect(mockOpenKeysPage).toHaveBeenCalledWith("saved-account-id")
   })
 
   it("defers account data refresh after a successful manual save", async () => {
@@ -2331,219 +2246,18 @@ describe("useAccountDialog save and auto-config flows", () => {
     expect(result.current.state.isSaving).toBe(false)
   })
 
-  it("opens the AIHubMix foreground key prompt after a normal save when auto-provision is enabled", async () => {
+  it("hands off default AIHubMix creation without waiting for foreground inventory", async () => {
     mockAutoProvisionKeyOnAccountAdd(true)
     const { result } = renderAddHook()
-
-    await waitFor(() => {
-      expect(result.current.state).toBeTruthy()
-    })
-
+    await waitFor(() => expect(result.current.state).toBeTruthy())
     await fillAihubmixAccountDraft(result)
-
     await act(async () => {
       await result.current.handlers.handleSaveAccount()
     })
-
-    expect(mockValidateAndSaveAccount).toHaveBeenCalledWith({
-      url: "https://aihubmix.com",
-      siteName: "AIHubMix",
-      username: "aihubmix-user",
-      accessToken: "aihubmix-access-token",
-      userId: "13",
-      exchangeRate: "7",
-      notes: "",
-      tagIds: [],
-      checkInConfig: expect.any(Object),
-      siteType: SITE_TYPES.AIHUBMIX,
-      authType: AuthTypeEnum.AccessToken,
-      cookieAuthSessionCookie: "",
-      manualBalanceUsd: "",
-      excludeFromTotalBalance: false,
-      excludeFromTodayIncome: false,
-      sub2apiAuth: undefined,
-      options: {
-        deferDataRefresh: true,
-        skipAutoProvisionKeyOnAccountAdd: true,
-      },
-    })
-    expect(result.current.state.aihubmixPostSaveKeyPrompt.isOpen).toBe(true)
+    expect(
+      mockValidateAndSaveAccount.mock.calls.at(-1)?.[0]?.options,
+    ).toMatchObject({ backgroundProvisioning: "default" })
     expect(mockEnsureAccountKey).not.toHaveBeenCalled()
-  })
-
-  it("does not open the AIHubMix foreground key prompt when the saved account already has a token", async () => {
-    mockAutoProvisionKeyOnAccountAdd(true)
-    const onSuccess = vi.fn()
-    const savedSiteAccount = buildSiteAccount({
-      id: "saved-account-id",
-      site_name: "AIHubMix",
-      site_url: "https://console.aihubmix.com",
-      health: { status: SiteHealthStatus.Healthy },
-      site_type: SITE_TYPES.AIHUBMIX,
-      exchange_rate: 7,
-      authType: AuthTypeEnum.AccessToken,
-      account_info: {
-        ...buildSiteAccount().account_info,
-        id: "13",
-        username: "aihubmix-user",
-        access_token: "aihubmix-access-token",
-      },
-    }) as SiteAccount
-    const savedDisplayData =
-      accountStorage.convertToDisplayData(savedSiteAccount)
-    const existingToken = buildToken({
-      id: 502,
-      key: "sk-***masked***",
-    })
-
-    vi.spyOn(accountStorage, "getAccountById").mockResolvedValue(
-      savedSiteAccount,
-    )
-    vi.spyOn(accountStorage, "getDisplayDataById").mockResolvedValue(
-      savedDisplayData,
-    )
-    mockFetchRuntimeKeys.mockResolvedValueOnce([
-      buildNewApiRuntimeKey(savedDisplayData, existingToken),
-    ])
-
-    const { result } = renderAddHook({ onSuccess })
-
-    await waitFor(() => {
-      expect(result.current.state).toBeTruthy()
-    })
-
-    await fillAihubmixAccountDraft(result)
-
-    await act(async () => {
-      await result.current.handlers.handleSaveAccount()
-    })
-
-    expect(mockFetchRuntimeKeys).toHaveBeenCalledWith(savedDisplayData)
-    expect(result.current.state.aihubmixPostSaveKeyPrompt.isOpen).toBe(false)
-    expect(result.current.state.postSaveOneTimeSecret).toBeNull()
-    expect(onSuccess).toHaveBeenCalledWith("saved-account-id")
-  })
-
-  it("ignores stale AIHubMix foreground key prompt completions after close", async () => {
-    mockAutoProvisionKeyOnAccountAdd(true)
-    const onSuccess = vi.fn()
-    const savedSiteAccount = buildSiteAccount({
-      id: "saved-account-id",
-      site_name: "AIHubMix",
-      site_url: "https://console.aihubmix.com",
-      health: { status: SiteHealthStatus.Healthy },
-      site_type: SITE_TYPES.AIHUBMIX,
-      exchange_rate: 7,
-      authType: AuthTypeEnum.AccessToken,
-      account_info: {
-        ...buildSiteAccount().account_info,
-        id: "13",
-        username: "aihubmix-user",
-        access_token: "aihubmix-access-token",
-      },
-    }) as SiteAccount
-    const savedDisplayData =
-      accountStorage.convertToDisplayData(savedSiteAccount)
-    let resolveInventory:
-      | ((value: Awaited<ReturnType<typeof mockFetchRuntimeKeys>>) => void)
-      | undefined
-    const pendingInventory = new Promise<
-      Awaited<ReturnType<typeof mockFetchRuntimeKeys>>
-    >((resolve) => {
-      resolveInventory = resolve
-    })
-
-    vi.spyOn(accountStorage, "getAccountById").mockResolvedValue(
-      savedSiteAccount,
-    )
-    vi.spyOn(accountStorage, "getDisplayDataById").mockResolvedValue(
-      savedDisplayData,
-    )
-    mockFetchRuntimeKeys.mockReturnValueOnce(pendingInventory)
-
-    const { result } = renderAddHook({ onSuccess })
-
-    await waitFor(() => {
-      expect(result.current.state).toBeTruthy()
-    })
-
-    await fillAihubmixAccountDraft(result)
-
-    let savePromise: ReturnType<
-      typeof result.current.handlers.handleSaveAccount
-    >
-    act(() => {
-      savePromise = result.current.handlers.handleSaveAccount()
-    })
-
-    await waitFor(() => {
-      expect(mockFetchRuntimeKeys).toHaveBeenCalledWith(savedDisplayData)
-    })
-
-    act(() => {
-      result.current.handlers.handleClose()
-    })
-
-    await act(async () => {
-      resolveInventory?.([])
-      await savePromise
-    })
-
-    expect(result.current.state.aihubmixPostSaveKeyPrompt.isOpen).toBe(false)
-    expect(onSuccess).not.toHaveBeenCalled()
-  })
-
-  it("opens the AIHubMix foreground key prompt when token inventory lookup fails", async () => {
-    mockAutoProvisionKeyOnAccountAdd(true)
-    const onSuccess = vi.fn()
-    const savedSiteAccount = buildSiteAccount({
-      id: "saved-account-id",
-      site_name: "AIHubMix",
-      site_url: "https://console.aihubmix.com",
-      health: { status: SiteHealthStatus.Healthy },
-      site_type: SITE_TYPES.AIHUBMIX,
-      exchange_rate: 7,
-      authType: AuthTypeEnum.AccessToken,
-      account_info: {
-        ...buildSiteAccount().account_info,
-        id: "13",
-        username: "aihubmix-user",
-        access_token: "aihubmix-access-token",
-      },
-    }) as SiteAccount
-    const savedDisplayData =
-      accountStorage.convertToDisplayData(savedSiteAccount)
-
-    vi.spyOn(accountStorage, "getAccountById").mockResolvedValue(
-      savedSiteAccount,
-    )
-    vi.spyOn(accountStorage, "getDisplayDataById").mockResolvedValue(
-      savedDisplayData,
-    )
-    mockFetchRuntimeKeys.mockRejectedValueOnce(
-      new Error("inventory unavailable"),
-    )
-
-    const { result } = renderAddHook({ onSuccess })
-
-    await waitFor(() => {
-      expect(result.current.state).toBeTruthy()
-    })
-
-    await fillAihubmixAccountDraft(result)
-
-    await act(async () => {
-      await result.current.handlers.handleSaveAccount()
-    })
-
-    expect(mockFetchRuntimeKeys).toHaveBeenCalledWith(savedDisplayData)
-    expect(result.current.state.aihubmixPostSaveKeyPrompt).toMatchObject({
-      isOpen: true,
-      accountId: "saved-account-id",
-      accountName: "AIHubMix",
-      isCreating: false,
-    })
-    expect(onSuccess).not.toHaveBeenCalled()
   })
 
   it("does not open the AIHubMix foreground key prompt when auto-provision is disabled", async () => {
@@ -2581,457 +2295,7 @@ describe("useAccountDialog save and auto-config flows", () => {
         skipAutoProvisionKeyOnAccountAdd: false,
       },
     })
-    expect(result.current.state.aihubmixPostSaveKeyPrompt.isOpen).toBe(false)
-    expect(
-      result.current.handlers.shouldDeferAccountSaveSuccess({
-        success: true,
-        message: "Saved successfully",
-        accountId: "saved-account-id",
-      }),
-    ).toBe(false)
-  })
-
-  it("completes account saving when foreground AIHubMix creation returns no new secret", async () => {
-    mockAutoProvisionKeyOnAccountAdd(true)
-    const account = buildSiteAccount({
-      id: "saved-account-id",
-      site_type: SITE_TYPES.AIHUBMIX,
-    })
-    vi.spyOn(accountStorage, "getAccountById").mockResolvedValue(account)
-    const onSuccess = vi.fn()
-    const { result } = renderAddHook({ onSuccess })
-    await waitFor(() => expect(result.current).toBeTruthy())
-    await fillAihubmixAccountDraft(result)
-    await act(async () => {
-      await result.current.handlers.handleSaveAccount()
-    })
-    expect(onSuccess).not.toHaveBeenCalled()
-    await act(async () => {
-      await result.current.handlers.handleAihubmixPostSaveKeyPromptConfirm()
-    })
-    expect(toast.error).toHaveBeenCalledWith(
-      "messages:aihubmix.oneTimeKeyUnavailableAfterCreate",
-    )
-    expect(result.current.state.aihubmixPostSaveKeyPrompt.isOpen).toBe(false)
-    expect(onSuccess).toHaveBeenCalledExactlyOnceWith(account.id)
-  })
-
-  it("shows the AIHubMix one-time key after the user confirms foreground creation", async () => {
-    mockAutoProvisionKeyOnAccountAdd(true)
-    const savedSiteAccount = buildSiteAccount({
-      id: "saved-account-id",
-      site_name: "AIHubMix",
-      site_url: "https://console.aihubmix.com",
-      health: { status: SiteHealthStatus.Healthy },
-      site_type: SITE_TYPES.AIHUBMIX,
-      exchange_rate: 7,
-      authType: AuthTypeEnum.AccessToken,
-      account_info: {
-        ...buildSiteAccount().account_info,
-        id: "13",
-        username: "aihubmix-user",
-        access_token: "aihubmix-access-token",
-      },
-    }) as SiteAccount
-    const savedDisplayData =
-      accountStorage.convertToDisplayData(savedSiteAccount)
-    const oneTimeToken = buildToken({
-      id: 501,
-      key: "sk-aihubmix-one-time",
-    })
-
-    vi.spyOn(accountStorage, "getAccountById").mockResolvedValue(
-      savedSiteAccount,
-    )
-    vi.spyOn(accountStorage, "getDisplayDataById").mockResolvedValue(
-      savedDisplayData,
-    )
-    mockEnsureAccountKey.mockImplementationOnce(
-      async (account: DisplaySiteData) =>
-        nativeEnsureResult(account, oneTimeToken, true),
-    )
-
-    const { result } = renderAddHook()
-
-    await waitFor(() => {
-      expect(result.current.state).toBeTruthy()
-    })
-
-    await fillAihubmixAccountDraft(result)
-
-    await act(async () => {
-      await result.current.handlers.handleSaveAccount()
-    })
-
-    expect(
-      result.current.handlers.shouldDeferAccountSaveSuccess({
-        success: true,
-        message: "Saved successfully",
-        accountId: "saved-account-id",
-      }),
-    ).toBe(true)
-
-    await act(async () => {
-      await result.current.handlers.handleAihubmixPostSaveKeyPromptConfirm()
-    })
-
-    expect(mockEnsureAccountKey).toHaveBeenCalledWith(
-      accountStorage.convertToDisplayData(savedSiteAccount),
-      { allowOneTimeSecret: true, signal: expect.any(AbortSignal) },
-    )
-    expect(result.current.state.postSaveOneTimeSecret).toMatchObject({
-      secret: oneTimeToken.key,
-      displayName: oneTimeToken.name,
-    })
-    expect(result.current.state.aihubmixPostSaveKeyPrompt.isOpen).toBe(false)
-    expect(mockOpenWithAccount).not.toHaveBeenCalled()
-    await act(async () => {
-      await result.current.handlers.handlePostSaveOneTimeSecretClose()
-    })
-    expect(result.current.state.postSaveOneTimeSecret).toBeNull()
-  })
-
-  it("uses converted AIHubMix display data when saved display data is unavailable during foreground key creation", async () => {
-    mockAutoProvisionKeyOnAccountAdd(true)
-    const savedSiteAccount = buildSiteAccount({
-      id: "saved-account-id",
-      site_name: "AIHubMix",
-      site_url: "https://console.aihubmix.com",
-      health: { status: SiteHealthStatus.Healthy },
-      site_type: SITE_TYPES.AIHUBMIX,
-      exchange_rate: 7,
-      authType: AuthTypeEnum.AccessToken,
-      account_info: {
-        ...buildSiteAccount().account_info,
-        id: "13",
-        username: "aihubmix-user",
-        access_token: "aihubmix-access-token",
-      },
-    }) as SiteAccount
-    const oneTimeToken = buildToken({
-      id: 503,
-      key: "sk-aihubmix-one-time",
-    })
-
-    vi.spyOn(accountStorage, "getAccountById").mockResolvedValue(
-      savedSiteAccount,
-    )
-    vi.spyOn(accountStorage, "getDisplayDataById").mockResolvedValue(null)
-    mockEnsureAccountKey.mockImplementationOnce(
-      async (account: DisplaySiteData) =>
-        nativeEnsureResult(account, oneTimeToken, true),
-    )
-
-    const { result } = renderAddHook()
-
-    await waitFor(() => {
-      expect(result.current.state).toBeTruthy()
-    })
-
-    await fillAihubmixAccountDraft(result)
-
-    await act(async () => {
-      await result.current.handlers.handleSaveAccount()
-    })
-
-    await act(async () => {
-      await result.current.handlers.handleAihubmixPostSaveKeyPromptConfirm()
-    })
-
-    expect(mockEnsureAccountKey).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: "saved-account-id",
-        name: "AIHubMix",
-        siteType: SITE_TYPES.AIHUBMIX,
-      }),
-      { allowOneTimeSecret: true, signal: expect.any(AbortSignal) },
-    )
-    expect(result.current.state.postSaveOneTimeSecret).toMatchObject({
-      secret: oneTimeToken.key,
-      displayName: oneTimeToken.name,
-    })
-  })
-
-  it("shows a fallback error instead of a fake AIHubMix key when creation cannot return a full secret", async () => {
-    mockAutoProvisionKeyOnAccountAdd(true)
-    const savedSiteAccount = buildSiteAccount({
-      id: "saved-account-id",
-      site_name: "AIHubMix",
-      site_url: "https://console.aihubmix.com",
-      health: { status: SiteHealthStatus.Healthy },
-      site_type: SITE_TYPES.AIHUBMIX,
-      exchange_rate: 7,
-      authType: AuthTypeEnum.AccessToken,
-      account_info: {
-        ...buildSiteAccount().account_info,
-        id: "13",
-        username: "aihubmix-user",
-        access_token: "aihubmix-access-token",
-      },
-    }) as SiteAccount
-
-    vi.spyOn(accountStorage, "getAccountById").mockResolvedValue(
-      savedSiteAccount,
-    )
-    vi.spyOn(accountStorage, "getDisplayDataById").mockResolvedValue(
-      accountStorage.convertToDisplayData(savedSiteAccount),
-    )
-    mockEnsureAccountKey.mockRejectedValueOnce(
-      new AccountKeyResourceError({ code: "unavailable" }),
-    )
-
-    const { result } = renderAddHook()
-
-    await waitFor(() => {
-      expect(result.current.state).toBeTruthy()
-    })
-
-    await fillAihubmixAccountDraft(result)
-
-    await act(async () => {
-      await result.current.handlers.handleSaveAccount()
-    })
-
-    await act(async () => {
-      await result.current.handlers.handleAihubmixPostSaveKeyPromptConfirm()
-    })
-
-    expect(result.current.state.postSaveOneTimeSecret).toBeNull()
-    expect(toast.error).toHaveBeenCalledWith(
-      "messages:aihubmix.oneTimeKeyUnavailableAfterCreate",
-    )
-    expect(mockOpenWithAccount).not.toHaveBeenCalled()
-  })
-
-  it("completes deferred AIHubMix save success when the saved account cannot be reloaded for key creation", async () => {
-    mockAutoProvisionKeyOnAccountAdd(true)
-    const onSuccess = vi.fn()
-    vi.spyOn(accountStorage, "getAccountById").mockResolvedValue(null)
-
-    const { result } = renderAddHook({ onSuccess })
-
-    await waitFor(() => {
-      expect(result.current.state).toBeTruthy()
-    })
-
-    await fillAihubmixAccountDraft(result)
-
-    await act(async () => {
-      await result.current.handlers.handleSaveAccount()
-    })
-
-    await act(async () => {
-      await result.current.handlers.handleAihubmixPostSaveKeyPromptConfirm()
-    })
-
-    expect(toast.error).toHaveBeenCalledWith(
-      "messages:toast.error.findAccountDetailsFailed",
-    )
     expect(mockEnsureAccountKey).not.toHaveBeenCalled()
-    expect(result.current.state.aihubmixPostSaveKeyPrompt.isOpen).toBe(false)
-    expect(onSuccess).toHaveBeenCalledWith("saved-account-id")
-  })
-
-  it("does not create an AIHubMix key when the user cancels the foreground prompt", async () => {
-    mockAutoProvisionKeyOnAccountAdd(true)
-    const { result } = renderAddHook()
-
-    await waitFor(() => {
-      expect(result.current.state).toBeTruthy()
-    })
-
-    await fillAihubmixAccountDraft(result)
-
-    await act(async () => {
-      await result.current.handlers.handleSaveAccount()
-    })
-
-    await act(async () => {
-      result.current.handlers.handleAihubmixPostSaveKeyPromptCancel()
-    })
-
-    expect(mockEnsureAccountKey).not.toHaveBeenCalled()
-    expect(result.current.state.postSaveOneTimeSecret).toBeNull()
-    expect(result.current.state.aihubmixPostSaveKeyPrompt.isOpen).toBe(false)
-    expect(toast.success).toHaveBeenCalledWith("Saved successfully")
-    expect(toast.info).toHaveBeenCalledWith(
-      "messages:aihubmix.oneTimeKeyPromptCancelled",
-    )
-  })
-
-  it("completes deferred AIHubMix save success when the dialog is closed while the key prompt is pending", async () => {
-    mockAutoProvisionKeyOnAccountAdd(true)
-    const onClose = vi.fn()
-    const onSuccess = vi.fn()
-    const { result } = renderHook(() =>
-      useAccountDialog({
-        mode: DIALOG_MODES.ADD,
-        isOpen: true,
-        onClose,
-        onSuccess,
-      }),
-    )
-
-    await waitFor(() => {
-      expect(result.current.state).toBeTruthy()
-    })
-
-    await fillAihubmixAccountDraft(result)
-
-    await act(async () => {
-      await result.current.handlers.handleSaveAccount()
-    })
-
-    await act(async () => {
-      result.current.handlers.handleClose()
-    })
-
-    expect(result.current.state.aihubmixPostSaveKeyPrompt.isOpen).toBe(false)
-    expect(onSuccess).toHaveBeenCalledWith("saved-account-id")
-    expect(onClose).toHaveBeenCalledTimes(1)
-  })
-
-  it("ignores late AIHubMix key creation results after the dialog is closed", async () => {
-    mockAutoProvisionKeyOnAccountAdd(true)
-    const savedSiteAccount = buildSiteAccount({
-      id: "saved-account-id",
-      site_name: "AIHubMix",
-      site_url: "https://console.aihubmix.com",
-      health: { status: SiteHealthStatus.Healthy },
-      site_type: SITE_TYPES.AIHUBMIX,
-      exchange_rate: 7,
-      authType: AuthTypeEnum.AccessToken,
-      account_info: {
-        ...buildSiteAccount().account_info,
-        id: "13",
-        username: "aihubmix-user",
-        access_token: "aihubmix-access-token",
-      },
-    }) as SiteAccount
-    const oneTimeToken = buildToken({
-      id: 502,
-      key: "sk-aihubmix-late",
-    })
-    let resolveEnsure:
-      | ((value: Awaited<ReturnType<typeof mockEnsureAccountKey>>) => void)
-      | undefined
-
-    vi.spyOn(accountStorage, "getAccountById").mockResolvedValue(
-      savedSiteAccount,
-    )
-    vi.spyOn(accountStorage, "getDisplayDataById").mockResolvedValue(
-      accountStorage.convertToDisplayData(savedSiteAccount),
-    )
-    mockEnsureAccountKey.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          resolveEnsure = resolve
-        }),
-    )
-
-    const onClose = vi.fn()
-    const { result } = renderHook(() =>
-      useAccountDialog({
-        mode: DIALOG_MODES.ADD,
-        isOpen: true,
-        onClose,
-        onSuccess: vi.fn(),
-      }),
-    )
-
-    await waitFor(() => {
-      expect(result.current.state).toBeTruthy()
-    })
-
-    await act(async () => {
-      result.current.setters.setUrl("https://aihubmix.com")
-      result.current.setters.setSiteName("AIHubMix")
-      result.current.setters.setUsername("aihubmix-user")
-      result.current.setters.setAccessToken("aihubmix-access-token")
-      result.current.setters.setUserId("13")
-      result.current.setters.setExchangeRate("7")
-      result.current.setters.setSiteType(SITE_TYPES.AIHUBMIX)
-    })
-
-    await act(async () => {
-      await result.current.handlers.handleSaveAccount()
-    })
-
-    await act(async () => {
-      void result.current.handlers.handleAihubmixPostSaveKeyPromptConfirm()
-    })
-
-    await waitFor(() => {
-      expect(mockEnsureAccountKey).toHaveBeenCalledTimes(1)
-    })
-
-    await act(async () => {
-      result.current.handlers.handleClose()
-    })
-
-    await act(async () => {
-      resolveEnsure?.(
-        nativeEnsureResult(
-          accountStorage.convertToDisplayData(savedSiteAccount),
-          oneTimeToken,
-          true,
-        ),
-      )
-    })
-
-    expect(result.current.state.postSaveOneTimeSecret).toBeNull()
-    expect(onClose).toHaveBeenCalledTimes(1)
-  })
-
-  it("completes deferred AIHubMix save success when foreground key creation throws", async () => {
-    mockAutoProvisionKeyOnAccountAdd(true)
-    const onSuccess = vi.fn()
-    const savedSiteAccount = buildSiteAccount({
-      id: "saved-account-id",
-      site_name: "AIHubMix",
-      site_url: "https://console.aihubmix.com",
-      health: { status: SiteHealthStatus.Healthy },
-      site_type: SITE_TYPES.AIHUBMIX,
-      exchange_rate: 7,
-      authType: AuthTypeEnum.AccessToken,
-      account_info: {
-        ...buildSiteAccount().account_info,
-        id: "13",
-        username: "aihubmix-user",
-        access_token: "aihubmix-access-token",
-      },
-    }) as SiteAccount
-
-    vi.spyOn(accountStorage, "getAccountById").mockResolvedValue(
-      savedSiteAccount,
-    )
-    vi.spyOn(accountStorage, "getDisplayDataById").mockResolvedValue(
-      accountStorage.convertToDisplayData(savedSiteAccount),
-    )
-    mockEnsureAccountKey.mockRejectedValueOnce(new Error("create failed"))
-
-    const { result } = renderAddHook({ onSuccess })
-
-    await waitFor(() => {
-      expect(result.current.state).toBeTruthy()
-    })
-
-    await fillAihubmixAccountDraft(result)
-
-    await act(async () => {
-      await result.current.handlers.handleSaveAccount()
-    })
-
-    await act(async () => {
-      await result.current.handlers.handleAihubmixPostSaveKeyPromptConfirm()
-    })
-
-    expect(result.current.state.aihubmixPostSaveKeyPrompt.isOpen).toBe(false)
-    expect(result.current.state.postSaveOneTimeSecret).toBeNull()
-    expect(toast.error).toHaveBeenCalledWith(
-      "messages:aihubmix.oneTimeKeyUnavailableAfterCreate",
-    )
-    expect(onSuccess).toHaveBeenCalledWith("saved-account-id")
   })
 
   it.each([

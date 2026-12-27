@@ -207,9 +207,19 @@ describe("Grsai protocol operations", () => {
         }),
       ),
     )
+    let admissions = 0
     await expect(
-      createGrsaiKey(request, { name: "Test", type: 1, credits: 500 }),
+      createGrsaiKey(
+        {
+          ...request,
+          beforeMutationDispatch: async () => {
+            admissions++
+          },
+        },
+        { name: "Test", type: 1, credits: 500 },
+      ),
     ).resolves.toEqual(key)
+    expect(admissions).toBe(1)
     await updateGrsaiKey(request, {
       apiKey: key.key,
       name: "Renamed",

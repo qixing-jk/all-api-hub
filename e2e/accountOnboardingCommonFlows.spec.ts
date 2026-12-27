@@ -1,4 +1,4 @@
-import type { BrowserContext, Route } from "@playwright/test"
+import type { BrowserContext, Page, Route } from "@playwright/test"
 
 import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import {
@@ -24,6 +24,10 @@ import { OPENROUTER_API_BASE_URL } from "~/services/accountSiteDefinitions/ident
 import type { NewApiToken } from "~/services/apiService/newApiFamily/tokenTypes"
 import { STORAGE_KEYS } from "~/services/core/storageKeys"
 import type { SiteAccount } from "~/types"
+import {
+  ACCOUNT_KEY_AUTO_PROVISION_MODES,
+  ADD_JOB_STATUSES,
+} from "~/types/accountKeyAutoProvisioning"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import { runAccountAutoDetectScenario } from "~~/e2e/scenarios/accountAutoDetect"
 import { saveExistingAccountTokenToApiProfileScenario } from "~~/e2e/scenarios/accountKeyToApiProfile"
@@ -45,6 +49,7 @@ import {
 } from "~~/e2e/utils/commonUserFlows"
 import {
   expectPermissionOnboardingHidden,
+  getPlasmoStorageJsonValue,
   getPlasmoStorageRawValue,
   getServiceWorker,
 } from "~~/e2e/utils/extensionState"
@@ -58,6 +63,7 @@ import {
   closeAccountDraft,
   settleAccountSaveForCleanup,
 } from "~~/scripts/flows/auto-detect.mjs"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 
 parallelizeShardableSpec()
 
@@ -1160,7 +1166,7 @@ test("enables all-group key provisioning, adds an account, saves a created key a
   await waitForExtensionRoot(page)
   await expect(allGroups).toHaveAttribute("aria-pressed", "true")
 
-  // Observe the short-lived toast while the scenario settles storage and closes its site tab.
+  // The saved row reports completion independently of the add dialog.
   const [accountFixture] = await Promise.all([
     runAccountAutoDetectScenario({
       extensionId,
@@ -1318,31 +1324,11 @@ test("exports an account key from the copy-key dialog to CC Switch", async ({
   })
 })
 
-test("adds an AIHubMix account, preserves its one-time key, and opens managed-site channel setup", async ({
-  context,
-  extensionId,
-  page,
-}) => {
-  const serviceWorker = await getServiceWorker(context)
-  await seedUserPreferences(serviceWorker, {
-    // This scenario enters its URL manually; avoid racing current-tab autofill.
-    autoFillCurrentSiteUrlOnAccountAdd: false,
-    tempWindowFallback: {
-      enabled: false,
-    },
-    managedSiteType: SITE_TYPES.NEW_API,
-    newApi: {
-      baseUrl: MANAGED_SITE_BASE_URL,
-      adminToken: MANAGED_SITE_ADMIN_TOKEN,
-      userId: MANAGED_SITE_USER_ID,
-      username: "",
-      password: "",
-      totpSecret: "",
-    },
-  })
-  await stubAIHubMixRoutes(context)
-  await stubManagedSiteAdminRoutes(context)
-
+async function openDetectedAIHubMixAccount(
+  context: BrowserContext,
+  page: Page,
+  extensionId: string,
+) {
   const sitePage = await context.newPage()
   installExtensionPageGuards(sitePage)
   await forceExtensionLanguage(sitePage, "en")
@@ -1374,6 +1360,120 @@ test("adds an AIHubMix account, preserves its one-time key, and opens managed-si
   await expect(
     page.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeTrigger),
   ).toHaveAttribute("data-site-type", SITE_TYPES.AIHUBMIX)
+  return sitePage
+}
+
+test("retains a one-time key after closing the account page during creation", async ({
+  context,
+  extensionId,
+  page,
+}) => {
+  const worker = await getServiceWorker(context)
+  await seedUserPreferences(worker, {
+    autoProvisionKeyOnAccountAdd: true,
+    autoProvisionKeyOnAccountAddMode: ACCOUNT_KEY_AUTO_PROVISION_MODES.Default,
+    autoFillCurrentSiteUrlOnAccountAdd: false,
+    tempWindowFallback: { enabled: false },
+  })
+  await stubAIHubMixRoutes(context)
+  let posts = 0
+  let background = false
+  const gate = createDeferred<void>()
+  await context.route(AIHUBMIX_API_ORIGIN + "/api/token/**", async (route) => {
+    if (route.request().method() === "POST") {
+      posts++
+      background = Boolean(route.request().serviceWorker())
+      await gate.promise
+    }
+    await route.fallback()
+  })
+  const sitePage = await openDetectedAIHubMixAccount(context, page, extensionId)
+  const ids = ACCOUNT_MANAGEMENT_TEST_IDS
+  await page.getByTestId(ids.confirmAddButton).click()
+  try {
+    await expect(page.getByTestId(ids.accountDialog)).toBeHidden({
+      timeout: 7000,
+    })
+    await expect.poll(() => posts).toBe(1)
+    expect(background).toBe(true)
+    await page.getByTestId(ids.addAccountButton).click()
+    await expect(page.getByTestId(ids.siteUrlInput)).toBeVisible()
+    await page.close()
+  } finally {
+    gate.resolve()
+  }
+  const readProfiles = () =>
+    getPlasmoStorageJsonValue<{
+      profiles: { apiKey: string; id: string }[]
+      links: unknown[]
+    }>(worker, STORAGE_KEYS.API_CREDENTIAL_PROFILES)
+  await expect.poll(async () => (await readProfiles())?.profiles.length).toBe(1)
+  const profiles = await readProfiles()
+  expect(
+    profiles?.profiles[0]?.apiKey === "sk-aihubmix-created-one-time-key",
+  ).toBe(true)
+  expect(profiles?.links).toHaveLength(1)
+  const popup = await context.newPage()
+  await forceExtensionLanguage(popup, "en")
+  await popup.setViewportSize({ width: 400, height: 600 })
+  await popup.goto(`chrome-extension://${extensionId}/popup.html`)
+  const notice = popup.locator(
+    `[data-provisioning-status="${ADD_JOB_STATUSES.Saved}"]`,
+  )
+  await expect(notice).toContainText("API credential")
+  // A short popup should still leave room below the result when scrolled into view.
+  await popup.setViewportSize({ width: 400, height: 510 })
+  await notice.evaluate((element) =>
+    element.scrollIntoView({ block: "nearest" }),
+  )
+  await expect(notice).toBeInViewport({ ratio: 1 })
+  const bottomGap = await notice.evaluate(
+    (element) => window.innerHeight - element.getBoundingClientRect().bottom,
+  )
+  expect(bottomGap).toBeGreaterThanOrEqual(6)
+  await expect(
+    popup.getByTestId(TOKEN_PROVISIONING_TEST_IDS.oneTimeKeyInput),
+  ).toHaveCount(0)
+  await notice.getByRole("button", { name: /open api/i }).click()
+  await expect
+    .poll(() =>
+      context
+        .pages()
+        .some((tab) =>
+          tab.url().includes("profileId=" + profiles?.profiles[0]?.id),
+        ),
+    )
+    .toBe(true)
+  expect(posts).toBe(1)
+  await sitePage.close()
+})
+
+test("adds an AIHubMix account, preserves its one-time key, and opens managed-site channel setup", async ({
+  context,
+  extensionId,
+  page,
+}) => {
+  const serviceWorker = await getServiceWorker(context)
+  await seedUserPreferences(serviceWorker, {
+    // This scenario enters its URL manually; avoid racing current-tab autofill.
+    autoFillCurrentSiteUrlOnAccountAdd: false,
+    tempWindowFallback: {
+      enabled: false,
+    },
+    managedSiteType: SITE_TYPES.NEW_API,
+    newApi: {
+      baseUrl: MANAGED_SITE_BASE_URL,
+      adminToken: MANAGED_SITE_ADMIN_TOKEN,
+      userId: MANAGED_SITE_USER_ID,
+      username: "",
+      password: "",
+      totpSecret: "",
+    },
+  })
+  await stubAIHubMixRoutes(context)
+  await stubManagedSiteAdminRoutes(context)
+
+  const sitePage = await openDetectedAIHubMixAccount(context, page, extensionId)
   await expect(
     page.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.autoConfigButton),
   ).toBeVisible()

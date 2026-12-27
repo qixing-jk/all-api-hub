@@ -125,6 +125,28 @@
     },
     "title": "Still not recognized? Try these alternatives"
   },
+  "backgroundKeys": {
+    "busy": "Keys are being created for this account. Wait for that to finish, then check what’s still missing.",
+    "changed": "Account changed or unavailable. Creation stopped.",
+    "check": "Check again",
+    "checkAccess": "Check this account’s credentials and key creation permissions.",
+    "enableAccount": "Enable this account to continue.",
+    "failed": "Could not complete keys. Check the account or verify on the site.",
+    "input": "Key details needed",
+    "lost": "Key created. The full key is no longer available. Check Key Management.",
+    "notice": "Keys are created in the background after saving. One-time keys go into the API credential library, full backups and any sync that includes the library.",
+    "restoreIdentity": "This task belongs to a different account. Restore the original site and user identity to continue.",
+    "retry": "Retry saving",
+    "running": "Creating missing keys. You can close this window.",
+    "stop": "Stop",
+    "stopping": "Stopping. Requests already sent may still succeed.",
+    "stored": "One-time key saved to the API credential library",
+    "temporary": "Key created. Saving failed. Retry before closing the browser.",
+    "unavailable": "Account saved. Automatic creation could not be scheduled. Check existing keys in Key Management before creating one.",
+    "uncertain": "Creation unconfirmed. Automatic creation paused.",
+    "unlinked": "One-time key saved to the API credential library. Confirm the link.",
+    "verified": "Key found. If shown only once, its full value may not have been saved. Check the API credential library before replacing it."
+  },
   "checkInFeedback": {
     "accounts": "Return to accounts",
     "accountUnavailable": "This account could not be found or read. Return to the account list.",

@@ -34,6 +34,7 @@ import { InviteLinkManualCopyDialog } from "../InviteLinkManualCopyDialog"
 import { AccountListFilteredSummary } from "./AccountListFilteredSummary"
 import { AccountListHeader } from "./AccountListHeader"
 import { AccountListInitialLoadingState } from "./AccountListLoadingState"
+import { ProvisioningNotices } from "./ProvisioningNotices"
 import { useAccountListViewModel } from "./useAccountListViewModel"
 import { VirtualizedAccountList } from "./VirtualizedAccountList"
 
@@ -128,7 +129,7 @@ export default function AccountList({
       item.group === ACCOUNT_SORT_GROUPS.Pinned &&
         "bg-surface-subtle hover:bg-muted/80 dark:bg-secondary/45 dark:hover:bg-secondary/55",
       item.group === ACCOUNT_SORT_GROUPS.Disabled &&
-        "bg-surface-subtle/50 opacity-40 hover:opacity-80 focus-within:opacity-80 dark:bg-overlay/10",
+        "bg-surface-subtle/50 opacity-40 hover:opacity-80 focus-within:opacity-80 has-[[data-provisioning-blocked]]:opacity-100 dark:bg-overlay/10",
       model.bulk.isBulkMode &&
         model.bulk.selectedIdSet.has(result.account.id) &&
         "bg-primary-soft opacity-100 hover:bg-primary-soft-hover focus-within:bg-primary-soft-hover",
@@ -270,76 +271,83 @@ export default function AccountList({
             )}
           </div>
         </div>
-        {model.totals.showFilteredSummary && (
-          <AccountListFilteredSummary
-            sites={model.totals.filteredSites}
-            consumption={model.totals.filteredConsumption}
-            income={model.totals.filteredIncome}
-            showTodayCashflow={model.display.showTodayCashflow}
-          />
-        )}
-
-        <AccountListHeader
-          displayedResultCount={model.display.displayedResultCount}
-          inSearchMode={model.filters.inSearchMode}
-          isBulkBusy={model.bulk.isBulkBusy}
-          isBulkMode={model.bulk.isBulkMode}
-          isReorderLoading={model.reordering.isReorderLoading}
-          isReorderMode={model.reordering.isReorderMode}
-          onBulkModeEnter={model.bulk.handleBulkModeEnter}
-          onClearSort={model.reordering.clearSortConfig}
-          onReorderModeEnter={model.reordering.handleReorderModeEnter}
-          onReorderModeExit={model.reordering.handleReorderModeExit}
-          onSort={model.reordering.handleListSort}
-          reorderDisabledReason={model.reordering.resolvedReorderDisabledReason}
-          showResultCount={!model.totals.showFilteredSummary}
-          showTodayCashflow={model.display.showTodayCashflow}
-          sortField={model.display.sortField}
-          sortOrder={model.display.sortOrder}
-        />
-
-        {model.reordering.showGroupReorderHint ? (
-          <div
-            className="flex items-center gap-x-2 gap-y-density-2 border-b border-primary-soft-border bg-primary-soft px-3 py-density-1-5 text-xs leading-5 text-primary-soft-foreground"
-            role="note"
-          >
-            <Info
-              aria-hidden="true"
-              className="size-3.5 shrink-0 text-theme-600 dark:text-theme-400"
+        <ProvisioningNotices
+          accounts={model.display.displayData}
+          visibleIds={model.display.sortedIds}
+        >
+          {model.totals.showFilteredSummary && (
+            <AccountListFilteredSummary
+              sites={model.totals.filteredSites}
+              consumption={model.totals.filteredConsumption}
+              income={model.totals.filteredIncome}
+              showTodayCashflow={model.display.showTodayCashflow}
             />
-            <span>{t("account:list.reorderGroupHint")}</span>
-          </div>
-        ) : null}
+          )}
 
-        {/* Account List or No Results */}
-        {model.totals.showFilteredSummary &&
-        model.display.displayedResultCount === 0 ? (
-          <EmptyState
-            icon={<Inbox className="h-12 w-12" />}
-            title={t("account:search.noResults")}
-          />
-        ) : model.reordering.shouldRenderSortableList && DndWrapper ? (
-          <DndWrapper
-            sortedIds={model.display.sortedIds}
-            onDragEnd={(event) =>
-              model.reordering.onDragEnd(
-                event,
-                model.display.groupedDisplayItems,
-              )
+          <AccountListHeader
+            displayedResultCount={model.display.displayedResultCount}
+            inSearchMode={model.filters.inSearchMode}
+            isBulkBusy={model.bulk.isBulkBusy}
+            isBulkMode={model.bulk.isBulkMode}
+            isReorderLoading={model.reordering.isReorderLoading}
+            isReorderMode={model.reordering.isReorderMode}
+            onBulkModeEnter={model.bulk.handleBulkModeEnter}
+            onClearSort={model.reordering.clearSortConfig}
+            onReorderModeEnter={model.reordering.handleReorderModeEnter}
+            onReorderModeExit={model.reordering.handleReorderModeExit}
+            onSort={model.reordering.handleListSort}
+            reorderDisabledReason={
+              model.reordering.resolvedReorderDisabledReason
             }
-          >
-            {renderUnvirtualizedList()}
-          </DndWrapper>
-        ) : model.reordering.isReorderMode ? (
-          renderUnvirtualizedList()
-        ) : (
-          <VirtualizedAccountList
-            getItemKey={(item) => item.result.account.id}
-            items={model.display.groupedDisplayItems}
-            renderItem={renderAccountListItem}
-            scrollParent={virtualScrollParent}
+            showResultCount={!model.totals.showFilteredSummary}
+            showTodayCashflow={model.display.showTodayCashflow}
+            sortField={model.display.sortField}
+            sortOrder={model.display.sortOrder}
           />
-        )}
+
+          {model.reordering.showGroupReorderHint ? (
+            <div
+              className="flex items-center gap-x-2 gap-y-density-2 border-b border-primary-soft-border bg-primary-soft px-3 py-density-1-5 text-xs leading-5 text-primary-soft-foreground"
+              role="note"
+            >
+              <Info
+                aria-hidden="true"
+                className="size-3.5 shrink-0 text-theme-600 dark:text-theme-400"
+              />
+              <span>{t("account:list.reorderGroupHint")}</span>
+            </div>
+          ) : null}
+
+          {/* Account List or No Results */}
+          {model.totals.showFilteredSummary &&
+          model.display.displayedResultCount === 0 ? (
+            <EmptyState
+              icon={<Inbox className="h-12 w-12" />}
+              title={t("account:search.noResults")}
+            />
+          ) : model.reordering.shouldRenderSortableList && DndWrapper ? (
+            <DndWrapper
+              sortedIds={model.display.sortedIds}
+              onDragEnd={(event) =>
+                model.reordering.onDragEnd(
+                  event,
+                  model.display.groupedDisplayItems,
+                )
+              }
+            >
+              {renderUnvirtualizedList()}
+            </DndWrapper>
+          ) : model.reordering.isReorderMode ? (
+            renderUnvirtualizedList()
+          ) : (
+            <VirtualizedAccountList
+              getItemKey={(item) => item.result.account.id}
+              items={model.display.groupedDisplayItems}
+              renderItem={renderAccountListItem}
+              scrollParent={virtualScrollParent}
+            />
+          )}
+        </ProvisioningNotices>
       </CardContent>
       {model.bulk.isBulkMode && (
         <AccountBulkToolbar

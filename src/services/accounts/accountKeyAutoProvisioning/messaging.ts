@@ -10,6 +10,7 @@ import type {
 } from "~/types/accountKeyAutoProvisioning"
 
 export const AccountKeyRepairMessageTypes = {
+  ResumeAdds: "accountKeyRepair:resumeAdds",
   Start: "accountKeyRepair:start",
   Cancel: "accountKeyRepair:cancel",
   GetProgress: "accountKeyRepair:getProgress",
@@ -19,6 +20,7 @@ export const AccountKeyRepairMessageTypes = {
 } as const
 
 interface AccountKeyRepairProtocolMap {
+  [AccountKeyRepairMessageTypes.ResumeAdds](): void
   [AccountKeyRepairMessageTypes.Start](
     options?: AccountKeyRepairStartOptions,
   ): RuntimeMessageResponse<AccountKeyRepairProgress>

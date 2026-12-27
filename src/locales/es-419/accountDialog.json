@@ -125,6 +125,28 @@
     },
     "title": "¿Aún no se reconoce? Prueba estas alternativas"
   },
+  "backgroundKeys": {
+    "busy": "Se están creando claves para esta cuenta. Cuando termine, revisa si falta alguna.",
+    "changed": "La cuenta cambió o no está disponible. Creación detenida.",
+    "check": "Volver a comprobar",
+    "checkAccess": "Revisa las credenciales y los permisos de la cuenta para crear claves.",
+    "enableAccount": "Activa esta cuenta para continuar.",
+    "failed": "No se pudieron completar las claves. Revisa la cuenta o verifica tu identidad en el sitio.",
+    "input": "Faltan datos de la clave",
+    "lost": "Clave creada. La clave completa ya no está disponible. Revisa la gestión de claves.",
+    "notice": "Al guardar, las claves se crean en segundo plano. Las claves que se muestran una sola vez se guardan en la biblioteca de credenciales API y se incluyen en las copias completas y en la sincronización según tu configuración.",
+    "restoreIdentity": "Esta tarea pertenece a otra cuenta. Vuelve al sitio y al usuario originales para continuar.",
+    "retry": "Reintentar guardado",
+    "running": "Creando claves. Puedes cerrar la ventana.",
+    "stop": "Detener",
+    "stopping": "Deteniendo. Las solicitudes enviadas aún podrían completarse.",
+    "stored": "Clave de visualización única guardada en la biblioteca de credenciales API.",
+    "temporary": "Clave creada. No se guardó. Reintenta antes de cerrar el navegador.",
+    "unavailable": "Cuenta guardada. No se pudo programar la creación automática. Revisa las claves existentes en Gestión de claves antes de crear una.",
+    "uncertain": "Creación sin confirmar. Se pausó la creación automática.",
+    "unlinked": "Clave de visualización única guardada en la biblioteca de credenciales API. Confirma el vínculo.",
+    "verified": "Se encontró una clave. Si solo se muestra una vez, quizá no se haya guardado. Revisa la biblioteca de credenciales de API antes de reemplazarla."
+  },
   "checkInFeedback": {
     "accounts": "Volver a las cuentas",
     "accountUnavailable": "No se encontró la cuenta o no se pudo leer. Regresa a la lista de cuentas.",

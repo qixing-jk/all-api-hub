@@ -1,5 +1,9 @@
 import { resolveAccountSiteAddresses } from "~/services/accounts/accountSiteProfile/addresses"
 import type { AccountRuntimeKeyLocator } from "~/services/accounts/keys/accountRuntimeKeys"
+import {
+  getCreatedRuntimeSecretLocator,
+  type CreatedRuntimeSecret,
+} from "~/services/accounts/keys/createdRuntimeSecret"
 import { buildApiCredentialProfileName } from "~/services/apiCredentialProfiles/accountImport/accountTokenProfileName"
 import {
   apiCredentialProfileLinks,
@@ -55,4 +59,17 @@ export async function captureProfileFromAccountToken({
     ...(locator ? { locator } : {}),
     linkedBy,
   })
+}
+
+/** Preserve attribution for both the manual save action and background capture. */
+export function creationProfileInput(
+  result: CreatedRuntimeSecret,
+): CaptureProfileFromAccountTokenParams {
+  return {
+    ...result.credential,
+    tagIds: [...result.credential.tagIds],
+    locator: getCreatedRuntimeSecretLocator(result),
+    linkedBy: API_CREDENTIAL_PROFILE_LINK_SOURCES.CreationResponse,
+    token: { name: result.displayName, key: result.secret },
+  }
 }

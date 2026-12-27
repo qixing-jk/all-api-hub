@@ -4,7 +4,7 @@ import {
   getAccountSiteProductProfile,
 } from "~/services/accounts/accountSiteProfile"
 import { resolveAccountSiteUserIdentity } from "~/services/accounts/accountSiteProfile/identity"
-import type { AccountIdentity, SiteAccount } from "~/types"
+import type { AccountIdentity, DisplaySiteData, SiteAccount } from "~/types"
 
 /** Confirmed identity and optional username, independent of provider payloads. */
 export interface DetectedAccountUser {
@@ -95,6 +95,26 @@ export const hasSameCheckInRequestCredentials = (
   account.account_info.access_token === snapshot.account_info.access_token &&
   account.cookieAuth?.sessionCookie === snapshot.cookieAuth?.sessionCookie
 
+/** Identify the saved remote account across login renewals without retaining credentials. */
+export function accountRequestIdentityFingerprint(
+  account: SiteAccount | DisplaySiteData,
+) {
+  const stored = "account_info" in account
+  return fingerprintAccountState(
+    JSON.stringify([
+      account.id,
+      stored ? account.site_type : account.siteType,
+      stored ? account.site_url : account.baseUrl,
+      normalizeAccountIdentity(
+        stored ? account.account_info.id : account.userId,
+      ),
+      stored
+        ? account.kimiOpenPlatformAuth?.organizationId
+        : account.kimiOrganizationId,
+    ]),
+  )
+}
+
 /** Bind one browser handoff to the original saved credential, even when sending a replacement. */
 export async function savedReadFingerprint(
   account: SiteAccount,
@@ -113,6 +133,11 @@ export async function savedReadFingerprint(
     account.account_info.access_token,
     account.cookieAuth?.sessionCookie,
   ])
+  return fingerprintAccountState(input)
+}
+
+/** Hash the selected identity fields without storing their raw values in a job. */
+export async function fingerprintAccountState(input: string) {
   const digest = await crypto.subtle.digest(
     "SHA-256",
     new TextEncoder().encode(input),

@@ -125,6 +125,28 @@
     },
     "title": "Ainda não é reconhecido? Experimente estas alternativas"
   },
+  "backgroundKeys": {
+    "busy": "As chaves desta conta estão sendo criadas. Quando terminar, confira se ainda falta alguma.",
+    "changed": "Conta alterada ou indisponível. Criação interrompida.",
+    "check": "Verificar novamente",
+    "checkAccess": "Verifique as credenciais da conta e a permissão para criar chaves.",
+    "enableAccount": "Ative esta conta para continuar.",
+    "failed": "Não foi possível completar as chaves. Confira a conta ou faça a verificação no site.",
+    "input": "Informe os dados da chave",
+    "lost": "Chave criada. A chave completa não está mais disponível. Confira o gerenciamento de chaves.",
+    "notice": "Após salvar, as chaves são criadas em segundo plano. Chaves exibidas uma única vez ficam na biblioteca de credenciais de API, nos backups completos e na sincronização conforme suas configurações.",
+    "restoreIdentity": "Esta tarefa pertence a outra conta. Volte ao site e ao usuário originais para continuar.",
+    "retry": "Tentar salvar novamente",
+    "running": "Criando chaves. Você pode fechar a janela.",
+    "stop": "Parar",
+    "stopping": "Parando. As solicitações enviadas ainda podem ser concluídas.",
+    "stored": "Chave de exibição única salva na biblioteca de credenciais de API.",
+    "temporary": "Chave criada. Falha ao salvar. Tente novamente antes de sair do navegador.",
+    "unavailable": "Conta salva. Não foi possível agendar a criação automática. Confira as chaves existentes no gerenciamento de chaves antes de criar uma.",
+    "uncertain": "Criação não confirmada. Criação automática pausada.",
+    "unlinked": "Chave de exibição única salva na biblioteca de credenciais de API. Confirme o vínculo.",
+    "verified": "Chave encontrada. Se for exibida só uma vez, talvez não tenha sido salva. Confira a biblioteca de credenciais de API antes de substituí-la."
+  },
   "checkInFeedback": {
     "accounts": "Voltar às contas",
     "accountUnavailable": "Esta conta não foi encontrada ou não pôde ser lida. Volte à lista de contas.",

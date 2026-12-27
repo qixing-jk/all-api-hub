@@ -6,7 +6,7 @@ import {
   getAccountDialogSitePolicy,
   normalizeAccountDialogDraftForSitePolicy,
   shouldAutoImportCookieAuthForAccountDialogSite,
-  shouldDeferAccountSaveSuccessForAccountDialogSite,
+  shouldProvisionOnAccountAdd,
 } from "~/features/AccountManagement/components/AccountDialog/form/sitePolicy"
 import {
   createEmptyAccountDialogDraft,
@@ -16,7 +16,6 @@ import { getAccountSiteProductProfile } from "~/services/accounts/accountSitePro
 import { normalizeAccountSiteProfileUrlForStorage } from "~/services/accounts/accountSiteProfile/urls"
 import { getAccountFormIssues } from "~/services/accounts/editing/accountFormValidation"
 import { AuthTypeEnum } from "~/types"
-import { ACCOUNT_KEY_AUTO_PROVISION_MODES } from "~/types/accountKeyAutoProvisioning"
 
 function createDraft(
   overrides: Partial<AccountDialogDraft> = {},
@@ -524,53 +523,31 @@ describe("Account Dialog site policy", () => {
     ).toBeUndefined()
   })
 
-  it("defers save completion so full coverage can use foreground interaction", () => {
-    expect(
-      shouldDeferAccountSaveSuccessForAccountDialogSite({
-        policy: getAccountDialogSitePolicy(SITE_TYPES.AIHUBMIX),
-        isAddMode: true,
-        autoProvisionKeyOnAccountAdd: true,
-        autoProvisionKeyOnAccountAddMode:
-          ACCOUNT_KEY_AUTO_PROVISION_MODES.AllGroups,
-        skipAutoProvisionKeyOnAccountAdd: false,
-      }),
-    ).toBe(true)
-  })
-
-  it("keeps deferred save decisions policy-driven", () => {
-    expect(
-      shouldDeferAccountSaveSuccessForAccountDialogSite({
-        policy: getAccountDialogSitePolicy(SITE_TYPES.AIHUBMIX),
-        isAddMode: true,
-        autoProvisionKeyOnAccountAdd: true,
-        autoProvisionKeyOnAccountAddMode:
-          ACCOUNT_KEY_AUTO_PROVISION_MODES.Default,
-        skipAutoProvisionKeyOnAccountAdd: false,
-      }),
-    ).toBe(true)
-
-    expect(
-      shouldDeferAccountSaveSuccessForAccountDialogSite({
-        policy: getAccountDialogSitePolicy(SITE_TYPES.UNKNOWN),
-        isAddMode: true,
-        autoProvisionKeyOnAccountAdd: true,
-        autoProvisionKeyOnAccountAddMode:
-          ACCOUNT_KEY_AUTO_PROVISION_MODES.Default,
-        skipAutoProvisionKeyOnAccountAdd: false,
-      }),
-    ).toBe(true)
-
-    expect(
-      shouldDeferAccountSaveSuccessForAccountDialogSite({
-        policy: getAccountDialogSitePolicy(SITE_TYPES.AIHUBMIX),
-        isAddMode: true,
-        autoProvisionKeyOnAccountAdd: true,
-        autoProvisionKeyOnAccountAddMode:
-          ACCOUNT_KEY_AUTO_PROVISION_MODES.Default,
-        skipAutoProvisionKeyOnAccountAdd: true,
-      }),
-    ).toBe(false)
-  })
+  it.each([
+    [SITE_TYPES.AIHUBMIX, true, true, false, true],
+    [SITE_TYPES.UNKNOWN, true, true, false, true],
+    [SITE_TYPES.AIHUBMIX, true, true, true, false],
+    [SITE_TYPES.AIHUBMIX, false, true, false, false],
+    [SITE_TYPES.AIHUBMIX, true, false, false, false],
+  ] as const)(
+    "checks automatic key creation for %s (add %s, enabled %s, skipped %s)",
+    (
+      siteType,
+      isAddMode,
+      autoProvisionKeyOnAccountAdd,
+      skipAutoProvisionKeyOnAccountAdd,
+      expected,
+    ) => {
+      expect(
+        shouldProvisionOnAccountAdd({
+          policy: getAccountDialogSitePolicy(siteType),
+          isAddMode,
+          autoProvisionKeyOnAccountAdd,
+          skipAutoProvisionKeyOnAccountAdd,
+        }),
+      ).toBe(expected)
+    },
+  )
 
   it.each([
     ["free.supxh.xin", "https://free.supxh.xin"],

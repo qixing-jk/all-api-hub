@@ -317,7 +317,14 @@ describe("key provisioning preview plans", () => {
       "all-groups",
       { scenario: "covered" },
     )
-    expect(covered).toEqual({ coveredCount: 2, entries: [] })
+    expect(covered).toEqual({
+      coveredCount: 2,
+      coveredKeys: new Set([
+        "new-api-family:group:Default",
+        "new-api-family:group:Premium",
+      ]),
+      entries: [],
+    })
     const account = createKeyProvisioningPreviewAccount("voapi-v2")
     await expect(
       prepareKeyProvisioningPreview(account, "default", {

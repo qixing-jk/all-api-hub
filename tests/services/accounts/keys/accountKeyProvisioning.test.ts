@@ -1,8 +1,28 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { Storage } from "@plasmohq/storage"
+
+import {
+  actOnAddJob,
+  readAddJobs,
+} from "~/services/accounts/accountKeyAutoProvisioning/addJobs"
+import { createRepairAdmission } from "~/services/accounts/accountKeyAutoProvisioning/repairGuard"
+import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
+import { accountRequestIdentityFingerprint } from "~/services/accounts/identity/accountIdentity"
 import { prepareAccountKeyProvisioning } from "~/services/accounts/keys/accountKeyProvisioning"
 import { AccountKeyResourceError } from "~/services/apiAdapters/contracts/accountKeyResource"
-import { buildDisplaySiteData } from "~~/tests/test-utils/factories"
+import type { ApiTransportRequest } from "~/services/apiTransport/type"
+import { ACCOUNT_KEY_AUTO_PROVISIONING_STORAGE_KEYS as keys } from "~/services/core/storageKeys"
+import {
+  ADD_JOB_ACTIONS as Action,
+  ADD_JOB_STATUSES as Status,
+} from "~/types/accountKeyAutoProvisioning"
+import { buildAccountKeyAddJob } from "~~/tests/test-utils/accountKeyAddJob"
+import { createDeferred } from "~~/tests/test-utils/deferred"
+import {
+  buildDisplaySiteData,
+  buildSiteAccount,
+} from "~~/tests/test-utils/factories"
 
 const { context, inventory, prepareDefault } = vi.hoisted(() => ({
   context: vi.fn(),
@@ -78,6 +98,271 @@ describe("interactive account key provisioning plans", () => {
     prepareDefault.mockResolvedValue({ kind: "input-required" })
   })
 
+  const seedIdentityJob = async (
+    status: typeof Status.Input | typeof Status.Uncertain,
+  ) => {
+    const original = buildSiteAccount({
+      id: account.id,
+      site_type: account.siteType,
+    })
+    const changed = {
+      ...original,
+      account_info: { ...original.account_info, id: "202" },
+    }
+    const job = {
+      ...buildAccountKeyAddJob(account.id, status),
+      ...(status === Status.Uncertain && { pending: "default" }),
+      identityFingerprint: await accountRequestIdentityFingerprint(original),
+    }
+    await new Storage({ area: "local" }).set(keys.ADD_JOBS, [job])
+    const get = vi
+      .spyOn(accountQueries, "getAccountById")
+      .mockResolvedValue(original)
+    return { original, changed, get, job }
+  }
+
+  it("binds input continuation to both the displayed and still-saved identity through submission", async () => {
+    const { nativeEditor } = setup()
+    nativeEditor.validate.mockReturnValue({ valid: true })
+    const {
+      original,
+      changed,
+      get,
+      job: inputJob,
+    } = await seedIdentityJob(Status.Input)
+    try {
+      await expect(
+        prepareAccountKeyProvisioning(
+          { ...account, userId: "202" },
+          "default",
+          { inputJob },
+        ),
+      ).rejects.toThrow()
+      get.mockResolvedValue(changed)
+      await expect(
+        prepareAccountKeyProvisioning(account, "default", { inputJob }),
+      ).rejects.toThrow()
+      expect(context).not.toHaveBeenCalled()
+      get.mockResolvedValue(original)
+      const plan = await prepareAccountKeyProvisioning(account, "default", {
+        inputJob,
+      })
+      get.mockResolvedValue(changed)
+      await expect(plan.entries[0]!.create()).rejects.toThrow()
+      expect(nativeEditor.submit).not.toHaveBeenCalled()
+      expect(await readAddJobs()).toEqual([inputJob])
+    } finally {
+      get.mockRestore()
+    }
+  })
+  it("rechecks the original input task at dispatch after native inventory reads", async () => {
+    setup()
+    const { get, job: inputJob } = await seedIdentityJob(Status.Input)
+    try {
+      const dispatch = vi.fn()
+      prepareDefault.mockImplementationOnce(async (_account, options) => ({
+        kind: "ready",
+        create: async () => {
+          await actOnAddJob(inputJob, Action.Dismiss)
+          await options.beforeMutationDispatch()
+          dispatch()
+          return { ref }
+        },
+      }))
+      const plan = await prepareAccountKeyProvisioning(account, "default", {
+        inputJob,
+      })
+      await expect(plan.entries[0]!.create()).rejects.toMatchObject({
+        mutationCertainty: "not-applied",
+      })
+      expect(dispatch).not.toHaveBeenCalled()
+    } finally {
+      get.mockRestore()
+    }
+  })
+  it("directs a stale submission to verification when another page dispatched first", async () => {
+    const { nativeEditor } = setup()
+    nativeEditor.validate.mockReturnValue({ valid: true })
+    const { job: inputJob, get } = await seedIdentityJob(Status.Input)
+    try {
+      const plan = await prepareAccountKeyProvisioning(account, "default", {
+        inputJob,
+      })
+      await new Storage({ area: "local" }).set(keys.ADD_JOBS, [
+        {
+          ...inputJob,
+          status: Status.Uncertain,
+          pending: "default",
+          repairClaim: "other",
+        },
+      ])
+      await expect(plan.entries[0]!.create()).rejects.toMatchObject({
+        failure: { code: "mutation_state_uncertain" },
+        mutationCertainty: "not-applied",
+      })
+      expect(nativeEditor.submit).not.toHaveBeenCalled()
+    } finally {
+      get.mockRestore()
+    }
+  })
+
+  const tabHandoff = async (options: ApiTransportRequest) => {
+    const id = crypto.randomUUID()
+    const handoff = await options.beforeMutationDispatch!.repairHandoff!(id)
+    return () =>
+      createRepairAdmission(
+        account.id,
+        id,
+        handoff.repairFingerprint,
+        handoff.repairRequirementKey,
+      )
+  }
+
+  it("restores input in the background when a missing receiver retry loses the original identity", async () => {
+    const { nativeEditor } = setup()
+    nativeEditor.validate.mockReturnValue({ valid: true })
+    const { job: inputJob, get, changed } = await seedIdentityJob(Status.Input)
+    let afterRetry: Awaited<ReturnType<typeof readAddJobs>> = []
+    nativeEditor.submit.mockImplementation(
+      async (_values, options: ApiTransportRequest) => {
+        const admission = (await tabHandoff(options))()
+        expect(await admission.admit()).toBe(true)
+        get.mockResolvedValue(changed)
+        expect(await admission.admit()).toBe(false)
+        afterRetry = await readAddJobs()
+        throw new AccountKeyResourceError(
+          { code: "unavailable" },
+          "not-applied",
+        )
+      },
+    )
+    try {
+      const plan = await prepareAccountKeyProvisioning(account, "default", {
+        inputJob,
+      })
+      await expect(plan.entries[0]!.create()).rejects.toMatchObject({
+        mutationCertainty: "not-applied",
+      })
+      expect(afterRetry[0]?.status).toBe(Status.Input)
+      expect(afterRetry[0]?.pending).toBeUndefined()
+    } finally {
+      get.mockRestore()
+    }
+  })
+
+  it("resumes only remaining input groups when inventory lags behind confirmed tab writes", async () => {
+    const { session, nativeEditor } = setup()
+    session.provisioning.inspect.mockResolvedValue({
+      requirements: [requirement("one", false), requirement("two", false)],
+      items: [],
+    })
+    nativeEditor.validate.mockReturnValue({ valid: true })
+    const { job: inputJob, get } = await seedIdentityJob(Status.Input)
+    nativeEditor.submit.mockImplementation(
+      async (_values, options: ApiTransportRequest) => {
+        const dispatch = await tabHandoff(options)
+        const first = dispatch()
+        const duplicate = dispatch()
+        const results = await Promise.all([first.admit(), duplicate.admit()])
+        expect(results.filter(Boolean)).toHaveLength(1)
+        return { facts: { ref } }
+      },
+    )
+    try {
+      const plan = await prepareAccountKeyProvisioning(account, "all-groups", {
+        inputJob,
+      })
+      await plan.entries[0]!.create()
+      const [updated] = await readAddJobs()
+      expect(updated?.completed).toEqual(["one"])
+      const resumed = await prepareAccountKeyProvisioning(
+        account,
+        "all-groups",
+        { inputJob: updated },
+      )
+      expect(resumed.entries.map((entry) => entry.key)).toEqual(["two"])
+      await plan.entries[1]!.create()
+      await expect(resumed.entries[0]!.create()).rejects.toThrow()
+      expect((await readAddJobs())[0]?.completed).toEqual(["one", "two"])
+      expect(nativeEditor.submit).toHaveBeenCalledTimes(2)
+    } finally {
+      get.mockRestore()
+    }
+  })
+
+  it("keeps uncertain writes isolated from a different user's explicit manual repair", async () => {
+    const { nativeEditor } = setup()
+    nativeEditor.validate.mockReturnValue({ valid: true })
+    const { original, changed, get, job } = await seedIdentityJob(
+      Status.Uncertain,
+    )
+    get.mockResolvedValue(changed)
+    try {
+      await expect(
+        prepareAccountKeyProvisioning(
+          { ...account, token: "renewed" },
+          "default",
+        ),
+      ).rejects.toMatchObject({ failure: { code: "mutation_state_uncertain" } })
+      const plan = await prepareAccountKeyProvisioning(
+        { ...account, userId: "202" },
+        "default",
+      )
+      await plan.entries[0]!.create()
+      expect(nativeEditor.submit).toHaveBeenCalledOnce()
+      expect(await readAddJobs()).toEqual([job])
+      get.mockResolvedValue(original)
+      await expect(
+        prepareAccountKeyProvisioning({ ...account, userId: "202" }, "default"),
+      ).rejects.toThrow()
+    } finally {
+      get.mockRestore()
+    }
+  })
+  const stoppedJob = async () => {
+    const job = buildAccountKeyAddJob(account.id, Status.Stopped)
+    await new Storage({ area: "local" }).set(keys.ADD_JOBS, [job])
+    return job
+  }
+  it("does not resume an add job while a foreground default creation is pending", async () => {
+    setup()
+    const job = await stoppedJob()
+    const pending = createDeferred<void>()
+    const started = createDeferred<void>()
+    prepareDefault.mockResolvedValueOnce({
+      kind: "ready",
+      create: async () => {
+        started.resolve()
+        await pending.promise
+        return { ref }
+      },
+    })
+    const plan = await prepareAccountKeyProvisioning(account, "default")
+    const result = plan.entries[0]!.create()
+    await started.promise
+    try {
+      await expect(actOnAddJob(job, Action.Continue)).rejects.toMatchObject({
+        failure: { code: "unavailable" },
+      })
+      expect((await readAddJobs())[0]?.status).toBe("stopped")
+    } finally {
+      pending.resolve()
+      await result
+    }
+    await actOnAddJob(job, Action.Continue)
+    expect((await readAddJobs())[0]?.status).toBe("queued")
+  })
+  it("rejects a stale editor submission when the stopped job resumed first", async () => {
+    const { nativeEditor } = setup()
+    nativeEditor.validate.mockReturnValue({ valid: true })
+    const job = await stoppedJob()
+    const plan = await prepareAccountKeyProvisioning(account, "default")
+    await actOnAddJob(job, Action.Continue)
+    await expect(plan.entries[0]!.create()).rejects.toMatchObject({
+      failure: { code: "unavailable" },
+    })
+    expect(nativeEditor.submit).not.toHaveBeenCalled()
+  })
   it("uses the adapter's empty-requirement fallback rather than its family", async () => {
     const { session, nativeEditor } = setup()
     session.provisioning.inspect.mockResolvedValue({
@@ -165,6 +450,66 @@ describe("interactive account key provisioning plans", () => {
     expect(plan.entries).toHaveLength(1)
     await plan.entries[0]!.create()
     expect(create).toHaveBeenCalledOnce()
+  })
+
+  it("returns the response immediately for background capture", async () => {
+    const { session } = setup()
+    session.provisioning.inspect.mockResolvedValueOnce({
+      requirements: [requirement("one")],
+      items: [],
+    })
+    session.provisioning.provision.mockResolvedValueOnce({
+      certainty: "applied",
+      value: { ref, createdSecret: { secret: "create-only" } },
+    } as never)
+    const plan = await prepareAccountKeyProvisioning(account, "all-groups", {
+      backgroundAdd: true,
+    })
+    expect(await plan.entries[0]!.create()).toMatchObject({
+      createdSecret: { secret: "create-only" },
+    })
+    expect(session.openCollection).not.toHaveBeenCalled()
+  })
+
+  it("applies caller and saved-account admission before creating", async () => {
+    setup()
+    const { get, job: inputJob } = await seedIdentityJob(Status.Input)
+    const previous = vi.fn(async () => {})
+    try {
+      prepareDefault.mockImplementationOnce(async (_account, options) => ({
+        kind: "ready",
+        create: async () => {
+          await options.beforeMutationDispatch()
+          expect(previous).toHaveBeenCalledOnce()
+          expect((await readAddJobs())[0]?.status).toBe(Status.Uncertain)
+          return { ref }
+        },
+      }))
+      const plan = await prepareAccountKeyProvisioning(account, "default", {
+        inputJob,
+        beforeMutationDispatch: previous,
+      })
+      await plan.entries[0]!.create()
+      expect((await readAddJobs())[0]?.completed).toEqual(["default"])
+    } finally {
+      get.mockRestore()
+    }
+  })
+
+  it("keeps a completed default requirement while inventory catches up", async () => {
+    setup()
+    const { get, job } = await seedIdentityJob(Status.Input)
+    try {
+      const inputJob = { ...job, completed: ["default"] }
+      await new Storage({ area: "local" }).set(keys.ADD_JOBS, [inputJob])
+      const plan = await prepareAccountKeyProvisioning(account, "default", {
+        inputJob,
+      })
+      expect(plan.entries).toHaveLength(0)
+      expect(prepareDefault).not.toHaveBeenCalled()
+    } finally {
+      get.mockRestore()
+    }
   })
 
   it("returns response-only secrets to the foreground owner", async () => {

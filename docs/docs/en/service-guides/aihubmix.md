@@ -65,14 +65,10 @@ After the account is saved, the extension uses the imported account token to rea
 
 ### 3.2 Save One-Time Full API Keys
 
-Because AIHubMix full API keys are not shown again after creation, All API Hub provides a dedicated flow:
+AIHubMix returns the full API key only when you create it. How you save it depends on where you create it.
 
-1. **Prompt after account save**: after adding the account, the extension asks whether to create a default key immediately.
-
-   ![Prompt to create an AIHubMix default key](../../static/image/sponsor-guides/aihubmix/aihubmix-create-default-key-prompt.png)
-
-2. **Create and view now**: click **Create and view now** to generate a new key and open the full key window.
-3. **Save to API Credential Profiles**: click **Save to API Credential Profiles** so the key is stored locally in the browser for later copy, verification, or export.
+- **Automatic creation** is off by default. Enable [Automatically create keys after adding an account](../add-account.md) and select **Default key only**. When you add an account normally, the extension skips creation if the account already has a key. Otherwise, it creates one in the background and saves it to the API credential library without asking for confirmation. Check the result in the account list. If the key is marked as temporarily stored, retry saving it before you quit the browser. Full backups and any sync that includes the library also include this key.
+- **Manual creation in Key Management** opens a window showing the full key. Click **Save and associate with API credential library** to copy, verify, or export the key later.
 
    ![Save a one-time AIHubMix full key](../../static/image/sponsor-guides/aihubmix/aihubmix-save-one-time-key.png)
 
