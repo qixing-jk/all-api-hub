@@ -29,11 +29,15 @@ export async function keyEditor(
     listGroups(request),
     fetchSquare(request).catch(() => []),
   ])
+  // Personal keys use the API default when offered. Keep the site's key
+  // default as a fallback for accounts with a restricted group list.
+  const defaultGroup = groups.items.some(
+    (group) => group.id === groups.apiDefaultId,
+  )
+    ? groups.apiDefaultId
+    : groups.keyDefaultId || groups.apiDefaultId
   const initialGroup = String(
-    key?.pricingGroupId ||
-      key?.effectivePricingGroupId ||
-      groups.keyDefaultId ||
-      groups.apiDefaultId,
+    key?.pricingGroupId || key?.effectivePricingGroupId || defaultGroup,
   )
   const options = groups.items.map((group) => ({
     value: String(group.id),

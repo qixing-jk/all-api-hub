@@ -352,6 +352,18 @@ describe("useAccountDialog save and auto-config flows", () => {
     )
   })
 
+  it("keeps a saved APIONE account successful if the local list reload fails", async () => {
+    mockValidateAndSaveAccount.mockResolvedValueOnce({
+      success: true,
+      accountId: "saved-account-id",
+    })
+    const reload = vi.fn().mockRejectedValue(new Error("list closed"))
+    await saveApione(reload)
+    expect(reload).toHaveBeenCalledOnce()
+    expect(toast.success).toHaveBeenCalled()
+    expect(accountStorage.refreshAccount).not.toHaveBeenCalled()
+  })
+
   it("publishes a successful APIONE warning retry to the current and other account lists", async () => {
     mockValidateAndSaveAccount.mockResolvedValueOnce({
       success: true,

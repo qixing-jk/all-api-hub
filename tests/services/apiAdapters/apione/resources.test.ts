@@ -34,10 +34,13 @@ const request = {
   auth: { authType: AuthTypeEnum.Cookie, userId: "alice@example.org" },
 }
 const cap = getSiteTypeCapabilities(SITE_TYPES.APIONE)
-const open = (beforeMutationDispatch?: () => Promise<void>) =>
+const open = (
+  beforeMutationDispatch?: () => Promise<void>,
+  abortSignal?: AbortSignal,
+) =>
   cap.account!.keyResourceManagement!.open({
-    account: { id: "a", name: "APIONE", siteType: SITE_TYPES.APIONE },
-    request: { ...request, beforeMutationDispatch },
+    account: { id: "a", siteType: SITE_TYPES.APIONE },
+    request: { ...request, beforeMutationDispatch, abortSignal },
   })
 const row = {
   id: 17,
@@ -96,7 +99,8 @@ beforeEach(() => {
             { id: 3, name: "Full" },
             { id: 4, name: "Standard" },
           ],
-          keyDefaultId: 4,
+          keyDefaultId: 3,
+          apiDefaultId: 4,
         })
       if (path === "/square/models")
         return send({ items: [{ id: "chat", groups: [{ groupId: 4 }] }] })
@@ -146,6 +150,7 @@ it("lists masks, hands off the creation secret and only patches changed fields b
     [ids.Name]: "sample",
     [ids.Models]: ["chat"],
   })
+  expect(created.createdSecret?.credential.accountName).toBe("APIONE")
   expect(created.createdSecret?.secret).toBe("sk-example-long-disposable-key")
   expect(JSON.parse(String(writes[0]?.body))).toMatchObject({
     organizationId: 0,
@@ -317,26 +322,64 @@ it.each([
   expect(writes).toHaveLength(0)
 })
 
-it("uses the API default group when the key-specific default is absent", async () => {
+it.each([
+  { apiDefaultId: 7, keyDefaultId: 4, expected: 7 },
+  { apiDefaultId: 7, keyDefaultId: undefined, expected: 7 },
+  { apiDefaultId: 9, keyDefaultId: 4, expected: 4 },
+  { apiDefaultId: undefined, keyDefaultId: 4, expected: 4 },
+])(
+  "selects an offered API default before the key default for creation %j",
+  async ({ apiDefaultId, keyDefaultId, expected }) => {
+    const original = fetch
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      url.endsWith("/pricing-groups")
+        ? Promise.resolve(
+            Response.json({
+              data: {
+                items: [
+                  { id: 4, name: "Key default" },
+                  { id: 7, name: "API default" },
+                ],
+                apiDefaultId,
+                keyDefaultId,
+              },
+            }),
+          )
+        : original(url, init),
+    )
+    const editor = await (await open()).openCreateEditor("account")
+    expect(editor.initialValues[ids.Group]).toBe(String(expected))
+    expect(
+      editor.validate({ ...editor.initialValues, [ids.Name]: null }).valid,
+    ).toBe(false)
+    await editor.submit({ ...editor.initialValues, [ids.Name]: "personal" })
+    expect(JSON.parse(String(writes[0]?.body))).toMatchObject({
+      pricingGroupId: expected,
+    })
+    const keys = await (await open()).openCollection("account")
+    const { ref } = (await keys.list()).items[0]!
+    const edit = await keys.openEditEditor(ref)
+    expect(edit.initialValues[ids.Group]).toBe("4")
+  },
+)
+
+it("requires an offered group if neither default is selectable", async () => {
   const original = fetch
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
     url.endsWith("/pricing-groups")
       ? Promise.resolve(
           Response.json({
-            data: { items: [{ id: 7, name: "API default" }], apiDefaultId: 7 },
+            data: { items: [{ id: 7, name: "Personal" }], apiDefaultId: 9 },
           }),
         )
       : original(url, init),
   )
   const editor = await (await open()).openCreateEditor("account")
-  expect(editor.initialValues[ids.Group]).toBe("7")
+  expect(editor.validate(editor.initialValues).valid).toBe(false)
   expect(
-    editor.validate({ ...editor.initialValues, [ids.Name]: null }).valid,
-  ).toBe(false)
-  await editor.submit({ ...editor.initialValues, [ids.Name]: "personal" })
-  expect(JSON.parse(String(writes[0]?.body))).toMatchObject({
-    pricingGroupId: 7,
-  })
+    editor.validate({ ...editor.initialValues, [ids.Group]: "7" }).valid,
+  ).toBe(true)
+  expect(writes).toHaveLength(0)
 })
 
 it("keeps a retired group and allowed models editable when the public catalogue is offline", async () => {
@@ -388,6 +431,9 @@ it("links the one-time key from a background add to the saved APIONE account", a
   try {
     await resumeAddJobs()
     expect(writes.map((write) => write.method)).toEqual(["POST"])
+    expect(JSON.parse(String(writes[0]?.body))).toMatchObject({
+      pricingGroupId: 4,
+    })
     const job = (await readAddJobs()).find((job) => job.accountId === accountId)
     expect(job?.status).toBe(ADD_JOB_STATUSES.Saved)
     expect(job?.profileIds).toHaveLength(1)
@@ -425,11 +471,19 @@ it("resolves the native referral query and announcement body", async () => {
     },
   ])
 })
-it.each(["create", "update", "delete"])(
-  "does not dispatch a cancelled %s",
-  async (action) => {
+it.each(
+  ["create", "update", "delete"].flatMap((action) =>
+    ["request", "operation"].map((source) => ({ action, source })),
+  ),
+)(
+  "does not dispatch $action when the $source signal is cancelled",
+  async ({ action, source }) => {
     const controller = new AbortController()
-    const session = await open(async () => controller.abort())
+    const parent = new AbortController()
+    const session = await open(
+      async () => (source === "request" ? parent : controller).abort(),
+      parent.signal,
+    )
     const keys = await session.openCollection("account")
     const { ref } = (await keys.list()).items[0]!
     const options = { signal: controller.signal }

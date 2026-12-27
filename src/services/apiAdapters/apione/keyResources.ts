@@ -28,6 +28,7 @@ import {
   type ApioneKey,
   type ApioneKeyChanges,
 } from "~/services/apiService/apione/keys"
+import { composeAbortSignals } from "~/services/apiTransport/abortableTask"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import { API_TYPES } from "~/services/verification/aiApiVerification"
 
@@ -105,12 +106,18 @@ const facts = (
 type Detail = ApioneKey & { editor?: Awaited<ReturnType<typeof keyEditor>> }
 const locator = (key: ApioneKey) => String(key.id)
 
-/** Preserve background cancellation when no editor signal is supplied. */
-function withSignal(
+/** Retain both the account request and operation cancellation until work settles. */
+async function withSignal<T>(
   request: ApiServiceRequest,
-  options?: { signal?: AbortSignal },
-) {
-  return options?.signal ? { ...request, abortSignal: options.signal } : request
+  options: { signal?: AbortSignal } | undefined,
+  run: (scoped: ApiServiceRequest) => Promise<T>,
+): Promise<T> {
+  const combined = composeAbortSignals([request.abortSignal, options?.signal])
+  try {
+    return await run({ ...request, abortSignal: combined.signal })
+  } finally {
+    combined.dispose()
+  }
 }
 
 /** Both detail views resolve their locator against the current personal inventory. */
@@ -141,51 +148,55 @@ export const apioneKeyResources = defineAccountKeyResourceCapability({
   locatorFromListItem: locator,
   locatorFromDetail: locator,
   list: async ({ request }, _scope, _query, options) => {
-    const items = await listKeys(withSignal(request, options))
+    const items = await withSignal(request, options, listKeys)
     return { items, total: items.length }
   },
   get: ({ request }, _scope, id, options) =>
-    getKey(withSignal(request, options), id),
+    withSignal(request, options, (scoped) => getKey(scoped, id)),
   toListFacts: facts,
   toDetailFacts: facts,
   createEditor: ({ request }, _scope, options, _inventory, intent) =>
-    keyEditor(withSignal(request, options), undefined, intent?.nameHint),
-  getEditDetail: async (config, _scope, id, options) => {
-    const request = withSignal(config.request, options)
-    const item = await getKey(request, id)
-    return { ...item, editor: await keyEditor(request, item) }
-  },
+    withSignal(request, options, (scoped) =>
+      keyEditor(scoped, undefined, intent?.nameHint),
+    ),
+  getEditDetail: (config, _scope, id, options) =>
+    withSignal(config.request, options, async (request) => {
+      const item = await getKey(request, id)
+      return { ...item, editor: await keyEditor(request, item) }
+    }),
   editEditor: (_config, _scope, detail: Detail) => detail.editor!,
   create: ({ account, request }, scope, command: ApioneKeyChanges, options) =>
-    runNativeResourceMutation({
-      request: withSignal(request, options),
-      execute: async (scoped) => {
-        const { apiKey, secret } = await createKey(scoped, command)
-        return {
-          detail: apiKey,
-          createdSecret: createAccountKeyResourceCreatedRuntimeSecret({
-            ref: {
-              accountId: account.id,
-              siteType: SITE_TYPES.APIONE,
-              scopeKey: scope.scopeKey,
-              resourceId: locator(apiKey),
-            },
-            displayName: apiKey.name,
-            secret,
-            credential: {
-              accountName: account.name ?? APIONE_DISPLAY_NAME,
-              apiType: API_TYPES.OPENAI_COMPATIBLE,
-              baseUrl: toProtocolRoot(
-                API_TYPES.OPENAI_COMPATIBLE,
-                APIONE_API_BASE_URL,
-              )!,
-              tagIds: [],
-            },
-          }),
-        }
-      },
-      mapFailure: mapAccountKeyResourceFailure,
-    }),
+    withSignal(request, options, (active) =>
+      runNativeResourceMutation({
+        request: active,
+        execute: async (scoped) => {
+          const { apiKey, secret } = await createKey(scoped, command)
+          return {
+            detail: apiKey,
+            createdSecret: createAccountKeyResourceCreatedRuntimeSecret({
+              ref: {
+                accountId: account.id,
+                siteType: SITE_TYPES.APIONE,
+                scopeKey: scope.scopeKey,
+                resourceId: locator(apiKey),
+              },
+              displayName: apiKey.name,
+              secret,
+              credential: {
+                accountName: account.name ?? APIONE_DISPLAY_NAME,
+                apiType: API_TYPES.OPENAI_COMPATIBLE,
+                baseUrl: toProtocolRoot(
+                  API_TYPES.OPENAI_COMPATIBLE,
+                  APIONE_API_BASE_URL,
+                )!,
+                tagIds: [],
+              },
+            }),
+          }
+        },
+        mapFailure: mapAccountKeyResourceFailure,
+      }),
+    ),
   update: (
     { request },
     _scope,
@@ -193,19 +204,23 @@ export const apioneKeyResources = defineAccountKeyResourceCapability({
     command: ApioneKeyChanges,
     options,
   ) =>
-    runNativeResourceMutation({
-      request: withSignal(request, options),
-      execute: async (scoped) =>
-        Object.keys(command).length
-          ? updateKey(scoped, current.id, command)
-          : current,
-      mapFailure: mapAccountKeyResourceFailure,
-    }),
+    withSignal(request, options, (active) =>
+      runNativeResourceMutation({
+        request: active,
+        execute: async (scoped) =>
+          Object.keys(command).length
+            ? updateKey(scoped, current.id, command)
+            : current,
+        mapFailure: mapAccountKeyResourceFailure,
+      }),
+    ),
   delete: ({ request }, _scope, id, options) =>
-    runNativeResourceMutation({
-      request: withSignal(request, options),
-      execute: (scoped) => deleteKey(scoped, Number(id)),
-      mapFailure: mapAccountKeyResourceFailure,
-    }),
+    withSignal(request, options, (active) =>
+      runNativeResourceMutation({
+        request: active,
+        execute: (scoped) => deleteKey(scoped, Number(id)),
+        mapFailure: mapAccountKeyResourceFailure,
+      }),
+    ),
   mapFailure: mapAccountKeyResourceFailure,
 })
