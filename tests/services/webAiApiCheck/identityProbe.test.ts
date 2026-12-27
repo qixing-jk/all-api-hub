@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest"
 
 import { runIdentityProbe } from "~/services/verification/lazyRunners"
+import { IDENTITY_MODES } from "~/services/verification/modelQuality/identityConstants"
 import {
   resolveIdentityProbe,
   resolveWebAiApiCheckCancelRunProbeMessage,
@@ -36,6 +37,7 @@ const request = {
 it.each([
   { modelId: " " },
   { prompt: "custom" },
+  { mode: "invalid" },
   { probe: "custom" },
   { apiType: "invalid" },
   { requestHeaders: { x: "bad\nheader" } },
@@ -66,10 +68,14 @@ it("honors a stop delivered before registration and forwards only the new run's 
     return { ...result, ids: [] }
   })
   await expect(
-    resolveIdentityProbe({ ...request, runId: "retry" }, 7),
+    resolveIdentityProbe(
+      { ...request, mode: IDENTITY_MODES.Explore, runId: "retry" },
+      7,
+    ),
   ).resolves.toEqual({ success: true, result })
   expect(runIdentityProbe).toHaveBeenCalledWith(
     expect.objectContaining({
+      mode: "explore",
       baseUrl: "https://example.invalid",
       apiKey: request.apiKey,
       requestHeaders: request.requestHeaders,

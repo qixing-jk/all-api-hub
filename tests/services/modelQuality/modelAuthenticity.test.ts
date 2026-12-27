@@ -5,7 +5,10 @@ import {
   API_TYPES,
   API_VERIFICATION_REQUEST_PROFILES,
 } from "~/services/verification/aiApiVerification/types"
-import { IDENTITY_COMPLETION_ERRORS as COMPLETION } from "~/services/verification/modelQuality/identityConstants"
+import {
+  IDENTITY_COMPLETION_ERRORS as COMPLETION,
+  IDENTITY_MODES as MODE,
+} from "~/services/verification/modelQuality/identityConstants"
 import { createIdentityDiagnostics } from "~/services/verification/modelQuality/identityDiagnostics"
 import { runIdentityProbe } from "~/services/verification/modelQuality/identityProbe"
 import { server } from "~~/tests/msw/server"
@@ -777,6 +780,112 @@ it("uses a compatible download when the other schema is invalid, with no extra g
   })
   expect(progress).toHaveBeenCalledTimes(3)
 })
+it("keeps a loaded bank visible on a coverage miss even if the other download fails", async () => {
+  const run = await coldProbe()
+  serveFingerprintDownloads()
+  server.use(
+    http.get("https://raw.githubusercontent.com/*/unified_bank.json", () =>
+      HttpResponse.error(),
+    ),
+  )
+  const progress = vi.fn()
+  expect(
+    await run({ ...target, modelId: "private/gpt-5.4" }, progress),
+  ).toMatchObject({
+    reason: "unsupported",
+    valid: 0,
+    dubias: { status: "unsupported", version: expect.any(String) },
+    modelTrace: { status: "unavailable" },
+  })
+  expect(progress).not.toHaveBeenCalled()
+})
+
+const alias = { ...target, modelId: "private/GPT-5.4" }
+it("explores an unlisted route with exactly three shared streamed samples and no authenticity verdict", async () => {
+  const run = await coldProbe()
+  serveFingerprintDownloads()
+  const sent: unknown[] = []
+  server.use(
+    http.post(route, async ({ request }) => {
+      sent.push(await request.json())
+      return completion("alias", digits.match[sent.length - 1])
+    }),
+  )
+  await run(alias)
+  expect(sent).toHaveLength(0)
+  const report = await run({ ...alias, mode: MODE.Explore })
+  expect(sent).toHaveLength(3)
+  for (const body of sent)
+    expect(body).toMatchObject({ model: alias.modelId, stream: true })
+  expect(report).toMatchObject({
+    verdict: "unknown",
+    candidate: "gpt-5.4",
+    valid: 3,
+    dubias: { ranking: ["gpt-5.4", "gpt-5.5", "claude-opus-4.7"] },
+    modelTrace: { ranking: ["gpt-5.4", "gpt-5.5", "claude-opus-4-7"] },
+  })
+})
+
+it("rechecks coverage without authorizing generation even when the library adds the route", async ({
+  onTestFinished,
+}) => {
+  const run = await coldProbe()
+  vi.useFakeTimers({ toFake: ["Date"] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  serveFingerprintDownloads()
+  const progress = vi.fn()
+  expect(await run(alias)).toMatchObject({ reason: "unsupported" })
+  vi.setSystemTime(Date.now() + 300000)
+  server.use(
+    http.get("https://raw.githubusercontent.com/*/unified_bank.json", () =>
+      HttpResponse.arrayBuffer(mockBank("modeltrace.json", alias.modelId)),
+    ),
+  )
+  expect(await run({ ...alias, mode: MODE.Coverage }, progress)).toMatchObject({
+    reason: "covered",
+    valid: 0,
+    modelTrace: { status: "covered" },
+  })
+  expect(progress).not.toHaveBeenCalled()
+})
+
+it("never promotes a single library rejection and still preserves its ranked evidence", async () => {
+  const run = await coldProbe()
+  serveFingerprintDownloads()
+  server.use(
+    http.get("https://raw.githubusercontent.com/*/shared_detector.bin", () =>
+      HttpResponse.error(),
+    ),
+  )
+  batch(digits.close)
+  const report = await run({ ...alias, mode: MODE.Explore })
+  expect(report).toMatchObject({
+    verdict: "unknown",
+    reason: "rejected",
+    valid: 3,
+    dubias: { status: "unavailable" },
+    modelTrace: { status: "rejected" },
+  })
+  expect(report.modelTrace.ranking).toHaveLength(3)
+  expect(report.candidate).toBeUndefined()
+})
+
+it("does not turn an exploration into verification if new coverage appears", async () => {
+  const run = await coldProbe()
+  serveFingerprintDownloads()
+  batch([...digits.match, ...digits.conflict])
+  expect(await run({ ...target, mode: MODE.Explore })).toMatchObject({
+    verdict: "unknown",
+    candidate: "gpt-5.4",
+  })
+  expect(await run({ ...target, mode: MODE.Explore })).toMatchObject({
+    verdict: "unknown",
+    reason: "conflict",
+  })
+})
+
 it("distinguishes a failed refresh from an unsupported model without generation", async () => {
   const runCold = await coldProbe()
   server.use(
