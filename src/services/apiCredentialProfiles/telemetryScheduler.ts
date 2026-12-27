@@ -141,6 +141,7 @@ async function readPersistedRetryAfterMs(
  * endpoint cannot abort the sweep.
  */
 class CredentialTelemetryScheduler {
+  private activeSweep?: Promise<SweepResult>
   static readonly ALARM_NAME = "credentialTelemetryRefresh"
   private isInitialized = false
 
@@ -210,12 +211,15 @@ class CredentialTelemetryScheduler {
    * gated by its own failure-aware cadence so a profile that keeps failing
    * every usage mode is retried less often instead of on every firing.
    */
-  async runScheduledRefresh(): Promise<{
-    refreshed: number
-    failed: number
-    skipped: number
-    notified: number
-  }> {
+  runScheduledRefresh(): Promise<SweepResult> {
+    this.activeSweep ??= this.refreshProfiles().finally(() => {
+      this.activeSweep = undefined
+    })
+    return this.activeSweep
+  }
+
+  /** One alarm owns the full cycle through delivery and acknowledgment. */
+  private async refreshProfiles(): Promise<SweepResult> {
     let profiles
     try {
       profiles = await apiCredentialProfilesStorage.listProfiles()
@@ -240,6 +244,14 @@ class CredentialTelemetryScheduler {
 
     for (const profile of eligible) {
       const context = await scheduledContext(profile)
+      const preserveExpiry = () => {
+        if (profile.telemetrySnapshot)
+          snapshots.set(profile.id, {
+            context,
+            snapshot: profile.telemetrySnapshot,
+            expiryOnly: true,
+          })
+      }
       let entry
       try {
         entry = await apiCredentialTelemetryBackoff.getEntry(
@@ -248,6 +260,7 @@ class CredentialTelemetryScheduler {
         )
       } catch (error) {
         failed += 1
+        preserveExpiry()
         logger.warn("Failed to read telemetry cooldown", {
           profileId: profile.id,
           error: getErrorMessage(error),
@@ -257,14 +270,6 @@ class CredentialTelemetryScheduler {
       // The worker can stop after the snapshot is saved but before the
       // corresponding backoff record is written. Keep that provider deadline.
       const now = Date.now()
-      const preserveExpiry = () => {
-        if (profile.telemetrySnapshot)
-          snapshots.set(profile.id, {
-            context,
-            snapshot: profile.telemetrySnapshot,
-            expiryOnly: true,
-          })
-      }
       if (
         hasSnapshotCooldown(profile, now) ||
         !shouldAttemptRefresh({
@@ -510,3 +515,10 @@ class CredentialTelemetryScheduler {
 
 // Create singleton instance
 export const credentialTelemetryScheduler = new CredentialTelemetryScheduler()
+
+type SweepResult = {
+  refreshed: number
+  failed: number
+  skipped: number
+  notified: number
+}

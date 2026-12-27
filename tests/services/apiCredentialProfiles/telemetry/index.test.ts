@@ -1898,6 +1898,70 @@ describe("api credential profile telemetry", () => {
     },
   )
 
+  it("does not start model discovery after disabling the query during cooldown revalidation", async () => {
+    const storage = apiCredentialProfilesStorage
+    const profile = await storage.createProfile({
+      name: "NewAPI",
+      apiType: API_TYPES.OPENAI_COMPATIBLE,
+      baseUrl: "https://newapi.example.com",
+      apiKey: "sk-newapi",
+      telemetryConfig: { mode: "newApiTokenUsage" },
+    })
+    const entry = vi
+      .spyOn(apiCredentialTelemetryBackoff, "getEntry")
+      .mockImplementationOnce(async () => {
+        await storage.updateProfile(profile.id, {
+          telemetryConfig: { mode: "disabled" },
+        })
+        return undefined
+      })
+    try {
+      await expect(
+        refreshApiCredentialProfileTelemetry(profile.id, profile, "scheduled"),
+      ).rejects.toThrow()
+      expect(fetchApiCredentialModelIdsMock).not.toHaveBeenCalled()
+    } finally {
+      entry.mockRestore()
+    }
+  })
+
+  it.each(["models", "usage"])(
+    "invalidates the scheduled query when disabled during %s",
+    async (stage) => {
+      const storage = apiCredentialProfilesStorage
+      const profile = await storage.createProfile({
+        name: "NewAPI",
+        apiType: API_TYPES.OPENAI_COMPATIBLE,
+        baseUrl: "https://newapi.example.com",
+        apiKey: "sk-newapi",
+        telemetryConfig: { mode: "newApiTokenUsage" },
+      })
+      const disable = () =>
+        storage.updateProfile(profile.id, {
+          telemetryConfig: { mode: "disabled" },
+        })
+      fetchApiCredentialModelIdsMock.mockImplementationOnce(async () => {
+        if (stage === "models") await disable()
+        return []
+      })
+      const fetchMock = vi.fn(async () => {
+        if (stage === "usage") {
+          await disable()
+          await storage.updateProfile(profile.id, {
+            telemetryConfig: profile.telemetryConfig,
+          })
+        }
+        return jsonResponse({}, 401)
+      })
+      vi.stubGlobal("fetch", fetchMock)
+      await credentialTelemetryScheduler.runScheduledRefresh()
+      expect(fetchMock).toHaveBeenCalledTimes(stage === "models" ? 0 : 1)
+      expect(
+        (await storage.getProfileById(profile.id))?.telemetrySnapshot,
+      ).toBeUndefined()
+    },
+  )
+
   it.each(["manual", "scheduled"] as const)(
     "retains the longer cooldown when an older %s request finishes last",
     async (trigger) => {
@@ -1930,8 +1994,24 @@ describe("api credential profile telemetry", () => {
       await started.promise
       await manual()
       vi.advanceTimersByTime(1000)
-      release.resolve()
-      await older
+      const write = vi.spyOn(
+        apiCredentialTelemetryBackoff,
+        "recordManualCooldown",
+      )
+      try {
+        if (trigger === "manual") write.mockRejectedValueOnce(new Error("busy"))
+        release.resolve()
+        const outcome = await older
+        if (trigger === "manual") {
+          expect(outcome).toMatchObject({
+            name: "TelemetryRefreshSupersededError",
+            retryAfterMs: 7200000,
+          })
+          expect(write).toHaveBeenCalledTimes(2)
+        }
+      } finally {
+        write.mockRestore()
+      }
       const entry = await apiCredentialTelemetryBackoff.getEntry(
         profile.id,
         await scheduledContext(profile),

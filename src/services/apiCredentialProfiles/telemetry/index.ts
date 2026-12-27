@@ -40,6 +40,9 @@ import {
   API_CREDENTIAL_TELEMETRY_ATTEMPT_STATUSES,
   API_CREDENTIAL_TELEMETRY_MODES,
 } from "~/types/apiCredentialProfiles"
+import { createLogger } from "~/utils/core/logger"
+
+const logger = createLogger("CredentialTelemetry")
 
 /**
  * Refreshes and persists telemetry for one API credential profile.
@@ -106,6 +109,17 @@ async function refreshAdmittedProfile(
   ])
   const modes = resolveTelemetryModes(profile, config)
   const attempts: ApiCredentialTelemetryAttempt[] = []
+  // A user can disable the query during admission, model discovery, or a probe.
+  const assertCurrent = async () => {
+    const current = await apiCredentialProfilesStorage.getProfileById(
+      profile.id,
+    )
+    if (
+      current?.telemetryRefreshGeneration !== profile.telemetryRefreshGeneration
+    )
+      throw new TelemetryRefreshSupersededError(getRetryAfterDelayMs(attempts))
+  }
+  if (trigger === "scheduled") await assertCurrent()
   const models =
     config.mode !== API_CREDENTIAL_TELEMETRY_MODES.Disabled
       ? await queryModels(profile, attempts)
@@ -113,6 +127,7 @@ async function refreshAdmittedProfile(
   let usageResult: AdapterSuccess | null = null
 
   for (const mode of modes) {
+    if (trigger === "scheduled") await assertCurrent()
     try {
       const result = await runUsageAdapter(profile, mode, config)
       if (hasTelemetryUsageData(result.data)) {
@@ -171,11 +186,25 @@ async function refreshAdmittedProfile(
       : FINANCIAL_ENUMERATION.Partial,
   )
   const delay = getRetryAfterDelayMs(attempts)
-  if (trigger === "manual" && delay)
-    await apiCredentialTelemetryBackoff
-      .recordManualCooldown(profile, delay, snapshot.lastSyncTime)
-      // A committed snapshot still carries the delay if the auxiliary write fails.
-      .catch(() => {})
+  if (trigger === "manual" && delay) {
+    // A superseded result has no saved snapshot to recover the deadline from.
+    const maxAttempts = accepted.accepted ? 1 : 2
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        await apiCredentialTelemetryBackoff.recordManualCooldown(
+          profile,
+          delay,
+          snapshot.lastSyncTime,
+        )
+        break
+      } catch {
+        logger.warn("Could not save manual telemetry cooldown", {
+          attempt,
+          maxAttempts,
+        })
+      }
+    }
+  }
   if (!accepted.accepted) throw new TelemetryRefreshSupersededError(delay)
   if (!accepted.profile.telemetrySnapshot)
     throw new Error("Telemetry context changed before acceptance")

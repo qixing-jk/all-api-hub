@@ -2277,7 +2277,14 @@ describe("taskNotificationService", () => {
       }),
     ).toBe(TASK_NOTIFICATION_STATUSES.Failure)
   })
-  it.each(["task", "destination", "url", "replaced", "unchanged"])(
+  it.each([
+    "task",
+    "destination",
+    "url",
+    "replaced",
+    "duringRead",
+    "unchanged",
+  ])(
     "rechecks credential delivery after a pending browser notification (%s)",
     async (change) => {
       const task = TASK_NOTIFICATION_TASKS.CredentialAllowance
@@ -2286,9 +2293,12 @@ describe("taskNotificationService", () => {
         enabled: true,
         url: "https://hooks.example.com/first",
       }
-      getPreferencesMock.mockImplementation(async () => ({
-        taskNotifications: structuredClone(prefs),
-      }))
+      let current = true
+      getPreferencesMock.mockImplementation(async () => {
+        if (change === "duringRead" && createNotificationMock.mock.calls.length)
+          current = false
+        return { taskNotifications: structuredClone(prefs) }
+      })
       createNotificationMock.mockImplementationOnce(async () => {
         if (change === "task") prefs.tasks[task] = false
         if (change === "destination") prefs.channels.webhook.enabled = false
@@ -2304,7 +2314,7 @@ describe("taskNotificationService", () => {
             title: "Work credential",
             message: "Low quota",
           },
-          { isCurrent: async () => change !== "replaced" },
+          { isCurrent: async () => current && change !== "replaced" },
         ),
       ).toBe(true)
       expect(createNotificationMock).toHaveBeenCalledOnce()

@@ -22,6 +22,7 @@ import {
   TASK_NOTIFICATION_STATUSES,
   TASK_NOTIFICATION_TASKS,
 } from "~/types/taskNotifications"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 
 const {
   mockListProfiles,
@@ -559,6 +560,42 @@ describe("credentialTelemetryScheduler", () => {
       (await credentialTelemetryScheduler.runScheduledRefresh()).notified,
     ).toBe(0)
     expect(mockRecordLevel).not.toHaveBeenCalled()
+  })
+
+  it("keeps known expiry but ignores stale quota when reading the cooldown fails", async () => {
+    const profile = buildProfile()
+    profile.telemetrySnapshot!.facts!.usage = { expiresAt: 1000 }
+    mockListProfiles.mockResolvedValue([profile])
+    mockGetProfileById.mockResolvedValue(profile)
+    mockBackoffGetEntry.mockRejectedValueOnce(new Error("storage"))
+    expect(
+      await credentialTelemetryScheduler.runScheduledRefresh(),
+    ).toMatchObject({ failed: 1, notified: 1 })
+    expect(mockRefreshTelemetry).not.toHaveBeenCalled()
+    expect(mockNotifyTaskResult.mock.calls[0]![0].message).toMatch(
+      /^allowanceAlert.lastConfirmedExpiry [^\n]+$/,
+    )
+  })
+
+  it("coalesces overlapping alarms until the previous delivery finishes", async () => {
+    const profile = buildProfile()
+    mockListProfiles.mockResolvedValue([profile])
+    mockGetProfileById.mockResolvedValue(profile)
+    mockRefreshTelemetry.mockResolvedValue(profile.telemetrySnapshot)
+    const started = createDeferred<void>()
+    const delivered = createDeferred<boolean>()
+    mockNotifyTaskResult.mockImplementationOnce(() => {
+      started.resolve()
+      return delivered.promise
+    })
+    const first = credentialTelemetryScheduler.runScheduledRefresh()
+    await started.promise
+    const overlap = credentialTelemetryScheduler.runScheduledRefresh()
+    delivered.resolve(true)
+    await Promise.all([first, overlap])
+    expect(mockNotifyTaskResult).toHaveBeenCalledOnce()
+    await credentialTelemetryScheduler.runScheduledRefresh()
+    expect(mockRefreshTelemetry).toHaveBeenCalledTimes(2)
   })
 
   it("isolates an unreadable cooldown without changing it or losing other alerts", async () => {

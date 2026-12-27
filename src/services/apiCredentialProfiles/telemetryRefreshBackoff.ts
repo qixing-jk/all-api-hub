@@ -219,9 +219,13 @@ class ApiCredentialTelemetryBackoffService {
       (previous) => {
         const prior =
           previous?.context === params.context ? previous : undefined
-        // Overlapping failures must neither drop nor restart a provider deadline.
+        // A success can only clear deadlines that predate its own sweep.
+        const overlaps =
+          prior &&
+          params.sweepStartedAt !== undefined &&
+          prior.lastAttemptAt >= params.sweepStartedAt
         const remaining =
-          !params.usageSucceeded && prior?.retryAfterMs
+          (!params.usageSucceeded || overlaps) && prior?.retryAfterMs
             ? prior.lastAttemptAt + prior.retryAfterMs - now
             : 0
         const retryAfterMs = Math.max(delay ?? 0, remaining)

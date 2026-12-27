@@ -338,6 +338,29 @@ describe("apiCredentialTelemetryBackoff", () => {
     },
   )
 
+  it.each([1000, 2000, 2500])(
+    "only clears manual deadlines older than the successful sweep at %i",
+    async (sweepStartedAt) => {
+      const state = apiCredentialTelemetryBackoff
+      const profile = credential("same")
+      const context = await scheduledContext(profile)
+      readProfiles.mockResolvedValue({ profiles: [profile] })
+      await state.recordManualCooldown(profile, 90000, 2000)
+      storageMock.get.mockResolvedValue(storageMock.set.mock.lastCall![1])
+      await state.recordOutcome({
+        profileId: profile.id,
+        context,
+        usageSucceeded: true,
+        sweepStartedAt,
+        now: 3000,
+      })
+      storageMock.get.mockResolvedValue(storageMock.set.mock.lastCall![1])
+      expect((await state.getEntry(profile.id, context))?.retryAfterMs).toBe(
+        sweepStartedAt <= 2000 ? 89000 : undefined,
+      )
+    },
+  )
+
   it("stores the server retry-after window so the next attempt waits it out", async () => {
     await apiCredentialTelemetryBackoff.recordOutcome({
       profileId: "p1",
