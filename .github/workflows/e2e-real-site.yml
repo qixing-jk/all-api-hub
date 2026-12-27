@@ -20,7 +20,8 @@ on:
         default: all
         type: string
   schedule:
-    - cron: "17 19 * * *"
+    # Leave room for cleanup before the 18:23 UTC browser compatibility matrix.
+    - cron: "37 16 * * *"
 
 permissions:
   contents: read

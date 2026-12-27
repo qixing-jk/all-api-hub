@@ -281,6 +281,20 @@ describe("browser compatibility matrix selection", () => {
   )
 })
 
+describe("daily E2E scheduling", () => {
+  it("starts real-site checks 90–120 minutes before the daily compatibility matrix", () => {
+    function dailyMinutes(name: string) {
+      const cron = workflow(name).match(/- cron: "(\d+) (\d+) \* \* \*"/)
+      if (!cron) throw new Error(`Missing daily schedule for ${name}`)
+      return Number(cron[2]) * 60 + Number(cron[1])
+    }
+    const gap =
+      dailyMinutes("e2e-browser-compat") - dailyMinutes("e2e-real-site")
+    expect(gap).toBeGreaterThanOrEqual(90)
+    expect(gap).toBeLessThanOrEqual(120)
+  })
+})
+
 describe("compiled unit test modules", () => {
   const source = job(workflow("test"), "unit-tests")
   function moduleStep(action: "Restore" | "Save") {
