@@ -207,6 +207,14 @@
       "ineligible": "当前账号暂不符合签到条件，详情请联系站点管理员。",
       "migration": "站点正在迁移原签到记录，迁移完成后才能签到。"
     },
+    "infistar": {
+      "blocked": "当前账号暂时无法领取这项奖励。",
+      "checked": "上次查询时，当天已签到。",
+      "description": "扩展会读取奖励中心状态，并在符合条件时自动领取每日奖励。保存后，账号列表的签到图标默认打开奖励中心。已设置签到页路径时优先使用该路径。",
+      "exhausted": "本月奖池已耗尽，下月 1 日恢复。",
+      "manual": "可以领取每日签到奖励。",
+      "paymentRequired": "奖励中心要求在官网有过有效付费，兑换码和活动赠送不计入。"
+    },
     "kakouAi": {
       "assistanceOff": "请在福利页手动签到，或在此账号中选择“等待我完成验证”。",
       "description": "请在同一浏览器登录卡扣 AI。开启网页辅助后，扩展会点击福利页的签到按钮。网页签到会用掉当天的领取机会，客户端奖励可能更高。"
@@ -235,6 +243,7 @@
       "hqb": "华强北AI",
       "hubway": "HUBWAY",
       "huihui": "慧慧云",
+      "infistar": "Infistar",
       "jarvisAi": "贾维斯公益站",
       "kakouAi": "卡扣 AI",
       "linxi": "100xLabs",
@@ -394,7 +403,8 @@
       "methodSelected": "已选择",
       "pending": "待执行",
       "providerAvailable": "可用",
-      "providerUnavailable": "不可用"
+      "providerUnavailable": "不可用",
+      "statusOnly": "仅可查询状态"
     },
     "description": "展示最近一次运行记录的账号准备状态。处于待执行状态的账号会在点击“立即执行”或到达计划时间后参与签到。",
     "filters": {
@@ -415,6 +425,7 @@
       "statusAll": "全部最近状态",
       "statusLabel": "按最近状态筛选"
     },
+    "manualRewardUnconfirmed": "领取资格尚未确认，请重新检测签到方式。",
     "table": {
       "autoCheckin": "自动签到",
       "lastResult": "更新时间",

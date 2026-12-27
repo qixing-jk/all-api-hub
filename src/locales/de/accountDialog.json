@@ -229,6 +229,7 @@
       "automatic": {
         "enabled": "Aktivieren Sie den täglichen automatischen Check-in",
         "enabledDesc": "Ob dieses Konto am täglichen Check-in teilnimmt, wenn der globale automatische Check-in aktiviert ist",
+        "manualOnlyDesc": "Diese Einstellung bleibt für andere Methoden gespeichert. Diese Methode führt keinen automatischen Check-in aus.",
         "pausedBySiteDesc": "Diese Einstellung bleibt erhalten; der automatische Check-in wird fortgesetzt, sobald die Website den Check-in aktiviert.",
         "pendingDesc": "Der automatische Check-in ist für dieses Konto aktiviert, wird aber erst nach Erkennung einer verfügbaren Methode ausgeführt."
       },
@@ -287,7 +288,8 @@
         "desc": "Ausfüllen, wenn die Website ihren integrierten Check-in-Endpunkt geändert hat. Leer lassen, um den Standardpfad zu verwenden; „Methode erkennen“ versucht zuerst, ihn automatisch zu lesen.",
         "forMethod": "{{method}} API-Pfad (optional)",
         "invalid": "Geben Sie einen Pfad derselben Website ein, der mit / beginnt, ohne Host, Query oder Fragment.",
-        "label": "Check-in-API-Pfad (optional)"
+        "label": "Check-in-API-Pfad (optional)",
+        "otherMethodDesc": "Dieser API-Pfad gilt nur für die oben genannte Methode und hat keinen Einfluss auf das Prämiencenter."
       },
       "selection": {
         "automatic": "Bei aktivem automatischem Check-in wird erneut gesucht, wenn die Methode nicht mehr unterstützt wird.",
@@ -305,6 +307,7 @@
       "status": {
         "desc": "Beim Aktualisieren des Kontos wird nur der heutige Check-in-Status geprüft und angezeigt. Es wird kein Check-in durchgeführt.",
         "disabled": "Diese Website hat den Check-in derzeit nicht aktiviert; der automatische Check-in ist pausiert.",
+        "expired": "Der letzte Status ist abgelaufen. Wähle „{{action}}“, um ihn erneut abzufragen.",
         "label": "Keine bestätigte integrierte Check-in-Methode",
         "manualOnly": "Öffne über die Kontoliste die Aufgabenseite der Website, um manuell einzuchecken.",
         "pending": "Eine mögliche Check-in-Methode ist vorhanden. Erneut erkennen, um die Unterstützung dieser Bereitstellung zu bestätigen.",

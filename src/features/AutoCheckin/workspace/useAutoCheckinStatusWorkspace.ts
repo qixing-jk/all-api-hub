@@ -1,13 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { RuntimeActionIds } from "~/constants/runtimeActions"
+import {
+  getManualCheckInTimeZone,
+  useManualCheckInDayChange,
+} from "~/features/CheckIn/useManualCheckInDayChange"
 import { loginProviderEvidence } from "~/services/accountLogin/providerEvidence"
 import { accountPresentation } from "~/services/accounts/accountStorage/accountPresentation"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
-import { refreshAutoCheckinAccountSnapshots } from "~/services/checkin/autoCheckin/accountSnapshot"
+import {
+  refreshAutoCheckinAccountSnapshots,
+  withoutManualRewardObservation,
+} from "~/services/checkin/autoCheckin/accountSnapshot"
 import { isAutomaticCheckInConfiguredForAccount } from "~/services/checkin/autoCheckin/discovery/inspection"
 import { isWebsiteCheckInRequired } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { sendAutoCheckinMessage } from "~/services/checkin/autoCheckin/messaging"
+import { isCheckInObservationCurrent } from "~/services/checkin/statusObservation"
 import { AutoCheckinMessageTypes } from "~/services/runtimeMessaging/messageTypes"
 import {
   siteTypeObservations,
@@ -190,6 +198,31 @@ export function useAutoCheckinStatusWorkspace(autoCheckinEnabled: boolean) {
       }
     })
   }, [loadStatus])
+
+  // Expire only the current guidance. The last run and its timestamps stay fixed.
+  useManualCheckInDayChange(
+    status?.accountsSnapshot?.map(
+      (row) => row.rewardMethodId ?? row.disabledMethodId,
+    ) ?? [],
+    (zone) => {
+      setStatus((current) =>
+        current?.accountsSnapshot
+          ? {
+              ...current,
+              accountsSnapshot: current.accountsSnapshot.map((row) =>
+                getManualCheckInTimeZone(
+                  row.rewardMethodId ?? row.disabledMethodId,
+                ) === zone &&
+                (row.rewardObservedAt === undefined ||
+                  !isCheckInObservationCurrent(row.rewardObservedAt, zone))
+                  ? withoutManualRewardObservation(row)
+                  : row,
+              ),
+            }
+          : current,
+      )
+    },
+  )
 
   const accountResultIds = useMemo(
     () =>

@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 
 import {
   AUTO_CHECKIN_METHOD_IDS,
+  CHECK_IN_AVAILABILITY_MESSAGE_KEYS,
   CHECK_IN_METHOD_AVAILABILITIES,
   CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES,
   CHECK_IN_METHOD_DETECTION_OUTCOMES,
@@ -265,6 +266,252 @@ describe("check-in method replacement feedback", () => {
       screen.getByText(enAutoCheckin.methods.wuxiankeneng.ended),
     ).toBeVisible()
     expect(screen.queryByText(/once per account/)).toBeNull()
+  })
+
+  function infistarProps(methodId: CheckInMethodId): SectionProps {
+    return {
+      ...migrationProps(methodId),
+      siteUrl: "https://infistar.cc",
+      siteType: SITE_TYPES.NEW_API,
+    }
+  }
+
+  it.each([
+    ["manual", false],
+    ["checked", false],
+    ["exhausted", false],
+    ["exhausted", true],
+  ] as const)(
+    "expires %s in the open Rewards Center editor including its notice (resume %s)",
+    async (reason, resume) => {
+      const observedAt = Date.parse("2026-12-31T23:59:59+08:00")
+      const methodId = AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn
+      const props = infistarProps(methodId)
+      const evidence = { source: "probe", observedAt } as const
+      props.checkIn.methodKnowledge.methods = {
+        [methodId]: {
+          detection: {
+            outcome: CHECK_IN_METHOD_DETECTION_OUTCOMES.Matched,
+            evidence,
+          },
+          status: {
+            outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
+            availability: CHECK_IN_METHOD_AVAILABILITIES.Disabled,
+            evidence,
+            today: reason === "checked" ? "checked" : "not_checked",
+            availabilityMessage: {
+              messageKey: `autoCheckin:methods.infistar.${reason}`,
+            },
+          },
+        },
+      }
+      vi.useFakeTimers()
+      vi.setSystemTime(observedAt)
+      try {
+        const state = inspectCheckInMethods({
+          config: props.checkIn,
+          candidateMethodIds: [methodId],
+        })
+        props.checkInRedetectionFeedback = createCheckInRedetectionFeedback({
+          config: props.checkIn,
+          state,
+          decision: state.decision,
+          saveRequired: true,
+          detections: {},
+        })
+        render(<AccountCheckInSection {...props} />)
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(999)
+        })
+        const hint = enAutoCheckin.methods.infistar[reason]
+        expect(screen.getByText(hint)).toBeVisible()
+        await act(async () => {
+          if (resume) {
+            vi.setSystemTime(observedAt + 1000)
+            window.dispatchEvent(new Event("focus"))
+          } else {
+            await vi.advanceTimersByTimeAsync(1)
+          }
+        })
+        expect(screen.queryByText(hint)).toBeNull()
+        expect(
+          screen.queryByText(
+            enAccountDialog.form.checkIn.automatic.pausedBySiteDesc,
+          ),
+        ).toBeNull()
+        expect(
+          screen.getByText(
+            enAccountDialog.messages.checkInRedetectSaveRequired,
+          ),
+        ).toBeVisible()
+        expect(
+          screen.queryByText(enAccountDialog.form.checkIn.status.disabled),
+        ).toBeNull()
+      } finally {
+        vi.useRealTimers()
+      }
+    },
+  )
+
+  it.each([
+    CHECK_IN_SELECTION_MODES.Automatic,
+    CHECK_IN_SELECTION_MODES.Manual,
+  ] as const)(
+    "clears the %s selection warning only after a newer manual reward read",
+    async (mode) => {
+      const methodId = AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn
+      const props = infistarProps(methodId)
+      const attemptedAt = Date.now() - 1
+      props.checkInRedetectionFeedback = null
+      props.checkIn.selection = { mode, methodId }
+      const display = (observedAt: number) => (
+        <AccountCheckInSection
+          {...props}
+          checkIn={{
+            ...props.checkIn,
+            methodKnowledge: {
+              methods: {
+                [methodId]: {
+                  detection: {
+                    outcome: CHECK_IN_METHOD_DETECTION_OUTCOMES.Matched,
+                    evidence: { source: "probe", observedAt: attemptedAt - 1 },
+                    lastUnknownAttempt: { reason: "timeout", attemptedAt },
+                  },
+                  status: {
+                    outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
+                    availability: CHECK_IN_METHOD_AVAILABILITIES.Disabled,
+                    today: CHECK_IN_METHOD_TODAY_STATUSES.NotChecked,
+                    evidence: { source: "probe", observedAt },
+                    availabilityMessage: {
+                      messageKey:
+                        CHECK_IN_AVAILABILITY_MESSAGE_KEYS.InfistarManual,
+                    },
+                  },
+                },
+              },
+            },
+          }}
+        />
+      )
+      const { rerender } = render(display(attemptedAt))
+      expect(
+        await screen.findByText(
+          /Site support for the selected method is unconfirmed/,
+        ),
+      ).toBeVisible()
+      expect(
+        screen.queryByText(enAutoCheckin.methods.infistar.manual),
+      ).toBeNull()
+      rerender(display(attemptedAt + 1))
+      expect(
+        screen.getByText(enAutoCheckin.methods.infistar.manual),
+      ).toBeVisible()
+      expect(screen.queryAllByText(/unconfirmed/i)).toHaveLength(0)
+    },
+  )
+
+  it("hides a prior manual offer when re-detection itself fails", async () => {
+    const methodId = AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn
+    const props = infistarProps(methodId)
+    const evidence = { source: "probe", observedAt: Date.now() } as const
+    props.checkIn.methodKnowledge.methods = {
+      [methodId]: {
+        detection: {
+          outcome: CHECK_IN_METHOD_DETECTION_OUTCOMES.Matched,
+          evidence,
+        },
+        status: {
+          outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
+          availability: CHECK_IN_METHOD_AVAILABILITIES.Disabled,
+          today: CHECK_IN_METHOD_TODAY_STATUSES.NotChecked,
+          evidence,
+          availabilityMessage: {
+            messageKey: CHECK_IN_AVAILABILITY_MESSAGE_KEYS.InfistarManual,
+          },
+        },
+      },
+    }
+    props.checkInRedetectionFeedback = {
+      kind: "failed",
+      reason: "operation",
+      diagnostic: "Network failure",
+    }
+    render(<AccountCheckInSection {...props} />)
+    expect(await screen.findByRole("alert")).toBeVisible()
+    expect(screen.queryByText(enAutoCheckin.methods.infistar.manual)).toBeNull()
+  })
+
+  it("drops the automatic Infistar migration notice after manually choosing generic check-in", async () => {
+    const methodId = AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn
+    const generic = AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn
+    const props = infistarProps(methodId)
+    props.checkInRedetectionFeedback = migrationProps(
+      generic,
+      methodId,
+      true,
+    ).checkInRedetectionFeedback
+    const detection = {
+      outcome: "matched",
+      evidence: { source: "probe", observedAt: Date.now() },
+    } as const
+    props.checkIn.methodKnowledge.methods = {
+      [generic]: { detection },
+      [methodId]: { detection },
+    }
+    props.checkIn.selection = { mode: "automatic", methodId }
+    const { rerender } = render(<AccountCheckInSection {...props} />)
+    expect(
+      await screen.findByText(/Automatic selection updated .*Infistar/),
+    ).toBeVisible()
+    rerender(
+      <AccountCheckInSection
+        {...props}
+        checkIn={{
+          ...props.checkIn,
+          selection: { mode: "manual", methodId: generic },
+        }}
+      />,
+    )
+    expect(
+      screen.queryByText(/Automatic selection updated .*Infistar/),
+    ).toBeNull()
+  })
+
+  it("drops the Rewards Center instruction when switching back to generic check-in", async () => {
+    const methodId = AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn
+    const generic = AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn
+    const props = infistarProps(generic)
+    const evidence = { source: "probe", observedAt: Date.now() } as const
+    const detection = {
+      outcome: CHECK_IN_METHOD_DETECTION_OUTCOMES.Matched,
+      evidence,
+    } as const
+    const status = {
+      outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
+      availability: CHECK_IN_METHOD_AVAILABILITIES.Disabled,
+      evidence,
+    } as const
+    const availabilityMessage = {
+      messageKey: CHECK_IN_AVAILABILITY_MESSAGE_KEYS.InfistarManual,
+    } as const
+    props.checkIn.methodKnowledge.methods = {
+      [generic]: { detection, status },
+      [methodId]: { detection, status: { ...status, availabilityMessage } },
+    }
+    props.checkInRedetectionFeedback = {
+      kind: "completed",
+      decisionOutcome: "resolved",
+      selectedMethodDisabled: true,
+      disabledMethodId: methodId,
+      selectedMethodUnavailableMessage: availabilityMessage,
+      saveRequired: true,
+      unknownReasons: [],
+    }
+    render(<AccountCheckInSection {...props} />)
+    expect(
+      await screen.findByText(enAccountDialog.form.checkIn.status.disabled),
+    ).toBeVisible()
+    expect(screen.queryByText(enAutoCheckin.methods.infistar.manual)).toBeNull()
   })
 
   it("explains a disabled JarvisAI account without suggesting the site will enable check-in", async () => {

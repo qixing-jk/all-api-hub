@@ -211,6 +211,14 @@
       "ineligible": "This account is currently ineligible for check-in. Contact the site administrator for details.",
       "migration": "Check-in will open after the site finishes migrating previous records."
     },
+    "infistar": {
+      "blocked": "This account cannot claim this reward.",
+      "checked": "The last check found a completed daily check-in.",
+      "description": "The extension reads the Rewards Center status and claims an eligible daily reward automatically. After saving, the check-in icon in the account list opens the Rewards Center by default. A custom check-in page takes priority.",
+      "exhausted": "The monthly rewards pool is empty. It resets on the first of next month.",
+      "manual": "Daily check-in is available.",
+      "paymentRequired": "The Rewards Center requires a qualifying payment on the official site. Redeem codes and promotional credits do not count."
+    },
     "kakouAi": {
       "assistanceOff": "Check in on the rewards page or choose “Wait for me to verify” for this account.",
       "description": "Sign in to Kakou AI in this browser. With web assistance on, the extension clicks the check-in button on the rewards page. A web claim uses today’s opportunity. The desktop app may offer more."
@@ -239,6 +247,7 @@
       "hqb": "Huaqiangbei AI",
       "hubway": "HUBWAY",
       "huihui": "Huihui Cloud",
+      "infistar": "Infistar",
       "jarvisAi": "JarvisAI",
       "kakouAi": "Kakou AI",
       "linxi": "100xLabs",
@@ -398,7 +407,8 @@
       "methodSelected": "Selected",
       "pending": "Pending",
       "providerAvailable": "Available",
-      "providerUnavailable": "Unavailable"
+      "providerUnavailable": "Unavailable",
+      "statusOnly": "Status check only"
     },
     "description": "Shows the account readiness recorded by the latest run. Pending accounts join check-in when you click \"Run now\" or when the scheduled time arrives.",
     "filters": {
@@ -419,6 +429,7 @@
       "statusAll": "All latest statuses",
       "statusLabel": "Filter by latest status"
     },
+    "manualRewardUnconfirmed": "Reward eligibility is unconfirmed. Detect the check-in method again.",
     "table": {
       "autoCheckin": "Auto check-in",
       "lastResult": "Updated",

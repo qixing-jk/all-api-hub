@@ -60,6 +60,42 @@ describe("execution/runResults", () => {
     },
   )
 
+  it("retains a generic disabled-site reason for a non-reward method", () => {
+    const result = buildSkippedSnapshotResult(
+      {
+        accountId: "a",
+        accountName: "A",
+        siteType: SITE_TYPES.NEW_API,
+        detectionEnabled: true,
+        autoCheckinEnabled: true,
+        providerAvailable: true,
+        skipReason: "method_disabled",
+        disabledMethodId: "new-api:daily-checkin",
+      },
+      1,
+    )
+    expect(result.messageKey).toBe("autoCheckin:skipReasons.method_disabled")
+  })
+
+  it("reports an unconfirmed Infistar reward when the saved reason expired", () => {
+    const result = buildSkippedSnapshotResult(
+      {
+        accountId: "a",
+        accountName: "A",
+        siteType: SITE_TYPES.NEW_API,
+        detectionEnabled: true,
+        autoCheckinEnabled: true,
+        providerAvailable: true,
+        skipReason: "method_disabled",
+        disabledMethodId: "infistar:daily-checkin",
+      },
+      1,
+    )
+    expect(result.messageKey).toBe(
+      "autoCheckin:snapshot.manualRewardUnconfirmed",
+    )
+  })
+
   it("skips the account read when publishing results with no grants", async () => {
     const account = buildSiteAccount()
     const result = {

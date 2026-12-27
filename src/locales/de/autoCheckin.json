@@ -211,6 +211,14 @@
       "ineligible": "Dieses Konto ist derzeit nicht für den Check-in berechtigt. Wenden Sie sich an die Websiteverwaltung.",
       "migration": "Der Check-in ist möglich, sobald die Website die bisherigen Check-in-Einträge übertragen hat."
     },
+    "infistar": {
+      "blocked": "Dieses Konto kann die Belohnung derzeit nicht erhalten.",
+      "checked": "Bei der letzten Abfrage war der tägliche Check-in abgeschlossen.",
+      "description": "Die Erweiterung liest den Status des Prämiencenters und holt eine berechtigte tägliche Belohnung automatisch ab. Nach dem Speichern öffnet das Check-in-Symbol in der Kontoliste standardmäßig das Prämiencenter. Eine eigene Check-in-Seite hat Vorrang.",
+      "exhausted": "Der monatliche Prämienpool ist leer. Er wird am Ersten des nächsten Monats erneuert.",
+      "manual": "Der tägliche Check-in ist verfügbar.",
+      "paymentRequired": "Das Prämiencenter setzt eine gültige Zahlung auf der offiziellen Website voraus. Gutscheincodes und Aktionsguthaben zählen nicht."
+    },
     "kakouAi": {
       "assistanceOff": "Nutzen Sie die Prämienseite oder wählen Sie im Konto „Auf mich warten“.",
       "description": "Melden Sie sich in diesem Browser bei Kakou AI an. Mit Webhilfe klickt die Erweiterung auf der Prämienseite auf den Check-in-Button. Damit nutzen Sie Ihre tägliche Chance. Die Desktop-App bietet eventuell mehr."
@@ -239,6 +247,7 @@
       "hqb": "Huaqiangbei AI",
       "hubway": "HUBWAY",
       "huihui": "Huihui Cloud",
+      "infistar": "Infistar",
       "jarvisAi": "JarvisAI",
       "kakouAi": "Kakou AI",
       "linxi": "100xLabs",
@@ -398,7 +407,8 @@
       "methodSelected": "Ausgewählt",
       "pending": "Ausstehend",
       "providerAvailable": "Verfügbar",
-      "providerUnavailable": "Nicht verfügbar"
+      "providerUnavailable": "Nicht verfügbar",
+      "statusOnly": "Nur Statusabfrage"
     },
     "description": "Zeigt die beim letzten Lauf erfasste Kontobereitschaft. Ausstehende Konten nehmen am Check-in teil, wenn Sie auf „Jetzt ausführen“ klicken oder wenn die geplante Zeit erreicht ist.",
     "filters": {
@@ -419,6 +429,7 @@
       "statusAll": "Alle letzten Status",
       "statusLabel": "Nach letztem Status filtern"
     },
+    "manualRewardUnconfirmed": "Der Anspruch auf die Belohnung ist unbestätigt. Erkenne die Check-in-Methode erneut.",
     "table": {
       "autoCheckin": "Automatischer Check-in",
       "lastResult": "Aktualisiert",

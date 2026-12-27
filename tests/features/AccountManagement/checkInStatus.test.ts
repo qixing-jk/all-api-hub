@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
+import {
+  AUTO_CHECKIN_METHOD_IDS,
+  CHECK_IN_AVAILABILITY_MESSAGE_KEYS,
+} from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
 import {
   ACCOUNT_CHECK_IN_AUTOMATION_KINDS,
@@ -10,7 +13,15 @@ import {
   isSelectedCheckInStatusCurrent,
   SITE_CHECK_IN_DISPLAY_KINDS,
 } from "~/features/AccountManagement/checkInStatus"
+import {
+  ACCOUNT_CHECK_IN_FILTER_VALUES,
+  getAccountCheckInFilterValue,
+} from "~/features/AccountManagement/components/AccountList/filtering/checkInFilter"
 import { createCompatibilityCheckInConfig } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
+import {
+  getCheckInStatusForDisplay,
+  mergeCheckInDiscoveryResults,
+} from "~/services/checkin/autoCheckin/domain"
 import { getDayKeyFromUnixSeconds } from "~/utils/core/dayKey"
 import { buildDisplaySiteData } from "~~/tests/test-utils/factories"
 
@@ -25,6 +36,147 @@ const account = () =>
   })
 describe("unified check-in presentation", () => {
   afterEach(() => vi.useRealTimers())
+  const methodId = AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn
+  function rewardAccount(observedAt = Date.now()) {
+    const site = account()
+    site.baseUrl = "https://infistar.cc"
+    const evidence = { source: "probe", observedAt } as const
+    site.checkIn.selection = { mode: "manual", methodId }
+    site.checkIn.methodKnowledge.methods[methodId] = {
+      detection: { outcome: "matched", evidence },
+      status: {
+        outcome: "known",
+        availability: "disabled",
+        availabilityMessage: {
+          messageKey: CHECK_IN_AVAILABILITY_MESSAGE_KEYS.InfistarManual,
+        },
+        today: "not_checked",
+        evidence,
+      },
+    }
+    return site
+  }
+  function claimableAccount(observedAt = Date.now()) {
+    const site = rewardAccount(observedAt)
+    const status = site.checkIn.methodKnowledge.methods[methodId]!.status
+    if (status?.outcome !== "known") throw new Error("Missing reward status")
+    status.availability = "enabled"
+    delete status.availabilityMessage
+    return site
+  }
+  it("keeps a claimable reward in Not checked in and lets automation claim it", () => {
+    const site = claimableAccount()
+    expect(getAccountCheckInFilterValue(site)).toBe(
+      ACCOUNT_CHECK_IN_FILTER_VALUES.NotCheckedIn,
+    )
+    expect(getSiteCheckInDisplayState(site)).toMatchObject({
+      kind: SITE_CHECK_IN_DISPLAY_KINDS.Current,
+      checkedIn: false,
+    })
+    site.checkIn.automaticExecutionEnabled = true
+    expect(getAccountCheckInAutomationState(site, true).kind).toBe(
+      ACCOUNT_CHECK_IN_AUTOMATION_KINDS.Enabled,
+    )
+    expect(getAccountCheckInAutomationState(site, false).kind).toBe(
+      ACCOUNT_CHECK_IN_AUTOMATION_KINDS.GloballyDisabled,
+    )
+    site.checkIn.automaticExecutionEnabled = false
+    expect(getAccountCheckInAutomationState(site, true).kind).toBe(
+      ACCOUNT_CHECK_IN_AUTOMATION_KINDS.Disabled,
+    )
+    site.disabled = true
+    expect(getAccountCheckInAutomationState(site, false).kind).toBe(
+      ACCOUNT_CHECK_IN_AUTOMATION_KINDS.AccountDisabled,
+    )
+  })
+  it("does not reuse undated legacy eligibility after a failed recheck", () => {
+    const { checkIn } = rewardAccount()
+    const knowledge = checkIn.methodKnowledge.methods[methodId]!
+    if (
+      knowledge.status?.outcome !== "known" ||
+      knowledge.detection.outcome !== "matched"
+    )
+      throw new Error("Missing reward observation")
+    knowledge.status.evidence = { source: "legacy_migration" }
+    knowledge.detection.lastUnknownAttempt = {
+      reason: "timeout",
+      attemptedAt: Date.now(),
+    }
+    expect(getCheckInStatusForDisplay(checkIn, methodId)).toMatchObject({
+      outcome: "unknown",
+      reason: "timeout",
+      lastKnown: knowledge.status,
+    })
+    knowledge.detection = {
+      outcome: "unsupported",
+      evidence: { source: "probe", observedAt: Date.now() },
+    }
+    expect(getCheckInStatusForDisplay(checkIn, methodId)).toEqual(
+      knowledge.status,
+    )
+  })
+
+  it("keeps a saved read-only restriction as Not checked in until revalidated", () => {
+    const site = rewardAccount()
+    expect(getAccountCheckInFilterValue(site)).toBe(
+      ACCOUNT_CHECK_IN_FILTER_VALUES.NotCheckedIn,
+    )
+    expect(getSiteCheckInDisplayState(site)).toMatchObject({
+      kind: SITE_CHECK_IN_DISPLAY_KINDS.Current,
+      checkedIn: false,
+    })
+    expect(getAccountCheckInAutomationState(site, true)).toMatchObject({
+      kind: ACCOUNT_CHECK_IN_AUTOMATION_KINDS.Blocked,
+      reason: "method_disabled",
+    })
+  })
+  it.each(["blocked", "paymentRequired", "exhausted"] as const)(
+    "separates %s from site disablement and expires the reason",
+    (reason) => {
+      const site = rewardAccount()
+      const status = site.checkIn.methodKnowledge.methods[methodId]!.status
+      if (status?.outcome !== "known") throw new Error("Missing reward status")
+      status.availabilityMessage = {
+        messageKey: `autoCheckin:methods.infistar.${reason}`,
+      }
+      if (reason === "paymentRequired") delete status.today
+      expect(getAccountCheckInFilterValue(site)).toBe(
+        ACCOUNT_CHECK_IN_FILTER_VALUES.RewardUnavailable,
+      )
+      status.evidence = { source: "probe", observedAt: 1 }
+      expect(getAccountCheckInFilterValue(site)).toBe(
+        ACCOUNT_CHECK_IN_FILTER_VALUES.Outdated,
+      )
+      expect(getSiteCheckInDisplayState(site)).not.toHaveProperty("message")
+    },
+  )
+  it("keeps the match but stops offering a reward until newer readback succeeds", () => {
+    const now = Date.now()
+    const site = rewardAccount(now - 10)
+    site.checkIn = mergeCheckInDiscoveryResults({
+      config: site.checkIn,
+      candidateMethodIds: [methodId],
+      completedAt: now,
+      detections: {
+        [methodId]: {
+          outcome: "unknown",
+          reason: "invalid_response",
+          attemptedAt: now - 5,
+        },
+      },
+    })
+    expect(site.checkIn.selection).toEqual({ mode: "manual", methodId })
+    expect(isSelectedCheckInStatusCurrent(site)).toBe(false)
+    expect(getAccountCheckInFilterValue(site)).toBe(
+      ACCOUNT_CHECK_IN_FILTER_VALUES.QueryFailed,
+    )
+    const status = site.checkIn.methodKnowledge.methods[methodId]!.status
+    if (status?.outcome !== "known") throw new Error("Missing retained status")
+    status.evidence = { source: "probe", observedAt: now }
+    expect(getAccountCheckInFilterValue(site)).toBe(
+      ACCOUNT_CHECK_IN_FILTER_VALUES.NotCheckedIn,
+    )
+  })
   it("offers NofxOne's manual task page without claiming execution or readback", () => {
     const site = account()
     site.siteType = SITE_TYPES.NOFXONE

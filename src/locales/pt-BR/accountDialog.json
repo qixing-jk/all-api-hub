@@ -229,6 +229,7 @@
       "automatic": {
         "enabled": "Habilitar check-in automático diário",
         "enabledDesc": "Se esta conta participa do check-in diário quando o check-in automático global está ativado",
+        "manualOnlyDesc": "Esta preferência fica salva para outros métodos. Este método nunca faz check-in automático.",
         "pausedBySiteDesc": "Esta configuração será mantida; o check-in automático será retomado quando o site habilitar o check-in.",
         "pendingDesc": "O check-in automático está ativado para esta conta, mas não será executado até que um método disponível seja detectado."
       },
@@ -287,7 +288,8 @@
         "desc": "Defina quando o site alterou o endpoint de check-in integrado. Deixe vazio para usar o caminho padrão; «Detectar método» tenta lê-lo automaticamente primeiro.",
         "forMethod": "Caminho da API de {{method}} (opcional)",
         "invalid": "Informe um caminho do mesmo site começando com /, sem host, consulta ou fragmento.",
-        "label": "Caminho da API de check-in (opcional)"
+        "label": "Caminho da API de check-in (opcional)",
+        "otherMethodDesc": "Este caminho de API vale apenas para o método indicado acima e não afeta a central de recompensas."
       },
       "selection": {
         "automatic": "Com o check-in automático ativado, uma nova detecção é feita se o método deixar de ser compatível.",
@@ -305,6 +307,7 @@
       "status": {
         "desc": "Ao atualizar a conta, o status do check-in de hoje é apenas consultado e exibido. O check-in não é realizado.",
         "disabled": "O site ainda não habilitou o check-in, portanto o check-in automático está pausado.",
+        "expired": "O status anterior expirou. Selecione “{{action}}” para consultar novamente.",
         "label": "Nenhum método de check-in integrado confirmado",
         "manualOnly": "Abra a página de tarefas do site na lista de contas para fazer o check-in manualmente.",
         "pending": "Há um método de check-in candidato. Detecte novamente para confirmar se esta implantação oferece suporte.",

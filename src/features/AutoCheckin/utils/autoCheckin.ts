@@ -358,6 +358,8 @@ export function translateAutoCheckinMessageKey(
   messageParams?: Record<string, unknown>,
 ): string {
   switch (messageKey) {
+    case CHECK_IN_RESULT_MESSAGE_KEYS.ManualRewardUnconfirmed:
+      return t("autoCheckin:snapshot.manualRewardUnconfirmed")
     case "messages:cookieTransport.sessionUnavailable":
       return t("messages:cookieTransport.sessionUnavailable", messageParams)
     case "autoCheckin:methods.wuxiankeneng.alreadyCheckedOn":

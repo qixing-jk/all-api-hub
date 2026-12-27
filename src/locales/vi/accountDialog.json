@@ -229,6 +229,7 @@
       "automatic": {
         "enabled": "Bật tự động điểm danh hàng ngày",
         "enabledDesc": "Khi tính năng tự động điểm danh toàn cầu được bật, tài khoản này có tham gia điểm danh hàng ngày hay không",
+        "manualOnlyDesc": "Tùy chọn này được lưu cho các phương thức khác. Phương thức này không tự động điểm danh.",
         "pausedBySiteDesc": "Cài đặt này vẫn được giữ; tự động điểm danh sẽ tiếp tục khi trang web bật tính năng điểm danh.",
         "pendingDesc": "Tự động điểm danh đã được bật cho tài khoản này nhưng sẽ không chạy cho đến khi phát hiện phương thức khả dụng."
       },
@@ -287,7 +288,8 @@
         "desc": "Đặt giá trị này khi trang đã đổi endpoint điểm danh tích hợp. Để trống để dùng đường dẫn mặc định; «Phát hiện phương thức» sẽ thử tự đọc trước.",
         "forMethod": "Đường dẫn API của {{method}} (tùy chọn)",
         "invalid": "Nhập đường dẫn cùng trang bắt đầu bằng /, không kèm host, query hay fragment.",
-        "label": "Đường dẫn API điểm danh (tùy chọn)"
+        "label": "Đường dẫn API điểm danh (tùy chọn)",
+        "otherMethodDesc": "Đường dẫn API này chỉ áp dụng cho phương thức nêu trên và không ảnh hưởng đến trung tâm phần thưởng."
       },
       "selection": {
         "automatic": "Khi bật tự động điểm danh, hệ thống sẽ dò lại nếu phương thức không còn được hỗ trợ.",
@@ -305,6 +307,7 @@
       "status": {
         "desc": "Khi làm mới tài khoản, hệ thống chỉ kiểm tra và hiển thị trạng thái điểm danh hôm nay, không thực hiện điểm danh.",
         "disabled": "Trang web hiện chưa bật tính năng điểm danh nên tự động điểm danh đang tạm dừng.",
+        "expired": "Trạng thái trước đã hết hạn. Chọn “{{action}}” để kiểm tra lại.",
         "label": "Chưa xác nhận được phương thức điểm danh tích hợp",
         "manualOnly": "Mở trang nhiệm vụ của trang web từ danh sách tài khoản để điểm danh thủ công.",
         "pending": "Có phương thức điểm danh tiềm năng. Hãy phát hiện lại để xác nhận bản triển khai này có hỗ trợ hay không.",

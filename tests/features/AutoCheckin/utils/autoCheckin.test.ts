@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest"
 
 import {
+  AUTO_CHECKIN_METHOD_IDS,
+  CHECK_IN_AVAILABILITY_MESSAGE_KEYS,
+} from "~/constants/checkIn"
+import {
   countAutoCheckinResultReasonCategories,
   countAutoCheckinResultReasons,
   countAutoCheckinResults,
@@ -26,6 +30,7 @@ import {
 } from "~/services/checkin/autoCheckin/reasonCatalog"
 import {
   AUTO_CHECKIN_SKIP_REASON,
+  CHECK_IN_RESULT_MESSAGE_KEYS,
   CHECKIN_RESULT_STATUS,
   type AutoCheckinSkipReason,
   type CheckinAccountResult,
@@ -271,6 +276,27 @@ describe("autoCheckin utils", () => {
       ).toBe(message)
     },
   )
+
+  it("localizes new unconfirmed skips without reinterpreting previous reward messages", async () => {
+    const { t } = await createResourceTestI18n({ en: { autoCheckin } })
+    const skipped = {
+      status: CHECKIN_RESULT_STATUS.SKIPPED,
+      methodId: AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED,
+    } as const
+    expect(
+      getAutoCheckinResultMessage(t, {
+        ...skipped,
+        messageKey: CHECK_IN_AVAILABILITY_MESSAGE_KEYS.InfistarManual,
+      }),
+    ).toBe(autoCheckin.methods.infistar.manual)
+    expect(
+      getAutoCheckinResultMessage(t, {
+        ...skipped,
+        messageKey: CHECK_IN_RESULT_MESSAGE_KEYS.ManualRewardUnconfirmed,
+      }),
+    ).toBe(autoCheckin.snapshot.manualRewardUnconfirmed)
+  })
 
   it("describes a full balance at the time of the skipped run without current advice", async () => {
     const { t } = await createResourceTestI18n({ en: { autoCheckin } })

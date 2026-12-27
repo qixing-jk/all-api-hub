@@ -229,6 +229,7 @@
       "automatic": {
         "enabled": "Enable daily automatic check-in",
         "enabledDesc": "Whether this account participates in daily check-in when global auto check-in is enabled",
+        "manualOnlyDesc": "This preference is saved for other methods. This method never checks in automatically.",
         "pausedBySiteDesc": "This setting is preserved, and automatic check-in will resume when the site enables check-in.",
         "pendingDesc": "Automatic check-in is enabled for this account, but it will not run until an available method is detected."
       },
@@ -287,7 +288,8 @@
         "desc": "Set this when the site changed its built-in check-in endpoint. Leave it empty to use the default path; Detect method tries to read it automatically first.",
         "forMethod": "{{method}} API path (optional)",
         "invalid": "Enter a same-site path starting with /, without a host, query, or fragment.",
-        "label": "Check-in API path (optional)"
+        "label": "Check-in API path (optional)",
+        "otherMethodDesc": "This API path applies only to the method named above. It does not affect the Rewards Center."
       },
       "selection": {
         "automatic": "When auto check-in is on, unsupported methods trigger re-detection.",
@@ -305,6 +307,7 @@
       "status": {
         "desc": "Refreshing the account only checks today's check-in status. It does not perform check-in.",
         "disabled": "This site has not enabled check-in, so automatic check-in is paused.",
+        "expired": "The previous status has expired. Select “{{action}}” to check again.",
         "label": "No confirmed built-in check-in method",
         "manualOnly": "Open the site’s task page from the account list to check in manually.",
         "pending": "A candidate check-in method is available. Re-detect to confirm whether this deployment supports it.",

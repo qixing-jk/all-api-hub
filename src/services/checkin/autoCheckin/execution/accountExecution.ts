@@ -376,21 +376,23 @@ export async function executeAccountCheckin(
       result.pendingClaimIdentity = execution.pendingClaimIdentity
     const matchesSubject = (current: SiteAccount) =>
       hasSameAccountRequestIdentity(current, account)
+    const completed =
+      providerResult.status === CHECKIN_RESULT_STATUS.SUCCESS ||
+      providerResult.status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED
+    // ZDXJL submissions and completed Infistar claims can lack a reward amount.
+    const verifySubject =
+      result.awards?.length ||
+      execution.methodId === AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn ||
+      (completed &&
+        execution.methodId === AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn)
     const outcome: AccountCheckinExecutionOutcome = {
       result,
       ...(execution.reused ? { reused: true } : {}),
-      // ZDXJL confirms a submission without reporting a valued award.
-      ...(result.awards?.length ||
-      execution.methodId === AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn
-        ? { matchesGrantSubject: matchesSubject }
-        : {}),
+      ...(verifySubject ? { matchesGrantSubject: matchesSubject } : {}),
       ...(result.status === CHECKIN_RESULT_STATUS.SUCCESS
         ? { matchesRefreshAccount: matchesSubject }
         : {}),
     }
-    const completed =
-      providerResult.status === CHECKIN_RESULT_STATUS.SUCCESS ||
-      providerResult.status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED
     // A new day's status is independent of an uncertain or stopped claim.
     const observedStatus =
       (providerResult.status === CHECKIN_RESULT_STATUS.UNCERTAIN ||

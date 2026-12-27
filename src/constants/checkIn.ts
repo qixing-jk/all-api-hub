@@ -59,6 +59,7 @@ export const AUTO_CHECKIN_METHOD_IDS = {
   XishuApiDailyCheckIn: "xishuapi:daily-checkin",
   ApiKeyCasaDailyCheckIn: "apikey-casa:daily-checkin",
   HubwayDailyCheckIn: "hubway:daily-checkin",
+  InfistarDailyCheckIn: "infistar:daily-checkin",
   XingyaDailyCheckIn: "xingya:daily-checkin",
   PmplanDailyCheckIn: "pmplan:daily-checkin",
   GptGodDailyCheckIn: "gptgod:daily-checkin",
@@ -157,6 +158,11 @@ export const CHECK_IN_CAMPAIGN_END_MESSAGES = {
 
 /** Localizable explanations accepted from saved check-in status. */
 export const CHECK_IN_AVAILABILITY_MESSAGE_KEYS = {
+  InfistarBlocked: "autoCheckin:methods.infistar.blocked",
+  InfistarChecked: "autoCheckin:methods.infistar.checked",
+  InfistarExhausted: "autoCheckin:methods.infistar.exhausted",
+  InfistarManual: "autoCheckin:methods.infistar.manual",
+  InfistarPaymentRequired: "autoCheckin:methods.infistar.paymentRequired",
   HanhegufeiHold: "autoCheckin:methods.hanhegufei.hold",
   HanhegufeiMigration: "autoCheckin:methods.hanhegufei.migration",
   HanhegufeiIneligible: "autoCheckin:methods.hanhegufei.ineligible",

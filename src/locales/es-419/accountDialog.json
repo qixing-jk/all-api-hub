@@ -229,6 +229,7 @@
       "automatic": {
         "enabled": "Habilitar check-in automático diario",
         "enabledDesc": "Define si esta cuenta participa en el check-in diario cuando el check-in automático global está habilitado",
+        "manualOnlyDesc": "Esta preferencia se guarda para otros métodos. Este método nunca realiza el registro automático.",
         "pausedBySiteDesc": "Esta configuración se conservará; el check-in automático se reanudará cuando el sitio habilite el check-in.",
         "pendingDesc": "El check-in automático está habilitado para esta cuenta, pero no se ejecutará hasta detectar un método disponible."
       },
@@ -287,7 +288,8 @@
         "desc": "Configúrala si el sitio cambió su endpoint de check-in integrado. Déjala vacía para usar la ruta predeterminada; «Detectar método» intenta leerla automáticamente primero.",
         "forMethod": "Ruta de la API de {{method}} (opcional)",
         "invalid": "Introduce una ruta del mismo sitio que empiece por /, sin host, consulta ni fragmento.",
-        "label": "Ruta de la API de check-in (opcional)"
+        "label": "Ruta de la API de check-in (opcional)",
+        "otherMethodDesc": "Esta ruta de API solo se usa con el método indicado arriba y no afecta al centro de recompensas."
       },
       "selection": {
         "automatic": "Con el check-in automático activado, se vuelve a detectar si el método deja de ser compatible.",
@@ -305,6 +307,7 @@
       "status": {
         "desc": "Al actualizar la cuenta solo se consulta y muestra el estado del check-in de hoy. No se realiza el check-in.",
         "disabled": "El sitio aún no ha habilitado el check-in, por lo que el check-in automático está en pausa.",
+        "expired": "El estado anterior ya venció. Selecciona «{{action}}» para volver a consultarlo.",
         "label": "Sin método de check-in integrado confirmado",
         "manualOnly": "Abre la página de tareas del sitio desde la lista de cuentas para hacer el registro diario manualmente.",
         "pending": "Hay un método de check-in candidato. Vuelve a detectarlo para confirmar si este despliegue lo admite.",

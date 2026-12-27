@@ -53,7 +53,11 @@ import {
 import type { AccountCheckInRedetectionFeedback } from "~/features/AccountManagement/components/AccountDialog/models"
 import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testIds"
 import { AutoCheckinRiskHint } from "~/features/AutoCheckin/pretrigger/AutoCheckinRiskHint"
-import { getDisabledMethodMessage } from "~/features/CheckIn/disabledMethodMessage"
+import {
+  getAvailabilityMessageTone,
+  getDisabledMethodMessage,
+} from "~/features/CheckIn/disabledMethodMessage"
+import { useManualCheckInDayChange } from "~/features/CheckIn/useManualCheckInDayChange"
 import {
   useCheckInFeedback,
   type CheckInFeedbackSource,
@@ -66,12 +70,14 @@ import { setCheckInSelection } from "~/services/checkin/autoCheckin/discovery/di
 import { inspectAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/inspection"
 import {
   getCheckInSiteAttribution,
+  getCheckInStatusForDisplay,
   isCheckInMethodStatusCurrent,
   isDailyBalanceFull,
 } from "~/services/checkin/autoCheckin/domain"
 import {
   getCheckInAccountLoginMode,
   getCheckInMethodPresentationMetadata,
+  isRewardStateCheckInMethod,
   supportsCheckInWebAssist,
 } from "~/services/checkin/autoCheckin/providers/registry"
 import { getCheckInDayDispatchDeadline } from "~/services/checkin/statusObservation"
@@ -164,22 +170,26 @@ export function AccountCheckInSection({
             explanation: t("login.checkInExplanation"),
           }
   const hasCandidates = candidateMethodIds.length > 0
+  const selectedStatus =
+    inspection.selectionState.status === CHECK_IN_SELECTION_STATUSES.Selected
+      ? getCheckInStatusForDisplay(checkIn, inspection.selectionState.methodId)
+      : undefined
   const {
     selectedMethodId,
     triggerLabel,
     redetectionHint,
-    attentionMessage,
+    attentionMessage: selectionAttention,
     description: methodDescription,
-  } = getCheckInSelectionPresentation(t, inspection, checkIn.selection)
+  } = getCheckInSelectionPresentation(
+    t,
+    inspection,
+    checkIn.selection,
+    selectedStatus,
+  )
   const hasSelectedMethod =
     hasCandidates &&
     inspection.selectionState.status === CHECK_IN_SELECTION_STATUSES.Selected
   const supportsWebAssist = supportsCheckInWebAssist(selectedMethodId, siteUrl)
-  const selectedStatus =
-    inspection.selectionState.status === CHECK_IN_SELECTION_STATUSES.Selected
-      ? checkIn.methodKnowledge.methods[inspection.selectionState.methodId]
-          ?.status
-      : undefined
   const isSelectedMethodDisabled =
     selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
     selectedStatus.availability === CHECK_IN_METHOD_AVAILABILITIES.Disabled
@@ -194,20 +204,52 @@ export function AccountCheckInSection({
     )
   const isSelectedStatusUnavailable =
     selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Unknown
-  const manualOnly =
+  const manualOnlySite =
     !hasCandidates &&
     getAccountSiteDefinition(siteType)?.onboarding?.manualCheckInOnly
   const requestSupport =
-    !manualOnly &&
+    !manualOnlySite &&
     inspection.decision.outcome ===
       CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Unsupported
   const presentation = selectedMethodId
     ? getCheckInMethodPresentationMetadata(selectedMethodId)
     : undefined
+  const manualOnlyMethod = presentation?.manualOnly
+  // Methods whose status carries per-account reward evidence (read-only or
+  // claimable) expire with the site's calendar instead of a site switch.
+  const rewardStatusMethod =
+    Boolean(manualOnlyMethod) || isRewardStateCheckInMethod(selectedMethodId)
   const campaignEnded =
     isSelectedMethodDisabled && presentation?.oneTimeCampaign
-  const description = campaignEnded ? null : methodDescription
   const now = Date.now()
+  const manualStatusCurrent =
+    rewardStatusMethod &&
+    selectedMethodId &&
+    isCheckInMethodStatusCurrent(selectedMethodId, selectedStatus, now)
+  const manualStatusExpired =
+    rewardStatusMethod && isSelectedMethodDisabled && !manualStatusCurrent
+  // The failed detection notice already explains the unconfirmed selection.
+  const manualRecheckFailed =
+    rewardStatusMethod &&
+    (checkInRedetectionFeedback?.kind === "failed" ||
+      (isSelectedStatusUnavailable && !!selectionAttention))
+  const attentionMessage =
+    manualRecheckFailed &&
+    checkInRedetectionFeedback?.kind === "completed" &&
+    checkInRedetectionFeedback.decisionOutcome ===
+      CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Unknown
+      ? null
+      : selectionAttention
+  const description =
+    campaignEnded ||
+    manualRecheckFailed ||
+    (rewardStatusMethod && !manualStatusCurrent)
+      ? null
+      : methodDescription
+  const showDisabledStatus = isSelectedMethodDisabled && !manualStatusExpired
+  const availabilityMessage = showDisabledStatus
+    ? selectedStatus.availabilityMessage
+    : undefined
   const balanceFull = isDailyBalanceFull(selectedMethodId, selectedStatus, now)
   const deviceClaimed =
     selectedMethodId &&
@@ -220,6 +262,10 @@ export function AccountCheckInSection({
       : {}
   // Expire the hint in an idle editor without re-detecting or changing the draft.
   const [, refreshDay] = useReducer((day: number) => day + 1, 0)
+  useManualCheckInDayChange(
+    manualStatusCurrent ? [selectedMethodId] : [],
+    refreshDay,
+  )
   useEffect(() => {
     if (!siteDay || !resetTimeZone) return
     const deadline = getCheckInDayDispatchDeadline(
@@ -232,33 +278,36 @@ export function AccountCheckInSection({
   }, [siteDay, resetTimeZone])
   const eligibilityMessage = balanceFull
     ? t("autoCheckin:providerFallback.openMindsFullHint")
-    : isSelectedMethodDisabled
+    : showDisabledStatus
       ? selectedStatus.campaignEnd
         ? t(CHECK_IN_CAMPAIGN_END_MESSAGES[selectedStatus.campaignEnd])
-        : getDisabledMethodMessage(
-            t,
-            selectedMethodId,
-            selectedStatus.availabilityMessage,
-          )
+        : getDisabledMethodMessage(t, selectedMethodId, availabilityMessage)
       : undefined
   const deviceLimitMessage = deviceClaimed
     ? t("autoCheckin:skipReasons.device_claimed_today")
     : undefined
-  const methodStatusMessage =
-    deviceLimitMessage ??
-    eligibilityMessage ??
-    (isSelectedMethodDisabled
-      ? t("accountDialog:form.checkIn.status.disabled")
-      : isSelectedStatusUnavailable
+  const expiredMessage = manualStatusExpired
+    ? t("accountDialog:form.checkIn.status.expired", {
+        action: t("accountDialog:form.checkIn.method.detect"),
+      })
+    : undefined
+  const methodStatusMessage = manualRecheckFailed
+    ? null
+    : (expiredMessage ??
+      deviceLimitMessage ??
+      eligibilityMessage ??
+      (isSelectedStatusUnavailable
         ? t("accountDialog:form.checkIn.status.unavailable")
-        : !attentionMessage && hasUnknownDetection
-          ? t("accountDialog:form.checkIn.status.unknown")
-          : !attentionMessage &&
-              hasCandidates &&
-              !hasSelectedMethod &&
-              !requestSupport
-            ? t("accountDialog:form.checkIn.status.pending")
-            : null)
+        : isSelectedMethodDisabled
+          ? t("accountDialog:form.checkIn.status.disabled")
+          : !attentionMessage && hasUnknownDetection
+            ? t("accountDialog:form.checkIn.status.unknown")
+            : !attentionMessage &&
+                hasCandidates &&
+                !hasSelectedMethod &&
+                !requestSupport
+              ? t("accountDialog:form.checkIn.status.pending")
+              : null))
   const methodDescriptionIds = [
     redetectionHint && CHECK_IN_METHOD_REDETECTION_HINT_ID,
     methodStatusMessage && CHECK_IN_METHOD_STATUS_ID,
@@ -270,6 +319,7 @@ export function AccountCheckInSection({
   const showRefreshHint =
     hasSelectedMethod &&
     !methodStatusMessage &&
+    !manualRecheckFailed &&
     !hasUnknownDetection &&
     !presentation?.accountRefreshMayGrant
   // The deployment's own gate: the site asks for human verification when the
@@ -277,10 +327,30 @@ export function AccountCheckInSection({
   const selectedRequiresManualVerification =
     selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
     selectedStatus.requiresManualVerification === true
-  const selectionMigration =
+  // A previous method's notice can direct users to the wrong check-in page.
+  const noticeMethodId =
     checkInRedetectionFeedback?.kind === "completed"
-      ? checkInRedetectionFeedback.selectionMigration
+      ? checkInRedetectionFeedback.disabledMethodId
       : undefined
+  const feedback =
+    noticeMethodId &&
+    noticeMethodId !== selectedMethodId &&
+    (rewardStatusMethod ||
+      getCheckInMethodPresentationMetadata(noticeMethodId).manualOnly ||
+      isRewardStateCheckInMethod(noticeMethodId))
+      ? null
+      : checkInRedetectionFeedback
+  const rawSelectionMigration =
+    feedback?.kind === "completed" ? feedback.selectionMigration : undefined
+  // Choosing another method after an automatic migration replaces its notice.
+  const selectionMigration =
+    rawSelectionMigration?.automatic === true &&
+    checkIn.selection.methodId !== undefined &&
+    !(rawSelectionMigration.replacementMethodIds as string[]).includes(
+      checkIn.selection.methodId,
+    )
+      ? undefined
+      : rawSelectionMigration
   const switchedMigrationMethodId =
     checkIn.selection.mode === CHECK_IN_SELECTION_MODES.Manual
       ? selectionMigration?.replacementMethodIds.find(
@@ -291,13 +361,14 @@ export function AccountCheckInSection({
     ? null
     : getCheckInRedetectionFeedbackPresentation(
         t,
-        checkInRedetectionFeedback,
+        feedback,
         balanceFull,
+        expiredMessage,
       )
   // The detection notice can already contain the account's eligibility reason.
   const statusInNotice =
-    !!eligibilityMessage &&
-    eligibilityMessage === redetectionFeedbackPresentation?.title
+    !!(eligibilityMessage || expiredMessage) &&
+    methodStatusMessage === redetectionFeedbackPresentation?.title
   const inlineStatus = statusInNotice ? null : methodStatusMessage
   const switchToDetectedMethod = (
     methodId: (typeof candidateMethodIds)[number],
@@ -368,7 +439,7 @@ export function AccountCheckInSection({
       testId={ACCOUNT_MANAGEMENT_TEST_IDS.accountFormSectionCheckIn}
       id={ACCOUNT_CHECK_IN_TARGET_IDS.section}
     >
-      {manualOnly ? (
+      {manualOnlySite ? (
         <InlineMessage role="note" size="sm">
           {t("accountDialog:form.checkIn.status.manualOnly")}
         </InlineMessage>
@@ -485,7 +556,7 @@ export function AccountCheckInSection({
                   id={CHECK_IN_METHOD_STATUS_ID}
                   role="note"
                   size="sm"
-                  tone="warning"
+                  tone={getAvailabilityMessageTone(availabilityMessage)}
                 >
                   {inlineStatus}
                 </InlineMessage>
@@ -537,7 +608,13 @@ export function AccountCheckInSection({
 
       {selectionMigration && (
         <Notice
-          tone={switchedMigrationMethodId ? "success" : "warning"}
+          tone={
+            switchedMigrationMethodId
+              ? "success"
+              : rewardStatusMethod && selectionMigration.automatic
+                ? "info"
+                : "warning"
+          }
           size="sm"
           actionsLayout={NOTICE_ACTION_LAYOUTS.Inline}
           title={
@@ -674,13 +751,15 @@ export function AccountCheckInSection({
               <AutoCheckinRiskHint />
             </div>
             <p className="mt-density-1 text-xs text-muted-foreground">
-              {campaignEnded
-                ? t("autoCheckin:methods.wuxiankeneng.ended")
-                : isSelectedMethodDisabled && !eligibilityMessage
-                  ? t("accountDialog:form.checkIn.automatic.pausedBySiteDesc")
-                  : hasSelectedMethod || !checkIn.automaticExecutionEnabled
-                    ? t("accountDialog:form.checkIn.automatic.enabledDesc")
-                    : t("accountDialog:form.checkIn.automatic.pendingDesc")}
+              {manualOnlyMethod
+                ? t("accountDialog:form.checkIn.automatic.manualOnlyDesc")
+                : campaignEnded
+                  ? t("autoCheckin:methods.wuxiankeneng.ended")
+                  : showDisabledStatus && !eligibilityMessage
+                    ? t("accountDialog:form.checkIn.automatic.pausedBySiteDesc")
+                    : hasSelectedMethod || !checkIn.automaticExecutionEnabled
+                      ? t("accountDialog:form.checkIn.automatic.enabledDesc")
+                      : t("accountDialog:form.checkIn.automatic.pendingDesc")}
             </p>
           </div>
           <Switch
@@ -709,6 +788,7 @@ export function AccountCheckInSection({
       <AccountCheckInRouteFields
         checkIn={checkIn}
         candidateMethodIds={candidateMethodIds}
+        manualOnly={rewardStatusMethod}
         onCheckInChange={onCheckInChange}
       />
       {!isBalanceOnlyAccountSite(siteType) && (

@@ -267,6 +267,7 @@
       "pending": "Noch nicht abgefragt",
       "placeholder": "Check-in-Status",
       "query-failed": "Abfrage fehlgeschlagen",
+      "reward-unavailable": "Prämie nicht verfügbar",
       "site-disabled": "Von Website deaktiviert",
       "unsupported": "Nicht unterstützt"
     },
@@ -536,6 +537,8 @@
       "lastSync": "Letzte Synchronisierung",
       "notAvailable": "N/A",
       "notCheckedInToday": "Heute nicht eingecheckt; zum Öffnen klicken",
+      "openCheckInPage": "Klicken, um die Check-in-Seite zu öffnen",
+      "openCustomCheckInPage": "Öffnet deine eigene Check-in-Seite",
       "openTabsBoost": "Zugehörige Seite geöffnet",
       "openTabsBoostHint": "Die Website dieses Kontos oder eine konfigurierte Check-in- oder Einlöseseite ist geöffnet. Das Konto erscheint vor anderen angehefteten Konten, nach dem Konto der aktuellen Website. Deaktivierte Konten bleiben am Ende.",
       "reason": "Grund",

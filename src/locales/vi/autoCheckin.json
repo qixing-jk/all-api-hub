@@ -207,6 +207,14 @@
       "ineligible": "Tài khoản này hiện chưa đủ điều kiện điểm danh. Hãy liên hệ với quản trị viên trang web để biết thêm chi tiết.",
       "migration": "Bạn có thể điểm danh sau khi trang web chuyển xong dữ liệu điểm danh cũ."
     },
+    "infistar": {
+      "blocked": "Tài khoản này hiện không thể nhận phần thưởng.",
+      "checked": "Lần kiểm tra gần nhất cho thấy đã điểm danh trong ngày.",
+      "description": "Tiện ích đọc trạng thái trung tâm phần thưởng và tự động nhận phần thưởng hằng ngày khi đủ điều kiện. Sau khi lưu, biểu tượng điểm danh trong danh sách tài khoản mặc định mở trung tâm phần thưởng. Trang điểm danh tùy chỉnh được ưu tiên.",
+      "exhausted": "Quỹ thưởng tháng này đã hết và sẽ được bổ sung vào ngày đầu tháng sau.",
+      "manual": "Có thể điểm danh hằng ngày.",
+      "paymentRequired": "Cần có thanh toán hợp lệ trên trang chính thức. Mã đổi thưởng và tín dụng khuyến mãi không được tính."
+    },
     "kakouAi": {
       "assistanceOff": "Điểm danh trên trang phần thưởng hoặc chọn “Chờ tôi xác minh” cho tài khoản này.",
       "description": "Đăng nhập Kakou AI trong trình duyệt này. Khi bật hỗ trợ trên web, tiện ích sẽ nhấn nút điểm danh trên trang phần thưởng. Nhận trên web sẽ dùng hết lượt hôm nay. Ứng dụng máy tính có thể thưởng nhiều hơn."
@@ -235,6 +243,7 @@
       "hqb": "Huaqiangbei AI",
       "hubway": "HUBWAY",
       "huihui": "Huihui Cloud",
+      "infistar": "Infistar",
       "jarvisAi": "JarvisAI",
       "kakouAi": "Kakou AI",
       "linxi": "100xLabs",
@@ -394,7 +403,8 @@
       "methodSelected": "Đã chọn",
       "pending": "Chờ thực hiện",
       "providerAvailable": "Có sẵn",
-      "providerUnavailable": "Không có sẵn"
+      "providerUnavailable": "Không có sẵn",
+      "statusOnly": "Chỉ kiểm tra trạng thái"
     },
     "description": "Hiển thị trạng thái sẵn sàng của tài khoản được ghi nhận trong lần chạy gần nhất. Các tài khoản đang chờ sẽ tham gia điểm danh khi bạn nhấp vào \"Thực hiện ngay\" hoặc đến thời gian đã lên lịch.",
     "filters": {
@@ -415,6 +425,7 @@
       "statusAll": "Tất cả trạng thái gần nhất",
       "statusLabel": "Lọc theo trạng thái gần nhất"
     },
+    "manualRewardUnconfirmed": "Chưa xác nhận được điều kiện nhận thưởng. Hãy dò lại phương thức điểm danh.",
     "table": {
       "autoCheckin": "Điểm danh tự động",
       "lastResult": "Thời gian cập nhật",

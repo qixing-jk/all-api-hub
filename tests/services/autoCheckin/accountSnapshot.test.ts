@@ -107,6 +107,21 @@ describe("current check-in readiness", () => {
     expect(refreshAutoCheckinAccountSnapshots([old], [])).toEqual([old])
   })
 
+  it("does not present a historical reward as current when the account is unavailable", () => {
+    const snapshot = {
+      ...old,
+      skipReason: "method_disabled",
+      disabledMethodId: AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn,
+      skipMessage: { messageKey: "autoCheckin:methods.infistar.manual" },
+      isCheckedInToday: false,
+    } as const
+    const [current] = refreshAutoCheckinAccountSnapshots([snapshot], [])
+    expect(current?.skipMessage).toBeUndefined()
+    expect(current?.isCheckedInToday).toBeUndefined()
+    expect(current?.lastResult).toEqual(old.lastResult)
+    expect(snapshot.skipMessage).toBeDefined()
+  })
+
   it.each(["probe", "execution"] as const)(
     "lets the batch reconsider ChatflowsAI after its cached %s period ends",
     (source) => {
@@ -163,6 +178,141 @@ describe("current check-in readiness", () => {
       }
     },
   )
+  it.each(["checked", "exhausted", "blocked", "paymentRequired"] as const)(
+    "shows only current %s reward evidence and preserves the run",
+    (reason) => {
+      const methodId = AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn
+      const site = structuredClone(account)
+      site.site_url = "https://infistar.cc"
+      const observedAt = Date.parse("2026-12-31T15:59:59Z")
+      const evidence = { source: "probe", observedAt } as const
+      const message = {
+        messageKey: `autoCheckin:methods.infistar.${reason}`,
+      } as const
+      site.checkIn.selection = { mode: "manual", methodId }
+      site.checkIn.methodKnowledge.methods[methodId] = {
+        detection: { outcome: "matched", evidence },
+        status: {
+          outcome: "known",
+          availability: "disabled",
+          availabilityMessage: message,
+          evidence,
+          today:
+            reason === "paymentRequired"
+              ? undefined
+              : reason === "checked"
+                ? "checked"
+                : "not_checked",
+        },
+      }
+      const method = site.checkIn.methodKnowledge.methods[methodId]!
+      const history = {
+        ...old,
+        lastResult: {
+          ...old.lastResult!,
+          methodId,
+          messageKey: message.messageKey,
+          reasonCode: "method_disabled" as const,
+        },
+      }
+      const current = (global = true) =>
+        refreshAutoCheckinAccountSnapshots([history], [site], {}, global)[0]!
+      const expectUnconfirmed = (
+        skipReason: string | null = "method_disabled",
+      ) => {
+        const snapshot = current()
+        // A newer failed read hides the previous reward evidence from
+        // readiness; the next run re-reads it before claiming.
+        expect(snapshot.skipReason).toBe(skipReason ?? undefined)
+        expect(snapshot.skipMessage).toBeUndefined()
+        expect(snapshot.isCheckedInToday).toBeUndefined()
+        expect(snapshot.lastResult).toEqual(history.lastResult)
+      }
+      const clock = vi.spyOn(Date, "now").mockReturnValue(observedAt + 999)
+      try {
+        expect(current().skipReason).toBe("method_disabled")
+        expect(current().skipMessage).toEqual(message)
+        method.detection = {
+          outcome: "matched",
+          evidence,
+          lastUnknownAttempt: { attemptedAt: observedAt, reason: "timeout" },
+        }
+        expectUnconfirmed()
+        expect(current(false).isCheckedInToday).toBeUndefined()
+        if (method.status?.outcome !== "known")
+          throw new Error("Missing reward")
+        method.status.evidence = { source: "probe", observedAt: observedAt + 1 }
+        expect(current().skipReason).toBe("method_disabled")
+        expect(current().skipMessage).toEqual(message)
+        clock.mockReturnValue(observedAt + 1000)
+        expectUnconfirmed()
+        expect(current(false).skipReason).toBe("auto_checkin_disabled")
+        method.status = {
+          outcome: "unknown",
+          reason: "timeout",
+          attemptedAt: observedAt + 1000,
+          lastKnown: method.status,
+        }
+        expectUnconfirmed(null)
+        site.checkIn.automaticExecutionEnabled = false
+        expect(current().skipReason).toBe("auto_checkin_disabled")
+      } finally {
+        clock.mockRestore()
+      }
+    },
+  )
+
+  it("shows a claimable reward as ready and expires its evidence with the site day", () => {
+    const methodId = AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn
+    const site = structuredClone(account)
+    site.site_url = "https://infistar.cc"
+    const observedAt = Date.parse("2026-12-31T15:59:59Z")
+    const evidence = { source: "probe", observedAt } as const
+    site.checkIn.selection = { mode: "automatic", methodId }
+    site.checkIn.methodKnowledge.methods[methodId] = {
+      detection: { outcome: "matched", evidence },
+      status: {
+        outcome: "known",
+        availability: "enabled",
+        availabilityMessage: {
+          messageKey: "autoCheckin:methods.infistar.manual",
+        },
+        evidence,
+        today: "not_checked",
+      },
+    }
+    const current = () => {
+      const [snapshot] = refreshAutoCheckinAccountSnapshots(
+        [{ ...old }],
+        [site],
+        {},
+        true,
+      )
+      return snapshot!
+    }
+    const clock = vi.spyOn(Date, "now").mockReturnValue(observedAt + 999)
+    try {
+      const fresh = current()
+      expect(fresh.skipReason).toBeUndefined()
+      expect(fresh.skipMessage).toBeUndefined()
+      expect(fresh.isCheckedInToday).toBe(false)
+      site.checkIn.methodKnowledge.methods[methodId]!.detection = {
+        outcome: "matched",
+        evidence,
+        lastUnknownAttempt: { attemptedAt: observedAt + 1, reason: "timeout" },
+      }
+      const failed = current()
+      expect(failed.skipReason).toBeUndefined()
+      expect(failed.isCheckedInToday).toBeUndefined()
+      clock.mockReturnValue(observedAt + 1000)
+      const expired = current()
+      expect(expired.skipReason).toBeUndefined()
+      expect(expired.isCheckedInToday).toBeUndefined()
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
   it("keeps readiness blocked when global automatic execution is disabled", () => {
     const [updated] = refreshAutoCheckinAccountSnapshots(
       [old],

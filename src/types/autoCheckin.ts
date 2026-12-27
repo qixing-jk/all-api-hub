@@ -15,6 +15,7 @@ import type {
 } from "~/types/checkIn"
 
 export const CHECK_IN_RESULT_MESSAGE_KEYS = {
+  ManualRewardUnconfirmed: "autoCheckin:snapshot.manualRewardUnconfirmed",
   KakouAiAssistanceOff: "autoCheckin:methods.kakouAi.assistanceOff",
   DeviceClaimedToday: "autoCheckin:skipReasons.device_claimed_today",
 } as const
@@ -490,8 +491,11 @@ export interface AutoCheckinAccountSnapshot {
   isCheckedInToday?: boolean
   lastCheckInDate?: string
   skipReason?: AutoCheckinSkipReason
-  /** Current selection when disabled, independent of the last executed method. */
+  /** Selected disabled or read-only method, independent of switch state and history. */
   disabledMethodId?: string
+  /** Reward observations follow the selected method's day even while enabled. */
+  rewardMethodId?: string
+  rewardObservedAt?: number
   /** Native eligibility explanation when the selected method is disabled. */
   skipMessage?: CheckInAvailabilityMessage
   campaignEnd?: CheckInCampaignEnd

@@ -207,6 +207,14 @@
       "ineligible": "目前帳號暫不符合簽到條件，詳情請聯絡站點管理員。",
       "migration": "站點正在移轉原簽到記錄，移轉完成後才能簽到。"
     },
+    "infistar": {
+      "blocked": "目前帳號暫時無法領取這項獎勵。",
+      "checked": "上次查詢時，當天已簽到。",
+      "description": "擴充功能會讀取獎勵中心狀態，並在符合條件時自動領取每日獎勵。儲存後，帳號清單的簽到圖示預設開啟獎勵中心。若已設定簽到頁面路徑，則優先使用該路徑。",
+      "exhausted": "本月獎池已用完，下月 1 日恢復。",
+      "manual": "可以領取每日簽到獎勵。",
+      "paymentRequired": "獎勵中心需要官網有效付費紀錄，兌換碼和活動贈送不計入。"
+    },
     "kakouAi": {
       "assistanceOff": "請在福利頁手動簽到，或在此帳號中選擇「等我完成驗證」。",
       "description": "請在同一瀏覽器登入卡扣 AI。開啟網頁輔助後，擴充功能會點擊福利頁的簽到按鈕。網頁簽到會用掉當天的領取機會，用戶端獎勵可能更高。"
@@ -235,6 +243,7 @@
       "hqb": "華強北AI",
       "hubway": "HUBWAY",
       "huihui": "慧慧雲",
+      "infistar": "Infistar",
       "jarvisAi": "賈維斯公益站",
       "kakouAi": "卡扣 AI",
       "linxi": "100xLabs",
@@ -394,7 +403,8 @@
       "methodSelected": "已選擇",
       "pending": "待執行",
       "providerAvailable": "可用",
-      "providerUnavailable": "不可用"
+      "providerUnavailable": "不可用",
+      "statusOnly": "僅可查詢狀態"
     },
     "description": "顯示最近一次執行記錄的帳號準備狀態。處於待執行狀態的帳號會在點擊「立即執行」或到達計劃時間後參與簽到。",
     "filters": {
@@ -415,6 +425,7 @@
       "statusAll": "全部最近狀態",
       "statusLabel": "依最近狀態篩選"
     },
+    "manualRewardUnconfirmed": "領取資格尚未確認，請重新偵測簽到方式。",
     "table": {
       "autoCheckin": "自動簽到",
       "lastResult": "更新時間",

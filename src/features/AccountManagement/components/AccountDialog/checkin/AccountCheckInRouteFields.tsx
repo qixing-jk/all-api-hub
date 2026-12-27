@@ -18,6 +18,7 @@ const ROUTE_PATH_CONTROL_ID = "account-check-in-route-path"
 
 type RouteFieldsProps = {
   checkIn: CheckInConfig
+  manualOnly?: boolean
   candidateMethodIds: readonly CheckInMethodId[]
   onCheckInChange: (value: CheckInConfig) => void
 }
@@ -97,6 +98,7 @@ function AccountCheckInRouteField({
 export function AccountCheckInRouteFields({
   checkIn,
   candidateMethodIds,
+  manualOnly,
   onCheckInChange,
 }: RouteFieldsProps) {
   const { t } = useTranslation("accountDialog")
@@ -121,7 +123,9 @@ export function AccountCheckInRouteFields({
       ))}
       {multiple && (
         <p className="text-xs text-muted-foreground">
-          {t("accountDialog:form.checkIn.route.desc")}
+          {manualOnly
+            ? t("accountDialog:form.checkIn.route.otherMethodDesc")
+            : t("accountDialog:form.checkIn.route.desc")}
         </p>
       )}
     </div>

@@ -9,6 +9,16 @@ import type { CheckInAvailabilityMessage } from "~/types/checkIn"
 /** Only extension-owned keys are translated. Never interpret upstream prose as a key. */
 export function translateCheckInAvailabilityKey(t: TFunction, key: string) {
   switch (key) {
+    case CHECK_IN_AVAILABILITY_MESSAGE_KEYS.InfistarBlocked:
+      return t("autoCheckin:methods.infistar.blocked")
+    case CHECK_IN_AVAILABILITY_MESSAGE_KEYS.InfistarChecked:
+      return t("autoCheckin:methods.infistar.checked")
+    case CHECK_IN_AVAILABILITY_MESSAGE_KEYS.InfistarExhausted:
+      return t("autoCheckin:methods.infistar.exhausted")
+    case CHECK_IN_AVAILABILITY_MESSAGE_KEYS.InfistarManual:
+      return t("autoCheckin:methods.infistar.manual")
+    case CHECK_IN_AVAILABILITY_MESSAGE_KEYS.InfistarPaymentRequired:
+      return t("autoCheckin:methods.infistar.paymentRequired")
     case CHECK_IN_AVAILABILITY_MESSAGE_KEYS.HanhegufeiHold:
       return t("autoCheckin:methods.hanhegufei.hold")
     case CHECK_IN_AVAILABILITY_MESSAGE_KEYS.HanhegufeiMigration:
@@ -16,6 +26,27 @@ export function translateCheckInAvailabilityKey(t: TFunction, key: string) {
     case CHECK_IN_AVAILABILITY_MESSAGE_KEYS.HanhegufeiIneligible:
       return t("autoCheckin:methods.hanhegufei.ineligible")
   }
+}
+
+/** An execution gate can also describe a normal manual or completed check-in. */
+export function isManualRewardAvailable(message?: CheckInAvailabilityMessage) {
+  return (
+    typeof message === "object" &&
+    message.messageKey === CHECK_IN_AVAILABILITY_MESSAGE_KEYS.InfistarManual
+  )
+}
+
+/** Map a normal outcome to an informational or success indicator. */
+export function getAvailabilityMessageTone(
+  message?: CheckInAvailabilityMessage,
+): "info" | "success" | "warning" {
+  if (isManualRewardAvailable(message)) return "info"
+  if (
+    typeof message === "object" &&
+    message.messageKey === CHECK_IN_AVAILABILITY_MESSAGE_KEYS.InfistarChecked
+  )
+    return "success"
+  return "warning"
 }
 
 /** JarvisAI's disabled status means user.banned, not a site-wide setting. */

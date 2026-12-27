@@ -8,11 +8,13 @@ import {
 } from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
 import AccountSnapshotTable from "~/features/AutoCheckin/readiness/AccountSnapshotTable"
+import { refreshAutoCheckinAccountSnapshots } from "~/services/checkin/autoCheckin/accountSnapshot"
 import {
   AUTO_CHECKIN_SKIP_REASON,
   CHECKIN_RESULT_STATUS,
   type AutoCheckinAccountSnapshot,
 } from "~/types/autoCheckin"
+import { buildSiteAccount } from "~~/tests/test-utils/factories"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 import { render } from "~~/tests/test-utils/render"
 
@@ -30,6 +32,100 @@ const renderSnapshotTable = (snapshots: AutoCheckinAccountSnapshot[]) =>
   })
 
 describe("AutoCheckin AccountSnapshotTable", () => {
+  it.each([
+    [true, true],
+    [false, true],
+    [true, false],
+    [false, false],
+  ])(
+    "keeps a claimable reward ready with global %s and account %s switches",
+    (globalEnabled, automaticExecutionEnabled) => {
+      const methodId = AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn
+      const evidence = { source: "probe", observedAt: Date.now() } as const
+      const account = buildSiteAccount({
+        site_url: "https://infistar.cc",
+        site_type: SITE_TYPES.NEW_API,
+        checkIn: {
+          automaticExecutionEnabled,
+          selection: { mode: "automatic", methodId },
+          methodKnowledge: {
+            methods: {
+              [methodId]: {
+                detection: { outcome: "matched", evidence },
+                status: {
+                  outcome: "known",
+                  availability: "enabled",
+                  today: "not_checked",
+                  evidence,
+                  availabilityMessage: {
+                    messageKey:
+                      CHECK_IN_AVAILABILITY_MESSAGE_KEYS.InfistarManual,
+                  },
+                },
+              },
+            },
+          },
+        },
+      })
+      renderSnapshotTable(
+        refreshAutoCheckinAccountSnapshots(
+          [
+            {
+              accountId: account.id,
+              accountName: "Rewards",
+              siteType: SITE_TYPES.NEW_API,
+              detectionEnabled: false,
+              autoCheckinEnabled: false,
+              providerAvailable: false,
+            },
+          ],
+          [account],
+          {},
+          globalEnabled,
+        ),
+      )
+      expect(
+        screen.getByText("autoCheckin:snapshot.badges.providerAvailable"),
+      ).toBeVisible()
+      expect(
+        screen.queryByText("autoCheckin:snapshot.badges.statusOnly"),
+      ).toBeNull()
+      if (globalEnabled && automaticExecutionEnabled) {
+        expect(
+          screen.queryByText("autoCheckin:skipReasons.auto_checkin_disabled"),
+        ).toBeNull()
+      } else {
+        expect(
+          screen.getByText("autoCheckin:skipReasons.auto_checkin_disabled"),
+        ).toBeVisible()
+      }
+    },
+  )
+
+  it("keeps an unconfirmed reward restriction on the claim provider badge", () => {
+    renderSnapshotTable([
+      {
+        accountId: "manual",
+        accountName: "Rewards",
+        siteType: SITE_TYPES.NEW_API,
+        detectionEnabled: true,
+        autoCheckinEnabled: true,
+        providerAvailable: true,
+        skipReason: AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED,
+        disabledMethodId: AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn,
+      },
+    ])
+    expect(
+      screen.getByText("autoCheckin:snapshot.badges.providerAvailable"),
+    ).toBeVisible()
+    expect(
+      screen.queryByText("autoCheckin:snapshot.badges.statusOnly"),
+    ).toBeNull()
+    expect(
+      screen.getByText("autoCheckin:snapshot.manualRewardUnconfirmed"),
+    ).toBeVisible()
+  })
+
   it.each([
     [CHECK_IN_AVAILABILITY_MESSAGE_KEYS.HanhegufeiHold, "hold"],
     [CHECK_IN_AVAILABILITY_MESSAGE_KEYS.HanhegufeiMigration, "migration"],

@@ -215,6 +215,14 @@
       "ineligible": "No momento, esta conta não atende aos requisitos para o check-in. Consulte o administrador do site para saber mais.",
       "migration": "O site está migrando os registros de check-ins anteriores. Você poderá fazer o check-in após a conclusão da migração."
     },
+    "infistar": {
+      "blocked": "Esta conta não pode receber a recompensa no momento.",
+      "checked": "Na última consulta, o check-in diário já estava concluído.",
+      "description": "A extensão consulta o status da central de recompensas e resgata automaticamente a recompensa diária quando a conta é elegível. Após salvar, o ícone de check-in na lista de contas abre a central de recompensas por padrão. Uma página de check-in personalizada tem prioridade.",
+      "exhausted": "As recompensas do mês acabaram. Serão renovadas no primeiro dia do próximo mês.",
+      "manual": "O check-in diário está disponível.",
+      "paymentRequired": "É preciso ter um pagamento válido no site oficial. Códigos de resgate e créditos promocionais não contam."
+    },
     "kakouAi": {
       "assistanceOff": "Faça check-in na página de recompensas ou escolha “Aguardar minha verificação” nesta conta.",
       "description": "Entre no Kakou AI neste navegador. Com a assistência na web ativada, a extensão clica no botão de check-in na página de recompensas. Resgatar pela web usa a chance de hoje. O aplicativo para computador pode oferecer mais."
@@ -243,6 +251,7 @@
       "hqb": "Huaqiangbei AI",
       "hubway": "HUBWAY",
       "huihui": "Huihui Cloud",
+      "infistar": "Infistar",
       "jarvisAi": "JarvisAI",
       "kakouAi": "Kakou AI",
       "linxi": "100xLabs",
@@ -402,7 +411,8 @@
       "methodSelected": "Selecionado",
       "pending": "Pendente",
       "providerAvailable": "Disponível",
-      "providerUnavailable": "Indisponível"
+      "providerUnavailable": "Indisponível",
+      "statusOnly": "Apenas consulta de status"
     },
     "description": "Mostra a prontidão das contas registrada na última execução. Contas pendentes entram no check-in quando você clica em “Executar agora” ou quando chega o horário agendado.",
     "filters": {
@@ -423,6 +433,7 @@
       "statusAll": "Todos os status recentes",
       "statusLabel": "Filtrar por status recente"
     },
+    "manualRewardUnconfirmed": "Não foi possível confirmar se você pode receber a recompensa. Detecte novamente o método de check-in.",
     "table": {
       "autoCheckin": "Check-in automático",
       "lastResult": "Atualizado",
