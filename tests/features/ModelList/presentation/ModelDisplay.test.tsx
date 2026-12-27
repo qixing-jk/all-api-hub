@@ -796,6 +796,13 @@ describe("ModelDisplay", () => {
     { grouped: true, toolbarBottom: 132, rowTop: 123, offset: -9 },
     { grouped: true, toolbarBottom: -6, rowTop: 54, offset: -6 },
     { grouped: true, toolbarBottom: -6, rowTop: 78, offset: 0 },
+    {
+      grouped: true,
+      toolbarBottom: -6,
+      rowTop: window.innerHeight - 50,
+      offset: 150,
+    },
+    { grouped: true, toolbarBottom: -6, rowTop: 60, offset: 0, settledTop: 39 },
   ])(
     "reveals the reordered card at $rowTop with toolbar bottom $toolbarBottom (grouped: $grouped)",
     async ({
@@ -803,6 +810,7 @@ describe("ModelDisplay", () => {
       toolbarBottom,
       rowTop,
       offset,
+      settledTop,
     }) => {
       const user = userEvent.setup()
       const onModelGroupChange = vi.fn()
@@ -840,9 +848,9 @@ describe("ModelDisplay", () => {
         screen.getByText("Filters"),
         "getBoundingClientRect",
       ).mockReturnValue(new DOMRect(0, toolbarBottom - 72, 568, 72))
-      vi.spyOn(row, "getBoundingClientRect").mockReturnValue(
-        new DOMRect(0, rowTop, 568, 200),
-      )
+      const rowBounds = vi
+        .spyOn(row, "getBoundingClientRect")
+        .mockReturnValue(new DOMRect(0, rowTop, 568, 200))
       row.scrollIntoView = vi.fn()
       await user.click(trigger)
       expect(onModelGroupChange).toHaveBeenCalledWith(
@@ -860,6 +868,16 @@ describe("ModelDisplay", () => {
           top: offset,
           behavior: "instant",
         })
+      if (settledTop !== undefined) {
+        // The first paint is clear, then a preceding offer loses one line.
+        rowBounds.mockReturnValue(new DOMRect(0, settledTop, 568, 200))
+        await waitFor(() =>
+          expect(scrollBy).toHaveBeenCalledExactlyOnceWith({
+            top: -21,
+            behavior: "instant",
+          }),
+        )
+      }
       expect(row.scrollIntoView).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
           behavior: showPriceComparisonGroups ? "instant" : "smooth",

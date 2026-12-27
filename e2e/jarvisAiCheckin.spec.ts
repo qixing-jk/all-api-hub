@@ -20,6 +20,7 @@ import {
   createStoredAccount,
   forceExtensionLanguage,
   installExtensionPageGuards,
+  seedAutoCheckinStatus,
   seedStoredAccounts,
   seedUserPreferences,
   stubLlmMetadataIndex,
@@ -197,6 +198,13 @@ for (const scenario of Object.values(SCENARIOS)) {
     const id = "jarvis-fixture"
     const { calls, isChecked } = await mockPerks(context, scenario)
     const methodId = AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn
+    // Keep scheduling enabled for the banned-account UI, but prevent a
+    // random daily run from probing status between detection and reopen.
+    if (scenario === SCENARIOS.Banned) {
+      await seedAutoCheckinStatus(worker, {
+        lastDailyRunDay: formatLocalDayKey(new Date()),
+      })
+    }
     await seedStoredAccounts(worker, [
       createStoredAccount({
         id,

@@ -12,6 +12,7 @@ import {
   CHECKIN_RESULT_STATUS,
   type AutoCheckinStatus,
 } from "~/types/autoCheckin"
+import { formatLocalDayKey } from "~/utils/core/dayKey"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import {
   createStoredAccount,
@@ -360,6 +361,13 @@ for (const scenario of [
         },
       },
     })
+    // A daily alarm near the end of its random window can open another login
+    // popup during a manual run. Keep automatic execution enabled for both.
+    if (!unattended) {
+      await seedAutoCheckinStatus(worker, {
+        lastDailyRunDay: formatLocalDayKey(new Date()),
+      })
+    }
     await seedStoredAccounts(worker, [saved])
     await seedUserPreferences(worker, {
       tempWindowFallback: {
