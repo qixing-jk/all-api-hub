@@ -699,6 +699,56 @@ describe("credentialTelemetryScheduler", () => {
     expect(mockNotifyTaskResult).toHaveBeenCalledTimes(2)
   })
 
+  it("acknowledges only unchanged alerts when a manual refresh completes during delivery", async () => {
+    const profile = buildProfile()
+    const snapshot = profile.telemetrySnapshot!
+    snapshot.facts!.usage = {
+      expiresAt: 1000,
+      userAvailable: { value: 0, unit: usdMoney },
+    }
+    const levels = new Map<string, string>()
+    mockListProfiles.mockResolvedValue([profile])
+    mockGetProfileById.mockResolvedValue(profile)
+    mockRefreshTelemetry.mockImplementation(
+      async () => profile.telemetrySnapshot,
+    )
+    mockGetLevel.mockImplementation((_, id, context) =>
+      levels.get(context + id),
+    )
+    mockRecordLevel.mockImplementation(({ context, signalId, nextLevel }) =>
+      levels.set(context + signalId, nextLevel),
+    )
+    mockNotifyTaskResult.mockImplementationOnce(async () => {
+      // The quota is still critical, the deadline changed and the wallet recovered.
+      profile.telemetrySnapshot = {
+        ...snapshot,
+        lastSyncTime: snapshot.lastSyncTime + 1,
+        facts: {
+          ...snapshot.facts,
+          usage: {
+            expiresAt: 2000,
+            userAvailable: { value: 1, unit: usdMoney },
+          },
+        },
+      }
+      return true
+    })
+
+    await credentialTelemetryScheduler.runScheduledRefresh()
+    expect(mockRecordLevel).toHaveBeenCalledTimes(1)
+    expect(mockRecordLevel).toHaveBeenCalledWith(
+      expect.objectContaining({ signalId: expect.stringMatching(/^quota:/) }),
+    )
+    await credentialTelemetryScheduler.runScheduledRefresh()
+    expect(mockNotifyTaskResult).toHaveBeenCalledTimes(2)
+    expect(mockNotifyTaskResult.mock.calls[1]![0].message).not.toContain("\n")
+    expect(mockRecordLevel).toHaveBeenLastCalledWith(
+      expect.objectContaining({ signalId: "expiry:token" }),
+    )
+    await credentialTelemetryScheduler.runScheduledRefresh()
+    expect(mockNotifyTaskResult).toHaveBeenCalledTimes(2)
+  })
+
   it("rearms a recovered wallet even behind an unchanged critical quota", async () => {
     const profile = buildProfile()
     const facts = profile.telemetrySnapshot!.facts!

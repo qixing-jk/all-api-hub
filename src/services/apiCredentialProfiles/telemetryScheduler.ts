@@ -29,6 +29,7 @@ import {
 import { notifyTaskResult } from "~/services/notifications/taskNotificationService"
 import {
   API_CREDENTIAL_TELEMETRY_MODES,
+  type ApiCredentialProfile,
   type ApiCredentialTelemetrySnapshot,
 } from "~/types/apiCredentialProfiles"
 import {
@@ -57,20 +58,39 @@ type ScheduledObservation = {
   expiryOnly: boolean
 }
 
-/** A manual refresh, replacement or change of query settings supersedes this sweep. */
+/** Only the original credential and query may own the delivered signals. */
+async function currentProfile(profileId: string, context: string) {
+  const profile = await apiCredentialProfilesStorage.getProfileById(profileId)
+  if (
+    !profile?.telemetrySnapshot ||
+    (await scheduledContext(profile)) !== context
+  )
+    return
+  return { profile, snapshot: profile.telemetrySnapshot }
+}
+
+/** A manual refresh supersedes this sweep until delivery starts. */
 async function currentObservation(
   profileId: string,
   observation: ScheduledObservation,
 ) {
-  const profile = await apiCredentialProfilesStorage.getProfileById(profileId)
-  if (
-    !profile?.telemetrySnapshot ||
-    profile.telemetrySnapshot.lastSyncTime !==
-      observation.snapshot.lastSyncTime ||
-    (await scheduledContext(profile)) !== observation.context
-  )
-    return
-  return profile
+  const current = await currentProfile(profileId, observation.context)
+  if (current?.snapshot.lastSyncTime === observation.snapshot.lastSyncTime)
+    return current.profile
+}
+
+/** A failed or deferred read cannot confirm any current financial facts. */
+function allowanceSignals(
+  profile: ApiCredentialProfile,
+  snapshot: ApiCredentialTelemetrySnapshot,
+  expiryOnly: boolean,
+) {
+  if (!expiryOnly)
+    return buildAllowanceSignals(getCredentialAllowanceFacts(profile, snapshot))
+  const expiresAt = snapshot.source
+    ? confirmedProfileExpiry(profile, snapshot)
+    : snapshot.lastConfirmedExpiry
+  return buildAllowanceSignals({ usage: { expiresAt } })
 }
 
 /** Include a reset countdown only for windows with a usable reset time. */
@@ -358,15 +378,7 @@ class CredentialTelemetryScheduler {
         const profile = await currentObservation(profileId, observation)
         if (!profile) continue
 
-        // A failed or deferred read cannot confirm any current financial facts.
-        const expiresAt = snapshot.source
-          ? confirmedProfileExpiry(profile)
-          : snapshot.lastConfirmedExpiry
-        const signals = buildAllowanceSignals(
-          expiryOnly
-            ? { usage: { expiresAt } }
-            : getCredentialAllowanceFacts(profile, snapshot),
-        ).filter(
+        const signals = allowanceSignals(profile, snapshot, expiryOnly).filter(
           (signal) => signal.level !== API_CREDENTIAL_ALLOWANCE_LEVELS.Unknown,
         )
         const signalContext = (signal: ApiCredentialAllowanceSignal) =>
@@ -429,8 +441,26 @@ class CredentialTelemetryScheduler {
 
         if (!sent) continue
         notified += 1
-        if (!(await currentObservation(profileId, observation))) continue
+        // A refresh during delivery can change just one of several signals.
+        // Acknowledge each delivered condition that still describes this key.
+        const current = await currentProfile(profileId, context)
+        if (!current) continue
+        const { snapshot: saved } = current
+        const refreshedSignals =
+          saved.lastSyncTime === snapshot.lastSyncTime
+            ? undefined
+            : allowanceSignals(current.profile, saved, !saved.source)
         for (const signal of crossings) {
+          if (
+            refreshedSignals &&
+            !refreshedSignals.some(
+              (next) =>
+                next.id === signal.id &&
+                next.level === signal.level &&
+                signalContext(next) === signalContext(signal),
+            )
+          )
+            continue
           await apiCredentialAllowanceAlertState.recordLevel({
             profileId,
             context: signalContext(signal),
