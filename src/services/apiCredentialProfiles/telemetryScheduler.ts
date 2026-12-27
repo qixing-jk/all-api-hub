@@ -29,7 +29,6 @@ import {
 import { notifyTaskResult } from "~/services/notifications/taskNotificationService"
 import {
   API_CREDENTIAL_TELEMETRY_MODES,
-  type ApiCredentialProfile,
   type ApiCredentialTelemetrySnapshot,
 } from "~/types/apiCredentialProfiles"
 import {
