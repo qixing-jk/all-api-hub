@@ -1,9 +1,14 @@
 import { afterEach, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
+import { getAccountSiteModelListProfile } from "~/services/accounts/accountSiteProfile/modelList"
+import { buildApioneCatalog } from "~/services/apiAdapters/apione/modelCatalog"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { parseSquare } from "~/services/apiService/apione/catalog"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
+import { scanPricingPacket } from "~/services/modelPricing/audit/scan"
+import { quoteCanonicalModelPrice } from "~/services/modelPricing/quoteCanonicalModelPrice"
+import { calculateModelPrice } from "~/services/models/utils/modelPricing"
 import { AuthTypeEnum } from "~/types"
 
 afterEach(() => vi.unstubAllGlobals())
@@ -77,4 +82,335 @@ it("shows the full public square including offline and variable-rate models with
   ])
   expect(result.data[2]).not.toHaveProperty("availability")
   expect(result.data[1]).not.toHaveProperty("token_price_usd_per_million")
+})
+
+const squareModel = (price: Record<string, unknown>, groups: unknown[] = []) =>
+  buildApioneCatalog(parseSquare({ items: [{ id: "model", price, groups }] }))
+
+const standard = {
+  inputPriceMicro: "4000000",
+  outputPriceMicro: "20000000",
+  cacheReadPriceMicro: "200000",
+  cache5mWritePriceMicro: "5000000",
+  cache1hWritePriceMicro: "8000000",
+}
+
+it("quotes only supplied public groups, without claiming personal key access", () => {
+  const snapshot = squareModel(standard, [
+    { groupId: 6, multiplier: 880, eligibleProviderCount: 0 },
+    {
+      groupId: 4,
+      groupName: "Preferred",
+      multiplier: 4500,
+      eligibleProviderCount: 2,
+    },
+    {
+      groupId: 5,
+      groupName: "Value",
+      multiplier: 2000,
+      eligibleProviderCount: 1,
+    },
+    { groupId: 7, multiplier: 0, eligibleProviderCount: 1 },
+    null,
+  ])
+  expect(getAccountSiteModelListProfile(SITE_TYPES.APIONE).groupSemantics).toBe(
+    "account-or-runtime-key",
+  )
+  expect(snapshot.model_list_source?.actionPolicy?.supportsGroupFiltering).toBe(
+    true,
+  )
+  const model = snapshot.data[0]!
+  expect(model.enable_groups).toEqual(["5", "4"])
+  expect(model.groupDisplayNames).toEqual({ "4": "Preferred", "5": "Value" })
+  expect(snapshot.groupAccess).toMatchObject({
+    kind: "compatible-priced-fallback",
+  })
+  expect(snapshot.groupRatios).toEqual({ "5": 0.2, "4": 0.45 })
+  expect(calculateModelPrice(model, snapshot.groupRatios["5"]!)).toMatchObject({
+    usdPerMillionTokens: {
+      input: 0.8,
+      output: 4,
+      cacheRead: expect.closeTo(0.04, 10),
+      cacheWrite: 1,
+      cacheWrite1h: 1.6,
+    },
+  })
+  expect(model.pricingPlan?.rates.input?.amount).toBe(4)
+})
+
+it("starts at the first context tier and switches after its inclusive ceiling", () => {
+  const model = squareModel({
+    ...standard,
+    inputPriceMicro: "1400000",
+    outputPriceMicro: "4400000",
+    cacheReadPriceMicro: "260000",
+    contextTiers: [
+      {
+        threshold: "32000",
+        inputPriceMicro: "825000",
+        outputPriceMicro: "3301000",
+        cacheReadPriceMicro: "0",
+      },
+      {
+        threshold: "300000",
+        inputPriceMicro: "1400000",
+        outputPriceMicro: "4400000",
+      },
+    ],
+  }).data[0]!
+  const plan = model.pricingPlan!
+  expect(plan.rates).toMatchObject({
+    input: { amount: 0.825 },
+    output: { amount: 3.301 },
+    cacheRead: { amount: 0.26 },
+  })
+  expect(plan.rules).toMatchObject([
+    {
+      conditions: [{ axis: "inputTokens", min: 32001 }],
+      rates: { input: { amount: 1.4 }, output: { amount: 4.4 } },
+    },
+  ])
+  for (const [inputTokens, expected] of [
+    [32000, 0.37125],
+    [32001, 0.63],
+  ] as const) {
+    const quote = quoteCanonicalModelPrice(
+      model,
+      { purpose: "token-index", inputTokens, usage: { input: 1 } },
+      { groupMultiplier: 0.45 },
+    )
+    expect(quote.status).toBe("complete")
+    expect(quote.amount).toBeCloseTo(expected, 8)
+  }
+  expect(plan.limits?.inputTokens).toBe(300000)
+  expect(model.groupAccess?.kind).toBe("not-applicable")
+})
+
+it("recognizes explicit token rates and long-context premiums with native overrides", () => {
+  const plan = squareModel({
+    ...standard,
+    billingMode: "token",
+    has1mContext: true,
+    context1mThreshold: "100000",
+    inputPremiumNum: "2",
+    inputPremiumDenom: "1",
+    outputPremiumNum: "3",
+    outputPremiumDenom: "2",
+    context1mCacheReadPriceMicro: "500000",
+  }).data[0]!.pricingPlan!
+  expect(plan.rules).toMatchObject([
+    {
+      conditions: [{ min: 100001 }],
+      rates: {
+        input: { amount: 8 },
+        output: { amount: 30 },
+        cacheRead: { amount: 0.5 },
+        cacheWrite: { amount: 10 },
+      },
+    },
+  ])
+})
+
+it.each([
+  [{ ...standard, perImageNanoUsd: "47100000" }, "image", "image", 0.0471],
+  [
+    { billingMode: "request", perImageNanoUsd: "50000000" },
+    "image",
+    "image",
+    0.05,
+  ],
+  [
+    { billingMode: "duration", perSecondNanoUsd: "240000000" },
+    "videoSeconds",
+    "second",
+    0.24,
+  ],
+] as const)(
+  "keeps native media units ahead of token placeholders (%j)",
+  (price, meter, unit, amount) => {
+    const model = squareModel(price).data[0]!
+    expect(model.pricingPlan?.rates).toEqual({
+      [meter]: { unit, amount, currency: "USD", per: 1 },
+    })
+    expect(model.quota_type).toBe(1)
+    expect(model.token_price_usd_per_million).toBeUndefined()
+  },
+)
+
+it("prefers the published resolution table and collapses identical rows", () => {
+  const entry = { resolution: "768p", perSecondNanoUsd: "80000000" }
+  const plan = squareModel({
+    billingMode: "duration",
+    perSecondNanoUsd: "100000000",
+    videoRates: [
+      entry,
+      entry,
+      { resolution: "2k", perSecondNanoUsd: "130000000" },
+    ],
+  }).data[0]!.pricingPlan!
+  expect(plan.rates).toEqual({})
+  expect(plan.rules).toMatchObject([
+    {
+      conditions: [{ axis: "videoQuality", value: "768p" }],
+      rates: { videoSeconds: { amount: 0.08 } },
+    },
+    {
+      conditions: [{ axis: "videoQuality", value: "2k" }],
+      rates: { videoSeconds: { amount: 0.13 } },
+    },
+  ])
+})
+
+it("distinguishes video output tokens from seconds and from free input", () => {
+  const plan = squareModel({
+    billingMode: "token",
+    inputPriceMicro: "0",
+    outputPriceMicro: "10700000",
+    videoRates: [
+      {
+        resolution: "480p",
+        inputVideo: "without",
+        outputPriceMicro: "10700000",
+      },
+      {
+        resolution: "1080p",
+        inputVideo: "without",
+        outputPriceMicro: "11700000",
+      },
+    ],
+  }).data[0]!.pricingPlan!
+  expect(plan.rules.map((r) => r.rates.videoOutput?.amount)).toEqual([
+    10.7, 11.7,
+  ])
+  expect(plan.rates.input).toBeUndefined()
+})
+
+it("does not fall through to token placeholders on invalid or unknown billing", () => {
+  for (const price of [
+    { ...standard, billingMode: "unknown" },
+    { ...standard, perImageNanoUsd: "?" },
+    { ...standard, inputPriceMicro: "9".repeat(400) },
+  ]) {
+    expect(squareModel(price).data[0]!.price_metadata?.precision).toBe(
+      "unavailable",
+    )
+  }
+})
+
+it("keeps the ordinary video token price separate from a cheaper reference-video rate", () => {
+  const model = squareModel({
+    billingMode: "token",
+    inputPriceMicro: "0",
+    outputPriceMicro: "10700000",
+    videoRates: [
+      {
+        resolution: "480p",
+        inputVideo: "without",
+        outputPriceMicro: "10700000",
+      },
+      {
+        resolution: "480p",
+        inputVideo: "with",
+        generationMode: "video_reference",
+        outputPriceMicro: "6400000",
+      },
+    ],
+  }).data[0]!
+  expect(model.pricingPlan?.rates.videoOutput?.amount).toBe(10.7)
+  expect(
+    quoteCanonicalModelPrice(
+      model,
+      {
+        purpose: "token-index",
+        usage: {},
+        videoQuality: "480p",
+        videoInput: "with-video",
+      },
+      {},
+    ),
+  ).toMatchObject({ status: "complete", amount: 6.4 })
+  expect(
+    quoteCanonicalModelPrice(model, { purpose: "token-index", usage: {} }, {})
+      .status,
+  ).not.toBe("complete")
+})
+
+it("previews the cheapest output rate first even when extra video input charges are unresolved", () => {
+  const plan = squareModel({
+    videoRates: [
+      { resolution: "1080p", perSecondNanoUsd: "65000000" },
+      {
+        resolution: "1080p",
+        generationMode: "text_to_video",
+        perSecondNanoUsd: "65000000",
+      },
+      {
+        resolution: "540p",
+        generationMode: "image_to_video",
+        perSecondNanoUsd: "35000000",
+      },
+      { resolution: "540p", inputPriceMicro: "20000" },
+    ],
+  }).data[0]!.pricingPlan!
+  expect(plan.rules.map((r) => r.rates.videoSeconds?.amount)).toEqual([
+    0.035, 0.065,
+  ])
+  expect(plan.source.hasUnpricedCharges).toBe(true)
+})
+
+it("exposes explicit-token API group rates without replacing the square's headline", () => {
+  const model = squareModel({ ...standard, billingMode: "token" }, [
+    {
+      groupId: 3,
+      groupName: "Full",
+      eligibleProviderCount: 1,
+      multiplier: 7000,
+    },
+  ]).data[0]!
+  expect(model.pricingPlan?.rates.input?.amount).toBe(4)
+  expect(model.publishedOffers).toMatchObject([
+    {
+      scope: { id: "3", kind: "reference" },
+      pricingPlan: {
+        rates: { input: { amount: 2.8 }, output: { amount: 14 } },
+      },
+    },
+  ])
+})
+
+it("does not mistake an unpriced video placeholder for a published unconditional rate", () => {
+  const model = squareModel({
+    inputPriceMicro: "0",
+    outputPriceMicro: "0",
+    videoRates: [
+      { resolution: "720p", inputVideo: "with", outputPriceMicro: "6400000" },
+    ],
+  }).data[0]!
+  expect(model.price_metadata?.precision).toBe("unavailable")
+  expect(model.pricingPlan?.rates.videoOutput).toBeUndefined()
+})
+
+it("distinguishes unset alternate prices from a new personalized tariff in the audit", () => {
+  const audit = (memberPrice: unknown) =>
+    scanPricingPacket(SITE_TYPES.APIONE, "catalog", {
+      items: [{ price: standard, memberPrice, webPrice: null }],
+    }).filter((row) => row.code === "unknown-key")
+  expect(audit(null)).toEqual([])
+  expect(audit({ inputPriceMicro: "100000" })).toHaveLength(1)
+})
+
+it("keeps invalid, empty and unsupported catalogues distinct", () => {
+  expect(buildApioneCatalog(parseSquare({ items: [] })).data).toEqual([])
+  expect(
+    squareModel({ ...standard, contextTiers: [{ threshold: "bad" }] }).data[0]
+      ?.price_metadata?.precision,
+  ).toBe("unavailable")
+  const model = squareModel({
+    billingMode: "duration",
+    videoRates: [
+      { resolution: "720p", perSecondNanoUsd: "120000000" },
+      { resolution: "720p", perSecondNanoUsd: "180000000" },
+    ],
+  }).data[0]!
+  expect(model.price_metadata?.unavailable_reason).toBe("unsupported-rule")
 })
