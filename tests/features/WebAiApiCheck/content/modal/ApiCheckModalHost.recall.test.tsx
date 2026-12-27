@@ -665,6 +665,62 @@ describe("page API check session", () => {
     expect(result.current.view.notes).toBe("")
   })
 
+  it.each([false, true])(
+    "saves only the selected model's results and clears an unchanged draft (new result %s)",
+    async (testSelected) => {
+      vi.mocked(sendWebAiApiCheckMessage).mockImplementation(
+        async (type, data) => {
+          if (type === messages.FetchModels)
+            return { success: true, modelIds: ["model-a", "model-b"] }
+          if (type === messages.SaveProfile) return savedProfile
+          if (type === messages.RunProbe && data && "probeId" in data)
+            return {
+              success: true,
+              result: {
+                id: data.probeId,
+                status: STATUS.Pass,
+                latencyMs: 1,
+                summary: "OK",
+              },
+            }
+          return { success: false }
+        },
+      )
+      const { result } = renderHook(useApiCheckModalViewModel)
+      await open()
+      await waitFor(() => expect(result.current.view.modelId).toBe("model-a"))
+      await act(async () => result.current.actions.runProbe(PROBE.Models))
+      act(() => result.current.actions.setModelId("model-b"))
+      if (testSelected)
+        await act(async () =>
+          result.current.actions.runProbe(PROBE.TextGeneration),
+        )
+      const modelsResult = () =>
+        result.current.view.probes.find((p) => p.id === PROBE.Models)?.result
+      expect(modelsResult()?.status).toBe(STATUS.Pass)
+      await act(async () => result.current.actions.saveProfile())
+      expect(getApiCheckMessageCalls(messages.SaveProfile)).toHaveLength(1)
+      if (testSelected) {
+        expect(
+          upsertVerificationHistorySummaryMock,
+        ).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({
+            targetKey: "profile:p:model:model-b",
+            probes: [expect.objectContaining({ id: PROBE.TextGeneration })],
+          }),
+        )
+      } else expect(upsertVerificationHistorySummaryMock).not.toHaveBeenCalled()
+      act(() => result.current.actions.minimize())
+      act(() => result.current.actions.restore())
+      expect(modelsResult()?.status).toBe(STATUS.Pass)
+      act(() => result.current.actions.close())
+      await open("")
+      expect(result.current.view.restoredDraft).toBe(false)
+      expect(result.current.view.apiKey).toBe("")
+      expect(modelsResult()).toBeFalsy()
+    },
+  )
+
   it("keeps a model authenticity report on minimize and retires the unchanged draft after saving credentials", async () => {
     vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) => {
       if (type === messages.FetchModels)
