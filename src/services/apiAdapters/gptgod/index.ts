@@ -18,6 +18,7 @@ import {
   gptgodSession,
   GptGodSignedOutError,
 } from "~/services/apiService/gptgod/transport"
+import { UnchangedRejectedCookieError } from "~/services/apiTransport/cookieOperationSession"
 import {
   API_ERROR_CODES,
   ApiError,
@@ -53,6 +54,7 @@ async function readAccountWithBackup(request: ApiServiceRequest) {
     return { id: facts.identity.id, facts, usedBackup: false }
   } catch (error) {
     if (
+      error instanceof UnchangedRejectedCookieError ||
       !isAuthenticationRequiredError(error) ||
       !request.accountId ||
       !request.auth.userId

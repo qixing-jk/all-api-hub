@@ -6,6 +6,7 @@ Four additional check-in test files use the existing Web Locks isolation helper.
 
 ## PR #2227 verification
 
+- On `4e8029d37a` an unchanged browser login could replace GPT-GOD's sign-out message and repeat the failed backup read. [Reproduction](artifacts/s4/paired-red2.log) and [1,727 passing checks](artifacts/s4/scoped5.log) cover preserving the original error and skipping that second gateway request. The shared Cookie transport keeps its existing 401 contract. A paired Cubence test now admits recovery on both simulated browser targets and verifies that only Chrome retries.
 - On `e7afff4089` GPT-GOD missed the browser retry after a native HTTP 401 with code -4, both with and without a rejected backup. [Before](artifacts/s4/gpt-red.log) and [after](artifacts/s4/gpt-green.log) show recovery now follows an unsuccessful backup when the console established sign-out. A working backup still wins. An unrelated 401 cannot initiate a browser retry.
 - [Xiaoen](artifacts/s4/xiao-red.log) lost the original sign-out explanation when the browser had the rejected login. [PM-Plan](artifacts/s4/job-161143361329.log) lost it without Cookie read permission. These now retain the site's rejection. Nofxone retains its existing permission guidance. SharedChat's conformance fixture now supplies the identity that refresh checks before quota. [Service and component regressions](artifacts/s4/scoped2.log) include the permission cases.
 - [Default Chromium](artifacts/s4/default2.log) passed ten scenarios plus build. The two console cases also work with optional permissions, so they now run from [the default suite](../../e2e/consoleSavedRead.spec.ts) to keep the serialized permission suite within its budget. [DNR Chromium](artifacts/s4/dnr2.log) passed ten scenarios plus build in 4.5 minutes locally. No CI deadline changed.
@@ -71,7 +72,7 @@ login setup and write retries remain outside this increment.
 
 ## Evidence and limits
 
-The [browser scenario](../../e2e/dnrRequired/consoleSavedRead.spec.ts) triggered
+The [browser scenario](../../e2e/consoleSavedRead.spec.ts) triggered
 16 row refreshes in the real extension against controlled responses. The first
 eight returned another valid identity. The second eight returned the saved
 identity. Tests checked stored status, preserved IDs and Cookie values, and

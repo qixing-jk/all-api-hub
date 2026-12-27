@@ -18,6 +18,11 @@ import {
 import { installCookieTransport } from "~~/tests/test-utils/cookieTransport"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
+vi.mock("~/utils/i18n/core", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("~/utils/i18n/core")>()),
+  t: (key: string, options?: { message?: string }) => options?.message ?? key,
+}))
+
 afterEach(() => {
   vi.restoreAllMocks()
 })
@@ -201,24 +206,44 @@ it("recovers a Krill HTTP 401 even without a provider message", async () => {
   expect(cookies).toHaveBeenCalled()
 })
 
+async function gptGodLogin(unchanged: boolean) {
+  const site = consoles.find((s) => s.site === SITE_TYPES.GPTGOD)!
+  const { cookies } = installCookieTransport(
+    site.cookie,
+    new URL(site.origin).hostname,
+  )
+  const [login] = await cookies({})
+  cookies.mockResolvedValue([
+    unchanged ? { ...login!, value: "saved" } : login!,
+    { ...login!, name: "EGG_SESS.sig", value: "test" },
+  ])
+  cookies.mockClear()
+  return { site, cookies }
+}
+
+it("retains GPT-GOD's sign-out reason when the browser login is unchanged", async () => {
+  const { site, cookies } = await gptGodLogin(true)
+  vi.spyOn(accountQueries, "getAccountById").mockResolvedValue(null)
+  const identity = vi.fn(() =>
+    HttpResponse.json({ code: -4, msg: "Please log in again" }),
+  )
+  server.use(http.get(site.origin + site.path, identity))
+  const result = await refresh(site)(saved(site))
+  expect(result.success).toBe(false)
+  expect(cookies).toHaveBeenCalled()
+  expect(identity).toHaveBeenCalledOnce()
+  expect(result.healthStatus.message).toContain("Please log in again")
+})
+
 it.each([
   { code: -4, backup: false, recover: true },
   { code: -4, backup: true, recover: true },
   { code: 401, backup: true, recover: false },
+  { code: -4, backup: true, recover: false, unchanged: true },
 ])(
-  "checks GPT-GOD browser recovery after HTTP 401 code $code (rejected backup: $backup)",
-  async ({ code, backup, recover }) => {
-    const site = consoles.find((s) => s.site === SITE_TYPES.GPTGOD)!
-    const { cookies } = installCookieTransport(
-      site.cookie,
-      new URL(site.origin).hostname,
-    )
-    const [login] = await cookies({})
-    cookies.mockResolvedValue([
-      login!,
-      { ...login!, name: "EGG_SESS.sig", value: "fixture" },
-    ])
-    cookies.mockClear()
+  "checks GPT-GOD browser recovery after HTTP 401 code $code (rejected backup: $backup, recovery: $recover)",
+  async ({ code, backup, recover, unchanged = false }) => {
+    const { site, cookies } = await gptGodLogin(unchanged)
     vi.spyOn(accountQueries, "getAccountById").mockResolvedValue(
       buildSiteAccount({
         site_type: site.site,
@@ -252,7 +277,8 @@ it.each([
     ])
     expect(result.success).toBe(recover)
     expect(result).not.toHaveProperty("authUpdate")
-    if (!recover) expect(cookies).not.toHaveBeenCalled()
+    if (code !== -4) expect(cookies).not.toHaveBeenCalled()
+    if (unchanged) expect(cookies).toHaveBeenCalled()
   },
 )
 

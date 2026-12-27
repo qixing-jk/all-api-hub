@@ -1,6 +1,9 @@
 import { CONSOLE_COOKIE_SESSIONS } from "~/services/accountSiteDefinitions/cookieSessions"
 import { GPTGOD_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
-import { createCookieOperationSession } from "~/services/apiTransport/cookieOperationSession"
+import {
+  createCookieOperationSession,
+  UnchangedRejectedCookieError,
+} from "~/services/apiTransport/cookieOperationSession"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { fetchApi } from "~/services/apiTransport/request"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
@@ -107,6 +110,7 @@ export async function fetchGptGodEnvelope(
   try {
     body = await fetchGptGodRaw(request, endpoint, options)
   } catch (error) {
+    if (error instanceof UnchangedRejectedCookieError) throw error
     if (error instanceof ApiError && error.statusCode === 401) {
       const SessionError =
         error.upstreamCode === String(GPTGOD_RESPONSE_CODES.Unauthenticated)
