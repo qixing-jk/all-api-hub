@@ -124,6 +124,10 @@ export const MODELFLARE_USER_ID_HEADER_NAME = "X-ModelFlare-User"
 export const QULINK_HOSTNAMES = ["qulink.cyou"] as const
 export const QULINK_USER_ID_KEY = "dist_user_id"
 
+export const A6API_ORIGIN = "https://a6api.cc"
+export const A6API_USER_ID_KEY = "a6api_session_user_id"
+export const A6API_FREE_TOKEN_CHECK_IN_PAGE = "/#/free-token"
+
 export const AIHUBMIX_API_ORIGIN = "https://aihubmix.com"
 export const AIHUBMIX_WEB_ORIGIN = "https://console.aihubmix.com"
 export const AIHUBMIX_LOGIN_PATH = "/sign-in"

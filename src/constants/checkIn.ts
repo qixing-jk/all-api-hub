@@ -68,6 +68,7 @@ export const AUTO_CHECKIN_METHOD_IDS = {
   KakouAiDailyCheckIn: "kakouai:daily-checkin",
   SuixiangDailyCheckIn: "suixiang:daily-checkin",
   LunaAiDailyCheckIn: "luna-ai:daily-checkin",
+  A6ApiFreeTokenCheckIn: "a6api:free-token-checkin",
 } as const
 
 export const OAUTH_VERIFICATION_MESSAGE_KEY =
@@ -169,6 +170,11 @@ export const CHECK_IN_AVAILABILITY_MESSAGE_KEYS = {
   HanhegufeiHold: "autoCheckin:methods.hanhegufei.hold",
   HanhegufeiMigration: "autoCheckin:methods.hanhegufei.migration",
   HanhegufeiIneligible: "autoCheckin:methods.hanhegufei.ineligible",
+} as const
+
+export const CHECK_IN_VERIFICATION_COOLDOWN_UNITS = {
+  Minute: "minute",
+  Second: "second",
 } as const
 
 export const CHECK_IN_METHOD_AVAILABILITIES = {

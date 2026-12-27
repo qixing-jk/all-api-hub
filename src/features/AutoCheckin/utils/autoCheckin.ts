@@ -5,6 +5,7 @@ import {
   AGENT_ROUTER_AUTHORIZATION_MESSAGES,
   AUTO_CHECKIN_METHOD_IDS,
   CHECK_IN_CAMPAIGN_END_MESSAGES,
+  CHECK_IN_VERIFICATION_COOLDOWN_UNITS,
   JARVIS_AI_CHECK_IN_MESSAGE_KEYS,
   OAUTH_VERIFICATION_MESSAGE_KEY,
 } from "~/constants/checkIn"
@@ -402,6 +403,25 @@ export function translateAutoCheckinMessageKey(
         "autoCheckin:providerFallback.checkinRulesConfirmation",
         messageParams,
       )
+    case "autoCheckin:providerFallback.checkinVerificationLimited": {
+      const unit = messageParams?.cooldownUnit
+      const cooldown =
+        unit === CHECK_IN_VERIFICATION_COOLDOWN_UNITS.Minute
+          ? t(
+              "autoCheckin:providerFallback.checkinVerificationMinutes",
+              messageParams,
+            )
+          : unit === CHECK_IN_VERIFICATION_COOLDOWN_UNITS.Second
+            ? t(
+                "autoCheckin:providerFallback.checkinVerificationSeconds",
+                messageParams,
+              )
+            : undefined
+      return t(
+        "autoCheckin:providerFallback.checkinVerificationLimited",
+        cooldown ? { ...messageParams, cooldown } : messageParams,
+      )
+    }
     case "autoCheckin:providerFallback.checkinVerificationRequired":
       return t(
         "autoCheckin:providerFallback.checkinVerificationRequired",

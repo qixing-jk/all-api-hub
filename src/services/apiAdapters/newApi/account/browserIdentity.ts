@@ -1,6 +1,6 @@
 import { readIdentityCookieState } from "~/services/accountBrowserSession/localIdentityState"
 import {
-  compatibleStoredUserHint,
+  readStoredUserWithFallback,
   resolveNewApiStoredUserHint,
 } from "~/services/accountBrowserSession/newApiStoredUserHint"
 import { normalizeAccountIdentity } from "~/services/accounts/identity/accountIdentity"
@@ -40,12 +40,9 @@ export const newApiBrowserIdentity: AccountBrowserIdentityCapability = {
       : null
   },
   observe({ origin, siteType, candidateUserIds }) {
-    const primaryHint = resolveNewApiStoredUserHint(siteType)
-    const user =
-      primaryHint.read() ??
-      (primaryHint === compatibleStoredUserHint
-        ? null
-        : compatibleStoredUserHint.read())
+    const user = readStoredUserWithFallback(
+      resolveNewApiStoredUserHint(siteType),
+    )
     // Legacy New API checks the user header against its Cookie session:
     // https://github.com/QuantumNous/new-api/blob/v0.9.0/middleware/auth.go#L72-L99
     // A unique saved candidate can supply a missing hint, but passive detection

@@ -187,6 +187,10 @@
     }
   },
   "methods": {
+    "a6ApiFreeToken": {
+      "description": "Nhận điểm danh Free Tokens hằng ngày để mở khóa các mô hình miễn phí hôm nay. Xác minh trượt của trang được tự động hoàn tất và kết quả được xác nhận bằng cách đọc trạng thái trang.",
+      "name": "Điểm danh Free Tokens hằng ngày của {{source}}"
+    },
     "bizDecipherFreeGift": {
       "description": "Chỉ nhận quà miễn phí hằng ngày. Hãy vào trang web để tham gia lượt quay tốn điểm hoặc số dư.",
       "name": "Quà miễn phí hằng ngày của {{source}}"
@@ -224,6 +228,7 @@
       "name": "Điểm danh bằng đăng nhập vào {{source}}"
     },
     "sources": {
+      "a6Api": "A6API",
       "agentRouter": "Agent Router",
       "aiRouter": "AI-ROUTER",
       "apiKeyCasa": "ApiKey Casa",
@@ -296,7 +301,10 @@
     "checkinRulesConfirmation": "Hãy đọc quy định điểm danh trên trang web. Nếu đồng ý, hãy xác nhận và điểm danh tại đó, sau đó làm mới tài khoản trong tiện ích. {{checkInUrl}}",
     "checkinSessionUnconfirmed": "Chưa thể xác nhận kết quả điểm danh. Hãy đăng nhập vào trang web bằng tài khoản này và kiểm tra lịch sử của ngày bạn đã điểm danh trước khi thử lại.",
     "checkinSuccessful": "Điểm danh thành công",
+    "checkinVerificationLimited": "Trang web tạm thời giới hạn số lần xác minh{{cooldown}}. Hãy thử lại sau trên trang điểm danh. {{checkInUrl}}",
+    "checkinVerificationMinutes": " ({{cooldown}} phút)",
     "checkinVerificationRequired": "Hoàn tất xác minh trên trang điểm danh. Kiểm tra lịch sử điểm danh hôm nay rồi làm mới tài khoản trong tiện ích. {{checkInUrl}}",
+    "checkinVerificationSeconds": " ({{cooldown}} giây)",
     "creditDelayed": "Điểm danh thành công. Điểm sẽ được cộng sau.",
     "dailyLoginCookie": "Hãy đăng nhập lại vào trang web hôm nay bằng cùng tài khoản này. Trong phần chỉnh sửa tài khoản, hãy nhập phiên hiện tại. Lưu rồi thử điểm danh lại.",
     "dailyLoginRequired": "Hãy đăng nhập lại vào trang web hôm nay bằng cùng tài khoản này. Trong phần chỉnh sửa tài khoản, hãy nhập phiên hiện tại nếu dùng Cookie hoặc thiết lập cách đăng nhập nếu dùng mã thông báo. Lưu rồi thử điểm danh lại.",

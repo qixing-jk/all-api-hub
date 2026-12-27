@@ -1,6 +1,7 @@
 import { tryParseHttpUrl } from "~/utils/core/urlParsing"
 
 import {
+  A6API_ORIGIN,
   AGENT_ROUTER_ORIGIN,
   QULINK_HOSTNAMES,
   SITE_TYPES,
@@ -22,6 +23,21 @@ export function isQulinkBaseUrl(baseUrl: string): boolean {
   try {
     const hostname = new URL(baseUrl).hostname.toLowerCase()
     return QULINK_HOSTNAMES.some((candidate) => candidate === hostname)
+  } catch {
+    return false
+  }
+}
+
+/** Match only the verified A6API deployment, without embedded URL credentials. */
+export function isA6ApiBaseUrl(value: string | undefined): boolean {
+  try {
+    const url = new URL(value ?? "")
+    return (
+      !url.username &&
+      !url.password &&
+      url.protocol === "https:" &&
+      url.origin === A6API_ORIGIN
+    )
   } catch {
     return false
   }

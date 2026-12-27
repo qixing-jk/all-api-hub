@@ -290,7 +290,8 @@
         "forMethod": "Ruta de la API de {{method}} (opcional)",
         "invalid": "Introduce una ruta del mismo sitio que empiece por /, sin host, consulta ni fragmento.",
         "label": "Ruta de la API de check-in (opcional)",
-        "otherMethodDesc": "Esta ruta de API solo se usa con el método indicado arriba y no afecta al centro de recompensas."
+        "otherMethodDesc": "Esta ruta de API solo se usa con el método indicado arriba y no afecta al centro de recompensas.",
+        "unaffectedMethod": "Esta ruta solo se aplica al método indicado arriba. No afecta a «{{selected}}»."
       },
       "selection": {
         "automatic": "Con el check-in automático activado, se vuelve a detectar si el método deja de ser compatible.",

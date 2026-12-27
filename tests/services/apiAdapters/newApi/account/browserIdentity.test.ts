@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES, type AccountSiteType } from "~/constants/siteType"
 import * as siteDefinitions from "~/services/accountSiteDefinitions"
+import {
+  A6API_ORIGIN,
+  A6API_USER_ID_KEY,
+} from "~/services/accountSiteDefinitions/identifiers"
 import { apiyiContentSessionExtractor } from "~/services/accountSiteOnboarding/contentSession/apiyi"
 import { newApiBrowserIdentity } from "~/services/apiAdapters/newApi/account/browserIdentity"
-
-const origin = "https://identity.example.invalid"
 
 describe("New API family passive browser identity", () => {
   beforeEach(() => {
@@ -27,6 +29,7 @@ describe("New API family passive browser identity", () => {
     siteType: AccountSiteType,
     expectedId: string,
     candidateUserIds: string[] = [],
+    origin = "https://identity.example.invalid",
   ) {
     const observation = newApiBrowserIdentity.observe({
       origin,
@@ -98,6 +101,13 @@ describe("New API family passive browser identity", () => {
     )
     localStorage.setItem("user", JSON.stringify({ id: 99 }))
     await verifyHint(SITE_TYPES.NEW_API, "99")
+  })
+
+  it("keeps the A6API onboarding hint out of passive verification", async () => {
+    vi.stubGlobal("location", { origin: A6API_ORIGIN })
+    localStorage.setItem(A6API_USER_ID_KEY, "17")
+    localStorage.setItem("user", JSON.stringify({ id: 99 }))
+    await verifyHint(SITE_TYPES.NEW_API, "99", [], A6API_ORIGIN)
   })
 
   it("uses Qulink's stored identity header for a read-only self verification", async () => {

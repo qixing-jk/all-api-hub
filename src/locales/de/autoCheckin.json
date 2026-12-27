@@ -191,6 +191,10 @@
     }
   },
   "methods": {
+    "a6ApiFreeToken": {
+      "description": "Holt den täglichen Free-Tokens-Check-in ab, der die heutigen kostenlosen Modelle freischaltet. Die Slider-Prüfung der Website wird automatisch gelöst und das Ergebnis durch Auslesen des Website-Status bestätigt.",
+      "name": "{{source}} Free-Tokens-Tagescheck-in"
+    },
     "bizDecipherFreeGift": {
       "description": "Holt nur das tägliche Gratisgeschenk ab. An Ziehungen, die Punkte oder Guthaben kosten, nehmen Sie direkt auf der Website teil.",
       "name": "Tägliches Gratisgeschenk von {{source}}"
@@ -228,6 +232,7 @@
       "name": "Check-in durch Anmeldung bei {{source}}"
     },
     "sources": {
+      "a6Api": "A6API",
       "agentRouter": "Agent Router",
       "aiRouter": "AI-ROUTER",
       "apiKeyCasa": "ApiKey Casa",
@@ -300,7 +305,10 @@
     "checkinRulesConfirmation": "Lies die Check-in-Regeln auf der Website. Wenn du einverstanden bist, bestätige sie und checke dort ein. Aktualisiere dann dein Konto in der Erweiterung. {{checkInUrl}}",
     "checkinSessionUnconfirmed": "Check-in nicht bestätigt. Melde dich mit diesem Konto auf der Website an und prüfe den Eintrag für den Tag des Versuchs, bevor du es erneut versuchst.",
     "checkinSuccessful": "Check-in erfolgreich",
+    "checkinVerificationLimited": "Die Website hat die Verifizierungsversuche vorübergehend begrenzt{{cooldown}}. Versuchen Sie es später auf der Check-in-Seite erneut. {{checkInUrl}}",
+    "checkinVerificationMinutes": " ({{cooldown}} Min.)",
     "checkinVerificationRequired": "Schließen Sie die Verifizierung auf der Check-in-Seite ab. Prüfen Sie den heutigen Eintrag und aktualisieren Sie dann das Konto in der Erweiterung. {{checkInUrl}}",
+    "checkinVerificationSeconds": " ({{cooldown}} Sek.)",
     "creditDelayed": "Check-in erfolgreich. Die Punkte werden später gutgeschrieben.",
     "dailyLoginCookie": "Melde dich heute mit diesem Konto erneut auf der Website an. Importiere unter „Konto bearbeiten“ die aktuelle Sitzung. Speichere und versuche den Check-in erneut.",
     "dailyLoginRequired": "Melde dich heute mit diesem Konto erneut auf der Website an. Importiere unter „Konto bearbeiten“ bei Cookie-Authentifizierung die aktuelle Sitzung oder richte bei Token-Authentifizierung die Anmeldung ein. Speichere und versuche den Check-in erneut.",
