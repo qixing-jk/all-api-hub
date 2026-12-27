@@ -15,6 +15,7 @@ import {
   accountBalanceScope,
 } from "~/services/accounts/balanceSnapshot"
 import { normalizeAccountIdentity } from "~/services/accounts/identity/accountIdentity"
+import { ACCOUNT_REFRESH_FAILURE_MODES } from "~/services/accounts/refresh/constants"
 import { balancePosition, observeAmount } from "~/services/amounts/balance"
 import {
   ASSET_KINDS,
@@ -518,8 +519,15 @@ export async function refreshAccountData(
         : undefined,
     )
   } catch (error) {
-    if (getSub2ApiAuthPersistenceStatus(error)) {
+    const persistenceStatus = getSub2ApiAuthPersistenceStatus(error)
+    if (persistenceStatus) {
       return {
+        ...(request.allowAccountCredentialRecovery &&
+        request.accountId &&
+        persistenceStatus ===
+          SUB2API_AUTH_PERSISTENCE_STATUSES.IDENTITY_MISMATCH
+          ? { failureMode: ACCOUNT_REFRESH_FAILURE_MODES.UnverifiedAccount }
+          : {}),
         success: false,
         healthStatus: createAuthPersistenceFailureHealthStatus(),
       }

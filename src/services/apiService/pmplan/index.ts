@@ -1,3 +1,4 @@
+import { defineCookieAccountRefresh } from "~/services/accountCredentialRecovery/savedRead"
 import type {
   AccountData,
   ApiServiceAccountRequest,
@@ -6,10 +7,17 @@ import { PMPLAN_SESSION_COOKIE_NAME } from "~/services/accountSiteDefinitions/co
 import { SITE_TYPES } from "~/services/accountSiteDefinitions/identifiers"
 import { runAbortableTask } from "~/services/apiTransport/abortableTask"
 import { createCookieOperationSession } from "~/services/apiTransport/cookieOperationSession"
-import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
+import {
+  API_ERROR_CODES,
+  ApiError,
+  isAuthenticationRequiredError,
+} from "~/services/apiTransport/errors"
 import { isSafeHttpMethod } from "~/services/apiTransport/httpMethods"
 import { fetchApi } from "~/services/apiTransport/request"
-import type { ApiServiceRequest } from "~/services/apiTransport/type"
+import type {
+  ApiResponseErrorDecoder,
+  ApiServiceRequest,
+} from "~/services/apiTransport/type"
 import { isRecord } from "~/utils/core/object"
 
 import { PMPLAN_ENDPOINTS } from "./constants"
@@ -22,6 +30,36 @@ const session = createCookieOperationSession({
   origin: (request) => getPmplanOrigin(request.baseUrl),
   loginCookieName: PMPLAN_SESSION_COOKIE_NAME,
 })
+const pmplanSavedSession = {
+  withSession: <TRequest extends ApiServiceRequest, T>(
+    request: TRequest,
+    run: (request: TRequest) => Promise<T>,
+    rejectedHeader?: string,
+  ) => {
+    const origin = getPmplanOrigin(request.baseUrl)
+    return session.withSession(
+      request.baseUrl === origin ? request : { ...request, baseUrl: origin },
+      run,
+      rejectedHeader,
+    )
+  },
+  forFollowUp: session.forFollowUp,
+}
+
+/** PM-Plan answers rejected console sessions with its `error` envelope. */
+const decodePmplanResponseError: ApiResponseErrorDecoder = (response) => {
+  if (response.ok || !isRecord(response.body)) return null
+  const { error } = response.body
+  const message =
+    typeof error === "string" && error.trim()
+      ? error.trim()
+      : isRecord(error) &&
+          typeof error.message === "string" &&
+          error.message.trim()
+        ? error.message.trim()
+        : undefined
+  return message ? { kind: "http", message } : null
+}
 
 /** Native writes and their readback must share the same captured console login. */
 export function withPmplanSession<TRequest extends ApiServiceRequest, T>(
@@ -61,6 +99,7 @@ async function readRaw(
       },
       {
         endpoint,
+        errorResponseDecoder: decodePmplanResponseError,
         ...prepared.transport,
         options: { ...options, headers, cache: "no-store" },
       },
@@ -112,6 +151,27 @@ export async function fetchAccountData(
     )
   return parsePmplanAccountData(body, request)
 }
+
+type PmplanProfile = { id: string; body: Record<string, unknown> }
+
+export const refreshAccount = defineCookieAccountRefresh<PmplanProfile>({
+  session: pmplanSavedSession,
+  identity: async (request) => {
+    const body = await readRaw(request, PMPLAN_ENDPOINTS.Identity)
+    const user = verifyIdentity(request, body)
+    if (!isRecord(body))
+      throw new ApiError(
+        "Invalid PM-Plan dashboard",
+        undefined,
+        PMPLAN_ENDPOINTS.Identity,
+        API_ERROR_CODES.JSON_PARSE_ERROR,
+      )
+    return { id: user.id, body }
+  },
+  readBalance: async (request, profile) =>
+    parsePmplanAccountData(profile.body, request),
+  isRejected: isAuthenticationRequiredError,
+})
 
 /** Guard the saved identity before each native operation, with no ambient credential fallback. */
 export async function fetchPmplan(

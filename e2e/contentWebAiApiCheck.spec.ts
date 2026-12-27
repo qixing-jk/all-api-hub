@@ -11,6 +11,10 @@ import {
   getApiCredentialProfileVerifyProbeTestId,
 } from "~/features/ApiCredentialProfiles/testIds"
 import {
+  API_CHECK_MODAL_CLOSED_EVENT,
+  type ApiCheckModalClosedDetail,
+} from "~/features/WebAiApiCheck/content/events"
+import {
   getWebAiApiCheckProbeTestId,
   WEB_AI_API_CHECK_TEST_IDS,
 } from "~/features/WebAiApiCheck/content/testIds"
@@ -408,6 +412,143 @@ test.beforeEach(async ({ context, page }, testInfo) => {
       }),
     })
   })
+})
+
+/** The initial model name also appears as a placeholder before discovery. */
+async function waitForDiscoveredModel(modal: Locator) {
+  const selector = modal.getByRole("combobox", {
+    name: "Model ID",
+    exact: true,
+  })
+  await expect(selector.getByLabel(/^Fetched \d+ models?\.$/)).toBeVisible()
+  await expect(selector).toContainText("gpt-4o-mini")
+  return selector
+}
+
+/** Run the inventory probe after automatic discovery has selected the initial model. */
+async function openWebModelListResult(page: Page) {
+  await seedAutoDetectApiCheckPreferences(
+    await getServiceWorker(page.context()),
+  )
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const { modal } = await openApiCheckModalFromCopiedCredentials(page)
+  const selector = await waitForDiscoveredModel(modal)
+  const models = modal.getByTestId(getWebAiApiCheckProbeTestId("models"))
+  const run = models
+    .locator("[data-verification-summary]")
+    .getByRole("button", { name: "Run", exact: true })
+  await run.click()
+  return { modal, models, run, selector }
+}
+
+test("web model list keeps its filter and selection when choosing a test model", async ({
+  context,
+  page,
+  extensionDir,
+}) => {
+  let requests = 0
+  await context.route(`${API_BASE_URL}/v1/models`, (route) => {
+    requests++
+    return route.fulfill({
+      json: { data: [{ id: "gpt-4o-mini" }, { id: "gpt-4.1" }] },
+    })
+  })
+  const { modal, models, selector } = await openWebModelListResult(page)
+  const active = modal.locator("[data-verification-detail]:not([hidden])")
+  const search = active.getByPlaceholder("Search model ID or vendor")
+  await expect(search).toBeVisible()
+  await search.fill("4.1")
+  await expect(active.getByText("gpt-4o-mini", { exact: true })).toHaveCount(0)
+  const beforeSelection = requests
+  await active.getByRole("button", { name: "Use for testing" }).click()
+  await expect(selector).toContainText("gpt-4.1")
+  await captureVisualViews({
+    page,
+    ready: models,
+    captureTarget: modal,
+    id: "web-model-selection",
+    extensionDir,
+  })
+  await expect(search).toHaveValue("4.1")
+  await expect(active).toContainText(
+    "Selected gpt-4.1 as the current test model.",
+  )
+  await search.clear()
+  await expect(active.getByText("gpt-4o-mini", { exact: true })).toBeVisible()
+  expect(requests).toBe(beforeSelection)
+})
+
+test("web probe completion survives clearing the key before closing", async ({
+  page,
+  extensionDir,
+}) => {
+  const { modal } = await openWebModelListResult(page)
+  const active = modal.getByTestId("verification-active-test")
+  await expect(active).toContainText("Fetched 1 model.")
+  await modal.getByPlaceholder("sk-...").clear()
+  await expect(active).not.toBeVisible()
+  const hint = modal.getByText(enApiCheck.modal.hints.saveWithoutTest)
+  await expect(hint).toBeVisible()
+  await captureVisualViews({
+    page,
+    ready: hint,
+    captureTarget: modal,
+    id: "web-clear-before-close",
+    extensionDir,
+  })
+  const [reason] = await Promise.all([
+    page.evaluate(
+      (eventName) =>
+        new Promise<string>((resolve) => {
+          window.addEventListener(
+            eventName,
+            (event) =>
+              resolve(
+                (event as CustomEvent<ApiCheckModalClosedDetail>).detail.reason,
+              ),
+            { once: true },
+          )
+        }),
+      API_CHECK_MODAL_CLOSED_EVENT,
+    ),
+    modal.getByTestId(WEB_AI_API_CHECK_TEST_IDS.closeButton).click(),
+  ])
+  await expect(modal).not.toBeVisible()
+  expect(reason).toBe("completed")
+})
+
+test("web probe results follow the selected API credentials and model", async ({
+  context,
+  page,
+  extensionDir,
+}) => {
+  const nextUrl = `${TEST_PAGE_ORIGIN}/other`
+  await context.route(`${nextUrl}/v1/models`, (route) =>
+    route.fulfill({
+      json: { data: [{ id: "new-model" }, { id: "other-model" }] },
+    }),
+  )
+  const { modal, models, run, selector } = await openWebModelListResult(page)
+  const active = modal.getByTestId("verification-active-test")
+  await expect(active).toContainText("Fetched 1 model.")
+  await modal.getByLabel("Base URL", { exact: true }).fill(nextUrl)
+  await modal.getByPlaceholder("sk-...").fill("sk-e2e-replacement-key")
+  await expect(selector).toContainText("new-model")
+  await selector.click()
+  await page.getByRole("option", { name: "other-model", exact: true }).click()
+  await expect(selector).toContainText("other-model")
+  await captureVisualViews({
+    page,
+    ready: models,
+    captureTarget: modal,
+    id: "web-target-change",
+    extensionDir,
+  })
+  await expect(models.getByText("Pending", { exact: true })).toBeVisible()
+  await expect(active).not.toContainText("Fetched 1 model.")
+  await run.click()
+  await expect(active).toContainText("Fetched 2 models.")
 })
 
 test("verification result contract for web", async ({ context, page }) => {
@@ -1295,6 +1436,7 @@ test("web needle test plans automatically, follows a context probe and restores 
 test("renders the drawing preview in the Web AI API Check content script", async ({
   context,
   page,
+  extensionDir,
 }) => {
   const fixture = createDrawingServer()
   await new Promise<void>((resolve) =>
@@ -1302,6 +1444,8 @@ test("renders the drawing preview in the Web AI API Check content script", async
   )
   try {
     await seedAutoDetectApiCheckPreferences(await getServiceWorker(context))
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await page.setViewportSize({ width: 1440, height: 900 })
     const { modal } = await openApiCheckModalFromCopiedCredentials(page)
     await modal
       .getByRole("textbox", { name: "Base URL", exact: true })
@@ -1323,6 +1467,22 @@ test("renders the drawing preview in the Web AI API Check content script", async
         ),
       )
       .toBe(true)
+    await modal.getByPlaceholder("sk-...").fill("sk-e2e-replacement-key")
+    const selector = modal.getByRole("combobox", {
+      name: "Model ID",
+      exact: true,
+    })
+    await expect(selector).toContainText("gpt-quality")
+    await captureVisualViews({
+      page,
+      ready: selector,
+      captureTarget: modal,
+      id: "web-drawing-key-change",
+      extensionDir,
+    })
+    await expect(preview).not.toBeAttached()
+    await runDrawing.click()
+    await expect(preview).toBeAttached()
   } finally {
     fixture.server.closeAllConnections()
     await new Promise<void>((resolve) => fixture.server.close(() => resolve()))
@@ -2482,11 +2642,7 @@ test("refreshes models inside the dropdown without changing the selection", asyn
   await page.emulateMedia({ reducedMotion: "reduce" })
   const { contentHost, modal } =
     await openApiCheckModalFromCopiedCredentials(page)
-  const selector = modal.getByRole("combobox", {
-    name: "Model ID",
-    exact: true,
-  })
-  await expect(selector).toContainText("gpt-4o-mini")
+  const selector = await waitForDiscoveredModel(modal)
   await expect(
     modal.getByRole("button", { name: "Fetch models", exact: true }),
   ).toHaveCount(0)
@@ -2831,6 +2987,78 @@ test("selects CLI simulation inside the page API check shadow portal", async ({
     })
   }
 })
+
+for (const source of ["post selection", "two-line input"] as const) {
+  test(`decodes a line-terminated web key from ${source}`, async ({
+    context,
+    extensionDir,
+    page,
+  }) => {
+    const worker = await getServiceWorker(context)
+    await seedAutoDetectApiCheckPreferences(worker)
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await page.goto(TEST_PAGE_URL)
+    const apiKey = ["sk", "0123456789abcdef".repeat(2)].join("-")
+    const encoded = Buffer.from(`${apiKey}\n`).toString("base64")
+    const url = `${API_BASE_URL}/v1`
+    const host = page.locator("all-api-hub-redemption-toast")
+    const modal = host.getByTestId(WEB_AI_API_CHECK_TEST_IDS.modal)
+    if (source === "post selection") {
+      await page.locator("#copy-credentials").evaluate(
+        (target, { url, encoded }) => {
+          target.outerHTML = `<article><p><a href="${url}">${url}</a></p><p>base64：${encoded}</p></article>`
+        },
+        { url, encoded },
+      )
+      // Drag backwards so the browser selects the link instead of dragging it.
+      const post = page.getByRole("article")
+      const bounds = (await post.boundingBox())!
+      await page.mouse.move(
+        bounds.x + bounds.width - 1,
+        bounds.y + bounds.height - 2,
+      )
+      await page.mouse.down()
+      await page.mouse.move(bounds.x, bounds.y + 2, { steps: 12 })
+      await page.mouse.up()
+      expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(
+        `${url}\n\nbase64：${encoded}`,
+      )
+      await expect(host.getByText(enApiCheck.confirmToast.title)).toBeVisible()
+      const enhancedInfo = host.getByText(enApiCheck.confirmToast.enhancedInfo)
+      await expect(enhancedInfo).toBeVisible()
+      await captureVisualViews({
+        page,
+        ready: enhancedInfo,
+        id: "web-key-selection-prompt",
+        extensionDir,
+      })
+      await host.getByRole("button", { name: "Open", exact: true }).click()
+    } else {
+      await sendApiCheckContextMenuTrigger(worker, {
+        pageUrl: TEST_PAGE_URL,
+        selectionText: "",
+      })
+      await modal
+        .getByRole("textbox", { name: "Extraction source" })
+        .fill(`${url}\n${encoded}`)
+    }
+    await expect(modal.getByLabel("API key", { exact: true })).toHaveValue(
+      apiKey,
+    )
+    await expect(modal.getByLabel("Base URL", { exact: true })).toHaveValue(
+      API_BASE_URL,
+    )
+    await captureVisualViews({
+      page,
+      ready: modal,
+      id:
+        source === "post selection"
+          ? "web-key-selection-decoded"
+          : "web-key-input-decoded",
+      extensionDir,
+    })
+  })
+}
 
 for (const includeLink of [true, false]) {
   test(`reviews a decoded web key ${includeLink ? "with a selected API link" : "without a URL"}`, async ({

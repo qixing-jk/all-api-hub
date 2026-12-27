@@ -48,6 +48,10 @@ const session = createCookieOperationSession({
   },
   loginCookieName: XIAOEN_SESSION_COOKIE_NAME,
 })
+export const xiaoenSession = {
+  withSession: session.withSession,
+  forFollowUp: session.forFollowUp,
+}
 const operationReads = new WeakMap<
   ApiServiceRequest,
   Map<string, Promise<Record<string, unknown>>>

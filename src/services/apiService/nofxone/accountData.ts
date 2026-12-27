@@ -1,5 +1,6 @@
 import { ACCOUNT_USAGE_SCOPES } from "~/constants/accountUsage"
 import { SITE_TYPES } from "~/constants/siteType"
+import { defineCookieAccountRefresh } from "~/services/accountCredentialRecovery/savedRead"
 import type {
   AccountData,
   ApiServiceAccountRequest,
@@ -9,14 +10,13 @@ import {
   accountBalanceScope,
   accountReportingScope,
 } from "~/services/accounts/balanceSnapshot"
-import { normalizeAccountIdentity } from "~/services/accounts/identity/accountIdentity"
 import { createUnsupportedTodayStatsAvailability } from "~/services/accounts/metrics/accountTodayStats"
 import { balancePosition, observeAmount } from "~/services/amounts/balance"
 import {
   EVIDENCE_KINDS,
+  FINANCIAL_COVERAGE,
   FINANCIAL_ENUMERATION,
 } from "~/services/amounts/financialConstants"
-import { getSavedCookieHeader } from "~/services/apiTransport/cookieOperationSession"
 import {
   ACCOUNT_TODAY_METRIC_REASONS,
   ACCOUNT_TODAY_METRIC_STATUSES,
@@ -24,7 +24,11 @@ import {
 
 import { NOFXONE_ENDPOINTS, NOFXONE_POINTS_ASSET } from "./constants"
 import { fetchNofxoneIdentity, NofxoneSignedOutError } from "./identity"
-import { readNofxoneDashboard, withNofxoneSession } from "./transport"
+import {
+  nofxoneSession,
+  readNofxoneDashboard,
+  withNofxoneSession,
+} from "./transport"
 
 const dashboardLabels = {
   Remaining: "Remaining points",
@@ -63,114 +67,108 @@ function count(value?: string) {
   return Number.isSafeInteger(result) ? result : undefined
 }
 
-/** Only a saved refresh can borrow a browser session, verified again before the dashboard. */
-export async function fetchNofxoneRefreshData(
-  request: ApiServiceAccountRequest,
-): Promise<AccountData> {
-  try {
-    return await fetchNofxoneAccountData(request)
-  } catch (error) {
-    if (
-      !(error instanceof NofxoneSignedOutError) ||
-      !request.allowAccountCredentialRecovery ||
-      !request.accountId?.trim() ||
-      !normalizeAccountIdentity(request.auth.userId) ||
-      !getSavedCookieHeader(request)
-    )
-      throw error
-
-    return fetchNofxoneAccountData({
-      ...request,
-      auth: { ...request.auth, cookie: undefined },
-      cookieAuthSessionCookie: undefined,
-    })
-  }
-}
-
 /** Verify the session before collecting optional site-day metrics and available points. */
 export async function fetchNofxoneAccountData(
   request: ApiServiceAccountRequest,
 ): Promise<AccountData> {
   return withNofxoneSession(request, async (scoped) => {
     await fetchNofxoneIdentity(scoped)
-    const html = await readNofxoneDashboard(scoped).catch((error) => {
-      if (scoped.abortSignal?.aborted) throw error
-      return ""
-    })
-    const cards = html.split('<div data-slot="card"').slice(1)
-    const available = points(cardValues(cards, dashboardLabels.Remaining)[0])
-    const observedAt = Date.now()
-    const scope = accountBalanceScope(scoped)
-    const asset = NOFXONE_POINTS_ASSET
-    const source = {
-      adapter: SITE_TYPES.NOFXONE,
-      operation: NOFXONE_ENDPOINTS.Dashboard,
-      contractVersion: "1",
-      kind: EVIDENCE_KINDS.Reported,
-    } as const
-    const todayStatsAvailability = createUnsupportedTodayStatsAvailability()
-    const data: AccountData = {
-      // A missing amount still belongs to the same points wallet on retry.
-      ...accountBalanceObservation(
-        scope,
-        [
-          balancePosition({
-            id: "points",
-            scope,
-            asset,
-            value: available,
-            observedAt,
-            source: { ...source, inputs: [dashboardLabels.Remaining] },
-          }),
-        ],
-        observedAt,
-        FINANCIAL_ENUMERATION.Complete,
-      ),
-      today_quota_consumption: 0,
-      today_prompt_tokens: 0,
-      today_completion_tokens: 0,
-      today_requests_count: 0,
-      today_income: 0,
-      todayStatsAvailability,
-      checkIn: scoped.checkIn,
-    }
-    if (scoped.includeTodayCashflow === false) return data
-    const [requests, tokens] = cardValues(cards, dashboardLabels.Requests)
-    const totalRequests = count(requests)
-    const totalTokens = count(tokens?.match(/^(.+) tokens$/)?.[1])
-    const spent = points(cardValues(cards, dashboardLabels.Spent)[0])
-    // The site does not specify its day boundary or the input/output split.
-    if (
-      totalRequests !== undefined ||
-      totalTokens !== undefined ||
-      spent !== undefined
-    ) {
-      data.usage = {
-        scope: ACCOUNT_USAGE_SCOPES.SiteToday,
-        observedAt,
-        totalRequests,
-        totalTokens,
-        ...(spent === undefined
-          ? {}
-          : {
-              cost: {
-                asset,
-                scope: accountReportingScope(scoped),
-                amount: observeAmount(
-                  spent,
-                  { ...source, inputs: [dashboardLabels.Spent] },
-                  observedAt,
-                ),
-              },
-            }),
-      }
-      for (const metric of ["consumption", "requests", "tokens"] as const) {
-        todayStatsAvailability[metric] = {
-          status: ACCOUNT_TODAY_METRIC_STATUSES.Unavailable,
-          reason: ACCOUNT_TODAY_METRIC_REASONS.WrongPeriod,
-        }
-      }
-    }
-    return data
+    return readBalance(scoped)
   })
 }
+
+/** Collect dashboard facts for the verified account. */
+async function readBalance(
+  scoped: ApiServiceAccountRequest,
+): Promise<AccountData> {
+  const html = await readNofxoneDashboard(scoped).catch((error) => {
+    if (scoped.abortSignal?.aborted) throw error
+    return ""
+  })
+  const cards = html.split('<div data-slot="card"').slice(1)
+  const available = points(cardValues(cards, dashboardLabels.Remaining)[0])
+  const observedAt = Date.now()
+  const scope = accountBalanceScope(scoped)
+  const asset = NOFXONE_POINTS_ASSET
+  const source = {
+    adapter: SITE_TYPES.NOFXONE,
+    operation: NOFXONE_ENDPOINTS.Dashboard,
+    contractVersion: "1",
+    kind: EVIDENCE_KINDS.Reported,
+  } as const
+  const todayStatsAvailability = createUnsupportedTodayStatsAvailability()
+  const data: AccountData = {
+    // A missing amount still belongs to the same points wallet on retry.
+    ...accountBalanceObservation(
+      scope,
+      [
+        balancePosition({
+          id: "points",
+          scope,
+          asset,
+          value: available,
+          observedAt,
+          source: { ...source, inputs: [dashboardLabels.Remaining] },
+        }),
+      ],
+      observedAt,
+      FINANCIAL_ENUMERATION.Complete,
+    ),
+    today_quota_consumption: 0,
+    today_prompt_tokens: 0,
+    today_completion_tokens: 0,
+    today_requests_count: 0,
+    today_income: 0,
+    todayStatsAvailability,
+    checkIn: scoped.checkIn,
+  }
+  if (scoped.includeTodayCashflow === false) return data
+  const [requests, tokens] = cardValues(cards, dashboardLabels.Requests)
+  const totalRequests = count(requests)
+  const totalTokens = count(tokens?.match(/^(.+) tokens$/)?.[1])
+  const spent = points(cardValues(cards, dashboardLabels.Spent)[0])
+  // The site does not specify its day boundary or the input/output split.
+  if (
+    totalRequests !== undefined ||
+    totalTokens !== undefined ||
+    spent !== undefined
+  ) {
+    data.usage = {
+      scope: ACCOUNT_USAGE_SCOPES.SiteToday,
+      observedAt,
+      totalRequests,
+      totalTokens,
+      ...(spent === undefined
+        ? {}
+        : {
+            cost: {
+              asset,
+              scope: accountReportingScope(scoped),
+              amount: observeAmount(
+                spent,
+                { ...source, inputs: [dashboardLabels.Spent] },
+                observedAt,
+              ),
+            },
+          }),
+    }
+    for (const metric of ["consumption", "requests", "tokens"] as const) {
+      todayStatsAvailability[metric] = {
+        status: ACCOUNT_TODAY_METRIC_STATUSES.Unavailable,
+        reason: ACCOUNT_TODAY_METRIC_REASONS.WrongPeriod,
+      }
+    }
+  }
+  return data
+}
+
+export const refreshAccount = defineCookieAccountRefresh({
+  identity: fetchNofxoneIdentity,
+  readBalance,
+  session: nofxoneSession,
+  reportRecoveryPermissionFailure: true,
+  isRejected: (error) => error instanceof NofxoneSignedOutError,
+  canReEnable: (data) =>
+    data.balance?.coverage === FINANCIAL_COVERAGE.Complete ||
+    data.usage !== undefined,
+})

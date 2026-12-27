@@ -3,8 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest"
 import { SITE_TYPES } from "~/constants/siteType"
 import { ACCOUNT_BOOTSTRAP_ROUTE_KINDS as routes } from "~/services/apiAdapters/contracts/accountBootstrap"
 import { dahlCapabilities } from "~/services/apiAdapters/dahl"
-import { fetchAccountData, fetchUserInfo } from "~/services/apiService/dahl"
-import { ApiError } from "~/services/apiTransport/errors"
+import { fetchUserInfo, refreshAccount } from "~/services/apiService/dahl"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { AuthTypeEnum, SiteHealthStatus } from "~/types"
 
@@ -17,6 +16,7 @@ vi.mock("~/services/apiService/dahl", async (original) => ({
   ...(await original<typeof import("~/services/apiService/dahl")>()),
   fetchUserInfo: vi.fn(),
   fetchAccountData: vi.fn(),
+  refreshAccount: vi.fn(),
 }))
 const request = {
   directRequestReason: API_DIRECT_REQUEST_REASONS.Passive,
@@ -25,7 +25,7 @@ const request = {
 }
 beforeEach(() => {
   vi.mocked(fetchUserInfo).mockReset()
-  vi.mocked(fetchAccountData).mockReset()
+  vi.mocked(refreshAccount).mockReset()
 })
 
 it("completes Cookie onboarding using verified identity and captures recoverable identity facts", async () => {
@@ -81,14 +81,19 @@ it("does not advertise access tokens or check-in and resolves the account consol
   ).toBe("/account#profile")
 })
 
-it("returns an unhealthy refresh result when the saved Cookie session expires", async () => {
-  vi.mocked(fetchAccountData).mockRejectedValue(
-    new ApiError("Expired", 401, "/v1/account", "HTTP_401"),
-  )
-  const result = await dahlCapabilities.account!.refresh!.refreshAccount({
+it("forwards the shared refresh result when the saved Cookie session expires", async () => {
+  vi.mocked(refreshAccount).mockResolvedValue({
+    success: false,
+    healthStatus: { status: SiteHealthStatus.Warning, message: "Expired" },
+  })
+  const input = {
     ...request,
     checkIn: createCheckInConfig(SITE_TYPES.DAHL),
+  }
+  const result = await dahlCapabilities.account!.refresh!.refreshAccount(input)
+  expect(refreshAccount).toHaveBeenCalledWith(input)
+  expect(result).toMatchObject({
+    success: false,
+    healthStatus: { status: SiteHealthStatus.Warning },
   })
-  expect(result.success).toBe(false)
-  expect(result.healthStatus.status).not.toBe(SiteHealthStatus.Healthy)
 })

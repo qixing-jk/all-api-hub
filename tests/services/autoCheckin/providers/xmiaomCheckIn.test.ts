@@ -1,6 +1,6 @@
 import i18next from "i18next"
 import { http, HttpResponse } from "msw"
-import { afterEach, expect, it, onTestFinished, vi } from "vitest"
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest"
 
 import {
   AUTO_CHECKIN_METHOD_IDS,
@@ -77,6 +77,7 @@ import {
   userCommandExecution,
 } from "~~/tests/services/protectionBypass/fixtures"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
+import { isolateWebLocks } from "~~/tests/test-utils/webLocks"
 
 const siteUrl = "https://ai.xmiaom.com"
 const endpoint = siteUrl + "/api/user/daily-reward"
@@ -104,6 +105,7 @@ const receiverOutcomes = {
   LostReply: "lostReply",
 } as const
 
+beforeEach(isolateWebLocks)
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()

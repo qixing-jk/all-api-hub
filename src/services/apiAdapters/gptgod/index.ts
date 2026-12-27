@@ -1,5 +1,6 @@
 import { DEFAULT_USD_TO_CNY_RATE } from "~/constants/money"
 import { ACCOUNT_SITE_ADAPTER_FAMILIES, SITE_TYPES } from "~/constants/siteType"
+import { defineCookieAccountRefresh } from "~/services/accountCredentialRecovery/savedRead"
 import type { ApiServiceAccountRequest } from "~/services/accounts/accountDataModel"
 import { determineHealthStatus } from "~/services/accounts/accountHealth"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
@@ -13,6 +14,11 @@ import {
 } from "~/services/apiService/gptgod"
 import { GPTGOD_GATEWAY_ACCOUNT_PATH } from "~/services/apiService/gptgod/constants"
 import { fetchGptGodGatewayAccount } from "~/services/apiService/gptgod/gatewayAccount"
+import {
+  gptgodSession,
+  GptGodSignedOutError,
+} from "~/services/apiService/gptgod/transport"
+import { UnchangedRejectedCookieError } from "~/services/apiTransport/cookieOperationSession"
 import {
   API_ERROR_CODES,
   ApiError,
@@ -44,9 +50,11 @@ function backupKeyErrorMessage(error: unknown) {
 /** Direct console reads keep using Cookie. Only saved-account balance and invite reads can fall back. */
 async function readAccountWithBackup(request: ApiServiceRequest) {
   try {
-    return { facts: await fetchGptGodUserFacts(request), usedBackup: false }
+    const facts = await fetchGptGodUserFacts(request)
+    return { id: facts.identity.id, facts, usedBackup: false }
   } catch (error) {
     if (
+      error instanceof UnchangedRejectedCookieError ||
       !isAuthenticationRequiredError(error) ||
       !request.accountId ||
       !request.auth.userId
@@ -67,12 +75,19 @@ async function readAccountWithBackup(request: ApiServiceRequest) {
         String(request.auth.userId),
         request,
       )
-      return { facts, usedBackup: true }
+      return {
+        // The gateway rejects any response whose identity differs from this ID.
+        id: String(request.auth.userId),
+        facts,
+        usedBackup: true,
+      }
     } catch (backupError) {
       request.abortSignal?.throwIfAborted()
       request.abortDeadline?.signal.throwIfAborted()
-      // Both attempts failed. Keep the original sign-in recovery available.
-      throw new ApiError(
+      // Only the console response can establish sign-out, never the backup.
+      const SessionError =
+        error instanceof GptGodSignedOutError ? GptGodSignedOutError : ApiError
+      throw new SessionError(
         backupKeyErrorMessage(backupError),
         401,
         undefined,
@@ -187,29 +202,27 @@ export const gptGodCapabilities: SiteTypeCapabilities = {
       fetchData: async (request) => (await readDashboardData(request)).data,
     },
     refresh: {
-      async refreshAccount(request) {
-        try {
-          const { data, usedBackup } = await readDashboardData(request)
-          return {
-            success: true,
-            data,
-            healthStatus: usedBackup
-              ? {
-                  status: SiteHealthStatus.Warning,
-                  code: ACCOUNT_AUTH_HEALTH_STATUS_CODES.AUTHENTICATION_REQUIRED,
-                  message: t(
-                    "accountDialog:form.credentials.gptgod.backupKeyInUse",
-                  ),
-                }
-              : {
-                  status: SiteHealthStatus.Healthy,
-                  message: t("account:healthStatus.normal"),
-                },
-          }
-        } catch (error) {
-          return { success: false, healthStatus: determineHealthStatus(error) }
-        }
-      },
+      refreshAccount: defineCookieAccountRefresh({
+        session: gptgodSession,
+        identity: readAccountWithBackup,
+        readBalance: async (request, { facts, usedBackup }) =>
+          buildGptGodAccountData(
+            request,
+            facts,
+            usedBackup ? GPTGOD_GATEWAY_ACCOUNT_PATH : undefined,
+          ),
+        healthStatus: ({ usedBackup }) =>
+          usedBackup
+            ? {
+                status: SiteHealthStatus.Warning,
+                code: ACCOUNT_AUTH_HEALTH_STATUS_CODES.AUTHENTICATION_REQUIRED,
+                message: t(
+                  "accountDialog:form.credentials.gptgod.backupKeyInUse",
+                ),
+              }
+            : undefined,
+        isRejected: (error) => error instanceof GptGodSignedOutError,
+      }),
     },
   },
 }

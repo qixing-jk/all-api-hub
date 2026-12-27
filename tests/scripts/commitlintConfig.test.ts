@@ -108,6 +108,8 @@ describe("commitlint policy", () => {
     expect(hook).toContain('commitlint --edit "$1"')
 
     const check = readFileSync(".github/workflows/commitlint.yml", "utf8")
+    expect(check).toContain("fetch-depth: 0")
+    expect(check).toContain("filter: blob:none")
     expect(check).toContain("github.event.pull_request.base.sha")
     expect(check).toContain("github.event.pull_request.head.sha")
     expect(check).toContain("commitlint")

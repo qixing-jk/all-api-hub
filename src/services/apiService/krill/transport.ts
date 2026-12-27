@@ -17,7 +17,9 @@ import { KRILL_ENDPOINTS } from "./constants"
  * localStorage (sent as `Authorization: Bearer`) and a 7-day `Path=/` Cookie,
  * and a cookie-only authenticated request succeeds. Verified 2026-10-14.
  */
-const session = createCookieOperationSession(CONSOLE_COOKIE_SESSIONS.krill)
+export const krillSession = createCookieOperationSession(
+  CONSOLE_COOKIE_SESSIONS.krill,
+)
 const operationReads = new WeakMap<
   ApiServiceRequest,
   Map<string, Promise<Record<string, unknown>>>
@@ -43,7 +45,7 @@ export async function withKrillSession<TRequest extends ApiServiceRequest, T>(
   request: TRequest,
   run: (request: TRequest) => Promise<T>,
 ): Promise<T> {
-  return session.withSession(request, async (scoped) => {
+  return krillSession.withSession(request, async (scoped) => {
     if (operationReads.has(scoped)) return run(scoped)
     operationReads.set(scoped, new Map())
     try {
@@ -93,7 +95,7 @@ async function fetchKrillRaw(
         endpoint,
         API_ERROR_CODES.FEATURE_UNSUPPORTED,
       )
-    const prepared = await session.prepareRequest(
+    const prepared = await krillSession.prepareRequest(
       request,
       new URL(endpoint, KRILL_WEB_ORIGIN),
       (header) => krillBearer(header, endpoint),
@@ -107,6 +109,20 @@ async function fetchKrillRaw(
       },
       {
         endpoint,
+        errorResponseDecoder: (response) =>
+          response.status === 401 &&
+          isRecord(response.body) &&
+          response.body.success === false &&
+          response.body.code === 401
+            ? {
+                kind: "http",
+                message:
+                  typeof response.body.message === "string"
+                    ? response.body.message
+                    : "Krill AI session unavailable",
+                upstreamCode: "krill_signed_out",
+              }
+            : null,
         options: { cache: "no-store", ...options },
         ...prepared.transport,
       },
@@ -144,6 +160,12 @@ export async function readKrillEnvelope(
       unauthorized ? 401 : undefined,
       endpoint,
       unauthorized ? API_ERROR_CODES.HTTP_401 : API_ERROR_CODES.BUSINESS_ERROR,
+      body.code === 401 ||
+        /^(未登录|登录已过期|请重新登录|unauthorized)$/i.test(
+          message?.trim() ?? "",
+        )
+        ? "krill_signed_out"
+        : undefined,
     )
   }
   if (!isSafeHttpMethod((options.method ?? "GET").toUpperCase()))

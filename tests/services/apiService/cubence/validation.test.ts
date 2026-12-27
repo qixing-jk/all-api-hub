@@ -77,6 +77,44 @@ describe("Cubence protocol rejection and recovery boundaries", () => {
       vi.unstubAllEnvs()
     }
   })
+  it.each(["firefox", "chrome"])(
+    "checks browser recovery for an admitted Cubence refresh on %s",
+    async (target) => {
+      vi.stubEnv("BROWSER", target)
+      vi.resetModules()
+      try {
+        const { refreshAccount } = await import("~/services/apiService/cubence")
+        const identity = vi.fn((_args: { request: Request }) =>
+          HttpResponse.json({ error: "Unauthorized" }, { status: 401 }),
+        )
+        server.use(http.get(`${origin}/api/v1/auth/me`, identity))
+        const result = await refreshAccount({
+          ...request,
+          auth: { ...request.auth, cookie: "token=expired" },
+          checkIn: createCheckInConfig("cubence"),
+          accountId: "stored",
+          allowAccountCredentialRecovery: true,
+        })
+        expect(result.success).toBe(false)
+        expect(identity).toHaveBeenCalledTimes(target === "firefox" ? 1 : 2)
+        expect(
+          identity.mock.calls[0]![0].request.headers.get("cookie"),
+        ).toContain("token=expired")
+        if (target === "firefox") {
+          expect(browser.cookies.getAll).not.toHaveBeenCalledWith(
+            expect.objectContaining({ domain: "cubence.com" }),
+          )
+        } else {
+          expect(
+            identity.mock.calls[1]![0].request.headers.get("cookie"),
+          ).toContain("token=browser-account")
+        }
+      } finally {
+        vi.unstubAllEnvs()
+        vi.resetModules()
+      }
+    },
+  )
   it.each([
     {},
     { data: { models: {} }, success: true },

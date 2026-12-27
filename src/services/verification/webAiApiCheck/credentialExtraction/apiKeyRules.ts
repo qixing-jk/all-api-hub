@@ -159,7 +159,9 @@ function decodeBase64ApiKeyCandidate(raw: string): string | null {
   const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=")
   let decoded: string
   try {
-    decoded = atob(padded)
+    // Shell commands such as `echo ... | base64` encode the line ending too.
+    // Keep embedded control characters subject to the printable ASCII check.
+    decoded = atob(padded).replace(/\r?\n$/, "")
   } catch {
     return null
   }

@@ -1,3 +1,4 @@
+import { defineCookieAccountRefresh } from "~/services/accountCredentialRecovery/savedRead"
 import type {
   AccountData,
   ApiServiceAccountRequest,
@@ -19,8 +20,13 @@ import {
   FINANCIAL_ENUMERATION,
 } from "~/services/amounts/financialConstants"
 import type { UserInfo } from "~/services/apiAdapters/contracts/accountBootstrap"
-import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
+import {
+  API_ERROR_CODES,
+  ApiError,
+  isAuthenticationRequiredError,
+} from "~/services/apiTransport/errors"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
+import { isRecord } from "~/utils/core/object"
 
 import { WEIWAN_ENDPOINTS } from "./constants"
 import {
@@ -31,6 +37,7 @@ import {
 import {
   fetchWeiwanEnvelope,
   invalidWeiwanResponse,
+  weiwanSavedSession,
   withWeiwanSession,
 } from "./transport"
 
@@ -121,69 +128,112 @@ export async function fetchAccountData(
 ): Promise<AccountData> {
   return withWeiwanSession(request, async (scoped) => {
     await fetchUserInfo(scoped)
-    const account = await fetchAccount(scoped)
-    const observedAt = Date.now()
-    const scope = accountBalanceScope(request)
-    const source = {
-      adapter: "weiwan",
-      operation: WEIWAN_ENDPOINTS.Account,
-      contractVersion: "storefront-count/v1",
-      kind: EVIDENCE_KINDS.Reported,
-    }
-    const asset = weiwanQuotaAsset(account.siteId, account.unit)
-    const positions = [
-      balancePosition({
-        id: "available",
-        collectionKey: "storefront",
-        scope,
-        asset,
-        value: parseDecimal(account.remaining),
-        nature: BALANCE_NATURES.Mixed,
-        source,
-        observedAt,
-      }),
-      balancePosition({
-        id: "paid",
-        labelKey: BALANCE_LABEL_KEYS.Permanent,
-        collectionKey: "storefront",
-        scope,
-        asset,
-        value: parseDecimal(account.paid),
-        nature: BALANCE_NATURES.Prepaid,
-        parentId: "available",
-        relation: BALANCE_RELATIONS.Component,
-        source,
-        observedAt,
-      }),
-      balancePosition({
-        id: "gift",
-        labelKey: BALANCE_LABEL_KEYS.Daily,
-        collectionKey: "storefront",
-        scope,
-        asset,
-        value: parseDecimal(account.gift),
-        nature: BALANCE_NATURES.Mixed,
-        funding: BALANCE_FUNDING.Granted,
-        parentId: "available",
-        relation: BALANCE_RELATIONS.Component,
-        source,
-        observedAt,
-      }),
-    ]
-    return {
-      ...accountBalanceObservation(
-        scope,
-        positions,
-        observedAt,
-        FINANCIAL_ENUMERATION.Complete,
-      ),
-      today_quota_consumption: 0,
-      today_prompt_tokens: 0,
-      today_completion_tokens: 0,
-      today_requests_count: 0,
-      today_income: 0,
-      todayStatsAvailability: createUnsupportedTodayStatsAvailability(),
-      checkIn: request.checkIn,
-    }
+    return buildAccountData(scoped)
   })
+}
+
+type WeiwanProfile = { id: string }
+
+export const refreshAccount = defineCookieAccountRefresh<WeiwanProfile>({
+  session: weiwanSavedSession,
+  identity: readWeiwanProfile,
+  readBalance: (request) => buildAccountData(request),
+  isRejected: isAuthenticationRequiredError,
+})
+
+/**
+ * Storefront signed-out sessions answer HTTP 200 with
+ * `{success:true,data:{authenticated:false}}`; only the saved refresh treats
+ * that provider answer as an expired saved Cookie. Direct reads keep their
+ * existing malformed-response classification.
+ */
+async function readWeiwanProfile(request: ApiServiceRequest) {
+  const body = await fetchWeiwanEnvelope(request, WEIWAN_ENDPOINTS.Session)
+  if (isRecord(body.data) && body.data.authenticated === false)
+    throw new ApiError(
+      "Weiwan account session expired",
+      401,
+      WEIWAN_ENDPOINTS.Session,
+      API_ERROR_CODES.HTTP_401,
+    )
+  const user = parseWeiwanSession(body)
+  if (!user) throw invalidWeiwanResponse(WEIWAN_ENDPOINTS.Session)
+  if (request.auth.userId && String(request.auth.userId) !== user.id)
+    throw new ApiError(
+      "Weiwan account identity mismatch",
+      undefined,
+      WEIWAN_ENDPOINTS.Session,
+      API_ERROR_CODES.ACCOUNT_IDENTITY_MISMATCH,
+    )
+  return { id: user.id }
+}
+
+/** Build storefront count positions from the verified account route. */
+async function buildAccountData(
+  request: ApiServiceAccountRequest,
+): Promise<AccountData> {
+  const account = await fetchAccount(request)
+  const observedAt = Date.now()
+  const scope = accountBalanceScope(request)
+  const source = {
+    adapter: "weiwan",
+    operation: WEIWAN_ENDPOINTS.Account,
+    contractVersion: "storefront-count/v1",
+    kind: EVIDENCE_KINDS.Reported,
+  }
+  const asset = weiwanQuotaAsset(account.siteId, account.unit)
+  const positions = [
+    balancePosition({
+      id: "available",
+      collectionKey: "storefront",
+      scope,
+      asset,
+      value: parseDecimal(account.remaining),
+      nature: BALANCE_NATURES.Mixed,
+      source,
+      observedAt,
+    }),
+    balancePosition({
+      id: "paid",
+      labelKey: BALANCE_LABEL_KEYS.Permanent,
+      collectionKey: "storefront",
+      scope,
+      asset,
+      value: parseDecimal(account.paid),
+      nature: BALANCE_NATURES.Prepaid,
+      parentId: "available",
+      relation: BALANCE_RELATIONS.Component,
+      source,
+      observedAt,
+    }),
+    balancePosition({
+      id: "gift",
+      labelKey: BALANCE_LABEL_KEYS.Daily,
+      collectionKey: "storefront",
+      scope,
+      asset,
+      value: parseDecimal(account.gift),
+      nature: BALANCE_NATURES.Mixed,
+      funding: BALANCE_FUNDING.Granted,
+      parentId: "available",
+      relation: BALANCE_RELATIONS.Component,
+      source,
+      observedAt,
+    }),
+  ]
+  return {
+    ...accountBalanceObservation(
+      scope,
+      positions,
+      observedAt,
+      FINANCIAL_ENUMERATION.Complete,
+    ),
+    today_quota_consumption: 0,
+    today_prompt_tokens: 0,
+    today_completion_tokens: 0,
+    today_requests_count: 0,
+    today_income: 0,
+    todayStatsAvailability: createUnsupportedTodayStatsAvailability(),
+    checkIn: request.checkIn,
+  }
 }

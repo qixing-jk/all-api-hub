@@ -544,7 +544,7 @@ describe("ApiCheckModalHost", () => {
     })
   })
 
-  it("switches api types, clears stale probe results, and refetches provider models", async () => {
+  async function openWithTextResult() {
     const user = userEvent.setup()
     vi.mocked(sendWebAiApiCheckMessage).mockImplementation(
       async (type: any, message: any) => {
@@ -554,7 +554,7 @@ describe("ApiCheckModalHost", () => {
             modelIds:
               message.apiType === "anthropic"
                 ? ["claude-3-5-sonnet"]
-                : ["gpt-4o-mini"],
+                : ["gpt-4o-mini", "gpt-4o"],
           }
         }
 
@@ -612,6 +612,46 @@ describe("ApiCheckModalHost", () => {
       ),
     ).toBeVisible()
 
+    return { user, baseUrlInput, apiKeyInput }
+  }
+
+  it.each(["Base URL", "API key", "model ID"])(
+    "hides the previous text result when changing the %s",
+    async (field) => {
+      const { user, baseUrlInput, apiKeyInput } = await openWithTextResult()
+      if (field === "model ID") {
+        await user.click(screen.getByTestId(WEB_AI_API_CHECK_TEST_IDS.modelId))
+        await user.click(screen.getByRole("option", { name: "gpt-4o" }))
+      } else if (field === "Base URL") {
+        fireEvent.change(baseUrlInput, {
+          target: { value: "https://other.example.com/api" },
+        })
+      } else {
+        fireEvent.change(apiKeyInput, {
+          target: { value: "sk-another-fixture" },
+        })
+      }
+      expect(screen.queryByText("OpenAI result")).not.toBeInTheDocument()
+    },
+  )
+
+  it("does not count closing as a dismissal when clearing the key hides a finished probe", async () => {
+    const { user, apiKeyInput } = await openWithTextResult()
+    await user.clear(apiKeyInput)
+    expect(screen.queryByText("OpenAI result")).not.toBeInTheDocument()
+    await user.click(
+      screen.getByRole("button", { name: "common:actions.close" }),
+    )
+    expect(startProductAnalyticsActionMock).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        actionId:
+          PRODUCT_ANALYTICS_ACTION_IDS.DismissDetectedApiCredentialCheck,
+      }),
+    )
+  })
+
+  it("switches api types, clears stale probe results, and refetches provider models", async () => {
+    const { user } = await openWithTextResult()
     await user.click(
       screen.getByRole("combobox", {
         name: "webAiApiCheck:modal.fields.apiType",

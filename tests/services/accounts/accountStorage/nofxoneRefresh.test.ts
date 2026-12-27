@@ -168,7 +168,7 @@ it.each([
   {
     reason: "different user",
     candidate: otherIdentity,
-    health: SiteHealthStatus.Unknown,
+    health: SiteHealthStatus.Warning,
   },
   {
     reason: "inconsistent identity",

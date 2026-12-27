@@ -74,11 +74,17 @@ export const invalidWeiwanResponse = (endpoint: string) =>
   )
 
 /** Capture one origin-scoped browser cookie session for a storefront operation. */
-export async function withWeiwanSession<T>(
-  request: ApiServiceRequest,
-  run: (request: ApiServiceRequest) => Promise<T>,
-) {
-  return session.withSession(request, run)
+export async function withWeiwanSession<TRequest extends ApiServiceRequest, T>(
+  request: TRequest,
+  run: (request: TRequest) => Promise<T>,
+  rejectedHeader?: string,
+): Promise<T> {
+  return session.withSession(request, run, rejectedHeader)
+}
+
+export const weiwanSavedSession = {
+  withSession: withWeiwanSession,
+  forFollowUp: session.forFollowUp,
 }
 
 /** Pin the verified login to the page fetch using its URL-scoped Cookie override. */

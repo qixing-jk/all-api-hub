@@ -33,11 +33,27 @@ type BrowserSnapshot = {
 }
 type Snapshot = { header: string } | BrowserSnapshot
 
-/** Compare only the login, including consecutive chunks for a split session. */
-function loginCredential(header: string, name: string) {
-  return name === GENERIC_SESSION_COOKIE_NAME
-    ? selectForStorage(undefined, "", header)
-    : parseCookieHeader(header).get(name)
+/** No new request was dispatched, so the original provider rejection still applies. */
+export class UnchangedRejectedCookieError extends ApiError {}
+
+/** Compare only the bound login fields, ignoring unrelated Cookies and header order. */
+function sameRejectedLogin(
+  rejected: string,
+  candidate: string,
+  name: string,
+  companion?: string,
+) {
+  if (name === GENERIC_SESSION_COOKIE_NAME)
+    return (
+      selectForStorage(undefined, "", rejected) ===
+      selectForStorage(undefined, "", candidate)
+    )
+  const saved = parseCookieHeader(rejected)
+  const candidateCookies = parseCookieHeader(candidate)
+  return (
+    saved.get(name) === candidateCookies.get(name) &&
+    (!companion || saved.get(companion) === candidateCookies.get(companion))
+  )
 }
 
 /** All URL matches reference one capture. Never add parts after verifying identity. */
@@ -303,10 +319,19 @@ export function createCookieOperationSession({
         )
         if (
           snapshot.rejectedHeader &&
-          loginCredential(snapshot.rejectedHeader, expectedLoginCookieName) ===
-            loginCredential(cookieHeader, expectedLoginCookieName)
+          sameRejectedLogin(
+            snapshot.rejectedHeader,
+            cookieHeader,
+            expectedLoginCookieName,
+            companion,
+          )
         )
-          cookieHeader = ""
+          throw new UnchangedRejectedCookieError(
+            t("messages:cookieTransport.sessionUnavailable"),
+            401,
+            url.pathname,
+            API_ERROR_CODES.HTTP_401,
+          )
       } else {
         cookieHeader = ""
       }

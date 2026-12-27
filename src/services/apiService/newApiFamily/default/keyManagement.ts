@@ -1,4 +1,5 @@
 import { ACCOUNT_CREDENTIAL_RECOVERY_OPERATIONS } from "~/constants/accountLogin"
+import { collectConsistentPages } from "~/services/accountCredentialRecovery/sessionRequest"
 import { normalizeApiTokenKey } from "~/services/accountTokens/apiTokenKey"
 import {
   invalidateResolvedApiTokenKeyCache,
@@ -106,62 +107,66 @@ export async function fetchAccountTokens(
     trustsRequestedPageSize = false,
   } = typeof options === "number" ? { startPage: options } : options
 
-  const tokens = await fetchAllItems<NewApiToken>(
-    async (page) => {
-      const searchParams = new URLSearchParams({
-        p: page.toString(),
-        [pageSizeParamName]: REQUEST_CONFIG.DEFAULT_PAGE_SIZE.toString(),
-      })
-      const tokensData = await newApiFamilyRequests.data<unknown>(request, {
-        endpoint: `/api/token/?${searchParams.toString()}`,
-        credentialRecovery: ACCOUNT_CREDENTIAL_RECOVERY_OPERATIONS.Read,
-      })
+  const tokens = await collectConsistentPages(request, (readPage) =>
+    fetchAllItems<NewApiToken>(
+      async (page) => {
+        const searchParams = new URLSearchParams({
+          p: page.toString(),
+          [pageSizeParamName]: REQUEST_CONFIG.DEFAULT_PAGE_SIZE.toString(),
+        })
+        const tokensData = await readPage((scoped) =>
+          newApiFamilyRequests.data<unknown>(scoped, {
+            endpoint: `/api/token/?${searchParams.toString()}`,
+            credentialRecovery: ACCOUNT_CREDENTIAL_RECOVERY_OPERATIONS.Read,
+          }),
+        )
 
-      if (Array.isArray(tokensData)) {
-        const items = tokensData.map(normalizeApiTokenKey)
+        if (Array.isArray(tokensData)) {
+          const items = tokensData.map(normalizeApiTokenKey)
+          return {
+            items,
+            hasMore:
+              items.length > 0 &&
+              (!trustsRequestedPageSize ||
+                items.length >= REQUEST_CONFIG.DEFAULT_PAGE_SIZE),
+          }
+        }
+
+        if (!isRecord(tokensData) || !Array.isArray(tokensData.items)) {
+          throw new Error("invalid_token_page_payload")
+        }
+
+        const items = tokensData.items.map(normalizeApiTokenKey)
+        const normalizedFirstPage =
+          detectsNormalizedFirstPage && page === 0 && tokensData.page === 1
+        const responsePage = normalizedFirstPage ? 1 : page
+        const metadataHasMore = inferHasMoreFromNumberedPage({
+          requestedPage: responsePage,
+          responsePage: tokensData.page,
+          responsePageSize: tokensData.page_size,
+          total: tokensData.total,
+          itemCount: items.length,
+        })
+        const hasMore = metadataHasMore ?? items.length > 0
+
+        if (normalizedFirstPage) {
+          return {
+            items,
+            nextPage: hasMore ? 2 : null,
+          }
+        }
+
         return {
           items,
-          hasMore:
-            items.length > 0 &&
-            (!trustsRequestedPageSize ||
-              items.length >= REQUEST_CONFIG.DEFAULT_PAGE_SIZE),
+          hasMore,
         }
-      }
-
-      if (!isRecord(tokensData) || !Array.isArray(tokensData.items)) {
-        throw new Error("invalid_token_page_payload")
-      }
-
-      const items = tokensData.items.map(normalizeApiTokenKey)
-      const normalizedFirstPage =
-        detectsNormalizedFirstPage && page === 0 && tokensData.page === 1
-      const responsePage = normalizedFirstPage ? 1 : page
-      const metadataHasMore = inferHasMoreFromNumberedPage({
-        requestedPage: responsePage,
-        responsePage: tokensData.page,
-        responsePageSize: tokensData.page_size,
-        total: tokensData.total,
-        itemCount: items.length,
-      })
-      const hasMore = metadataHasMore ?? items.length > 0
-
-      if (normalizedFirstPage) {
-        return {
-          items,
-          nextPage: hasMore ? 2 : null,
-        }
-      }
-
-      return {
-        items,
-        hasMore,
-      }
-    },
-    {
-      pageSize: REQUEST_CONFIG.DEFAULT_PAGE_SIZE,
-      startPage,
-      requireComplete: true,
-    },
+      },
+      {
+        pageSize: REQUEST_CONFIG.DEFAULT_PAGE_SIZE,
+        startPage,
+        requireComplete: true,
+      },
+    ),
   )
 
   syncResolvedApiTokenKeyCache(request, tokens)

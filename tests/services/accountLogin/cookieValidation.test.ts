@@ -6,6 +6,12 @@ import {
 } from "~/constants/accountCookieValidation"
 import { SITE_TYPES } from "~/constants/siteType"
 import { validateAccountCookie } from "~/services/accounts/cookieValidation"
+import {
+  CUBENCE_WEB_ORIGIN,
+  KRILL_WEB_ORIGIN,
+  ROUTERPARK_SESSION_COOKIE_NAME,
+  ROUTERPARK_WEB_ORIGIN,
+} from "~/services/accountSiteDefinitions/identifiers"
 import * as registry from "~/services/apiAdapters/registry"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
@@ -57,6 +63,60 @@ describe("Shared saved Cookie validation", () => {
     vi.restoreAllMocks()
     vi.resetAllMocks()
   })
+
+  it.each([
+    {
+      site_type: SITE_TYPES.CUBENCE,
+      site_url: CUBENCE_WEB_ORIGIN,
+      sessionCookie: "token=fixture",
+      inconclusive: { status: 401, body: { error: "proxy" } },
+      rejected: { status: 401, body: { error: "Unauthorized" } },
+    },
+    {
+      site_type: SITE_TYPES.KRILL,
+      site_url: KRILL_WEB_ORIGIN,
+      sessionCookie: "krill_jwt=fixture",
+      inconclusive: { status: 401, body: { code: 401 } },
+      rejected: {
+        status: 401,
+        body: { success: false, code: 401, message: "Expired" },
+      },
+    },
+    {
+      site_type: SITE_TYPES.ROUTERPARK,
+      site_url: ROUTERPARK_WEB_ORIGIN,
+      sessionCookie: `${ROUTERPARK_SESSION_COOKIE_NAME}=fixture`,
+      inconclusive: { status: 200, body: { user: {} } },
+      rejected: { status: 200, body: null },
+    },
+    {
+      site_type: SITE_TYPES.PMPLAN,
+      site_url: "https://plan.pmcat.top",
+      sessionCookie: "pmplan_session=fixture",
+      inconclusive: { status: 401, body: { message: "proxy" } },
+      rejected: { status: 401, body: { error: "signed out" } },
+    },
+  ])(
+    "distinguishes inconclusive manual verification from an invalid Cookie for $site_type",
+    async ({ site_type, site_url, sessionCookie, inconclusive, rejected }) => {
+      const target = {
+        ...account,
+        site_type,
+        site_url,
+        cookieAuth: { sessionCookie },
+      }
+      deps.response.mockResolvedValueOnce(inconclusive)
+      expect(await validateAccountCookie(target)).toEqual({
+        status: ACCOUNT_COOKIE_VALIDATION_STATUS.Unavailable,
+        reason: ACCOUNT_COOKIE_VALIDATION_REASONS.InvalidResponse,
+      })
+      deps.response.mockResolvedValueOnce(rejected)
+      expect(await validateAccountCookie(target)).toEqual({
+        status: ACCOUNT_COOKIE_VALIDATION_STATUS.Invalid,
+      })
+      expect(deps.response).toHaveBeenCalledTimes(2)
+    },
+  )
 
   it.each([SITE_TYPES.XIAOEN, SITE_TYPES.EMRANK])(
     "rejects an empty normalized Cookie for %s before using browser authentication",

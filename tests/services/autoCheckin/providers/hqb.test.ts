@@ -36,6 +36,7 @@ import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
 import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 import { availableHqbWidget as available } from "~~/tests/test-utils/hqbWidget"
+import { isolateWebLocks } from "~~/tests/test-utils/webLocks"
 
 const methodId = AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn
 const account = () =>
@@ -92,11 +93,13 @@ function replay(initial: unknown, reply?: () => Response, final?: unknown) {
   })
 }
 beforeEach(() => {
+  isolateWebLocks()
   requests.length = 0
   vi.useFakeTimers({ toFake: ["Date"] })
   vi.setSystemTime(new Date("2026-12-26T05:00:00Z"))
 })
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })

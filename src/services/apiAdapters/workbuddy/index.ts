@@ -1,13 +1,12 @@
 import { ACCOUNT_SITE_ADAPTER_FAMILIES, SITE_TYPES } from "~/constants/siteType"
-import { determineHealthStatus } from "~/services/accounts/accountHealth"
 import { WORKBUDDY_DISPLAY_NAME } from "~/services/accountSiteDefinitions/identifiers"
 import type { SiteTypeCapabilities } from "~/services/apiAdapters/contracts/siteTypeCapabilities"
 import {
   fetchWorkBuddyAccountData,
   fetchWorkBuddyUserInfo,
+  refreshAccount,
 } from "~/services/apiService/workbuddy"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
-import { SiteHealthStatus } from "~/types"
 import { t } from "~/utils/i18n/core"
 
 import { cookieAccountOnboarding } from "../cookieAccountOnboarding"
@@ -36,23 +35,6 @@ export const workBuddyCapabilities: SiteTypeCapabilities = {
     data: {
       fetchData: fetchWorkBuddyAccountData,
     },
-    refresh: {
-      async refreshAccount(request) {
-        try {
-          const data = await fetchWorkBuddyAccountData(request)
-          return {
-            success: true,
-            data,
-            canReEnable: true,
-            healthStatus: {
-              status: SiteHealthStatus.Healthy,
-              message: t("account:healthStatus.normal"),
-            },
-          }
-        } catch (error) {
-          return { success: false, healthStatus: determineHealthStatus(error) }
-        }
-      },
-    },
+    refresh: { refreshAccount },
   },
 }

@@ -6,3 +6,7 @@ import { createCookieOperationSession } from "~/services/apiTransport/cookieOper
 const session = createCookieOperationSession(CONSOLE_COOKIE_SESSIONS.dahl)
 export const withDahlSession = session.withSession
 export const prepareDahlRequest = session.prepareRequest
+export const dahlSession = {
+  withSession: session.withSession,
+  forFollowUp: session.forFollowUp,
+}

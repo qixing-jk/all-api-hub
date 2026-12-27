@@ -1,8 +1,10 @@
+import { SavedReadIdentityError } from "~/services/accountCredentialRecovery/savedRead"
 import type {
   AccountData,
   RefreshAccountResult,
 } from "~/services/accounts/accountDataModel"
 import { determineHealthStatus } from "~/services/accounts/accountHealth"
+import { ACCOUNT_REFRESH_FAILURE_MODES } from "~/services/accounts/refresh/constants"
 import { SiteHealthStatus } from "~/types"
 import { t } from "~/utils/i18n/core"
 
@@ -23,6 +25,12 @@ export async function readAccountRefreshResult(
     }
   } catch (error) {
     onError?.(error)
-    return { success: false, healthStatus: determineHealthStatus(error) }
+    return {
+      success: false,
+      healthStatus: determineHealthStatus(error),
+      ...(error instanceof SavedReadIdentityError
+        ? { failureMode: ACCOUNT_REFRESH_FAILURE_MODES.UnverifiedAccount }
+        : {}),
+    }
   }
 }

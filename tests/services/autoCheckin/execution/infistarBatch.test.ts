@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw"
-import { expect, it, onTestFinished, vi } from "vitest"
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest"
 
 import {
   AUTO_CHECKIN_METHOD_IDS,
@@ -25,6 +25,12 @@ import { formatLocalDayKey } from "~/utils/core/dayKey"
 import { server } from "~~/tests/msw/server"
 import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
+import { isolateWebLocks } from "~~/tests/test-utils/webLocks"
+
+beforeEach(isolateWebLocks)
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 const methodId = AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn
 const origin = "https://infistar.cc"
