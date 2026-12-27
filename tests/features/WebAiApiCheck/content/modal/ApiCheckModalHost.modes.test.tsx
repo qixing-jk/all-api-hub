@@ -31,6 +31,7 @@ import {
 } from "~/services/verification/webAiApiCheck/messaging"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
+import { upsertVerificationHistorySummaryMock } from "./apiCheckModalHostMocks"
 import {
   createDeferred,
   getApiCheckMessageCalls,
@@ -209,6 +210,51 @@ describe("web API verification modes", () => {
     await waitFor(() => expect(failure()?.status).toBe(STATUS.Fail))
     return { result, failure, previous: failure()! }
   }
+
+  it("links the original test to its profile when switching to Responses during save", async () => {
+    const { result, previous, failure } = await failCompatibleGeneration()
+    const profile = {
+      success: true,
+      profileId: "chat",
+      apiType: API_TYPES.OPENAI_COMPATIBLE,
+      baseUrl: "https://first.invalid",
+      name: "Chat",
+    } as const
+    const pending = createDeferred<typeof profile>()
+    vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) =>
+      type === WebAiApiCheckMessageTypes.SaveProfile
+        ? pending.promise
+        : { success: false },
+    )
+    act(() => result.current.actions.saveProfile())
+    act(() => result.current.actions.switchToResponses(previous))
+    expect(failure()).toBeFalsy()
+    await act(async () => pending.resolve(profile))
+    expect(
+      upsertVerificationHistorySummaryMock,
+    ).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        apiType: API_TYPES.OPENAI_COMPATIBLE,
+        targetKey: "profile:chat:model:gpt-test",
+        probes: [
+          expect.objectContaining({
+            id: PROBE.TextGeneration,
+            status: STATUS.Fail,
+          }),
+        ],
+      }),
+    )
+    act(() => result.current.actions.close())
+    await act(async () =>
+      dispatchOpenApiCheckModal({
+        trigger: "contextMenu",
+        pageUrl: "https://example.invalid",
+        sourceText: "",
+      }),
+    )
+    expect(result.current.view.restoredDraft).toBe(true)
+    expect(result.current.view.apiType).toBe(API_TYPES.OPENAI)
+  })
 
   it("keeps Responses and its result only while resuming the same draft", async () => {
     const { result, previous, failure } = await failCompatibleGeneration()

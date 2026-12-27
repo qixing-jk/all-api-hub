@@ -23,11 +23,16 @@ import {
   API_VERIFICATION_PROBE_STATUSES as STATUS,
 } from "~/services/verification/aiApiVerification/types"
 import {
+  FINGERPRINT_STATUSES as FINGERPRINT,
+  IDENTITY_VERDICTS,
+} from "~/services/verification/modelQuality/identityConstants"
+import {
   WebAiApiCheckMessageTypes as messages,
   sendWebAiApiCheckMessage,
 } from "~/services/verification/webAiApiCheck/messaging"
 import type { ApiCheckSaveProfileResponse } from "~/services/verification/webAiApiCheck/types"
 
+import { upsertVerificationHistorySummaryMock } from "./apiCheckModalHostMocks"
 import {
   createDeferred,
   getApiCheckMessageCalls,
@@ -658,6 +663,41 @@ describe("page API check session", () => {
     )
     await open("")
     expect(result.current.view.notes).toBe("")
+  })
+
+  it("keeps a model authenticity report on minimize and retires the unchanged draft after saving credentials", async () => {
+    vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) => {
+      if (type === messages.FetchModels)
+        return { success: true, modelIds: ["gpt-4o"] }
+      if (type === messages.SaveProfile) return savedProfile
+      if (type === messages.RunIdentityProbe)
+        return {
+          success: true,
+          result: {
+            verdict: IDENTITY_VERDICTS.Pass,
+            valid: 3,
+            ids: [{ model: "alias", match: false, count: 3 }],
+            dubias: { status: FINGERPRINT.Ranked },
+            modelTrace: { status: FINGERPRINT.Unsupported },
+          },
+        }
+      return { success: false }
+    })
+    const { result } = renderHook(useApiCheckModalViewModel)
+    const tool = () => result.current.view.verificationTools.identity!
+    await open()
+    await waitFor(() => expect(tool().canRun).toBe(true))
+    await act(async () => tool().run())
+    await act(async () => result.current.actions.saveProfile())
+    expect(getApiCheckMessageCalls(messages.SaveProfile)).toHaveLength(1)
+    expect(upsertVerificationHistorySummaryMock).not.toHaveBeenCalled()
+    act(() => result.current.actions.minimize())
+    act(() => result.current.actions.restore())
+    expect(tool().report?.verdict).toBe(IDENTITY_VERDICTS.Pass)
+    act(() => result.current.actions.close())
+    await open()
+    expect(result.current.view.restoredDraft).toBe(false)
+    expect(tool().report).toBeFalsy()
   })
 
   it("drops credentials immediately on clean close, including a save completed after closing", async () => {

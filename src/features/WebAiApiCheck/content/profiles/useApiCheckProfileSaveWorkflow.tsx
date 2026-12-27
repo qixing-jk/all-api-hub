@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { parseDatePickerTimestamp } from "~/components/ui/datePickerValue"
@@ -64,6 +64,38 @@ type SaveOptions = {
     typeof useApiCheckProbeRunner
   >["getCurrentVerificationResultsSnapshot"]
 }
+
+/** Link only the probe results that belonged to the profile when Save was clicked. */
+async function persistPreSaveVerificationHistory(
+  profileId: string,
+  snapshot: ReturnType<SaveOptions["getCurrentVerificationResultsSnapshot"]>,
+) {
+  if (!snapshot) return true
+
+  const target = snapshot.modelId
+    ? createProfileModelVerificationHistoryTarget(profileId, snapshot.modelId)
+    : createProfileVerificationHistoryTarget(profileId)
+  if (!target) return false
+
+  const summary = createVerificationHistorySummary({
+    target,
+    apiType: snapshot.apiType,
+    results: snapshot.results,
+    preferredModelId: snapshot.modelId,
+  })
+  if (!summary) return false
+
+  try {
+    await verificationResultHistoryStorage.upsertLatestSummary(summary)
+    return true
+  } catch (error) {
+    logger.error("Failed to persist pre-save verification history", {
+      error,
+    })
+    return false
+  }
+}
+
 /** Saves a profile and links its pre-save verification history before success feedback. */
 export function useApiCheckProfileSaveWorkflow({
   draft,
@@ -85,40 +117,6 @@ export function useApiCheckProfileSaveWorkflow({
   const { t } = useTranslation(["webAiApiCheck", "common", "aiApiVerification"])
   const [isSavingProfile, setIsSavingProfile] = useState(false)
   const canSaveProfile = !!baseUrl.trim() && !!apiKey.trim() && !isSavingProfile
-
-  const persistPreSaveVerificationHistory = useCallback(
-    async (profileId: string) => {
-      const snapshot = getCurrentVerificationResultsSnapshot()
-      if (!snapshot) return true
-
-      const target = snapshot.modelId
-        ? createProfileModelVerificationHistoryTarget(
-            profileId,
-            snapshot.modelId,
-          )
-        : createProfileVerificationHistoryTarget(profileId)
-      if (!target) return false
-
-      const summary = createVerificationHistorySummary({
-        target,
-        apiType: snapshot.apiType,
-        results: snapshot.results,
-        preferredModelId: snapshot.modelId,
-      })
-      if (!summary) return false
-
-      try {
-        await verificationResultHistoryStorage.upsertLatestSummary(summary)
-        return true
-      } catch (error) {
-        logger.error("Failed to persist pre-save verification history", {
-          error,
-        })
-        return false
-      }
-    },
-    [getCurrentVerificationResultsSnapshot],
-  )
 
   const handleSaveProfile = async () => {
     const tracker = startProductAnalyticsAction({
@@ -147,6 +145,7 @@ export function useApiCheckProfileSaveWorkflow({
 
     setIsSavingProfile(true)
     try {
+      const snapshot = getCurrentVerificationResultsSnapshot()
       const response = await sendWebAiApiCheckMessage(
         WebAiApiCheckMessageTypes.SaveProfile,
         {
@@ -164,6 +163,7 @@ export function useApiCheckProfileSaveWorkflow({
       if (response?.success) {
         const historyComplete = await persistPreSaveVerificationHistory(
           response.profileId,
+          snapshot,
         )
 
         toast.success(

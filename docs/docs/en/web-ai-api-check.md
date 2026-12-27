@@ -40,6 +40,8 @@ To **check the webpage**, select **Minimize** (—) in the title bar. You can sc
 
 **Closing** with ×, the backdrop, or Esc leaves no return button. The dialog draft stays in memory on this page only. The extension separately stores context capacity test summaries in local verification history even if you never save the credentials. Reopen with no selection or select the original `Base URL` and `API Key` to resume. Choose **Extract again** to discard the draft and start from the original selection. Using different credentials, closing after a successful save without further changes, reloading, or leaving the page clears the draft.
 
+Saving credentials includes a summary of routine tests as they stood when you clicked Save. It does not include the model authenticity report. Minimize to keep that report available. Closing after a successful save with no further changes clears the draft and report.
+
 If the credentials are saved but the verification history write fails, reopen on the same page to see the results without saving the credentials again.
 
 ### 4. Pelican drawing test

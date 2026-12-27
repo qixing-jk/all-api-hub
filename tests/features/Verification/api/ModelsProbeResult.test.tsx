@@ -11,6 +11,7 @@ import en from "~/locales/en/aiApiVerification.json"
 import { modelMetadataService } from "~/services/models/modelMetadata"
 import { REQUEST_TIMEOUT_SUMMARY_KEY } from "~/services/verification/aiApiVerification/types"
 import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
+import { render as renderWithProviders } from "~~/tests/test-utils/render"
 
 it("renders the current model as a closed selected row and available models as outline actions", async () => {
   const user = userEvent.setup()
@@ -76,7 +77,7 @@ it("clears a model filter before closing verification on the next Escape", async
   const user = userEvent.setup()
   const onClose = vi.fn()
   const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
-  render(
+  renderWithProviders(
     <I18nextProvider i18n={i18n}>
       <Modal isOpen onClose={onClose} title="Verification">
         <ModelsProbeResult
