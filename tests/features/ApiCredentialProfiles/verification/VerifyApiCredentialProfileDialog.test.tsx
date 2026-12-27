@@ -2106,6 +2106,70 @@ describe("VerifyApiCredentialProfileDialog", () => {
     expect(result.current.fetchModelsError).toBeNull()
   })
 
+  it("lets the stored-header catalog replace the CLI probe seed", async () => {
+    const pending = createDeferred<{ ids: string[]; incomplete: boolean }>()
+    mockFetchOpenAICompatibleModelIds.mockResolvedValueOnce(["model"])
+    mockFetchAnthropicModelCatalog.mockReturnValueOnce(pending.promise)
+    mockRunApiVerificationProbe.mockResolvedValueOnce({
+      id: "models",
+      status: "pass",
+      latencyMs: 1,
+      summary: "Simulated",
+      output: { modelIdsPreview: ["cli-only"] },
+    })
+    const { result } = renderHook(useProfileVerification, {
+      initialProps: sessionProps,
+    })
+    await waitFor(() => expect(result.current.fetchedModelCount).toBe(1))
+    act(() =>
+      result.current.setRequestProfile(
+        API_VERIFICATION_REQUEST_PROFILES.Claude,
+      ),
+    )
+    await act(async () => {
+      await result.current.runSingleProbe("models")
+    })
+    expect(result.current.modelOptions).toEqual(["cli-only"])
+    expect(result.current.isFetchingModels).toBe(true)
+    expect(
+      mockFetchAnthropicModelCatalog.mock.calls[0][0].abortSignal.aborted,
+    ).toBe(false)
+    await act(async () =>
+      pending.resolve({ ids: ["model", "other"], incomplete: false }),
+    )
+    expect(result.current.modelOptions).toEqual(["model", "other"])
+    expect(result.current.modelId).toBe("model")
+    expect(result.current.fetchedModelCount).toBe(2)
+  })
+
+  it("keeps an explicit refresh running when a probe does not replace the catalog", async () => {
+    const pending = createDeferred<string[]>()
+    mockFetchOpenAICompatibleModelIds
+      .mockResolvedValueOnce(["model", "old"])
+      .mockReturnValueOnce(pending.promise)
+    mockRunApiVerificationProbe.mockResolvedValueOnce({
+      id: "models",
+      status: "pass",
+      latencyMs: 1,
+      summary: "Probe",
+      output: { modelIdsPreview: ["other"] },
+    })
+    const { result } = renderHook(useProfileVerification, {
+      initialProps: sessionProps,
+    })
+    await waitFor(() => expect(result.current.fetchedModelCount).toBe(2))
+    act(() => {
+      void result.current.fetchModels(result.current.apiType)
+    })
+    await act(async () => {
+      await result.current.runSingleProbe("models")
+    })
+    expect(result.current.modelOptions).toEqual(["model", "old"])
+    expect(result.current.isFetchingModels).toBe(true)
+    await act(async () => pending.resolve(["model", "new"]))
+    expect(result.current.modelOptions).toEqual(["model", "new"])
+  })
+
   it("replaces a partial probe catalog with the complete probe before discovery settles", async () => {
     const pending = createDeferred<string[]>()
     mockFetchOpenAICompatibleModelIds.mockReturnValueOnce(pending.promise)

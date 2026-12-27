@@ -426,7 +426,11 @@ export function useProfileVerification({
         if (modelsOutput) {
           const discoveredModels = modelsOutput.modelIds
           if (probeResult.status === API_VERIFICATION_PROBE_STATUSES.Pass) {
-            acceptProbeModels(discoveredModels, modelsOutput.incomplete)
+            acceptProbeModels(
+              discoveredModels,
+              modelsOutput.incomplete,
+              requestProfile !== API_VERIFICATION_REQUEST_PROFILES.Default,
+            )
           }
           const suggested = modelsOutput.suggestedModelId ?? discoveredModels[0]
           if (suggested) {

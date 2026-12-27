@@ -44,6 +44,12 @@ export function useProfileModelDiscovery({
   const { t } = useTranslation(["aiApiVerification", "apiCredentialProfiles"])
   const [{ catalog, diagnostic: fetchModelsDiagnostic }, setDiscovery] =
     useState(initialDiscovery)
+  // Probe completion and request cancellation must use the same snapshot, even between renders.
+  const discoveryRef = useRef(initialDiscovery)
+  const updateDiscovery = useCallback((next: ModelDiscovery) => {
+    discoveryRef.current = next
+    setDiscovery(next)
+  }, [])
   const [isFetchingModels, setIsFetchingModels] = useState(false)
   const fetchModelsError =
     fetchModelsDiagnostic === null
@@ -60,7 +66,7 @@ export function useProfileModelDiscovery({
       fetchModelsAbortControllerRef.current?.abort()
       const abortController = new AbortController()
       fetchModelsAbortControllerRef.current = abortController
-      setDiscovery((current) => ({ ...current, diagnostic: null }))
+      updateDiscovery({ ...discoveryRef.current, diagnostic: null })
       setIsFetchingModels(true)
 
       try {
@@ -75,7 +81,7 @@ export function useProfileModelDiscovery({
         if (fetchModelsRequestIdRef.current !== requestId) return
         const normalized = normalizeApiCredentialModelIds(ids)
 
-        setDiscovery({
+        updateDiscovery({
           catalog: { ids: normalized, incomplete },
           diagnostic: null,
         })
@@ -112,7 +118,7 @@ export function useProfileModelDiscovery({
 
         if (fetchModelsRequestIdRef.current !== requestId) return
 
-        setDiscovery((current) => ({ ...current, diagnostic: message }))
+        updateDiscovery({ ...discoveryRef.current, diagnostic: message })
       } finally {
         if (fetchModelsAbortControllerRef.current === abortController) {
           fetchModelsAbortControllerRef.current = null
@@ -128,6 +134,7 @@ export function useProfileModelDiscovery({
       probesRef,
       apiTypeRef,
       setModelId,
+      updateDiscovery,
     ],
   )
 
@@ -136,29 +143,31 @@ export function useProfileModelDiscovery({
     fetchModelsAbortControllerRef.current = null
   }, [])
   const resetModelDiscovery = useCallback(() => {
-    setDiscovery(initialDiscovery)
-  }, [])
+    updateDiscovery(initialDiscovery)
+  }, [updateDiscovery])
   return {
     modelOptions: catalog?.ids ?? [],
     incompleteCatalog: catalog?.incomplete,
-    acceptProbeModels: (ids: string[], incomplete: boolean) => {
+    acceptProbeModels: (
+      ids: string[],
+      incomplete: boolean,
+      simulated: boolean,
+    ) => {
       if (!ids.length) return
-      // A refresh can fail while the probe is in flight. Read both values at completion.
-      setDiscovery((current) => {
-        if (
-          current.catalog?.ids.length &&
-          !current.catalog.incomplete &&
-          (incomplete || current.diagnostic === null)
-        ) {
-          return current
-        }
-        return {
-          catalog: { ids, incomplete },
-          diagnostic: incomplete ? current.diagnostic : null,
-        }
+      const current = discoveryRef.current
+      if (
+        current.catalog?.ids.length &&
+        !current.catalog.incomplete &&
+        (incomplete || current.diagnostic === null)
+      ) {
+        return
+      }
+      updateDiscovery({
+        catalog: { ids, incomplete },
+        diagnostic: incomplete ? current.diagnostic : null,
       })
-      // A partial probe cannot settle an independent lookup or clear its error.
-      if (incomplete) return
+      // CLI headers can produce a different catalog from the stored credential headers.
+      if (incomplete || simulated) return
       if (fetchModelsAbortControllerRef.current) {
         // The probe has already supplied a usable list. Ignore late discovery failures.
         fetchModelsRequestIdRef.current += 1

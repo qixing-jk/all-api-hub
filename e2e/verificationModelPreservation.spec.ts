@@ -404,6 +404,53 @@ for (const source of ["profile", "account", "profile-vi"] as const) {
       await expectSilentMatch("gpt-5", "已获取 1 个模型。")
       await expect(config.getByRole("alert")).toHaveCount(0)
       await capture("recovered")
+
+      // The CLI's user-agent override takes an exclusive lock. Queue it between
+      // pages so its response can arrive before the ordinary list is complete.
+      const firstPage = createDeferred<void>()
+      const lastPage = createDeferred<void>()
+      await context.route(baseUrl + "/v1/models**", async (route) => {
+        if (route.request().headers()["x-app"] === "cli") {
+          return route.fulfill({
+            json: { data: [{ id: "cli-only" }], has_more: false },
+          })
+        }
+        if (new URL(route.request().url()).searchParams.has("after_id")) {
+          await lastPage.promise
+          return route.fulfill({
+            json: { data: [{ id: "gpt-5" }], has_more: false },
+          })
+        }
+        await firstPage.promise
+        await route.fulfill({
+          json: { data: [{ id: "other" }], has_more: true, last_id: "other" },
+        })
+      })
+      try {
+        await choose(client, "Claude Code")
+        await expect(config).toContainText("正在核对")
+        await models.getByTestId(IDS.verifyProbeRunButton).click()
+        await expect
+          .poll(() =>
+            page.evaluate(async () =>
+              (await navigator.locks.query()).pending?.some(
+                (lock) =>
+                  lock.name === "all-api-hub:request-header-overrides" &&
+                  lock.mode === "exclusive",
+              ),
+            ),
+          )
+          .toBe(true)
+        firstPage.resolve()
+        await expect(models).toContainText("通过")
+        await expect(config).toContainText("正在核对")
+        await expect(config).not.toContainText("未找到")
+      } finally {
+        firstPage.resolve()
+        lastPage.resolve()
+      }
+      await expectSilentMatch("gpt-5", "已获取 2 个模型。")
+      await capture("independent")
     },
   )
 }
