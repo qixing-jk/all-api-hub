@@ -246,12 +246,14 @@ export function useVerifyApiDialogViewModel({
     ],
   )
 
+  // Clearing the field still leaves the model that opened this dialog as the target.
+  const effectiveModelId = requestedModelId || tokenModelHint?.trim()
   const tools = useVerificationTools({
     runPelicanRequest: runPelicanTest,
     runContextCapacityRequest: runContextCapacity,
     runIdentityRequest: runIdentityProbe,
     runQuestionAnswerRequest: runQuestionAnswerTest,
-    modelId: requestedModelId || tokenModelHint || "",
+    modelId: effectiveModelId || "",
     enableContextCapacity: isOpen,
     contextCapacityKey: JSON.stringify([
       isOpen,
@@ -272,20 +274,22 @@ export function useVerifyApiDialogViewModel({
       requestProfile,
       requestProfileEnhanced,
     ]),
-    historyTarget:
-      requestedModelId.trim() || tokenModelHint?.trim()
-        ? createAccountModelVerificationHistoryTarget(
-            account.id,
-            requestedModelId.trim() || tokenModelHint?.trim() || "",
-          )
-        : null,
+    historyTarget: effectiveModelId
+      ? createAccountModelVerificationHistoryTarget(
+          account.id,
+          effectiveModelId,
+        )
+      : null,
     historyApiType: apiType,
     resolveRequest: resolveToolRequest,
     // History may use an already available secret; opening the dialog must not
     // fetch a hidden credential just to restore a capacity observation.
     resolveContextHistoryRequest: async () => {
-      const modelId = requestedModelId.trim() || tokenModelHint?.trim()
-      if (!selectedRuntimeKey || !selectedRuntimeKeyIsCompatible || !modelId)
+      if (
+        !selectedRuntimeKey ||
+        !selectedRuntimeKeyIsCompatible ||
+        !effectiveModelId
+      )
         return null
       if (!hasUsableApiTokenKey(selectedRuntimeKey.secret))
         return MASKED_CONTEXT_HISTORY_REQUEST
@@ -293,7 +297,7 @@ export function useVerifyApiDialogViewModel({
         baseUrl: selectedRuntimeKey.baseUrl,
         apiKey: formatAccountRuntimeKeySecretForSite(selectedRuntimeKey).secret,
         apiType,
-        modelId,
+        modelId: effectiveModelId,
         mode: verificationMode,
         requestProfile,
         requestProfileEnhanced,
@@ -305,7 +309,7 @@ export function useVerifyApiDialogViewModel({
       isLoadingRuntimeKeys ||
       !selectedRuntimeKey ||
       !selectedRuntimeKeyIsCompatible ||
-      !(requestedModelId.trim() || tokenModelHint?.trim()),
+      !effectiveModelId,
   })
 
   const hasAnyResult = probes.some((p) => p.result !== null)
@@ -321,7 +325,7 @@ export function useVerifyApiDialogViewModel({
     account.id,
     selectedRuntimeKeyId,
     selectedRuntimeKey?.baseUrl,
-    modelId.trim() || tokenModelHint,
+    effectiveModelId,
   ])
 
   const analyticsContext = {
@@ -373,7 +377,7 @@ export function useVerifyApiDialogViewModel({
           apiKey: resolvedRuntimeKey.secret,
           apiType,
           mode: executedMode,
-          modelId: modelId.trim() || undefined,
+          modelId: requestedModelId || undefined,
           fallbackModelId: pickDefaultVerificationModelId(
             resolvedRuntimeKey.modelAccess.suggestedModelIds,
           ),
@@ -384,8 +388,7 @@ export function useVerifyApiDialogViewModel({
         })
       },
       acceptResult: (nextProbes, result) => {
-        let selected =
-          modelId.trim() || tokenModelHint || initialModelId?.trim()
+        let selected = effectiveModelId
         if (
           !selected &&
           activeKeyId.current === selectedRuntimeKey.id &&

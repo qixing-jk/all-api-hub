@@ -497,6 +497,48 @@ describe("VerifyApiCredentialProfileDialog", () => {
     })
   })
 
+  it("retries the current protocol and offers at most three aliases before other models", async () => {
+    const user = userEvent.setup()
+    const aliases = ["a/model", "b/model", "c/model", "d/model"]
+    mockFetchOpenAICompatibleModelIds.mockResolvedValue(["model"])
+    mockFetchAnthropicModelIds
+      .mockRejectedValueOnce(new Error("Offline"))
+      .mockResolvedValueOnce(["other", ...aliases])
+    render(<VerifyApiCredentialProfileDialog {...sessionProps} />)
+    await screen.findByTestId(API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId)
+    await selectApiTypeOption(user)
+    await user.click(
+      await screen.findByRole("button", { name: /modelCheck.retry/ }),
+    )
+    await user.click(
+      await screen.findByRole("button", { name: /modelCheck.browse/ }),
+    )
+    const list = within(await screen.findByRole("listbox"))
+    const options = list.getAllByRole("option")
+    expect(list.getAllByText(/modelCheck.related/)).toHaveLength(3)
+    expect(options[0]).toHaveTextContent("a/model")
+    expect(options[3]).toHaveTextContent("other")
+    await user.click(list.getByRole("option", { name: /c\/model/ }))
+    expect(
+      screen.getByTestId(API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId),
+    ).toHaveTextContent("c/model")
+    expect(mockFetchAnthropicModelIds).toHaveBeenCalledTimes(2)
+  })
+
+  it("keeps a prefix-only model editable without treating other IDs as variants", async () => {
+    mockFetchOpenAICompatibleModelIds.mockResolvedValue(["vendor/other"])
+    render(
+      <VerifyApiCredentialProfileDialog
+        {...sessionProps}
+        initialModelId="vendor/"
+      />,
+    )
+    expect(await screen.findByText(/modelCheck.missing/)).toBeVisible()
+    expect(
+      screen.getByTestId(API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId),
+    ).toHaveTextContent("vendor/")
+  })
+
   it("offers a related variant and restores the previous protocol model only on request", async () => {
     const user = userEvent.setup()
     const original = "claude-sonnet-4.5"

@@ -559,6 +559,81 @@ describe("VerifyApiDialog", () => {
     expect(model).toHaveValue("gpt-5")
   })
 
+  it("labels carried key suggestions without offering an unavailable model list probe", async () => {
+    const user = userEvent.setup()
+    const account = buildDisplaySiteData()
+    const key = buildNewApiRuntimeKey(account, buildNewApiToken())
+    key.modelAccess = { ...key.modelAccess, suggestedModelIds: ["gpt-5"] }
+    mockProbeDefinitions.mockReturnValue([
+      { id: "text-generation", requiresModelId: true },
+    ])
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([key])
+    render(
+      <VerifyApiDialog
+        isOpen
+        onClose={vi.fn()}
+        account={account}
+        initialModelId="gpt-5"
+      />,
+    )
+    const apiType = await screen.findByRole("combobox", {
+      name: /meta.apiType$/,
+    })
+    await waitFor(() =>
+      expect(
+        screen.getByRole("combobox", { name: /meta.runtimeKey$/ }),
+      ).toBeEnabled(),
+    )
+    expect(screen.queryByText(/modelCheck.suggested/)).toBeNull()
+    await user.click(apiType)
+    await user.click(
+      await screen.findByRole("option", { name: /apiTypes.anthropic$/ }),
+    )
+    expect(await screen.findByText(/modelCheck.suggested/)).toBeVisible()
+    expect(
+      screen.queryByRole("button", { name: /modelCheck.check/ }),
+    ).toBeNull()
+  })
+
+  it("keeps the initial embedding target for requests and history when the field is cleared", async () => {
+    const account = buildDisplaySiteData()
+    const initialModelId = "text-embedding-3-small"
+    const key = buildNewApiRuntimeKey(account, buildNewApiToken())
+    key.modelAccess = {
+      ...key.modelAccess,
+      suggestedModelIds: [initialModelId, "gpt-5"],
+    }
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([key])
+    mockResolveDisplayAccountRuntimeKeySecret.mockResolvedValue(key)
+    mockRunApiVerificationProbe.mockResolvedValue({
+      id: "embedding",
+      status: "pass",
+      latencyMs: 1,
+      summary: "Embedded",
+    })
+    const { result } = renderHook(useVerifyApiDialogViewModel, {
+      initialProps: { isOpen: true, account, initialModelId },
+    })
+    await waitFor(() => expect(result.current.selectedRuntimeKey).toBeTruthy())
+    act(() => result.current.setModelId(""))
+    expect(result.current.modelModality).toBe("embedding")
+    act(() => result.current.runSingleProbe("embedding"))
+    await waitFor(() => expect(result.current.persistedSummary).toBeTruthy())
+    expect(mockRunApiVerificationProbe).toHaveBeenCalledWith(
+      expect.objectContaining({
+        probeId: "embedding",
+        modelId: initialModelId,
+      }),
+    )
+    expect(result.current.persistedSummary).toMatchObject({
+      target: createAccountModelVerificationHistoryTarget(
+        account.id,
+        initialModelId,
+      ),
+      resolvedModelId: initialModelId,
+    })
+  })
+
   it("uses a text model when the account model is empty and discovery succeeds", async () => {
     const account = buildDisplaySiteData()
     const key = buildNewApiRuntimeKey(account, buildNewApiToken())
@@ -585,6 +660,80 @@ describe("VerifyApiDialog", () => {
         }),
       ).toHaveValue("gpt-5"),
     )
+  })
+
+  it.each([{ ids: [] }, { ids: ["first-only"] }])(
+    "preserves manual input while the account catalog loads (%j)",
+    async ({ ids }) => {
+      const user = userEvent.setup()
+      const account = buildDisplaySiteData()
+      const key = buildNewApiRuntimeKey(account, buildNewApiToken())
+      const pending = createDeferred<ApiVerificationProbeResult>()
+      mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([key])
+      mockResolveDisplayAccountRuntimeKeySecret.mockResolvedValue(key)
+      mockRunApiVerificationProbe.mockReturnValueOnce(pending.promise)
+      render(<VerifyApiDialog isOpen onClose={vi.fn()} account={account} />)
+      const row = await screen.findByTestId("verify-probe-models")
+      const run = within(row).getByRole("button", { name: /actions.runOne/ })
+      await waitFor(() => expect(run).toBeEnabled())
+      await user.click(run)
+      const input = screen.getByRole("textbox", { name: /meta.model$/ })
+      await user.type(input, "manual")
+      await act(async () => {
+        pending.resolve({
+          id: "models",
+          status: "pass",
+          latencyMs: 1,
+          summary: "Catalog returned",
+          output: { modelIdsPreview: ids },
+        })
+      })
+      expect(
+        await screen.findByText(
+          ids.length ? /modelCheck.missing/ : /modelCheck.empty/,
+        ),
+      ).toBeVisible()
+      expect(input).toHaveValue("manual")
+    },
+  )
+
+  it("offers the previous protocol model in the account prompt without duplicating it", async () => {
+    const user = userEvent.setup()
+    const account = buildDisplaySiteData()
+    const key = buildNewApiRuntimeKey(account, buildNewApiToken())
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([key])
+    render(
+      <VerifyApiDialog
+        isOpen
+        onClose={vi.fn()}
+        account={account}
+        initialModelId="gpt-5"
+      />,
+    )
+    const apiType = await screen.findByRole("combobox", {
+      name: /meta.apiType$/,
+    })
+    await user.click(apiType)
+    await user.click(
+      await screen.findByRole("option", { name: /apiTypes.anthropic$/ }),
+    )
+    const model = screen.getByRole("textbox", { name: /meta.model$/ })
+    await user.clear(model)
+    await user.type(model, "custom")
+    await user.click(apiType)
+    await user.click(
+      await screen.findByRole("option", { name: /apiTypes.openaiCompatible$/ }),
+    )
+    expect(model).toHaveValue("custom")
+    await user.click(
+      within(screen.getByTestId("verify-probe-text-generation")).getByRole(
+        "button",
+        { name: /probes.text-generation$/ },
+      ),
+    )
+    await user.click(screen.getByRole("button", { name: /meta.model$/ }))
+    await user.click(await screen.findByRole("option", { name: "gpt-5" }))
+    expect(model).toHaveValue("gpt-5")
   })
 
   it("does not autofill an empty model from a previous key's late response", async () => {
