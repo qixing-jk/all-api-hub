@@ -239,6 +239,30 @@ describe("apiCredentialProfilesStorage", () => {
   })
 })
 
+it.each([
+  { requestHeaders: { "x-plan": "other" } },
+  { telemetryConfig: { mode: "disabled" as const } },
+])(
+  "does not save a replacement after the query changed in another window (%j)",
+  async (updates) => {
+    const storage = apiCredentialProfilesStorage
+    const original = await storage.createProfile({
+      name: "draft",
+      apiType: "openai-compatible",
+      baseUrl: "https://draft.example",
+      apiKey: "before",
+    })
+    await storage.updateProfile(original.id, updates)
+    await expect(
+      storage.updateProfile(original.id, { apiKey: "after" }, original),
+    ).rejects.toThrow("Credential changed")
+    expect(await storage.getProfileById(original.id)).toMatchObject({
+      ...updates,
+      apiKey: "before",
+    })
+  },
+)
+
 it("only pauses the current expiry, rejecting stale edits after replacement", async () => {
   const storage = apiCredentialProfilesStorage
   const original = await storage.createProfile({

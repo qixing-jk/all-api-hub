@@ -415,7 +415,7 @@ class ApiCredentialProfilesStorageService {
           if (
             !current ||
             current.id !== expectedProfile.id ||
-            getIdentityKey(current) !== getIdentityKey(expectedProfile)
+            !sameQuery(current, expectedProfile)
           )
             throw new Error("Credential changed")
         }
