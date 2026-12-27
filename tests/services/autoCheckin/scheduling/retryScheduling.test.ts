@@ -257,6 +257,48 @@ describe("autoCheckinScheduler retry scheduling", () => {
     },
   )
 
+  it("keeps a working same-day alarm when an earlier replacement cannot be created", async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2024, 0, 1, 12, 5))
+    const scheduledTime = Date.now() + 3300000
+    const existing = { name: "autoCheckinRetry", scheduledTime }
+    schedulerTestState.alarmStore.autoCheckinRetry = existing
+    schedulerTestState.storedStatus = {
+      lastRunAt: new Date().toISOString(),
+      nextRetryScheduledAt: new Date(scheduledTime).toISOString(),
+      pendingRetry: true,
+      retryAlarmTargetDay: "2024-01-01",
+      retryState: {
+        day: "2024-01-01",
+        pendingAccountIds: ["b"],
+        attemptsByAccount: { b: 1 },
+      },
+    }
+    mockedBrowserApi.createAlarm.mockRejectedValueOnce(
+      new Error("cannot replace alarm"),
+    )
+    await autoCheckinAlarmSchedule.scheduleRetryAlarm(
+      {
+        ...DEFAULT_PREFERENCES.autoCheckin!,
+        retryStrategy: {
+          enabled: true,
+          intervalMinutes: 1,
+          maxAttemptsPerDay: 3,
+        },
+      },
+      { preserveExisting: true },
+    )
+    expect(mockedBrowserApi.createAlarm).toHaveBeenCalledWith(
+      "autoCheckinRetry",
+      { when: Date.now() + 60000 },
+    )
+    expect(schedulerTestState.alarmStore.autoCheckinRetry).toEqual(existing)
+    expect(schedulerTestState.storedStatus.nextRetryScheduledAt).toBe(
+      new Date(scheduledTime).toISOString(),
+    )
+    expect(schedulerTestState.storedStatus.pendingRetry).toBe(true)
+  })
+
   it("orders site restoration and a manual retry so a stale cleanup cannot erase the new alarm", async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date(2024, 0, 1, 23, 30))
@@ -532,7 +574,9 @@ describe("autoCheckinScheduler retry scheduling", () => {
       },
     )
 
-    expect(mockedBrowserApi.clearAlarm).toHaveBeenCalledWith("autoCheckinRetry")
+    expect(mockedBrowserApi.clearAlarm).not.toHaveBeenCalledWith(
+      "autoCheckinRetry",
+    )
     expect(mockedBrowserApi.createAlarm).toHaveBeenCalledWith(
       "autoCheckinRetry",
       {
@@ -888,6 +932,10 @@ describe("autoCheckinScheduler retry scheduling", () => {
     )
     expect(mockedBrowserApi.createAlarm).not.toHaveBeenCalled()
 
+    // Explicit manual retry and verification still own normal rescheduling.
+    await autoCheckinAlarmSchedule.scheduleRetryAlarm(config)
+    expect(mockedBrowserApi.createAlarm).toHaveBeenCalledOnce()
+    expect(schedulerTestState.storedStatus.pendingRetry).toBe(true)
     vi.useRealTimers()
   })
 

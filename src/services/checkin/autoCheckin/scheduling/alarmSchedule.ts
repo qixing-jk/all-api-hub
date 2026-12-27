@@ -536,7 +536,8 @@ class AutoCheckinAlarmSchedule {
   ) {
     await this.retryUpdates.add(async () => {
       await this.reconcileRetryAlarm(config, options)
-      // Suppression only removes the alarm. The failed ledger has not advanced.
+      // The stop only gates account-save restoration. Manual retries and
+      // verification resume normal scheduling, but suppression keeps the stop.
       if (!options?.suppressRetryRearm) this.stoppedRetryDay = undefined
     })
   }
@@ -640,8 +641,6 @@ class AutoCheckinAlarmSchedule {
       logger.warn("Retry alarm missing on startup; restoring")
     }
 
-    await clearAlarm(AUTO_CHECKIN_ALARM_NAMES.Retry)
-
     const retryTargetDay = formatLocalDayKey(nextRetryTime)
 
     // Do not schedule retries across the day boundary.
@@ -657,6 +656,8 @@ class AutoCheckinAlarmSchedule {
     }
 
     try {
+      // Creating a same-name alarm replaces the old wake. Clearing it first
+      // would lose that fallback if creation fails or the worker stops.
       await createAlarm(AUTO_CHECKIN_ALARM_NAMES.Retry, {
         when: nextRetryTime.getTime(),
       })
