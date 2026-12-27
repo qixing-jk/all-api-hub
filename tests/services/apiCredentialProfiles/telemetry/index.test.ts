@@ -1898,6 +1898,69 @@ describe("api credential profile telemetry", () => {
     },
   )
 
+  it.each([true, false])(
+    "checks for a saved stop before the second scheduled billing request (disabled %s)",
+    async (disabled) => {
+      const storage = apiCredentialProfilesStorage
+      const profile = await storage.createProfile({
+        name: "Billing",
+        apiType: API_TYPES.OPENAI_COMPATIBLE,
+        baseUrl: "https://billing.example.com",
+        apiKey: "sk-billing",
+        telemetryConfig: { mode: "openaiBilling" },
+      })
+      const fetchMock = vi
+        .fn()
+        .mockImplementationOnce(async () => {
+          if (disabled)
+            await storage.updateProfile(profile.id, {
+              telemetryConfig: { mode: "disabled" },
+            })
+          return jsonResponse({ hard_limit_usd: 25 })
+        })
+        .mockResolvedValueOnce(jsonResponse({ total_usage: 200 }))
+      vi.stubGlobal("fetch", fetchMock)
+      await credentialTelemetryScheduler.runScheduledRefresh()
+      expect(fetchMock).toHaveBeenCalledTimes(disabled ? 1 : 2)
+      expect(
+        (await storage.getProfileById(profile.id))?.telemetrySnapshot?.source,
+      ).toBe(disabled ? undefined : "openaiBilling")
+    },
+  )
+
+  it.each(["manual", "scheduled"] as const)(
+    "honors Retry-After during automatic probing for a %s check",
+    async (trigger) => {
+      const profile = await apiCredentialProfilesStorage.createProfile({
+        name: "Auto",
+        apiType: API_TYPES.OPENAI_COMPATIBLE,
+        baseUrl: "https://newapi.example.com",
+        apiKey: "sk-newapi",
+      })
+      const fetchMock = vi.fn(
+        async () =>
+          new Response(null, {
+            status: 429,
+            headers: { "Retry-After": "7200" },
+          }),
+      )
+      vi.stubGlobal("fetch", fetchMock)
+      const snapshot = await refreshApiCredentialProfileTelemetry(
+        profile.id,
+        profile,
+        trigger,
+      )
+      expect(fetchMock).toHaveBeenCalledTimes(trigger === "scheduled" ? 1 : 3)
+      expect(snapshot.attempts).toContainEqual(
+        expect.objectContaining({ retryAfterMs: 7200000 }),
+      )
+      await expect(
+        refreshApiCredentialProfileTelemetry(profile.id, profile, "scheduled"),
+      ).rejects.toThrow()
+      expect(fetchMock).toHaveBeenCalledTimes(trigger === "scheduled" ? 1 : 3)
+    },
+  )
+
   it("does not start model discovery after disabling the query during cooldown revalidation", async () => {
     const storage = apiCredentialProfilesStorage
     const profile = await storage.createProfile({

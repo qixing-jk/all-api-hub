@@ -30,6 +30,7 @@ function encodeNotificationHeaderValue(value: string): string {
 export async function sendNtfyNotification(
   content: TaskNotificationContent,
   config: TaskNotificationPreferences["channels"][typeof TASK_NOTIFICATION_CHANNELS.Ntfy],
+  deliverySignal?: AbortSignal,
 ): Promise<boolean> {
   const topicInput = config.topicUrl.trim()
   if (!topicInput) {
@@ -70,11 +71,15 @@ export async function sendNtfyNotification(
     headers.Authorization = `Bearer ${accessToken}`
   }
 
-  const response = await fetchNotification(parsedUrl.toString(), {
-    method: "POST",
-    headers,
-    body: content.message,
-  })
+  const response = await fetchNotification(
+    parsedUrl.toString(),
+    {
+      method: "POST",
+      headers,
+      body: content.message,
+    },
+    deliverySignal,
+  )
 
   if (!response.ok) {
     throw new Error(await getNotificationHttpErrorMessage(labelKey, response))

@@ -22,6 +22,7 @@ const {
   createNotificationMock,
   fetchMock,
   getPreferencesMock,
+  getPreferencesStrictMock,
   hasNotificationsAPIMock,
   hasPermissionMock,
   onNotificationClickedMock,
@@ -31,6 +32,7 @@ const {
   createNotificationMock: vi.fn(),
   fetchMock: vi.fn(),
   getPreferencesMock: vi.fn(),
+  getPreferencesStrictMock: vi.fn(),
   hasNotificationsAPIMock: vi.fn(),
   hasPermissionMock: vi.fn(),
   onNotificationClickedMock: vi.fn(),
@@ -40,6 +42,7 @@ const {
 vi.mock("~/services/preferences/userPreferences", () => ({
   userPreferences: {
     getPreferences: getPreferencesMock,
+    getPreferencesStrict: getPreferencesStrictMock,
   },
 }))
 
@@ -131,6 +134,7 @@ describe("taskNotificationService", () => {
     getPreferencesMock.mockResolvedValue({
       taskNotifications: DEFAULT_TASK_NOTIFICATION_PREFERENCES,
     })
+    getPreferencesStrictMock.mockImplementation(() => getPreferencesMock())
     hasNotificationsAPIMock.mockReturnValue(true)
     hasPermissionMock.mockResolvedValue(true)
     createNotificationMock.mockResolvedValue(
@@ -2345,6 +2349,46 @@ describe("taskNotificationService", () => {
       )
     },
   )
+
+  it.each(["initial", "recheck"])(
+    "skips credential alerts on a failed %s preference read",
+    async (stage) => {
+      if (stage === "recheck")
+        getPreferencesStrictMock.mockResolvedValueOnce({
+          taskNotifications: DEFAULT_TASK_NOTIFICATION_PREFERENCES,
+        })
+      getPreferencesStrictMock.mockRejectedValueOnce(
+        new Error("Unreadable settings"),
+      )
+      await expect(notifyTaskResult(credentialAlert)).resolves.toBe(false)
+      expect(createNotificationMock).not.toHaveBeenCalled()
+      expect(fetchMock).not.toHaveBeenCalled()
+    },
+  )
+
+  it("aborts a stalled Feishu response body and continues to the next channel", async () => {
+    const prefs = structuredClone(DEFAULT_TASK_NOTIFICATION_PREFERENCES)
+    prefs.channels.browser.enabled = false
+    prefs.channels.feishu = { enabled: true, webhookKey: "demo" }
+    prefs.channels.webhook = {
+      enabled: true,
+      url: "https://hooks.example.com/next",
+    }
+    getPreferencesMock.mockResolvedValue({ taskNotifications: prefs })
+    const json = vi.fn(() => new Promise(() => {}))
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json })
+    vi.useFakeTimers()
+    try {
+      const delivery = notifyTaskResult(credentialAlert)
+      await vi.advanceTimersByTimeAsync(30_001)
+      expect(json).toHaveBeenCalledOnce()
+      expect(fetchMock.mock.calls[0]?.[1].signal?.aborted).toBe(true)
+      await expect(delivery).resolves.toBe(true)
+      expect(fetchMock.mock.calls[1]?.[0]).toBe(prefs.channels.webhook.url)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 
   it("aborts stalled Telegram credential alerts and continues to the next channel", async () => {
     const prefs = structuredClone(DEFAULT_TASK_NOTIFICATION_PREFERENCES)

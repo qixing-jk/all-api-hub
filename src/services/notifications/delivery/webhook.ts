@@ -55,6 +55,7 @@ export async function sendWebhookNotification(
   payload: TaskNotificationPayload,
   content: TaskNotificationContent,
   config: TaskNotificationPreferences["channels"][typeof TASK_NOTIFICATION_CHANNELS.Webhook],
+  deliverySignal?: AbortSignal,
 ): Promise<boolean> {
   const url = config.url.trim()
   if (!url) {
@@ -71,20 +72,24 @@ export async function sendWebhookNotification(
     throw new Error(t("settings:taskNotifications.test.webhookInvalidUrl"))
   }
 
-  const response = await fetchNotification(parsedUrl.toString(), {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
+  const response = await fetchNotification(
+    parsedUrl.toString(),
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        source: "all-api-hub",
+        title: content.title,
+        message: content.message,
+        task: payload.task,
+        status: payload.status,
+        counts: payload.counts ?? null,
+      }),
     },
-    body: JSON.stringify({
-      source: "all-api-hub",
-      title: content.title,
-      message: content.message,
-      task: payload.task,
-      status: payload.status,
-      counts: payload.counts ?? null,
-    }),
-  })
+    deliverySignal,
+  )
 
   if (!response.ok) {
     throw new Error(

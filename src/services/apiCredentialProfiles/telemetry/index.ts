@@ -127,9 +127,17 @@ async function refreshAdmittedProfile(
   let usageResult: AdapterSuccess | null = null
 
   for (const mode of modes) {
-    if (trigger === "scheduled") await assertCurrent()
+    if (trigger === "scheduled") {
+      if (getRetryAfterDelayMs(attempts)) break
+      await assertCurrent()
+    }
     try {
-      const result = await runUsageAdapter(profile, mode, config)
+      const result = await runUsageAdapter(
+        profile,
+        mode,
+        config,
+        trigger === "scheduled" ? assertCurrent : undefined,
+      )
       if (hasTelemetryUsageData(result.data)) {
         usageResult = result
         attempts.push(...(result.attempts ?? []))
@@ -155,6 +163,7 @@ async function refreshAdmittedProfile(
         ),
       )
     } catch (error) {
+      if (error instanceof TelemetryRefreshSupersededError) throw error
       const endpoint =
         mode === API_CREDENTIAL_TELEMETRY_MODES.CustomReadOnlyEndpoint
           ? config.customEndpoint?.endpoint || "custom"

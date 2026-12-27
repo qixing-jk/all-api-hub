@@ -42,6 +42,7 @@ function getDingtalkErrcode(body: DingtalkWebhookResponseBody | null) {
 export async function sendDingtalkNotification(
   content: TaskNotificationContent,
   config: TaskNotificationPreferences["channels"][typeof TASK_NOTIFICATION_CHANNELS.Dingtalk],
+  deliverySignal?: AbortSignal,
 ): Promise<boolean> {
   const webhookInput = config.webhookKey.trim()
   if (!webhookInput) {
@@ -87,13 +88,17 @@ export async function sendDingtalkNotification(
     },
   }
 
-  const response = await fetchNotification(webhookUrl.toString(), {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json;charset=utf-8",
+  const response = await fetchNotification(
+    webhookUrl.toString(),
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json;charset=utf-8",
+      },
+      body: JSON.stringify(requestBody),
     },
-    body: JSON.stringify(requestBody),
-  })
+    deliverySignal,
+  )
 
   let responseBody: DingtalkWebhookResponseBody | null
 

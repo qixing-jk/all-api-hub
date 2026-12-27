@@ -20,6 +20,7 @@ const FEISHU_CUSTOM_BOT_WEBHOOK_PREFIX =
 export async function sendFeishuNotification(
   content: TaskNotificationContent,
   config: TaskNotificationPreferences["channels"][typeof TASK_NOTIFICATION_CHANNELS.Feishu],
+  deliverySignal?: AbortSignal,
 ): Promise<boolean> {
   const webhookInput = config.webhookKey.trim()
   if (!webhookInput) {
@@ -32,18 +33,22 @@ export async function sendFeishuNotification(
       ? webhookInput
       : `${FEISHU_CUSTOM_BOT_WEBHOOK_PREFIX}${encodeURIComponent(webhookInput)}`
 
-  const response = await fetchNotification(webhookUrl, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      msg_type: "text",
-      content: {
-        text: `${content.title}\n${content.message}`,
+  const response = await fetchNotification(
+    webhookUrl,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
       },
-    }),
-  })
+      body: JSON.stringify({
+        msg_type: "text",
+        content: {
+          text: `${content.title}\n${content.message}`,
+        },
+      }),
+    },
+    deliverySignal,
+  )
 
   let body: FeishuWebhookResponseBody | null
 

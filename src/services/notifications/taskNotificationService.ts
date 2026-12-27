@@ -140,7 +140,7 @@ async function sendConfiguredChannels(
       // delivery if the settings keep changing during both checks.
       for (let attempt = 0; attempt < 2; attempt++) {
         changed = false
-        const prefs = await userPreferences.getPreferences()
+        const prefs = await userPreferences.getPreferencesStrict()
         const current = normalizeTaskNotificationPreferences(
           prefs.taskNotifications,
         )
@@ -197,63 +197,61 @@ async function sendConfiguredChannels(
   // Keep delivery sequential and isolate each network channel's failure.
   const networkDeliveries: Array<{
     channel: TaskNotificationChannel
-    send: () => Promise<boolean>
+    send: (signal?: AbortSignal) => Promise<boolean>
   }> = [
     {
       channel: TASK_NOTIFICATION_CHANNELS.Telegram,
-      send: () => {
-        const sendTelegram = (signal?: AbortSignal) =>
-          sendTelegramNotification(
-            content,
-            channels[TASK_NOTIFICATION_CHANNELS.Telegram],
-            signal,
-          )
-        return credentialAlert
-          ? runAbortableTask(sendTelegram, {
-              timeoutMs: NOTIFICATION_REQUEST_TIMEOUT_MS,
-            })
-          : sendTelegram()
-      },
+      send: (signal) =>
+        sendTelegramNotification(
+          content,
+          channels[TASK_NOTIFICATION_CHANNELS.Telegram],
+          signal,
+        ),
     },
     {
       channel: TASK_NOTIFICATION_CHANNELS.Feishu,
-      send: () =>
+      send: (signal) =>
         sendFeishuNotification(
           content,
           channels[TASK_NOTIFICATION_CHANNELS.Feishu],
+          signal,
         ),
     },
     {
       channel: TASK_NOTIFICATION_CHANNELS.Dingtalk,
-      send: () =>
+      send: (signal) =>
         sendDingtalkNotification(
           content,
           channels[TASK_NOTIFICATION_CHANNELS.Dingtalk],
+          signal,
         ),
     },
     {
       channel: TASK_NOTIFICATION_CHANNELS.Wecom,
-      send: () =>
+      send: (signal) =>
         sendWecomNotification(
           content,
           channels[TASK_NOTIFICATION_CHANNELS.Wecom],
+          signal,
         ),
     },
     {
       channel: TASK_NOTIFICATION_CHANNELS.Ntfy,
-      send: () =>
+      send: (signal) =>
         sendNtfyNotification(
           content,
           channels[TASK_NOTIFICATION_CHANNELS.Ntfy],
+          signal,
         ),
     },
     {
       channel: TASK_NOTIFICATION_CHANNELS.Webhook,
-      send: () =>
+      send: (signal) =>
         sendWebhookNotification(
           payload,
           content,
           channels[TASK_NOTIFICATION_CHANNELS.Webhook],
+          signal,
         ),
     },
   ]
@@ -261,7 +259,15 @@ async function sendConfiguredChannels(
     if (!shouldSendChannel(channel) || !channels[channel].enabled) continue
     try {
       if (credentialAlert && !(await canDeliver(channel))) continue
-      deliveryResults.push(await send())
+      // Keep the deadline alive through response parsing, even if the server
+      // sends headers and then stalls before delivering the body.
+      deliveryResults.push(
+        credentialAlert
+          ? await runAbortableTask(send, {
+              timeoutMs: NOTIFICATION_REQUEST_TIMEOUT_MS,
+            })
+          : await send(),
+      )
     } catch (error) {
       handleChannelFailure(channel, error)
     }
@@ -285,7 +291,10 @@ export async function notifyTaskResult(
   options?: TaskNotificationDeliveryOptions,
 ): Promise<boolean> {
   try {
-    const prefs = await userPreferences.getPreferences()
+    const prefs =
+      payload.task === TASK_NOTIFICATION_TASKS.CredentialAllowance
+        ? await userPreferences.getPreferencesStrict()
+        : await userPreferences.getPreferences()
     const taskNotifications = normalizeTaskNotificationPreferences(
       prefs.taskNotifications,
     )

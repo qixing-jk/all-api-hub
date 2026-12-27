@@ -82,6 +82,7 @@ function createOpenAiBillingUsageEndpoint(start: string, end: string): string {
  */
 async function queryOpenAiBilling(
   profile: ApiCredentialProfile,
+  beforeNextRequest?: () => Promise<void>,
 ): Promise<AdapterSuccess> {
   const subscription = await fetchTelemetryJson({
     baseUrl: profile.baseUrl,
@@ -105,6 +106,7 @@ async function queryOpenAiBilling(
   const end = formatUtcDayKey(now)
   const start = `${end.slice(0, 4)}-01-01`
   const usageEndpoint = createOpenAiBillingUsageEndpoint(start, end)
+  await beforeNextRequest?.()
   let usage
   try {
     usage = await fetchTelemetryJson({
@@ -467,6 +469,7 @@ type TelemetryAdapterDefinition = {
   query: (
     profile: ApiCredentialProfile,
     config: ApiCredentialTelemetryConfig,
+    beforeNextRequest?: () => Promise<void>,
   ) => Promise<AdapterSuccess>
 }
 
@@ -508,7 +511,8 @@ const TELEMETRY_ADAPTERS: Partial<
     source: API_CREDENTIAL_TELEMETRY_SOURCES.OpenAiBilling,
     defaultEndpoint:
       API_CREDENTIAL_TELEMETRY_ENDPOINTS.openAiBilling.subscription,
-    query: (profile) => queryOpenAiBilling(profile),
+    query: (profile, _config, beforeNextRequest) =>
+      queryOpenAiBilling(profile, beforeNextRequest),
   },
   [API_CREDENTIAL_TELEMETRY_MODES.NewApiTokenUsage]: {
     source: API_CREDENTIAL_TELEMETRY_SOURCES.NewApiTokenUsage,
@@ -543,8 +547,13 @@ export async function runUsageAdapter(
   profile: ApiCredentialProfile,
   mode: ApiCredentialTelemetryCapabilityMode,
   config: ApiCredentialTelemetryConfig,
+  beforeNextRequest?: () => Promise<void>,
 ): Promise<AdapterSuccess> {
-  return await getTelemetryAdapter(mode).query(profile, config)
+  return await getTelemetryAdapter(mode).query(
+    profile,
+    config,
+    beforeNextRequest,
+  )
 }
 
 /** Maps an executable telemetry mode to its concrete persisted source. */
