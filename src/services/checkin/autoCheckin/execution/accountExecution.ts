@@ -93,11 +93,16 @@ export function withVerifiedCheckinGrants<T>(
   if (!outcomes.some((outcome) => outcome.matchesGrantSubject))
     return publish({ outcomes, changedSubjects })
   const original = new Map(accounts.map((account) => [account.id, account]))
-  return accountCheckInState.withLockedCheckInAccounts((currentAccounts) => {
-    const latest = new Map(
-      currentAccounts.map((account) => [account.id, account]),
+  return accountCheckInState.withLockedCheckInAccounts((rows, isDeleted) => {
+    const latest = new Map(rows.map((account) => [account.id, account]))
+    // Only a deletion record proves a missing account was deliberately removed.
+    const retained = outcomes.filter(
+      ({ result }) =>
+        result.methodId !== AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn ||
+        latest.has(result.accountId) ||
+        !isDeleted?.(result.accountId),
     )
-    const verified = outcomes.map((outcome): AccountCheckinExecutionOutcome => {
+    const verified = retained.map((outcome): AccountCheckinExecutionOutcome => {
       if (!outcome.matchesGrantSubject) return outcome
       const { accountId, accountName, timestamp } = outcome.result
       const before = original.get(accountId)

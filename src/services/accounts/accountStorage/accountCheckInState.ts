@@ -24,7 +24,7 @@ import {
   mergeRefreshedCheckInStatus,
   replaceCheckInMethodStatus,
 } from "~/services/checkin/autoCheckin/state"
-import type { SiteAccount } from "~/types"
+import { DELETED_ENTRY_KIND, type SiteAccount } from "~/types"
 import type { CheckInMethodId, CheckInMethodStatus } from "~/types/checkIn"
 import { formatLocalDayKey } from "~/utils/core/dayKey"
 import { createLogger } from "~/utils/core/logger"
@@ -85,11 +85,19 @@ class AccountCheckInState {
    * An unavailable snapshot alone must not discard a confirmed grant.
    */
   withLockedCheckInAccounts<T>(
-    publish: (accounts: readonly SiteAccount[]) => Promise<T>,
+    publish: (
+      accounts: readonly SiteAccount[],
+      isDeleted?: (id: string) => boolean,
+    ) => Promise<T>,
   ): Promise<T> {
-    return accountConfigStore.runExclusive(async () =>
-      publish((await accountConfigStore.readOrDefault()).accounts),
-    )
+    return accountConfigStore.runExclusive(async () => {
+      const { accounts, deletedEntryRecords } =
+        await accountConfigStore.readOrDefault()
+      return publish(
+        accounts,
+        (id) => deletedEntryRecords?.[id]?.kind === DELETED_ENTRY_KIND.ACCOUNT,
+      )
+    })
   }
 
   /** Persist only a verified execution destination while its source is still current under the account lock. */

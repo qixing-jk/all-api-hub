@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { SITE_TYPES } from "~/constants/siteType"
 import { accountCheckInState } from "~/services/accounts/accountStorage/accountCheckInState"
 import { accountConfigStore } from "~/services/accounts/accountStorage/accountConfigStore"
+import { accountMutations } from "~/services/accounts/accountStorage/accountMutations"
 import { accountRefresh } from "~/services/accounts/accountStorage/accountRefresh"
 import { CURRENT_CONFIG_VERSION } from "~/services/accounts/migrations/accountDataMigration"
 import * as limiter from "~/services/apiTransport/siteRequestLimiter"
@@ -15,6 +16,7 @@ import {
   NON_REPEAT_SAFE_CHECKIN_METHOD_IDS,
 } from "~/services/checkin/autoCheckin/providers/registry"
 import {
+  retryAutoCheckinAccount,
   runAutoCheckinNow,
   verifyAutoCheckinAccountStatus,
 } from "~/services/checkin/autoCheckin/scheduling/schedulerMessaging"
@@ -198,6 +200,49 @@ describe("Zdxjl discovery and execution", () => {
         config.accounts[0]!.account_info.id = "another-user"
         return { changed: true, result: undefined }
       })
+
+    it.each(["batch", "retry"])(
+      "does not recreate a deleted account's history when a %s receipt arrives",
+      async (mode) => {
+        fetchMock.mockImplementationOnce(async () => {
+          await accountMutations.deleteAccount(account.id)
+          await autoCheckinStorage.pruneStatusForAccountIds([account.id])
+          return Response.json({ amount: 1 })
+        })
+        if (mode === "batch") await run()
+        else
+          await expect(
+            retryAutoCheckinAccount(
+              account.id,
+              TEMP_WINDOW_REQUEST_SOURCES.Background,
+              userCommandExecution(
+                PROTECTION_BYPASS_USER_COMMANDS.RetryCheckinAccount,
+              ),
+            ),
+          ).resolves.toMatchObject({ result: { status: "success" } })
+        expect(methods()).toEqual(["GET", "POST"])
+        expect(await accountConfigStore.readAccounts()).toEqual([])
+        expect(accountRefresh.refreshAccount).not.toHaveBeenCalled()
+        const status = await autoCheckinStorage.getStatus()
+        expect(status?.perAccount?.[account.id]).toBeUndefined()
+        expect(status?.accountsSnapshot ?? []).toEqual([])
+        expect(status?.summary?.successCount ?? 0).toBe(0)
+      },
+    )
+
+    it("keeps the confirmed receipt if the locked account snapshot is unavailable", async () => {
+      fetchMock.mockImplementationOnce(async () => {
+        const config = await accountConfigStore.read()
+        vi.spyOn(accountConfigStore, "readOrDefault").mockResolvedValue({
+          ...config,
+          accounts: [],
+        })
+        return Response.json({ amount: 1 })
+      })
+      await run()
+      expect(methods()).toEqual(["GET", "POST"])
+      expect(await history()).toMatchObject({ status: "success" })
+    })
 
     it("does not publish a receipt under a replacement user", async () => {
       fetchMock.mockImplementationOnce(async () => {

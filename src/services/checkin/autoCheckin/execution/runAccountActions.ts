@@ -125,7 +125,9 @@ export async function retryAccount(
     outcomes,
     changedSubjects,
   }: VerifiedCheckinGrants) => {
-    const result = outcomes[0]!.result
+    // A deleted entry has no history to publish. The caller still gets the receipt.
+    const result = outcomes[0]?.result
+    if (!result) return { result: outcome.result, retryOutcome: null, outcomes }
     const { result: retryOutcome } = await autoCheckinStorage.updateStatus(
       (current) => {
         const currentResults = selectCurrentRunResults(
@@ -195,10 +197,11 @@ export async function retryAccount(
     publish,
   )
 
-  if (!outcome.reused && isSuccessfulCheckinStatus(result.status)) {
+  const published = outcomes.length > 0 && !outcome.reused
+  if (published && isSuccessfulCheckinStatus(result.status)) {
     await accountCheckinRunWorkflow.recordStarPromotionCheckinSuccesses(1)
   }
-  if (!outcome.reused && result.status === CHECKIN_RESULT_STATUS.SUCCESS) {
+  if (published && result.status === CHECKIN_RESULT_STATUS.SUCCESS) {
     await accountCheckinRunWorkflow.refreshAccountsAfterSuccessfulCheckins({
       outcomes,
       force: true,
