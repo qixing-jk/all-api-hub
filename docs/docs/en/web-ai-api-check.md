@@ -42,7 +42,7 @@ To **check the webpage**, select **Minimize** (—) in the title bar. You can sc
 
 If the original selection listed several gateways, reopening with the gateway you chose can resume your draft. When multiple gateway paths share a root and the match is ambiguous, choose whether to continue the original test or use the new selection.
 
-Verification history includes only routine test summaries that match the credentials, API type and model selected when you click Save. Earlier results may still be visible after you switch models, but they are never saved under the new model. Saving credentials also excludes the model authenticity report. Minimize to keep these results available. Closing after a successful save without further edits clears the draft and these results.
+Verification history includes only routine test summaries that match the credentials, API type and model selected when you click Save. Earlier results may still be visible after you switch models, but they are never saved under the new model. The model authenticity report belongs to the current test target. Saving credentials does not archive it. Minimize to keep the report while you read the page. Changing models clears it, so you will need to run the check again if you switch back. Closing after a successful save without further edits clears the draft and these results.
 
 If the credentials are saved but the verification history write fails, reopen on the same page to see the results without saving the credentials again.
 

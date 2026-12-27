@@ -650,6 +650,40 @@ describe("page API check session", () => {
     expect(getApiCheckMessageCalls(messages.RunProbe)).toHaveLength(1)
   })
 
+  it.each(["gateway", "key", "automatic"])(
+    "recalls both fields extracted from edited text after a %s choice",
+    async (choice) => {
+      const { result } = renderHook(useApiCheckModalViewModel)
+      await open(original)
+      const base = "https://new.example.com/api"
+      const other = "https://alternate.example.com/api"
+      const key = "sk-test-another-fixture"
+      const edited = [
+        base,
+        other,
+        "api_key=" + key,
+        "api_key=sk-test-third-fixture",
+      ].join("\n")
+      act(() => result.current.actions.setSourceText(edited))
+      expect(result.current.view).toMatchObject({ baseUrl: base, apiKey: key })
+      if (choice === "gateway")
+        act(() => result.current.actions.updateBaseUrl(other))
+      if (choice === "key")
+        act(() => result.current.actions.setApiKey("sk-test-third-fixture"))
+      const { baseUrl, apiKey } = result.current.view
+      await act(async () => result.current.actions.runProbe(PROBE.Models))
+      act(() => result.current.actions.close())
+      await open(`${baseUrl} ${apiKey}`)
+      expect(result.current.view).toMatchObject({
+        restoredDraft: true,
+        baseUrl,
+        apiKey,
+        hasAnyResult: true,
+      })
+      expect(getApiCheckMessageCalls(messages.RunProbe)).toHaveLength(1)
+    },
+  )
+
   it.each([true, false])(
     "defers discovery until a closed draft conflict is decided (keep %s)",
     async (keep) => {
@@ -660,6 +694,7 @@ describe("page API check session", () => {
         act(() => result.current.actions.setNotes("waiting"))
         act(() => result.current.actions.close())
         await open(reversedKeys)
+        await open(keep ? original : "")
         expect(result.current.view.hasConflict).toBe(true)
         await act(async () => {
           await vi.runOnlyPendingTimersAsync()
@@ -1111,40 +1146,94 @@ describe("page API check session", () => {
     },
   )
 
-  it("keeps a model authenticity report on minimize and retires the unchanged draft after saving credentials", async () => {
+  it("keeps unsaved history for a second profile after an earlier successful save", async () => {
+    let saves = 0
     vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) => {
       if (type === messages.FetchModels)
-        return { success: true, modelIds: ["gpt-4o"] }
-      if (type === messages.SaveProfile) return savedProfile
-      if (type === messages.RunIdentityProbe)
+        return { success: true, modelIds: ["model-a"] }
+      if (type === messages.RunProbe)
         return {
           success: true,
           result: {
-            verdict: IDENTITY_VERDICTS.Pass,
-            valid: 3,
-            ids: [{ model: "alias", match: false, count: 3 }],
-            dubias: { status: FINGERPRINT.Ranked },
-            modelTrace: { status: FINGERPRINT.Unsupported },
+            id: PROBE.Models,
+            status: STATUS.Pass,
+            latencyMs: 1,
+            summary: "cached",
           },
         }
+      if (type === messages.SaveProfile)
+        return { ...savedProfile, profileId: "profile-" + ++saves }
       return { success: false }
     })
     const { result } = renderHook(useApiCheckModalViewModel)
-    const tool = () => result.current.view.verificationTools.identity!
     await open()
-    await waitFor(() => expect(tool().canRun).toBe(true))
-    await act(async () => tool().run())
+    await waitFor(() => expect(result.current.view.modelId).toBe("model-a"))
+    await act(async () => result.current.actions.runProbe(PROBE.Models))
     await act(async () => result.current.actions.saveProfile())
-    expect(getApiCheckMessageCalls(messages.SaveProfile)).toHaveLength(1)
-    expect(upsertVerificationHistorySummaryMock).not.toHaveBeenCalled()
-    act(() => result.current.actions.minimize())
-    act(() => result.current.actions.restore())
-    expect(tool().report?.verdict).toBe(IDENTITY_VERDICTS.Pass)
+    upsertVerificationHistorySummaryMock.mockRejectedValueOnce(
+      new Error("write failed"),
+    )
+    await act(async () => result.current.actions.saveProfile())
+    expect(upsertVerificationHistorySummaryMock).toHaveBeenCalledTimes(2)
     act(() => result.current.actions.close())
-    await open()
+    await open("")
+    expect(result.current.view).toMatchObject({
+      restoredDraft: true,
+      hasAnyResult: true,
+    })
+    await act(async () => result.current.actions.saveProfile())
+    act(() => result.current.actions.close())
+    await open("")
     expect(result.current.view.restoredDraft).toBe(false)
-    expect(tool().report).toBeFalsy()
   })
+
+  it.each(["close", "switch model"])(
+    "keeps a model authenticity report on minimize until %s",
+    async (action) => {
+      vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) => {
+        if (type === messages.FetchModels)
+          return { success: true, modelIds: ["gpt-4o"] }
+        if (type === messages.SaveProfile) return savedProfile
+        if (type === messages.RunIdentityProbe)
+          return {
+            success: true,
+            result: {
+              verdict: IDENTITY_VERDICTS.Pass,
+              valid: 3,
+              ids: [{ model: "alias", match: false, count: 3 }],
+              dubias: { status: FINGERPRINT.Ranked },
+              modelTrace: { status: FINGERPRINT.Unsupported },
+            },
+          }
+        return { success: false }
+      })
+      const { result } = renderHook(useApiCheckModalViewModel)
+      const tool = () => result.current.view.verificationTools.identity!
+      await open()
+      await waitFor(() => expect(tool().canRun).toBe(true))
+      await act(async () => tool().run())
+      await act(async () => result.current.actions.saveProfile())
+      expect(getApiCheckMessageCalls(messages.SaveProfile)).toHaveLength(1)
+      expect(upsertVerificationHistorySummaryMock).not.toHaveBeenCalled()
+      act(() => result.current.actions.minimize())
+      act(() => result.current.actions.restore())
+      expect(tool().report?.verdict).toBe(IDENTITY_VERDICTS.Pass)
+      if (action === "switch model") {
+        act(() => result.current.actions.setModelId("another-model"))
+        expect(tool().report).toBeUndefined()
+        act(() => result.current.actions.setModelId("gpt-4o"))
+        expect(tool().report).toBeUndefined()
+        expect(getApiCheckMessageCalls(messages.RunIdentityProbe)).toHaveLength(
+          1,
+        )
+        return
+      }
+      act(() => result.current.actions.close())
+      await open()
+      expect(result.current.view.restoredDraft).toBe(false)
+      expect(tool().report).toBeFalsy()
+    },
+  )
 
   it("drops credentials immediately on clean close, including a save completed after closing", async () => {
     const { result } = renderHook(useApiCheckModalViewModel)

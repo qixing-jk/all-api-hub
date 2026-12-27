@@ -58,12 +58,11 @@ export function resumesActiveSelection(
 
 /** Resolve competing paths against the user's explicit choice, then labeled endpoints. */
 function gatewayRoots(
-  selection: ApiCheckSelection,
+  candidates: ApiCheckSelection["extraction"]["candidates"]["baseUrls"],
   root: (url: string) => string | null,
   selected?: string,
 ) {
   // Suggestions shortened for other protocols may coincide with an actual endpoint.
-  const candidates = selection.extraction.candidates.baseUrls
   const sources = candidates.filter((item) => item.baseUrlSource)
   const chosen = selected && root(selected)
   if (chosen && sources.some((item) => root(item.value) === chosen))
@@ -76,7 +75,7 @@ function gatewayRoots(
 
 /** A changed selection can overlap the old draft without identifying a unique gateway. */
 export function resolveApiCheckSelection(
-  { origin, chosenBaseUrl, chosenApiKey }: ApiCheckSession,
+  { origin, chosenBaseUrl, chosenApiKey, editedBaseUrls }: ApiCheckSession,
   next: ApiCheckSelection,
   view: Pick<ApiCheckModalViewModel, "apiKey" | "baseUrl" | "apiType">,
 ): "resume" | "replace" | "confirm" {
@@ -104,8 +103,12 @@ export function resolveApiCheckSelection(
   const previous =
     chosenBaseUrl || !hasPair
       ? new Set([root(chosenBaseUrl ?? view.baseUrl)])
-      : gatewayRoots(origin, root, view.baseUrl)
-  const incoming = gatewayRoots(next, root)
+      : gatewayRoots(
+          editedBaseUrls ?? origin.extraction.candidates.baseUrls,
+          root,
+          view.baseUrl,
+        )
+  const incoming = gatewayRoots(next.extraction.candidates.baseUrls, root)
   for (const endpoint of incoming) {
     if (endpoint && previous.has(endpoint))
       return previous.size === 1 &&
@@ -123,6 +126,8 @@ export interface ApiCheckSession {
   /** Explicit choices survive subsequent edits to the source text. */
   chosenBaseUrl?: string
   chosenApiKey?: string
+  editedBaseUrls?: ApiCheckSelection["extraction"]["candidates"]["baseUrls"]
+  historyIncomplete?: boolean
   saved: ReturnType<typeof draftSnapshot> | null
 }
 
@@ -165,6 +170,7 @@ export function hasDraftChanges(
   view: ApiCheckModalViewModel,
   session: ApiCheckSession,
 ) {
+  if (session.historyIncomplete) return true
   const { origin, initialBaseUrl, saved } = session
   const baseline: ReturnType<typeof draftSnapshot> = saved ?? {
     sourceText: origin.sourceText,

@@ -81,8 +81,13 @@ export function useApiCheckModalViewModel() {
   const [isOpen, setIsOpen] = useState(false)
   const [isMinimized, setIsMinimized] = useState(false)
   const [restoredDraft, setRestoredDraft] = useState(false)
-  const [pendingSelection, setPendingSelection] =
-    useState<ApiCheckSelection | null>(null)
+  // Open events can arrive back-to-back before React commits the first prompt.
+  const pendingSelection = useRef<ApiCheckSelection | null>(null)
+  const [hasConflict, setHasConflict] = useState(false)
+  const setPendingSelection = useCallback((next: ApiCheckSelection | null) => {
+    pendingSelection.current = next
+    setHasConflict(!!next)
+  }, [])
   const [sessionId, setSessionId] = useState(0)
   const session = useRef<ApiCheckSession | null>(null)
   const [trigger, setTrigger] = useState<ApiCheckOpenModalDetail["trigger"]>(
@@ -170,7 +175,7 @@ export function useApiCheckModalViewModel() {
   const modelDiscovery = useApiCheckModelDiscovery({
     t,
     // A pending decision must not start discovery for either target.
-    isOpen: isOpen && !pendingSelection,
+    isOpen: isOpen && !hasConflict,
     sessionId,
     // Chat and Responses share the model list. A temporary switch and
     // its expiry must both preserve the model the user picked.
@@ -393,6 +398,7 @@ export function useApiCheckModalViewModel() {
     },
     [
       setApiType,
+      setPendingSelection,
       setIsBaseUrlHistoryPickerOpen,
       stopPelican,
       setPelicanExecutionMode,
@@ -410,7 +416,7 @@ export function useApiCheckModalViewModel() {
   const restore = useCallback(() => {
     setIsMinimized(false)
     setPendingSelection(null)
-  }, [])
+  }, [setPendingSelection])
 
   const close = () => {
     if (!canClose) return
@@ -456,10 +462,16 @@ export function useApiCheckModalViewModel() {
       candidates: extracted.candidates,
       summary: extracted.summary,
     })
-    if (extracted.baseUrl) {
+    // Re-extraction populates each field independently. Match the resulting
+    // pair while retaining the initial selection for Extract again.
+    const current = session.current
+    if (extracted.baseUrl && current) {
+      current.editedBaseUrls = extracted.candidates.baseUrls
+      current.chosenBaseUrl = undefined
       updateBaseUrl(extracted.baseUrl)
     }
-    if (extracted.apiKey) {
+    if (extracted.apiKey && current) {
+      current.chosenApiKey = extracted.apiKey
       setApiKey(extracted.apiKey)
     }
   }, [apiKeyCleanupPatterns, sessionId, sourceText, updateBaseUrl])
@@ -506,7 +518,7 @@ export function useApiCheckModalViewModel() {
     sessionId,
     isMinimized,
     restoredDraft,
-    hasConflict: !!pendingSelection,
+    hasConflict,
     pageUrl,
     isOpen,
     sourceText,
@@ -569,12 +581,12 @@ export function useApiCheckModalViewModel() {
 
   const openSelection = useCallback(
     (next: ApiCheckSelection) => {
+      if (pendingSelection.current) return
       const current = session.current
       if (current && isOpen) {
         if (resumesActiveSelection(current.origin, next)) restore()
         else {
-          // Keep the confirmation bound to the selection that opened it.
-          setPendingSelection((pending) => pending ?? next)
+          setPendingSelection(next)
           setIsMinimized(true)
         }
         return
@@ -598,7 +610,15 @@ export function useApiCheckModalViewModel() {
       }
       resetSession(next)
     },
-    [apiKey, apiType, baseUrl, isOpen, resetSession, restore],
+    [
+      apiKey,
+      apiType,
+      baseUrl,
+      isOpen,
+      resetSession,
+      restore,
+      setPendingSelection,
+    ],
   )
   useApiCheckModalEvents(openSelection, resetSession, session)
 
@@ -612,7 +632,8 @@ export function useApiCheckModalViewModel() {
       },
       restore,
       useSelection: () => {
-        if (pendingSelection && canClose) resetSession(pendingSelection)
+        if (pendingSelection.current && canClose)
+          resetSession(pendingSelection.current)
       },
       reextract: () => {
         if (session.current && canClose) resetSession(session.current.origin)
@@ -721,11 +742,9 @@ export function useApiCheckModalViewModel() {
         const current = session.current
         const snapshot = draftSnapshot(draftView)
         void handleSaveProfile().then((saved) => {
-          if (
-            saved?.historyComplete &&
-            current &&
-            session.current === current
-          ) {
+          if (!saved || !current || session.current !== current) return
+          current.historyIncomplete = !saved.historyComplete
+          if (saved.historyComplete) {
             current.saved = snapshot
             setRestoredDraft(false)
           }
