@@ -13,6 +13,7 @@ import { AutoCheckinRiskHint } from "~/features/AutoCheckin/pretrigger/AutoCheck
 import AccountSnapshotTable from "~/features/AutoCheckin/readiness/AccountSnapshotTable"
 import EmptyResults from "~/features/AutoCheckin/results/EmptyResults"
 import ResultsTable from "~/features/AutoCheckin/results/ResultsTable"
+import { ACCOUNT_SETUP_STATES } from "~/features/AutoCheckin/workspace/accountSetupState"
 import ActionBar from "~/features/AutoCheckin/workspace/ActionBar"
 import AutoCheckinDataWorkspace from "~/features/AutoCheckin/workspace/AutoCheckinDataWorkspace"
 import LoadingSkeleton from "~/features/AutoCheckin/workspace/LoadingSkeleton"
@@ -30,6 +31,7 @@ export default function AutoCheckin(props: {
     status,
     siteTypeMismatches,
     accountInfoById,
+    dailyLoginAccounts,
     exchangeRateByAccountId,
     accountSetupState,
     isLoading,
@@ -85,6 +87,7 @@ export default function AutoCheckin(props: {
       pendingClaims={status?.pendingClaims}
       siteTypeMismatches={siteTypeMismatches}
       accountInfoById={accountInfoById}
+      dailyLoginAccounts={dailyLoginAccounts}
       exchangeRateByAccountId={exchangeRateByAccountId}
       currencyType={currencyType}
       showDevActions={showDebugButtons}
@@ -111,7 +114,7 @@ export default function AutoCheckin(props: {
   ) : (
     <EmptyResults
       hasHistory={false}
-      setupState={accountSetupState ?? "ready"}
+      setupState={accountSetupState ?? ACCOUNT_SETUP_STATES.Ready}
       onOpenAccounts={handleOpenAccountManagement}
     />
   )
@@ -190,6 +193,7 @@ export default function AutoCheckin(props: {
             readinessContent={
               <AccountSnapshotTable
                 snapshots={snapshots}
+                dailyLoginAccounts={dailyLoginAccounts}
                 onCheckInUpdated={loadStatus}
               />
             }

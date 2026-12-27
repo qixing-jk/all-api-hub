@@ -17,6 +17,7 @@ import {
 } from "~/services/accountLogin/configCodec"
 import {
   createNewApiAuthenticatedSessionRequest,
+  NEW_API_SESSION_IDENTITY_ERRORS,
   NewApiSessionIdentityError,
 } from "~/services/apiAdapters/newApi/account/authenticatedSession"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
@@ -244,7 +245,7 @@ async function checkInUsingLoginSession(
             action: {
               success: false,
               reason:
-                error.kind === "missing"
+                error.kind === NEW_API_SESSION_IDENTITY_ERRORS.Missing
                   ? TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMissing
                   : TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMismatch,
             },

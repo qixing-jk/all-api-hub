@@ -9,6 +9,7 @@ import {
 import { SITE_TYPES } from "~/constants/siteType"
 import AccountSnapshotTable from "~/features/AutoCheckin/readiness/AccountSnapshotTable"
 import { refreshAutoCheckinAccountSnapshots } from "~/services/checkin/autoCheckin/accountSnapshot"
+import { AuthTypeEnum } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
   CHECKIN_RESULT_STATUS,
@@ -146,6 +147,40 @@ describe("AutoCheckin AccountSnapshotTable", () => {
     expect(
       screen.getByText("autoCheckin:snapshot.manualRewardUnconfirmed"),
     ).toBeVisible()
+  })
+
+  it("searches the same-day login remedy for the current account authentication", async () => {
+    const user = userEvent.setup()
+    const account = { accountId: "daily", accountName: "Daily" }
+    render(
+      <AccountSnapshotTable
+        dailyLoginAccounts={{ daily: { authType: AuthTypeEnum.AccessToken } }}
+        snapshots={[
+          {
+            ...account,
+            siteType: SITE_TYPES.NEW_API,
+            detectionEnabled: true,
+            autoCheckinEnabled: true,
+            providerAvailable: true,
+            lastResult: {
+              ...account,
+              status: "failed",
+              reasonCode: "authentication_required",
+              messageKey: "autoCheckin:providerFallback.dailyLoginRequired",
+              timestamp: 1,
+            },
+          },
+        ]}
+      />,
+    )
+    const search = await screen.findByRole("textbox")
+    await user.type(search, "dailyLoginToken")
+    expect(
+      screen.getByText("autoCheckin:providerFallback.dailyLoginToken"),
+    ).toBeVisible()
+    await user.clear(search)
+    await user.type(search, "dailyLoginCookie")
+    expect(screen.queryByText("Daily")).not.toBeInTheDocument()
   })
 
   it.each([

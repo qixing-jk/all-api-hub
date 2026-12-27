@@ -27,6 +27,7 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui"
+import type { DailyLoginAccount } from "~/features/AccountManagement/credentialRecovery/guidance"
 import AccountSnapshotTableRow from "~/features/AutoCheckin/readiness/AccountSnapshotTableRow"
 import {
   filterAutoCheckinSnapshots,
@@ -45,16 +46,19 @@ import TablePagination, {
 } from "~/features/AutoCheckin/table/TablePagination"
 import { compareAccountTableIdentity } from "~/features/AutoCheckin/table/tableUtils"
 import { useClampedTablePagination } from "~/features/AutoCheckin/table/useClampedTablePagination"
+import { withDailyLoginAuth } from "~/features/AutoCheckin/utils/autoCheckin"
 import type { AutoCheckinAccountSnapshot } from "~/types/autoCheckin"
 
 interface AccountSnapshotTableProps {
   snapshots: AutoCheckinAccountSnapshot[]
+  dailyLoginAccounts?: Record<string, Pick<DailyLoginAccount, "authType">>
   onCheckInUpdated?: () => void | Promise<unknown>
 }
 
 /** Account readiness and latest execution outcome in a sortable table. */
 export default function AccountSnapshotTable({
   snapshots,
+  dailyLoginAccounts,
   onCheckInUpdated,
 }: AccountSnapshotTableProps) {
   const { t } = useTranslation("autoCheckin")
@@ -137,8 +141,22 @@ export default function AccountSnapshotTable({
     [t],
   )
 
+  const data = useMemo(
+    () =>
+      snapshots.map((snapshot) => {
+        if (!snapshot.lastResult) return snapshot
+        const lastResult = withDailyLoginAuth(
+          snapshot.lastResult,
+          dailyLoginAccounts?.[snapshot.accountId]?.authType,
+        )
+        return lastResult === snapshot.lastResult
+          ? snapshot
+          : { ...snapshot, lastResult }
+      }),
+    [snapshots, dailyLoginAccounts],
+  )
   const table = useReactTable({
-    data: snapshots,
+    data,
     columns,
     state: { sorting, pagination, globalFilter: keyword, columnFilters },
     onSortingChange: setSorting,

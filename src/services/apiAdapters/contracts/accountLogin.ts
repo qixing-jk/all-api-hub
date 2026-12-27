@@ -60,6 +60,8 @@ export interface AccountAuthenticatedSession {
     /** Prepared after page protection clears, immediately before delivery. */
     details?:
       Record<string, unknown> | (() => Promise<Record<string, unknown>>),
+    /** Local admission guard for each delivery attempt, including a missing receiver retry. */
+    beforeSend?: () => Promise<void>,
   ): Promise<T>
 }
 

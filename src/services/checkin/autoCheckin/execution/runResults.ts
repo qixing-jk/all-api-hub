@@ -63,6 +63,11 @@ function getSnapshotSkipMessage(snapshot: AutoCheckinAccountSnapshot) {
         messageKey: CHECK_IN_RESULT_MESSAGE_KEYS.ManualRewardUnconfirmed,
       }
   }
+  if (
+    snapshot.skipReason === AUTO_CHECKIN_SKIP_REASON.AUTHENTICATION_REQUIRED &&
+    snapshot.skipMessage
+  )
+    return getCheckInAvailabilityResultMessage(snapshot.skipMessage)
   return {
     messageKey: getAutoCheckinSkipReasonTranslationKey(snapshot.skipReason!),
   }

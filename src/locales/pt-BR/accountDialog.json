@@ -157,6 +157,7 @@
     "copy": "Copiar conteúdo",
     "copyAndOpen": "Copiar relatório e abrir GitHub",
     "copyFailed": "Não foi possível copiar. Tente novamente ou expanda o conteúdo e copie manualmente.",
+    "dailyRewardSessionRequired": "Consultar o status da recompensa diária exige uma sessão no site. Essa consulta foi ignorada na verificação.",
     "details": "Status da extensão e do check-in",
     "disclosure": "O relatório será aberto no GitHub para você revisar e enviar. Remova informações que não queira compartilhar publicamente.",
     "editReport": "Editar dados de diagnóstico",

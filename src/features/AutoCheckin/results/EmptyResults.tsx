@@ -1,10 +1,14 @@
 import { useTranslation } from "react-i18next"
 
 import { Button, Card } from "~/components/ui"
+import {
+  ACCOUNT_SETUP_STATES,
+  type AccountSetupState,
+} from "~/features/AutoCheckin/workspace/accountSetupState"
 
 interface EmptyResultsProps {
   hasHistory: boolean
-  setupState?: "ready" | "no_accounts" | "no_detection_accounts"
+  setupState?: AccountSetupState
   onOpenAccounts?: () => void
 }
 
@@ -17,20 +21,20 @@ interface EmptyResultsProps {
  */
 export default function EmptyResults({
   hasHistory,
-  setupState = "ready",
+  setupState = ACCOUNT_SETUP_STATES.Ready,
   onOpenAccounts,
 }: EmptyResultsProps) {
   const { t } = useTranslation("autoCheckin")
-  const needsAccountSetup = setupState !== "ready"
+  const needsAccountSetup = setupState !== ACCOUNT_SETUP_STATES.Ready
   const title = needsAccountSetup
-    ? setupState === "no_accounts"
+    ? setupState === ACCOUNT_SETUP_STATES.NoAccounts
       ? t("execution.empty.noAccounts")
       : t("execution.empty.noDetectionAccounts")
     : hasHistory
       ? t("execution.empty.noResults")
       : t("execution.empty.noHistory")
   const description = needsAccountSetup
-    ? setupState === "no_accounts"
+    ? setupState === ACCOUNT_SETUP_STATES.NoAccounts
       ? t("execution.empty.noAccountsDesc")
       : t("execution.empty.noDetectionAccountsDesc")
     : hasHistory
@@ -38,16 +42,16 @@ export default function EmptyResults({
       : t("execution.empty.noHistoryDesc")
 
   return (
-    <Card className="gap-y-density-4 py-density-16 flex flex-col items-center justify-center gap-x-4">
+    <Card className="flex flex-col items-center justify-center gap-x-4 gap-y-density-4 py-density-16">
       <div className="text-center">
-        <h3 className="text-foreground text-lg font-semibold">{title}</h3>
-        <p className="text-muted-foreground mt-density-2 text-sm">
+        <h3 className="text-lg font-semibold text-foreground">{title}</h3>
+        <p className="mt-density-2 text-sm text-muted-foreground">
           {description}
         </p>
       </div>
       {needsAccountSetup && onOpenAccounts ? (
         <Button type="button" onClick={onOpenAccounts}>
-          {setupState === "no_accounts"
+          {setupState === ACCOUNT_SETUP_STATES.NoAccounts
             ? t("execution.empty.addAccount")
             : t("execution.empty.openAccounts")}
         </Button>

@@ -31,7 +31,7 @@ export interface NewApiCheckInStatus {
 }
 
 export type NewApiCheckInResponse = {
-  data: NewApiCheckInRecord
+  data?: NewApiCheckInRecord
   success: boolean
   /**
    * Response message from the API.

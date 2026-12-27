@@ -576,6 +576,9 @@ export const NOFXONE_DISPLAY_NAME = "NofxOne"
 export const NOFXONE_INFERENCE_ORIGIN = "https://global.nofx.one"
 export const NOFXONE_WEB_ORIGIN = `https://${NOFXONE_HOSTNAMES[0]}`
 
+/** New API fork serving daily rewards from the dashboard (#1854, #2005). */
+export const XMIAOM_ORIGIN = "https://ai.xmiaom.com"
+
 /** Personal accounts on Tencent's domestic WorkBuddy console. */
 export const WORKBUDDY_USAGE_PATH = "/profile/plans-usage"
 export const WORKBUDDY_HOSTNAMES = ["www.workbuddy.cn"] as const

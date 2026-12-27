@@ -2,12 +2,19 @@ import { useRef } from "react"
 import { useTranslation } from "react-i18next"
 
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
+import { openDailyLoginRecovery } from "~/features/AccountManagement/credentialRecovery/guidance"
 import { useAccountDataContext } from "~/features/AccountManagement/data/AccountDataContext"
-import { getAutoCheckinResultMessage } from "~/features/AutoCheckin/utils/autoCheckin"
+import {
+  getAutoCheckinResultMessage,
+  withDailyLoginAuth,
+} from "~/features/AutoCheckin/utils/autoCheckin"
 import { getMenuItemLabel } from "~/features/OptionsMenu/getMenuItemLabel"
 import toast from "~/lib/notify"
 import { isAutomaticCheckInConfiguredForAccount } from "~/services/checkin/autoCheckin/discovery/inspection"
-import { isWebsiteCheckInRequired } from "~/services/checkin/autoCheckin/execution/resultPolicy"
+import {
+  isDailyLoginFailure,
+  isWebsiteCheckInRequired,
+} from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { sendAutoCheckinMessage } from "~/services/checkin/autoCheckin/messaging"
 import {
   resolveProductAnalyticsErrorCategoryFromError,
@@ -32,6 +39,7 @@ import type { DisplaySiteData } from "~/types"
 import { CHECKIN_RESULT_STATUS } from "~/types/autoCheckin"
 import { getCurrentTempWindowRequestSource } from "~/utils/browser/tempWindowRequestSource"
 import { getErrorMessage } from "~/utils/core/error"
+import { openAccountBaseUrl } from "~/utils/navigation/sitePages"
 
 const optionsEntrypoint = PRODUCT_ANALYTICS_ENTRYPOINTS.Options
 const rowActionsSurface =
@@ -96,7 +104,13 @@ export function useAccountQuickCheckin(
   site: DisplaySiteData,
   autoCheckinEnabled: boolean,
 ) {
-  const { t } = useTranslation(["account", "autoCheckin", "ui", "common"])
+  const { t } = useTranslation([
+    "account",
+    "autoCheckin",
+    "ui",
+    "common",
+    "accountDialog",
+  ])
   const { loadAccountData } = useAccountDataContext()
   const quickCheckinInFlightRef = useRef(false)
   const isAccountDisabled = site.disabled === true
@@ -189,7 +203,10 @@ export function useAccountQuickCheckin(
             more: t("common:actions.more"),
             verify: t("autoCheckin:execution.actions.verifyStatus"),
           })
-        : getAutoCheckinResultMessage(t, result)
+        : getAutoCheckinResultMessage(
+            t,
+            withDailyLoginAuth(result, site.authType),
+          )
 
       const toastMessage = `${site.name}: ${displayMessage}`
 
@@ -198,6 +215,28 @@ export function useAccountQuickCheckin(
         status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED
       ) {
         toast.success(toastMessage)
+      } else if (isDailyLoginFailure(result)) {
+        toast.warning(toastMessage, {
+          banner: true,
+          duration: 10_000,
+          style: { maxWidth: "min(42rem, 100%)" },
+          action: {
+            label: t("autoCheckin:execution.actions.openSite"),
+            onClick: () =>
+              openAccountBaseUrl(site).catch((error: unknown) => {
+                toast.error(
+                  t("autoCheckin:messages.error.openSiteFailed", {
+                    error: getErrorMessage(error),
+                  }),
+                )
+                throw error
+              }),
+          },
+          secondaryAction: {
+            label: t("accountDialog:title.edit"),
+            onClick: () => openDailyLoginRecovery(site),
+          },
+        })
       } else if (status === CHECKIN_RESULT_STATUS.FAILED) {
         toast.error(toastMessage)
       } else if (

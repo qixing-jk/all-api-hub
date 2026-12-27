@@ -29,6 +29,32 @@ const snapshot = (
 })
 
 describe("auto-checkin snapshot readiness categories", () => {
+  it("shows the daily login remedy until a current skip supersedes it", () => {
+    const latest = snapshot({
+      lastResult: {
+        accountId: "account",
+        accountName: "Account",
+        status: "failed",
+        reasonCode: "authentication_required",
+        messageKey: "autoCheckin:providerFallback.dailyLoginRequired",
+        timestamp: 1,
+      },
+    })
+    const t = ((key: string) => key) as TFunction
+    expect(getAutoCheckinSnapshotStatusReason(latest, t)).toBe(
+      "autoCheckin:providerFallback.dailyLoginRequired",
+    )
+    expect(
+      getAutoCheckinSnapshotStatusReason(
+        {
+          ...latest,
+          skipReason: "auto_checkin_disabled",
+        },
+        t,
+      ),
+    ).toBe("autoCheckin:skipReasons.auto_checkin_disabled")
+  })
+
   it.each(["missed", "completed"] as const)(
     "searches for the displayed %s explanation only while it applies",
     (campaignEnd) => {

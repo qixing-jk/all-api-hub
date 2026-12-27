@@ -81,6 +81,7 @@ export interface CheckInEvidence {
   routes: string[]
   pageCandidates?: NativeCheckInPageCandidate[]
   authenticatedQueriesUnavailable: boolean
+  sessionQuerySkipped?: boolean
   resources?: { discovered: number; scanned: number; skipped?: number }
   keywords?: string[]
   issues?: Array<

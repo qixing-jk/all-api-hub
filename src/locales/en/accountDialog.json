@@ -157,6 +157,7 @@
     "copy": "Copy content",
     "copyAndOpen": "Copy report and open GitHub",
     "copyFailed": "Copy failed. Retry, or expand the submission and copy it manually.",
+    "dailyRewardSessionRequired": "Reading daily reward status requires a website session. This scan skipped that query.",
     "details": "Extension and check-in status",
     "disclosure": "This report opens on GitHub for you to review and submit. Remove anything you do not want to share publicly.",
     "editReport": "Edit diagnostic details",

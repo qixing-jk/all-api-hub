@@ -33,6 +33,7 @@ export async function refreshSelectedStatus(input: {
   config: CheckInConfig
   siteType: AccountSiteType
   account?: SiteAccount
+  verifyResult?: boolean
   verification?: Extract<ProtectionBypassExecution, { kind: "user_command" }>
   request?: ApiServiceRequest
   readStatus?: (methodId: CheckInMethodId) => Promise<boolean | undefined>
@@ -97,6 +98,7 @@ export async function refreshSelectedStatus(input: {
         async (signal) => {
           const context = {
             account: input.account,
+            ...(input.verifyResult ? { verifyResult: true } : {}),
             signal,
             request: input.request
               ? { ...input.request, abortSignal: signal }

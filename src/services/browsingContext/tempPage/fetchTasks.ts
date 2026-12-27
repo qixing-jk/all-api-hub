@@ -31,11 +31,13 @@ import {
   PAGE_VERIFICATION_PROVIDERS,
   TURNSTILE_PRE_TRIGGER_KINDS,
 } from "~/types/turnstile"
+import { removeTempWindowCookieRule } from "~/utils/browser/dnrCookieInjector"
 import { normalizeRequestInitForMessage } from "~/utils/browser/requestInitMessage"
 import { isAllowedIncognitoAccess } from "~/utils/browser/runtime"
 import {
   isMessageReceiverUnavailableError,
   sendTabMessageWithRetry,
+  type SendTabMessageRetryOptions,
 } from "~/utils/browser/runtimeMessages"
 import { resolveAuthTypeEnum } from "~/utils/core/authType"
 import { safeRandomUUID } from "~/utils/core/identifier"
@@ -104,7 +106,7 @@ function dispatchPreparedFetch(
     | "siteType"
     | "scriptChallengeRead"
   >,
-  beforeSend?: () => Promise<void>,
+  deliveryOptions?: Pick<SendTabMessageRetryOptions, "beforeSend" | "withSend">,
   onRepairNotSent?: () => Promise<void>,
 ) {
   const { effectiveFetchOptions, firefoxCookie } = prepared
@@ -123,7 +125,7 @@ function dispatchPreparedFetch(
         fetchOptions: normalizeRequestInitForMessage(options),
         responseType,
       },
-      ...(beforeSend ? ([{ beforeSend }] as const) : []),
+      ...(deliveryOptions ? ([deliveryOptions] as const) : []),
     )
     return onRepairNotSent
       ? observeRepairDelivery(delivery, onRepairNotSent)
@@ -340,7 +342,7 @@ export async function executeTempWindowFetch(
         fetchUrl,
         responseType,
       },
-      beforeSend,
+      beforeSend ? { beforeSend } : undefined,
       repair
         ? async () => {
             repairNotSent = true
@@ -421,7 +423,11 @@ export async function executeTempWindowTurnstileFetch(
   suppressMinimize: boolean,
   sendResponse: (response?: any) => void,
   authorizeAtAcquire?: AuthorizeTempContextAtAcquire,
-  { boundCheckIn, beforeFetchDispatch }: TempContextTaskLocalHooks = {},
+  {
+    boundCheckIn,
+    beforeFetchDispatch,
+    withFetchDispatch,
+  }: TempContextTaskLocalHooks = {},
 ) {
   const {
     originUrl,
@@ -668,6 +674,7 @@ export async function executeTempWindowTurnstileFetch(
       cookieAuthSessionCookie,
       cookieStoreId,
       addFirefoxAuthModeHeader: true,
+      deferCookiePost: Boolean(withFetchDispatch),
     })
     for (const ruleId of prepared.ruleIds) {
       ruleIds.add(ruleId)
@@ -675,16 +682,57 @@ export async function executeTempWindowTurnstileFetch(
 
     // Only a missing receiver permits another send. Its previous timestamp
     // cannot date the replay or turn a new admission error into a lost reply.
-    const beforeSend =
+    const trackDelivery =
+      withFetchDispatch ||
       turnstile.provider === PAGE_VERIFICATION_PROVIDERS.Cap ||
       (allowSignInCap && turnstileResponse?.afterSignInCap === true) ||
       request.afterSignInCap
-        ? async () => {
+    const withSend = async <T>(send: () => Promise<T>) => {
+      delete turnstile.replayDispatchedAt
+      const deliver = async (onReply?: (reply: T) => void) => {
+        if (beforeFetchDispatch) await beforeFetchDispatch()
+        turnstile.replayDispatchedAt = Date.now()
+        const reply = await send()
+        // Another origin slot can open while the Cookie rule is being removed.
+        onReply?.(reply)
+        return reply
+      }
+      if (!withFetchDispatch) return deliver()
+      return withFetchDispatch<T>(async (recheckAdmission, onReply) => {
+        if (!prepared.installCookiePostRule) return deliver(onReply)
+        // Only this delivery may override the tab's Cookie. A receiver retry
+        // or a new cooldown must start with no active override.
+        const id = await prepared.installCookiePostRule()
+        ruleIds.add(id)
+        const revoke = async () => {
+          if (await removeTempWindowCookieRule(id)) ruleIds.delete(id)
+        }
+        let reply: T
+        try {
+          await recheckAdmission()
+          reply = await deliver(onReply)
+        } catch (error) {
+          await revoke()
+          // Neither the admission loop nor the receiver retry may run with
+          // a live override. Preserve uncertain delivery for a lost reply.
+          if (isMessageReceiverUnavailableError(error))
             delete turnstile.replayDispatchedAt
-            await beforeFetchDispatch?.()
-            turnstile.replayDispatchedAt = Date.now()
-          }
-        : beforeFetchDispatch
+          if (ruleIds.has(id) && turnstile.replayDispatchedAt === undefined)
+            throw new Error("Could not revoke the temporary Cookie rule", {
+              cause: error,
+            })
+          throw error
+        }
+        // Preserve a received result. Final cleanup retires an unsafe tab.
+        await revoke()
+        return reply
+      })
+    }
+    const delivery = trackDelivery
+      ? { withSend }
+      : beforeFetchDispatch
+        ? { beforeSend: beforeFetchDispatch }
+        : undefined
     const response = await dispatchPreparedFetch(
       prepared,
       tabId,
@@ -694,7 +742,7 @@ export async function executeTempWindowTurnstileFetch(
         fetchUrl: fetchUrlWithToken,
         responseType,
       },
-      beforeSend,
+      delivery,
     )
 
     if (!response) {
@@ -726,7 +774,7 @@ export async function executeTempWindowTurnstileFetch(
     if (isMessageReceiverUnavailableError(error))
       delete turnstile.replayDispatchedAt
     if (
-      (boundCheckIn || beforeFetchDispatch) &&
+      (boundCheckIn || beforeFetchDispatch || withFetchDispatch) &&
       turnstile.replayDispatchedAt === undefined &&
       turnstile.status === TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained
     )

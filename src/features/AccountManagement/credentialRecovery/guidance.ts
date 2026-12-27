@@ -1,4 +1,8 @@
 import {
+  ACCOUNT_FORM_SECTIONS,
+  type AccountFormSectionId,
+} from "~/features/AccountManagement/components/AccountDialog/form/accountFormSections"
+import {
   buildAccountLoginSettingsTarget,
   openAccountLoginSettings,
 } from "~/features/AccountManagement/credentialRecovery/accountLoginSettings"
@@ -8,6 +12,7 @@ import { getAccountLoginMethods } from "~/services/accountLogin/capabilities"
 import { getCheckInAccountLoginMode } from "~/services/checkin/autoCheckin/providers/registry"
 import {
   ACCOUNT_AUTH_HEALTH_STATUS_CODES,
+  AuthTypeEnum,
   SiteHealthStatus,
   type DisplaySiteData,
 } from "~/types"
@@ -72,10 +77,26 @@ export function buildCredentialRecoveryNavigationTarget(accountId: string) {
   return buildAccountLoginSettingsTarget(accountId)
 }
 
+/** Only the accepted account read determines which editor section to open. */
+export type DailyLoginAccount = Pick<DisplaySiteData, "id" | "authType">
+
+/** Saved Cookies are imported under Authentication. Token accounts can configure login separately. */
+export function openDailyLoginRecovery(account: DailyLoginAccount) {
+  return openAccountCredentialRecoverySettings(
+    account.id,
+    account.authType === AuthTypeEnum.Cookie
+      ? ACCOUNT_FORM_SECTIONS.AUTH
+      : ACCOUNT_FORM_SECTIONS.LOGIN,
+  )
+}
+
 /** Reuses the active options page or opens one with the same account and section target. */
-export async function openAccountCredentialRecoverySettings(accountId: string) {
+export async function openAccountCredentialRecoverySettings(
+  accountId: string,
+  section?: AccountFormSectionId,
+) {
   try {
-    await openAccountLoginSettings(accountId)
+    await openAccountLoginSettings(accountId, section)
   } catch (error) {
     logger.error("Failed to open account login configuration", {
       accountId,

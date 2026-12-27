@@ -107,6 +107,7 @@ describe("autoCheckinMethodRegistry", () => {
       AUTO_CHECKIN_METHOD_IDS.DaiguaDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.NexaVlinksDailyCheckIn,
+      AUTO_CHECKIN_METHOD_IDS.XmiaomDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.KakouAiDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.SuixiangDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.LunaAiDailyCheckIn,
@@ -128,6 +129,7 @@ describe("autoCheckinMethodRegistry", () => {
 
   it.each([
     AUTO_CHECKIN_METHOD_IDS.XingyaDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.XmiaomDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.AgentRouterLoginCheckIn,
   ])(
     "exposes site-specific extension %s as a third-party source",
@@ -377,6 +379,35 @@ describe("autoCheckinMethodRegistry", () => {
         .map(({ id }) => id),
     ).toEqual([AUTO_CHECKIN_METHOD_IDS.AgentRouterLoginCheckIn])
     expect(getNewAccountCompatibilityMethodIds(SITE_TYPES.UNKNOWN)).toEqual([])
+  })
+
+  it("offers the dedicated Xmiaom provider only on its verified New API origin", () => {
+    const id = "xmiaom:daily-checkin"
+    const url = "https://ai.xmiaom.com/dashboard/overview"
+    const candidate = autoCheckinMethodRegistry
+      .getCandidates(SITE_TYPES.NEW_API, url)
+      .find((entry) => entry.id === id)
+    expect(candidate).toBeDefined()
+    expect(candidate?.provider).not.toBe(newApiProvider)
+    expect(getAutoCheckinCandidateMethodIds(SITE_TYPES.NEW_API, url)).toContain(
+      id,
+    )
+    for (const other of [
+      undefined,
+      "http://ai.xmiaom.com",
+      "https://ai.xmiaom.com:9443",
+      "https://ai.xmiaom.com.example.org",
+    ])
+      expect(
+        getAutoCheckinCandidateMethodIds(SITE_TYPES.NEW_API, other),
+      ).not.toContain(id)
+    expect(
+      getAutoCheckinCandidateMethodIds(SITE_TYPES.UNKNOWN, url),
+    ).not.toContain(id)
+    expect(
+      getNewAccountCompatibilityMethodIds(SITE_TYPES.NEW_API),
+    ).not.toContain(id)
+    expect(supportsCheckInStatusReadback(id)).toBe(true)
   })
 
   it("probes Xingya as a protocol candidate without replacing generic compatibility", () => {

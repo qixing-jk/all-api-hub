@@ -1,4 +1,5 @@
 import {
+  AUTO_CHECKIN_METHOD_IDS,
   AUTOMATIC_CHECK_IN_DISCOVERY_COOLDOWN_MS,
   CHECK_IN_DISCOVERY_DECISION_OUTCOMES,
   CHECK_IN_EXECUTION_SKIP_REASONS,
@@ -13,8 +14,11 @@ import {
   CHECK_IN_SELECTION_STALE_REASONS,
   CHECK_IN_SELECTION_STATUSES,
 } from "~/constants/checkIn"
+import { XMIAOM_DAILY_REWARD } from "~/services/apiService/newApiFamily/variants/xmiaomCheckInProtocol"
+import { readCheckInRouteOverride } from "~/services/checkin/autoCheckin/configuration/routeOverrides"
 import { withoutStaleCheckInAttempt } from "~/services/checkin/autoCheckin/detection"
 import {
+  AUTO_CHECKIN_METHOD_DEFINITIONS,
   getCheckInDiscoveryPriority,
   getCheckInMethodStatusPeriodKey,
   getCheckInResetTimeZone,
@@ -22,6 +26,7 @@ import {
   isCheckInMethodId,
   isRewardStateCheckInMethod,
   reportsCheckInServerDay,
+  type AutoCheckinMethodDefinition,
 } from "~/services/checkin/autoCheckin/providers/registry"
 import { isCheckInObservationCurrent } from "~/services/checkin/statusObservation"
 import type {
@@ -282,6 +287,17 @@ const isCandidateMethodId = (
 ): methodId is CheckInMethodId =>
   candidateMethodIds.some((candidateMethodId) => candidateMethodId === methodId)
 
+/** An alternate New API path belongs to the generic method, even after Auto upgraded. */
+function usesAlternateNewApiRoute(config: CheckInConfig) {
+  if (config.selection.methodId !== AUTO_CHECKIN_METHOD_IDS.XmiaomDailyCheckIn)
+    return false
+  const route = readCheckInRouteOverride(
+    config,
+    AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+  )
+  return route !== undefined && route.path !== XMIAOM_DAILY_REWARD
+}
+
 const deriveSelectionState = (
   config: CheckInConfig,
   candidateMethodIds: readonly CheckInMethodId[],
@@ -293,7 +309,10 @@ const deriveSelectionState = (
       status: CHECK_IN_SELECTION_STATUSES.None,
     }
   }
-  if (!isCandidateMethodId(selectedMethodId, candidateMethodIds)) {
+  if (
+    !isCandidateMethodId(selectedMethodId, candidateMethodIds) ||
+    usesAlternateNewApiRoute(config)
+  ) {
     return {
       mode: config.selection.mode,
       status: CHECK_IN_SELECTION_STATUSES.Stale,
@@ -319,6 +338,36 @@ const deriveSelectionState = (
         ? CHECK_IN_SELECTION_STALE_REASONS.MethodUnsupported
         : CHECK_IN_SELECTION_STALE_REASONS.MethodNotMatched,
   }
+}
+
+/** A working automatic choice only needs explicitly registered, unseen replacements. */
+export function getAutomaticDiscoveryMethodIds(
+  config: CheckInConfig,
+  candidateMethodIds: readonly CheckInMethodId[],
+) {
+  if (
+    config.selection.mode === CHECK_IN_SELECTION_MODES.Automatic &&
+    usesAlternateNewApiRoute(config) &&
+    candidateMethodIds.includes(AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn)
+  )
+    return [AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn]
+  const selection = deriveSelectionState(config, candidateMethodIds)
+  if (selection.status !== CHECK_IN_SELECTION_STATUSES.Selected)
+    return resolveCheckInSelectionPolicy(config.selection, candidateMethodIds)
+      .discoveryMethodIds
+  if (
+    selection.mode !== CHECK_IN_SELECTION_MODES.Automatic ||
+    readCheckInRouteOverride(config, selection.methodId)
+  )
+    return []
+  return candidateMethodIds.filter((id) => {
+    const definition: AutoCheckinMethodDefinition =
+      AUTO_CHECKIN_METHOD_DEFINITIONS[id]
+    return (
+      definition.discoverFromAutomaticSelection === selection.methodId &&
+      !config.methodKnowledge.methods[id]?.detection
+    )
+  })
 }
 
 /** Decides whether a daily run may refresh stale method evidence after cooldown. */
@@ -354,6 +403,10 @@ export function shouldAutomaticallyDiscoverCheckIn(
           !selectedDetection)))
   if (!canReselect && !canReconfirmSelectedMethod) return false
   const needsDiscovery =
+    (selection.status === CHECK_IN_SELECTION_STATUSES.Selected &&
+      getAutomaticDiscoveryMethodIds(input.config, input.candidateMethodIds)
+        .length > 0 &&
+      deriveExecutionEligibility(input, selection).eligible) ||
     canReconfirmSelectedMethod ||
     (canReselect &&
       (selection.status === CHECK_IN_SELECTION_STATUSES.None ||

@@ -45,6 +45,7 @@ function createAccountDialogCheckInDiscoveryAccount(params: {
       excludeFromTotalBalance: draft.excludeFromTotalBalance,
       excludeFromTodayIncome: draft.excludeFromTodayIncome,
       authType: draft.authType,
+      login: draft.login,
       ...(cookieAuthSessionCookie
         ? { cookieAuth: { sessionCookie: cookieAuthSessionCookie } }
         : {}),

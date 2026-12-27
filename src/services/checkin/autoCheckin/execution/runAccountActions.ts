@@ -245,6 +245,7 @@ export async function verifyAccountStatus(
     config: account.checkIn,
     siteType: account.site_type,
     account,
+    verifyResult: true,
     verification,
     observedAt: Date.now(),
     onOutcome: (outcome) => {

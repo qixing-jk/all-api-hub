@@ -11,6 +11,18 @@ import {
 import { isRecord } from "../../utils/core/object.ts"
 import { normalizePasswordCredentials } from "./passwordCredentials.ts"
 
+/** Compare the login inputs as supplied, independently of the recovery preference. */
+export function hasSameAccountLoginCredentials(
+  previous: AccountLoginConfiguration | undefined,
+  current: AccountLoginConfiguration | undefined,
+) {
+  return (
+    previous?.methodId === current?.methodId &&
+    previous?.credentials?.username === current?.credentials?.username &&
+    previous?.credentials?.password === current?.credentials?.password
+  )
+}
+
 /** Whether the account-owned login has enough information to run. */
 export function isAccountLoginConfigured(
   login: AccountLoginConfiguration | undefined,

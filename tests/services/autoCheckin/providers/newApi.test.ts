@@ -71,13 +71,13 @@ const { mockFetchSupportCheckIn } = vi.hoisted(() => ({
 const login = vi.hoisted(() => ({ loginAccount: vi.fn() }))
 vi.mock("~/services/accountLogin", () => login)
 
-vi.mock("~/services/apiService/newApiFamily/request", () => ({
-  newApiFamilyRequests: {
-    data: vi.fn(),
-    envelope: vi.fn(),
-    payload: vi.fn(),
-  },
-}))
+vi.mock("~/services/apiService/newApiFamily/request", () => {
+  const requests = { data: vi.fn(), envelope: vi.fn(), payload: vi.fn() }
+  return {
+    newApiFamilyRequests: requests,
+    createNewApiFamilyRequests: () => requests,
+  }
+})
 
 vi.mock(
   "~/services/apiService/newApiFamily/default/accountBootstrap",
@@ -178,6 +178,7 @@ function prepareAccountSession(
   pageIdentity = "123",
   loseTriggerReply = false,
   beforeTrigger?: () => void,
+  abortSignal?: AbortSignal,
 ) {
   const clicked = vi.fn()
   const sendSiteAction = vi.fn(async (action, details?) => {
@@ -211,6 +212,7 @@ function prepareAccountSession(
   login.loginAccount.mockImplementation(async (request) => {
     await request.onAuthenticated({
       tabId: 11,
+      abortSignal,
       assertOrigin: async () => {},
       sendSiteAction,
       navigate: vi.fn(),
@@ -3654,6 +3656,323 @@ describe("newApiProvider", () => {
         reason: "authentication_required",
         attemptedAt: 202,
       })
+    })
+  })
+
+  describe("Xmiaom dashboard check-in", () => {
+    const account = {
+      ...mockAccount,
+      site_url: "https://ai.xmiaom.com/",
+      authType: AuthTypeEnum.Cookie,
+      cookieAuth: { sessionCookie: "session=fixture" },
+      checkIn: createCompatibilityCheckInConfig({
+        siteType: SITE_TYPES.NEW_API,
+        supported: true,
+        automaticExecutionEnabled: true,
+      }),
+    }
+    const execute = () =>
+      executeSelectedCheckIn({
+        account,
+        globalAutomaticExecutionEnabled: true,
+        context: DEFAULT_PROVIDER_CONTEXT,
+      })
+
+    it("discovers and submits the dashboard reward on a Cookie account", async () => {
+      vi.mocked(newApiFamilyRequests.data).mockImplementation(
+        async (_, options) => {
+          if (!options.endpoint.startsWith("/api/user/daily-reward?month="))
+            throw new ApiError(
+              "Permission denied. Insufficient privileges.",
+              200,
+              options.endpoint,
+              API_ERROR_CODES.BUSINESS_ERROR,
+            )
+          return {
+            stats: { checked_in_today: false },
+            rule: { requires_confirmation: false },
+          }
+        },
+      )
+      mockFetchSupportCheckIn.mockResolvedValue(true)
+      vi.mocked(newApiFamilyRequests.envelope)
+        .mockResolvedValueOnce({
+          success: true,
+          message: "",
+          data: { id: "123" },
+        })
+        .mockResolvedValue({
+          success: true,
+          message: "",
+          data: { quota_awarded: 10, checkin_date: formatLocalDayKey() },
+        })
+      await expect(
+        newApiProvider.detect!({ account, observedAt: 100 }),
+      ).resolves.toMatchObject({
+        detection: { outcome: "matched" },
+        status: { availability: "enabled", today: "not_checked" },
+      })
+      await expect(execute()).resolves.toMatchObject({
+        kind: "executed",
+        result: {
+          status: "success",
+          awards: [
+            {
+              kind: "gift-credit",
+              scope: { walletId: "xmiaom:temporary-balance" },
+              amount: { value: "0.00002" },
+              validity: { kind: "unknown" },
+            },
+          ],
+        },
+      })
+      expect(newApiFamilyRequests.envelope).toHaveBeenCalledTimes(2)
+      expect(
+        vi.mocked(newApiFamilyRequests.envelope).mock.calls[1]?.[1],
+      ).toEqual({
+        endpoint: "/api/user/daily-reward",
+        options: { method: "POST" },
+      })
+    })
+    it("keeps the rules link without posting when the version is missing", async () => {
+      vi.mocked(newApiFamilyRequests.data).mockResolvedValue({
+        stats: { checked_in_today: false },
+        rule: { requires_confirmation: true },
+      })
+      mockFetchSupportCheckIn.mockResolvedValue(true)
+      const checkInUrl = "https://ai.xmiaom.com/dashboard/overview"
+      vi.mocked(resolveAccountSiteRouteUrl).mockResolvedValue(checkInUrl)
+      await expect(execute()).resolves.toMatchObject({
+        kind: "executed",
+        result: {
+          status: "failed",
+          reasonCode: "manual_verification_required",
+          messageKey: "autoCheckin:providerFallback.checkinRulesConfirmation",
+          messageParams: { checkInUrl },
+        },
+      })
+      expect(newApiFamilyRequests.envelope).not.toHaveBeenCalled()
+      expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ["session_required", "authentication_required"],
+      ["checkin_login_required", "authentication_required"],
+      ["checkin_rule_confirmation_required", "manual_verification_required"],
+    ])(
+      "handles %s without a page click if readback is unavailable",
+      async (error_code, reasonCode) => {
+        vi.mocked(newApiFamilyRequests.data).mockResolvedValueOnce({
+          enabled: true,
+          stats: { checked_in_today: false },
+        })
+        const denied = {
+          success: false,
+          error_code,
+          message: "Site-specific refusal",
+          data: null,
+        }
+        vi.mocked(newApiFamilyRequests.envelope)
+          .mockResolvedValueOnce({
+            success: true,
+            message: "",
+            data: { id: "123" },
+          })
+          .mockResolvedValue(denied)
+        await expect(execute()).resolves.toMatchObject({
+          kind: "executed",
+          result: { status: "failed", reasonCode },
+        })
+        expect(newApiFamilyRequests.envelope).toHaveBeenCalledTimes(2)
+        expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
+      },
+    )
+
+    it.each(["session_required", "checkin_login_required"])(
+      "only falls back to a same-account click for a missing session (%s)",
+      async (error_code) => {
+        const checkInUrl = "https://ai.xmiaom.com/dashboard/overview"
+        vi.mocked(resolveAccountSiteRouteUrl).mockResolvedValue(checkInUrl)
+        mockFetchSupportCheckIn.mockResolvedValue(true)
+        mockCheckInStatusSequence(false, false, true)
+        const denied = {
+          success: false,
+          error_code,
+          message: "Login required",
+          data: null,
+        }
+        vi.mocked(newApiFamilyRequests.envelope).mockImplementation(
+          async (_, { endpoint }) =>
+            endpoint === "/api/user/self"
+              ? {
+                  success: true,
+                  message: "",
+                  data: { id: "123" },
+                }
+              : denied,
+        )
+        vi.mocked(tempWindowTriggerCheckinPageAction).mockResolvedValueOnce({
+          success: true,
+          reason: "clicked",
+          identity: { userId: "123", user: { id: "123" } },
+        })
+        if (error_code === "checkin_login_required") {
+          await expect(execute()).resolves.toMatchObject({
+            kind: "executed",
+            result: {
+              status: "failed",
+              messageKey: "autoCheckin:providerFallback.dailyLoginRequired",
+            },
+          })
+          expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
+          expect(newApiFamilyRequests.data).toHaveBeenCalledTimes(2)
+          return
+        }
+        await expect(execute()).resolves.toMatchObject({
+          kind: "executed",
+          result: { status: "success" },
+        })
+        expect(
+          tempWindowTriggerCheckinPageAction,
+        ).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({
+            pageUrl: checkInUrl,
+            expectedUserId: "123",
+          }),
+        )
+        expect(newApiFamilyRequests.envelope).toHaveBeenCalledTimes(4)
+        expect(newApiFamilyRequests.data).toHaveBeenCalledTimes(3)
+      },
+    )
+
+    it("preserves the ordinary permission skip if the dashboard denies access", async () => {
+      vi.mocked(newApiFamilyRequests.data).mockRejectedValue(
+        new ApiError(
+          "Permission denied. Insufficient privileges.",
+          200,
+          "/api/user/daily-reward",
+          API_ERROR_CODES.BUSINESS_ERROR,
+        ),
+      )
+      mockFetchSupportCheckIn.mockResolvedValue(true)
+      await expect(execute()).resolves.toMatchObject({
+        kind: "skipped",
+        reason: "permission_denied",
+      })
+      expect(newApiFamilyRequests.envelope).not.toHaveBeenCalled()
+    })
+
+    it("stops before clicking if a configured login reveals unversioned rules", async () => {
+      const session = prepareAccountSession()
+      vi.mocked(newApiFamilyRequests.envelope)
+        .mockReset()
+        .mockResolvedValue({ success: true, message: "", data: { id: "123" } })
+      vi.mocked(newApiFamilyRequests.data).mockResolvedValue({
+        enabled: true,
+        stats: { checked_in_today: false },
+        rule: { requires_confirmation: true },
+      })
+      await expect(
+        checkInForTest({
+          ...account,
+          authType: AuthTypeEnum.AccessToken,
+          login: session.account.login,
+        }),
+      ).resolves.toMatchObject({
+        status: "failed",
+        reasonCode: "manual_verification_required",
+        messageKey: "autoCheckin:providerFallback.checkinRulesConfirmation",
+      })
+      expect(login.loginAccount).toHaveBeenCalledOnce()
+      expect(session.clicked).not.toHaveBeenCalled()
+    })
+
+    it.each(["success", "cancelled", "switched"])(
+      "confirms rules in the authenticated tab before one native click (%s)",
+      async (scenario) => {
+        const controller = new AbortController()
+        const session = prepareAccountSession(
+          "123",
+          false,
+          undefined,
+          controller.signal,
+        )
+        let confirmed = false
+        const confirmations = vi.fn()
+        vi.mocked(newApiFamilyRequests.envelope)
+          .mockReset()
+          .mockImplementation(async (request, options) => {
+            if (options.endpoint === "/api/user/daily-reward")
+              return {
+                success: false,
+                message: "Login required",
+                error_code: "session_required",
+                data: null,
+              }
+            if (options.endpoint.endsWith("/rules/confirm")) {
+              confirmations(
+                request.fetchContext,
+                JSON.parse(String(options.options?.body)),
+              )
+              confirmed = true
+              if (scenario === "cancelled") controller.abort()
+            }
+            return {
+              success: true,
+              message: "",
+              data: {
+                id: confirmed && scenario === "switched" ? "456" : "123",
+              },
+            }
+          })
+        mockFetchSupportCheckIn.mockResolvedValue(true)
+        vi.mocked(newApiFamilyRequests.data).mockImplementation(async () => ({
+          enabled: true,
+          stats: { checked_in_today: session.clicked.mock.calls.length > 0 },
+          rule: { requires_confirmation: !confirmed, version: 7 },
+        }))
+        const result = await checkInForTest({
+          ...account,
+          authType: AuthTypeEnum.AccessToken,
+          login: session.account.login,
+        })
+        expect(confirmations).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ tabId: 11 }),
+          { version: 7, confirmed: true },
+        )
+        expect(session.clicked).toHaveBeenCalledTimes(
+          scenario === "success" ? 1 : 0,
+        )
+        expect(result.status).toBe(
+          scenario === "success" ? "success" : "skipped",
+        )
+      },
+    )
+
+    it("leaves an already claimed reward alone", async () => {
+      vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
+        success: true,
+        message: "",
+        data: { id: "123" },
+      })
+      mockCheckInStatusSequence(true)
+      mockFetchSupportCheckIn.mockResolvedValue(true)
+      await expect(execute()).resolves.toMatchObject({
+        kind: "skipped",
+        reason: "already_checked",
+      })
+      expect(newApiFamilyRequests.envelope).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        expect.objectContaining({ endpoint: "/api/user/self" }),
+      )
+    })
+
+    it("does not claim if the dashboard returns incomplete status", async () => {
+      vi.mocked(newApiFamilyRequests.data).mockResolvedValue({ stats: {} })
+      mockFetchSupportCheckIn.mockResolvedValue(true)
+      await execute()
+      expect(newApiFamilyRequests.envelope).not.toHaveBeenCalled()
+      expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
     })
   })
 

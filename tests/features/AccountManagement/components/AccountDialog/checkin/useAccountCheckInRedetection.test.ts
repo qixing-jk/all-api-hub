@@ -284,6 +284,53 @@ describe("useAccountCheckInRedetection", () => {
     expect(checkSiteTypeMismatch).not.toHaveBeenCalled()
   })
 
+  it("discards a completed detection after the draft login is removed", async () => {
+    const checkIn = config("automatic", previous, { [previous]: "matched" })
+    discoverDialogCheckInMethods.mockResolvedValueOnce({
+      discovery: {
+        config: checkIn,
+        decision: { outcome: "resolved", methodId: previous },
+      },
+    })
+    const draft = {
+      siteType: SITE_TYPES.NEW_API,
+      authType: AuthTypeEnum.AccessToken,
+      accessToken: "fixture",
+      cookieAuthSessionCookie: "",
+      userId: "42",
+      checkIn,
+      login: {
+        methodId: "password",
+        credentials: { username: "fixture", password: "fixture" },
+      },
+    } as AccountDialogDraft
+    const url = "https://ai.xmiaom.com"
+    const updateDraft = vi.fn()
+    const { result, rerender } = renderHook(
+      (current: AccountDialogDraft) =>
+        useAccountCheckInRedetection({
+          draft: current,
+          url,
+          mode: DIALOG_MODES.EDIT,
+          selectedSiteTypeRef: { current: SITE_TYPES.NEW_API },
+          selectedSiteUrlRef: { current: url },
+          discoveryBaseSelectionRef: { current: null },
+          updateDraft,
+        }),
+      { initialProps: draft },
+    )
+    let pending!: Promise<void>
+    act(() => {
+      pending = result.current.handleRedetectCheckInMethods()
+    })
+    rerender({ ...draft, login: undefined })
+    await act(async () => {
+      await pending
+    })
+    expect(updateDraft).not.toHaveBeenCalled()
+    expect(result.current.checkInRedetectionFeedback).toBeNull()
+  })
+
   it("returns automatic migration feedback after discovery confirms a replacement", async () => {
     const discoveryConfig = config("automatic", replacement, {
       [previous]: "unsupported",

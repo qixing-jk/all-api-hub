@@ -28,6 +28,7 @@ import {
   VC_CHECK_IN_PAGE_PATH,
   VC_ORIGIN,
   WORKBUDDY_WEB_ORIGIN,
+  XMIAOM_ORIGIN,
 } from "~/services/accountSiteDefinitions/identifiers"
 import { getSub2ApiBrowserSessionPolicy } from "~/services/accountSiteDefinitions/sub2apiBrowserSessions"
 import { EMRANK_ENDPOINTS } from "~/services/apiService/emrank/constants"
@@ -45,6 +46,7 @@ import {
   XINGYA_CHECK_IN_ORIGINS,
   XINGYA_CHECK_IN_STATUS_ENDPOINT,
 } from "~/services/apiService/newApiFamily/variants/xingyaCheckInProtocol"
+import { XMIAOM_DAILY_REWARD } from "~/services/apiService/newApiFamily/variants/xmiaomCheckInProtocol"
 import { PMAPI_ENDPOINTS } from "~/services/apiService/pmapi/constants"
 import { ROUTERPARK_ENDPOINTS } from "~/services/apiService/routerpark/constants"
 import {
@@ -141,6 +143,7 @@ import { zdxjlStatusRoute } from "~/services/apiService/sub2api/checkin/zdxjlChe
 import { HTTP_METHODS } from "~/services/apiTransport/httpMethods"
 import type { AuthTypeEnum } from "~/types/auth"
 import type { CheckInMethodId, PersistedCheckInMethodId } from "~/types/checkIn"
+import { formatLocalMonthKey } from "~/utils/core/dayKey"
 
 import type { AutoCheckinProvider } from "./contracts"
 
@@ -185,6 +188,8 @@ export interface CheckInFeedbackStatusRoute {
   readonly path: string
   readonly public?: boolean
   readonly rawToken?: boolean
+  /** A passive scan cannot establish an account-bound dashboard session. */
+  readonly requiresSession?: boolean
 }
 
 type FeedbackStatusRoutes = readonly [
@@ -242,6 +247,7 @@ type CheckInMethodSourceNameKey = `methods.sources.${
   | "nexavlinks"
   | "infistar"
   | "xingya"
+  | "xmiaom"
   | "linxi"
   | "gogogo"
   | "apiKeyCasa"
@@ -282,6 +288,8 @@ interface AutoCheckinMethodDefinitionBase {
   readonly presentation?: Partial<
     Omit<CheckInMethodPresentationMetadata, "sourceName">
   >
+  /** Probe this new candidate once for accounts that automatically chose the older method. */
+  readonly discoverFromAutomaticSelection?: CheckInMethodId
   readonly discoveryPriority?: number
   /** Lower the rank of an inconclusive probe while keeping positive protocol matches as peers. */
   readonly unknownDiscoveryPriority?: number
@@ -472,14 +480,11 @@ export function createAutoCheckinMethodMetadata(
 }
 
 /** New API and Veloera share these verified GET status contracts. */
-const newApiFeedbackStatusRoutes = (now: Date): FeedbackStatusRoutes => {
-  const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`
-  return [
-    { path: "/api/status", public: true },
-    { path: `/api/user/checkin?month=${month}` },
-    { path: "/api/user/check_in_status" },
-  ]
-}
+const newApiFeedbackStatusRoutes = (now: Date): FeedbackStatusRoutes => [
+  { path: "/api/status", public: true },
+  { path: `/api/user/checkin?month=${formatLocalMonthKey(now)}` },
+  { path: "/api/user/check_in_status" },
+]
 
 const rootCheckInFeedbackStatusRoutes = (): FeedbackStatusRoutes => [
   { path: rootCheckInStatusRoute() },
@@ -1396,6 +1401,28 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     resetTimeZone: "Asia/Shanghai",
     supportsStatusReadback: true,
     feedbackStatusRoutes: [{ path: INFISTAR_REWARDS_STATUS }],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
+  [AUTO_CHECKIN_METHOD_IDS.XmiaomDailyCheckIn]: {
+    id: AUTO_CHECKIN_METHOD_IDS.XmiaomDailyCheckIn,
+    siteTypes: [SITE_TYPES.NEW_API],
+    origins: [XMIAOM_ORIGIN],
+    discoverFromAutomaticSelection: AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+    presentation: { sourceNameKey: "methods.sources.xmiaom" },
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "Xmiaom",
+    },
+    accountLogin: CHECK_IN_ACCOUNT_LOGIN_MODES.NativePage,
+    supportsWebAssist: true,
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: (now: Date) => [
+      {
+        path: `${XMIAOM_DAILY_REWARD}?month=${formatLocalMonthKey(now)}`,
+        requiresSession: true,
+      },
+    ],
     legacy: false,
     newAccountCompatibility: false,
   },

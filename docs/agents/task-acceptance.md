@@ -35,6 +35,14 @@ Choose samples that distinguish the intended contract from plausible incorrect i
 
 Run the selected checks automatically when prerequisites are available. If a promised path lacks reusable automation, extend the closest maintained test or runner within the authorized scope. Record any path that could not run and its missing prerequisite, then continue independent checks. A command listed in a report without being executed is not passing evidence.
 
+## Live verification on test accounts
+
+Run the complete testable workflow on the designated test account, including the default authentication path. Within the requested live scope, sign-out and sign-in, session refresh, recoverable credential rotation, default token acquisition and authentication, and a normal successful check-in when eligible are authorized by default. Record actual changes and recovery, including any uncertainty about replaced credentials. Seek owner approval before an action with irreversible adverse effects, such as spending funds or losing access.
+
+Respect explicit read-only limits, account identity, browser isolation and [DevBridge access controls](dev-bridge.md#choose-the-least-access-needed). A test account does not authorize access to a daily profile or raw credentials. Stop at human verification and never replay an uncertain rotation or claim.
+
+Every unverified in-scope path is a material gap. Before delivery or publication, list each gap, its impact and the prerequisite for retesting. Ask the owner whether to complete it or explicitly accept the remaining limitation. Keep accepted gaps visible as unverified.
+
 ## Compare changed UI
 
 Apply visual review to changes in rendered appearance, content or layout, including changed UI states. A behavior-only change with no visual effect needs the affected behavior checks; it does not require screenshots merely because it touches a UI file. For a new surface with no predecessor, review the after image and label before as not applicable. Explicit user requests for particular comparisons still apply.

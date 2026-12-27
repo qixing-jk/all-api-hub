@@ -1,12 +1,29 @@
 import userEvent from "@testing-library/user-event"
+import { I18nextProvider } from "react-i18next"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
+import { SITE_TYPES } from "~/constants/siteType"
 import AutoCheckin from "~/entrypoints/options/pages/AutoCheckin"
 import toast from "~/lib/notify"
+import autoCheckinLocale from "~/locales/en/autoCheckin.json"
+import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { sendAutoCheckinMessage } from "~/services/checkin/autoCheckin/messaging"
 import { AutoCheckinMessageTypes } from "~/services/runtimeMessaging/messageTypes"
-import { CHECKIN_RESULT_STATUS } from "~/types/autoCheckin"
+import { AuthTypeEnum } from "~/types"
+import {
+  AUTO_CHECKIN_SKIP_REASON,
+  CHECK_IN_RESULT_MESSAGE_KEYS,
+  CHECKIN_RESULT_STATUS,
+} from "~/types/autoCheckin"
+import * as navigation from "~/utils/navigation/optionsPage"
+import {
+  buildCheckInConfig,
+  buildDisplaySiteData,
+  buildSiteAccount,
+} from "~~/tests/test-utils/factories"
+import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
 import { act, render, screen, waitFor } from "~~/tests/test-utils/render"
 
 function createDeferred<T>() {
@@ -53,7 +70,205 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+function mockDailyLoginFailure(pendingDisplay?: Promise<void>) {
+  const methodId = AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn
+  const saved = buildSiteAccount({
+    site_type: SITE_TYPES.NEW_API,
+    authType: AuthTypeEnum.Cookie,
+    checkIn: buildCheckInConfig({
+      automaticExecutionEnabled: true,
+      selection: { mode: "automatic", methodId },
+      methodKnowledge: {
+        methods: {
+          [methodId]: {
+            detection: {
+              outcome: "matched",
+              evidence: { source: "compatibility_registration" },
+            },
+          },
+        },
+      },
+    }),
+  })
+  const accounts = vi
+    .spyOn(accountQueries, "getAllAccounts")
+    .mockResolvedValue([saved])
+  const result = {
+    accountId: saved.id,
+    accountName: "Saved account",
+    status: CHECKIN_RESULT_STATUS.FAILED,
+    reasonCode: AUTO_CHECKIN_SKIP_REASON.AUTHENTICATION_REQUIRED,
+    messageKey: CHECK_IN_RESULT_MESSAGE_KEYS.DailyLoginRequired,
+    methodId,
+    retryable: false,
+    timestamp: 1700000000000,
+  }
+  vi.mocked(sendAutoCheckinMessage).mockImplementation(async (type) => {
+    if (type === AutoCheckinMessageTypes.RetryAccount)
+      return { success: true, lastRunResult: "failed", result }
+    if (type === AutoCheckinMessageTypes.GetAccountInfo) {
+      await pendingDisplay
+      return {
+        success: true,
+        data: buildDisplaySiteData({ id: saved.id, authType: saved.authType }),
+      }
+    }
+    return {
+      success: true,
+      data: {
+        perAccount: { [saved.id]: result },
+        accountsSnapshot: [
+          {
+            accountId: saved.id,
+            accountName: result.accountName,
+            siteType: saved.site_type,
+            detectionEnabled: true,
+            autoCheckinEnabled: true,
+            providerAvailable: true,
+            lastResult: result,
+          },
+        ],
+      },
+    }
+  })
+  return { saved, accounts, result }
+}
+
 describe("AutoCheckin status view refresh", () => {
+  it("refreshes daily login instructions and the edit target after an authentication change", async () => {
+    const user = userEvent.setup()
+    const openEditor = vi
+      .spyOn(navigation, "openTargetedOptionsPage")
+      .mockResolvedValue(undefined)
+    const { saved, accounts } = mockDailyLoginFailure()
+    render(<AutoCheckin routeParams={{}} />)
+    await screen.findByRole("button", { name: "accountDialog:title.edit" })
+    expect(screen.getByRole("tabpanel")).toHaveTextContent(
+      "autoCheckin:providerFallback.dailyLoginCookie",
+    )
+    accounts.mockResolvedValue([
+      { ...saved, authType: AuthTypeEnum.AccessToken },
+    ])
+    await user.click(
+      screen.getByRole("button", { name: "common:actions.refresh" }),
+    )
+    await waitFor(() =>
+      expect(screen.getByRole("tabpanel")).toHaveTextContent(
+        "autoCheckin:providerFallback.dailyLoginToken",
+      ),
+    )
+    await user.click(
+      screen.getByRole("button", { name: "accountDialog:title.edit" }),
+    )
+    expect(openEditor).toHaveBeenCalledWith(
+      expect.objectContaining({
+        inPageSearchParams: expect.objectContaining({
+          accountId: saved.id,
+          focusSection: "account-login",
+        }),
+      }),
+    )
+    await user.click(
+      screen.getByRole("tab", { name: /autoCheckin:snapshot\.title/i }),
+    )
+    expect(screen.getByRole("tabpanel")).toHaveTextContent(
+      "autoCheckin:providerFallback.dailyLoginToken",
+    )
+  })
+
+  it.each([
+    ["changed", "dailyLoginToken"],
+    ["unchanged", "dailyLoginCookie"],
+    ["missing", "dailyLoginRequired"],
+    ["unreadable", "dailyLoginRequired"],
+    ["status unavailable", "dailyLoginRequired"],
+  ] as const)(
+    "keeps the direct daily login retry failure actionable when authentication is %s",
+    async (state, key) => {
+      const user = userEvent.setup()
+      const { saved, accounts, result } = mockDailyLoginFailure()
+      const i18n = await createResourceTestI18n({
+        en: { autoCheckin: autoCheckinLocale },
+      })
+      vi.mocked(toast.error).mockClear()
+      render(
+        <I18nextProvider i18n={i18n}>
+          <AutoCheckin routeParams={{}} />
+        </I18nextProvider>,
+      )
+      const retry = await screen.findByRole("button", {
+        name: autoCheckinLocale.execution.actions.retryAccount,
+      })
+      expect(screen.getByRole("tabpanel")).toHaveTextContent(
+        autoCheckinLocale.providerFallback.dailyLoginCookie,
+      )
+      if (state === "changed")
+        accounts.mockResolvedValue([
+          { ...saved, authType: AuthTypeEnum.AccessToken },
+        ])
+      if (state === "missing") accounts.mockResolvedValue([])
+      if (state === "unreadable")
+        accounts.mockRejectedValue(new Error("Read failed"))
+      if (state === "status unavailable") {
+        vi.mocked(sendAutoCheckinMessage).mockImplementation(async (type) =>
+          type === AutoCheckinMessageTypes.RetryAccount
+            ? { success: true, lastRunResult: "failed", result }
+            : { success: false, error: "Status unavailable" },
+        )
+      }
+      await user.click(retry)
+      const message = autoCheckinLocale.providerFallback[key]
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+          expect.stringContaining(message),
+        ),
+      )
+      // A rejected refresh retains the previous accepted table.
+      expect(screen.getByRole("tabpanel")).toHaveTextContent(
+        state === "status unavailable"
+          ? autoCheckinLocale.providerFallback.dailyLoginCookie
+          : message,
+      )
+      expect(retry).toBeEnabled()
+    },
+  )
+
+  it("ignores late display data and keeps current disabled readiness ahead of login history", async () => {
+    const user = userEvent.setup()
+    const display = createDeferred<void>()
+    const { saved, accounts } = mockDailyLoginFailure(display.promise)
+    render(<AutoCheckin routeParams={{}} />)
+    const refresh = await screen.findByRole("button", {
+      name: "common:actions.refresh",
+    })
+    expect(screen.getByRole("tabpanel")).toHaveTextContent(
+      "autoCheckin:providerFallback.dailyLoginCookie",
+    )
+    accounts.mockResolvedValue([
+      { ...saved, disabled: true, authType: AuthTypeEnum.AccessToken },
+    ])
+    await user.click(refresh)
+    await waitFor(() =>
+      expect(screen.getByRole("tabpanel")).toHaveTextContent(
+        "autoCheckin:providerFallback.dailyLoginToken",
+      ),
+    )
+    await act(async () => {
+      display.resolve()
+      await display.promise
+    })
+    expect(screen.getByRole("tabpanel")).toHaveTextContent(
+      "autoCheckin:providerFallback.dailyLoginToken",
+    )
+    await user.click(
+      screen.getByRole("tab", { name: /autoCheckin:snapshot\.title/i }),
+    )
+    expect(screen.getByRole("tabpanel")).toHaveTextContent(
+      "autoCheckin:skipReasons.account_disabled",
+    )
+    expect(screen.getByRole("tabpanel")).not.toHaveTextContent("dailyLogin")
+  })
+
   it("shows a manual execution error and refreshes without a completion event", async () => {
     const user = userEvent.setup()
     let runFailed = false
