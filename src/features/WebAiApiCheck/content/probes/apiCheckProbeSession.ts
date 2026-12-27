@@ -16,7 +16,8 @@ type ProbeContext = {
   apiKey: string
   modelId: string
 }
-const contextKey = (context: ProbeContext) =>
+/** Internal comparison only. Contains the key and must never reach rendered props. */
+export const getApiCheckProbeContextKey = (context: ProbeContext) =>
   [
     context.apiType,
     context.baseUrl.trim(),
@@ -67,7 +68,7 @@ export function createApiCheckProbeSession({
         previous.tracker?.complete(PRODUCT_ANALYTICS_RESULTS.Cancelled)
         previous.tracker = null
       }
-      const resultContext = contextKey(context)
+      const resultContext = getApiCheckProbeContextKey(context)
       results.delete(probeId)
       const run = { runId, tracker, cancelled: false, generation }
       active.set(probeId, run)
@@ -94,7 +95,7 @@ export function createApiCheckProbeSession({
       }
     },
     resultsForContext(context: ProbeContext): ApiVerificationProbeResult[] {
-      const key = contextKey(context)
+      const key = getApiCheckProbeContextKey(context)
       const modality = resolveModelTestModality({ modelId: context.modelId })
       return getProbesForModality(modality, context.apiType)
         .map((definition) => results.get(definition.id))

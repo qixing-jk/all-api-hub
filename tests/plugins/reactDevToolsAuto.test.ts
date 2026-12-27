@@ -74,7 +74,11 @@ async function renderPlugin(
     plugins: [plugin],
   })
   try {
-    await server.listen(0)
+    // Bind once through Node. Vite's listen(0) probes and releases a port
+    // before binding it again, so another worker can claim it in between.
+    const httpServer = server.httpServer!
+    httpServer.listen(0, "127.0.0.1")
+    await once(httpServer, "listening")
     return await server.transformIndexHtml(
       "/index.html",
       "<html><head></head></html>",

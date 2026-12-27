@@ -62,6 +62,7 @@ function buildDrawingSummary(
 
 /** Own drawing execution, cancellation and accepted history independently of the tool collection. */
 export function usePelicanTest({
+  drawingContextKey,
   resolveRequest,
   historyTarget,
   historyApiType,
@@ -71,6 +72,7 @@ export function usePelicanTest({
   runPelicanRequest,
   promptDraft,
 }: {
+  drawingContextKey?: string
   resolveRequest: (
     signal: AbortSignal,
   ) => Promise<VerificationToolRequestParams | null>
@@ -104,6 +106,7 @@ export function usePelicanTest({
   )
 
   const pelicanControllerRef = useRef<AbortController | null>(null)
+  const [runContextKey, setRunContextKey] = useState<string>()
 
   useEffect(() => {
     let cancelled = false
@@ -160,6 +163,7 @@ export function usePelicanTest({
 
   const runPelican = useCallback(() => {
     if (!canRun || pelicanControllerRef.current) return
+    setRunContextKey(drawingContextKey)
     runVersionRef.current += 1
 
     const controller = new AbortController()
@@ -269,6 +273,7 @@ export function usePelicanTest({
     })()
   }, [
     canRun,
+    drawingContextKey,
     pelicanPrompt,
     promptDraft,
     pelicanExecutionMode,
@@ -284,6 +289,7 @@ export function usePelicanTest({
     setPelicanStatus(VERIFICATION_TOOL_STATUSES.Stopped)
   }, [])
 
+  const isCurrentDrawing = runContextKey === drawingContextKey
   return useMemo(
     () => ({
       clearPelicanHistory: () => {
@@ -296,12 +302,15 @@ export function usePelicanTest({
       },
       canRunPelican: canRun,
       isPelicanRunning,
-      pelicanStatus,
+      pelicanStatus:
+        isCurrentDrawing || isPelicanRunning
+          ? pelicanStatus
+          : VERIFICATION_TOOL_STATUSES.Idle,
       pelicanSummary,
-      pelican,
-      pelicanProgress,
-      pelicanStartedAt,
-      pelicanErrorMessage,
+      pelican: isCurrentDrawing ? pelican : null,
+      pelicanProgress: isCurrentDrawing ? pelicanProgress : undefined,
+      pelicanStartedAt: isCurrentDrawing ? pelicanStartedAt : undefined,
+      pelicanErrorMessage: isCurrentDrawing ? pelicanErrorMessage : null,
       pelicanExecutionMode,
       setPelicanExecutionMode,
       runPelican,
@@ -309,6 +318,7 @@ export function usePelicanTest({
     }),
     [
       canRun,
+      isCurrentDrawing,
       isPelicanRunning,
       pelicanStatus,
       pelicanSummary,

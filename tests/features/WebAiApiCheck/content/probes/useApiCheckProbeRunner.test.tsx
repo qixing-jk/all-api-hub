@@ -15,6 +15,7 @@ import {
   WebAiApiCheckMessageTypes,
 } from "~/services/verification/webAiApiCheck/messaging"
 import { server } from "~~/tests/msw/server"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 
 vi.mock(
   "~/services/verification/webAiApiCheck/messaging",
@@ -52,6 +53,93 @@ function renderProbeRunner(
 }
 
 describe("API check probe session", () => {
+  it("keeps a model list result across model changes without saving it for the new target", async () => {
+    vi.mocked(sendWebAiApiCheckMessage).mockResolvedValueOnce({
+      success: false,
+      error: "List unavailable",
+    })
+    const { result, rerender } = renderProbeRunner()
+    const models = () =>
+      result.current.probes.find((probe) => probe.id === "models")
+    act(() => result.current.runProbe("models"))
+    await waitFor(() =>
+      expect(models()?.result?.summary).toBe("List unavailable"),
+    )
+    expect(
+      result.current.getCurrentVerificationResultsSnapshot()?.results,
+    ).toEqual([models()?.result])
+
+    rerender({ modelId: "text-embedding-3-small" })
+    expect(models()?.result?.summary).toBe("List unavailable")
+    expect(models()?.attempts).toBe(1)
+    expect(result.current.getCurrentVerificationResultsSnapshot()).toBeNull()
+
+    rerender({ apiKey: "another-key" })
+    expect(models()?.result).toBeNull()
+    rerender({ baseUrl: "https://other.example.com" })
+    expect(models()?.result).toBeNull()
+  })
+
+  it("shows an accepted result when the embedding row returns before completion", async () => {
+    const pending = createDeferred<{ success: false; error: string }>()
+    vi.mocked(sendWebAiApiCheckMessage).mockReturnValueOnce(pending.promise)
+    const target = { modelId: "text-embedding-3-small" }
+    const { result, rerender } = renderProbeRunner(target)
+    const embedding = () =>
+      result.current.probes.find((probe) => probe.id === "embedding")
+    act(() => result.current.runProbe("embedding"))
+    rerender({ apiKey: "", modelId: "" })
+    expect(embedding()).toBeUndefined()
+    rerender(target)
+    await act(async () =>
+      pending.resolve({ success: false, error: "Embedding unavailable" }),
+    )
+    expect(
+      result.current.getCurrentVerificationResultsSnapshot()?.results[0]
+        ?.summary,
+    ).toBe("Embedding unavailable")
+    expect(embedding()).toMatchObject({
+      attempts: 1,
+      result: { summary: "Embedding unavailable" },
+    })
+    rerender({ ...target, apiKey: "another-key" })
+    expect(embedding()?.result).toBeNull()
+  })
+
+  it("keeps an earlier request stoppable without showing its output under another key", async () => {
+    let finish!: (value: unknown) => void
+    vi.mocked(sendWebAiApiCheckMessage).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }) as never,
+    )
+    const { result, rerender } = renderProbeRunner()
+    const probe = () =>
+      result.current.probes.find((p) => p.id === "text-generation")!
+    act(() => result.current.runProbe("text-generation"))
+    rerender({ apiKey: "another-key" })
+    expect(probe().isRunning).toBe(true)
+    await act(async () => finish({ success: false, error: "original failure" }))
+    expect(probe()).toMatchObject({
+      isRunning: false,
+      attempts: 0,
+      result: null,
+    })
+    expect(result.current.hasAnyResult).toBe(false)
+    expect(result.current.getCurrentVerificationResultsSnapshot()).toBeNull()
+
+    rerender({ baseUrl: "https://other.example.com" })
+    expect(probe().result).toBeNull()
+
+    rerender({ apiKey: " sk-test-key ", modelId: "test-model " })
+    expect(probe().result?.summary).toBe("original failure")
+    expect(JSON.stringify(probe())).not.toContain("sk-test-key")
+    expect(
+      result.current.getCurrentVerificationResultsSnapshot()?.results,
+    ).toEqual([probe().result])
+  })
+
   it("keeps the accepted complete response when a progress delivery arrives late", async () => {
     let publish!: Parameters<
       typeof generationProgress.subscribeGenerationProgress
@@ -70,9 +158,15 @@ describe("API check probe session", () => {
         }) as never,
     )
     try {
-      const { result } = renderProbeRunner()
+      const { result, rerender } = renderProbeRunner()
       act(() => result.current.runProbe("text-generation"))
       act(() => publish({ text: "Partial", reasoning: "", tools: [], step: 1 }))
+      const probe = () =>
+        result.current.probes.find((p) => p.id === "text-generation")!
+      expect(probe().progress?.text).toBe("Partial")
+      rerender({ apiKey: "another-key" })
+      expect(probe().progress).toBeUndefined()
+      rerender({})
       await act(async () =>
         finish({
           success: true,
@@ -85,8 +179,6 @@ describe("API check probe session", () => {
           },
         }),
       )
-      const probe = () =>
-        result.current.probes.find((p) => p.id === "text-generation")!
       expect(probe().result?.output).toEqual({ text: "Complete answer" })
       expect(probe().progress).toBeUndefined()
       act(() =>
