@@ -261,6 +261,49 @@ it("rejects malformed long-context overrides instead of applying a premium", () 
   expect(model.price_metadata?.precision).toBe("unavailable")
 })
 
+it.each([
+  "context1mThreshold",
+  "inputPremiumNum",
+  "inputPremiumDenom",
+  "outputPremiumNum",
+  "outputPremiumDenom",
+])("withholds long-context prices when %s is missing", (field) => {
+  const model = squareModel({
+    ...standard,
+    has1mContext: true,
+    context1mThreshold: "100000",
+    inputPremiumNum: "2",
+    inputPremiumDenom: "1",
+    outputPremiumNum: "3",
+    outputPremiumDenom: "2",
+    [field]: undefined,
+  }).data[0]!
+  expect(model.price_metadata?.precision).toBe("unavailable")
+  expect(model.pricingPlan).toBeUndefined()
+})
+
+it("retains unpriced models without falling back to incomplete tier tables", () => {
+  const snapshot = buildApioneCatalog(
+    parseSquare({
+      items: [
+        { id: "missing" },
+        {
+          id: "broken",
+          price: { ...standard, contextTiers: [{ threshold: "32000" }, null] },
+        },
+      ],
+    }),
+  )
+  expect(snapshot.data.map((model) => model.model_name)).toEqual([
+    "missing",
+    "broken",
+  ])
+  for (const model of snapshot.data) {
+    expect(model.price_metadata?.precision).toBe("unavailable")
+    expect(model.token_price_usd_per_million).toBeUndefined()
+  }
+})
+
 it("recognizes explicit token rates and long-context premiums with native overrides", () => {
   const plan = squareModel({
     ...standard,
@@ -360,6 +403,56 @@ it("distinguishes video output tokens from seconds and from free input", () => {
   expect(plan.rates.input).toBeUndefined()
 })
 
+it("keeps audio-specific video rates and free reference image allowances separate", () => {
+  const base = { resolution: "720p", perImageNanoUsd: "10000000" }
+  const plan = squareModel({
+    videoRates: [
+      {
+        ...base,
+        audioOutput: "with",
+        perSecondNanoUsd: "150000000",
+        freeImages: 2,
+      },
+      { ...base, audioOutput: "without", perSecondNanoUsd: "80000000" },
+    ],
+  }).data[0]!.pricingPlan!
+  expect(plan.rules).toMatchObject([
+    {
+      conditions: expect.arrayContaining([
+        { kind: "selection", axis: "videoAudio", value: "without-audio" },
+      ]),
+      rates: {
+        videoSeconds: { amount: 0.08 },
+        referenceImage: { amount: 0.01, unit: "image", freeQuantity: 0 },
+      },
+    },
+    {
+      conditions: expect.arrayContaining([
+        { kind: "selection", axis: "videoAudio", value: "with-audio" },
+      ]),
+      rates: {
+        videoSeconds: { amount: 0.15 },
+        referenceImage: { amount: 0.01, unit: "image", freeQuantity: 2 },
+      },
+    },
+  ])
+  expect(plan.issues).toContainEqual({ code: "unknown-fees" })
+})
+
+it.each([
+  null,
+  {},
+  { resolution: " " },
+  { resolution: "720p", perSecondNanoUsd: "?" },
+])("does not quote a partial video table containing %j", (row) => {
+  const model = squareModel({
+    perSecondNanoUsd: "90000000",
+    videoRates: [{ resolution: "480p", perSecondNanoUsd: "45000000" }, row],
+  }).data[0]!
+  expect(model.price_metadata?.precision).toBe("unavailable")
+  expect(model.pricingPlan).toBeUndefined()
+})
+
 it("does not fall through to token placeholders on invalid or unknown billing", () => {
   for (const price of [
     { ...standard, billingMode: "unknown" },
@@ -452,6 +545,46 @@ it("exposes explicit-token API group rates without replacing the square's headli
     },
   ])
 })
+
+it.each([undefined, "  "])(
+  "scales reference tiers once and uses the group ID for label %j",
+  (groupName) => {
+    const model = squareModel(
+      {
+        ...standard,
+        billingMode: "token",
+        contextTiers: [
+          { threshold: "100" },
+          { threshold: "200", inputPriceMicro: "8000000" },
+        ],
+      },
+      [
+        {
+          groupId: 9,
+          groupName,
+          eligibleProviderCount: 1,
+          multiplier: 2500,
+        },
+      ],
+    ).data[0]!
+    expect(model.pricingPlan?.rules[1]?.rates.input?.amount).toBe(8)
+    expect(model.publishedOffers).toMatchObject([
+      {
+        scope: { kind: "reference", id: "9", label: "9" },
+        pricingPlan: {
+          rates: { input: { amount: 1 } },
+          rules: [
+            { rates: {} },
+            {
+              conditions: [{ min: 101, maxExclusive: 201 }],
+              rates: { input: { amount: 2 } },
+            },
+          ],
+        },
+      },
+    ])
+  },
+)
 
 it("does not mistake an unpriced video placeholder for a published unconditional rate", () => {
   const model = squareModel({
