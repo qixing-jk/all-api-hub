@@ -61,14 +61,12 @@ function gatewayRoots(
   selection: ApiCheckSelection,
   root: (url: string) => string | null,
   selected?: string,
-  explicit = false,
 ) {
   // Suggestions shortened for other protocols may coincide with an actual endpoint.
   const candidates = selection.extraction.candidates.baseUrls
   const sources = candidates.filter((item) => item.baseUrlSource)
   const chosen = selected && root(selected)
-  const selectable = explicit ? candidates : sources
-  if (chosen && selectable.some((item) => root(item.value) === chosen))
+  if (chosen && sources.some((item) => root(item.value) === chosen))
     return new Set([chosen])
 
   const labeled = sources.filter((item) => item.baseUrlSource === "labeled")
@@ -78,7 +76,7 @@ function gatewayRoots(
 
 /** A changed selection can overlap the old draft without identifying a unique gateway. */
 export function resolveApiCheckSelection(
-  { origin, explicitBaseUrl }: ApiCheckSession,
+  { origin, chosenBaseUrl, chosenApiKey }: ApiCheckSession,
   next: ApiCheckSelection,
   view: Pick<ApiCheckModalViewModel, "apiKey" | "baseUrl" | "apiType">,
 ): "resume" | "replace" | "confirm" {
@@ -96,22 +94,17 @@ export function resolveApiCheckSelection(
   const hasPair = !!(origin.apiKey && origin.baseUrl)
   // A choice among offered keys identifies this draft. A free-form edit to a
   // complete pair still belongs to the original selection.
-  const selectedKey = view.apiKey.trim()
   const draftKey =
-    !hasPair ||
-    origin.extraction.candidates.apiKeys.some(
-      (item) => item.value === selectedKey,
-    )
-      ? selectedKey
-      : origin.apiKey
+    chosenApiKey ?? (hasPair ? origin.apiKey : view.apiKey.trim())
   const incomingKeys = next.extraction.candidates.apiKeys
   if (!incomingKeys.some((item) => item.value === draftKey)) return "replace"
   if (sameText && origin.baseUrl === next.baseUrl) return "resume"
   const root = (baseUrl: string) =>
     normalizeProbeBaseUrl({ apiType: view.apiType, baseUrl })
-  const previous = hasPair
-    ? gatewayRoots(origin, root, view.baseUrl, explicitBaseUrl)
-    : new Set([root(view.baseUrl)])
+  const previous =
+    chosenBaseUrl || !hasPair
+      ? new Set([root(chosenBaseUrl ?? view.baseUrl)])
+      : gatewayRoots(origin, root, view.baseUrl)
   const incoming = gatewayRoots(next, root)
   for (const endpoint of incoming) {
     if (endpoint && previous.has(endpoint))
@@ -127,7 +120,9 @@ export function resolveApiCheckSelection(
 export interface ApiCheckSession {
   origin: ApiCheckSelection
   initialBaseUrl: string
-  explicitBaseUrl?: boolean
+  /** Explicit choices survive subsequent edits to the source text. */
+  chosenBaseUrl?: string
+  chosenApiKey?: string
   saved: ReturnType<typeof draftSnapshot> | null
 }
 

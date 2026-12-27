@@ -590,6 +590,100 @@ describe("page API check session", () => {
     },
   )
 
+  it("remembers an explicit history pick of the shortened gateway", async () => {
+    const { result } = renderHook(useApiCheckModalViewModel)
+    const key = "sk-test-secret-fixture"
+    const picked = "https://gateway.ai.cloudflare.com"
+    await open(`${gatewayA} ${key}`)
+    act(() => {
+      result.current.actions.selectBaseUrlHistory(picked)
+      result.current.actions.setNotes("history pick")
+    })
+    await act(async () => result.current.actions.runProbe(PROBE.Models))
+    act(() => result.current.actions.close())
+    await open(`${picked} ${key}`)
+    expect(result.current.view).toMatchObject({
+      restoredDraft: true,
+      notes: "history pick",
+      hasAnyResult: true,
+    })
+  })
+
+  it("recognizes an equivalent URL when editing a previous history choice", async () => {
+    const key = "sk-test-secret-fixture"
+    const { result } = renderHook(useApiCheckModalViewModel)
+    await open(`${gatewayA} ${gatewayB} ${key}`)
+    act(() => {
+      result.current.actions.selectBaseUrlHistory(gatewayA)
+      result.current.actions.updateBaseUrl(gatewayB + "/v1/models")
+      result.current.actions.setNotes("newer choice")
+    })
+    act(() => result.current.actions.close())
+    await open(`${gatewayB} ${key}`)
+    expect(result.current.view).toMatchObject({
+      restoredDraft: true,
+      notes: "newer choice",
+    })
+  })
+
+  it("recalls a pair chosen from the edited source even after the suggestions change", async () => {
+    const { result } = renderHook(useApiCheckModalViewModel)
+    await open(original)
+    const key = "sk-test-another-fixture"
+    act(() => result.current.actions.setSourceText(`${twoKeys}\n${gatewayB}`))
+    act(() => {
+      result.current.actions.updateBaseUrl(gatewayB)
+      result.current.actions.setApiKey(key)
+      result.current.actions.setNotes("edited source")
+    })
+    await act(async () => result.current.actions.runProbe(PROBE.Models))
+    act(() => result.current.actions.setSourceText("notes only"))
+    act(() => result.current.actions.close())
+    await open(`${gatewayB} ${key}`)
+    expect(result.current.view).toMatchObject({
+      restoredDraft: true,
+      apiKey: key,
+      baseUrl: gatewayB,
+      hasAnyResult: true,
+      notes: "edited source",
+    })
+    expect(getApiCheckMessageCalls(messages.RunProbe)).toHaveLength(1)
+  })
+
+  it.each([true, false])(
+    "defers discovery until a closed draft conflict is decided (keep %s)",
+    async (keep) => {
+      vi.useFakeTimers()
+      try {
+        const { result } = renderHook(useApiCheckModalViewModel)
+        await open(original)
+        act(() => result.current.actions.setNotes("waiting"))
+        act(() => result.current.actions.close())
+        await open(reversedKeys)
+        expect(result.current.view.hasConflict).toBe(true)
+        await act(async () => {
+          await vi.runOnlyPendingTimersAsync()
+        })
+        expect(getApiCheckMessageCalls(messages.FetchModels)).toHaveLength(0)
+        act(() =>
+          keep
+            ? result.current.actions.restore()
+            : result.current.actions.useSelection(),
+        )
+        await act(async () => {
+          await vi.runOnlyPendingTimersAsync()
+        })
+        const requests = getApiCheckMessageCalls(messages.FetchModels)
+        expect(requests).toHaveLength(1)
+        expect(requests[0]?.[1]).toMatchObject({
+          apiKey: keep ? "sk-test-secret-fixture" : "sk-test-another-fixture",
+        })
+      } finally {
+        vi.useRealTimers()
+      }
+    },
+  )
+
   it("asks before narrowing an unedited pair of gateway paths to just one", async () => {
     const { result } = renderHook(useApiCheckModalViewModel)
     const key = "sk-test-secret-fixture"

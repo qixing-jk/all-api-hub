@@ -44,6 +44,7 @@ import {
   type ApiVerificationProbeResult,
   type ApiVerificationRequestProfile,
 } from "~/services/verification/aiApiVerification"
+import { normalizeProbeBaseUrl } from "~/services/verification/webAiApiCheck/credentialExtraction/baseUrlCandidates"
 import { extractApiCheckCredentialsFromText } from "~/services/verification/webAiApiCheck/extractCredentials"
 import { runIdentityInBackground } from "~/services/verification/webAiApiCheck/identityClient"
 import {
@@ -140,8 +141,7 @@ export function useApiCheckModalViewModel() {
   const { popoverPortalContainer, refs: modalShellRefs } =
     useApiCheckModalShell(isOpen && !isMinimized, sessionId)
 
-  const updateBaseUrl = useCallback((value: string, explicit = false) => {
-    if (session.current) session.current.explicitBaseUrl = explicit
+  const updateBaseUrl = useCallback((value: string) => {
     baseUrlValueRef.current = value
     setBaseUrl(value)
   }, [])
@@ -169,7 +169,8 @@ export function useApiCheckModalViewModel() {
 
   const modelDiscovery = useApiCheckModelDiscovery({
     t,
-    isOpen,
+    // A pending decision must not start discovery for either target.
+    isOpen: isOpen && !pendingSelection,
     sessionId,
     // Chat and Responses share the model list. A temporary switch and
     // its expiry must both preserve the model the user picked.
@@ -466,6 +467,7 @@ export function useApiCheckModalViewModel() {
   const handleSelectBaseUrlHistory = useCallback(
     (value: string) => {
       clearHistoryPrefilledFetchKey()
+      if (session.current) session.current.chosenBaseUrl = value
       selectBaseUrlHistory(value)
     },
     [clearHistoryPrefilledFetchKey, selectBaseUrlHistory],
@@ -630,11 +632,32 @@ export function useApiCheckModalViewModel() {
         }
       },
       setSourceText,
-      updateBaseUrl: (value: string) => updateBaseUrl(value, true),
+      updateBaseUrl: (value: string) => {
+        const target = normalizeProbeBaseUrl({ apiType, baseUrl: value })
+        if (
+          target &&
+          session.current &&
+          extractionMetadata?.candidates.baseUrls.some(
+            ({ value: baseUrl }) =>
+              normalizeProbeBaseUrl({ apiType, baseUrl }) === target,
+          )
+        )
+          session.current.chosenBaseUrl = value
+        updateBaseUrl(value)
+      },
       setIsBaseUrlHistoryPickerOpen,
       selectBaseUrlHistory: handleSelectBaseUrlHistory,
       removeBaseUrlHistory,
-      setApiKey,
+      setApiKey: (value: string) => {
+        if (
+          session.current &&
+          extractionMetadata?.candidates.apiKeys.some(
+            (item) => item.value === value.trim(),
+          )
+        )
+          session.current.chosenApiKey = value.trim()
+        setApiKey(value)
+      },
       setApiKeyVisible,
       setApiType: (next: ApiVerificationApiType) => {
         if (next !== selectedApiType) resetModelList({ clearSelection: true })
