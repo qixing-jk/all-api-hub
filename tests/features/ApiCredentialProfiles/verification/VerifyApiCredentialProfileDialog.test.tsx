@@ -145,8 +145,8 @@ vi.mock("~/services/productAnalytics/actions", () => ({
 }))
 
 const mockFetchOpenAICompatibleModelIds = vi.fn()
-const mockFetchAnthropicModelIds = vi.fn()
-const mockFetchGoogleModelIds = vi.fn()
+const mockFetchAnthropicModelCatalog = vi.fn()
+const mockFetchGoogleModelCatalog = vi.fn()
 
 vi.mock("~/services/aiApi/openaiCompatible", () => ({
   fetchOpenAICompatibleModelIds: (...args: unknown[]) =>
@@ -154,12 +154,13 @@ vi.mock("~/services/aiApi/openaiCompatible", () => ({
 }))
 
 vi.mock("~/services/aiApi/anthropic", () => ({
-  fetchAnthropicModelIds: (...args: unknown[]) =>
-    mockFetchAnthropicModelIds(...args),
+  fetchAnthropicModelCatalog: (...args: unknown[]) =>
+    mockFetchAnthropicModelCatalog(...args),
 }))
 
 vi.mock("~/services/aiApi/google", () => ({
-  fetchGoogleModelIds: (...args: unknown[]) => mockFetchGoogleModelIds(...args),
+  fetchGoogleModelCatalog: (...args: unknown[]) =>
+    mockFetchGoogleModelCatalog(...args),
 }))
 
 const { mockRunPelicanTest } = vi.hoisted(() => ({
@@ -296,12 +297,18 @@ describe("VerifyApiCredentialProfileDialog", () => {
       complete: mockCompleteProductAnalyticsAction,
     })
     mockFetchOpenAICompatibleModelIds.mockReset()
-    mockFetchAnthropicModelIds.mockReset()
-    mockFetchGoogleModelIds.mockReset()
+    mockFetchAnthropicModelCatalog.mockReset()
+    mockFetchGoogleModelCatalog.mockReset()
     mockRunPelicanTest.mockReset()
     mockFetchOpenAICompatibleModelIds.mockResolvedValue([])
-    mockFetchAnthropicModelIds.mockResolvedValue([])
-    mockFetchGoogleModelIds.mockResolvedValue([])
+    mockFetchAnthropicModelCatalog.mockResolvedValue({
+      ids: [],
+      incomplete: false,
+    })
+    mockFetchGoogleModelCatalog.mockResolvedValue({
+      ids: [],
+      incomplete: false,
+    })
     await verificationResultHistoryStorage.clearAllData()
   })
 
@@ -501,9 +508,9 @@ describe("VerifyApiCredentialProfileDialog", () => {
     const user = userEvent.setup()
     const aliases = ["a/model", "b/model", "c/model", "d/model"]
     mockFetchOpenAICompatibleModelIds.mockResolvedValue(["model"])
-    mockFetchAnthropicModelIds
+    mockFetchAnthropicModelCatalog
       .mockRejectedValueOnce(new Error("Offline"))
-      .mockResolvedValueOnce(["other", ...aliases])
+      .mockResolvedValueOnce({ ids: ["other", ...aliases], incomplete: false })
     render(<VerifyApiCredentialProfileDialog {...sessionProps} />)
     await screen.findByTestId(API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId)
     await selectApiTypeOption(user)
@@ -522,8 +529,35 @@ describe("VerifyApiCredentialProfileDialog", () => {
     expect(
       screen.getByTestId(API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId),
     ).toHaveTextContent("c/model")
-    expect(mockFetchAnthropicModelIds).toHaveBeenCalledTimes(2)
+    expect(mockFetchAnthropicModelCatalog).toHaveBeenCalledTimes(2)
   })
+
+  it.each([{ ids: [] }, { ids: ["other"] }])(
+    "offers a retry for incomplete profile discovery with $ids",
+    async ({ ids }) => {
+      const user = userEvent.setup()
+      mockFetchAnthropicModelCatalog.mockResolvedValueOnce({
+        ids,
+        incomplete: true,
+      })
+      render(
+        <VerifyApiCredentialProfileDialog
+          {...sessionProps}
+          initialModelId="kept"
+        />,
+      )
+      await screen.findByTestId(API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId)
+      await selectApiTypeOption(user)
+      expect(await screen.findByText(/modelsResult.truncated/)).toBeVisible()
+      expect(screen.queryByText(/modelCheck.missing/)).toBeNull()
+      expect(
+        screen.getByRole("button", { name: /modelCheck.retry/ }),
+      ).toBeEnabled()
+      expect(
+        screen.queryAllByRole("button", { name: /modelCheck.browse/ }),
+      ).toHaveLength(ids.length)
+    },
+  )
 
   it("keeps a prefix-only model editable without treating other IDs as variants", async () => {
     mockFetchOpenAICompatibleModelIds.mockResolvedValue(["vendor/other"])
@@ -544,10 +578,10 @@ describe("VerifyApiCredentialProfileDialog", () => {
     const original = "claude-sonnet-4.5"
     const variant = "vendor/claude-sonnet-4-5-20250929"
     mockFetchOpenAICompatibleModelIds.mockResolvedValue(["other", original])
-    mockFetchAnthropicModelIds.mockResolvedValue([
-      "claude-sonnet-4-50",
-      variant,
-    ])
+    mockFetchAnthropicModelCatalog.mockResolvedValue({
+      ids: ["claude-sonnet-4-50", variant],
+      incomplete: false,
+    })
     render(
       <VerifyApiCredentialProfileDialog
         {...sessionProps}
@@ -573,7 +607,10 @@ describe("VerifyApiCredentialProfileDialog", () => {
 
   it("refreshes model discovery when client simulation changes the protocol", async () => {
     mockFetchOpenAICompatibleModelIds.mockResolvedValue(["openai-model"])
-    mockFetchAnthropicModelIds.mockResolvedValue(["claude-model"])
+    mockFetchAnthropicModelCatalog.mockResolvedValue({
+      ids: ["claude-model"],
+      incomplete: false,
+    })
     const { result } = renderHook(useProfileVerification, {
       initialProps: sessionProps,
     })
@@ -597,7 +634,7 @@ describe("VerifyApiCredentialProfileDialog", () => {
       ),
     )
     expect(result.current.modelId).toBe("model")
-    expect(mockFetchAnthropicModelIds).toHaveBeenCalledTimes(1)
+    expect(mockFetchAnthropicModelCatalog).toHaveBeenCalledTimes(1)
   })
 
   it("keeps ordinary requests as default and lets a text test select a CLI request profile", async () => {
@@ -661,7 +698,10 @@ describe("VerifyApiCredentialProfileDialog", () => {
 
   it("sends enhanced simulation only after opting in", async () => {
     const user = userEvent.setup()
-    mockFetchAnthropicModelIds.mockResolvedValue(["model"])
+    mockFetchAnthropicModelCatalog.mockResolvedValue({
+      ids: ["model"],
+      incomplete: false,
+    })
     mockProbeDefinitions.mockReturnValue([
       { id: "text-generation", requiresModelId: true },
     ])
@@ -699,7 +739,10 @@ describe("VerifyApiCredentialProfileDialog", () => {
 
   it("resets enhanced simulation when returning to ordinary requests", async () => {
     const user = userEvent.setup()
-    mockFetchAnthropicModelIds.mockResolvedValue(["model"])
+    mockFetchAnthropicModelCatalog.mockResolvedValue({
+      ids: ["model"],
+      incomplete: false,
+    })
     mockProbeDefinitions.mockReturnValue([
       { id: "text-generation", requiresModelId: true },
     ])
@@ -1588,7 +1631,7 @@ describe("VerifyApiCredentialProfileDialog", () => {
 
     expect(receivedSignal?.aborted).toBe(true)
     await waitFor(() => {
-      expect(mockFetchAnthropicModelIds).toHaveBeenCalledWith(
+      expect(mockFetchAnthropicModelCatalog).toHaveBeenCalledWith(
         expect.objectContaining({ abortSignal: expect.any(AbortSignal) }),
       )
     })
@@ -1636,7 +1679,7 @@ describe("VerifyApiCredentialProfileDialog", () => {
 
     expect(receivedSignal?.aborted).toBe(true)
     await waitFor(() => {
-      expect(mockFetchAnthropicModelIds).toHaveBeenCalled()
+      expect(mockFetchAnthropicModelCatalog).toHaveBeenCalled()
     })
     expect(
       screen.queryByText("apiCredentialProfiles:verify.modelsFetchFailed"),
@@ -2124,7 +2167,7 @@ describe("VerifyApiCredentialProfileDialog", () => {
 
   it("silently keeps an exact match when the current protocol's models probe recovers", async () => {
     const user = userEvent.setup()
-    mockFetchAnthropicModelIds.mockRejectedValueOnce(new Error("Offline"))
+    mockFetchAnthropicModelCatalog.mockRejectedValueOnce(new Error("Offline"))
     mockRunApiVerificationProbe.mockResolvedValueOnce({
       id: "models",
       status: "pass",
@@ -2241,14 +2284,17 @@ describe("VerifyApiCredentialProfileDialog", () => {
     expect(within(modelSelect).getByText("claude-3-5-sonnet")).toBeVisible()
     expect(modelSelect).toHaveTextContent("claude-3-5-sonnet")
     expect(getApiTypeSelect()).toHaveValue(API_TYPES.OPENAI_COMPATIBLE)
-    expect(mockFetchAnthropicModelIds).not.toHaveBeenCalled()
+    expect(mockFetchAnthropicModelCatalog).not.toHaveBeenCalled()
   })
 
   it("allows temporarily switching apiType for profile verification", async () => {
     const user = userEvent.setup()
 
     mockFetchOpenAICompatibleModelIds.mockResolvedValueOnce(["gpt-4o-mini"])
-    mockFetchAnthropicModelIds.mockResolvedValueOnce(["claude-3-5-sonnet"])
+    mockFetchAnthropicModelCatalog.mockResolvedValueOnce({
+      ids: ["claude-3-5-sonnet"],
+      incomplete: false,
+    })
     mockRunApiVerificationProbe.mockResolvedValueOnce({
       id: "models",
       status: "pass",
@@ -2305,7 +2351,7 @@ describe("VerifyApiCredentialProfileDialog", () => {
     ).not.toBeInTheDocument()
 
     await waitFor(() =>
-      expect(mockFetchAnthropicModelIds).toHaveBeenCalledWith(
+      expect(mockFetchAnthropicModelCatalog).toHaveBeenCalledWith(
         expect.objectContaining({
           baseUrl: "https://example.com",
           apiKey: "sk-test",
@@ -2861,7 +2907,10 @@ describe("VerifyApiCredentialProfileDialog", () => {
       const user = userEvent.setup()
 
       mockFetchOpenAICompatibleModelIds.mockResolvedValue(["m0", "m1"])
-      mockFetchAnthropicModelIds.mockResolvedValue(["claude-3-5-sonnet"])
+      mockFetchAnthropicModelCatalog.mockResolvedValue({
+        ids: ["claude-3-5-sonnet"],
+        incomplete: false,
+      })
 
       const initialTarget = requireHistoryTarget(
         createProfileModelVerificationHistoryTarget("p-1", "m0"),

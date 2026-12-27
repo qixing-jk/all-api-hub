@@ -300,7 +300,28 @@ for (const source of ["profile", "account", "profile-vi"] as const) {
       await capture("exact")
       await config.getByRole("switch", { name: "增强 CLI 模拟" }).click()
       catalog = ["claude-haiku-4-5", variant]
+      await context.route(
+        baseUrl + "/v1/models**",
+        (route) =>
+          route.fulfill({
+            json: { data: [{ id: catalog[0] }], has_more: true },
+          }),
+        { times: 1 },
+      )
       await choose(client, "Claude Code")
+      await expect(config).toContainText("未完整获取")
+      await expect(config).not.toContainText("未找到")
+      await expect(picker).toContainText(original)
+      await capture("partial")
+      await context.route(
+        baseUrl + "/v1/models**",
+        (route) => route.fulfill({ json: { data: [], has_more: true } }),
+        { times: 1 },
+      )
+      await config.getByRole("button", { name: "重新获取列表" }).click()
+      await expect(config).toContainText("在 0 个模型后未完整获取")
+      await expect(picker).toContainText(original)
+      await config.getByRole("button", { name: "重新获取列表" }).click()
       await expect(config).toContainText("有同族模型")
       await expect(config).toContainText("已关闭增强 CLI 模拟")
       await expect(picker).toContainText(original)

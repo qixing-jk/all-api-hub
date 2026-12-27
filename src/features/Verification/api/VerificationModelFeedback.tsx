@@ -146,7 +146,8 @@ export function VerificationModelFeedback({
           {t("verifyDialog.modelCheck.loading", args)}
         </InlineMessage>
       )
-    if (failed || (fetched && !ids.length)) {
+    const empty = !ids.length && !incomplete
+    if (failed || (fetched && empty)) {
       return (
         <InlineMessage
           size="sm"
@@ -164,7 +165,7 @@ export function VerificationModelFeedback({
         </InlineMessage>
       )
     }
-    if (!ids.length) {
+    if (empty) {
       return carried && checkList ? (
         <InlineMessage size="sm" tone="info">
           {t("verifyDialog.modelCheck.unchecked", args)} {checkList}
@@ -206,7 +207,7 @@ export function VerificationModelFeedback({
               {t("verifyDialog.modelCheck.retry")}
             </NoticeActionButton>
           )}
-          {onBrowse && (
+          {onBrowse && ids.length > 0 && (
             <NoticeActionButton disabled={disabled} onClick={onBrowse}>
               {t("verifyDialog.modelCheck.browse")}
             </NoticeActionButton>

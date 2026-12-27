@@ -209,13 +209,21 @@ export async function discoverGoogleModels(
   }
 }
 
-/** Fetches Google model IDs for existing consumers. */
-export async function fetchGoogleModelIds(
-  params: GoogleAuthParams,
-): Promise<string[]> {
+/** Fetches Google model IDs with pagination status. */
+export async function fetchGoogleModelCatalog(params: GoogleAuthParams) {
   const discovery = await discoverGoogleModels(params)
   if (discovery.partialError) {
     throw new Error("Failed to fetch the complete Google model list")
   }
-  return discovery.models.map(({ id }) => id)
+  return {
+    ids: discovery.models.map(({ id }) => id),
+    incomplete: discovery.truncated,
+  }
+}
+
+/** Fetches Google model IDs for existing consumers. */
+export async function fetchGoogleModelIds(
+  params: GoogleAuthParams,
+): Promise<string[]> {
+  return (await fetchGoogleModelCatalog(params)).ids
 }

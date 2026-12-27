@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next"
 
 import type { ProbeItemState } from "~/features/Verification/api/types"
 import {
-  fetchApiCredentialModelIds,
+  fetchApiCredentialModelCatalog,
   normalizeApiCredentialModelIds,
 } from "~/services/apiCredentialProfiles/modelCatalog"
 import {
@@ -64,20 +64,19 @@ export function useProfileModelDiscovery({
       setIsFetchingModels(true)
 
       try {
-        const normalized = normalizeApiCredentialModelIds(
-          await fetchApiCredentialModelIds({
-            apiType: nextApiType,
-            baseUrl: profile.baseUrl,
-            apiKey: profile.apiKey,
-            requestHeaders: profile.requestHeaders,
-            abortSignal: abortController.signal,
-          }),
-        )
+        const { ids, incomplete } = await fetchApiCredentialModelCatalog({
+          apiType: nextApiType,
+          baseUrl: profile.baseUrl,
+          apiKey: profile.apiKey,
+          requestHeaders: profile.requestHeaders,
+          abortSignal: abortController.signal,
+        })
 
         if (fetchModelsRequestIdRef.current !== requestId) return
+        const normalized = normalizeApiCredentialModelIds(ids)
 
         setDiscovery({
-          catalog: { ids: normalized, incomplete: false },
+          catalog: { ids: normalized, incomplete },
           diagnostic: null,
         })
         const suggestedModelId = pickDefaultVerificationModelId(normalized)
