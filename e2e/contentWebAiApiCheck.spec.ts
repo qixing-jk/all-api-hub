@@ -2835,6 +2835,7 @@ test("selects CLI simulation inside the page API check shadow portal", async ({
 for (const source of ["post selection", "two-line input"] as const) {
   test(`decodes a line-terminated web key from ${source}`, async ({
     context,
+    extensionDir,
     page,
   }) => {
     const worker = await getServiceWorker(context)
@@ -2867,15 +2868,14 @@ for (const source of ["post selection", "two-line input"] as const) {
         `${url}\n\nbase64：${encoded}`,
       )
       await expect(host.getByText(enApiCheck.confirmToast.title)).toBeVisible()
-      await expect(
-        host.getByText(enApiCheck.confirmToast.enhancedInfo),
-      ).toBeVisible()
-      if (process.env.AAH_VISUAL_CAPTURE_DIR) {
-        await page.screenshot({
-          path: test.info().outputPath("enhanced-prompt.png"),
-          animations: "disabled",
-        })
-      }
+      const enhancedInfo = host.getByText(enApiCheck.confirmToast.enhancedInfo)
+      await expect(enhancedInfo).toBeVisible()
+      await captureVisualViews({
+        page,
+        ready: enhancedInfo,
+        id: "web-key-selection-prompt",
+        extensionDir,
+      })
       await host.getByRole("button", { name: "Open", exact: true }).click()
     } else {
       await sendApiCheckContextMenuTrigger(worker, {
@@ -2892,12 +2892,15 @@ for (const source of ["post selection", "two-line input"] as const) {
     await expect(modal.getByLabel("Base URL", { exact: true })).toHaveValue(
       API_BASE_URL,
     )
-    if (process.env.AAH_VISUAL_CAPTURE_DIR) {
-      await page.screenshot({
-        path: test.info().outputPath("decoded-key.png"),
-        animations: "disabled",
-      })
-    }
+    await captureVisualViews({
+      page,
+      ready: modal,
+      id:
+        source === "post selection"
+          ? "web-key-selection-decoded"
+          : "web-key-input-decoded",
+      extensionDir,
+    })
   })
 }
 
