@@ -401,15 +401,22 @@ for (const source of ["profile", "account", "profile-vi"] as const) {
       )
       await models.getByTestId(IDS.verifyProbeRunButton).click()
       await expect(models).toContainText("通过")
-      await expectSilentMatch("gpt-5", "已获取 1 个模型。")
-      await expect(config.getByRole("alert")).toHaveCount(0)
-      await capture("recovered")
+      await expect(picker).toContainText("gpt-5")
+      await expect(picker.getByTitle("获取列表失败。")).toBeVisible()
+      await expect(config.getByRole("alert")).toContainText(
+        "Google/Gemini (普通 API) 模型列表获取失败",
+      )
+      await expect(
+        config.getByRole("button", { name: "重新获取列表" }),
+      ).toBeEnabled()
+      await capture("failed-with-cli")
       await choose(client, "普通 API")
       await expect(config.getByRole("alert")).toContainText("列表获取失败")
       await expect(picker).toContainText("gpt-5")
       await models.getByTestId(IDS.verifyProbeRunButton).click()
       await expectSilentMatch("gpt-5", "已获取 1 个模型。")
       await expect(config.getByRole("alert")).toHaveCount(0)
+      await capture("recovered")
 
       // The CLI's user-agent override takes an exclusive lock. Queue it between
       // pages so its response can arrive before the ordinary list is complete.

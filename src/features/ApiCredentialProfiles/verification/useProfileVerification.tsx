@@ -280,7 +280,6 @@ export function useProfileVerification({
     resetModelDiscovery,
   } = useProfileModelDiscovery({
     profile,
-    modelId,
     setModelId,
     probesRef,
     apiTypeRef,

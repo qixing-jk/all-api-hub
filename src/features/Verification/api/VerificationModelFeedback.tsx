@@ -47,6 +47,7 @@ type ModelCheckProps = {
   failed: boolean
   fetched: boolean
   emptyCatalog?: boolean
+  labelOrdinaryLookup?: boolean
   incomplete?: boolean
   keySuggestions?: boolean
   disabled: boolean
@@ -119,6 +120,7 @@ export function VerificationModelFeedback({
   failed,
   fetched,
   emptyCatalog,
+  labelOrdinaryLookup,
   incomplete,
   keySuggestions,
   disabled,
@@ -133,7 +135,7 @@ export function VerificationModelFeedback({
   const args = {
     model: id,
     protocol:
-      emptyCatalog && ids.length
+      labelOrdinaryLookup && (failed || emptyCatalog)
         ? `${protocol} (${t("verifyDialog.requestProfiles.default")})`
         : protocol,
   }
@@ -146,7 +148,8 @@ export function VerificationModelFeedback({
 
   /** A missing model is actionable only when a list was actually returned. */
   function status() {
-    if (!id) return null
+    // A truncated list may have returned no usable ID to prefill.
+    if (!id && (!incomplete || failed || loading)) return null
     if (loading && carried !== id) return null
     if (loading)
       return (

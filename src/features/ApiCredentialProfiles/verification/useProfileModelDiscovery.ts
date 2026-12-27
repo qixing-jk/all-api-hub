@@ -28,14 +28,12 @@ const initialDiscovery: ModelDiscovery = { catalog: null, diagnostic: null }
 /** Discover models within the active profile and API-type request, discarding cancelled results. */
 export function useProfileModelDiscovery({
   profile,
-  modelId,
   setModelId,
   probesRef,
   apiTypeRef,
   preserveCurrentProbeStateForModel,
 }: {
   profile: ApiCredentialProfile | null
-  modelId: string
   setModelId: Dispatch<SetStateAction<string>>
   probesRef: RefObject<ProbeItemState[]>
   apiTypeRef: RefObject<ApiVerificationApiType>
@@ -46,23 +44,11 @@ export function useProfileModelDiscovery({
 }) {
   const { t } = useTranslation(["aiApiVerification", "apiCredentialProfiles"])
   const [discovery, setDiscovery] = useState(initialDiscovery)
-  const [simulatedCatalog, setSimulatedCatalog] = useState<ModelCatalog | null>(
-    null,
-  )
+  const [simulatedIds, setSimulatedIds] = useState<string[]>([])
   // A CLI response can offer choices but cannot settle the ordinary lookup.
-  const usesCliFallback =
-    !discovery.catalog?.ids.length &&
-    !discovery.catalog?.incomplete &&
-    simulatedCatalog !== null
-  const choices = usesCliFallback ? simulatedCatalog : discovery.catalog
-  // Keep a successful zero-count lookup retryable even when the CLI offers choices.
-  const catalog = discovery.catalog ?? simulatedCatalog
-  const fetchModelsDiagnostic =
-    usesCliFallback &&
-    !simulatedCatalog.incomplete &&
-    simulatedCatalog.ids.includes(modelId.trim())
-      ? null
-      : discovery.diagnostic
+  const { catalog, diagnostic } = discovery
+  const choices =
+    catalog?.ids.length || catalog?.incomplete ? catalog.ids : simulatedIds
   // Probe completion and request cancellation must use the same snapshot, even between renders.
   const discoveryRef = useRef(initialDiscovery)
   const updateDiscovery = useCallback((next: ModelDiscovery) => {
@@ -71,10 +57,9 @@ export function useProfileModelDiscovery({
   }, [])
   const [isFetchingModels, setIsFetchingModels] = useState(false)
   const fetchModelsError =
-    fetchModelsDiagnostic === null
+    diagnostic === null
       ? null
-      : fetchModelsDiagnostic ||
-        t("apiCredentialProfiles:verify.modelsFetchFailed")
+      : diagnostic || t("apiCredentialProfiles:verify.modelsFetchFailed")
   const fetchModelsRequestIdRef = useRef(0)
   const fetchModelsAbortControllerRef = useRef<AbortController | null>(null)
   const fetchModels = useCallback(
@@ -163,12 +148,12 @@ export function useProfileModelDiscovery({
   }, [])
   const resetModelDiscovery = useCallback(() => {
     updateDiscovery(initialDiscovery)
-    setSimulatedCatalog(null)
+    setSimulatedIds([])
   }, [updateDiscovery])
   return {
-    modelOptions: choices?.ids ?? [],
+    modelOptions: choices,
     incompleteCatalog: catalog?.incomplete,
-    clearSimulatedCatalog: () => setSimulatedCatalog(null),
+    clearSimulatedCatalog: () => setSimulatedIds([]),
     acceptProbeModels: (
       ids: string[],
       incomplete: boolean,
@@ -176,7 +161,7 @@ export function useProfileModelDiscovery({
     ) => {
       if (!ids.length) return
       if (simulated) {
-        setSimulatedCatalog({ ids, incomplete })
+        setSimulatedIds(ids)
         return
       }
       const current = discoveryRef.current

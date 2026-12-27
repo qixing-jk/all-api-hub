@@ -559,6 +559,28 @@ describe("VerifyApiCredentialProfileDialog", () => {
     },
   )
 
+  it("lets a blank model field retry an incomplete list with no usable IDs", async () => {
+    const user = userEvent.setup()
+    mockFetchAnthropicModelCatalog
+      .mockResolvedValueOnce({ ids: [], incomplete: true })
+      .mockResolvedValueOnce({ ids: ["retried"], incomplete: false })
+    render(
+      <VerifyApiCredentialProfileDialog
+        {...sessionProps}
+        initialModelId={undefined}
+        initialRequestProfile={API_VERIFICATION_REQUEST_PROFILES.Claude}
+      />,
+    )
+    const picker = await screen.findByTestId(
+      API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId,
+    )
+    expect(await screen.findByText(/modelsResult.truncated/)).toBeVisible()
+    expect(screen.queryByText(/modelCheck.empty/)).toBeNull()
+    await user.click(screen.getByRole("button", { name: /modelCheck.retry/ }))
+    await waitFor(() => expect(picker).toHaveTextContent("retried"))
+    expect(screen.queryByText(/modelsResult.truncated/)).toBeNull()
+  })
+
   it("keeps a prefix-only model editable without treating other IDs as variants", async () => {
     const catalog = createDeferred<string[]>()
     mockFetchOpenAICompatibleModelIds.mockReturnValueOnce(catalog.promise)
@@ -2247,8 +2269,8 @@ describe("VerifyApiCredentialProfileDialog", () => {
         await result.current.runSingleProbe("models")
       })
       expect(result.current.modelOptions).toEqual(["model"])
-      expect(result.current.fetchedModelCount).toBe(incomplete ? null : 1)
-      expect(Boolean(result.current.fetchModelsError)).toBe(incomplete)
+      expect(result.current.fetchedModelCount).toBeNull()
+      expect(result.current.fetchModelsError).toBeTruthy()
       act(() => result.current.setRequestProfileEnhanced(true))
       expect(result.current.modelOptions).toEqual([])
       expect(result.current.fetchModelsError).toBeTruthy()

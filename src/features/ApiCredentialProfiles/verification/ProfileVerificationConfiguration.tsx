@@ -106,6 +106,8 @@ export function ProfileVerificationConfiguration({
     failed: !!fetchModelsError,
     fetched: fetchedModelCount !== null,
     emptyCatalog: fetchedModelCount === 0,
+    labelOrdinaryLookup:
+      requestProfile !== API_VERIFICATION_REQUEST_PROFILES.Default,
     disabled: !canClose,
     onChange: onModelChange,
     onRetry: () => void fetchModels(apiType),
