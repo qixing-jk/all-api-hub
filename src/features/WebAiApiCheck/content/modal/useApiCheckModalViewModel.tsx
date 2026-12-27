@@ -316,7 +316,8 @@ export function useApiCheckModalViewModel() {
     setValidationError(null)
   }, [apiType, resetProbeState])
 
-  const { setPelicanExecutionMode, pelicanExecutionMode } = verificationTools
+  const { stopPelican, setPelicanExecutionMode, pelicanExecutionMode } =
+    verificationTools
   const resetSession = useCallback(
     (detail: ApiCheckSelection | null) => {
       const nextPageUrl = detail?.pageUrl ?? ""
@@ -335,6 +336,7 @@ export function useApiCheckModalViewModel() {
       setIsMinimized(false)
       setPendingSelection(null)
       setIsBaseUrlHistoryPickerOpen(false)
+      stopPelican()
       setPelicanExecutionMode(pelicanExecutionMode)
       setTrigger(detail?.trigger ?? API_CHECK_OPEN_TRIGGERS.ContextMenu)
       setPageUrl(nextPageUrl)
@@ -390,6 +392,7 @@ export function useApiCheckModalViewModel() {
     [
       setApiType,
       setIsBaseUrlHistoryPickerOpen,
+      stopPelican,
       setPelicanExecutionMode,
       pelicanExecutionMode,
       loadBaseUrlHistorySuggestions,
@@ -548,6 +551,7 @@ export function useApiCheckModalViewModel() {
     canSaveProfile,
     apiTypeOptions,
   }
+  const draftView = { ...view, probes: probeRunner.draftProbes }
   // If a save finishes after close, compare its own snapshot against the final edits.
   useEffect(() => {
     const current = session.current
@@ -555,7 +559,7 @@ export function useApiCheckModalViewModel() {
       !isOpen &&
       !isSavingProfile &&
       current &&
-      !hasDraftChanges(view, current)
+      !hasDraftChanges(draftView, current)
     )
       resetSession(null)
   })
@@ -691,7 +695,7 @@ export function useApiCheckModalViewModel() {
       stopRunAll,
       saveProfile: () => {
         const current = session.current
-        const snapshot = draftSnapshot(view)
+        const snapshot = draftSnapshot(draftView)
         void handleSaveProfile().then((saved) => {
           if (
             saved?.historyComplete &&

@@ -39,7 +39,6 @@ export function readApiCheckSelection(detail: ApiCheckOpenModalDetail) {
     apiKeyCleanupPatterns,
     extraction,
     baseUrl,
-    sourceBaseUrls: candidate?.sourceBaseUrls ?? [baseUrl],
     apiKey: extraction.candidates.apiKeys[0]?.value ?? extracted.apiKey ?? "",
   }
 }
@@ -64,12 +63,17 @@ function gatewayRoots(
   root: (url: string) => string | null,
   selected?: string,
 ) {
-  const sources = selection.sourceBaseUrls
+  const candidates = selection.extraction.candidates.baseUrls
+  const candidate =
+    candidates.find((item) => item.value === selected) ?? candidates[0]
+  const sources = candidate?.sourceBaseUrls ?? [
+    candidate?.value ?? selection.baseUrl,
+  ]
   const roots = new Set(sources.map(root))
   if (roots.size <= 1) return roots
   const chosen = selected && root(selected)
   if (chosen && roots.has(chosen)) return new Set([chosen])
-  const labeled = selection.extraction.candidates.baseUrls.filter(
+  const labeled = candidates.filter(
     (candidate) =>
       candidate.reasons.includes(API_CHECK_CANDIDATE_REASONS.LABELED) &&
       sources.includes(candidate.value),

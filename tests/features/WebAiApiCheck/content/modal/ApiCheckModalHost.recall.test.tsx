@@ -432,6 +432,29 @@ describe("page API check session", () => {
     },
   )
 
+  it.each([true, false])(
+    "uses the selected host even when it ranks second (matching %s)",
+    async (matches) => {
+      const first = "https://first.example.com/v1"
+      const second = "https://second.example.com/v1"
+      const key = "sk-test-secret-fixture"
+      const { result } = renderHook(useApiCheckModalViewModel)
+      await open(`${first} ${second} ${key}`)
+      act(() => {
+        result.current.actions.updateBaseUrl(second)
+        result.current.actions.setNotes("second only")
+      })
+      await act(async () => result.current.actions.runProbe(PROBE.Models))
+      act(() => result.current.actions.close())
+      await open(`${matches ? second : first} ${key}`)
+      expect(result.current.view).toMatchObject({
+        restoredDraft: matches,
+        notes: matches ? "second only" : "",
+        hasAnyResult: matches,
+      })
+    },
+  )
+
   it("asks before narrowing an unedited pair of gateway paths to just one", async () => {
     const { result } = renderHook(useApiCheckModalViewModel)
     const key = "sk-test-secret-fixture"
@@ -708,23 +731,90 @@ describe("page API check session", () => {
     expect(result.current.view.sourceText).toBe(different)
   })
 
-  it("forgets the draft when the browser restores a cached document", async () => {
+  function capturePageRestore() {
     const listeners = vi.spyOn(window, "addEventListener")
+    return () => {
+      // jsdom cannot produce a trusted page transition.
+      const listener = listeners.mock.calls
+        .slice()
+        .reverse()
+        .find(([type]) => type === "pageshow")?.[1]
+      listeners.mockRestore()
+      if (typeof listener !== "function")
+        throw new Error("Missing pageshow listener")
+      act(() =>
+        listener({ isTrusted: true, persisted: true } as PageTransitionEvent),
+      )
+    }
+  }
+
+  it("keeps unsaved results when switching back to the default model", async () => {
+    vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) => {
+      if (type === messages.FetchModels)
+        return { success: true, modelIds: ["model-a", "model-b"] }
+      if (type === messages.RunProbe)
+        return {
+          success: true,
+          result: {
+            id: PROBE.TextGeneration,
+            status: STATUS.Pass,
+            latencyMs: 1,
+            summary: "Tested B",
+          },
+        }
+      return { success: false }
+    })
+    const { result } = renderHook(useApiCheckModalViewModel)
+    await open()
+    await waitFor(() => expect(result.current.view.modelId).toBe("model-a"))
+    act(() => result.current.actions.setModelId("model-b"))
+    await act(async () => result.current.actions.runProbe(PROBE.TextGeneration))
+    expect(result.current.view.hasAnyResult).toBe(true)
+    act(() => result.current.actions.setModelId("model-a"))
+    expect(result.current.view.hasAnyResult).toBe(false)
+    act(() => result.current.actions.close())
+    await open("")
+    expect(result.current.view.restoredDraft).toBe(true)
+    expect(result.current.view.hasAnyResult).toBe(false)
+    act(() => result.current.actions.setModelId("model-b"))
+    expect(
+      result.current.view.probes.find((p) => p.id === PROBE.TextGeneration)
+        ?.result?.summary,
+    ).toBe("Tested B")
+    expect(getApiCheckMessageCalls(messages.RunProbe)).toHaveLength(1)
+  })
+
+  it("stops a minimized drawing before clearing the cached document", async () => {
+    const restorePage = capturePageRestore()
+    const pending = createDeferred<{ success: false }>()
+    vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) => {
+      if (type === messages.FetchModels)
+        return { success: true, modelIds: ["demo-model"] }
+      if (type === messages.RunPelican) return pending.promise
+      return { success: false }
+    })
+    const { result } = renderHook(useApiCheckModalViewModel)
+    await open()
+    await waitFor(() => expect(result.current.view.modelId).toBe("demo-model"))
+    await act(async () => result.current.view.verificationTools.runPelican())
+    act(() => result.current.actions.minimize())
+    expect(result.current.view.canClose).toBe(false)
+    restorePage()
+    expect(getApiCheckMessageCalls(messages.CancelRunProbe)).toHaveLength(1)
+    expect(result.current.view.isOpen).toBe(false)
+    await act(async () => pending.resolve({ success: false }))
+    await open("")
+    expect(result.current.view.canClose).toBe(true)
+    expect(result.current.view.apiKey).toBe("")
+  })
+
+  it("forgets the draft when the browser restores a cached document", async () => {
+    const restorePage = capturePageRestore()
     const { result } = renderHook(useApiCheckModalViewModel)
     await open()
     act(() => result.current.actions.setNotes("previous page"))
     act(() => result.current.actions.close())
-    // jsdom cannot produce a trusted page transition.
-    const listener = listeners.mock.calls
-      .slice()
-      .reverse()
-      .find(([type]) => type === "pageshow")?.[1]
-    listeners.mockRestore()
-    if (typeof listener !== "function")
-      throw new Error("Missing pageshow listener")
-    act(() =>
-      listener({ isTrusted: true, persisted: true } as PageTransitionEvent),
-    )
+    restorePage()
     await open("")
     expect(result.current.view.notes).toBe("")
   })

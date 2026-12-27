@@ -558,6 +558,8 @@ export function useApiCheckProbeRunner({
     concurrency,
     modelModality,
     probes,
+    // Closing considers hidden rows too. Rendering and history remain target-scoped.
+    draftProbes: probeStates,
     isRunningAll,
     batchCompleted,
     batchTotal,
