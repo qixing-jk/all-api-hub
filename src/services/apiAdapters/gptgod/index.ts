@@ -82,8 +82,10 @@ async function readAccountWithBackup(request: ApiServiceRequest) {
     } catch (backupError) {
       request.abortSignal?.throwIfAborted()
       request.abortDeadline?.signal.throwIfAborted()
-      // Both attempts failed. Keep the original sign-in recovery available.
-      throw new ApiError(
+      // Only the console response can establish sign-out, never the backup.
+      const SessionError =
+        error instanceof GptGodSignedOutError ? GptGodSignedOutError : ApiError
+      throw new SessionError(
         backupKeyErrorMessage(backupError),
         401,
         undefined,

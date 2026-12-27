@@ -20,12 +20,14 @@ import {
   requestAndExpectOptionalPermissions,
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 import { consoles, dashboard } from "~~/tests/test-utils/consoleSavedRead"
 
 test("saved console refresh rejects another user and restores matching observations", async ({
   context,
   page,
   extensionId,
+  extensionDir,
 }, testInfo) => {
   await page.setViewportSize({ width: 1400, height: 1250 })
   await forceExtensionLanguage(page, "en")
@@ -175,8 +177,17 @@ test("saved console refresh rejects another user and restores matching observati
       .filter({ hasText: /refresh/i })
       .first()
       .waitFor({ state: "hidden" })
+    const checkpoint = "accounts-" + id
+    await captureVisualViews({
+      page,
+      ready: page.getByTestId(
+        getAccountManagementListItemTestId(accounts[0]!.id),
+      ),
+      id: checkpoint,
+      extensionDir,
+    })
     await page.screenshot({
-      path: testInfo.outputPath("accounts-" + id + ".png"),
+      path: testInfo.outputPath(checkpoint + ".png"),
       fullPage: true,
     })
     await testInfo.attach("requests-" + id, {
@@ -190,6 +201,7 @@ test("manual Cookie verification distinguishes a provider rejection from an inco
   context,
   page,
   extensionId,
+  extensionDir,
 }, testInfo) => {
   await forceExtensionLanguage(page, "en")
   await stubLlmMetadataIndex(context)
@@ -262,10 +274,16 @@ test("manual Cookie verification distinguishes a provider rejection from an inco
           ? "This Cookie is invalid."
           : "Unable to verify right now. Please try again later.",
       )
+      const checkpoint = site + (invalid ? "-invalid" : "-retry")
+      await captureVisualViews({
+        page,
+        ready: credential.getByRole("status"),
+        captureTarget: credential,
+        id: checkpoint,
+        extensionDir,
+      })
       await credential.screenshot({
-        path: testInfo.outputPath(
-          site + (invalid ? "-invalid" : "-retry") + ".png",
-        ),
+        path: testInfo.outputPath(checkpoint + ".png"),
         animations: "disabled",
       })
     }

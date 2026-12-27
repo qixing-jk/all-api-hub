@@ -166,6 +166,7 @@ export const refreshAccount = defineCookieAccountRefresh({
   identity: fetchNofxoneIdentity,
   readBalance,
   session: nofxoneSession,
+  reportRecoveryPermissionFailure: true,
   isRejected: (error) => error instanceof NofxoneSignedOutError,
   canReEnable: (data) =>
     data.balance?.coverage === FINANCIAL_COVERAGE.Complete ||

@@ -15,6 +15,7 @@ import {
 import { runAbortableTask } from "~/services/apiTransport/abortableTask"
 import {
   getSavedCookieHeader,
+  UnchangedRejectedCookieError,
   type createCookieOperationSession,
 } from "~/services/apiTransport/cookieOperationSession"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
@@ -48,6 +49,8 @@ function manualRead<
 }
 
 type CookieReads<Profile> = {
+  /** Keep the permission guidance of providers that already offered browser recovery. */
+  reportRecoveryPermissionFailure?: boolean
   canReEnable?: (data: AccountData) => boolean
   healthStatus?: (
     profile: Profile,
@@ -316,7 +319,7 @@ export function defineCookieAccountRefresh<Profile extends { id: unknown }>(
             cookieAuthSessionCookie: undefined,
           }
         : request
-      return protocol.session.withSession(
+      const observation = protocol.session.withSession(
         attempt,
         async (scoped) => {
           if (!getSavedCookieHeader(scoped))
@@ -340,6 +343,19 @@ export function defineCookieAccountRefresh<Profile extends { id: unknown }>(
         },
         rejectedHeader,
       )
+      if (!borrowed) return observation
+      // Preserve the site's own sign-out reason if the browser cannot supply
+      // a different credential. An actual retry still reports its own result.
+      return observation.catch((error) => {
+        if (error instanceof UnchangedRejectedCookieError) return null
+        if (
+          error instanceof ApiError &&
+          error.code === API_ERROR_CODES.COOKIE_PERMISSION_REQUIRED &&
+          !protocol.reportRecoveryPermissionFailure
+        )
+          return null
+        throw error
+      })
     },
   )
 }

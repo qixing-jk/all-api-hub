@@ -1279,7 +1279,7 @@ describe("AccountDialog AccountForm", () => {
     },
   )
 
-  it.each(["collapse", "cancel"])(
+  it.each(["collapse", "cancel", "cleared login"])(
     "discards the AnyRouter recovery suggestion on %s",
     async (exit) => {
       mediaQueryState.isSmallScreen = true
@@ -1288,6 +1288,7 @@ describe("AccountDialog AccountForm", () => {
       props.draft.siteType = SITE_TYPES.ANYROUTER
       props.draft.authType = AuthTypeEnum.Cookie
       props.draft.cookieAuthSessionCookie = "session=existing"
+      props.draft.loginChanged = exit === "cleared login"
       render(<AccountForm {...withSitePolicy(props)} />)
       const user = userEvent.setup()
       const login = within(
@@ -1310,7 +1311,7 @@ describe("AccountDialog AccountForm", () => {
         await user.click(heading)
         expect(login.queryByRole("combobox")).not.toBeInTheDocument()
         await user.click(heading)
-      } else {
+      } else if (exit === "cancel") {
         await user.click(login.getByRole("combobox"))
         await user.keyboard("{Escape}")
         expect(screen.queryByRole("listbox")).not.toBeInTheDocument()

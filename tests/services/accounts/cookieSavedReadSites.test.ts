@@ -572,7 +572,7 @@ it("does not borrow browser Cookies for a PM-Plan proxy 401 carrying only a mess
   expect(cookies).not.toHaveBeenCalled()
 })
 
-it("still borrows for a PM-Plan structured error envelope", async () => {
+it("borrows for a PM-Plan structured error at a dashboard URL", async () => {
   installCookieTransport("pmplan_session", "plan.pmcat.top")
   const reads: Read[] = []
   server.use(
@@ -600,10 +600,124 @@ it("still borrows for a PM-Plan structured error envelope", async () => {
       })
     }),
   )
-  const result = await refreshFor(SITE_TYPES.PMPLAN)(savedRequest(cases.pmplan))
+  const result = await refreshFor(SITE_TYPES.PMPLAN)({
+    ...savedRequest(cases.pmplan),
+    baseUrl: cases.pmplan.origin + "/dashboard",
+  })
   cases.pmplan.expectSuccess(result)
   expect(result).toHaveProperty("checkInRequest")
   expect(reads).toHaveLength(2)
+})
+
+it.each([
+  [
+    "dahl",
+    "/v1/account",
+    { error: { type: "authentication_error", message: "signed out" } },
+    true,
+  ],
+  [
+    "dahl",
+    "/v1/account",
+    { error: { type: "authentication_error", code: "invalid_api_key" } },
+    false,
+  ],
+  [
+    "dahl",
+    "/v1/account",
+    { error: { type: "authentication_error", message: " ", code: "?" } },
+    false,
+  ],
+  [
+    "foxcode",
+    "/api/auth/me",
+    { error: true, statusCode: 401, message: "signed out" },
+    true,
+  ],
+  ["foxcode", "/api/auth/me", { error: true, statusCode: 401 }, false],
+] as const)(
+  "only retries an attributable rejection on %s %s %j",
+  async (name, path, body, shouldRecover) => {
+    const site = cases[name]
+    const { cookies } = installCookieTransport(
+      site.cookieName,
+      new URL(site.origin).hostname,
+    )
+    site.serve([], site.userId)
+    server.use(
+      http.get(
+        site.origin + path,
+        () => HttpResponse.json(body, { status: 401 }),
+        { once: true },
+      ),
+    )
+    const result = await refreshFor(site.siteType)(savedRequest(site))
+    expect(result.success).toBe(shouldRecover)
+    expect(cookies.mock.calls.length > 0).toBe(shouldRecover)
+  },
+)
+
+it.each([null, "other-valid-cuid", "sample-cuid-account"])(
+  "accepts FoxCode plans only when the dashboard confirms the profile (%s)",
+  async (id) => {
+    const site = cases.foxcode
+    const { cookies } = installCookieTransport(
+      site.cookieName,
+      new URL(site.origin).hostname,
+    )
+    server.use(
+      http.get(site.origin + "/api/auth/me", () =>
+        HttpResponse.json({
+          success: true,
+          data: { user: { id: site.userId, name: "member" } },
+        }),
+      ),
+      http.get(site.origin + "/api/user/dashboard", () =>
+        HttpResponse.json({
+          success: true,
+          data: {
+            user: id ? { id, name: "member" } : null,
+            subscription: { active: [null] },
+          },
+        }),
+      ),
+    )
+    const result = await refreshFor(site.siteType)(savedRequest(site))
+    expect(cookies).not.toHaveBeenCalled()
+    if (id === site.userId) {
+      expect(result.success).toBe(true)
+      expect(
+        result.data?.allowances?.entries[0]?.constraint.remaining.status,
+      ).toBe("unknown")
+    } else {
+      expect(result.success).toBe(false)
+      expect(result).not.toHaveProperty("data")
+      if (id)
+        expect(result).toMatchObject({
+          failureMode: ACCOUNT_REFRESH_FAILURE_MODES.UnverifiedAccount,
+        })
+    }
+  },
+)
+
+it("does not borrow for a malformed authenticated Weiwan profile", async () => {
+  const site = cases.weiwan
+  const { cookies } = installCookieTransport(
+    site.cookieName,
+    new URL(site.origin).hostname,
+  )
+  server.use(
+    http.get(site.origin + "/api/storefront/session", () =>
+      HttpResponse.json({
+        success: true,
+        data: { authenticated: true, user: null },
+      }),
+    ),
+  )
+  expect((await refreshFor(site.siteType)(savedRequest(site))).success).toBe(
+    false,
+  )
+  expect(cookies).not.toHaveBeenCalled()
 })
 
 it.each(Object.entries(cases))(

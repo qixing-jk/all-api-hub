@@ -307,6 +307,23 @@ describe("Krill AI account console", () => {
       })
     },
   )
+  it("keeps request counts but marks tokens unavailable without Krill output usage", async () => {
+    useHappyPath()
+    server.use(
+      http.post(`${origin}/api/request-logs/stats`, () =>
+        HttpResponse.json({
+          success: true,
+          data: { ...stats, output_tokens: null },
+        }),
+      ),
+    )
+    const data = await fetchAccountData(request as never)
+    expect(data.today_completion_tokens).toBe(0)
+    expect(data.todayStatsAvailability).toMatchObject({
+      tokens: { status: "unavailable", reason: "invalid_payload" },
+      requests: { status: "complete" },
+    })
+  })
   it.each([undefined, null, "-1"])(
     "refreshes the authoritative wallet without requiring unused identity money: %s",
     async (credit_balance_usd) => {

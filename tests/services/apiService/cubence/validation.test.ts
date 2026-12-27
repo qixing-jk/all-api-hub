@@ -77,6 +77,34 @@ describe("Cubence protocol rejection and recovery boundaries", () => {
       vi.unstubAllEnvs()
     }
   })
+  it("keeps a rejected saved Cubence refresh on the current Firefox session", async () => {
+    vi.stubEnv("BROWSER", "firefox")
+    vi.resetModules()
+    try {
+      const { refreshAccount } = await import("~/services/apiService/cubence")
+      const identity = vi.fn((_args: { request: Request }) =>
+        HttpResponse.json({ error: "Unauthorized" }, { status: 401 }),
+      )
+      server.use(http.get(`${origin}/api/v1/auth/me`, identity))
+      const result = await refreshAccount({
+        ...request,
+        auth: { ...request.auth, cookie: "token=expired" },
+        checkIn: createCheckInConfig("cubence"),
+        accountId: "stored",
+      })
+      expect(result.success).toBe(false)
+      expect(identity).toHaveBeenCalledOnce()
+      expect(
+        identity.mock.calls[0]![0].request.headers.get("cookie"),
+      ).toContain("token=expired")
+      expect(browser.cookies.getAll).not.toHaveBeenCalledWith(
+        expect.objectContaining({ domain: "cubence.com" }),
+      )
+    } finally {
+      vi.unstubAllEnvs()
+      vi.resetModules()
+    }
+  })
   it.each([
     {},
     { data: { models: {} }, success: true },

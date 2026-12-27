@@ -33,6 +33,9 @@ type BrowserSnapshot = {
 }
 type Snapshot = { header: string } | BrowserSnapshot
 
+/** No new request was dispatched, so the original provider rejection still applies. */
+export class UnchangedRejectedCookieError extends ApiError {}
+
 /** Compare only the login, including consecutive chunks for a split session. */
 function loginCredential(header: string, name: string) {
   return name === GENERIC_SESSION_COOKIE_NAME
@@ -306,7 +309,12 @@ export function createCookieOperationSession({
           loginCredential(snapshot.rejectedHeader, expectedLoginCookieName) ===
             loginCredential(cookieHeader, expectedLoginCookieName)
         )
-          cookieHeader = ""
+          throw new UnchangedRejectedCookieError(
+            t("messages:cookieTransport.sessionUnavailable"),
+            401,
+            url.pathname,
+            API_ERROR_CODES.HTTP_401,
+          )
       } else {
         cookieHeader = ""
       }

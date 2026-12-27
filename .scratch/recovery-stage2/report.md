@@ -4,6 +4,13 @@
 
 Four additional check-in test files use the existing Web Locks isolation helper. The [merge hook](artifacts/s4/merge.log) hit timeouts followed by unexpected requests. [Parallel diagnostics](artifacts/s4/locks.log) showed four Vitest workers waiting on the same request-header lock despite using independent fake browsers. With separate lock names all 298 checks passed in [two](artifacts/s4/confirmed1.log) [parallel runs](artifacts/s4/confirmed2.log). Timer overflow warnings remain in the fake-clock scenarios. Assertions, timeouts and production locking are unchanged.
 
+## PR #2227 verification
+
+- On `e7afff4089` GPT-GOD missed the browser retry after a native HTTP 401 with code -4, both with and without a rejected backup. [Before](artifacts/s4/gpt-red.log) and [after](artifacts/s4/gpt-green.log) show recovery now follows an unsuccessful backup when the console established sign-out. A working backup still wins. An unrelated 401 cannot initiate a browser retry.
+- [Xiaoen](artifacts/s4/xiao-red.log) lost the original sign-out explanation when the browser had the rejected login. [PM-Plan](artifacts/s4/job-161143361329.log) lost it without Cookie read permission. These now retain the site's rejection. Nofxone retains its existing permission guidance. SharedChat's conformance fixture now supplies the identity that refresh checks before quota. [Service and component regressions](artifacts/s4/scoped2.log) include the permission cases.
+- [Default Chromium](artifacts/s4/default2.log) passed ten scenarios plus build. The two console cases also work with optional permissions, so they now run from [the default suite](../../e2e/consoleSavedRead.spec.ts) to keep the serialized permission suite within its budget. [DNR Chromium](artifacts/s4/dnr2.log) passed ten scenarios plus build in 4.5 minutes locally. No CI deadline changed.
+- Visual capture previously [missed the requested checkpoints](artifacts/s4/visual-red.log). The [account list](../visual-captures/run-QPJtb3/capture.md), [manual verification](../visual-captures/run-tloBvq/capture.md) and [AnyRouter setup](../visual-captures/run-gsGtYw/capture.md) reports now contain all eight checkpoints plus six context views. [Reviewed results](artifacts/s4/visual.jpg) show the separate invalid and retry messages, setup choices and account states. The account list includes a More tooltip.
+
 ## What users can expect
 
 | Area | Result | Strongest evidence and limits |

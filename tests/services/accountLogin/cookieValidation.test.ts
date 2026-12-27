@@ -77,7 +77,10 @@ describe("Shared saved Cookie validation", () => {
       site_url: KRILL_WEB_ORIGIN,
       sessionCookie: "krill_jwt=fixture",
       inconclusive: { status: 401, body: { code: 401 } },
-      rejected: { status: 401, body: { success: false, code: 401 } },
+      rejected: {
+        status: 401,
+        body: { success: false, code: 401, message: "Expired" },
+      },
     },
     {
       site_type: SITE_TYPES.ROUTERPARK,

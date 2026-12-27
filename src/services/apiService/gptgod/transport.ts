@@ -74,6 +74,16 @@ async function fetchGptGodRaw(
       },
       {
         endpoint,
+        errorResponseDecoder: ({ status, body }) =>
+          status === 401 &&
+          isRecord(body) &&
+          body.code === GPTGOD_RESPONSE_CODES.Unauthenticated
+            ? {
+                kind: "http",
+                message: "GPT-GOD console session expired",
+                upstreamCode: String(body.code),
+              }
+            : null,
         options: { cache: "no-store", ...options },
         ...prepared.transport,
       },
@@ -85,9 +95,8 @@ async function fetchGptGodRaw(
 
 /**
  * Console routes answer `{code, msg, trace_id, data?}`; `code === 0` is success
- * and mutating routes may omit `data`. Missing sessions fail with HTTP 401
- * before the envelope, but a business `-4` is mapped to the same code so
- * callers never mistake an expired session for a generic failure.
+ * and mutating routes may omit `data`. Only a native `-4` on a successful
+ * response or HTTP 401 establishes sign-out for browser recovery.
  */
 export async function fetchGptGodEnvelope(
   request: ApiServiceRequest,
@@ -98,13 +107,18 @@ export async function fetchGptGodEnvelope(
   try {
     body = await fetchGptGodRaw(request, endpoint, options)
   } catch (error) {
-    if (error instanceof ApiError && error.statusCode === 401)
-      throw new ApiError(
+    if (error instanceof ApiError && error.statusCode === 401) {
+      const SessionError =
+        error.upstreamCode === String(GPTGOD_RESPONSE_CODES.Unauthenticated)
+          ? GptGodSignedOutError
+          : ApiError
+      throw new SessionError(
         "GPT-GOD console session expired",
         401,
         endpoint,
         API_ERROR_CODES.HTTP_401,
       )
+    }
     throw error
   }
   if (!isRecord(body) || typeof body.code !== "number")

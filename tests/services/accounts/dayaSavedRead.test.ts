@@ -14,6 +14,7 @@ import { installCookieTransport } from "~~/tests/test-utils/cookieTransport"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -35,6 +36,66 @@ const request = bindSavedAccountRequest(
 
 const refresh = getSiteTypeCapabilities(SITE_TYPES.DAYA).account!.refresh!
   .refreshAccount
+
+it.each(["midnight", "invalid", "aborted", "forbidden"] as const)(
+  "handles a Daya statistics response at %s without misreporting today's usage",
+  async (scenario) => {
+    const { cookies } = installCookieTransport(
+      "daya_sid",
+      new URL(DAYA_WEB_ORIGIN).hostname,
+    )
+    const controller = new AbortController()
+    const midnight = Date.parse("2026-12-31T16:00:00Z")
+    vi.useFakeTimers({ toFake: ["Date"], now: midnight - 1 })
+    server.use(
+      http.get(DAYA_WEB_ORIGIN + DAYA_ENDPOINTS.Identity, () =>
+        HttpResponse.json({
+          code: 0,
+          data: { id: 7, username: "member", balance: "2.5" },
+        }),
+      ),
+      http.get(DAYA_WEB_ORIGIN + DAYA_ENDPOINTS.TodayStats, () => {
+        if (scenario === "forbidden")
+          return HttpResponse.json({}, { status: 403 })
+        if (scenario === "aborted") controller.abort()
+        if (scenario === "midnight") vi.setSystemTime(midnight + 1)
+        return HttpResponse.json({
+          code: 0,
+          data:
+            scenario === "invalid"
+              ? null
+              : { today_cost: "1", today_requests: 3 },
+        })
+      }),
+    )
+    const result = await refresh({
+      ...request,
+      includeTodayCashflow: true,
+      abortSignal: controller.signal,
+    })
+    expect(cookies).not.toHaveBeenCalled()
+    if (scenario === "aborted" || scenario === "forbidden") {
+      expect(result.success).toBe(false)
+      expect(result).not.toHaveProperty("data")
+      return
+    }
+    expect(result).toMatchObject({
+      success: true,
+      data: {
+        todayStatsAvailability: {
+          consumption: {
+            status: "unavailable",
+            reason:
+              scenario === "midnight" ? "wrong_period" : "invalid_payload",
+          },
+        },
+      },
+    })
+    expect(result.data?.settledConsumption).toBeUndefined()
+    if (scenario === "midnight")
+      expect(result.data?.usage?.scope).toBe("current_period")
+  },
+)
 
 it.each([
   { code: 401, message: "Unauthorized" },

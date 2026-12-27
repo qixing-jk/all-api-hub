@@ -49,7 +49,7 @@ function consoleSite(browserId = "7") {
       new URL(path, origin),
     ).cookieHeader
     reads.push(path + " " + cookie)
-    if (cookie === saved) throw new SignedOut()
+    if (cookie === saved) throw new SignedOut("Console signed out")
     return cookie
   }
   const refreshAccount = defineCookieAccountRefresh({
@@ -128,9 +128,25 @@ it("does not dispatch a second request when the browser returns the rejected Coo
   cookies
     .mockClear()
     .mockResolvedValue([{ ...browserCookie!, value: "expired" }])
-  expect(await refreshAccount(request)).toMatchObject({ success: false })
+  expect(await refreshAccount(request)).toMatchObject({
+    success: false,
+    healthStatus: { message: "Console signed out" },
+    failureMode: "unverifiedAccount",
+  })
   expect(reads).toEqual(["/self " + saved])
   expect(cookies).toHaveBeenCalledOnce()
+})
+
+it("keeps the provider sign-out reason without permission to inspect browser Cookies", async () => {
+  const { cookies, reads, refreshAccount } = consoleSite()
+  vi.mocked(browser.permissions.contains).mockResolvedValue(false)
+  expect(await refreshAccount(request)).toMatchObject({
+    success: false,
+    healthStatus: { message: "Console signed out" },
+    failureMode: "unverifiedAccount",
+  })
+  expect(cookies).not.toHaveBeenCalled()
+  expect(reads).toEqual(["/self " + saved])
 })
 
 it("accepts a changed session chunk but ignores unrelated cookies and header order", async () => {

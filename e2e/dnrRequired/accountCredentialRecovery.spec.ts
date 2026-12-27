@@ -40,11 +40,13 @@ import {
   requestAndExpectOptionalPermissions,
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 test("AnyRouter authentication failures guide login setup and recover the saved Cookie", async ({
   context,
   page,
   extensionId,
+  extensionDir,
 }, testInfo) => {
   test.skip(
     readE2eBuildVariant() !== E2E_BUILD_VARIANTS.DnrRequired,
@@ -428,6 +430,13 @@ test("AnyRouter authentication failures guide login setup and recover the saved 
       animations: "disabled",
     })
     await expect(recoverySwitch).not.toBeChecked()
+    await captureVisualViews({
+      page,
+      ready: recoverySwitch,
+      captureTarget: login,
+      id: "anyrouter-left-setup",
+      extensionDir,
+    })
     await page.keyboard.press("Escape")
     await expect(dialog).not.toBeVisible()
     expect((await readStoredAccounts(worker))[0]?.login).toBeUndefined()
@@ -445,6 +454,13 @@ test("AnyRouter authentication failures guide login setup and recover the saved 
     await login.getByLabel(/Login username/u).fill("member")
     await login.getByLabel(/^Login password/u).fill("fixture-password")
     await expect(recoverySwitch).toBeChecked()
+    await captureVisualViews({
+      page,
+      ready: recoverySwitch,
+      captureTarget: login,
+      id: "anyrouter-first-setup",
+      extensionDir,
+    })
     await login.screenshot({
       path: testInfo.outputPath("anyrouter-first-setup.png"),
       animations: "disabled",
