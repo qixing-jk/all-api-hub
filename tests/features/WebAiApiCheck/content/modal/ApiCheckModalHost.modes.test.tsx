@@ -178,7 +178,7 @@ describe("web API verification modes", () => {
   }
 
   /** Run the initial Chat request against the original target. */
-  async function failCompatibleGeneration() {
+  async function failCompatibleGeneration({ withCodex = false } = {}) {
     mockResponsesOnlyGateway()
     const { result } = renderHook(useApiCheckModalViewModel)
     act(() =>
@@ -193,6 +193,15 @@ describe("web API verification modes", () => {
       result.current.actions.setApiKey("synthetic-key")
     })
     await waitFor(() => expect(result.current.view.modelId).toBe("gpt-test"))
+    if (withCodex) {
+      act(() =>
+        result.current.actions.setRequestProfile(
+          API_VERIFICATION_REQUEST_PROFILES.Codex,
+        ),
+      )
+      act(() => result.current.actions.setApiType(API_TYPES.OPENAI_COMPATIBLE))
+      await waitFor(() => expect(result.current.view.modelId).toBe("gpt-test"))
+    }
     const failure = () =>
       result.current.view.probes.find((p) => p.id === PROBE.TextGeneration)
         ?.result
@@ -200,6 +209,61 @@ describe("web API verification modes", () => {
     await waitFor(() => expect(failure()?.status).toBe(STATUS.Fail))
     return { result, failure, previous: failure()! }
   }
+
+  it("restores the manual protocol when leaving Codex after a Responses switch", async () => {
+    const { result, previous } = await failCompatibleGeneration({
+      withCodex: true,
+    })
+    act(() => result.current.actions.switchToResponses(previous))
+    expect(result.current.view.apiType).toBe(API_TYPES.OPENAI)
+    act(() =>
+      result.current.actions.setRequestProfile(
+        API_VERIFICATION_REQUEST_PROFILES.Default,
+      ),
+    )
+    expect(result.current.view.apiType).toBe(API_TYPES.OPENAI_COMPATIBLE)
+    await act(async () => result.current.actions.saveProfile())
+    expect(
+      getApiCheckMessageCalls(WebAiApiCheckMessageTypes.SaveProfile).at(
+        -1,
+      )?.[1],
+    ).toMatchObject({
+      apiType: API_TYPES.OPENAI_COMPATIBLE,
+    })
+    act(() => result.current.actions.close())
+    act(() =>
+      dispatchOpenApiCheckModal({
+        trigger: "contextMenu",
+        pageUrl: "https://example.invalid",
+        sourceText: "",
+      }),
+    )
+    expect(result.current.view.apiType).toBe(API_TYPES.OPENAI_COMPATIBLE)
+  })
+
+  it("saves the visible API type only on explicit save after a Responses switch", async () => {
+    const { result, previous } = await failCompatibleGeneration()
+    act(() => result.current.actions.switchToResponses(previous))
+    expect(result.current.view.apiType).toBe(API_TYPES.OPENAI)
+    expect(
+      getApiCheckMessageCalls(WebAiApiCheckMessageTypes.SaveProfile),
+    ).toHaveLength(0)
+    await act(async () => result.current.actions.saveProfile())
+    expect(
+      getApiCheckMessageCalls(WebAiApiCheckMessageTypes.SaveProfile),
+    ).toEqual([
+      [
+        WebAiApiCheckMessageTypes.SaveProfile,
+        expect.objectContaining({
+          apiType: API_TYPES.OPENAI,
+          baseUrl: "https://first.invalid",
+        }),
+      ],
+    ])
+    expect(
+      getApiCheckMessageCalls(WebAiApiCheckMessageTypes.RunProbe),
+    ).toHaveLength(1)
+  })
 
   it("keeps an explicit OpenAI selection across target edits after leaving recovery", async () => {
     const { result, previous } = await failCompatibleGeneration()

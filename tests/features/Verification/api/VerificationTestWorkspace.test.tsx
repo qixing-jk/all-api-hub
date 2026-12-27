@@ -29,6 +29,7 @@ import {
   REQUEST_TIMEOUT_SUMMARY_KEY,
 } from "~/services/verification/aiApiVerification/types"
 import { createResourceTestI18n, testI18n } from "~~/tests/test-utils/i18n"
+import { render as renderWithProviders } from "~~/tests/test-utils/render"
 
 const viewport = vi.hoisted(() => ({ wide: true }))
 vi.mock("~/features/Verification/api/useVerificationWorkspaceHeight", () => ({
@@ -51,7 +52,7 @@ describe("Verification test workspace", () => {
     const switchToResponses = vi.fn()
     const apiType = API_TYPES.OPENAI_COMPATIBLE
     const probeId = API_VERIFICATION_PROBE_IDS.TextGeneration
-    render(
+    renderWithProviders(
       <VerificationTestSection
         tools={null}
         configuration={
@@ -84,7 +85,7 @@ describe("Verification test workspace", () => {
       </VerificationTestSection>,
     )
     await user.click(
-      screen.getByRole("button", { name: /probes.text-generation/ }),
+      await screen.findByRole("button", { name: /probes.text-generation/ }),
     )
     await user.click(
       screen.getByRole("button", { name: /responsesOnly.goToApiType/ }),

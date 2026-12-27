@@ -584,7 +584,7 @@ export function useApiCheckModalViewModel() {
       setRequestProfile: (next: ApiVerificationRequestProfile) => {
         if (!canClose) return
         const nextApiType =
-          getVerificationRequestProfileApiType(next) ?? apiType
+          getVerificationRequestProfileApiType(next) ?? selectedApiType
         prevApiTypeRef.current = nextApiType
         setApiType(nextApiType)
         setRequestProfileEnhanced(false)

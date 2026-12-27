@@ -2745,13 +2745,39 @@ test("web Responses recovery follows the failed URL, key and model", async ({
     .getByRole("option", { name: "gpt-next", exact: true })
     .click()
   await expect(model).toContainText("gpt-next")
-  await expect(
-    modal.getByRole("combobox", { name: "API type", exact: true }),
-  ).toHaveText("OpenAI-compatible")
+  const apiType = modal.getByRole("combobox", { name: "API type", exact: true })
+  await expect(apiType).toHaveText("OpenAI-compatible")
   await checkStale("web-model-after-switch")
   await run.click()
   await expect(change).toBeEnabled()
   expect(requests.slice(7)).toEqual(["/api/v1/chat/completions"])
+
+  const client = modal.getByRole("combobox", {
+    name: "Client simulation",
+    exact: true,
+  })
+  await client.click()
+  await contentHost
+    .getByRole("option", { name: "Codex CLI", exact: true })
+    .click()
+  await expect(apiType).toHaveText("OpenAI")
+  await apiType.click()
+  await contentHost
+    .getByRole("option", { name: "OpenAI-compatible", exact: true })
+    .click()
+  await expect(model).toContainText("gpt-first")
+  await run.click()
+  await change.click()
+  await expect(apiType).toHaveText("OpenAI")
+  await client.click()
+  await contentHost
+    .getByRole("option", { name: "Ordinary API", exact: true })
+    .click()
+  await expect(apiType).toHaveText("OpenAI-compatible")
+  await expect(
+    modal.getByText(enVerification.verifyDialog.responsesOnly.switched),
+  ).toHaveCount(0)
+  await checkStale("web-default-after-switch")
 })
 
 test("refreshes models inside the dropdown without changing the selection", async ({
