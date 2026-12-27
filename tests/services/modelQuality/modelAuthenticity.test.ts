@@ -526,6 +526,53 @@ it.each(["1", "true"])(
   },
 )
 
+it.each([
+  [API_TYPES.ANTHROPIC, "x-api-key"],
+  [API_TYPES.GOOGLE, "x-goog-api-key"],
+] as const)(
+  "limits %s exploration to three attempts without changing later authentication",
+  async (apiType, nativeHeader) => {
+    serveFingerprintDownloads()
+    const connection = {
+      ...target,
+      apiType,
+      baseUrl: "https://budget.example.invalid",
+    }
+    const attempts: string[] = []
+    let standard = false
+    server.use(
+      http.post(connection.baseUrl + "/*", ({ request }) => {
+        const native = request.headers.has(nativeHeader)
+        const bearer = request.headers
+          .get("authorization")
+          ?.startsWith("Bearer ")
+        attempts.push(native ? "native" : bearer ? "bearer" : "missing")
+        if (!standard && !native) return HttpResponse.json({}, { status: 500 })
+        if (native) return HttpResponse.json({}, { status: 401 })
+        return HttpResponse.json({})
+      }),
+    )
+    const explore = { ...connection, modelId: "unlisted", mode: MODE.Explore }
+    const report = await runIdentityProbe(explore)
+    expect.soft(attempts).toEqual(["native", "native", "native"])
+    expect.soft(report.errorCategory).toBe("auth")
+    expect
+      .soft(report.requests?.map((r) => r.output.status))
+      .toEqual([401, 401, 401])
+
+    // A later standard check still starts with the native header and can learn Bearer.
+    attempts.length = 0
+    standard = true
+    const other = { ...connection, apiKey: "other-test-key" }
+    await runIdentityProbe(other)
+    expect(attempts.filter((mode) => mode === "native")).toHaveLength(3)
+    expect(attempts.filter((mode) => mode === "bearer")).toHaveLength(3)
+    attempts.length = 0
+    await runIdentityProbe({ ...explore, apiKey: other.apiKey })
+    expect(attempts).toEqual(["bearer", "bearer", "bearer"])
+  },
+)
+
 it.each([401, 429, 500])(
   "keeps partial evidence and safe error categories on HTTP %i",
   async (status) => {

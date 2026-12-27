@@ -75,6 +75,7 @@ export function createAnthropicSdkAuth(
   baseUrl: string,
   apiKey: string,
   requestHeaders?: Record<string, string>,
+  retryUnauthorized = true,
 ): AnthropicSdkAuthConfig {
   const initialMode = getAnthropicAuthMode(baseUrl)
 
@@ -84,6 +85,7 @@ export function createAnthropicSdkAuth(
     apiKey,
     fetch: createUnauthorizedFallbackFetch({
       requestHeaders,
+      retryUnauthorized,
       initialMode,
       fallbackMode: ANTHROPIC_AUTH_MODES.Bearer,
       replaceCredential: (request, mode) =>

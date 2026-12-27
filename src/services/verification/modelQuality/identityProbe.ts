@@ -84,11 +84,23 @@ async function collect(
     modelId,
     target.requestProfileEnhanced,
   )
+  // Exploration authorizes one POST per challenge, including rejected attempts.
+  const retryUnauthorized = target.mode !== MODE.Explore
   const transport =
     apiType === API_TYPES.ANTHROPIC
-      ? createAnthropicSdkAuth(baseUrl, apiKey, requestHeaders).fetch
+      ? createAnthropicSdkAuth(
+          baseUrl,
+          apiKey,
+          requestHeaders,
+          retryUnauthorized,
+        ).fetch
       : apiType === API_TYPES.GOOGLE
-        ? createGoogleSdkAuth(baseUrl, apiKey, requestHeaders).fetch
+        ? createGoogleSdkAuth(
+            baseUrl,
+            apiKey,
+            requestHeaders,
+            retryUnauthorized,
+          ).fetch
         : createHeaderOverrideFetch(requestHeaders)
   const send = createVerificationProfileFetch(diagnostics.observe(transport), {
     ...target,
