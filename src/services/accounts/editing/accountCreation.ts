@@ -224,9 +224,22 @@ export async function validateAndSaveAccount(
     }
 
     try {
-      const accountId = await accountMutations.addAccount(accountData, {
-        guard: loginProviderGuard,
-      })
+      const backgroundMode =
+        shouldAutoProvisionKeyOnAccountAdd &&
+        !options.skipAutoProvisionKeyOnAccountAdd &&
+        options.backgroundProvisioning
+      const saved = backgroundMode
+        ? await accountMutations.addAccountWithProvisioning(
+            accountData,
+            backgroundMode,
+            loginProviderGuard,
+          )
+        : {
+            accountId: await accountMutations.addAccount(accountData, {
+              guard: loginProviderGuard,
+            }),
+          }
+      const { accountId } = saved
       logger.info(
         "Account saved before deferred data refresh",
         getAccountOperationLogDetails(
@@ -242,7 +255,7 @@ export async function validateAndSaveAccount(
           },
         ),
       )
-      if (!options.skipAutoProvisionKeyOnAccountAdd) {
+      if (!options.skipAutoProvisionKeyOnAccountAdd && !backgroundMode) {
         void autoProvisionKeyOnAccountAdd(
           accountId,
           shouldAutoProvisionKeyOnAccountAdd,
@@ -253,7 +266,7 @@ export async function validateAndSaveAccount(
       return {
         success: true,
         message: t("messages:toast.success.accountSaveSuccess"),
-        accountId,
+        ...saved,
         feedbackLevel: ACCOUNT_SAVE_FEEDBACK_LEVELS.Success,
       }
     } catch (saveError) {

@@ -1,7 +1,4 @@
-import {
-  AUTO_CHECKIN_METHOD_IDS,
-  CHECK_IN_CAMPAIGN_END_MESSAGES,
-} from "~/constants/checkIn"
+import { CHECK_IN_CAMPAIGN_END_MESSAGES } from "~/constants/checkIn"
 import { buildAutoCheckinAccountSnapshot } from "~/services/checkin/autoCheckin/accountSnapshot"
 import { preserveCheckinAwards } from "~/services/checkin/autoCheckin/awards"
 import { checkInAccountIdentity } from "~/services/checkin/autoCheckin/execution/checkInMutationAdmission"
@@ -10,6 +7,7 @@ import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/provid
 import {
   isManualOnlyCheckInMethod,
   isRewardStateCheckInMethod,
+  usesDeviceCheckInCalendar,
 } from "~/services/checkin/autoCheckin/providers/registry"
 import { type SiteAccount } from "~/types"
 import {
@@ -145,15 +143,12 @@ export function selectCurrentRunResults(
   )
 }
 
-/** A repeated date after travel may already be tomorrow in the widget claim's original zone. */
+/** A repeated date after travel may already be tomorrow in the claim's original zone. */
 export function matchesCheckInClaimDay(
   claim: CheckinAccountResult,
   observation: CheckinAccountResult,
 ) {
-  if (
-    claim.methodId !== AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn ||
-    !claim.resetTimeZone
-  )
+  if (!usesDeviceCheckInCalendar(claim.methodId) || !claim.resetTimeZone)
     return claim.siteDay === observation.siteDay
   return (
     getDayKeyFromUnixSeconds(

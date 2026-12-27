@@ -34,6 +34,7 @@ import { kakouAiProvider } from "./kakouAi"
 import { linxiProvider } from "./linxiCheckIn"
 import { loxoProvider } from "./loxo"
 import { lunaAiProvider } from "./lunaAi"
+import { nbapiProvider } from "./nbapi"
 import { nexavlinksProvider } from "./nexavlinks"
 import { omniAiProvider } from "./omniAi"
 import { openMindsProvider } from "./openMinds"
@@ -62,6 +63,7 @@ import { xingchiProvider } from "./xingchi"
 import { xingyaProvider } from "./xingya"
 import { xishuApiProvider } from "./xishuApi"
 import { yboProvider } from "./ybo"
+import { zdxjlProvider } from "./zdxjl"
 
 const PROVIDER_BY_METHOD_ID = {
   [AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn]: infistarProvider,
@@ -85,6 +87,7 @@ const PROVIDER_BY_METHOD_ID = {
     geniusProgrammerProvider,
   [AUTO_CHECKIN_METHOD_IDS.DenxioDailyCheckIn]: denxioProvider,
   [AUTO_CHECKIN_METHOD_IDS.XiaobaiCodeDailyCheckIn]: xiaobaiCodeProvider,
+  [AUTO_CHECKIN_METHOD_IDS.NbapiDailyCheckIn]: nbapiProvider,
   [AUTO_CHECKIN_METHOD_IDS.WuxiankenengDailyCheckIn]: wuxiankenengProvider,
   [AUTO_CHECKIN_METHOD_IDS.AiRouterDailyCheckIn]: aiRouterProvider,
   [AUTO_CHECKIN_METHOD_IDS.ToolcodeDailyCheckIn]: toolcodeProvider,
@@ -111,6 +114,7 @@ const PROVIDER_BY_METHOD_ID = {
   [AUTO_CHECKIN_METHOD_IDS.GugugaDailyCheckIn]: gugugaProvider,
   [AUTO_CHECKIN_METHOD_IDS.OpenMindsDailyCheckIn]: openMindsProvider,
   [AUTO_CHECKIN_METHOD_IDS.BaiApiDailyCheckIn]: baiApiProvider,
+  [AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn]: zdxjlProvider,
   [AUTO_CHECKIN_METHOD_IDS.XishuApiDailyCheckIn]: xishuApiProvider,
   [AUTO_CHECKIN_METHOD_IDS.ApiKeyCasaDailyCheckIn]: apiKeyCasaProvider,
   [AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn]: hubwayProvider,

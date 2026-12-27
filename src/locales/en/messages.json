@@ -15,10 +15,6 @@
     "checkingApiKeys": "Checking API key...",
     "tokenNotFound": "Failed to create or find an API token"
   },
-  "aihubmix": {
-    "oneTimeKeyPromptCancelled": "Account saved. You can create an AIHubMix API key manually in Key Management later.",
-    "oneTimeKeyUnavailableAfterCreate": "Account saved, but the full AIHubMix API key could not be retrieved. AIHubMix keys are shown only once after creation; create a new key in Key Management and save the full key immediately."
-  },
   "aimlapi": {
     "credentialInvalid": "The AI/ML API key is invalid or has expired.",
     "credentialScopeDenied": "This AI/ML API credential cannot perform that action. Key management needs a management key; balance and billing need a regular API key.",

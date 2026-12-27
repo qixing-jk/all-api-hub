@@ -125,6 +125,28 @@
     },
     "title": "Immer noch nicht erkannt? Probieren Sie diese Alternativen aus"
   },
+  "backgroundKeys": {
+    "busy": "Für dieses Konto werden gerade Schlüssel erstellt. Prüfe danach, welche noch fehlen.",
+    "changed": "Konto geändert oder nicht verfügbar. Erstellung gestoppt.",
+    "check": "Erneut prüfen",
+    "checkAccess": "Prüfe die Anmeldedaten und die Berechtigung zum Erstellen von Schlüsseln.",
+    "enableAccount": "Aktiviere zuerst dieses Konto.",
+    "failed": "Schlüssel konnten nicht ergänzt werden. Konto prüfen oder auf der Website verifizieren.",
+    "input": "Schlüsseldetails erforderlich",
+    "lost": "Schlüssel erstellt. Der vollständige Schlüssel ist nicht mehr verfügbar. Prüfen Sie die Schlüsselverwaltung.",
+    "notice": "Nach dem Speichern werden Schlüssel im Hintergrund erstellt. Einmal angezeigte Schlüssel werden in der API-Zugangsdatenbibliothek gespeichert und in vollständige Backups sowie je nach Einstellung in die Synchronisierung aufgenommen.",
+    "restoreIdentity": "Diese Aufgabe gehört zu einem anderen Konto. Stellen Sie die ursprüngliche Website und Benutzeridentität wieder her, um fortzufahren.",
+    "retry": "Erneut speichern",
+    "running": "Schlüssel werden erstellt. Sie können das Fenster schließen.",
+    "stop": "Stoppen",
+    "stopping": "Wird gestoppt. Gesendete Anfragen können noch erfolgreich sein.",
+    "stored": "Einmal angezeigter Schlüssel in der API-Zugangsdatenbibliothek gespeichert.",
+    "temporary": "Schlüssel erstellt. Speicherung fehlgeschlagen. Versuchen Sie es vor dem Beenden des Browsers erneut.",
+    "unavailable": "Konto gespeichert. Die automatische Erstellung konnte nicht geplant werden. Prüfe vorhandene Schlüssel in der Schlüsselverwaltung, bevor du einen erstellst.",
+    "uncertain": "Erstellung unbestätigt. Automatische Erstellung pausiert.",
+    "unlinked": "Einmal angezeigter Schlüssel in der API-Zugangsdatenbibliothek gespeichert. Verknüpfung bestätigen.",
+    "verified": "Schlüssel gefunden. Ein einmal angezeigter Schlüssel wurde möglicherweise nicht gespeichert. Prüfe vor dem Ersetzen die API-Zugangsdaten."
+  },
   "checkInFeedback": {
     "accounts": "Zur Kontoliste",
     "accountUnavailable": "Dieses Konto wurde nicht gefunden oder konnte nicht gelesen werden. Kehren Sie zur Kontoliste zurück.",

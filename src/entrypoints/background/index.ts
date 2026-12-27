@@ -1,5 +1,6 @@
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { setupRuntimeMessageListeners } from "~/entrypoints/background/runtimeMessages"
+import { setupAddJobs } from "~/services/accounts/accountKeyAutoProvisioning/runAddJobs"
 import { accountDataTransfer } from "~/services/accounts/accountStorage/accountDataTransfer"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { migrateAccountsConfig } from "~/services/accounts/migrations/accountDataMigration"
@@ -95,6 +96,7 @@ export default defineBackground(() => {
    */
   setupCheckInFeedbackTabHints()
   setupRuntimeMessageListeners()
+  setupAddJobs()
   void import("~/services/devBridge/nativeHost")
     .then(({ setupDevBridge }) => setupDevBridge())
     .catch((error) => logger.warn("Developer bridge setup failed", error))

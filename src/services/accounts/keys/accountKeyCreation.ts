@@ -29,6 +29,7 @@ import {
   INVENTORY_SECRET_AVAILABILITIES,
 } from "~/services/apiAdapters/contracts/inventorySecret"
 import { awaitAbortableAccountKeyResourceOperation } from "~/services/apiAdapters/nativeResources/accountKeyResourceInventory"
+import type { ApiTransportRequest } from "~/services/apiTransport/type"
 import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import type { DisplaySiteData } from "~/types"
 
@@ -49,6 +50,7 @@ export type AccountKeyCreationPlan =
   | { readonly kind: "input-required" }
 
 export type AccountKeyCreationOptions = ResourceOperationOptions & {
+  beforeMutationDispatch?: ApiTransportRequest["beforeMutationDispatch"]
   protectionBypassExecution?: ProtectionBypassExecution
   intent?: AccountKeyCreationIntent
 }
@@ -73,6 +75,8 @@ export async function prepareDefaultAccountKeyCreation(
   )
     return { kind: "input-required" }
   options.signal?.throwIfAborted()
+  if (options.beforeMutationDispatch)
+    request.beforeMutationDispatch = options.beforeMutationDispatch
   const session = await accountKeyResources.open(
     {
       account,

@@ -1,7 +1,6 @@
 /** Owns acceptance of async runs, key-input callbacks and cancellable key creation. */
 export class AccountPostSaveSession {
   private autoConfigGeneration = 0
-  private provisioningGeneration = 0
   private nextInputSession = 0
   private inputSession: number | null = null
   private creation: AbortController | null = null
@@ -9,9 +8,7 @@ export class AccountPostSaveSession {
   get autoConfigRun() {
     return this.autoConfigGeneration
   }
-  get provisioningRun() {
-    return this.provisioningGeneration
-  }
+
   get keyInputSession() {
     return this.inputSession
   }
@@ -19,22 +16,14 @@ export class AccountPostSaveSession {
   invalidateAutoConfig() {
     this.autoConfigGeneration += 1
   }
-  invalidateProvisioning() {
-    this.provisioningGeneration += 1
-  }
+
   beginAutoConfig() {
     this.invalidateAutoConfig()
     return this.autoConfigGeneration
   }
-  beginProvisioning() {
-    this.invalidateProvisioning()
-    return this.provisioningGeneration
-  }
+
   acceptsAutoConfig(run: number) {
     return run === this.autoConfigGeneration
-  }
-  acceptsProvisioning(run: number) {
-    return run === this.provisioningGeneration
   }
 
   openKeyInput() {
@@ -54,7 +43,6 @@ export class AccountPostSaveSession {
   }
   clear() {
     this.invalidateAutoConfig()
-    this.invalidateProvisioning()
     this.invalidateKeyInput()
     this.creation?.abort()
     this.creation = null

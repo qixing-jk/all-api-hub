@@ -12,6 +12,7 @@ import {
 import type { SiteAccount } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
+  CHECKIN_RECONCILIATION_OUTCOME,
   CHECKIN_RESULT_STATUS,
   getAutoCheckinSkipReasonTranslationKey,
   type CheckInReward,
@@ -21,6 +22,7 @@ import { parseOptionalDate } from "~/utils/core/date"
 import { formatLocalDayKey, parseDayKey } from "~/utils/core/dayKey"
 
 export const CHECK_IN_CONFIRMATION_KINDS = {
+  PendingReceipt: "pending_receipt",
   Response: "response",
   Observed: "observed",
   Unavailable: "unavailable",
@@ -59,6 +61,14 @@ function isCurrentStatus(
 
 /** Process-local evidence; it is removed before an execution result is persisted. */
 type ConfirmationEvidence = (
+  | {
+      kind: typeof CHECK_IN_CONFIRMATION_KINDS.PendingReceipt
+      receipt: Pick<AutoCheckinProviderOutcome, "messageKey" | "awards"> & {
+        status:
+          | typeof CHECKIN_RESULT_STATUS.SUCCESS
+          | typeof CHECKIN_RESULT_STATUS.ALREADY_CHECKED
+      }
+    }
   | {
       kind: typeof CHECK_IN_CONFIRMATION_KINDS.Observed
       status: CheckInMethodStatus
@@ -285,7 +295,12 @@ export async function confirmCheckInAttempt(input: {
   const confirmedResponse =
     result.status === CHECKIN_RESULT_STATUS.SUCCESS ||
     result.status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED
-  let confirmation = fresh ? supplied : undefined
+  // A receipt awaiting readback cannot itself confirm the attempt.
+  const pendingReceipt =
+    fresh && supplied?.kind === CHECK_IN_CONFIRMATION_KINDS.PendingReceipt
+      ? supplied.receipt
+      : undefined
+  let confirmation = fresh && !pendingReceipt ? supplied : undefined
   // An undated grant proves success but cannot identify today's status across a site reset.
   const needsDayReadback =
     confirmedResponse &&
@@ -381,6 +396,15 @@ export async function confirmCheckInAttempt(input: {
     reward: observation?.reward,
     awards: observation?.awards,
   })
+  if (
+    pendingReceipt &&
+    result.status === CHECKIN_RESULT_STATUS.UNCERTAIN &&
+    reconciled.reconciliation === CHECKIN_RECONCILIATION_OUTCOME.CHECKED
+  )
+    return {
+      result: { ...pendingReceipt, reconciliation: reconciled.reconciliation },
+      confirmation,
+    }
   return {
     result: reconciled,
     confirmation:

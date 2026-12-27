@@ -1,9 +1,13 @@
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { TURNSTILE_DEFAULT_QUERY_PARAM_NAME } from "~/constants/turnstile"
+import { createRepairAdmission } from "~/services/accounts/accountKeyAutoProvisioning/repairGuard"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { savedReadFingerprint } from "~/services/accounts/identity/accountIdentity"
 import { dispatchFirefoxCookieRequest } from "~/services/apiTransport/firefoxCookieSession"
-import { applyLocalRemoteFetchResultEvidence } from "~/services/apiTransport/remoteLifecycle"
+import {
+  applyLocalRemoteFetchResultEvidence,
+  inspectRemoteFetchLifecycleEvidence,
+} from "~/services/apiTransport/remoteLifecycle"
 import {
   discoverNativeCheckInPage,
   type NativeCheckInPageProbe,
@@ -59,6 +63,32 @@ import {
 import { releaseFetchContext } from "./releaseFetchContext"
 import { tempWindowBackgroundRuntime } from "./runtime"
 
+const undispatchedLifecycle = () => ({
+  upstreamRequestDispatched: false,
+  upstreamResponseReceived: false,
+})
+
+/** Observe the tab result before Firefox cookie checks or a closed caller can discard it. */
+async function observeRepairDelivery(
+  delivery: Promise<TempWindowFetch | undefined>,
+  onNotSent: () => Promise<void>,
+) {
+  let response: TempWindowFetch | undefined
+  try {
+    response = await delivery
+  } catch (error) {
+    // Only an absent receiver proves that none of the attempts reached a tab.
+    if (isMessageReceiverUnavailableError(error)) await onNotSent()
+    throw error
+  }
+  if (
+    response?.success === false &&
+    inspectRemoteFetchLifecycleEvidence(response).affirmativePreDispatch
+  )
+    await onNotSent()
+  return response
+}
+
 /** Keep a Firefox override private to the exact tab request, including verification replays. */
 function dispatchPreparedFetch(
   prepared: Awaited<
@@ -75,11 +105,12 @@ function dispatchPreparedFetch(
     | "scriptChallengeRead"
   >,
   beforeSend?: () => Promise<void>,
+  onRepairNotSent?: () => Promise<void>,
 ) {
   const { effectiveFetchOptions, firefoxCookie } = prepared
   const { originUrl, fetchUrl, requestId, responseType } = message
-  const dispatch = (options: RequestInit) =>
-    sendTabMessageWithRetry<TempWindowFetch | undefined>(
+  const dispatch = (options: RequestInit) => {
+    const delivery = sendTabMessageWithRetry<TempWindowFetch | undefined>(
       tabId,
       {
         action: RuntimeActionIds.ContentPerformTempWindowFetch,
@@ -94,6 +125,10 @@ function dispatchPreparedFetch(
       },
       ...(beforeSend ? ([{ beforeSend }] as const) : []),
     )
+    return onRepairNotSent
+      ? observeRepairDelivery(delivery, onRepairNotSent)
+      : delivery
+  }
   if (!firefoxCookie) return dispatch(effectiveFetchOptions)
   return dispatchFirefoxCookieRequest(
     new URL(fetchUrl),
@@ -171,12 +206,27 @@ export async function executeTempWindowFetch(
   const resolvedAuthType = resolveAuthTypeEnum(authType)
   const fingerprint =
     "savedReadFingerprint" in request ? request.savedReadFingerprint : undefined
+  const repair =
+    "repairFingerprint" in request && request.repairFingerprint !== undefined
+      ? createRepairAdmission(
+          accountId,
+          requestId,
+          request.repairFingerprint,
+          request.repairRequirementKey,
+        )
+      : undefined
   let superseded = false
+  let repairNotSent = false
   const beforeSend =
-    fingerprint === undefined
+    fingerprint === undefined && repair === undefined
       ? executionOptions.beforeDispatch
       : async () => {
           await executionOptions.beforeDispatch?.()
+          if (repair !== undefined) {
+            if (await repair.admit()) return
+            superseded = true
+            throw new Error("Account key repair superseded")
+          }
           const current =
             accountId && (await accountQueries.getAccountById(accountId))
           if (
@@ -291,6 +341,12 @@ export async function executeTempWindowFetch(
         responseType,
       },
       beforeSend,
+      repair
+        ? async () => {
+            repairNotSent = true
+            await repair.release()
+          }
+        : undefined,
     )
 
     if (!response) {
@@ -314,7 +370,14 @@ export async function executeTempWindowFetch(
     })
   } catch (error) {
     if (superseded) {
-      sendResponse({ success: false, savedReadSuperseded: true })
+      sendResponse(
+        repair === undefined
+          ? { success: false, savedReadSuperseded: true }
+          : {
+              success: false,
+              transportLifecycle: undispatchedLifecycle(),
+            },
+      )
       return
     }
     const failure = toTempWindowFailureResponse(error)
@@ -332,6 +395,7 @@ export async function executeTempWindowFetch(
       success: false,
       error: failure.error,
       code: failure.code,
+      ...(repairNotSent ? { transportLifecycle: undispatchedLifecycle() } : {}),
     })
     trackTempWindowFetchCompleted({
       actionId: PRODUCT_ANALYTICS_ACTION_IDS.RunTempWindowFetch,
@@ -532,10 +596,7 @@ export async function executeTempWindowTurnstileFetch(
         turnstile,
         ...(turnstile.provider === PAGE_VERIFICATION_PROVIDERS.Cap
           ? {
-              transportLifecycle: {
-                upstreamRequestDispatched: false,
-                upstreamResponseReceived: false,
-              },
+              transportLifecycle: undispatchedLifecycle(),
             }
           : {}),
         ...(resolvedPageUrl !== pageUrl ? { pageUrl: resolvedPageUrl } : {}),

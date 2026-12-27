@@ -433,6 +433,7 @@ export function useAccountListViewModel({
   return {
     status: { isInitialLoad, hasAccounts },
     display: {
+      displayData,
       groupedDisplayItems,
       sortField,
       sortOrder,

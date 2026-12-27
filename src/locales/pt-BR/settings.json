@@ -139,14 +139,14 @@
   "autoProvisionKeyOnAccountAdd": {
     "description": "Prepare chaves de API ao adicionar uma conta: uma chave padrão ou chaves para todos os grupos disponíveis.",
     "manualHint": "Para contas salvas, use Gerenciamento de chaves → {{actionLabel}} para completar as chaves ausentes de todos os grupos disponíveis.",
-    "modeDescription": "O modo padrão prepara uma chave quando não há nenhuma ativa. Todos os grupos preenche cada grupo ausente; sites sem grupos preparam uma chave padrão. Ambos os modos podem abrir uma janela para solicitar dados ou salvar chaves exibidas apenas uma vez.",
+    "modeDescription": "O modo padrão cria uma chave se não houver nenhuma ativa. No AIHubMix, se já existir uma chave, mesmo inativa, nenhuma outra será criada. Todos os grupos completa os grupos sem chave e usa o modo padrão quando não há grupos obrigatórios. Se faltarem dados, continue pela lista de contas.",
     "modeLabel": "Escopo da criação automática",
     "modes": {
       "allGroups": "Todos os grupos disponíveis",
       "default": "Apenas chave padrão"
     },
     "title": "Chaves API",
-    "toggleDesc": "Após salvar a conta, as chaves ausentes são verificadas e criadas dentro do escopo selecionado.",
+    "toggleDesc": "Após salvar, as chaves são criadas em segundo plano. Chaves exibidas uma única vez ficam na biblioteca de credenciais de API, nos backups completos e na sincronização conforme suas configurações.",
     "toggleLabel": "Criar chaves automaticamente ao adicionar uma conta"
   },
   "axonHub": {

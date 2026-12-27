@@ -125,6 +125,28 @@
     },
     "title": "Vẫn chưa nhận dạng được? Hãy thử các phương án thay thế"
   },
+  "backgroundKeys": {
+    "busy": "Đang tạo khóa cho tài khoản này. Khi hoàn tất, hãy kiểm tra xem còn thiếu khóa nào không.",
+    "changed": "Tài khoản đã thay đổi hoặc không khả dụng. Đã dừng tạo khóa.",
+    "check": "Kiểm tra lại",
+    "checkAccess": "Hãy kiểm tra thông tin đăng nhập và quyền tạo khóa của tài khoản.",
+    "enableAccount": "Hãy bật tài khoản này để tiếp tục.",
+    "failed": "Không thể bổ sung khóa. Hãy kiểm tra tài khoản hoặc xác minh trên trang web.",
+    "input": "Cần bổ sung thông tin khóa",
+    "lost": "Đã tạo khóa nhưng không còn toàn bộ khóa. Hãy kiểm tra mục quản lý khóa.",
+    "notice": "Sau khi lưu, khóa sẽ được tạo trong nền. Khóa chỉ hiển thị một lần sẽ được lưu vào thư viện thông tin xác thực API, bản sao lưu đầy đủ và đồng bộ theo cài đặt hiện tại.",
+    "restoreIdentity": "Tác vụ này thuộc về tài khoản khác. Hãy khôi phục trang web và danh tính người dùng ban đầu để tiếp tục.",
+    "retry": "Thử lưu lại",
+    "running": "Đang tạo khóa. Bạn có thể đóng cửa sổ.",
+    "stop": "Dừng",
+    "stopping": "Đang dừng. Các yêu cầu đã gửi vẫn có thể thành công.",
+    "stored": "Đã lưu khóa chỉ hiển thị một lần vào thư viện thông tin xác thực API.",
+    "temporary": "Đã tạo khóa nhưng lưu thất bại. Hãy thử lưu lại trước khi thoát trình duyệt.",
+    "unavailable": "Đã lưu tài khoản nhưng không thể lên lịch tạo khóa tự động. Hãy kiểm tra trong phần quản lý khóa trước khi tạo khóa mới.",
+    "uncertain": "Chưa xác nhận được kết quả. Đã tạm dừng tạo tự động.",
+    "unlinked": "Đã lưu khóa chỉ hiển thị một lần vào thư viện thông tin xác thực API. Hãy xác nhận liên kết.",
+    "verified": "Đã tìm thấy khóa. Nếu chỉ hiển thị một lần, khóa có thể chưa được lưu. Hãy kiểm tra thư viện thông tin xác thực API trước khi thay thế."
+  },
   "checkInFeedback": {
     "accounts": "Quay lại danh sách tài khoản",
     "accountUnavailable": "Không tìm thấy hoặc không đọc được tài khoản này. Hãy quay lại danh sách tài khoản.",

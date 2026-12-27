@@ -82,6 +82,7 @@ export default function AutoCheckin(props: {
   const resultsContent = hasHistory ? (
     <ResultsTable
       results={accountResults}
+      pendingClaims={status?.pendingClaims}
       siteTypeMismatches={siteTypeMismatches}
       accountInfoById={accountInfoById}
       exchangeRateByAccountId={exchangeRateByAccountId}

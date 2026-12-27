@@ -116,6 +116,16 @@ describe("autoCheckin utils", () => {
     ).toEqual([])
   })
 
+  it("does not describe an undated duplicate as today's check-in", async () => {
+    const { t } = await createResourceTestI18n({ en: { autoCheckin } })
+    expect(
+      getAutoCheckinResultMessage(t, {
+        status: "already_checked",
+        messageKey: "autoCheckin:execution.status.alreadyChecked",
+      }),
+    ).toBe("Already checked in")
+  })
+
   describe("translateAutoCheckinMessageKey", () => {
     it.each([
       "autoCheckin:providerFallback.alreadyCheckedToday",
@@ -147,6 +157,7 @@ describe("autoCheckin utils", () => {
       "autoCheckin:skipReasons.detection_disabled",
       "autoCheckin:skipReasons.device_claimed_today",
       "autoCheckin:skipReasons.execution_context_invalid",
+      "autoCheckin:skipReasons.manual_checkin_required",
       "autoCheckin:skipReasons.manual_verification_required",
       "autoCheckin:skipReasons.method_disabled",
       "autoCheckin:skipReasons.method_not_matched",
@@ -969,6 +980,7 @@ describe("autoCheckin utils", () => {
         [AUTO_CHECKIN_SKIP_REASON.ACCOUNT_STATE_WRITE_FAILED]: 0,
         [AUTO_CHECKIN_SKIP_REASON.AUTHENTICATION_REQUIRED]: 0,
         [AUTO_CHECKIN_SKIP_REASON.CREDENTIALS_MISSING]: 2,
+        [AUTO_CHECKIN_SKIP_REASON.MANUAL_CHECKIN_REQUIRED]: 0,
         [AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED]: 0,
         [AUTO_CHECKIN_SKIP_REASON.EXECUTION_CONTEXT_INVALID]: 0,
         [AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED]: 0,

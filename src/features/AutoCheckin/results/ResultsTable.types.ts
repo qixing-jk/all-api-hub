@@ -1,4 +1,7 @@
+import type { PendingCheckinClaim } from "~/types/autoCheckin"
+
 export interface ResultsTableActionsProps {
+  pendingClaims?: readonly PendingCheckinClaim[]
   globalWebAssistEnabled?: boolean
   onCheckInUpdated?: () => void | Promise<unknown>
   showDevActions?: boolean

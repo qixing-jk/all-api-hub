@@ -2,6 +2,8 @@ import { act, renderHook } from "@testing-library/react"
 import { type MouseEvent } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
+import { SITE_TYPES } from "~/constants/siteType"
 import { openExternalCheckIns } from "~/features/AccountManagement/utils/openExternalCheckIns"
 import { useAutoCheckinRecovery } from "~/features/AutoCheckin/workspace/useAutoCheckinRecovery"
 import toast from "~/lib/notify"
@@ -15,6 +17,7 @@ import {
   PRODUCT_ANALYTICS_RESULTS,
 } from "~/services/productAnalytics/contracts"
 import type { DisplaySiteData } from "~/types"
+import { CHECKIN_RESULT_STATUS } from "~/types/autoCheckin"
 import { getExternalCheckInOpenOptions } from "~/utils/core/shortcutKeys"
 import {
   openAccountBaseUrl,
@@ -22,6 +25,7 @@ import {
   openCheckInPages,
 } from "~/utils/navigation/sitePages"
 import { createDeferred } from "~~/tests/test-utils/deferred"
+import { buildDisplaySiteData } from "~~/tests/test-utils/factories"
 
 vi.mock("~/lib/notify", () => ({
   default: {
@@ -85,6 +89,43 @@ describe("useAutoCheckinRecovery", () => {
       openAll: false,
       openInNewWindow: false,
     })
+  })
+
+  it("does not open another method from a stale website check-in action", async () => {
+    const id = sampleAccount.id
+    resolveAutoCheckinAccountMock.mockResolvedValueOnce(
+      buildDisplaySiteData({ id, siteType: SITE_TYPES.NEW_API }),
+    )
+    const { result } = renderHook(() =>
+      useAutoCheckinRecovery({
+        resolveAutoCheckinAccount: resolveAutoCheckinAccountMock,
+        loadStatus: loadStatusMock,
+        failedManualAccountIds: [],
+        externalCheckInAccounts: [],
+        accountInfoById: { [id]: sampleAccount },
+        perAccount: {
+          [id]: {
+            accountId: id,
+            accountName: "NBAPI",
+            methodId: AUTO_CHECKIN_METHOD_IDS.NbapiDailyCheckIn,
+            status: CHECKIN_RESULT_STATUS.SKIPPED,
+            reasonCode: "manual_checkin_required",
+            timestamp: 1,
+          },
+        },
+      }),
+    )
+    await act(() => result.current.handleOpenManualSignIn(id))
+
+    expect(resolveAutoCheckinAccountMock).toHaveBeenCalledWith(id)
+    expect(openCheckInPage).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledWith(
+      "autoCheckin:messages.error.statusVerificationMethodChanged",
+    )
+    expect(result.current.openingManualAccountId).toBeNull()
+    expect(trackProductAnalyticsActionCompleted).toHaveBeenCalledWith(
+      expect.objectContaining({ result: PRODUCT_ANALYTICS_RESULTS.Skipped }),
+    )
   })
 
   it("opens account site and tracks analytics on success", async () => {

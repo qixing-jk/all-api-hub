@@ -14,6 +14,7 @@ import { USER_PREFERENCES_STORAGE_KEYS } from "~/services/core/storageKeys"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import { userPreferences } from "~/services/preferences/userPreferences"
 import { AuthTypeEnum, type DisplaySiteData } from "~/types"
+import { ACCOUNT_KEY_AUTO_PROVISION_MODES as Modes } from "~/types/accountKeyAutoProvisioning"
 import { accountStorageTestSurface as accountStorage } from "~~/tests/test-utils/accountStorageTestSurface"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
 
@@ -208,6 +209,54 @@ describe("accountPersistence auto-provision key on add", () => {
     ).toEqual({ id: "42", username: undefined })
   })
 
+  it("persists a local job with the new account without starting a document write", async () => {
+    const result = await validateAndSaveAccount({
+      ...luna,
+      url: "https://example.com",
+      siteType: SITE_TYPES.NEW_API,
+      authType: AuthTypeEnum.AccessToken,
+      accessToken: "fixture-access",
+      options: {
+        deferDataRefresh: true,
+        backgroundProvisioning: Modes.AllGroups,
+      },
+    })
+    expect(result.success).toBe(true)
+    const storage = new Storage({ area: "local" })
+    const tasks = await storage.get("accountKeyProvisioning_jobs")
+    expect(tasks).toMatchObject([
+      { accountId: result.accountId, mode: "all-groups", status: "queued" },
+    ])
+    expect(JSON.stringify(tasks).includes("fixture-access")).toBe(false)
+    expect(ensureAccountKeyMock).not.toHaveBeenCalled()
+  })
+
+  it("still saves the account when its local provisioning queue cannot be read", async () => {
+    const storage = new Storage({ area: "local" })
+    await storage.set("accountKeyProvisioning_jobs", "malformed")
+    try {
+      const result = await validateAndSaveAccount({
+        ...luna,
+        url: "https://example.com",
+        siteType: SITE_TYPES.NEW_API,
+        authType: AuthTypeEnum.AccessToken,
+        accessToken: "fixture-access",
+        options: {
+          deferDataRefresh: true,
+          backgroundProvisioning: Modes.Default,
+        },
+      })
+      expect(result).toMatchObject({ success: true, provisioningQueued: false })
+      expect(
+        Boolean(await accountStorage.getAccountById(result.accountId!)),
+      ).toBe(true)
+      expect(await storage.get("accountKeyProvisioning_jobs")).toBe("malformed")
+      expect(ensureAccountKeyMock).not.toHaveBeenCalled()
+    } finally {
+      await storage.remove("accountKeyProvisioning_jobs")
+    }
+  })
+
   it("honors opt-out for a Luna account saved without a refresh", async () => {
     mockLunaIdentity("42")
     const result = await validateAndSaveAccount({
@@ -393,6 +442,28 @@ describe("accountPersistence auto-provision key on add", () => {
     expect(toastWarningMock).toHaveBeenCalledTimes(1)
     expect(toastSuccessMock).not.toHaveBeenCalled()
     expect(toastErrorMock).not.toHaveBeenCalled()
+  })
+
+  it("respects a disabled preference even if a stale add dialog requested background creation", async () => {
+    const storage = new Storage({ area: "local" })
+    await storage.set(USER_PREFERENCES_STORAGE_KEYS.USER_PREFERENCES, {
+      ...DEFAULT_PREFERENCES,
+      autoProvisionKeyOnAccountAdd: false,
+    })
+    const saved = await validateAndSaveAccount({
+      ...luna,
+      url: "https://example.com",
+      siteType: SITE_TYPES.NEW_API,
+      authType: AuthTypeEnum.AccessToken,
+      accessToken: "fixture-access",
+      options: {
+        deferDataRefresh: true,
+        backgroundProvisioning: Modes.Default,
+      },
+    })
+    expect(saved.success).toBe(true)
+    expect(saved.provisioningQueued).toBeUndefined()
+    expect(ensureAccountKeyMock).not.toHaveBeenCalled()
   })
 
   it("does not run auto-provision when the preference is disabled", async () => {

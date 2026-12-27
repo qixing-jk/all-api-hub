@@ -12,6 +12,7 @@ import { buildOneTimeApiKeyProfileSaveAction } from "~/features/TokenProvisionin
 import { presentDetachedOneTimeSecret } from "~/features/TokenProvisioning/secretDelivery/DetachedOneTimeSecretDialog"
 import { OneTimeSecretDialog } from "~/features/TokenProvisioning/secretDelivery/OneTimeSecretDialog"
 import toast from "~/lib/notify"
+import type { AddJob } from "~/services/accounts/accountKeyAutoProvisioning/addJobs"
 import { accountKeySourceSignature } from "~/services/accounts/keys/accountKeyCreation"
 import {
   prepareAccountKeyProvisioning,
@@ -46,6 +47,8 @@ type ProvisioningDialogProps = {
   account: DisplaySiteData
   mode: AccountKeyAutoProvisionMode
   onClose: () => void
+  onCompleted?: () => void
+  inputJob?: AddJob
   /** Alternate operation owners can reuse the same UI without provider or storage writes. */
   preparePlan?: typeof prepareAccountKeyProvisioning
   getSecretSaveAction?: (secret: CreatedRuntimeSecret) => {
@@ -70,6 +73,8 @@ function ProvisioningSession({
   account,
   mode,
   onClose,
+  onCompleted,
+  inputJob,
   preparePlan = prepareAccountKeyProvisioning,
   getSecretSaveAction,
   autoCopySecret,
@@ -96,6 +101,8 @@ function ProvisioningSession({
   const optionGenerations = useRef(new Map<string, number>())
   const closeRef = useRef(onClose)
   closeRef.current = onClose
+  const completedRef = useRef(onCompleted)
+  completedRef.current = onCompleted
   const secretRef = useRef<CreatedRuntimeSecret | null>(null)
   const progressToastId = useId()
   const getSaveAction = (result: CreatedRuntimeSecret) =>
@@ -155,7 +162,7 @@ function ProvisioningSession({
       return
     }
     toast.info(
-      <span className="gap-y-density-1 flex flex-col">
+      <span className="flex flex-col gap-y-density-1">
         <span>{t("keyManagement:provisioning.cancelled")}</span>
         {progressSummary()}
       </span>,
@@ -173,7 +180,7 @@ function ProvisioningSession({
       return
     }
     toast.error(
-      <span className="gap-y-density-1 flex flex-col">
+      <span className="flex flex-col gap-y-density-1">
         <span>{t("keyManagement:native.editor.feedback.error")}</span>
         {progressSummary()}
       </span>,
@@ -226,6 +233,7 @@ function ProvisioningSession({
               covered: current.coveredCount,
             }),
           )
+          completedRef.current?.()
           closeRef.current()
         }
       }
@@ -251,6 +259,7 @@ function ProvisioningSession({
     const abort = new AbortController()
     controller.current = abort
     void preparePlan(account, mode, {
+      inputJob,
       signal: abort.signal,
       protectionBypassExecution: execution,
     })
@@ -265,6 +274,7 @@ function ProvisioningSession({
               covered: current.coveredCount,
             }),
           )
+          completedRef.current?.()
           closeRef.current()
           return
         }
@@ -387,7 +397,7 @@ function ProvisioningSession({
       return
     }
     toast.loading(
-      <span className="gap-density-2 flex min-w-0 items-center">
+      <span className="flex min-w-0 items-center gap-density-2">
         <span>
           {phase === "loading"
             ? t("keyManagement:provisioning.preparing")

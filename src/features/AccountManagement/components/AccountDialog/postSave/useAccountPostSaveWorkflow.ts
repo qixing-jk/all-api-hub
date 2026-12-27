@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next"
 
 import type { ManagedSiteType } from "~/constants/siteType"
 import { AccountPostSaveSession } from "~/features/AccountManagement/components/AccountDialog/postSave/accountPostSaveSession"
-import { useAccountPostSaveProvisioning } from "~/features/AccountManagement/components/AccountDialog/postSave/useAccountPostSaveProvisioning"
 import { useChannelDialog } from "~/features/ManagedSiteChannels/editor/ChannelDialog"
 import toast from "~/lib/notify"
 import {
@@ -70,21 +69,12 @@ export function useAccountPostSaveWorkflow({
     setPostSaveKeyInputDialogSessionId(null)
   }, [session])
 
-  const {
-    state: { postSaveKeyProvisioning, aihubmixPostSaveKeyPrompt },
-    clear: clearProvisioning,
-    completePendingAccountKeyProvisioningSuccess,
-    beginProvisioning,
-    openDefaultKeyPrompt,
-    handlePostSaveKeyProvisioningClose,
-    handleAihubmixPostSaveKeyPromptCancel,
-    handleAihubmixPostSaveKeyPromptConfirm,
-  } = useAccountPostSaveProvisioning({
-    session,
-    onSuccess,
-    onCreatedSecret: setPostSaveOneTimeSecret,
-    openDefaultTokenQuickCreateDialogForAccount,
-  })
+  const openDefaultKeyPrompt = async (accountId: string) => {
+    const generation = session.autoConfigRun
+    const display = await accountReadModels.getDisplayDataById(accountId)
+    if (session.acceptsAutoConfig(generation) && display)
+      await openDefaultTokenQuickCreateDialogForAccount(display)
+  }
   const clearPostSaveWorkflowState = useCallback(() => {
     newAccountRef.current = null
     targetAccountRef.current = null
@@ -94,9 +84,8 @@ export function useAccountPostSaveWorkflow({
     setAccountPostSaveWorkflowStep(ACCOUNT_POST_SAVE_WORKFLOW_STEPS.Idle)
     setPostSaveOneTimeSecret(null)
     setPostSaveKeyInputAccount(null)
-    clearProvisioning()
     pendingPostSaveChannelRef.current = null
-  }, [session, clearProvisioning])
+  }, [session])
 
   const openPostSaveManagedSiteDialog = useCallback(
     async (
@@ -182,7 +171,6 @@ export function useAccountPostSaveWorkflow({
     pendingPostSaveChannelRef.current = null
     if (!pending || (!pending.runtimeKey && !pending.createdSecret)) {
       setAccountPostSaveWorkflowStep(ACCOUNT_POST_SAVE_WORKFLOW_STEPS.Idle)
-      completePendingAccountKeyProvisioningSuccess()
       return
     }
 
@@ -193,11 +181,7 @@ export function useAccountPostSaveWorkflow({
       undefined,
       pending.createdSecret,
     )
-  }, [
-    completePendingAccountKeyProvisioningSuccess,
-    openPostSaveManagedSiteDialog,
-    session,
-  ])
+  }, [openPostSaveManagedSiteDialog, session])
 
   const handlePostSaveKeyInputTokenDialogCloseForSession = useCallback(
     (sessionId: number | null) => {
@@ -535,21 +519,14 @@ export function useAccountPostSaveWorkflow({
       isAutoConfiguring,
       accountPostSaveWorkflowStep,
       postSaveOneTimeSecret,
-      postSaveKeyProvisioning,
       postSaveKeyInputAccount,
       postSaveKeyInputSessionId,
-      aihubmixPostSaveKeyPrompt,
     },
     clear: clearPostSaveWorkflowState,
-    completePendingSuccess: completePendingAccountKeyProvisioningSuccess,
-    beginProvisioning,
     openDefaultKeyPrompt,
     executeAutoConfig,
     handlers: {
-      handleAihubmixPostSaveKeyPromptCancel,
-      handleAihubmixPostSaveKeyPromptConfirm,
       handlePostSaveOneTimeSecretClose,
-      handlePostSaveKeyProvisioningClose,
       handlePostSaveKeyInputTokenDialogClose,
       handlePostSaveKeyInputTokenCreated,
       getPostSaveKeyInputDialogHandlers,
