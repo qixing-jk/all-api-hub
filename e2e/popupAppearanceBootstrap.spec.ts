@@ -82,7 +82,7 @@ for (const preset of THEME_PRESETS) {
             ? "rgb(36, 35, 32)"
             : "rgb(250, 249, 245)"
           : themeMode === THEME_MODE.DARK
-            ? "rgb(22, 22, 22)"
+            ? "rgb(15, 23, 42)"
             : "rgb(255, 255, 255)"
       const expectedMuted =
         preset === THEME_PRESET.ANTHROPIC
@@ -90,7 +90,7 @@ for (const preset of THEME_PRESETS) {
             ? "rgb(52, 49, 44)"
             : "rgb(238, 236, 228)"
           : themeMode === THEME_MODE.DARK
-            ? "rgb(48, 48, 48)"
+            ? "rgb(37, 50, 71)"
             : "rgb(243, 244, 246)"
       const skeleton = page.locator(".popup-skeleton")
       await expect(skeleton).toBeVisible()

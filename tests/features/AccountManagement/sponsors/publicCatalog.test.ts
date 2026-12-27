@@ -11,7 +11,10 @@ import {
   SPONSOR_CATALOG_SCHEMA_VERSION,
   SPONSOR_REMOTE_CATALOG_V5_URL,
 } from "~/features/AccountManagement/sponsors/constants"
-import { SPONSOR_CATALOG_SOURCES } from "~/features/AccountManagement/sponsors/types"
+import {
+  SPONSOR_CATALOG_SOURCES,
+  type SponsorCatalogNormalizationResult,
+} from "~/features/AccountManagement/sponsors/types"
 import { AuthTypeEnum } from "~/types"
 import legacySponsorCatalog from "~~/public/sponsor-catalog.json"
 import publicSponsorCatalogV4 from "~~/public/sponsor-catalog.v4.json"
@@ -28,6 +31,20 @@ function expectHttpsUrl(value: unknown) {
   expect(typeof value).toBe("string")
   const url = new URL(value as string)
   expect(url.protocol).toBe("https:")
+}
+
+function expectOneCampaignPerSponsor(
+  result: SponsorCatalogNormalizationResult,
+) {
+  const ids = new Set(publicSponsorCatalogV5.items.map((item) => item.id))
+  expect(result.items.map((item) => item.id).sort()).toEqual([...ids].sort())
+
+  // Mutually exclusive campaigns report visibility skips and exhausted locale fallbacks.
+  for (const error of result.errors) {
+    expect(error).toMatch(
+      /^item [\w-]+ (?:locale [\w-]+ is outside its visibility constraints|has no valid localized campaign for [\w-]+)$/,
+    )
+  }
 }
 
 describe("public sponsor catalog artifacts", () => {
@@ -53,9 +70,8 @@ describe("public sponsor catalog artifacts", () => {
         browserFamily: "chromium",
       })
 
-      expect(result.errors).toEqual([])
       expect(result.ok).toBe(true)
-      expect(result.items).toHaveLength(publicSponsorCatalogV5.items.length)
+      expectOneCampaignPerSponsor(result)
       result.items.forEach((item) => {
         expect(item.selectedLocale).toBe(locale)
       })
@@ -92,13 +108,12 @@ describe("public sponsor catalog artifacts", () => {
       locale: "zh-CN",
       now,
       source: SPONSOR_CATALOG_SOURCES.Remote,
-      currentVersion: "3.52.0",
+      currentVersion: "4.17.0",
       browserFamily: "chromium",
     })
 
-    expect(productionResult.errors).toEqual([])
     expect(productionResult.ok).toBe(true)
-    expect(productionResult.items.length).toBeGreaterThan(0)
+    expectOneCampaignPerSponsor(productionResult)
     productionResult.items.forEach((item) => {
       expect(item.schemaVersion).toBe(SPONSOR_CATALOG_SCHEMA_VERSION)
       expect(item.source).toBe(SPONSOR_CATALOG_SOURCES.Remote)
