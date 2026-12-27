@@ -98,6 +98,7 @@ class OctopusModelSyncMutationError extends Error {
     message: string,
     readonly retryDecision: ManagedSiteMutationRetryDecision,
     readonly statusCode?: number,
+    readonly retryAt?: number,
   ) {
     super(message)
     this.name = "OctopusModelSyncMutationError"
@@ -153,12 +154,15 @@ async function updateChannelModels(
 ): Promise<void> {
   throwIfAborted(abortSignal)
   const result = await client.updateModels(channel.id, models, abortSignal)
+  let retryAt: number | undefined
   await consumeManagedSiteMutationResult(result, {
     idempotent: true,
     retryableRejection: true,
     knownSecrets: collectManagedConfigSecrets(config),
     knownSecretsComplete: true,
     reconcile: async () => {
+      // The inventory request can wait until the write's cooldown has expired.
+      retryAt = getSiteCooldown(config.baseUrl)
       await client.listChannels(abortSignal)
     },
     rejectedFallbackMessage: "Model update was rejected",
@@ -170,6 +174,7 @@ async function updateChannelModels(
         result.outcome !== "succeeded"
           ? result.diagnostic.statusCode
           : undefined,
+        retryAt,
       ),
   })
 }
@@ -361,7 +366,15 @@ async function runForChannel(
     ),
     channelName: channel.name,
     ok: false,
-    ...(httpStatus === 429 ? { retryAt: getSiteCooldown(config.baseUrl) } : {}),
+    ...(httpStatus === 429
+      ? {
+          retryAt:
+            getSiteCooldown(config.baseUrl) ??
+            (lastError instanceof OctopusModelSyncMutationError
+              ? lastError.retryAt
+              : undefined),
+        }
+      : {}),
     httpStatus,
     message: getErrorMessage(lastError),
     attempts,

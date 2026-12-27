@@ -14,6 +14,7 @@ import { autoCheckinStorage } from "~/services/checkin/autoCheckin/storage"
 import { AUTO_CHECKIN_SESSION_STORAGE_KEYS } from "~/services/core/storageKeys"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import { userPreferences } from "~/services/preferences/userPreferences"
+import type { AccountStorageConfig } from "~/types"
 import {
   AUTO_CHECKIN_SCHEDULE_MODE,
   type AutoCheckinPreferences,
@@ -153,11 +154,75 @@ class AutoCheckinAlarmSchedule {
     return new Date(scheduledWhen)
   }
 
+  private async persistenceGuardUntil() {
+    let cooldownUntil = 0
+    try {
+      const values = await getSessionStorageValues(
+        AUTO_CHECKIN_SESSION_STORAGE_KEYS.DAILY_RUN_PERSIST_FAILED_AT,
+      )
+      const failedAt =
+        values[AUTO_CHECKIN_SESSION_STORAGE_KEYS.DAILY_RUN_PERSIST_FAILED_AT]
+      if (typeof failedAt === "number" && Number.isFinite(failedAt)) {
+        cooldownUntil = failedAt + DAILY_RUN_PERSIST_FAILURE_GUARD_MS
+      }
+    } catch (error) {
+      // Unknown cooldown state must not restore an immediate daily/retry run.
+      cooldownUntil = Date.now() + DAILY_RUN_PERSIST_FAILURE_GUARD_MS
+      logger.warn(
+        "Cannot read persistence guard; deferring alarm restoration",
+        error,
+      )
+    }
+    return cooldownUntil
+  }
+
+  /** A same-day ledger can have no alarm when all sites were cooling past midnight. */
+  async restoreRetryAfterSiteChange(previous: unknown, current: unknown) {
+    const status = await autoCheckinStorage.getStatus()
+    const now = new Date()
+    if (status?.retryState?.day !== formatLocalDayKey(now)) return
+    const cooling = status.retryState.pendingAccountIds.filter(
+      (id) => status.perAccount?.[id]?.messageParams?.siteRetryAt > +now,
+    )
+    if (!cooling.length) return
+
+    const sites = (value: unknown) => {
+      const snapshot: AccountStorageConfig =
+        typeof value === "string"
+          ? JSON.parse(value)
+          : (value as AccountStorageConfig)
+      return new Map(
+        snapshot.accounts.map((account) => [account.id, account.site_url]),
+      )
+    }
+    const oldSites = sites(previous)
+    const newSites = sites(current)
+    if (
+      !cooling.some(
+        (id) =>
+          newSites.has(id) &&
+          siteRetryDeadline(status.perAccount?.[id], oldSites.get(id)) !==
+            siteRetryDeadline(status.perAccount?.[id], newSites.get(id)),
+      )
+    )
+      return
+
+    const prefs = await userPreferences.getPreferences()
+    const config = prefs.autoCheckin ?? DEFAULT_PREFERENCES.autoCheckin!
+    if (
+      !config.globalEnabled ||
+      !config.retryStrategy?.enabled ||
+      (await this.persistenceGuardUntil()) > Date.now()
+    )
+      return
+    await this.scheduleRetryAlarm(config, { preserveExisting: true })
+  }
+
   /**
    * Restore/schedule daily + retry alarms.
    *
    * When `preserveExisting` is true we reuse any surviving alarms to avoid
-   * re-randomizing on background restarts, only recreating missing alarms.
+   * re-randomizing on background restarts. Earlier retry work can advance a wake.
    */
   async scheduleNextRun(options?: {
     preserveExisting?: boolean
@@ -196,24 +261,7 @@ class AutoCheckinAlarmSchedule {
       return
     }
 
-    let cooldownUntil = 0
-    try {
-      const values = await getSessionStorageValues(
-        AUTO_CHECKIN_SESSION_STORAGE_KEYS.DAILY_RUN_PERSIST_FAILED_AT,
-      )
-      const failedAt =
-        values[AUTO_CHECKIN_SESSION_STORAGE_KEYS.DAILY_RUN_PERSIST_FAILED_AT]
-      if (typeof failedAt === "number" && Number.isFinite(failedAt)) {
-        cooldownUntil = failedAt + DAILY_RUN_PERSIST_FAILURE_GUARD_MS
-      }
-    } catch (error) {
-      // Unknown cooldown state must not restore an immediate daily/retry run.
-      cooldownUntil = Date.now() + DAILY_RUN_PERSIST_FAILURE_GUARD_MS
-      logger.warn(
-        "Cannot read persistence guard; deferring alarm restoration",
-        error,
-      )
-    }
+    const cooldownUntil = await this.persistenceGuardUntil()
     const schedulingOptions =
       cooldownUntil > Date.now()
         ? {
@@ -507,14 +555,22 @@ class AutoCheckinAlarmSchedule {
           siteRetryDeadline(currentStatus.perAccount?.[id], sites.get(id)),
         )
     }
-    // A restored alarm may still be waiting for a site the user replaced.
-    const staleCooldown = cooling.some((id) => !deadlines.get(id))
-    const existingAlarm =
-      options?.preserveExisting && !staleCooldown
-        ? await getAlarm(AUTO_CHECKIN_ALARM_NAMES.Retry)
-        : undefined
-
-    if (options?.preserveExisting && existingAlarm?.scheduledTime) {
+    const nextRetryTime = computeNextRetryTriggerTime(
+      config,
+      currentStatus,
+      now,
+      eligiblePending.map((id) => deadlines.get(id) ?? 0),
+    )
+    const existingAlarm = options?.preserveExisting
+      ? await getAlarm(AUTO_CHECKIN_ALARM_NAMES.Retry)
+      : undefined
+    // When an account leaves the queue, its old alarm may outlive its cooldown
+    // evidence. Keep legacy alarms without any reliable run time or deadline.
+    const earlierWork =
+      (cooling.length > 0 ||
+        Number.isFinite(Date.parse(currentStatus.lastRunAt ?? ""))) &&
+      +nextRetryTime < (existingAlarm?.scheduledTime ?? 0)
+    if (existingAlarm?.scheduledTime && !earlierWork) {
       const scheduledTime = new Date(existingAlarm.scheduledTime)
       const scheduledIso = scheduledTime.toISOString()
       const targetDay = formatLocalDayKey(scheduledTime)
@@ -534,18 +590,12 @@ class AutoCheckinAlarmSchedule {
       return
     }
 
-    if (options?.preserveExisting && !staleCooldown) {
+    if (options?.preserveExisting && !existingAlarm?.scheduledTime) {
       logger.warn("Retry alarm missing on startup; restoring")
     }
 
     await clearAlarm(AUTO_CHECKIN_ALARM_NAMES.Retry)
 
-    const nextRetryTime = computeNextRetryTriggerTime(
-      config,
-      currentStatus,
-      now,
-      eligiblePending.map((id) => deadlines.get(id) ?? 0),
-    )
     const retryTargetDay = formatLocalDayKey(nextRetryTime)
 
     // Do not schedule retries across the day boundary.

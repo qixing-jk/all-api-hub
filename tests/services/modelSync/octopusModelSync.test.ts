@@ -1064,6 +1064,11 @@ describe("runOctopusBatch", () => {
       const cooldown = vi
         .spyOn(siteLimiter, "getSiteCooldown")
         .mockReturnValue(retryAt)
+      // Reconciliation may have waited long enough for the original cooldown to expire.
+      apiListChannelsMock.mockImplementation(async () => {
+        cooldown.mockReturnValue(undefined)
+        return []
+      })
       const diagnostic = { message: `${outcome} write`, statusCode: 429 }
       fetchRemoteModelsMock.mockResolvedValue(["model-b"])
       updateModelsMock.mockResolvedValue(
