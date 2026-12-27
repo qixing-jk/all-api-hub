@@ -63,6 +63,9 @@ import { API_CREDENTIAL_PROFILES_CONFIG_VERSION } from "~/types/apiCredentialPro
 import { onStorageChanged } from "~/utils/browser/storage"
 import { createLogger } from "~/utils/core/logger"
 
+import { confirmedProfileExpiry, reminderDate } from "../telemetry/config"
+import { TelemetryRefreshSupersededError } from "../telemetry/contracts"
+
 /**
  * Unified logger scoped to API credential profiles storage.
  */
@@ -402,10 +405,20 @@ class ApiCredentialProfilesStorageService {
   async updateProfile(
     id: string,
     updates: ApiCredentialProfileUpdateInput,
+    expectedProfile?: ApiCredentialProfile,
   ): Promise<ApiCredentialProfile> {
     const { profile, reconciliation } = await this.withStorageWriteLock(
       async () => {
         const config = cloneConfig(await readApiCredentialProfilesConfig())
+        if (expectedProfile) {
+          const current = config.profiles.find((item) => item.id === id)
+          if (
+            !current ||
+            current.id !== expectedProfile.id ||
+            !sameQuery(current, expectedProfile)
+          )
+            throw new Error("Credential changed")
+        }
         const plan = planApiCredentialProfileUpdate(config, id, updates)
         await this.saveConfig(plan.config)
         return plan
@@ -421,14 +434,50 @@ class ApiCredentialProfilesStorageService {
     return profile
   }
 
-  /**
-   * Persist the latest read-only telemetry query snapshot for a profile.
-   */
-  async beginTelemetryRefresh(id: string): Promise<ApiCredentialProfile> {
+  /** Change only the reminder seen by the caller, never a new key or date. */
+  async setExpiryPaused(
+    expected: ApiCredentialProfile,
+    paused: boolean,
+    displayedAt = Date.now(),
+  ) {
+    await this.withStorageWriteLock(async () => {
+      const config = cloneConfig(await readApiCredentialProfilesConfig())
+      const current = config.profiles.find((item) => item.id === expected.id)
+      const expiry = reminderDate(expected)
+      if (
+        !expiry ||
+        !current ||
+        !sameQuery(current, expected) ||
+        expiry !== reminderDate(current)
+      )
+        throw new Error("Expiry changed")
+      current.pausedExpiry = paused ? expiry : undefined
+      current.pausedBeforeExpiry = (paused && expiry > displayedAt) || undefined
+      current.expiryReminderUpdatedAt = Math.max(
+        Date.now(),
+        (current.expiryReminderUpdatedAt ?? 0) + 1,
+      )
+      await this.saveConfig(
+        createNextConfig({
+          current: config,
+          profiles: config.profiles,
+          now: Date.now(),
+        }),
+      )
+    })
+  }
+
+  /** Reserve the next generation before querying telemetry. */
+  async beginTelemetryRefresh(
+    id: string,
+    expected?: ApiCredentialProfile,
+  ): Promise<ApiCredentialProfile> {
     return this.withStorageWriteLock(async () => {
       const config = cloneConfig(await readApiCredentialProfilesConfig())
       const current = config.profiles.find((profile) => profile.id === id)
       if (!current) throw new Error("Profile not found.")
+      if (expected && !sameQuery(current, expected))
+        throw new TelemetryRefreshSupersededError()
       const generation = await this.reserveTelemetryGeneration(
         current.telemetryRefreshGeneration ?? 0,
       )
@@ -465,15 +514,7 @@ class ApiCredentialProfilesStorageService {
         expectedProfile &&
         (current.telemetryRefreshGeneration !==
           expectedProfile.telemetryRefreshGeneration ||
-          getIdentityKey(current) !== getIdentityKey(expectedProfile) ||
-          JSON.stringify(normalizeHeaderOverrides(current.requestHeaders)) !==
-            JSON.stringify(
-              normalizeHeaderOverrides(expectedProfile.requestHeaders),
-            ) ||
-          !isSameTelemetryConfig(
-            coerceApiCredentialTelemetryConfig(current.telemetryConfig),
-            coerceApiCredentialTelemetryConfig(expectedProfile.telemetryConfig),
-          ))
+          !sameQuery(current, expectedProfile))
       )
         return { accepted: false, profile: current }
 
@@ -482,6 +523,15 @@ class ApiCredentialProfilesStorageService {
         throw new Error("Invalid telemetry snapshot.")
       }
 
+      // A failed observation replaces the current facts. Only the previous
+      // credential-bound deadline survives for scheduled reminders.
+      if (!telemetrySnapshot.source && current.telemetrySnapshot) {
+        const previous = current.telemetrySnapshot
+        const deadline = previous.source
+          ? confirmedProfileExpiry(current)
+          : previous.lastConfirmedExpiry
+        if (deadline) telemetrySnapshot.lastConfirmedExpiry = deadline
+      }
       const nextProfile: ApiCredentialProfile = {
         ...current,
         telemetrySnapshot: acceptTelemetrySnapshot(
@@ -489,6 +539,13 @@ class ApiCredentialProfilesStorageService {
           telemetrySnapshot,
           balanceEnumeration,
         ),
+      }
+
+      const expiry = telemetrySnapshot.facts?.usage?.expiresAt
+      if (expiry !== undefined && expiry !== reminderDate(current)) {
+        delete nextProfile.pausedExpiry
+        delete nextProfile.pausedBeforeExpiry
+        delete nextProfile.expiryReminderUpdatedAt
       }
 
       const nextProfiles = profiles.map((profile) =>
@@ -623,3 +680,21 @@ class ApiCredentialProfilesStorageService {
 
 export const apiCredentialProfilesStorage =
   new ApiCredentialProfilesStorageService()
+
+/** The same query must still own both admission and the completed observation. */
+function sameQuery(
+  current: ApiCredentialProfile,
+  expectedProfile: ApiCredentialProfile,
+) {
+  return !(
+    getIdentityKey(current) !== getIdentityKey(expectedProfile) ||
+    JSON.stringify(normalizeHeaderOverrides(current.requestHeaders)) !==
+      JSON.stringify(
+        normalizeHeaderOverrides(expectedProfile.requestHeaders),
+      ) ||
+    !isSameTelemetryConfig(
+      coerceApiCredentialTelemetryConfig(current.telemetryConfig),
+      coerceApiCredentialTelemetryConfig(expectedProfile.telemetryConfig),
+    )
+  )
+}

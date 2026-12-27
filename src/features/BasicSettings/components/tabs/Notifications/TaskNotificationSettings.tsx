@@ -26,6 +26,7 @@ const TASK_NOTIFICATION_ITEMS: Array<{
   { task: TASK_NOTIFICATION_TASKS.ManagedSiteModelSync },
   { task: TASK_NOTIFICATION_TASKS.UsageHistorySync },
   { task: TASK_NOTIFICATION_TASKS.BalanceHistoryCapture },
+  { task: TASK_NOTIFICATION_TASKS.CredentialAllowance },
 ]
 
 /**
@@ -43,6 +44,8 @@ function getTaskLabel(t: TFunction<"settings">, task: TaskNotificationTask) {
       return t("taskNotifications.tasks.usageHistorySync")
     case TASK_NOTIFICATION_TASKS.BalanceHistoryCapture:
       return t("taskNotifications.tasks.balanceHistoryCapture")
+    case TASK_NOTIFICATION_TASKS.CredentialAllowance:
+      return t("taskNotifications.tasks.credentialAllowance")
   }
 }
 
@@ -64,6 +67,8 @@ function getTaskDescription(
       return t("taskNotifications.taskDescriptions.usageHistorySync")
     case TASK_NOTIFICATION_TASKS.BalanceHistoryCapture:
       return t("taskNotifications.taskDescriptions.balanceHistoryCapture")
+    case TASK_NOTIFICATION_TASKS.CredentialAllowance:
+      return t("taskNotifications.taskDescriptions.credentialAllowance")
   }
 }
 
@@ -101,7 +106,7 @@ export default function TaskNotificationSettings() {
           <CardList>
             <CardItem
               id={SETTINGS_ANCHORS.TASK_NOTIFICATIONS_ENABLED}
-              icon={<Bell className="text-link h-5 w-5" />}
+              icon={<Bell className="h-5 w-5 text-link" />}
               title={t("taskNotifications.enable")}
               description={t("taskNotifications.enableDesc")}
               rightContent={
@@ -153,6 +158,7 @@ export default function TaskNotificationSettings() {
                 description={getTaskDescription(t, item.task)}
                 actions={
                   <Switch
+                    aria-label={getTaskLabel(t, item.task)}
                     checked={taskNotifications.tasks[item.task]}
                     disabled={!taskNotifications.enabled}
                     onChange={(enabled) =>

@@ -29,6 +29,8 @@ import {
 } from "~/types/apiCredentialProfiles"
 import { toOptionalFiniteNumber } from "~/utils/core/number"
 
+import { coerceRetryAfterMs } from "./retryAfter"
+
 /** Persisted flat fields accepted only when migrating pre-facts snapshots. */
 type LegacyTelemetrySnapshotFields = {
   balanceUsd?: unknown
@@ -39,6 +41,7 @@ type LegacyTelemetrySnapshotFields = {
   totalUsedUsd?: unknown
   totalGrantedUsd?: unknown
   totalAvailableUsd?: unknown
+  userAvailableUsd?: unknown
   expiresAt?: unknown
   models?: unknown
 }
@@ -126,11 +129,20 @@ function coerceTelemetryAttempts(
           ? candidate.message.trim()
           : undefined
 
+      const retryAfterMs = coerceRetryAfterMs(candidate.retryAfterMs)
+
       return {
         source,
         endpoint,
         status,
         ...(message ? { message } : {}),
+        ...(typeof candidate.httpStatus === "number" &&
+        Number.isInteger(candidate.httpStatus) &&
+        candidate.httpStatus >= 400 &&
+        candidate.httpStatus <= 599
+          ? { httpStatus: candidate.httpStatus }
+          : {}),
+        ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
       }
     })
     .filter((item): item is ApiCredentialTelemetryAttempt => item !== null)
@@ -453,11 +465,13 @@ function coerceTelemetryFacts(
     const totalUsed = coerceAmount(rawUsage.totalUsed)
     const totalGranted = coerceAmount(rawUsage.totalGranted)
     const totalAvailable = coerceAmount(rawUsage.totalAvailable)
+    const userAvailable = coerceAmount(rawUsage.userAvailable)
     if (todayCost) usage.todayCost = todayCost
     if (todayRequests) usage.todayRequests = todayRequests
     if (totalUsed) usage.totalUsed = totalUsed
     if (totalGranted) usage.totalGranted = totalGranted
     if (totalAvailable) usage.totalAvailable = totalAvailable
+    if (userAvailable) usage.userAvailable = userAvailable
     if (typeof rawUsage.unlimited === "boolean")
       usage.unlimited = rawUsage.unlimited
     if (toOptionalFiniteNumber(rawUsage.expiresAt) !== undefined)
@@ -558,6 +572,7 @@ function migrateLegacyTelemetryFacts(
     ["totalUsed", "totalUsedUsd"],
     ["totalGranted", "totalGrantedUsd"],
     ["totalAvailable", "totalAvailableUsd"],
+    ["userAvailable", "userAvailableUsd"],
   ] as const) {
     const value = toOptionalFiniteNumber(obj[field])
     if (value !== undefined) usage[key] = { value, unit: budgetUnit }
@@ -628,6 +643,9 @@ export function coerceTelemetrySnapshot(
     ...(obj.schemaVersion === 2 ? { schemaVersion: 2 as const } : {}),
     health,
     lastSyncTime,
+    ...(!source && toOptionalFiniteNumber(obj.lastConfirmedExpiry)
+      ? { lastConfirmedExpiry: toOptionalFiniteNumber(obj.lastConfirmedExpiry) }
+      : {}),
     ...(toOptionalFiniteNumber(obj.lastSuccessTime)
       ? { lastSuccessTime: toOptionalFiniteNumber(obj.lastSuccessTime) }
       : {}),

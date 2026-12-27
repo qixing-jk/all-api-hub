@@ -83,6 +83,14 @@ export function planApiCredentialProfileUpdate(
       : current.expiresAt
   const { expiresAt: _currentExpiresAt, ...currentWithoutExpiresAt } = current
 
+  const hasCredentialIdentityChanged =
+    nextApiType !== current.apiType ||
+    nextBaseUrl !== current.baseUrl ||
+    nextApiKey !== current.apiKey
+  const queryChanged =
+    hasCredentialIdentityChanged ||
+    hasTelemetryConfigChanged ||
+    hasRequestHeadersChanged
   const next: ApiCredentialProfile = {
     ...currentWithoutExpiresAt,
     name: nextName,
@@ -103,28 +111,25 @@ export function planApiCredentialProfileUpdate(
           sourceUrl:
             updates.sourceUrl.trim() === ""
               ? undefined
-              : normalizeSourceUrl(updates.sourceUrl) ?? current.sourceUrl,
+              : (normalizeSourceUrl(updates.sourceUrl) ?? current.sourceUrl),
         }
       : {}),
     ...(nextExpiresAt !== undefined ? { expiresAt: nextExpiresAt } : {}),
     telemetryConfig: nextTelemetryConfig,
-    telemetrySnapshot:
-      nextApiType !== current.apiType ||
-      nextBaseUrl !== current.baseUrl ||
-      nextApiKey !== current.apiKey ||
-      hasTelemetryConfigChanged ||
-      hasRequestHeadersChanged
-        ? undefined
-        : current.telemetrySnapshot,
+    telemetrySnapshot: queryChanged ? undefined : current.telemetrySnapshot,
     updatedAt: Date.now(),
+  }
+
+  // Restoring the old settings cannot revive an already admitted request.
+  if (queryChanged) delete next.telemetryRefreshGeneration
+  if (!next.telemetrySnapshot) {
+    delete next.pausedExpiry
+    delete next.pausedBeforeExpiry
+    delete next.expiryReminderUpdatedAt
   }
 
   const merged = profiles.map((p) => (p.id === id ? next : p))
   const { profiles: dedupedProfiles, profileIdRemap } = dedupeProfiles(merged)
-  const hasCredentialIdentityChanged =
-    nextApiType !== current.apiType ||
-    nextBaseUrl !== current.baseUrl ||
-    nextApiKey !== current.apiKey
   const links = config.links.map((link) => ({
     ...link,
     profileId: profileIdRemap.get(link.profileId) ?? link.profileId,

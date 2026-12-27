@@ -1,6 +1,7 @@
 import {
   balancePosition,
   balancePositionKey,
+  usageScopeKey,
   type EvidenceRef,
   type UsageScope,
 } from "~/services/amounts/balance"
@@ -29,6 +30,7 @@ import type {
   ApiCredentialTelemetryAmount,
   ApiCredentialTelemetryBalanceFact,
   ApiCredentialTelemetryFacts,
+  ApiCredentialTelemetryQuotaWindowFact,
   ApiCredentialTelemetrySource,
 } from "~/types/apiCredentialProfiles"
 import {
@@ -37,6 +39,17 @@ import {
   TELEMETRY_FINANCIAL_SCOPES,
   TELEMETRY_QUOTA_UNIT_HINTS,
 } from "~/types/apiCredentialProfiles"
+
+/** Match the same window across provider reorderings, resets and partial observations. */
+export const quotaWindowKey = (window: ApiCredentialTelemetryQuotaWindowFact) =>
+  JSON.stringify([
+    window.type,
+    window.unit,
+    window.source?.adapter,
+    window.source?.operation,
+    window.source?.contractVersion,
+    window.scope && usageScopeKey(window.scope),
+  ])
 
 export type TelemetryObservationContext = {
   profileId: string
@@ -467,6 +480,19 @@ export function normalizeTelemetryPatchToFacts(
       scope,
       observedAt: context.observedAt,
       coverage: FINANCIAL_COVERAGE.Unknown,
+    }
+  }
+  if (data.userAvailableUsd !== undefined) {
+    usage.userAvailable = {
+      value: data.userAvailableUsd,
+      unit: {
+        kind: MEASUREMENT_UNIT_KINDS.Money,
+        currency: API_CREDENTIAL_TELEMETRY_FACT_UNITS.currencies.Usd,
+        decimalPlaces: 2,
+      },
+      source: evidence,
+      scope: telemetryScope(context),
+      observedAt: context.observedAt,
     }
   }
   if (data.expiresAt !== undefined) usage.expiresAt = data.expiresAt

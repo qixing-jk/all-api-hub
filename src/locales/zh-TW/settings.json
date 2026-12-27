@@ -1128,6 +1128,7 @@
     "taskDescriptions": {
       "autoCheckin": "每日自動簽到和自動重試完成後通知。",
       "balanceHistoryCapture": "餘額歷史日終自動捕獲完成後通知。",
+      "credentialAllowance": "當金鑰額度或餘額偏低、用盡，或金鑰即將到期、已過期時通知。",
       "managedSiteModelSync": "自建站點模型定時同步完成後通知。",
       "usageHistorySync": "用量歷史定時同步完成後通知。",
       "webdavAutoSync": "WebDAV 定時自動同步完成後通知。"
@@ -1135,6 +1136,7 @@
     "tasks": {
       "autoCheckin": "自動簽到",
       "balanceHistoryCapture": "餘額歷史日終捕獲",
+      "credentialAllowance": "憑據餘量告警",
       "managedSiteModelSync": "模型同步",
       "usageHistorySync": "用量歷史同步",
       "webdavAutoSync": "WebDAV 自動同步"

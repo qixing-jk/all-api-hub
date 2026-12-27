@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
+import * as headerTransport from "~/services/apiTransport/headerOverrides"
 import {
   __resetTaskNotificationServiceForTesting,
   initializeTaskNotificationService,
@@ -22,6 +23,7 @@ const {
   createNotificationMock,
   fetchMock,
   getPreferencesMock,
+  getPreferencesStrictMock,
   hasNotificationsAPIMock,
   hasPermissionMock,
   onNotificationClickedMock,
@@ -31,6 +33,7 @@ const {
   createNotificationMock: vi.fn(),
   fetchMock: vi.fn(),
   getPreferencesMock: vi.fn(),
+  getPreferencesStrictMock: vi.fn(),
   hasNotificationsAPIMock: vi.fn(),
   hasPermissionMock: vi.fn(),
   onNotificationClickedMock: vi.fn(),
@@ -40,6 +43,7 @@ const {
 vi.mock("~/services/preferences/userPreferences", () => ({
   userPreferences: {
     getPreferences: getPreferencesMock,
+    getPreferencesStrict: getPreferencesStrictMock,
   },
 }))
 
@@ -131,6 +135,9 @@ describe("taskNotificationService", () => {
     getPreferencesMock.mockResolvedValue({
       taskNotifications: DEFAULT_TASK_NOTIFICATION_PREFERENCES,
     })
+    getPreferencesStrictMock
+      .mockReset()
+      .mockImplementation(() => getPreferencesMock())
     hasNotificationsAPIMock.mockReturnValue(true)
     hasPermissionMock.mockResolvedValue(true)
     createNotificationMock.mockResolvedValue(
@@ -2276,5 +2283,238 @@ describe("taskNotificationService", () => {
         failedCount: 2,
       }),
     ).toBe(TASK_NOTIFICATION_STATUSES.Failure)
+  })
+  const credentialAlert = {
+    task: TASK_NOTIFICATION_TASKS.CredentialAllowance,
+    status: TASK_NOTIFICATION_STATUSES.Success,
+    title: "Work credential",
+    message: "Low quota",
+  } as const
+
+  it.each([true, false])(
+    "checks the first credential destination after loading preferences (browser %s)",
+    async (browser) => {
+      const prefs = structuredClone(DEFAULT_TASK_NOTIFICATION_PREFERENCES)
+      prefs.channels.browser.enabled = browser
+      prefs.channels.webhook = {
+        enabled: true,
+        url: "https://hooks.example.com/first",
+      }
+      let current = true
+      getPreferencesMock.mockImplementation(async () => {
+        current = false
+        return { taskNotifications: prefs }
+      })
+      expect(
+        await notifyTaskResult(credentialAlert, {
+          isCurrent: async () => current,
+        }),
+      ).toBe(false)
+      expect(createNotificationMock).not.toHaveBeenCalled()
+      expect(fetchMock).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each(["disable", "unrelated", "repeated"])(
+    "rechecks settings changes during credential delivery (%s)",
+    async (change) => {
+      const prefs = structuredClone(DEFAULT_TASK_NOTIFICATION_PREFERENCES)
+      prefs.channels.browser.enabled = false
+      prefs.channels.webhook = {
+        enabled: true,
+        url: "https://hooks.example.com/first",
+      }
+      getPreferencesMock.mockImplementation(async () => ({
+        taskNotifications: structuredClone(prefs),
+      }))
+      const addListener = vi.fn()
+      const removeListener = vi.fn()
+      vi.stubGlobal("browser", {
+        storage: { onChanged: { addListener, removeListener } },
+      })
+      let checks = 0
+      const sent = await notifyTaskResult(credentialAlert, {
+        isCurrent: async () => {
+          checks++
+          if (change === "disable") prefs.tasks.credentialAllowance = false
+          const listener = addListener.mock.lastCall?.[0]
+          listener({ other_key: {} }, "local")
+          listener({ user_preferences: {} }, "sync")
+          if (checks === 1 || change === "repeated")
+            listener({ user_preferences: {} }, "local")
+          return true
+        },
+      })
+      expect(sent).toBe(change === "unrelated")
+      expect(fetchMock).toHaveBeenCalledTimes(change === "unrelated" ? 1 : 0)
+      expect(removeListener).toHaveBeenCalledWith(
+        addListener.mock.lastCall?.[0],
+      )
+    },
+  )
+
+  it.each(["initial", "recheck"])(
+    "skips credential alerts on a failed %s preference read",
+    async (stage) => {
+      if (stage === "recheck")
+        getPreferencesStrictMock.mockResolvedValueOnce({
+          taskNotifications: DEFAULT_TASK_NOTIFICATION_PREFERENCES,
+        })
+      getPreferencesStrictMock.mockRejectedValueOnce(
+        new Error("Unreadable settings"),
+      )
+      await expect(notifyTaskResult(credentialAlert)).resolves.toBe(false)
+      expect(createNotificationMock).not.toHaveBeenCalled()
+      expect(fetchMock).not.toHaveBeenCalled()
+    },
+  )
+
+  it("rechecks healthy network channels after the browser preference check fails", async () => {
+    const prefs = structuredClone(DEFAULT_TASK_NOTIFICATION_PREFERENCES)
+    prefs.channels.webhook = {
+      enabled: true,
+      url: "https://hooks.example.com/next",
+    }
+    getPreferencesStrictMock
+      .mockResolvedValueOnce({ taskNotifications: prefs })
+      .mockRejectedValueOnce(new Error("Unreadable browser preferences"))
+      .mockResolvedValueOnce({ taskNotifications: prefs })
+    await expect(notifyTaskResult(credentialAlert)).resolves.toBe(true)
+    expect(createNotificationMock).not.toHaveBeenCalled()
+    expect(fetchMock).toHaveBeenCalledOnce()
+  })
+
+  it.each(["destination", "profile", "unchanged"])(
+    "rechecks credential notifications when the transport queue clears (%s)",
+    async (change) => {
+      const prefs = structuredClone(DEFAULT_TASK_NOTIFICATION_PREFERENCES)
+      prefs.channels.browser.enabled = false
+      prefs.channels.webhook = {
+        enabled: true,
+        url: "https://hooks.example.com/first",
+      }
+      getPreferencesMock.mockImplementation(async () => ({
+        taskNotifications: structuredClone(prefs),
+      }))
+      let current = true
+      const transport = headerTransport.fetchWithHeaderOverrides
+      const queued = vi
+        .spyOn(headerTransport, "fetchWithHeaderOverrides")
+        .mockImplementationOnce(async (...args) => {
+          if (change === "destination") prefs.channels.webhook.enabled = false
+          if (change === "profile") current = false
+          return transport(...args)
+        })
+      await expect(
+        notifyTaskResult(credentialAlert, { isCurrent: async () => current }),
+      ).resolves.toBe(change === "unchanged")
+      expect(queued).toHaveBeenCalledOnce()
+      expect(fetchMock).toHaveBeenCalledTimes(change === "unchanged" ? 1 : 0)
+    },
+  )
+
+  it("aborts a stalled Feishu response body and continues to the next channel", async () => {
+    const prefs = structuredClone(DEFAULT_TASK_NOTIFICATION_PREFERENCES)
+    prefs.channels.browser.enabled = false
+    prefs.channels.feishu = { enabled: true, webhookKey: "demo" }
+    prefs.channels.webhook = {
+      enabled: true,
+      url: "https://hooks.example.com/next",
+    }
+    getPreferencesMock.mockResolvedValue({ taskNotifications: prefs })
+    const json = vi.fn(() => new Promise(() => {}))
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json })
+    vi.useFakeTimers()
+    try {
+      const delivery = notifyTaskResult(credentialAlert)
+      await vi.advanceTimersByTimeAsync(30_001)
+      expect(json).toHaveBeenCalledOnce()
+      expect(fetchMock.mock.calls[0]?.[1].signal?.aborted).toBe(true)
+      await expect(delivery).resolves.toBe(true)
+      expect(fetchMock.mock.calls[1]?.[0]).toBe(prefs.channels.webhook.url)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("aborts stalled Telegram credential alerts and continues to the next channel", async () => {
+    const prefs = structuredClone(DEFAULT_TASK_NOTIFICATION_PREFERENCES)
+    prefs.channels.browser.enabled = false
+    prefs.channels.telegram = {
+      enabled: true,
+      botToken: "demo",
+      chatId: "test",
+    }
+    prefs.channels.webhook = {
+      enabled: true,
+      url: "https://hooks.example.com/next",
+    }
+    getPreferencesMock.mockResolvedValue({ taskNotifications: prefs })
+    fetchMock.mockImplementationOnce(() => new Promise(() => {}))
+    vi.useFakeTimers()
+    try {
+      const delivery = notifyTaskResult(credentialAlert)
+      await vi.advanceTimersByTimeAsync(30_001)
+      expect(fetchMock.mock.calls[0]?.[1].signal?.aborted).toBe(true)
+      await expect(delivery).resolves.toBe(true)
+      expect(fetchMock.mock.calls[1]?.[0]).toBe(prefs.channels.webhook.url)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it.each([
+    "task",
+    "destination",
+    "url",
+    "replaced",
+    "duringRead",
+    "unchanged",
+  ])(
+    "rechecks credential delivery after a pending browser notification (%s)",
+    async (change) => {
+      const task = TASK_NOTIFICATION_TASKS.CredentialAllowance
+      const prefs = structuredClone(DEFAULT_TASK_NOTIFICATION_PREFERENCES)
+      prefs.channels.webhook = {
+        enabled: true,
+        url: "https://hooks.example.com/first",
+      }
+      let current = true
+      getPreferencesMock.mockImplementation(async () => {
+        if (change === "duringRead" && createNotificationMock.mock.calls.length)
+          current = false
+        return { taskNotifications: structuredClone(prefs) }
+      })
+      createNotificationMock.mockImplementationOnce(async () => {
+        if (change === "replaced") current = false
+        if (change === "task") prefs.tasks[task] = false
+        if (change === "destination") prefs.channels.webhook.enabled = false
+        if (change === "url")
+          prefs.channels.webhook.url = "https://hooks.example.com/other"
+        return getTaskNotificationId(task)
+      })
+      expect(
+        await notifyTaskResult(
+          {
+            task,
+            status: TASK_NOTIFICATION_STATUSES.Success,
+            title: "Work credential",
+            message: "Low quota",
+          },
+          { isCurrent: async () => current },
+        ),
+      ).toBe(true)
+      expect(createNotificationMock).toHaveBeenCalledOnce()
+      expect(fetchMock).toHaveBeenCalledTimes(change === "unchanged" ? 1 : 0)
+    },
+  )
+
+  it("gives successive credential notifications separate clickable slots", () => {
+    const task = TASK_NOTIFICATION_TASKS.CredentialAllowance
+    const first = getTaskNotificationId(task)
+    const second = getTaskNotificationId(task)
+    expect(first).not.toBe(second)
+    expect(parseTaskNotificationId(first)).toBe(task)
+    expect(parseTaskNotificationId(second)).toBe(task)
   })
 })

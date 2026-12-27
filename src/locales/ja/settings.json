@@ -1128,6 +1128,7 @@
     "taskDescriptions": {
       "autoCheckin": "毎日の自動チェックインと自動リトライの完了後に通知します。",
       "balanceHistoryCapture": "日末の残高履歴自動キャプチャ完了後に通知します。",
+      "credentialAllowance": "キーの割り当てや残高が少ないとき、使い切ったとき、キーの有効期限が近いときや期限が切れたときに通知します。",
       "managedSiteModelSync": "管理サイトのモデル定期同期完了後に通知します。",
       "usageHistorySync": "利用履歴の定期同期完了後に通知します。",
       "webdavAutoSync": "WebDAV の定期自動同期完了後に通知します。"
@@ -1135,6 +1136,7 @@
     "tasks": {
       "autoCheckin": "自動チェックイン",
       "balanceHistoryCapture": "日末残高キャプチャ",
+      "credentialAllowance": "クレデンシャル余量アラート",
       "managedSiteModelSync": "モデル同期",
       "usageHistorySync": "利用履歴同期",
       "webdavAutoSync": "WebDAV 自動同期"

@@ -1519,6 +1519,11 @@ describe("TaskNotificationSettings", () => {
       '[role="switch"]',
     ) as HTMLElement | null
 
+    expect(
+      screen.getByRole("switch", {
+        name: "settings:taskNotifications.tasks.credentialAllowance",
+      }),
+    ).toBeInTheDocument()
     expect(globalSwitch).not.toBeNull()
     expect(autoCheckinSwitch).not.toBeNull()
     expect(siteAnnouncementSwitch).not.toBeNull()

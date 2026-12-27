@@ -27,6 +27,8 @@ import {
   API_CREDENTIAL_TELEMETRY_SOURCES,
 } from "~/types/apiCredentialProfiles"
 
+import { quotaWindowKey } from "./facts"
+
 const budgetKey = (budget: BudgetConstraint) =>
   JSON.stringify([
     assetIdentity(budget.asset),
@@ -76,21 +78,15 @@ export function acceptTelemetrySnapshot(
     }
   }
   if (previous?.facts?.quota) {
-    const key = (window: ApiCredentialTelemetryQuotaWindowFact) =>
-      JSON.stringify([
-        window.type,
-        window.unit,
-        window.source?.adapter,
-        window.source?.operation,
-        window.source?.contractVersion,
-        window.scope && usageScopeKey(window.scope),
-      ])
     const fresh = facts.quota?.windows ?? []
     const priorWindows = new Map(
-      previous.facts.quota.windows.map((window) => [key(window), window]),
+      previous.facts.quota.windows.map((window) => [
+        quotaWindowKey(window),
+        window,
+      ]),
     )
     const merged = fresh.map((window) => {
-      const prior = priorWindows.get(key(window))
+      const prior = priorWindows.get(quotaWindowKey(window))
       if (
         !prior ||
         prior.resetTime === undefined ||
@@ -124,9 +120,9 @@ export function acceptTelemetrySnapshot(
         ? { ...window, retainedAmounts }
         : window
     })
-    const known = new Set(fresh.map(key))
+    const known = new Set(fresh.map(quotaWindowKey))
     const stale = previous.facts.quota.windows
-      .filter((window) => !known.has(key(window)))
+      .filter((window) => !known.has(quotaWindowKey(window)))
       .map((window) => ({
         ...window,
         status: OBSERVATION_STATUSES.Stale,

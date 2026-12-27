@@ -280,6 +280,8 @@ export function buildAggregateSettingsSnapshotEvent(
       taskNotifications.balance_history_capture_task_enabled,
     task_notifications_site_announcements_task_enabled:
       taskNotifications.site_announcements_task_enabled,
+    task_notifications_credential_allowance_task_enabled:
+      taskNotifications.credential_allowance_task_enabled,
     task_notifications_third_party_channel_count:
       taskNotifications.third_party_channel_count,
     task_notifications_task_enabled_count: taskNotifications.task_enabled_count,

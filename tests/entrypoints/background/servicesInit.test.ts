@@ -8,6 +8,7 @@ const {
   modelSyncInitMock,
   autoCheckinInitMock,
   dailyBalanceInitMock,
+  credentialTelemetryInitMock,
   modelMetadataInitMock,
   autoRefreshInitMock,
   redemptionAssistInitMock,
@@ -22,6 +23,7 @@ const {
   modelSyncInitMock: vi.fn(),
   autoCheckinInitMock: vi.fn(),
   dailyBalanceInitMock: vi.fn(),
+  credentialTelemetryInitMock: vi.fn().mockResolvedValue(undefined),
   modelMetadataInitMock: vi.fn(),
   autoRefreshInitMock: vi.fn(),
   redemptionAssistInitMock: vi.fn(),
@@ -65,6 +67,10 @@ vi.mock("~/services/history/dailyBalanceHistory/scheduler", () => ({
   dailyBalanceHistoryScheduler: { initialize: dailyBalanceInitMock },
 }))
 
+vi.mock("~/services/apiCredentialProfiles/telemetryScheduler", () => ({
+  credentialTelemetryScheduler: { initialize: credentialTelemetryInitMock },
+}))
+
 vi.mock("~/services/models/modelMetadata", () => ({
   modelMetadataService: { initialize: modelMetadataInitMock },
 }))
@@ -96,9 +102,8 @@ describe("initializeServices alarm bootstrap ordering", () => {
   })
 
   it("starts alarm-based schedulers before awaiting i18n", async () => {
-    const { initializeServices } = await import(
-      "~/entrypoints/background/servicesInit"
-    )
+    const { initializeServices } =
+      await import("~/entrypoints/background/servicesInit")
 
     const alarmInitCalled = {
       usageHistory: false,
@@ -185,6 +190,10 @@ describe("initializeServices alarm bootstrap ordering", () => {
     expect(modelSyncInit).toHaveBeenCalledTimes(1)
     expect(autoCheckinInit).toHaveBeenCalledTimes(1)
     expect(dailyBalanceInit).toHaveBeenCalledTimes(1)
+    expect(credentialTelemetryInitMock).toHaveBeenCalledTimes(1)
+    expect(credentialTelemetryInitMock).toHaveBeenCalledBefore(
+      initBackgroundI18nMock,
+    )
     expect(releaseUpdateInit).toHaveBeenCalledTimes(1)
     expect(productAnnouncementInit).toHaveBeenCalledTimes(1)
     expect(newApiOwnedSessionInit).toHaveBeenCalledTimes(1)
@@ -214,9 +223,8 @@ describe("initializeServices alarm bootstrap ordering", () => {
     autoRefreshInitMock.mockResolvedValue(undefined)
     redemptionAssistInitMock.mockResolvedValue(undefined)
     legacyChannelConfigMigrationInitMock.mockReturnValue(new Promise(() => {}))
-    const { initializeServices } = await import(
-      "~/entrypoints/background/servicesInit"
-    )
+    const { initializeServices } =
+      await import("~/entrypoints/background/servicesInit")
 
     await expect(initializeServices()).resolves.toBeUndefined()
 
@@ -227,9 +235,8 @@ describe("initializeServices alarm bootstrap ordering", () => {
   })
 
   it("deduplicates concurrent initialization and skips re-initialization after success", async () => {
-    const { initializeServices } = await import(
-      "~/entrypoints/background/servicesInit"
-    )
+    const { initializeServices } =
+      await import("~/entrypoints/background/servicesInit")
 
     let resolveI18n: (() => void) | undefined
     initBackgroundI18nMock.mockImplementation(
@@ -293,9 +300,8 @@ describe("initializeServices alarm bootstrap ordering", () => {
   })
 
   it("continues initializing non-alarm services when i18n and an alarm scheduler fail", async () => {
-    const { initializeServices } = await import(
-      "~/entrypoints/background/servicesInit"
-    )
+    const { initializeServices } =
+      await import("~/entrypoints/background/servicesInit")
 
     initBackgroundI18nMock.mockRejectedValueOnce(new Error("i18n failed"))
     usageInitMock.mockResolvedValue(undefined)

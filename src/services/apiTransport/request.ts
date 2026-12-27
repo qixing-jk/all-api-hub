@@ -833,13 +833,16 @@ const _fetchApi = async <T>(
 export async function fetchApiResponse<T = unknown>(
   request: ApiTransportRequest,
   options: FetchApiOptions,
+  /** Preserve HTTP status and headers for callers that do not consume error bodies. */
+  allowUndecodableErrorBody = false,
 ): Promise<ApiTransportResponse<T>> {
   return await _fetchApiWithMapper<T, ApiTransportResponse<T>>(
     request,
     options,
     false,
     (response) => {
-      if (response.decodeError) throw response.decodeError
+      if (response.decodeError && !allowUndecodableErrorBody)
+        throw response.decodeError
       return {
         ok: response.ok,
         status: response.status,

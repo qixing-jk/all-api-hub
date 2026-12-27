@@ -58,6 +58,8 @@ export const SETTINGS_ANCHORS = {
     "task-notifications-balanceHistoryCapture",
   TASK_NOTIFICATIONS_SITE_ANNOUNCEMENTS:
     "task-notifications-site-announcements",
+  TASK_NOTIFICATIONS_CREDENTIAL_ALLOWANCE:
+    "task-notifications-credentialAllowance",
   SITE_ANNOUNCEMENT_NOTIFICATIONS: "site-announcement-notifications",
   SITE_ANNOUNCEMENT_NOTIFICATIONS_ENABLED:
     "site-announcement-notifications-enabled",

@@ -1,4 +1,7 @@
-import { fetchNotification } from "~/services/notifications/delivery/http"
+import {
+  fetchNotification,
+  type NotificationDispatch,
+} from "~/services/notifications/delivery/http"
 import { getNotificationParsedErrorMessage } from "~/services/notifications/delivery/httpErrors"
 import type { TaskNotificationContent } from "~/services/notifications/taskNotificationContracts"
 import {
@@ -42,6 +45,7 @@ function getDingtalkErrcode(body: DingtalkWebhookResponseBody | null) {
 export async function sendDingtalkNotification(
   content: TaskNotificationContent,
   config: TaskNotificationPreferences["channels"][typeof TASK_NOTIFICATION_CHANNELS.Dingtalk],
+  dispatch?: NotificationDispatch,
 ): Promise<boolean> {
   const webhookInput = config.webhookKey.trim()
   if (!webhookInput) {
@@ -89,6 +93,7 @@ export async function sendDingtalkNotification(
 
   const response = await fetchNotification(webhookUrl.toString(), {
     method: "POST",
+    ...dispatch,
     headers: {
       "Content-Type": "application/json;charset=utf-8",
     },

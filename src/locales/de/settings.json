@@ -1132,6 +1132,7 @@
     "taskDescriptions": {
       "autoCheckin": "Benachrichtigung nach Abschluss des täglichen automatischen Check-ins und der automatischen Wiederholungsläufe.",
       "balanceHistoryCapture": "Benachrichtigung nach Abschluss der Erfassung des Tagesendsaldoverlaufs.",
+      "credentialAllowance": "Benachrichtigen, wenn Kontingent oder Guthaben knapp oder aufgebraucht ist oder ein Schlüssel bald abläuft oder abgelaufen ist.",
       "managedSiteModelSync": "Benachrichtigung nach Abschluss der geplanten Modellsynchronisierung für die verwaltete Website.",
       "usageHistorySync": "Benachrichtigung nach Abschluss der geplanten Synchronisierung des Nutzungsverlaufs.",
       "webdavAutoSync": "Benachrichtigung nach Abschluss der geplanten automatischen WebDAV-Synchronisierung."
@@ -1139,6 +1140,7 @@
     "tasks": {
       "autoCheckin": "Automatischer Check-in",
       "balanceHistoryCapture": "Erfassung des Tagesendsaldos",
+      "credentialAllowance": "Credential-Allowance-Warnungen",
       "managedSiteModelSync": "Modellsynchronisierung",
       "usageHistorySync": "Synchronisierung des Nutzungsverlaufs",
       "webdavAutoSync": "Automatische WebDAV-Synchronisierung"

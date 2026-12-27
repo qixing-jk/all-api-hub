@@ -5,17 +5,19 @@ import {
   prepareTelemetrySecrets,
   TelemetryEndpointError,
 } from "~/services/apiCredentialProfiles/telemetry/attempts"
-import type { TelemetryPatch } from "~/services/apiCredentialProfiles/telemetry/contracts"
+import type {
+  TelemetryPatch,
+  TelemetryQuery,
+} from "~/services/apiCredentialProfiles/telemetry/contracts"
 import { fetchTelemetryJson } from "~/services/apiCredentialProfiles/telemetry/transport"
 import {
   parseNonNegativeInteger,
   requireUsdDecimal,
 } from "~/services/apiService/teamorouter/parsing"
-import {
-  API_CREDENTIAL_TELEMETRY_SOURCES,
-  type ApiCredentialProfile,
-} from "~/types/apiCredentialProfiles"
+import { API_CREDENTIAL_TELEMETRY_SOURCES } from "~/types/apiCredentialProfiles"
 import { isRecord } from "~/utils/core/object"
+
+import { getRetryAfterDelayMs } from "./retryAfter"
 
 export const TEAMOROUTER_TELEMETRY_ENDPOINTS = {
   balance: "/v1/billing/balance",
@@ -46,7 +48,7 @@ function readCount(value: unknown, endpoint: string): number {
 
 /** API-key telemetry contract: https://teamorouter.com/docs/open-api. */
 export async function queryTeamorouterUsage(
-  profile: ApiCredentialProfile,
+  profile: TelemetryQuery,
 ): Promise<AdapterSuccess> {
   const now = new Date()
   const start = new Date(now)
@@ -60,6 +62,7 @@ export async function queryTeamorouterUsage(
   const read = async (endpoint: string) =>
     (
       await fetchTelemetryJson({
+        beforeDispatch: profile.beforeDispatch,
         baseUrl: new URL(profile.baseUrl).origin,
         bearerToken: profile.apiKey,
         requestHeaders: profile.requestHeaders,
@@ -150,6 +153,8 @@ export async function queryTeamorouterUsage(
     throw new TelemetryEndpointError(
       attempts[0]?.message ?? "TeamoRouter telemetry unavailable",
       TEAMOROUTER_TELEMETRY_ENDPOINTS.balance,
+      false,
+      getRetryAfterDelayMs(attempts),
     )
   return {
     source: API_CREDENTIAL_TELEMETRY_SOURCES.TeamorouterUsage,

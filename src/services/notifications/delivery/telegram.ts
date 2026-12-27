@@ -1,3 +1,4 @@
+import type { NotificationDispatch } from "~/services/notifications/delivery/http"
 import { getNotificationHttpErrorMessage } from "~/services/notifications/delivery/httpErrors"
 import type { TaskNotificationContent } from "~/services/notifications/taskNotificationContracts"
 import {
@@ -14,6 +15,7 @@ const TELEGRAM_NOTIFICATION_LABEL_KEY =
 export async function sendTelegramNotification(
   content: TaskNotificationContent,
   config: TaskNotificationPreferences["channels"][typeof TASK_NOTIFICATION_CHANNELS.Telegram],
+  dispatch?: NotificationDispatch,
 ): Promise<boolean> {
   const botToken = config.botToken.trim()
   const chatId = config.chatId.trim()
@@ -21,10 +23,12 @@ export async function sendTelegramNotification(
     throw new Error(t("settings:taskNotifications.test.telegramMissingConfig"))
   }
 
+  if (dispatch?.beforeDispatch) await dispatch.beforeDispatch()
   const response = await fetch(
     `https://api.telegram.org/bot${encodeURIComponent(botToken)}/sendMessage`,
     {
       method: "POST",
+      signal: dispatch?.signal,
       headers: {
         "Content-Type": "application/json",
       },

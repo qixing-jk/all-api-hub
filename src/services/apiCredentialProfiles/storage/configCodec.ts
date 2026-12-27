@@ -5,7 +5,10 @@ import {
   normalizeProfileLinks,
 } from "~/services/apiCredentialProfiles/links/storage"
 import type { ApiCredentialProfileCreateInput } from "~/services/apiCredentialProfiles/storage/contracts"
-import { coerceApiCredentialTelemetryCustomEndpoint } from "~/services/apiCredentialProfiles/telemetry/config"
+import {
+  coerceApiCredentialTelemetryCustomEndpoint,
+  reminderDate,
+} from "~/services/apiCredentialProfiles/telemetry/config"
 import { coerceTelemetrySnapshot } from "~/services/apiCredentialProfiles/telemetry/snapshotCodec"
 import { normalizeHeaderOverrides } from "~/services/apiTransport/headerOverrides"
 import {
@@ -290,16 +293,36 @@ export function dedupeProfiles(profiles: ApiCredentialProfile[]): {
       newerTelemetryConfig,
       olderTelemetryConfig,
     )
-    const telemetrySnapshot = mergeTelemetrySnapshot(
-      isSameTelemetryConfig(newerTelemetryConfig, telemetryConfig)
-        ? newer.telemetrySnapshot
-        : undefined,
-      isSameTelemetryConfig(olderTelemetryConfig, telemetryConfig) &&
-        JSON.stringify(normalizeHeaderOverrides(older.requestHeaders)) ===
-          JSON.stringify(normalizeHeaderOverrides(newer.requestHeaders))
-        ? older.telemetrySnapshot
-        : undefined,
+    const newerMatches = isSameTelemetryConfig(
+      newerTelemetryConfig,
+      telemetryConfig,
     )
+    const olderMatches =
+      isSameTelemetryConfig(olderTelemetryConfig, telemetryConfig) &&
+      JSON.stringify(normalizeHeaderOverrides(older.requestHeaders)) ===
+        JSON.stringify(normalizeHeaderOverrides(newer.requestHeaders))
+    const telemetrySnapshot = mergeTelemetrySnapshot(
+      newerMatches ? newer.telemetrySnapshot : undefined,
+      olderMatches ? older.telemetrySnapshot : undefined,
+    )
+    // A rename can win the profile merge without undoing a pause or resume.
+    const expiry = reminderDate({
+      ...newer,
+      telemetryConfig,
+      telemetrySnapshot,
+    })
+    const reminder = [newerMatches && newer, olderMatches && older]
+      .filter(
+        (item): item is ApiCredentialProfile =>
+          !!item &&
+          !!expiry &&
+          reminderDate(item) === expiry &&
+          (item.pausedExpiry === expiry || !!item.expiryReminderUpdatedAt),
+      )
+      .sort(
+        (a, b) =>
+          (b.expiryReminderUpdatedAt ?? 0) - (a.expiryReminderUpdatedAt ?? 0),
+      )[0]
 
     byIdentity.set(key, {
       ...newer,
@@ -309,6 +332,9 @@ export function dedupeProfiles(profiles: ApiCredentialProfile[]): {
       // The latest recorded source wins; an empty re-save must not wipe a
       // previously recorded one.
       sourceUrl: newer.sourceUrl || older.sourceUrl,
+      pausedExpiry: reminder?.pausedExpiry,
+      pausedBeforeExpiry: reminder?.pausedBeforeExpiry,
+      expiryReminderUpdatedAt: reminder?.expiryReminderUpdatedAt,
       telemetryConfig,
       telemetrySnapshot,
     })
@@ -436,6 +462,11 @@ export function coerceApiCredentialProfilesConfigWithRemap(
       telemetryConfig: coerceApiCredentialTelemetryConfig(
         candidate.telemetryConfig,
         { baseUrl },
+      ),
+      pausedExpiry: coerceOptionalTimestamp(candidate.pausedExpiry),
+      pausedBeforeExpiry: candidate.pausedBeforeExpiry === true || undefined,
+      expiryReminderUpdatedAt: coerceOptionalTimestamp(
+        candidate.expiryReminderUpdatedAt,
       ),
       telemetrySnapshot: coerceTelemetrySnapshot(candidate.telemetrySnapshot),
       ...(candidate.telemetryRefreshGeneration !== undefined

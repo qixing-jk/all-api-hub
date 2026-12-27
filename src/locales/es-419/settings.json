@@ -1136,6 +1136,7 @@
     "taskDescriptions": {
       "autoCheckin": "Notificar después de que finalicen el check-in automático diario y los reintentos automáticos.",
       "balanceHistoryCapture": "Notificar después de que finalice la captura de historial de saldo al cierre del día.",
+      "credentialAllowance": "Avisar cuando quede poca cuota o saldo, cuando se agoten o cuando una clave esté por vencer o haya vencido.",
       "managedSiteModelSync": "Notificar después de que finalice la sincronización programada de modelos de sitio administrado.",
       "usageHistorySync": "Notificar después de que finalice la sincronización programada de historial de uso.",
       "webdavAutoSync": "Notificar después de que finalice la sincronización automática programada de WebDAV."
@@ -1143,6 +1144,7 @@
     "tasks": {
       "autoCheckin": "Check-in automático",
       "balanceHistoryCapture": "Captura de saldo de cierre del día",
+      "credentialAllowance": "Alertas de margen de credenciales",
       "managedSiteModelSync": "Sincronización de modelos",
       "usageHistorySync": "Sincronización de historial de uso",
       "webdavAutoSync": "Sincronización automática WebDAV"

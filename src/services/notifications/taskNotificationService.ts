@@ -1,9 +1,15 @@
 import { BASIC_SETTINGS_TAB_IDS } from "~/constants/basicSettingsTabs"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { SETTINGS_ANCHORS } from "~/constants/settingsAnchors"
+import { runAbortableTask } from "~/services/apiTransport/abortableTask"
+import { USER_PREFERENCES_STORAGE_KEYS } from "~/services/core/storageKeys"
 import { sendBrowserNotification } from "~/services/notifications/delivery/browser"
 import { sendDingtalkNotification } from "~/services/notifications/delivery/dingtalk"
 import { sendFeishuNotification } from "~/services/notifications/delivery/feishu"
+import {
+  NOTIFICATION_REQUEST_TIMEOUT_MS,
+  type NotificationDispatch,
+} from "~/services/notifications/delivery/http"
 import { sendNtfyNotification } from "~/services/notifications/delivery/ntfy"
 import { sendTelegramNotification } from "~/services/notifications/delivery/telegram"
 import { sendWebhookNotification } from "~/services/notifications/delivery/webhook"
@@ -37,6 +43,7 @@ import {
   clearNotification,
   onNotificationClicked,
 } from "~/utils/browser/notifications"
+import { onStorageChanged } from "~/utils/browser/storage"
 import { getErrorMessage } from "~/utils/core/error"
 import { createLogger } from "~/utils/core/logger"
 import { t } from "~/utils/i18n/core"
@@ -74,6 +81,9 @@ const TASK_NAVIGATION_TARGETS: Record<
   },
   [TASK_NOTIFICATION_TASKS.SiteAnnouncements]: {
     menuItemId: MENU_ITEM_IDS.SITE_ANNOUNCEMENTS,
+  },
+  [TASK_NOTIFICATION_TASKS.CredentialAllowance]: {
+    menuItemId: MENU_ITEM_IDS.API_CREDENTIAL_PROFILES,
   },
 }
 
@@ -115,6 +125,42 @@ async function sendConfiguredChannels(
 ): Promise<boolean> {
   const deliveryResults: boolean[] = []
   const channels = taskNotifications.channels
+  const credentialAlert =
+    payload.task === TASK_NOTIFICATION_TASKS.CredentialAllowance
+  // Re-read destinations after a pending send. Watch for preference edits while
+  // checking the profile so neither async read can invalidate the other.
+  const canDeliver = async (channel: TaskNotificationChannel) => {
+    let changed: boolean
+    const unsubscribe = onStorageChanged((changes, area) => {
+      if (
+        area === "local" &&
+        changes[USER_PREFERENCES_STORAGE_KEYS.USER_PREFERENCES]
+      )
+        changed = true
+    })
+    try {
+      // One unrelated preference edit need not suppress the alert. Defer
+      // delivery if the settings keep changing during both checks.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        changed = false
+        const prefs = await userPreferences.getPreferencesStrict()
+        const current = normalizeTaskNotificationPreferences(
+          prefs.taskNotifications,
+        )
+        if (
+          !isTaskNotificationEnabled(payload, current, options) ||
+          JSON.stringify(current.channels[channel]) !==
+            JSON.stringify(channels[channel]) ||
+          (options.isCurrent && !(await options.isCurrent()))
+        )
+          return false
+        if (!changed) return true
+      }
+      return false
+    } finally {
+      unsubscribe()
+    }
+  }
   const requestedChannels = options.channels
   const isSingleChannelTest = options.surfaceErrors && requestedChannels
   const shouldSendChannel = (channel: TaskNotificationChannel) =>
@@ -138,72 +184,104 @@ async function sendConfiguredChannels(
     shouldSendChannel(TASK_NOTIFICATION_CHANNELS.Browser) &&
     channels[TASK_NOTIFICATION_CHANNELS.Browser].enabled
   ) {
-    const delivered = await sendBrowserNotification(payload, content)
-    if (!delivered && options.surfaceErrors) {
-      throw new Error(t("settings:taskNotifications.test.browserFailed"))
+    try {
+      const delivered = await sendBrowserNotification(
+        payload,
+        content,
+        credentialAlert
+          ? () => canDeliver(TASK_NOTIFICATION_CHANNELS.Browser)
+          : undefined,
+      )
+      if (!delivered && options.surfaceErrors) {
+        throw new Error(t("settings:taskNotifications.test.browserFailed"))
+      }
+      deliveryResults.push(delivered)
+    } catch (error) {
+      if (!credentialAlert) throw error
+      handleChannelFailure(TASK_NOTIFICATION_CHANNELS.Browser, error)
     }
-    deliveryResults.push(delivered)
   }
 
   // Keep delivery sequential and isolate each network channel's failure.
   const networkDeliveries: Array<{
     channel: TaskNotificationChannel
-    send: () => Promise<boolean>
+    send: (dispatch?: NotificationDispatch) => Promise<boolean>
   }> = [
     {
       channel: TASK_NOTIFICATION_CHANNELS.Telegram,
-      send: () =>
+      send: (dispatch) =>
         sendTelegramNotification(
           content,
           channels[TASK_NOTIFICATION_CHANNELS.Telegram],
+          dispatch,
         ),
     },
     {
       channel: TASK_NOTIFICATION_CHANNELS.Feishu,
-      send: () =>
+      send: (dispatch) =>
         sendFeishuNotification(
           content,
           channels[TASK_NOTIFICATION_CHANNELS.Feishu],
+          dispatch,
         ),
     },
     {
       channel: TASK_NOTIFICATION_CHANNELS.Dingtalk,
-      send: () =>
+      send: (dispatch) =>
         sendDingtalkNotification(
           content,
           channels[TASK_NOTIFICATION_CHANNELS.Dingtalk],
+          dispatch,
         ),
     },
     {
       channel: TASK_NOTIFICATION_CHANNELS.Wecom,
-      send: () =>
+      send: (dispatch) =>
         sendWecomNotification(
           content,
           channels[TASK_NOTIFICATION_CHANNELS.Wecom],
+          dispatch,
         ),
     },
     {
       channel: TASK_NOTIFICATION_CHANNELS.Ntfy,
-      send: () =>
+      send: (dispatch) =>
         sendNtfyNotification(
           content,
           channels[TASK_NOTIFICATION_CHANNELS.Ntfy],
+          dispatch,
         ),
     },
     {
       channel: TASK_NOTIFICATION_CHANNELS.Webhook,
-      send: () =>
+      send: (dispatch) =>
         sendWebhookNotification(
           payload,
           content,
           channels[TASK_NOTIFICATION_CHANNELS.Webhook],
+          dispatch,
         ),
     },
   ]
   for (const { channel, send } of networkDeliveries) {
     if (!shouldSendChannel(channel) || !channels[channel].enabled) continue
     try {
-      deliveryResults.push(await send())
+      const beforeDispatch = async () => {
+        if (!(await canDeliver(channel)))
+          throw new Error("Credential notification is no longer current")
+      }
+      // Keep the deadline alive through response parsing, even if the server
+      // sends headers and then stalls before delivering the body.
+      deliveryResults.push(
+        credentialAlert
+          ? await runAbortableTask(
+              (signal) => send({ signal, beforeDispatch }),
+              {
+                timeoutMs: NOTIFICATION_REQUEST_TIMEOUT_MS,
+              },
+            )
+          : await send(),
+      )
     } catch (error) {
       handleChannelFailure(channel, error)
     }
@@ -227,7 +305,10 @@ export async function notifyTaskResult(
   options?: TaskNotificationDeliveryOptions,
 ): Promise<boolean> {
   try {
-    const prefs = await userPreferences.getPreferences()
+    const prefs =
+      payload.task === TASK_NOTIFICATION_TASKS.CredentialAllowance
+        ? await userPreferences.getPreferencesStrict()
+        : await userPreferences.getPreferences()
     const taskNotifications = normalizeTaskNotificationPreferences(
       prefs.taskNotifications,
     )

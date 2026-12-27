@@ -96,10 +96,27 @@ The credential library treats "how much is left" as a first-class concern: codin
 - **Quota windows**: Remaining percentage is shown as a progress bar, together with remaining / limit and a reset countdown (for example, "resets in 2 hours 14 minutes"). Hover the countdown to see the exact reset time.
 - **Balances**: Besides the amount itself, if the provider also reports today's spend, the library estimates how many days the balance lasts at today's usage.
 
-Allowance levels are a local presentation aid to help you prioritize; they **do not mean the provider will actually disable or throttle your key**:
+The extension uses the same allowance levels for the display and alerts to help you decide which keys need attention. **A low or critical level does not mean the provider will disable or throttle your key.**
 
 - Quota windows: below 20% remaining is critical, below 50% is low.
 - Balances: fewer than 3 days at today's spend is critical, fewer than 7 days is low; without today's spend no estimate is shown, only the balance.
+- For New API keys with a total quota limit, the same thresholds apply to the percentage remaining. Unlimited keys skip this check. If the provider also reports the account wallet balance, you get a separate alert when it reaches zero or falls below it.
+
+### Usage Forecasts and Key Expiry
+
+When a quota window includes enough timing and usage data, expand the credential to compare the percentage of quota used with the percentage of time elapsed. A marker on the progress bar shows how much quota would remain at a steady pace. If you’re on track to run out before the reset, you’ll also see an estimate of how long the remaining quota will last. The estimate changes with usage. Your pace alone never triggers an alert.
+
+A warning appears below the key field when the provider confirms that the key expires in less than 7 days or has already expired. Before expiry, the warning shows the time remaining and the exact expiry date together, for example, “Expires in 3d (12/30/2026, 3:30 PM)”. For the first 7 days after expiry, it shows how long ago the key expired. Hover over the time with the dotted underline, focus it with Tab or tap it to see the exact expiry date and time. The date appears directly if the key expired more than 7 days ago, a replacement key is still expired or a custom source cannot be matched to the key.
+
+If you pause advance warnings, you’ll still get an alert when the key expires. Warnings resume automatically when you replace the key or the provider changes the expiry date. A date you enter locally serves only as a reminder. If a query uses a separate token or a custom endpoint on another site, the date it returns cannot confirm whether the current key has expired.
+
+If a check fails or a retry is pending, reminders show the last confirmed key expiry. They do not reuse old quota or balance readings. After a failed check, the row shows the last confirmed date for expiring or expired keys and lets you pause or resume that reminder. Replacing the key, changing or disabling the query, or a successful check that no longer confirms that date stops reminders based on it. An overridden Authorization header also prevents confirmation of the current key’s expiry. Editing profiles in an older version can clear pauses. Check them again after upgrading.
+
+Select **Replace key → Save and check** to save the new key before checking it. If the check fails or the provider returns no date, select **Check again** without saving the key again.
+
+The extension normally checks models and usage in the background every 30 minutes, including for older credentials with no query method set. It waits longer after repeated failures or when the provider asks it to retry later. Checks continue even if you turn off [credential allowance alerts](./task-notifications.md). To stop background checks for a credential, set its query method to **Disabled**.
+
+If the browser’s extension background process cannot use Web Locks, scheduled checks skip network requests and writes to the credential library to protect your edits. Previously confirmed expiry dates can still trigger reminders. You can refresh models and usage manually. After you update or switch to a browser that supports Web Locks, automatic queries resume at the next eligible scheduled check.
 
 ### Displayable Metrics
 

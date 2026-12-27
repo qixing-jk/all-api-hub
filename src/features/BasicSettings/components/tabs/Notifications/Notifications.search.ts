@@ -101,6 +101,21 @@ const TASK_NOTIFICATION_TASK_SEARCH_CONTROLS = [
     keywords: ["notification", "balance history", "capture"],
   },
   {
+    searchId: "control:task-notifications-credential-allowance",
+    targetId: SETTINGS_ANCHORS.TASK_NOTIFICATIONS_CREDENTIAL_ALLOWANCE,
+    labelKey: "settings:taskNotifications.tasks.credentialAllowance",
+    descriptionKey:
+      "settings:taskNotifications.taskDescriptions.credentialAllowance",
+    keywords: [
+      "notification",
+      "credential",
+      "allowance",
+      "quota",
+      "runway",
+      "余量",
+    ],
+  },
+  {
     searchId: "control:task-notifications-site-announcements",
     targetId: SETTINGS_ANCHORS.TASK_NOTIFICATIONS_SITE_ANNOUNCEMENTS,
     labelKey: "settings:taskNotifications.siteAnnouncements.enable",

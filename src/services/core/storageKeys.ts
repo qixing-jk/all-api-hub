@@ -261,6 +261,8 @@ export const API_CREDENTIAL_PROFILES_STORAGE_KEYS = {
   API_CREDENTIAL_PROFILES: "api_credential_profiles",
   /** Local admission clock; never restored from a credential backup. */
   TELEMETRY_GENERATION: "api_credential_telemetry_generation",
+  ALLOWANCE_ALERT_STATE: "api_credential_allowance_alert_state_v1",
+  TELEMETRY_BACKOFF: "api_credential_telemetry_backoff_v1",
 } as const
 
 export const CHANNEL_CONFIG_STORAGE_KEYS = {

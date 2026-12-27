@@ -434,7 +434,7 @@ for (const scenario of [
             "History keeps measurements, without individual request details",
         })
         await expect(historyTooltip).toBeVisible()
-        await expect(historyTooltip).toHaveCSS("opacity", "0.9")
+        await expect(historyTooltip).toHaveCSS("opacity", "1")
         await expect
           .poll(() =>
             historyTooltip.evaluate((element) =>

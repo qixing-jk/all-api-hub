@@ -276,6 +276,7 @@ export interface FetchApiOptions {
 }
 
 export interface OpenAIAuthParams {
+  beforeDispatch?: () => Promise<void>
   requestHeaders?: Record<string, string>
   requestScheduling?: RequestScheduling
   baseUrl: string

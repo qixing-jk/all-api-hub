@@ -62,6 +62,7 @@ const discoverOpenAICompatibleModelPayload = async <T>(
   if (!baseUrl) throw new Error("Invalid OpenAI-compatible API base URL")
   const candidateBaseUrls = resolveCandidateModelBaseUrls(baseUrl)
   const request = {
+    beforeDispatch: params.beforeDispatch,
     requestHeaders: params.requestHeaders,
     ...(params.requestScheduling
       ? { requestScheduling: params.requestScheduling }

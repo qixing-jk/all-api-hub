@@ -238,3 +238,129 @@ describe("apiCredentialProfilesStorage", () => {
     ).toBe(true)
   })
 })
+
+it.each([
+  { requestHeaders: { "x-plan": "other" } },
+  { telemetryConfig: { mode: "disabled" as const } },
+])(
+  "does not save a replacement after the query changed in another window (%j)",
+  async (updates) => {
+    const storage = apiCredentialProfilesStorage
+    const original = await storage.createProfile({
+      name: "draft",
+      apiType: "openai-compatible",
+      baseUrl: "https://draft.example",
+      apiKey: "before",
+    })
+    await storage.updateProfile(original.id, updates)
+    await expect(
+      storage.updateProfile(original.id, { apiKey: "after" }, original),
+    ).rejects.toThrow("Credential changed")
+    expect(await storage.getProfileById(original.id)).toMatchObject({
+      ...updates,
+      apiKey: "before",
+    })
+  },
+)
+
+it("preserves the latest reminder choice through renaming and merging a backup", async () => {
+  const storage = apiCredentialProfilesStorage
+  const original = await storage.createProfile({
+    name: "Before",
+    apiType: "openai-compatible",
+    baseUrl: "https://merge.example",
+    apiKey: "demo",
+  })
+  const snapshot = {
+    health: { status: SiteHealthStatus.Healthy },
+    attempts: [],
+    lastSyncTime: 1000,
+    facts: { usage: { expiresAt: 900 } },
+  }
+  const { profile } = await storage.updateTelemetrySnapshot(
+    original.id,
+    snapshot,
+  )
+  const unpaused = await storage.exportConfig()
+  await storage.setExpiryPaused(profile, true, 800)
+  const renamed = await storage.updateProfile(profile.id, { name: "After" })
+  expect(renamed).toMatchObject({ pausedExpiry: 900, pausedBeforeExpiry: true })
+  unpaused.profiles.find((item) => item.id === profile.id)!.updatedAt =
+    renamed.updatedAt + 1
+  await storage.mergeConfig(unpaused)
+  expect(await storage.getProfileById(profile.id)).toMatchObject({
+    name: "Before",
+    pausedExpiry: 900,
+    pausedBeforeExpiry: true,
+  })
+  const paused = await storage.exportConfig()
+  await storage.setExpiryPaused(profile, false)
+  await storage.mergeConfig(paused)
+  expect(
+    (await storage.getProfileById(profile.id))?.pausedExpiry,
+  ).toBeUndefined()
+  const resumed = await storage.exportConfig()
+  delete paused.profiles.find((item) => item.id === profile.id)!
+    .expiryReminderUpdatedAt
+  // A dated resume also wins against older backups in either merge direction.
+  await storage.mergeConfig(paused)
+  expect(
+    (await storage.getProfileById(profile.id))?.pausedExpiry,
+  ).toBeUndefined()
+  await storage.importConfig(paused)
+  await storage.mergeConfig(resumed)
+  expect(
+    (await storage.getProfileById(profile.id))?.pausedExpiry,
+  ).toBeUndefined()
+  await storage.updateTelemetrySnapshot(profile.id, {
+    ...snapshot,
+    lastSyncTime: 2000,
+    facts: { usage: { expiresAt: 950 } },
+  })
+  await storage.mergeConfig(paused)
+  expect(
+    (await storage.getProfileById(profile.id))?.pausedExpiry,
+  ).toBeUndefined()
+})
+
+it("only pauses the current expiry, rejecting stale edits after replacement", async () => {
+  const storage = apiCredentialProfilesStorage
+  const original = await storage.createProfile({
+    name: "pause",
+    apiType: "openai-compatible",
+    baseUrl: "https://pause.example",
+    apiKey: "demo",
+  })
+  const snapshot = {
+    health: { status: SiteHealthStatus.Healthy },
+    attempts: [],
+    lastSyncTime: 1000,
+    facts: { usage: { expiresAt: 900 } },
+  }
+  const { profile } = await storage.updateTelemetrySnapshot(
+    original.id,
+    snapshot,
+  )
+  await storage.setExpiryPaused(profile, true)
+  expect((await storage.getProfileById(profile.id))?.pausedExpiry).toBe(900)
+  await storage.updateTelemetrySnapshot(profile.id, {
+    ...snapshot,
+    facts: { usage: { expiresAt: 950 } },
+  })
+  expect(
+    (await storage.getProfileById(profile.id))?.pausedExpiry,
+  ).toBeUndefined()
+  await expect(storage.setExpiryPaused(profile, true)).rejects.toThrow()
+  await storage.updateTelemetrySnapshot(profile.id, snapshot)
+  await storage.setExpiryPaused(profile, true)
+  const replaced = await storage.updateProfile(
+    profile.id,
+    { apiKey: "new" },
+    profile,
+  )
+  expect(replaced.pausedExpiry).toBeUndefined()
+  await expect(
+    storage.updateProfile(profile.id, { apiKey: "stale" }, profile),
+  ).rejects.toThrow()
+  expect((await storage.getProfileById(profile.id))?.apiKey).toBe("new")
+})

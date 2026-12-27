@@ -1614,6 +1614,7 @@ export type ProductAnalyticsEventPayloadMap = {
     usage_history_sync_task_enabled?: boolean
     balance_history_capture_task_enabled?: boolean
     site_announcements_task_enabled?: boolean
+    credential_allowance_task_enabled?: boolean
     third_party_channel_count?: number
     task_enabled_count?: number
     notification_enabled?: boolean
@@ -1718,6 +1719,7 @@ export type ProductAnalyticsEventPayloadMap = {
     task_notifications_usage_history_sync_task_enabled?: boolean
     task_notifications_balance_history_capture_task_enabled?: boolean
     task_notifications_site_announcements_task_enabled?: boolean
+    task_notifications_credential_allowance_task_enabled?: boolean
     task_notifications_third_party_channel_count?: number
     task_notifications_task_enabled_count?: number
     site_announcements_enabled?: boolean

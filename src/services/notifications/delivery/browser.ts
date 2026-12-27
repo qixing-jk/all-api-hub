@@ -21,6 +21,7 @@ const logger = createLogger("TaskNotificationService")
 export async function sendBrowserNotification(
   payload: TaskNotificationPayload,
   content: TaskNotificationContent,
+  canDeliver?: () => Promise<boolean>,
 ): Promise<boolean> {
   if (!hasNotificationsAPI()) {
     logger.warn("Task notification skipped: notifications API unavailable", {
@@ -39,6 +40,7 @@ export async function sendBrowserNotification(
     return false
   }
 
+  if (canDeliver && !(await canDeliver())) return false
   const createdId = await createNotification(
     getTaskNotificationId(payload.task),
     {

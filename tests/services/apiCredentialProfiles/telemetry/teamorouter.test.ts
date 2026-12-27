@@ -406,4 +406,32 @@ describe("TeamoRouter API credential telemetry", () => {
     )
     expect(JSON.stringify(snapshot)).not.toContain("private-routing-suffix")
   })
+  it.each(["{}", ""])(
+    "keeps the longest cooldown when every read fails with body %j",
+    async (body) => {
+      const profile = await apiCredentialProfilesStorage.createProfile({
+        name: "TeamoRouter",
+        apiType: "openai-compatible",
+        baseUrl: "https://teamorouter.com",
+        apiKey: "sk-example",
+      })
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(
+          async (input: RequestInfo | URL) =>
+            new Response(body, {
+              status: 503,
+              headers: {
+                "content-type": "application/json",
+                "retry-after": String(input).includes("costs") ? "7200" : "60",
+              },
+            }),
+        ),
+      )
+      const snapshot = await refreshApiCredentialProfileTelemetry(profile.id)
+      expect(snapshot.attempts).toContainEqual(
+        expect.objectContaining({ retryAfterMs: 7200000 }),
+      )
+    },
+  )
 })

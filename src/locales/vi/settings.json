@@ -1128,6 +1128,7 @@
     "taskDescriptions": {
       "autoCheckin": "Thông báo sau khi tự động điểm danh hằng ngày và tự động thử lại hoàn tất.",
       "balanceHistoryCapture": "Thông báo sau khi tự động chụp lịch sử số dư cuối ngày hoàn tất.",
+      "credentialAllowance": "Thông báo khi hạn mức hoặc số dư sắp hết hoặc đã hết, hoặc khi khóa sắp hết hạn hoặc đã hết hạn.",
       "managedSiteModelSync": "Thông báo sau khi đồng bộ mô hình định kỳ của trang tự triển khai hoàn tất.",
       "usageHistorySync": "Thông báo sau khi đồng bộ lịch sử sử dụng định kỳ hoàn tất.",
       "webdavAutoSync": "Thông báo sau khi tự động đồng bộ WebDAV định kỳ hoàn tất."
@@ -1135,6 +1136,7 @@
     "tasks": {
       "autoCheckin": "Tự động điểm danh",
       "balanceHistoryCapture": "Chụp lịch sử số dư cuối ngày",
+      "credentialAllowance": "Cảnh báo mức dư credential",
       "managedSiteModelSync": "Đồng bộ mô hình",
       "usageHistorySync": "Đồng bộ lịch sử sử dụng",
       "webdavAutoSync": "Tự động đồng bộ WebDAV"
