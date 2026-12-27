@@ -27,7 +27,7 @@ export async function keyEditor(
 ): Promise<AccountKeyResourceEditorDefinition<ApioneKeyChanges>> {
   const [groups, square] = await Promise.all([
     listGroups(request),
-    fetchSquare(request.abortSignal).catch(() => []),
+    fetchSquare(request).catch(() => []),
   ])
   const initialGroup = String(
     key?.pricingGroupId ||

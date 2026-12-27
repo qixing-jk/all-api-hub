@@ -19,7 +19,7 @@ function fromMicro(value: unknown) {
 export const apioneModelPricing: ModelPricingCapability = {
   runtimeKeyFallback: "account-pricing",
   async fetchPricing(request) {
-    const models = await fetchSquare(request.abortSignal)
+    const models = await fetchSquare(request)
     return {
       success: true,
       groupAccess: { kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.NOT_APPLICABLE },

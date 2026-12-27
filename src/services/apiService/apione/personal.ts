@@ -1,5 +1,12 @@
+import { SITE_TYPES } from "~/constants/siteType"
 import { APIONE_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
+import {
+  reportSiteRateLimit,
+  reserveSiteRequestTokenInLease,
+  resolveSiteRequestLimitKey,
+  withSiteApiRequestTask,
+} from "~/services/apiTransport/siteRequestLimiter"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import { executeIsolatedFunction } from "~/utils/browser/scripting"
 
@@ -21,7 +28,12 @@ async function personalOperation(
   origin: string,
   email: string,
   operation: Operation<string>,
-) {
+): Promise<{
+  status: number
+  retryAfter?: string
+  dispatched?: boolean
+  data?: unknown
+}> {
   if (location.origin !== origin || !email) return { status: 401 }
   const session = localStorage.getItem("apione.memberAccessToken")
   if (!session) return { status: 401 }
@@ -32,11 +44,18 @@ async function personalOperation(
     redirect: "error",
     headers,
   } as const
+  const status = (response: Response) => ({
+    status: response.status,
+    retryAfter:
+      response.status === 429
+        ? (response.headers.get("retry-after") ?? undefined)
+        : undefined,
+  })
   const identity = await fetch("/maxx-api/auth/session", options).catch(
     () => null,
   )
   if (!identity) return { status: 503 }
-  if (!identity.ok) return { status: identity.status }
+  if (!identity.ok) return status(identity)
   // An interrupted identity response precedes any key write. Keep the editor retryable.
   const identityBody = await identity.json().catch(() => null)
   if (!identityBody) return { status: 503 }
@@ -59,7 +78,7 @@ async function personalOperation(
     body,
   })
   if (!response.ok || method === "DELETE")
-    return { dispatched: true, status: response.status }
+    return { dispatched: true, ...status(response) }
   return {
     dispatched: true,
     status: response.status,
@@ -67,18 +86,23 @@ async function personalOperation(
   }
 }
 
-/** Bind each action to the saved owner, including after an editor was opened. */
-export async function personalRequest<T>(
+/** Keep both requests in one injection so the verified session never leaves the site. */
+function runPersonalOperation(
   request: ApiServiceRequest,
   operation: Operation,
-): Promise<T> {
-  if (new URL(request.baseUrl).origin !== APIONE_ORIGIN)
-    throw new ApiError("Invalid APIONE console origin")
-  const result = await withApioneConsole(async (id) => {
+) {
+  return withApioneConsole(async (id) => {
+    // The outer lease covers the operation. Charge auth/session separately
+    // without taking a second slot or admitting a queued background write.
+    const current = await reserveSiteRequestTokenInLease(
+      APIONE_ORIGIN,
+      request.abortSignal,
+      request.requestScheduling,
+    )
     request.abortSignal?.throwIfAborted()
-    // The isolated operation dispatches outside the shared transport. Admit
-    // writes here so the background job can capture the one-time response.
     if (operation.method) await request.beforeMutationDispatch?.()
+    request.abortSignal?.throwIfAborted()
+    if (!current()) throw new ApiError("APIONE request paused before dispatch")
     const result = await executeIsolatedFunction(id, personalOperation, [
       APIONE_ORIGIN,
       String(request.auth.userId ?? ""),
@@ -89,6 +113,11 @@ export async function personalRequest<T>(
       if (operation.method) request.observer?.onDispatch()
       throw error
     })
+    if (result?.status === 429)
+      reportSiteRateLimit(
+        resolveSiteRequestLimitKey(APIONE_ORIGIN),
+        result.retryAfter,
+      )
     if (!operation.method || !request.observer) return result
     // The isolated script cannot call extension callbacks. Relay its evidence;
     // a lost bridge response cannot prove the write never reached APIONE.
@@ -103,6 +132,22 @@ export async function personalRequest<T>(
     }
     return result
   })
+}
+
+/** Bind each action to the saved owner, including after an editor was opened. */
+export async function personalRequest<T>(
+  request: ApiServiceRequest,
+  operation: Operation,
+): Promise<T> {
+  if (new URL(request.baseUrl).origin !== APIONE_ORIGIN)
+    throw new ApiError("Invalid APIONE console origin")
+  const result = await withSiteApiRequestTask(
+    APIONE_ORIGIN,
+    () => runPersonalOperation(request, operation),
+    request.abortSignal,
+    request.requestScheduling,
+    SITE_TYPES.APIONE,
+  )
   if (result?.status === 401)
     throw new ApiError(
       "Sign in to the saved APIONE account",
