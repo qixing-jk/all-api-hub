@@ -80,6 +80,9 @@ describe("account saving through the shared check-in update", () => {
       const id = await accounts.addAccount(original)
       const savedBefore = (await accounts.getAccountById(id))!
       server.use(
+        http.get(`${url}/api/status`, () =>
+          HttpResponse.json({ success: false }),
+        ),
         http.get(`${url}/api/user/self`, ({ request }) => {
           expect(request.headers.get("authorization")).toBe(
             "Bearer valid-panel-token",
