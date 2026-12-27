@@ -39,6 +39,10 @@ test("account dots and check-in icons share readable colors across themes and wi
     appearance: { density: "compact" },
     autoCheckin: { globalEnabled: false, pretriggerDailyOnUiOpen: false },
   })
+  // Keep current and stale indicators on the same fixture day throughout
+  // the theme and width matrix, even when a resize crosses local midnight.
+  const now = Date.now()
+  await page.clock.setFixedTime(now)
   await seedStoredAccounts(
     worker,
     [
@@ -64,9 +68,7 @@ test("account dots and check-in icons share readable colors across themes and wi
           methodId: AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
           isCheckedInToday: status !== SiteHealthStatus.Error,
           observedAt:
-            status === SiteHealthStatus.Warning
-              ? Date.now() - 172800000
-              : Date.now(),
+            status === SiteHealthStatus.Warning ? now - 172800000 : now,
         }),
       }),
     ),

@@ -39,6 +39,13 @@ const tokenSetupViews = [
 const verifiedTokenMessage =
   "Access token verified. Review your account details, then save."
 
+/** Leave installation time outside the debounce and pending-action measurements. */
+async function pauseTokenEntryClock(page: import("@playwright/test").Page) {
+  const now = Date.now()
+  await page.clock.install({ time: now - 60_000 })
+  await page.clock.pauseAt(now)
+}
+
 /** Dispatch the same paste event the account field handles for a copied token. */
 async function pasteAccessToken(
   input: import("@playwright/test").Locator,
@@ -582,9 +589,7 @@ for (const trigger of ["paste", "pause", "blur", "Enter"] as const) {
       })
       await expect(heading).toBeVisible()
       await expect(dialog.accessTokenInput).toBeFocused()
-      const now = Date.now()
-      await page.clock.install({ time: now })
-      await page.clock.pauseAt(now + 1000)
+      await pauseTokenEntryClock(page)
       if (trigger === "paste") {
         await pasteAccessToken(dialog.accessTokenInput, token)
       } else {
@@ -1810,9 +1815,7 @@ for (const method of [
         await expect(failure).toBeHidden()
         await expect(fallback).toBeHidden()
         await expect(passwordInput).not.toHaveAttribute("aria-invalid", "true")
-        const now = Date.now()
-        await page.clock.install({ time: now })
-        await page.clock.pauseAt(now + 1000)
+        await pauseTokenEntryClock(page)
         await passwordInput.press("Enter")
         await expect.poll(() => heldPasswordAttempt).toBe(true)
         const pending = footer.getByRole("button", {
