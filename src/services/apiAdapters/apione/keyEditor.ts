@@ -25,10 +25,10 @@ export async function keyEditor(
   key?: ApioneKey,
   nameHint?: string,
 ): Promise<AccountKeyResourceEditorDefinition<ApioneKeyChanges>> {
-  const [groups, square] = await Promise.all([
-    listGroups(request),
-    fetchSquare(request).catch(() => []),
-  ])
+  // Reserve the shared budget for the required lookup first. Releasing its
+  // slot can start a queued catalogue read before a failure reaches us.
+  const groups = await listGroups(request)
+  const square = await fetchSquare(request).catch(() => [])
   // Personal keys use the API default when offered. Keep the site's key
   // default as a fallback for accounts with a restricted group list.
   const defaultGroup = groups.items.some(

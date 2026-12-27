@@ -63,6 +63,7 @@ describe("APIONE browser account", () => {
   it("opens Account from General to bind the personal wallet to its owner", async () => {
     show(null)
     vi.useFakeTimers()
+    const selectAccount = vi.fn()
     vi.stubGlobal("location", new URL("/zh/app/billing", request.baseUrl))
     document.body.innerHTML = `
       <div class="BillingPage_targetRow__1"><span>套餐额度</span><b>$68.21</b></div>
@@ -83,10 +84,14 @@ describe("APIONE browser account", () => {
           const accountTab = document.createElement("button")
           accountTab.innerHTML = "<span>账号</span>"
           accountTab.onclick = () => {
-            nav.insertAdjacentHTML(
-              "afterend",
-              '<span class="ConsoleSettingsModal_identityMail__1">alice@example.org</span>',
-            )
+            selectAccount()
+            // The identity can mount after another poll of the selected tab.
+            setTimeout(() => {
+              nav.insertAdjacentHTML(
+                "afterend",
+                '<span class="ConsoleSettingsModal_identityMail__1">alice@example.org</span>',
+              )
+            }, 300)
           }
           nav.append(accountTab)
         }, 200)
@@ -104,6 +109,7 @@ describe("APIONE browser account", () => {
       document.querySelector('[class*="ConsoleSettingsModal_identityMail__"]'),
     ).toBeNull()
     await vi.advanceTimersByTimeAsync(11000)
+    expect(selectAccount).toHaveBeenCalledOnce()
     expect(await result).toMatchObject({
       id: alice.id,
       balanceUsd: parseDecimal("12.34"),

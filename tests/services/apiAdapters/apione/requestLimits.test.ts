@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import { APIONE_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
+import { keyEditor } from "~/services/apiAdapters/apione/keyEditor"
 import { apioneModelPricing } from "~/services/apiAdapters/apione/modelCatalog"
 import { withApioneConsole } from "~/services/apiService/apione/console"
 import { deleteKey, listKeys } from "~/services/apiService/apione/keys"
@@ -193,6 +194,18 @@ it("charges identity and key reads separately alongside ordinary and square traf
   await vi.advanceTimersByTimeAsync(2000)
   await other
   expect(ordinary).toHaveBeenCalledOnce()
+})
+
+it("drops a queued catalogue read when the required group lookup fails", async () => {
+  const hold = createDeferred<void>()
+  const other = withSiteApiRequestTask(APIONE_ORIGIN, () => hold.promise)
+  // With only one slot free, the catalogue queues behind the group lookup.
+  send.mockResolvedValueOnce(new Response(null, { status: 401 }))
+  await expect(keyEditor(request)).rejects.toMatchObject({ statusCode: 401 })
+  hold.resolve()
+  await other
+  await vi.advanceTimersByTimeAsync(2000)
+  expect(send.mock.calls.map(([url]) => url)).toEqual([session])
 })
 
 it("cancels a queued write before opening a tab or admitting the mutation", async () => {
