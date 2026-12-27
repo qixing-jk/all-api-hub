@@ -3,6 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { DoneHubChannelType } from "~/constants/doneHub"
 import { ChannelType } from "~/constants/newApi"
 import { SITE_TYPES, type ManagedSiteType } from "~/constants/siteType"
+import { REQUEST_SCHEDULING_PRIORITIES } from "~/services/apiTransport/requestScheduling"
+import {
+  createSiteRequestLeaseLimiter,
+  SiteRequestDeferred,
+} from "~/services/apiTransport/siteRequestLimiter"
 import type { ManagedSiteRuntimeConfig } from "~/services/managedSites/configuration/runtimeConfig"
 import {
   applyChannelModelFilters,
@@ -25,6 +30,7 @@ import {
   getManagedUpstreamResourceRefKey,
 } from "~/types/managedUpstreamResource"
 import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 import { modelResourceRef } from "~~/tests/test-utils/managedModelResource"
 
 const loggerMocks = vi.hoisted(() => ({
@@ -555,7 +561,6 @@ describe("ModelSyncService - siteType routing", () => {
       expect.objectContaining({ baseUrl: "https://example.com" }),
       expect.objectContaining({
         beforeRequest: expect.any(Function),
-        bypassSiteRequestLimit: true,
       }),
     )
   })
@@ -845,7 +850,6 @@ describe("ModelSyncService - channel execution", () => {
       }),
       expect.objectContaining({
         beforeRequest: expect.any(Function),
-        bypassSiteRequestLimit: true,
       }),
     )
   })
@@ -1948,7 +1952,137 @@ describe("ModelSyncService - batching and mapping", () => {
     }
   })
 
-  it("keeps rate limiting in model sync and bypasses the generic site limiter", async () => {
+  it("lets an in-flight model write settle while stopping pending channels", async () => {
+    const service = new ModelSyncService(makeExampleRuntimeConfig())
+    const controller = new AbortController()
+    const finish = createDeferred<void>()
+    const sending = createDeferred<void>()
+    fetchChannelModelsMock.mockResolvedValue(["new"])
+    updateChannelModelsMock.mockImplementationOnce(async () => {
+      sending.resolve()
+      await finish.promise
+      return { outcome: "succeeded", data: undefined, confirmedEffects: [] }
+    })
+    const batch = service.runBatch(
+      [makeChannel({ id: 1 }), makeChannel({ id: 2 })],
+      {
+        concurrency: 1,
+        maxRetries: 1,
+        requestScheduling: {
+          priority: REQUEST_SCHEDULING_PRIORITIES.Foreground,
+          queueSignal: controller.signal,
+        },
+      },
+    )
+    await sending.promise
+    controller.abort(new SiteRequestDeferred())
+    finish.resolve()
+    expect((await batch).items).toMatchObject([
+      { ok: true, newModels: ["new"] },
+      { ok: false, attempts: 0 },
+    ])
+    expect(updateChannelModelsMock).toHaveBeenCalledOnce()
+    expect(fetchChannelModelsMock).toHaveBeenCalledOnce()
+  })
+  it.each(["resume", "cancel", "backoff"])(
+    "applies the user budget at admission and stops queued batch work (%s)",
+    async (mode) => {
+      vi.useFakeTimers()
+      try {
+        const service = new ModelSyncService(makeExampleRuntimeConfig(), {
+          requestsPerMinute: 20,
+          burst: 1,
+        })
+        const limiter = createSiteRequestLeaseLimiter({
+          maxConcurrentPerSite: 2,
+          requestsPerMinute: 120,
+          burst: 10,
+        })
+        const start = Date.now()
+        if (mode !== "backoff") limiter.pause("test", "15")
+        const sends: number[] = []
+        const controller = new AbortController()
+        const run = vi.spyOn(service, "runForChannel")
+        fetchChannelModelsMock.mockImplementation(
+          async (_config, _ref, options) =>
+            limiter(
+              "test",
+              () => {
+                sends.push(Date.now() - start)
+                const result =
+                  mode === "backoff"
+                    ? Promise.reject(new Error("offline"))
+                    : Promise.resolve(["old"])
+                return { result, completion: result }
+              },
+              options.requestScheduling.queueSignal,
+              options.requestScheduling,
+            ),
+        )
+        const batch = service.runBatch(
+          Array.from({ length: 8 }, (_, id) =>
+            makeChannel({ id: id + 1, models: ["old"] }),
+          ),
+          {
+            concurrency: 2,
+            maxRetries: 1,
+            requestScheduling: {
+              priority: REQUEST_SCHEDULING_PRIORITIES.Foreground,
+              queueSignal: controller.signal,
+            },
+          },
+        )
+        await vi.advanceTimersByTimeAsync(500)
+        if (mode === "resume") {
+          await vi.advanceTimersByTimeAsync(14500)
+          expect(sends).toEqual([15000])
+          await vi.advanceTimersByTimeAsync(22000)
+          expect(sends).toEqual([
+            15000, 18000, 21000, 24000, 27000, 30000, 33000, 36000,
+          ])
+        } else {
+          controller.abort(new SiteRequestDeferred())
+          await vi.advanceTimersByTimeAsync(1)
+          expect(
+            await Promise.race([batch, Promise.resolve("pending")]),
+          ).not.toBe("pending")
+          expect(run).toHaveBeenCalledTimes(2)
+          const result = await batch
+          expect(result.items).toHaveLength(8)
+          expect(
+            result.items
+              .slice(2)
+              .every(
+                (item) =>
+                  item.attempts === 0 &&
+                  item.message === "common:status.cancelled",
+              ),
+          ).toBe(true)
+          await vi.advanceTimersByTimeAsync(60000)
+          expect(sends).toHaveLength(mode === "backoff" ? 1 : 0)
+        }
+        await batch
+      } finally {
+        vi.useRealTimers()
+      }
+    },
+  )
+  it("does not consume retries after a queue deadline and preserves the last models", async () => {
+    const service = new ModelSyncService(makeExampleRuntimeConfig())
+    const channel = makeChannel({ id: 55, models: ["old"] })
+    fetchChannelModelsMock.mockRejectedValue(
+      new SiteRequestDeferred(Date.now() + 60000),
+    )
+    const item = await service.runForChannel(channel, 2)
+    expect(item).toMatchObject({
+      ok: false,
+      oldModels: ["old"],
+      attempts: 1,
+      retryAt: expect.any(Number),
+    })
+    expect(fetchChannelModelsMock).toHaveBeenCalledOnce()
+  })
+  it("keeps rate limiting in model sync and also respects the generic site limiter", async () => {
     const acquire = vi.fn().mockResolvedValue(undefined)
     const service = new ModelSyncService(makeExampleRuntimeConfig(), {
       requestsPerMinute: 120,
@@ -1968,7 +2102,7 @@ describe("ModelSyncService - batching and mapping", () => {
         userId: "1",
       }),
       modelResourceRef(123),
-      { bypassSiteRequestLimit: true },
+      undefined,
     )
   })
 
@@ -2040,7 +2174,7 @@ describe("ModelSyncService - batching and mapping", () => {
     )
   })
 
-  it("combines abort signals with generic site-limiter bypass when model sync is rate-limited", async () => {
+  it("combines abort signals with generic site limiting when model sync is rate-limited", async () => {
     const service = new ModelSyncService(makeExampleRuntimeConfig(), {
       requestsPerMinute: 120,
       burst: 5,
@@ -2060,7 +2194,6 @@ describe("ModelSyncService - batching and mapping", () => {
       modelResourceRef(123),
       {
         signal: controller.signal,
-        bypassSiteRequestLimit: true,
       },
     )
   })

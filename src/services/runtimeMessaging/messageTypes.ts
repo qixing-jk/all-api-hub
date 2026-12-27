@@ -33,6 +33,7 @@ export const ModelSyncMessageTypes = {
   TriggerFailedOnly: "modelSync:triggerFailedOnly",
   GetLastExecution: "modelSync:getLastExecution",
   GetProgress: "modelSync:getProgress",
+  CancelWait: "modelSync:cancelWait",
   UpdateSettings: "modelSync:updateSettings",
   GetPreferences: "modelSync:getPreferences",
   GetChannelUpstreamModelOptions: "modelSync:getChannelUpstreamModelOptions",

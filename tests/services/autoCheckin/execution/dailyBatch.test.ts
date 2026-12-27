@@ -37,7 +37,11 @@ import {
   PRODUCT_ANALYTICS_RESULTS,
   PRODUCT_ANALYTICS_SURFACE_IDS,
 } from "~/services/productAnalytics/contracts"
-import { AUTO_CHECKIN_RUN_TYPE } from "~/types/autoCheckin"
+import {
+  AUTO_CHECKIN_RUN_TYPE,
+  CHECK_IN_RESULT_MESSAGE_KEYS,
+  CHECKIN_RESULT_STATUS,
+} from "~/types/autoCheckin"
 import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
 import { formatLocalDayKey } from "~/utils/core/dayKey"
 import {
@@ -330,6 +334,40 @@ describe("dailyBatch", () => {
       ).toBe(runnable ? "success" : "skipped")
     },
   )
+
+  it("reports limited accounts in the manual response without changing persisted retry counts", async () => {
+    const account = buildSiteAccount({
+      site_type: SITE_TYPES.VELOERA,
+      checkIn: runnableCheckIn(),
+    })
+    mockedAccountStorage.getAllAccounts.mockResolvedValue([account])
+    mockedAccountStorage.getAccountById.mockResolvedValue(account)
+    resolveProviderForTest.mockReturnValue({
+      getReadiness: () => ({ ready: true }),
+    })
+    mockedMethods.executeSelectedCheckIn.mockResolvedValue({
+      kind: "executed",
+      methodId: "veloera:daily-checkin",
+      result: {
+        status: CHECKIN_RESULT_STATUS.FAILED,
+        messageKey: CHECK_IN_RESULT_MESSAGE_KEYS.VerifyLater,
+        messageParams: { siteRetryAt: Date.now() + 45000 },
+      },
+      retryable: true,
+      completedAt: Date.now(),
+    })
+    const response = await runCheckinsForTest({
+      runType: AUTO_CHECKIN_RUN_TYPE.MANUAL,
+    })
+    expect(response.summary).toMatchObject({
+      failedCount: 1,
+      limitedCount: 1,
+      needsRetry: true,
+    })
+    expect(schedulerTestState.storedStatus.summary).not.toHaveProperty(
+      "limitedCount",
+    )
+  })
 
   it("refreshes a manual retry's shared success exactly once", async () => {
     const account = buildSiteAccount({

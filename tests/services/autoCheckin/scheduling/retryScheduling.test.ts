@@ -24,6 +24,42 @@ describe("autoCheckinScheduler retry scheduling", () => {
     vi.clearAllMocks()
   })
 
+  it("plans the first eligible retry without holding other origins behind a longer pause", () => {
+    const now = new Date(2026, 11, 27, 12)
+    const config = {
+      ...DEFAULT_PREFERENCES.autoCheckin!,
+      retryStrategy: {
+        enabled: true,
+        intervalMinutes: 1,
+        maxAttemptsPerDay: 3,
+      },
+    }
+    const at = (id: string, delay: number) => ({
+      accountId: id,
+      accountName: id,
+      timestamp: +now,
+      status: "failed" as const,
+      reasonCode: "upstream_rejected" as const,
+      messageParams: { siteRetryAt: +now + delay },
+    })
+    const perAccount = { a: at("a", 180000), b: at("b", 120000) }
+    const next = (pendingAccountIds: string[]) =>
+      +computeNextRetryTriggerTime(
+        config,
+        {
+          perAccount,
+          retryState: {
+            day: "2026-12-27",
+            attemptsByAccount: {},
+            pendingAccountIds,
+          },
+        },
+        now,
+      ) - +now
+    expect(next(["a", "b"])).toBe(120000)
+    expect(next(["a", "c"])).toBe(60000)
+  })
+
   it("returns a short fallback delay when retry timing inputs are invalid", () => {
     vi.useFakeTimers()
     const now = new Date(2024, 0, 1, 9, 30, 0)

@@ -40,6 +40,7 @@ import { type ProtectionBypassExecution } from "~/services/protectionBypass/cont
 import { type SiteAccount } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
+  CHECK_IN_RESULT_MESSAGE_KEYS,
   CHECKIN_ACCOUNT_STATE_DURABILITY,
   CHECKIN_RECONCILIATION_OUTCOME,
   CHECKIN_RESULT_STATUS,
@@ -311,6 +312,12 @@ export async function executeAccountCheckin(
             CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Blocked
               ? {
                   retryable: execution.retryable,
+                  ...(execution.retryAt
+                    ? {
+                        messageKey: CHECK_IN_RESULT_MESSAGE_KEYS.RequestUnsent,
+                        messageParams: { siteRetryAt: execution.retryAt },
+                      }
+                    : {}),
                   ...(execution.executionReceiptId
                     ? { executionReceiptId: execution.executionReceiptId }
                     : {}),

@@ -1721,6 +1721,7 @@ describe("newApiProvider", () => {
     })
     expect(tempWindowTurnstileFetch).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ allowManualVerification: false }),
+      expect.objectContaining({ withFetchDispatch: expect.any(Function) }),
     )
     expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
   })
@@ -5365,6 +5366,7 @@ describe("newApiProvider", () => {
             accountId: mockAccount.id,
             fetchOptions: expect.objectContaining({ credentials: "omit" }),
           }),
+          expect.objectContaining({ withFetchDispatch: expect.any(Function) }),
         )
         expect(outcome).toMatchObject({
           kind: "executed",
@@ -5490,7 +5492,7 @@ describe("newApiProvider", () => {
       const submit = vi.fn()
       vi.mocked(tempWindowTurnstileFetch).mockImplementationOnce(
         async (_params, hooks) => {
-          await hooks?.beforeFetchDispatch?.()
+          await hooks!.withFetchDispatch!(async () => undefined)
           submit()
           return {
             success: true,
@@ -5647,6 +5649,7 @@ describe("newApiProvider", () => {
         expect.objectContaining({
           turnstilePreTrigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.None },
         }),
+        expect.objectContaining({ withFetchDispatch: expect.any(Function) }),
       )
       expect(tempWindowTriggerCheckinPageAction).toHaveBeenCalledOnce()
     })
@@ -5694,6 +5697,7 @@ describe("newApiProvider", () => {
           turnstileTimeoutMs: 12000,
           turnstilePreTrigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.None },
         }),
+        expect.objectContaining({ withFetchDispatch: expect.any(Function) }),
       )
     })
 
@@ -5727,6 +5731,7 @@ describe("newApiProvider", () => {
         expect.objectContaining({
           pageUrl: "https://site.example.invalid/profile",
         }),
+        expect.objectContaining({ withFetchDispatch: expect.any(Function) }),
       )
     })
 
@@ -5755,6 +5760,7 @@ describe("newApiProvider", () => {
       expect(tempWindowTurnstileFetch).toHaveBeenCalledTimes(1)
       expect(tempWindowTurnstileFetch).toHaveBeenCalledWith(
         expect.not.objectContaining({ useIncognito: true }),
+        expect.objectContaining({ withFetchDispatch: expect.any(Function) }),
       )
     })
 
@@ -5860,6 +5866,7 @@ describe("newApiProvider", () => {
             credentials: "include",
           }),
         }),
+        expect.objectContaining({ withFetchDispatch: expect.any(Function) }),
       )
       expect(tempWindowTurnstileFetch).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -5869,6 +5876,7 @@ describe("newApiProvider", () => {
             }),
           }),
         }),
+        expect.objectContaining({ withFetchDispatch: expect.any(Function) }),
       )
     })
 
@@ -6409,12 +6417,14 @@ describe("newApiProvider", () => {
           useIncognito: true,
           tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Popup,
         }),
+        expect.objectContaining({ withFetchDispatch: expect.any(Function) }),
       )
       expect(tempWindowTurnstileFetch).toHaveBeenNthCalledWith(
         2,
         expect.objectContaining({
           tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Popup,
         }),
+        expect.objectContaining({ withFetchDispatch: expect.any(Function) }),
       )
       expect(
         vi.mocked(tempWindowTurnstileFetch).mock.calls[1]?.[0].useIncognito,

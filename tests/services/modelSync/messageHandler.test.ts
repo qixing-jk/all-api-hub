@@ -404,6 +404,7 @@ describe("ManagedSiteModelSync operation helpers", () => {
       "modelSync:triggerSelected",
       "modelSync:triggerFailedOnly",
       "modelSync:getLastExecution",
+      "modelSync:cancelWait",
       "modelSync:getProgress",
       "modelSync:updateSettings",
       "modelSync:getPreferences",

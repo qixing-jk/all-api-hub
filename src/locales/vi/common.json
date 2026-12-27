@@ -79,6 +79,26 @@
     "weak": "Yếu · nên tạo mật khẩu",
     "weakShort": "Yếu"
   },
+  "siteWait": {
+    "cancel": "Hủy chờ",
+    "cancelBatch": "Hủy yêu cầu chưa gửi trong đợt này",
+    "continueAt": "Sớm nhất lúc {{time}} · {{seconds}} giây",
+    "detectionLimited": "Không thể xác định trang web do giới hạn yêu cầu.",
+    "failedOrLimited": "Lỗi hoặc bị giới hạn",
+    "inventory": "Đang tải danh sách kênh",
+    "limited": "Đang chờ do giới hạn",
+    "paused": "Trang web giới hạn yêu cầu. Hàng đợi sẽ tự động tiếp tục.",
+    "queued": "Đang chờ đến lượt gửi yêu cầu.",
+    "ready": "Có thể thử lại ngay.",
+    "rejected": "Đã đạt giới hạn của trang. Vui lòng thử lại sau.",
+    "retryUnfinished": "Thử lại mục lỗi và bị giới hạn",
+    "syncSummary": "Thành công {{success}} · Bị giới hạn {{limited}} · Thất bại {{failed}}",
+    "unsent": "Chưa gửi. Hãy thử lại sau khi hết giới hạn.",
+    "unsentReady": "Yêu cầu chưa được gửi. Bạn có thể thử lại ngay.",
+    "verifyAgain": "Chưa gửi. Hãy xác minh lại trước khi thử lại.",
+    "verifyLater": "Chưa gửi do giới hạn của trang web. Hãy xác minh lại sau khi chờ.",
+    "wasLimited": "Đã hết giới hạn"
+  },
   "status": {
     "applying": "Đang áp dụng...",
     "cancelled": "Đã hủy",

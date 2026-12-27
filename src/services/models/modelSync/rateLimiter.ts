@@ -42,6 +42,12 @@ export class RateLimiter {
     }
   }
 
+  /** Remaining wait for joint admission with the origin bucket. */
+  delayMs() {
+    this.refill()
+    return Math.max(0, Math.ceil((1 - this.tokens) / this.refillRate))
+  }
+
   /**
    * Acquire a token, waiting if necessary
    * @returns Promise that resolves when a token is acquired

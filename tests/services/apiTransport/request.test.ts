@@ -5829,7 +5829,7 @@ describe("apiTransport request helpers", () => {
     },
   )
 
-  it("allows callers with their own limiter to bypass the generic site API limiter", async () => {
+  it("ignores a serializable bypass flag without a local same-origin lease", async () => {
     server.use(
       http.get("https://example.com/base/api/test", () => {
         return HttpResponse.json({
@@ -5850,7 +5850,7 @@ describe("apiTransport request helpers", () => {
       { endpoint: ENDPOINT },
     )
 
-    expect(mockWithSiteApiRequestLease).not.toHaveBeenCalled()
+    expect(mockWithSiteApiRequestLease).toHaveBeenCalledOnce()
   })
 
   it("fetchApi supports text responses", async () => {

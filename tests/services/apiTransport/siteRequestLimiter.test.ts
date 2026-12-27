@@ -4,6 +4,12 @@ import { SITE_TYPES } from "~/constants/siteType"
 import { getSiteRequestBudget } from "~/services/accountSiteDefinitions/requestLimits"
 import { createDeferredAbortDeadline } from "~/services/apiTransport/abortableTask"
 import {
+  REQUEST_SCHEDULING_PRIORITIES,
+  SITE_REQUEST_SOURCES,
+  SITE_REQUEST_WAIT_REASONS,
+  type RequestSchedulingPriority,
+} from "~/services/apiTransport/requestScheduling"
+import {
   createSiteRequestLeaseLimiter,
   withSiteApiRequestLease,
 } from "~/services/apiTransport/siteRequestLimiter"
@@ -25,6 +31,42 @@ describe("createTaskLimiter", () => {
 
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it("reports queue changes and defers unsent work immediately when a later 429 exceeds its deadline", async () => {
+    const limit = createSiteRequestLeaseLimiter({
+      maxConcurrentPerSite: 1,
+      requestsPerMinute: 60,
+      burst: 1,
+    })
+    const dispatch = vi.fn()
+    const onWait = vi.fn()
+    limit.pause("site", "2")
+    const result = limit("site", dispatch, undefined, {
+      priority: REQUEST_SCHEDULING_PRIORITIES.Foreground,
+      source: SITE_REQUEST_SOURCES.Detection,
+      deadlineAt: 5000,
+      onWait,
+    })
+    expect(onWait).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reason: SITE_REQUEST_WAIT_REASONS.Cooldown,
+        earliestAt: 2000,
+        queuedAt: 0,
+        source: SITE_REQUEST_SOURCES.Detection,
+      }),
+      expect.any(Number),
+    )
+    limit.pause("site", "1")
+    expect(onWait).toHaveBeenCalledTimes(1)
+    limit.pause("site", "60")
+    await expect(result).rejects.toMatchObject({
+      retryAt: 60000,
+      dispatched: false,
+    })
+    expect(onWait).toHaveBeenLastCalledWith(undefined, expect.any(Number))
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(dispatch).not.toHaveBeenCalled()
   })
 
   it("uses site-specific budgets without giving sibling accounts separate buckets", async () => {
@@ -368,7 +410,7 @@ describe("createTaskLimiter", () => {
         events.push("automatic")
       },
       undefined,
-      { priority: "background" },
+      { priority: REQUEST_SCHEDULING_PRIORITIES.Background },
     )
     const exported = limiter("site", async () => {
       events.push("export")
@@ -391,7 +433,9 @@ describe("createTaskLimiter", () => {
     })
     await limiter("site", async () => {})
     const pending = Array.from({ length: 20 }, () =>
-      limiter("site", async () => {}, undefined, { priority: "background" }),
+      limiter("site", async () => {}, undefined, {
+        priority: REQUEST_SCHEDULING_PRIORITIES.Background,
+      }),
     )
     const start = Date.now()
     const dispatch = vi.fn(async () => Date.now() - start)
@@ -411,7 +455,9 @@ describe("createTaskLimiter", () => {
       burst: 1,
     })
     const events: string[] = []
-    const scheduling = { priority: "background" as "background" | "foreground" }
+    const scheduling: { priority: RequestSchedulingPriority } = {
+      priority: REQUEST_SCHEDULING_PRIORITIES.Background,
+    }
     const requests = [limiter("site", async () => {})]
     requests.push(
       limiter(
@@ -420,7 +466,7 @@ describe("createTaskLimiter", () => {
           events.push("background")
         },
         undefined,
-        { priority: "background" },
+        { priority: REQUEST_SCHEDULING_PRIORITIES.Background },
       ),
     )
     requests.push(
@@ -439,7 +485,7 @@ describe("createTaskLimiter", () => {
           events.push(`foreground-${i}`)
         }),
       )
-    scheduling.priority = "foreground"
+    scheduling.priority = REQUEST_SCHEDULING_PRIORITIES.Foreground
     await vi.advanceTimersByTimeAsync(1000)
     expect(events[0]).toBe("shared-export")
     await vi.advanceTimersByTimeAsync(10_000)
@@ -463,7 +509,9 @@ describe("createTaskLimiter", () => {
     }
 
     // Both slots are held by automatic work that outlives the user's request.
-    const background = { priority: "background" } as const
+    const background = {
+      priority: REQUEST_SCHEDULING_PRIORITIES.Background,
+    } as const
     const held = [
       limiter("site", hold("automatic-1"), undefined, background),
       limiter("site", hold("automatic-2"), undefined, background),
@@ -530,7 +578,7 @@ describe("createTaskLimiter", () => {
         })
       },
       undefined,
-      { priority: "background" },
+      { priority: REQUEST_SCHEDULING_PRIORITIES.Background },
     )
 
     await vi.advanceTimersByTimeAsync(60_000)

@@ -7,7 +7,38 @@ export const REQUEST_SCHEDULING_PRIORITIES = {
 export type RequestSchedulingPriority =
   (typeof REQUEST_SCHEDULING_PRIORITIES)[keyof typeof REQUEST_SCHEDULING_PRIORITIES]
 
+export const SITE_REQUEST_WAIT_REASONS = {
+  Cooldown: "cooldown",
+  Capacity: "capacity",
+  Budget: "budget",
+} as const
+
+export const SITE_REQUEST_SOURCES = {
+  Request: "request",
+  Detection: "detection",
+  ModelSync: "model-sync",
+  VerifiedCheckin: "verified-checkin",
+} as const
+
+/** A queue snapshot contains no URL, credentials or request payload. */
+export interface SiteRequestWait {
+  id: number
+  source: string
+  queuedAt: number
+  reason: (typeof SITE_REQUEST_WAIT_REASONS)[keyof typeof SITE_REQUEST_WAIT_REASONS]
+  earliestAt?: number
+}
+
 export interface RequestScheduling {
+  /** Synchronous local budget, consumed only when the origin can dispatch. */
+  readonly budget?: { delayMs(): number; tryAcquire(): boolean }
+  readonly source?: string
+  readonly queueSignal?: AbortSignal
+  /** Absolute admission deadline. Does not time out work already sent. */
+  readonly deadlineAt?: number
+  readonly deferOnCooldown?: boolean
+  readonly onWait?: (wait: SiteRequestWait | undefined, id: number) => void
+
   readonly priority: RequestSchedulingPriority
 }
 
@@ -120,5 +151,22 @@ export class SharedRead<T> {
         },
       )
     })
+  }
+}
+
+/** Summarize overlapping queue entries without clearing a sibling's wait. */
+export function observeSiteRequestWait(
+  publish: (wait?: SiteRequestWait) => void,
+) {
+  const waits = new Map<number, SiteRequestWait>()
+  return (wait: SiteRequestWait | undefined, id: number) => {
+    if (wait) waits.set(id, wait)
+    else waits.delete(id)
+    const pending = [...waits.values()]
+    publish(
+      pending.find(
+        (item) => item.reason === SITE_REQUEST_WAIT_REASONS.Cooldown,
+      ) ?? pending[0],
+    )
   }
 }

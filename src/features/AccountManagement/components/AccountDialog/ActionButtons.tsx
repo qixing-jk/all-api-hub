@@ -2,6 +2,7 @@ import { Check, Pencil, Sparkles, Zap } from "lucide-react"
 import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
+import { useSiteWaitClock } from "~/components/SiteRequestFeedback"
 import { ActionGroup, Button } from "~/components/ui"
 import { DIALOG_MODES, type DialogMode } from "~/constants/dialogModes"
 import { useUserPreferencesContext } from "~/contexts/UserPreferencesContext"
@@ -32,6 +33,7 @@ interface ActionButtonsProps {
   autoDetectPresentation?: AutoDetectPresentation
   phase: AccountDialogPhase
   formSource: AccountDialogFormSource
+  retryAt?: number
   isDetecting: boolean
   isSaving: boolean
   isFormValid: boolean
@@ -61,6 +63,7 @@ export default function ActionButtons({
   autoDetectPresentation,
   phase,
   formSource,
+  retryAt,
   isDetecting,
   isSaving,
   isFormValid,
@@ -81,6 +84,7 @@ export default function ActionButtons({
 }: ActionButtonsProps) {
   const { t } = useTranslation(["accountDialog", "common", "settings"])
   const { managedSiteType } = useUserPreferencesContext()
+  const { running: cooling } = useSiteWaitClock(retryAt)
   const isAddMode = mode === DIALOG_MODES.ADD
   const isDetected = formSource === ACCOUNT_DIALOG_FORM_SOURCES.DETECTED
   const shouldShowAddDetectionActions =
@@ -145,7 +149,7 @@ export default function ActionButtons({
         type={submitSiteDetection ? "submit" : "button"}
         form={submitSiteDetection ? formId : undefined}
         onClick={submitSiteDetection ? undefined : onAutoDetect}
-        disabled={!url.trim()}
+        disabled={cooling || !url.trim()}
         loading={isDetecting}
         className={
           autoDetectPresentation?.multiline
@@ -189,7 +193,7 @@ export default function ActionButtons({
           <Button
             type="button"
             onClick={onAutoDetect}
-            disabled={!url.trim()}
+            disabled={cooling || !url.trim()}
             loading={isDetecting}
             className="w-full sm:w-auto"
             variant="outline"
@@ -205,6 +209,7 @@ export default function ActionButtons({
         <Button
           type="button"
           onClick={onAutoDetect}
+          disabled={cooling}
           loading={isDetecting}
           className="w-full sm:w-auto"
           variant="outline"
@@ -218,7 +223,7 @@ export default function ActionButtons({
         <Button
           type="button"
           onClick={onAutoDetect}
-          disabled={!url.trim()}
+          disabled={cooling || !url.trim()}
           loading={isDetecting}
           title={
             isDetecting ? undefined : t("accountDialog:reDetect.buttonTooltip")

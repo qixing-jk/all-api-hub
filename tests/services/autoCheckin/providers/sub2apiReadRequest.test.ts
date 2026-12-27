@@ -572,6 +572,7 @@ describe("Sub2API check-in read request", () => {
     "switched to access token",
     "checked during verification",
     "checked without rotation",
+    "limited",
   ] as const)(
     "binds Luna submission to the admitted Cookie document (%s)",
     async (scenario) => {
@@ -607,16 +608,31 @@ describe("Sub2API check-in read request", () => {
               : { checked_in_today: false, checkin_turnstile_enabled: true },
           },
         })
-      fetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        headers: {},
-        body: {
-          code: 0,
-          message: "ok",
-          data: { attendance: { awarded_points: 3 } },
-        },
-      })
+      const retryAt = Date.now() + 60000
+      if (scenario === "limited")
+        vi.spyOn(limiter, "getSiteCooldown")
+          .mockReturnValueOnce(undefined)
+          .mockReturnValueOnce(undefined)
+          .mockReturnValue(retryAt)
+      fetch.mockResolvedValueOnce(
+        scenario === "limited"
+          ? {
+              ok: false,
+              status: 429,
+              headers: { "retry-after": "60" },
+              body: { code: 429 },
+            }
+          : {
+              ok: true,
+              status: 200,
+              headers: {},
+              body: {
+                code: 0,
+                message: "ok",
+                data: { attendance: { awarded_points: 3 } },
+              },
+            },
+      )
       const challenge = vi
         .spyOn(tempWindow, "tempWindowTurnstileFetch")
         .mockImplementation(async (params, hooks) => ({
@@ -701,6 +717,24 @@ describe("Sub2API check-in read request", () => {
         statusProof: proof,
         beforeRecoveredMutation,
       })
+      if (scenario === "limited") {
+        expect(result).toMatchObject({
+          status: "failed",
+          messageKey: "common:siteWait.limited",
+          messageParams: { siteRetryAt: retryAt },
+        })
+        expect(fetch).toHaveBeenCalledTimes(3)
+        return
+      }
+      if (scenario === "success") {
+        expect(fetch.mock.calls[1]?.[0].requestScheduling).toMatchObject({
+          deadlineAt: expect.any(Number),
+          deferOnCooldown: true,
+        })
+        expect(fetch.mock.calls[1]?.[0].requestScheduling).toEqual(
+          fetch.mock.calls[2]?.[0].requestScheduling,
+        )
+      }
       if (scenario.startsWith("checked")) {
         expect(result.status).toBe("already_checked")
         expect(fetch.mock.calls.map(([, params]) => params.endpoint)).toEqual([
@@ -834,7 +868,10 @@ describe("Sub2API check-in read request", () => {
           if (scenario === "replaced during verification") replaceToken()
           if (scenario === "changed auth method")
             latest = { ...account, authType: AuthTypeEnum.Cookie }
-          await hooks?.beforeFetchDispatch?.()
+          await hooks!.withFetchDispatch!(
+            async (recheck) => recheck(),
+            Date.now(),
+          )
           submit(params.fetchOptions)
           return {
             success: true,
@@ -932,7 +969,10 @@ describe("Sub2API check-in read request", () => {
     const submit = vi.fn()
     vi.spyOn(tempWindow, "tempWindowTurnstileFetch").mockImplementation(
       async (_params, hooks) => {
-        await hooks?.beforeFetchDispatch?.()
+        await hooks!.withFetchDispatch!(
+          async (recheck) => recheck(),
+          Date.now(),
+        )
         submit()
         throw new Error("Unexpected submission")
       },

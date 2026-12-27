@@ -33,6 +33,7 @@ import { PRODUCT_ANALYTICS_MODE_IDS } from "~/services/productAnalytics/contract
 import { type ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import {
   AUTO_CHECKIN_SKIP_REASON,
+  CHECK_IN_RESULT_MESSAGE_KEYS,
   CHECKIN_RESULT_STATUS,
   getAutoCheckinRunResultFromSummary,
   getAutoCheckinSkipReasonTranslationKey,
@@ -153,6 +154,9 @@ export async function runRetryCheckins(
       continue
     }
 
+    const retryAt =
+      currentStatus.perAccount?.[accountId]?.messageParams?.siteRetryAt
+    if (Number.isFinite(retryAt) && retryAt > Date.now()) continue
     const outcome = await accountCheckinRunWorkflow.runAccountCheckin(
       account,
       accountDisplayNameById.get(account.id) ?? account.id,
@@ -173,8 +177,12 @@ export async function runRetryCheckins(
   }: VerifiedCheckinGrants) => {
     for (const outcome of verified) {
       const { accountId } = outcome.result
-      // This account spent one of the day's attempts, whatever the outcome.
-      if (!outcome.reused) attemptedAccountIds.push(accountId)
+      // A queued attempt blocked by a sibling origin pause was never sent.
+      if (
+        !outcome.reused &&
+        outcome.result.messageKey !== CHECK_IN_RESULT_MESSAGE_KEYS.RequestUnsent
+      )
+        attemptedAccountIds.push(accountId)
       updates[accountId] = outcome.result
       if (isSuccessfulCheckinStatus(outcome.result.status)) {
         if (!outcome.reused) successfulAttemptCount++

@@ -8,6 +8,10 @@ import { useAccountAutoDetection } from "~/features/AccountManagement/components
 import type { OpenRouterOnboardingStart } from "~/features/AccountManagement/components/AccountDialog/form/useOpenRouterAccountOnboarding"
 import { createEmptyAccountDialogDraft } from "~/features/AccountManagement/components/AccountDialog/models"
 import { AutoDetectErrorType } from "~/services/accounts/utils/autoDetectUtils"
+import {
+  SITE_REQUEST_SOURCES,
+  SITE_REQUEST_WAIT_REASONS,
+} from "~/services/apiTransport/requestScheduling"
 
 const { autoDetectAccount } = vi.hoisted(() => ({
   autoDetectAccount: vi.fn(),
@@ -89,6 +93,41 @@ describe("account detection onboarding outcomes", () => {
       })
     return { ...hook, form, run }
   }
+
+  it("cancels queued detection without changing the draft or entering manual mode", async () => {
+    const { run, form, result } = setup(vi.fn())
+    let signal: AbortSignal | undefined
+    autoDetectAccount.mockImplementationOnce(
+      async (_url, _auth, _execution, _cookie, options) => {
+        signal = options.isCurrent.probeSignal
+        options.isCurrent.probeScheduling.onWait({
+          id: 1,
+          queuedAt: Date.now(),
+          source: SITE_REQUEST_SOURCES.Detection,
+          reason: SITE_REQUEST_WAIT_REASONS.Budget,
+          earliestAt: Date.now() + 2000,
+        })
+        await new Promise((resolve) =>
+          signal?.addEventListener("abort", resolve),
+        )
+        return { success: false }
+      },
+    )
+    let pending!: Promise<void>
+    await act(async () => {
+      pending = run("https://fixture.example")
+    })
+    expect(result.current.state.siteWait?.reason).toBe(
+      SITE_REQUEST_WAIT_REASONS.Budget,
+    )
+    await act(async () => {
+      result.current.cancelWait()
+      await pending
+    })
+    expect(signal?.aborted).toBe(true)
+    expect(form.enterManual).not.toHaveBeenCalled()
+    expect(result.current.state.isDetecting).toBe(false)
+  })
 
   it("creates and detects Requesty from the automatic onboarding entrypoint", async () => {
     const data = {

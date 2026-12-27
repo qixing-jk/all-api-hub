@@ -5,6 +5,14 @@ import type {
 } from "~/services/apiAdapters/contracts/managedResourceModelSync"
 import { type ManagedResourceRef } from "~/services/apiAdapters/contracts/managedResourceNative"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
+import {
+  observeSiteRequestWait,
+  REQUEST_SCHEDULING_PRIORITIES,
+  SITE_REQUEST_SOURCES,
+  type RequestScheduling,
+  type SiteRequestWait,
+} from "~/services/apiTransport/requestScheduling"
+import { SiteRequestDeferred } from "~/services/apiTransport/siteRequestLimiter"
 import { channelConfigStorage } from "~/services/managedSites/configuration/channelConfigStorage"
 import { ensureLegacyChannelConfigMigrationReady } from "~/services/managedSites/configuration/legacyChannelConfigMigration"
 import type { ManagedSiteRuntimeConfig } from "~/services/managedSites/configuration/runtimeConfig"
@@ -77,8 +85,14 @@ interface ProgressOwner {
   configFingerprint: string
 }
 
+export class ModelSyncInventoryCancelled extends Error {}
+
 /** Owns resource selection, execution, progress identity and completion for model sync. */
 export class ModelSyncExecution {
+  private cancelQueued?: () => void
+  cancelWait(id: number) {
+    if (this.currentProgress?.siteWait?.id === id) this.cancelQueued?.()
+  }
   private currentProgress: ScopedExecutionProgress | null = null
   private executionSequence = 0
   private latestProgressSequence = 0
@@ -262,74 +276,86 @@ export class ModelSyncExecution {
     const modelRedirectConfig =
       prefs.modelRedirect ?? DEFAULT_MODEL_REDIRECT_PREFERENCES
 
-    // List channels
-    const channelListResponse = await service.listChannels()
-    const allChannels = channelListResponse.items
-
-    // Match selected resources within the captured managed-site scope.
-    let channels: ManagedModelChannel[]
-    let skippedResources: ManagedModelChannelSummary[] = []
-    if (resourceRefs && resourceRefs.length > 0) {
-      channels = allChannels.filter((c) =>
-        resourceRefs.some(
-          (ref) =>
-            getManagedResourceRefKey(ref) === getManagedResourceRefKey(c.ref),
-        ),
-      )
-    } else {
-      const excludedKeys = new Set(
-        excludedResourceRefs.map(getManagedResourceRefKey),
-      )
-      channels = allChannels.filter(
-        ({ ref }) => !excludedKeys.has(getManagedResourceRefKey(ref)),
-      )
-      skippedResources = allChannels.filter(({ ref }) =>
-        excludedKeys.has(getManagedResourceRefKey(ref)),
-      )
-    }
-
-    if (channels.length === 0) {
-      if (!resourceRefs && allChannels.length > 0) {
-        return this.completeEmptyExecution(progressOwner, skippedResources)
-      }
-      throw new Error(getManagedSiteNoChannelsToSyncMessage(t, messagesKey))
-    }
-
-    await ensureLegacyChannelConfigMigrationReady({
-      resourceRefs: channels.map(({ ref }) =>
-        toManagedUpstreamResourceRef(ref),
-      ),
-      bypassBackoff: isManualModelSyncProtectionBypassExecution(
+    // Inventory can itself queue behind a previous run's cooldown.
+    const controller = new AbortController()
+    const progress = this.startProgress(progressOwner, 0, 0, true)
+    progress.onCancel(() => controller.abort(new SiteRequestDeferred()))
+    const requestScheduling: RequestScheduling = {
+      source: SITE_REQUEST_SOURCES.ModelSync,
+      priority: isManualModelSyncProtectionBypassExecution(
         protectionBypassExecution,
-      ),
-    })
-    // Migration may have resolved selected rules; reload before model writeback.
-    service.setChannelConfigs(
-      await channelConfigStorage.getConfigsForScope({
-        managedSiteType: selectedTarget.siteType,
-        scopeKey: selectedTarget.config.baseUrl,
-      }),
-    )
-
-    const redirectUpdater = createModelSyncRedirectUpdater({
-      allChannels,
-      service,
-      siteType,
-      modelRedirectConfig,
-    })
-
-    const progress = this.startProgress(
-      progressOwner,
-      channels.length,
-      skippedResources.length,
-    )
-
-    let failureCount = 0
-
-    let result
+      )
+        ? REQUEST_SCHEDULING_PRIORITIES.Foreground
+        : REQUEST_SCHEDULING_PRIORITIES.Background,
+      queueSignal: controller.signal,
+      onWait: observeSiteRequestWait(progress.wait),
+    }
     try {
-      // Execute batch sync
-      result = await service.runBatch(channels, {
+      const channelListResponse = await service
+        .listChannels(requestScheduling)
+        .catch((error) => {
+          if (controller.signal.aborted)
+            throw new ModelSyncInventoryCancelled(t("common:status.cancelled"))
+          throw error
+        })
+      const allChannels = channelListResponse.items
+
+      // Match selected resources within the captured managed-site scope.
+      let channels: ManagedModelChannel[]
+      let skippedResources: ManagedModelChannelSummary[] = []
+      if (resourceRefs && resourceRefs.length > 0) {
+        channels = allChannels.filter((c) =>
+          resourceRefs.some(
+            (ref) =>
+              getManagedResourceRefKey(ref) === getManagedResourceRefKey(c.ref),
+          ),
+        )
+      } else {
+        const excludedKeys = new Set(
+          excludedResourceRefs.map(getManagedResourceRefKey),
+        )
+        channels = allChannels.filter(
+          ({ ref }) => !excludedKeys.has(getManagedResourceRefKey(ref)),
+        )
+        skippedResources = allChannels.filter(({ ref }) =>
+          excludedKeys.has(getManagedResourceRefKey(ref)),
+        )
+      }
+
+      if (channels.length === 0) {
+        if (!resourceRefs && allChannels.length > 0) {
+          return this.completeEmptyExecution(progressOwner, skippedResources)
+        }
+        throw new Error(getManagedSiteNoChannelsToSyncMessage(t, messagesKey))
+      }
+
+      await ensureLegacyChannelConfigMigrationReady({
+        resourceRefs: channels.map(({ ref }) =>
+          toManagedUpstreamResourceRef(ref),
+        ),
+        bypassBackoff: isManualModelSyncProtectionBypassExecution(
+          protectionBypassExecution,
+        ),
+      })
+      // Migration may have resolved selected rules; reload before model writeback.
+      service.setChannelConfigs(
+        await channelConfigStorage.getConfigsForScope({
+          managedSiteType: selectedTarget.siteType,
+          scopeKey: selectedTarget.config.baseUrl,
+        }),
+      )
+
+      const redirectUpdater = createModelSyncRedirectUpdater({
+        allChannels,
+        service,
+        siteType,
+        modelRedirectConfig,
+      })
+
+      progress.setTotal(channels.length, skippedResources.length)
+      let failureCount = 0
+      let result = await service.runBatch(channels, {
+        requestScheduling,
         concurrency,
         maxRetries,
         channelProcessingTimeout,
@@ -535,7 +561,12 @@ export class ModelSyncExecution {
   }
 
   /** Captures run ownership so older callbacks cannot overwrite or clear newer progress. */
-  private startProgress(owner: ProgressOwner, total: number, skippedCount = 0) {
+  private startProgress(
+    owner: ProgressOwner,
+    total: number,
+    skippedCount = 0,
+    lazy = false,
+  ) {
     let progress: ScopedExecutionProgress = {
       configFingerprint: owner.configFingerprint,
       isRunning: true,
@@ -545,13 +576,35 @@ export class ModelSyncExecution {
       ...(skippedCount > 0 ? { skippedCount } : {}),
     }
     // Preserve invocation order even when an earlier inventory request finishes later.
-    if (owner.sequence > this.latestProgressSequence) {
+    let cancelQueued: (() => void) | undefined
+    const publish = (next: ScopedExecutionProgress) => {
+      if (
+        this.currentProgress !== progress &&
+        owner.sequence <= this.latestProgressSequence
+      )
+        return
       this.latestProgressSequence = owner.sequence
-      this.currentProgress = progress
+      this.currentProgress = progress = next
+      this.cancelQueued = cancelQueued
       this.notifyProgress(progress)
     }
+    if (!lazy) publish(progress)
 
     return {
+      setTotal: (total: number, skippedCount: number) => {
+        publish({
+          ...progress,
+          total,
+          ...(skippedCount ? { skippedCount } : {}),
+        })
+      },
+      onCancel: (cancel: () => void) => {
+        cancelQueued = cancel
+        if (this.currentProgress === progress) this.cancelQueued = cancel
+      },
+      wait: (siteWait?: SiteRequestWait) => {
+        publish({ ...progress, siteWait })
+      },
       update: (
         completed: number,
         lastResult: ExecutionItemResult,
@@ -572,6 +625,7 @@ export class ModelSyncExecution {
       finish: () => {
         if (this.currentProgress !== progress) return
 
+        this.cancelQueued = undefined
         this.currentProgress = null
         this.notifyProgress({ ...progress, isRunning: false })
       },

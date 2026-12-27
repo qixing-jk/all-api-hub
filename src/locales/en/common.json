@@ -79,6 +79,26 @@
     "weak": "Weak · try generating one",
     "weakShort": "Weak"
   },
+  "siteWait": {
+    "cancel": "Cancel wait",
+    "cancelBatch": "Cancel unsent requests in this batch",
+    "continueAt": "Earliest {{time}} · {{seconds}}s",
+    "detectionLimited": "The site limited requests. Detection is incomplete.",
+    "failedOrLimited": "Failed or rate limited",
+    "inventory": "Loading channels",
+    "limited": "Rate limited",
+    "paused": "Site rate limit. Queued requests will resume automatically.",
+    "queued": "Waiting for a site request slot.",
+    "ready": "You can retry now.",
+    "rejected": "Site rate limit reached. Retry later.",
+    "retryUnfinished": "Retry failed and rate-limited channels",
+    "syncSummary": "Succeeded {{success}} · Rate limited {{limited}} · Failed {{failed}}",
+    "unsent": "Not sent. Retry when the site allows requests.",
+    "unsentReady": "Request not sent. You can retry now.",
+    "verifyAgain": "Not submitted. Verify again before retrying.",
+    "verifyLater": "Not submitted due to the site limit. Verify again after the wait.",
+    "wasLimited": "Previously rate limited"
+  },
   "status": {
     "applying": "Applying...",
     "cancelled": "Cancelled",

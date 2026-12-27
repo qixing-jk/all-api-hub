@@ -183,6 +183,7 @@
       "quickWebsiteCheckIn": "Điểm danh trên trang web. Vào {{page}} → {{results}}, rồi chọn {{more}} → {{verify}} ở hàng của tài khoản này.",
       "runCompletedPendingConfirmation": "Một số lượt điểm danh đang chờ xác nhận. Hãy xem kết quả để biết chi tiết.",
       "runCompletedWithFailures": "Điểm danh tự động đã kết thúc và có tài khoản thất bại. Hãy xem kết quả để biết chi tiết.",
+      "runCompletedWithLimits": "Một số lượt điểm danh bị giới hạn tần suất. Xem kết quả để biết khi nào có thể thử lại.",
       "websiteCheckInPending": "Chưa có ghi nhận điểm danh hôm nay."
     }
   },

@@ -79,6 +79,26 @@
     "weak": "较弱 · 建议生成强口令",
     "weakShort": "较弱"
   },
+  "siteWait": {
+    "cancel": "取消等待",
+    "cancelBatch": "取消本批次未发送的请求",
+    "continueAt": "最早 {{time}} 可继续（约 {{seconds}} 秒）",
+    "detectionLimited": "站点限流，暂无法确认站点信息。",
+    "failedOrLimited": "失败或限流",
+    "inventory": "正在获取渠道清单",
+    "limited": "限流待处理",
+    "paused": "站点限流，排队中的请求将自动继续。",
+    "queued": "正在排队，获得站点请求额度后自动继续。",
+    "ready": "现在可以重试。",
+    "rejected": "站点限流，请稍后重试。",
+    "retryUnfinished": "重试失败和限流项",
+    "syncSummary": "成功 {{success}}，限流待处理 {{limited}}，失败 {{failed}}",
+    "unsent": "请求未发送，请在限流结束后重试。",
+    "unsentReady": "请求未发送，现在可以重试。",
+    "verifyAgain": "尚未提交，请重新验证后再试。",
+    "verifyLater": "站点限流，尚未提交。请在限流结束后重新验证。",
+    "wasLimited": "曾受限流"
+  },
   "status": {
     "applying": "应用中...",
     "cancelled": "已取消",

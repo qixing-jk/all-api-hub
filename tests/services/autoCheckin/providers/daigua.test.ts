@@ -549,9 +549,23 @@ describe("registered DaiGua daily check-in", () => {
             },
           }),
         }),
+        expect.objectContaining({ withFetchDispatch: expect.any(Function) }),
       )
     },
   )
+
+  it("defers before reading status or opening verification when another account is cooling down", async () => {
+    const limiter = await import("~/services/apiTransport/siteRequestLimiter")
+    const retryAt = Date.now() + 60000
+    vi.spyOn(limiter, "getSiteCooldown").mockReturnValue(retryAt)
+    await expect(run()).resolves.toMatchObject({
+      kind: "blocked",
+      retryable: true,
+      retryAt,
+    })
+    expect(fetchApiResponse).not.toHaveBeenCalled()
+    expect(tempWindowTurnstileFetch).not.toHaveBeenCalled()
+  })
 
   it("preserves the USD award through registered execution", async () => {
     vi.mocked(fetchApiResponse)

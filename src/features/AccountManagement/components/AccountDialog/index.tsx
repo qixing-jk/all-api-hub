@@ -10,6 +10,7 @@ import {
 } from "react"
 import { useTranslation } from "react-i18next"
 
+import { SiteRequestFeedback } from "~/components/SiteRequestFeedback"
 import { Alert, Button, ConfirmDialog, InlineMessage } from "~/components/ui"
 import { Modal, MODAL_BODY_SELECTOR } from "~/components/ui/Dialog/Modal"
 import { DIALOG_MODES, type DialogMode } from "~/constants/dialogModes"
@@ -800,6 +801,7 @@ export default function AccountDialog({
                 autoDetectPresentation={autoDetectPresentation?.action}
                 phase={state.phase}
                 formSource={state.formSource}
+                retryAt={state.siteRetryAt}
                 isDetecting={state.isDetecting}
                 onAutoDetect={handlers.handleAutoDetect}
                 detectFromCredential={
@@ -935,9 +937,20 @@ export default function AccountDialog({
               </Alert>
             )}
 
-            {state.isDetecting && state.isDetectingSlow && (
-              <AutoDetectSlowHintAlert />
+            {(state.siteWait || state.siteRetryAt) && (
+              <SiteRequestFeedback
+                wait={state.siteWait}
+                retryAt={state.siteRetryAt}
+                onCancel={handlers.cancelSiteWait}
+                retryMessage={tAccountDialog(
+                  "common:siteWait.detectionLimited",
+                )}
+              />
             )}
+            {state.isDetecting &&
+              state.isDetectingSlow &&
+              !state.siteWait &&
+              !state.siteRetryAt && <AutoDetectSlowHintAlert />}
 
             <AccountDialogSiteStep
               isOpen={isOpen}

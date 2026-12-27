@@ -410,6 +410,74 @@ describe("ManagedSiteModelSync page", () => {
     )
   })
 
+  it("keeps history and acknowledges cancelled inventory without a failure toast", async () => {
+    const user = userEvent.setup()
+    const fallback = mockSendRuntimeMessage.getMockImplementation()!
+    mockSendRuntimeMessage.mockImplementation(async (type, ...args) =>
+      type === ModelSyncMessageTypes.TriggerAll
+        ? { success: false, cancelled: true, error: "common:status.cancelled" }
+        : fallback(type, ...args),
+    )
+    render(<ManagedSiteModelSync />)
+    const button = await screen.findByRole("button", {
+      name: "managedSiteModelSync:execution.actions.runAll",
+    })
+    await waitFor(() => expect(button).toBeEnabled())
+    await user.click(button)
+    expect(toast.info).toHaveBeenCalledWith("common:status.cancelled")
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(await screen.findByText("Alpha#101")).toBeVisible()
+  })
+  it("reports a separate limit without a toast retry and clears the count on a successful row retry", async () => {
+    const user = userEvent.setup()
+    const limited: ExecutionResult = createExecution("Limited", 101)
+    limited.items[0]!.ok = false
+    limited.items[0]!.retryAt = Date.now() + 60000
+    Object.assign(limited.statistics, {
+      successCount: 0,
+      failureCount: 1,
+      limitedCount: 1,
+    })
+    const fallback = mockSendRuntimeMessage.getMockImplementation()!
+    mockSendRuntimeMessage.mockImplementation(async (type, ...args) =>
+      type === ModelSyncMessageTypes.TriggerAll
+        ? { success: true, data: limited }
+        : fallback(type, ...args),
+    )
+    render(<ManagedSiteModelSync />)
+    const run = await screen.findByRole("button", {
+      name: "managedSiteModelSync:execution.actions.runAll",
+    })
+    await waitFor(() => expect(run).toBeEnabled())
+    await user.click(run)
+    const row = (await screen.findByText("Limited#101")).closest("tr")!
+    expect(mockWarningToast).toHaveBeenCalledWith(
+      expect.stringContaining("common:siteWait.syncSummary"),
+    )
+    expect(within(row).getByText("common:siteWait.limited")).toHaveClass(
+      "bg-warning-soft",
+    )
+    expect(screen.getByText("common:siteWait.failedOrLimited")).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: "common:siteWait.retryUnfinished" }),
+    ).toBeEnabled()
+    const label = within(
+      screen.getByText("managedSiteModelSync:execution.lastExecution")
+        .parentElement!,
+    ).getByText("common:siteWait.limited")
+    expect(within(label.parentElement!).getByText("1")).toHaveClass(
+      "text-warning-text",
+    )
+    expect(screen.getByText("common:siteWait.continueAt")).toBeVisible()
+    await user.click(
+      within(row).getByRole("button", {
+        name: "managedSiteModelSync:execution.table.syncChannel",
+      }),
+    )
+    await screen.findByText("Alpha#101")
+    expect(screen.queryByText("common:siteWait.limited")).toBeNull()
+    expect(screen.queryByText("common:siteWait.continueAt")).toBeNull()
+  })
   it("includes skipped channels in the completion toast when every executed channel succeeds", async () => {
     const user = userEvent.setup()
     const mixed = createSkippedExecution()

@@ -220,8 +220,11 @@ export interface ApiTransportRequestFields {
   tempWindowRequestSource?: TempWindowRequestSource
   /** Force the request through the protected temporary context from the start. */
   forceTempWindow?: boolean
-  /** Skip the generic per-site limiter when the caller already applies a narrower limiter. */
-  bypassSiteRequestLimit?: boolean
+  /**
+   * Only a local outer lease for the actual origin authorizes nested dispatch.
+   * Legacy serializable flags have no effect.
+   */
+  bypassSiteRequestLimit?: boolean | (() => string)
   /** Local check on site admission and before sending or handing off a request. */
   isRequestCurrent?: () => boolean
   /** Process-local operation guard for each dispatch, including queued follow-up reads. */

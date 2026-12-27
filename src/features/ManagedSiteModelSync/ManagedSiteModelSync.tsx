@@ -47,7 +47,7 @@ export default function ManagedSiteModelSync(props: ManagedSiteModelSyncProps) {
   } = model
   if (!isConfigMissing && isInitialLoading) return <LoadingSkeleton />
   return (
-    <div className="py-density-4 sm:py-density-6 px-4 sm:px-6">
+    <div className="px-4 py-density-4 sm:px-6 sm:py-density-6">
       <PageHeader
         icon={RefreshCw}
         title={t("execution.title")}
@@ -70,7 +70,7 @@ export default function ManagedSiteModelSync(props: ManagedSiteModelSyncProps) {
       />
 
       {!isModelSyncUnsupported && !isConfigMissing ? (
-        <p className="text-muted-foreground mb-density-6 text-sm leading-6">
+        <p className="mb-density-6 text-sm leading-6 text-muted-foreground">
           {t("managedSiteModelSync:optionalGuidance.description")}
         </p>
       ) : null}
@@ -78,7 +78,7 @@ export default function ManagedSiteModelSync(props: ManagedSiteModelSyncProps) {
       {isModelSyncUnsupported ? (
         <EmptyState
           className="mt-density-6"
-          icon={<RefreshCw className="text-faint-foreground h-12 w-12" />}
+          icon={<RefreshCw className="h-12 w-12 text-faint-foreground" />}
           title={t("managedSiteModelSync:execution.unsupported.title")}
           description={getManagedSiteUnsupportedModelSyncMessage(
             t,
@@ -123,7 +123,13 @@ export default function ManagedSiteModelSync(props: ManagedSiteModelSyncProps) {
 
           {lastExecution?.statistics && (
             <div className="mb-density-6">
-              <StatisticsCard statistics={lastExecution.statistics} />
+              <StatisticsCard
+                statistics={lastExecution.statistics}
+                deadlines={lastExecution.items.flatMap((item) =>
+                  !item.ok && item.retryAt ? [item.retryAt] : [],
+                )}
+                hideRetry={progress?.isRunning}
+              />
             </div>
           )}
 

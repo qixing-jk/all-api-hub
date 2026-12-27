@@ -5,6 +5,7 @@ import {
 } from "~/types/autoCheckin"
 import { formatLocalDayKey } from "~/utils/core/dayKey"
 
+const MAX_DATE_TIMESTAMP_MS = 8_640_000_000_000_000
 const DETERMINISTIC_CATCH_UP_DELAY_MS = 60_000
 
 /** Cooldown shared by daily admission and alarm restoration after failed writes. */
@@ -315,6 +316,27 @@ export function computeNextDailyTriggerPlan(
  * for inputs that are missing or invalid.
  */
 export function computeNextRetryTriggerTime(
+  config: AutoCheckinPreferences,
+  status: AutoCheckinStatus | null,
+  now: Date,
+): Date {
+  const normal = retryIntervalTarget(config, status, now)
+  const pending = status?.retryState?.pendingAccountIds
+  if (!pending?.length) return normal
+  // One alarm wakes the first eligible account. Later origins keep their attempts.
+  const first = Math.min(
+    ...pending.map((id) => {
+      const until = status?.perAccount?.[id]?.messageParams?.siteRetryAt
+      return Number.isFinite(until) ? until : 0
+    }),
+  )
+  return first > +normal && first <= MAX_DATE_TIMESTAMP_MS
+    ? new Date(first)
+    : normal
+}
+
+/** Apply the configured interval independently of the per-account cooldowns. */
+function retryIntervalTarget(
   config: AutoCheckinPreferences,
   status: AutoCheckinStatus | null,
   now: Date,

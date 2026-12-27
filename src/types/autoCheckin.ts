@@ -15,6 +15,10 @@ import type {
 } from "~/types/checkIn"
 
 export const CHECK_IN_RESULT_MESSAGE_KEYS = {
+  RateLimited: "common:siteWait.limited",
+  VerifyLater: "common:siteWait.verifyLater",
+  VerifyAgain: "common:siteWait.verifyAgain",
+  RequestUnsent: "common:siteWait.unsent",
   ManualRewardUnconfirmed: "autoCheckin:snapshot.manualRewardUnconfirmed",
   RulesConfirmation: "autoCheckin:providerFallback.checkinRulesConfirmation",
   SessionUnconfirmed: "autoCheckin:providerFallback.checkinSessionUnconfirmed",
@@ -437,6 +441,8 @@ export interface AutoCheckinRunSummary {
   /** Successful outcomes that were already checked in before this run. */
   alreadyCheckedCount?: number
   failedCount: number
+  /** Subset of failures in the current manual response only, independent of merged history. */
+  limitedCount?: number
   skippedCount: number
   uncertainCount?: number
   needsRetry: boolean
