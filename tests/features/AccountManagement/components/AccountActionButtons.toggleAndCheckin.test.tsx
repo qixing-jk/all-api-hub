@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from "vitest"
 import { SITE_TYPES } from "~/constants/siteType"
 import AccountActionButtons from "~/features/AccountManagement/components/AccountActionButtons"
 import { useAccountRowActions } from "~/features/AccountManagement/components/AccountActionButtons/useAccountRowActions"
+import { ACCOUNT_FORM_SECTIONS } from "~/features/AccountManagement/components/AccountDialog/form/accountFormSections"
 import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testIds"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
@@ -103,6 +104,22 @@ describe("AccountActionButtons", () => {
     expect(action?.label).toBe("autoCheckin:execution.actions.openSite")
     await action.onClick()
     expect(openAccountBaseUrl).toHaveBeenCalledExactlyOnceWith(site)
+    vi.mocked(openAccountBaseUrl).mockRejectedValueOnce(new Error("No tab"))
+    await expect(action.onClick()).rejects.toThrow("No tab")
+    expect(toastErrorMock).toHaveBeenCalledWith(
+      expect.stringContaining("autoCheckin:messages.error.openSiteFailed"),
+    )
+    const settings =
+      await import("~/features/AccountManagement/credentialRecovery/accountLoginSettings")
+    const edit = vi
+      .spyOn(settings, "openAccountLoginSettings")
+      .mockResolvedValue(undefined)
+    await toastWarningMock.mock.calls[0]?.[1]?.secondaryAction.onClick()
+    expect(edit).toHaveBeenCalledExactlyOnceWith(
+      site.id,
+      ACCOUNT_FORM_SECTIONS.AUTH,
+    )
+    edit.mockRestore()
     expect(sendRuntimeMessageMock).toHaveBeenCalledTimes(2)
   })
 

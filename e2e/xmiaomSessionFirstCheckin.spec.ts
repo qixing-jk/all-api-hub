@@ -20,6 +20,7 @@ import {
   getServiceWorker,
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 const siteUrl = "https://ai.xmiaom.com"
 const accountId = "xmiaom-session-first-fixture"
@@ -31,9 +32,10 @@ for (const viewport of [
 ] as const) {
   test(`Xmiaom token account without dashboard session stops safely (${viewport.name})`, async ({
     context,
+    extensionDir,
     extensionId,
     page,
-  }, testInfo) => {
+  }) => {
     const requests: string[] = []
     context.on("request", (request) => {
       if (new URL(request.url()).origin === siteUrl)
@@ -119,18 +121,26 @@ for (const viewport of [
     const row = page.getByRole("row").filter({ hasText: accountName })
     await expect(row).toContainText("Setup required")
     await row.scrollIntoViewIfNeeded()
-    await expect(row).toContainText(
+    const guidance = row.getByText(
       "Check-in requires a website session for this account. Edit the account to use Cookie Authentication or set up login.",
     )
+    await expect(guidance).toBeVisible()
     expect(requests).toEqual([])
     expect(
       context
         .pages()
         .filter((candidate) => candidate.url().startsWith(siteUrl)),
     ).toEqual([])
-    await page.screenshot({
-      path: testInfo.outputPath(`xmiaom-${viewport.name}-safe-stop.png`),
-      animations: "disabled",
+    await captureVisualViews({
+      page,
+      ready: guidance,
+      beforeCapture: async () => {
+        await page
+          .getByText("Auto check-in completed.")
+          .waitFor({ state: "hidden" })
+      },
+      extensionDir,
+      id: `xmiaom-${viewport.name}-safe-stop`,
     })
   })
 }

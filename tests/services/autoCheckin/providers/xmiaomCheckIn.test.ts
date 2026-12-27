@@ -34,6 +34,10 @@ import { executeAccountCheckin } from "~/services/checkin/autoCheckin/execution/
 import { buildSkippedSnapshotResult } from "~/services/checkin/autoCheckin/execution/runResults"
 import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
 import { newApiProvider } from "~/services/checkin/autoCheckin/providers/newApi"
+import {
+  probeCheckInRoute,
+  readClaimStatus,
+} from "~/services/checkin/autoCheckin/providers/newApiProtocol"
 import { xmiaomProvider } from "~/services/checkin/autoCheckin/providers/xmiaom"
 import { refreshSelectedStatus } from "~/services/checkin/autoCheckin/scheduling/refresh"
 import { mergeRunResults } from "~/services/checkin/autoCheckin/scheduling/retryQueue"
@@ -133,6 +137,9 @@ const scenarios = {
   Claimed: "claimed",
   LateRules: "late rules",
   RefusedAgain: "refused again",
+  DisabledCalendar: "disabled after confirmation",
+  Reconfirm: "new rule after confirmation",
+  LateMismatch: "late rule rejected",
 } as const
 
 function ruleScenario(
@@ -166,7 +173,9 @@ function ruleScenario(
   let confirmed = false
   let refused = false
   const late =
-    scenario === scenarios.LateRules || scenario === scenarios.RefusedAgain
+    scenario === scenarios.LateRules ||
+    scenario === scenarios.RefusedAgain ||
+    scenario === scenarios.LateMismatch
   const switched =
     scenario === scenarios.Switched || scenario === scenarios.SwitchedAndClaimed
   const claimed =
@@ -190,14 +199,15 @@ function ruleScenario(
       return HttpResponse.json({
         success: true,
         data: {
-          enabled: true,
+          enabled: !(confirmed && scenario === scenarios.DisabledCalendar),
           stats: {
             checked_in_today: confirmed && claimed,
           },
           rule: {
             requires_confirmation:
               ((!late || refused) && !confirmed) ||
-              scenario === scenarios.NewRules,
+              scenario === scenarios.NewRules ||
+              (refused && scenario === scenarios.Reconfirm),
             version: "rules-3",
           },
         },
@@ -207,7 +217,10 @@ function ruleScenario(
       events.push(await request.json())
       confirmed = true
       if (scenario === scenarios.LostReply) return HttpResponse.error()
-      if (scenario === scenarios.Mismatch)
+      if (
+        scenario === scenarios.Mismatch ||
+        scenario === scenarios.LateMismatch
+      )
         return HttpResponse.json({
           success: false,
           error_code: "checkin_rule_version_mismatch",
@@ -215,7 +228,10 @@ function ruleScenario(
       return HttpResponse.json({ success: true })
     }),
     http.post(endpoint, async ({ request }) => {
-      if (late && (!confirmed || scenario === scenarios.RefusedAgain)) {
+      if (
+        (late && (!confirmed || scenario === scenarios.RefusedAgain)) ||
+        scenario === scenarios.Reconfirm
+      ) {
         refused = true
         events.push("refused")
         return HttpResponse.json(
@@ -262,6 +278,41 @@ function ruleScenario(
     })
   return { account, events, run, requests, rules }
 }
+
+it.each([scenarios.Manual, scenarios.Scheduled])(
+  "does not probe an unverified dashboard route (%s)",
+  async (scenario) => {
+    const { account, requests } = ruleScenario(scenario)
+    const path =
+      scenario === scenarios.Manual
+        ? "/api/user/alternate"
+        : "/api/user/daily-reward"
+    expect(
+      await probeCheckInRoute({ account, path, observedAt: Date.now() }),
+    ).toBeUndefined()
+    expect(requests).toEqual([])
+  },
+)
+
+it("discards a Cookie calendar when the account check crosses midnight", async () => {
+  const { account, events } = ruleScenario(scenarios.Scheduled)
+  const now = Date.now()
+  vi.spyOn(Date, "now").mockReturnValue(now)
+  server.use(
+    http.get(siteUrl + "/api/user/self", () => {
+      vi.mocked(Date.now).mockReturnValue(now + 86_400_000)
+      return HttpResponse.json({ success: true, data: { id: 1 } })
+    }),
+  )
+  expect(
+    await readClaimStatus(
+      account,
+      TEMP_WINDOW_REQUEST_SOURCES.Background,
+      userCommandExecution(PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin),
+    ),
+  ).toBeUndefined()
+  expect(events).toEqual(["status"])
+})
 
 it("keeps a custom New API route out of Xmiaom discovery, refresh and execution", async () => {
   const { account, requests } = ruleScenario(scenarios.Scheduled)
@@ -724,27 +775,69 @@ it("does not treat a failed identity recheck as a reason to open the webpage", a
   expect(events).toEqual(["status"])
 })
 
-it.each(["expired", "missing", "unavailable"])(
-  "stops before reading rewards when a saved session is %s",
-  async (state) => {
-    const { events, run } = ruleScenario(scenarios.Manual)
-    if (state === "unavailable") vi.stubGlobal("chrome", undefined)
-    server.use(
-      http.get(siteUrl + "/api/user/self", () =>
-        HttpResponse.json(
-          { success: false },
-          { status: state === "expired" ? 401 : 200 },
-        ),
+it("does not authorize a recovery after the confirmed Cookie user changes on refusal", async () => {
+  const { run, requests } = ruleScenario(scenarios.Scheduled)
+  let refused = false
+  server.use(
+    http.get(siteUrl + "/api/user/self", () =>
+      HttpResponse.json({ success: true, data: { id: refused ? 2 : 1 } }),
+    ),
+    http.post(endpoint, () => {
+      refused = true
+      return HttpResponse.json(loginRefusal)
+    }),
+  )
+  expect(await run()).toMatchObject({
+    result: { status: "skipped", reasonCode: "account_unavailable" },
+  })
+  expect(requests.filter((r) => r.method === "POST").map((r) => r.url)).toEqual(
+    [endpoint + "/rules/confirm", endpoint],
+  )
+})
+
+it("stops a rule-free claim if the preflight identity service is offline", async () => {
+  const { run, requests } = ruleScenario(scenarios.Scheduled)
+  server.use(
+    http.get(siteUrl + "/api/user/self", () => HttpResponse.error()),
+    http.get(endpoint, () =>
+      HttpResponse.json({
+        success: true,
+        data: { enabled: true, stats: { checked_in_today: false } },
+      }),
+    ),
+  )
+  expect(await run()).toMatchObject({ result: { status: "failed" } })
+  expect(requests.some((r) => r.method === "POST")).toBe(false)
+})
+
+it.each([
+  "expired",
+  "forbidden",
+  "missing",
+  "unavailable",
+  "installation failed",
+])("stops before reading rewards when a saved session is %s", async (state) => {
+  const { events, run, rules } = ruleScenario(scenarios.Manual)
+  if (state === "unavailable") vi.stubGlobal("chrome", undefined)
+  if (state === "installation failed")
+    rules.mockRejectedValueOnce(new Error("DNR unavailable"))
+  server.use(
+    http.get(siteUrl + "/api/user/self", () =>
+      HttpResponse.json(
+        { success: false },
+        {
+          status: state === "expired" ? 401 : state === "forbidden" ? 403 : 200,
+        },
       ),
-    )
-    expect(await run()).toMatchObject({
-      kind: "skipped",
-      reason: "authentication_required",
-      messageKey: "autoCheckin:providerFallback.dashboardSessionRequired",
-    })
-    expect(events).toEqual([])
-  },
-)
+    ),
+  )
+  expect(await run()).toMatchObject({
+    kind: "skipped",
+    reason: "authentication_required",
+    messageKey: "autoCheckin:providerFallback.dashboardSessionRequired",
+  })
+  expect(events).toEqual([])
+})
 
 it.each([
   [200, "session_required", true],
@@ -845,21 +938,24 @@ it.each([
   },
 )
 
-it("retains private Cookie identity checks before manual token account status reads", async () => {
-  const { account, requests } = ruleScenario(scenarios.Manual)
-  expect(
-    await newApiProvider.getStatus!({
-      account,
-      observedAt: Date.now(),
-      verifyResult: true,
-    }),
-  ).toMatchObject({ today: "not_checked" })
-  expect(requests.map((r) => new URL(r.url).pathname)).toEqual([
-    "/api/user/self",
-    "/api/user/daily-reward",
-  ])
-  expect(requests.some((r) => r.headers.has("Authorization"))).toBe(false)
-})
+it.each([newApiProvider, xmiaomProvider])(
+  "retains private Cookie identity checks before manual token account status reads (#%#)",
+  async (provider) => {
+    const { account, requests } = ruleScenario(scenarios.Manual)
+    expect(
+      await provider.getStatus!({
+        account,
+        observedAt: Date.now(),
+        verifyResult: true,
+      }),
+    ).toMatchObject({ today: "not_checked" })
+    expect(requests.map((r) => new URL(r.url).pathname)).toEqual([
+      "/api/user/self",
+      "/api/user/daily-reward",
+    ])
+    expect(requests.some((r) => r.headers.has("Authorization"))).toBe(false)
+  },
+)
 
 it("does not confirm a rule with a different Cookie than the status read", async () => {
   const { events, run } = ruleScenario(scenarios.EditedAfterRead)
@@ -922,6 +1018,35 @@ it.each([
         scenario === scenarios.Claimed
           ? { status: "already_checked" }
           : { status: "failed", retryable: false },
+    })
+  },
+)
+
+it.each([
+  scenarios.DisabledCalendar,
+  scenarios.Reconfirm,
+  scenarios.LateMismatch,
+])(
+  "never repeats a rule confirmation or a rejected claim (%s)",
+  async (scenario) => {
+    const { run, events } = ruleScenario(scenario)
+    const outcome = await run()
+    const confirm = { version: "rules-3", confirmed: true }
+    expect(events.filter((e) => e !== "status")).toEqual(
+      scenario === scenarios.LateMismatch
+        ? ["refused", confirm]
+        : scenario === scenarios.Reconfirm
+          ? [confirm, "refused"]
+          : [confirm],
+    )
+    expect(outcome).toMatchObject({
+      result: {
+        status: "failed",
+        reasonCode:
+          scenario === scenarios.DisabledCalendar
+            ? "method_disabled"
+            : "manual_verification_required",
+      },
     })
   },
 )
@@ -1638,6 +1763,8 @@ it.each([
   "other day",
   "switched",
   "invalid readback",
+  "day rolled over",
+  "missing switch",
 ])(
   "reconciles a dashboard receipt with only the same user's current grant (%s)",
   async (scenario) => {
@@ -1657,6 +1784,8 @@ it.each([
       ),
       http.post(endpoint, () => {
         sent = true
+        if (scenario === "day rolled over")
+          vi.spyOn(Date, "now").mockReturnValue(Date.now() + 86_400_000)
         return scenario === "malformed"
           ? HttpResponse.json({ success: "false" })
           : HttpResponse.error()
@@ -1665,7 +1794,7 @@ it.each([
         HttpResponse.json({
           success: sent && scenario === "invalid readback" ? "false" : true,
           data: {
-            enabled: true,
+            enabled: sent && scenario === "missing switch" ? undefined : true,
             stats: { checked_in_today: sent, records: sent ? [record] : [] },
           },
         }),
@@ -1675,14 +1804,22 @@ it.each([
     expect(requests.filter((r) => r.method === "POST")).toHaveLength(1)
     expect(
       requests.filter((r) => r.url.startsWith(endpoint + "?")),
-    ).toHaveLength(scenario === "switched" ? 1 : 2)
+    ).toHaveLength(
+      scenario === "switched" || scenario === "day rolled over" ? 1 : 2,
+    )
     if (outcome.kind !== "executed") throw new Error("missing attempt")
     expect(outcome.result.status).toBe(
-      scenario === "switched" || scenario === "invalid readback"
+      scenario === "switched" ||
+        scenario === "invalid readback" ||
+        scenario === "day rolled over"
         ? "uncertain"
         : "success",
     )
-    if (scenario === "lost" || scenario === "malformed")
+    if (
+      scenario === "lost" ||
+      scenario === "malformed" ||
+      scenario === "missing switch"
+    )
       expect(outcome.result.awards).toMatchObject([
         {
           kind: "gift-credit",
@@ -1990,6 +2127,15 @@ it.each([
   },
 )
 
+it("stops before opening the dashboard if a session refusal readback disables the account", async () => {
+  const { result, clicks, navigate } = await runCheckIn({
+    changeDuring: accountChanges.Readback,
+  })
+  expect(result.status).toBe("skipped")
+  expect(clicks).toBe(0)
+  expect(navigate).not.toHaveBeenCalled()
+})
+
 it("confirms a single dashboard click while the account stays admitted", async () => {
   const { clicks, result } = await runCheckIn({})
   expect(clicks).toBe(1)
@@ -2101,6 +2247,7 @@ it.each([
   { status: 403, body: { success: false } },
   { status: 403, body: { success: false, code: "session_required" } },
   { status: 403, body: { error_code: "session_required" } },
+  { status: 403, body: { message: undefined } },
   {
     status: 403,
     body: {

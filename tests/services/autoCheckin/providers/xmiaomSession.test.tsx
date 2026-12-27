@@ -85,6 +85,10 @@ const scenarios = {
   InvalidMonth: "invalid month",
   AlreadyChecked: "already checked",
   NoButton: "already checked without button",
+  DisabledNoButton: "disabled without button",
+  Hidden: "missing button while eligible",
+  StaleClick: "readback after midnight",
+  CookieRefusal: "Cookie refused with login configured",
   PasswordEdited: "password edited",
   LoginRemoved: "login removed",
   ChangedBeforeRead: "changed before read",
@@ -100,7 +104,10 @@ async function runSession(
   const account = buildSiteAccount({
     site_url: origin,
     site_type: SITE_TYPES.NEW_API,
-    authType: AuthTypeEnum.AccessToken,
+    authType:
+      scenario === scenarios.CookieRefusal
+        ? AuthTypeEnum.Cookie
+        : AuthTypeEnum.AccessToken,
     login: {
       methodId: "password",
       credentials: { username: "target", password: "fixture" },
@@ -140,6 +147,8 @@ async function runSession(
   button.textContent = "Check in now"
   button.onclick = () => {
     clicks.push(user)
+    if (scenario === scenarios.StaleClick)
+      vi.spyOn(Date, "now").mockReturnValue(Date.now() + 86_400_000)
   }
   document.body.replaceChildren(button)
   vi.spyOn(accountCheckInState, "rememberNativeCheckInPage").mockResolvedValue(
@@ -201,7 +210,7 @@ async function runSession(
           login = undefined
         if (scenario === scenarios.ChangedBeforeRead) user = "96"
         return ok({
-          enabled: true,
+          enabled: scenario !== scenarios.DisabledNoButton,
           stats: {
             checked_in_today:
               (user !== "82" && scenario !== scenarios.ChangedUnchecked) ||
@@ -220,7 +229,10 @@ async function runSession(
     if (msg.action === actions.ContentInspectCheckinPage)
       return {
         success: true,
-        hasTarget: scenario !== scenarios.NoButton,
+        hasTarget:
+          scenario !== scenarios.NoButton &&
+          scenario !== scenarios.DisabledNoButton &&
+          scenario !== scenarios.Hidden,
         pageUrl,
         candidates: [],
       }
@@ -252,8 +264,20 @@ async function runSession(
   })
   const directRequests: string[] = []
   server.use(
+    http.get(origin + "/api/user/self", () =>
+      HttpResponse.json({ success: true, data: { id: 82 } }),
+    ),
     http.all(origin + path + "*", ({ request }) => {
       directRequests.push(request.method)
+      if (scenario === scenarios.CookieRefusal)
+        return HttpResponse.json(
+          request.method === "GET"
+            ? {
+                success: true,
+                data: { enabled: true, stats: { checked_in_today: false } },
+              }
+            : { success: false, error_code: "session_required" },
+        )
       return HttpResponse.json({ success: false }, { status: 403 })
     }),
   )
@@ -272,9 +296,36 @@ async function runSession(
       ),
     },
   })
-  expect(directRequests).toEqual([])
+  expect(directRequests).toEqual(
+    scenario === scenarios.CookieRefusal ? ["GET", "POST", "GET"] : [],
+  )
   return { clicks, confirmations, outcome, verify, attempts }
 }
+
+it.each([scenarios.DisabledNoButton, scenarios.Hidden])(
+  "does not claim when the login tab has no target (%s)",
+  async (scenario) => {
+    const { clicks, confirmations, outcome } = await runSession(scenario)
+    expect(clicks).toEqual([])
+    expect(confirmations).toEqual([])
+    expect(outcome).toMatchObject({
+      result: {
+        status: "failed",
+        ...(scenario === scenarios.DisabledNoButton
+          ? { reasonCode: "method_disabled" }
+          : {}),
+      },
+    })
+  },
+)
+
+it("does not attribute tomorrow's login-tab calendar to today's click", async () => {
+  const { clicks, outcome } = await runSession(scenarios.StaleClick)
+  expect(clicks).toEqual(["82"])
+  expect(outcome).toMatchObject({
+    result: { status: "uncertain", retryable: false },
+  })
+})
 
 it("rejects an invalid dashboard month before a login-tab click", async () => {
   const { clicks, confirmations } = await runSession(scenarios.InvalidMonth)
@@ -284,6 +335,7 @@ it("rejects an invalid dashboard month before a login-tab click", async () => {
 
 it.each([
   scenarios.Same,
+  scenarios.CookieRefusal,
   scenarios.Unconfirmed,
   scenarios.SameRetry,
   scenarios.Switched,
@@ -296,6 +348,7 @@ it.each([
       await runSession(scenario)
     const sameUser =
       scenario === scenarios.Same ||
+      scenario === scenarios.CookieRefusal ||
       scenario === scenarios.Unconfirmed ||
       scenario === scenarios.SameRetry
     expect(confirmations).toEqual(["82"])

@@ -704,13 +704,28 @@ export async function executeTempWindowTurnstileFetch(
         // or a new cooldown must start with no active override.
         const id = await prepared.installCookiePostRule()
         ruleIds.add(id)
-        try {
-          await recheckAdmission()
-          return await deliver(onReply)
-        } finally {
-          // Leave failed removals to releaseFetchContext before tab reuse.
+        const revoke = async () => {
           if (await removeTempWindowCookieRule(id)) ruleIds.delete(id)
         }
+        let reply: T
+        try {
+          await recheckAdmission()
+          reply = await deliver(onReply)
+        } catch (error) {
+          await revoke()
+          // Neither the admission loop nor the receiver retry may run with
+          // a live override. Preserve uncertain delivery for a lost reply.
+          if (isMessageReceiverUnavailableError(error))
+            delete turnstile.replayDispatchedAt
+          if (ruleIds.has(id) && turnstile.replayDispatchedAt === undefined)
+            throw new Error("Could not revoke the temporary Cookie rule", {
+              cause: error,
+            })
+          throw error
+        }
+        // Preserve a received result. Final cleanup retires an unsafe tab.
+        await revoke()
+        return reply
       })
     }
     const delivery = trackDelivery

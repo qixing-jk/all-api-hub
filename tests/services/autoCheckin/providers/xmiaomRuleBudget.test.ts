@@ -38,6 +38,7 @@ import { registerBackgroundProtectionBypassExecutor } from "~/utils/browser/temp
 import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
+import { isolateWebLocks } from "~~/tests/test-utils/webLocks"
 
 vi.mock("~/utils/core/environment", async (load) => ({
   ...(await load()),
@@ -51,7 +52,10 @@ const scenarios = {
   Lost: "lost",
   MissingReceiver: "missing receiver",
   RemovalFailure: "rule removal failed",
+  StaleRule: "removal failed after admission expired",
+  UndeliveredRule: "removal failed after missing receiver",
   UpstreamLimit: "upstream 429",
+  MissingRetryAfter: "upstream 429 without headers",
   LocalError: "local error",
   NoResponse: "no response",
   Rejected: "ordinary rejection",
@@ -88,6 +92,7 @@ const request: ApiServiceRequest = {
 }
 
 beforeEach(() => {
+  isolateWebLocks()
   vi.useFakeTimers({ now: 0 })
 })
 afterEach(async () => {
@@ -182,18 +187,24 @@ async function runStandaloneVerification(
     .mockResolvedValue(undefined)
   vi.spyOn(cookies, "getCookieHeaderForUrl").mockResolvedValue("")
   const overrides: string[] = []
+  const cannotRetry =
+    scenario === scenarios.StaleRule || scenario === scenarios.UndeliveredRule
   const install = vi
     .spyOn(dnr, "applyTempWindowCookieRule")
     .mockImplementation(async () => {
       overrides.push("install")
-      if (scenario === scenarios.Lock && overrides.length === 1) pause()
+      if (
+        (scenario === scenarios.Lock || scenario === scenarios.StaleRule) &&
+        overrides.length === 1
+      )
+        pause()
       return 998
     })
   vi.spyOn(dnr, "removeTempWindowCookieRule").mockImplementation(async (id) => {
     overrides.push(`remove ${id}`)
     const delay = feedback?.removalMs
     if (delay) await new Promise((resolve) => setTimeout(resolve, delay))
-    return scenario !== scenarios.RemovalFailure
+    return scenario !== scenarios.RemovalFailure && !cannotRetry
   })
   vi.spyOn(browser.tabs, "sendMessage").mockImplementation(async (_, msg) => {
     if (msg.action === RuntimeActionIds.ContentWaitForTurnstileToken) {
@@ -207,7 +218,11 @@ async function runStandaloneVerification(
     if (msg.action !== RuntimeActionIds.ContentPerformTempWindowFetch)
       throw Error("Unexpected tab message")
     overrides.push("send")
-    if (scenario === scenarios.MissingReceiver && ids.length === 2)
+    if (
+      (scenario === scenarios.MissingReceiver ||
+        scenario === scenarios.UndeliveredRule) &&
+      ids.length === 2
+    )
       throw Error(
         "Could not establish connection. Receiving end does not exist.",
       )
@@ -290,6 +305,22 @@ async function runStandaloneVerification(
     scenario === scenarios.Switched ? "96" : "82",
   ])
   if (scenario === scenarios.MissingReceiver) expect(ids).toHaveLength(3)
+  if (cannotRetry) {
+    expect(overrides).toEqual([
+      "install",
+      ...(scenario === scenarios.UndeliveredRule ? ["send"] : []),
+      "remove 998",
+      "remove 998",
+    ])
+    // Two admission reads, then read-only reconciliation of the original POST.
+    expect(ids).toHaveLength(3)
+    expect(deliveries).toEqual([])
+    expect(release).toHaveBeenCalledWith(expect.any(String), {
+      forceClose: true,
+      reason: "cookieRuleRemovalFailed",
+    })
+    return { outcome, blocked: true, readbacks }
+  }
   expect(earlyOverrides).toEqual([])
   for (const [rule] of install.mock.calls) {
     expect(rule).toMatchObject({
@@ -329,11 +360,17 @@ it.each([
   scenarios.MissingReceiver,
   scenarios.Lock,
   scenarios.RemovalFailure,
+  scenarios.StaleRule,
+  scenarios.UndeliveredRule,
 ])(
   "respects a new cooldown before standalone verification delivery (%s)",
   async (scenario) => {
     const { outcome, blocked } = await runStandaloneVerification(scenario)
-    if (scenario === scenarios.Lost)
+    if (
+      scenario === scenarios.Lost ||
+      scenario === scenarios.StaleRule ||
+      scenario === scenarios.UndeliveredRule
+    )
       expect(outcome).toMatchObject({
         result: { status: "uncertain", retryable: false },
       })
@@ -351,6 +388,7 @@ it.each(
   ].flatMap((timing) =>
     [
       scenarios.UpstreamLimit,
+      scenarios.MissingRetryAfter,
       scenarios.LocalError,
       scenarios.NoResponse,
       scenarios.Rejected,
@@ -362,8 +400,14 @@ it.each(
     const starts = { holder: NaN, queued: NaN, other: NaN }
     const tasks: Promise<void>[] = []
     let repliedAt = 0
-    const cooldownMs =
-      scenario === scenarios.UpstreamLimit ? retrySeconds * 1000 : 0
+    const noHeaders = scenario === scenarios.MissingRetryAfter
+    if (noHeaders) vi.spyOn(Math, "random").mockReturnValue(0)
+    // pause() already recorded one 429, so the next fallback doubles to 2s.
+    const cooldownMs = noHeaders
+      ? 2000
+      : scenario === scenarios.UpstreamLimit
+        ? retrySeconds * 1000
+        : 0
     const { readbacks } = await runStandaloneVerification(scenario, {
       removalMs,
       cooldownMs,
@@ -401,7 +445,9 @@ it.each(
             upstreamResponseReceived:
               !local && scenario !== scenarios.NoResponse,
           },
-          headers: { "retry-after": String(retrySeconds) },
+          headers: noHeaders
+            ? undefined
+            : { "retry-after": String(retrySeconds) },
           data: { success: false, message: "Rejected" },
         }
       },
