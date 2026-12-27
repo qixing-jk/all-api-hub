@@ -192,21 +192,40 @@ describe("Zdxjl discovery and execution", () => {
       fetchMock.mockResolvedValueOnce(state(false))
     })
 
-    it.each([
-      { checked: false, html: false },
-      { checked: true, html: false },
-      { checked: false, html: true },
-    ])(
-      "reconciles an unrecognized 403 from status (checked=$checked, html=$html)",
-      async ({ checked, html }) => {
+    it("does not publish a receipt under a replacement user", async () => {
+      fetchMock.mockImplementationOnce(async () => {
+        await accountConfigStore.mutate((config) => {
+          config.accounts[0]!.account_info.id = "another-user"
+          return { changed: true, result: undefined }
+        })
+        return Response.json({ amount: 1 })
+      })
+      await run()
+      expect(methods()).toEqual(["GET", "POST"])
+      expect(await history()).toMatchObject({
+        status: "skipped",
+        reasonCode: "account_unavailable",
+      })
+      expect(accountRefresh.refreshAccount).not.toHaveBeenCalled()
+    })
+
+    it.each(
+      [403, 404, 405].flatMap((status) => [
+        { status, checked: false, html: false },
+        { status, checked: true, html: false },
+        { status, checked: false, html: true },
+      ]),
+    )(
+      "reconciles an unrecognized HTTP $status from status (checked=$checked, html=$html)",
+      async ({ status, checked, html }) => {
         fetchMock
           .mockResolvedValueOnce(
             html
-              ? new Response("<html>Forbidden</html>", {
-                  status: 403,
+              ? new Response("<html>Error</html>", {
+                  status,
                   headers: { "Content-Type": "text/html" },
                 })
-              : Response.json({}, { status: 403 }),
+              : Response.json({}, { status }),
           )
           .mockResolvedValueOnce(state(checked))
         await run()
@@ -495,6 +514,69 @@ describe("Zdxjl discovery and execution", () => {
       expect(result.config.selection.methodId).toBeUndefined()
     },
   )
+
+  it.each([404, 405])(
+    "detects a missing GET route (HTTP %s)",
+    async (status) => {
+      fetchMock.mockResolvedValueOnce(Response.json({}, { status }))
+      const result = await discoverCheckInMethods({
+        account,
+        config: account.checkIn,
+        methodIds: [methodId],
+      })
+      expect(result.detections[methodId]?.outcome).toBe("unsupported")
+    },
+  )
+
+  it("bounds a stalled status read without a caller deadline and never submits", async () => {
+    vi.useFakeTimers()
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          setTimeout(
+            () => resolve(Response.json({ checked_in_today: true })),
+            30_000,
+          )
+        }),
+    )
+    const run = executeSelectedCheckIn({
+      account: selectedAccount("stalled"),
+      globalAutomaticExecutionEnabled: true,
+      context: command(),
+    })
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(fetchMock.mock.calls.map(([, init]) => init?.method)).toEqual([
+      "GET",
+    ])
+    expect(fetchMock.mock.calls[0]?.[1]?.signal?.aborted).toBe(true)
+    expect(await run).toMatchObject({ kind: "blocked" })
+  })
+
+  it("keeps an explicit missing-route rejection definitive", async () => {
+    fetchMock
+      .mockResolvedValueOnce(Response.json({ checked_in_today: false }))
+      .mockResolvedValueOnce(
+        Response.json({ code: 404, message: "Not found" }, { status: 404 }),
+      )
+      .mockResolvedValueOnce(Response.json({ checked_in_today: false }))
+    const result = await executeSelectedCheckIn({
+      account: selectedAccount("unsupported"),
+      globalAutomaticExecutionEnabled: true,
+      context: command(),
+    })
+    expect(result).toMatchObject({
+      kind: "executed",
+      result: { status: "failed", reasonCode: "method_unsupported" },
+    })
+    expect(fetchMock.mock.calls.map(([, init]) => init?.method)).toEqual([
+      "GET",
+      "POST",
+      "GET",
+    ])
+    expect((await autoCheckinStorage.getStatus())?.pendingClaims).toHaveLength(
+      0,
+    )
+  })
 
   it.each([true, false])(
     "only reconciles a lost receipt from positive readback (checked=%s)",

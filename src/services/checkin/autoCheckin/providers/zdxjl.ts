@@ -41,8 +41,9 @@ export const zdxjlProvider = withSub2ApiCheckInExecution({
   requiresPositiveReadback: true,
   getReadiness: getSub2ApiCheckInReadiness,
   async getStatus(context, auth) {
+    const request = createSub2ApiCheckInReadRequest(context)
     const status = await fetchZdxjlStatus(
-      createSub2ApiCheckInReadRequest(context),
+      { ...request, requestTimeoutMs: request.requestTimeoutMs ?? 15_000 },
       auth,
     )
     return {

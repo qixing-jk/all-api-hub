@@ -1,5 +1,6 @@
 import { parseDecimal } from "~/services/amounts/decimal"
 import { executeAuthenticatedSub2ApiRequest } from "~/services/apiService/sub2api/auth/authLifecycle"
+import { readSub2ApiFailureEnvelope } from "~/services/apiService/sub2api/responseError"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import type {
   ApiServiceRequest,
@@ -80,8 +81,14 @@ export function performZdxjlCheckIn(
         body: "{}",
         ...guard,
       })
-      // A bare HTTP 403 can come from an intermediary after submission.
-      // Only the activity's own rejection code confirms permission denial.
+      // An intermediary can answer after submission. Only the activity's own
+      // rejection can release the claim or invalidate the selected method.
+      if (
+        (response.status === 404 || response.status === 405) &&
+        readSub2ApiFailureEnvelope(response.body)?.upstreamCode !==
+          String(response.status)
+      )
+        throw invalidResponse(ZDXJL_CHECK_IN)
       if (response.status === 403) {
         if (!isRecord(response.body) || response.body.code !== 403)
           throw invalidResponse(ZDXJL_CHECK_IN)

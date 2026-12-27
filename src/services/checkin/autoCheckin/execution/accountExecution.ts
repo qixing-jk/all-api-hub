@@ -1,4 +1,5 @@
 import {
+  AUTO_CHECKIN_METHOD_IDS,
   CHECK_IN_EXECUTION_SKIP_REASONS,
   CHECK_IN_METHOD_EXECUTION_RESULT_KINDS,
   CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES,
@@ -80,7 +81,7 @@ export type VerifiedCheckinGrants = {
 }
 
 /**
- * Only grants need serialization with identity edits. Acquire the account
+ * Serialize subject-bound receipts with identity edits. Acquire the account
  * lock before the status lock and release both before refresh or notification.
  */
 export function withVerifiedCheckinGrants<T>(
@@ -366,7 +367,11 @@ export async function executeAccountCheckin(
     const outcome: AccountCheckinExecutionOutcome = {
       result,
       ...(execution.reused ? { reused: true } : {}),
-      ...(result.awards?.length ? { matchesGrantSubject: matchesSubject } : {}),
+      // ZDXJL confirms a submission without reporting a valued award.
+      ...(result.awards?.length ||
+      execution.methodId === AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn
+        ? { matchesGrantSubject: matchesSubject }
+        : {}),
       ...(result.status === CHECKIN_RESULT_STATUS.SUCCESS
         ? { matchesRefreshAccount: matchesSubject }
         : {}),
