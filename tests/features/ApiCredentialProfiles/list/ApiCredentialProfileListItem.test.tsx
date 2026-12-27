@@ -1054,7 +1054,13 @@ describe("ApiCredentialProfileListItem", () => {
           refresh.mockRejectedValueOnce(new Error("offline"))
         else refresh.mockResolvedValueOnce(snapshot)
         await click(action)
-        expect(refresh).toHaveBeenLastCalledWith(profile.id)
+        expect(refresh).toHaveBeenLastCalledWith(
+          profile.id,
+          expect.objectContaining({
+            apiKey: current.apiKey,
+            telemetryConfig: current.telemetryConfig,
+          }),
+        )
         rerenderWith({
           profile:
             result === "unknown"

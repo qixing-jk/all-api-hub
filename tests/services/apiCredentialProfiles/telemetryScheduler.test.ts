@@ -390,6 +390,45 @@ describe("credentialTelemetryScheduler", () => {
     expect(result.refreshed).toBe(0)
   })
 
+  it.each([undefined, 1])(
+    "honors a snapshot cooldown after interruption with prior attempt at %s",
+    async (lastAttemptAt) => {
+      const profile = buildProfile()
+      const snapshot = profile.telemetrySnapshot!
+      snapshot.lastSyncTime = 10_000_000
+      snapshot.attempts = [
+        {
+          source: API_CREDENTIAL_TELEMETRY_SOURCES.GlmQuota,
+          endpoint: "/usage",
+          status: API_CREDENTIAL_TELEMETRY_ATTEMPT_STATUSES.Error,
+          retryAfterMs: 7200000,
+        },
+      ]
+      mockListProfiles.mockResolvedValue([profile])
+      mockGetProfileById.mockResolvedValue(profile)
+      mockRefreshTelemetry.mockResolvedValue(snapshot)
+      mockBackoffGetEntry.mockResolvedValue(
+        lastAttemptAt ? { lastAttemptAt, consecutiveFailures: 0 } : undefined,
+      )
+      const clock = vi
+        .spyOn(Date, "now")
+        .mockReturnValue(snapshot.lastSyncTime + 7199999)
+      try {
+        expect(
+          await credentialTelemetryScheduler.runScheduledRefresh(),
+        ).toMatchObject({ skipped: 1, notified: 0 })
+        expect(mockRefreshTelemetry).not.toHaveBeenCalled()
+        expect(mockBackoffRecordOutcome).not.toHaveBeenCalled()
+        clock.mockReturnValue(snapshot.lastSyncTime + 7200000)
+        expect(
+          (await credentialTelemetryScheduler.runScheduledRefresh()).refreshed,
+        ).toBe(1)
+      } finally {
+        clock.mockRestore()
+      }
+    },
+  )
+
   it("records the server cooldown when a refresh returns a 429 attempt", async () => {
     const profile = buildProfile()
     mockListProfiles.mockResolvedValue([profile])
@@ -958,7 +997,9 @@ describe("credentialTelemetryScheduler", () => {
             retryAfterMs: delay,
           },
         ]
-      mockListProfiles.mockResolvedValue([profile])
+      mockListProfiles
+        .mockResolvedValueOnce([buildProfile({ telemetrySnapshot: undefined })])
+        .mockResolvedValue([profile])
       mockGetProfileById.mockResolvedValue(profile)
       const clock = vi.spyOn(Date, "now").mockReturnValue(10000)
       try {

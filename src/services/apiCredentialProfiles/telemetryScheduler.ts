@@ -249,13 +249,24 @@ class CredentialTelemetryScheduler {
         })
         continue
       }
+      // The worker can stop after the snapshot is saved but before the
+      // corresponding backoff record is written. Keep that provider deadline.
+      const now = Date.now()
+      const saved = profile.telemetrySnapshot
+      const pendingCooldown =
+        saved &&
+        saved.lastSyncTime > (entry?.lastAttemptAt ?? 0) &&
+        now >= saved.lastSyncTime &&
+        now - saved.lastSyncTime <
+          (getRetryAfterDelayMs(saved.attempts ?? []) ?? 0)
       if (
+        pendingCooldown ||
         !shouldAttemptRefresh({
           consecutiveFailures: entry?.consecutiveFailures ?? 0,
           lastAttemptAt: entry?.lastAttemptAt,
           sweepStartedAt: entry?.sweepStartedAt,
           retryAfterMs: entry?.retryAfterMs,
-          now: Date.now(),
+          now,
         })
       ) {
         if (profile.telemetrySnapshot)

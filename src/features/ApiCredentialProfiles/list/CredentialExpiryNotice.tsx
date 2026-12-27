@@ -170,7 +170,10 @@ export function CredentialExpiryNotice({
     action: ExpiryCheck["action"],
   ) => {
     try {
-      const refreshed = await refreshApiCredentialProfileTelemetry(current.id)
+      const refreshed = await refreshApiCredentialProfileTelemetry(
+        current.id,
+        current,
+      )
       onCheck({
         action,
         updatedAt: current.updatedAt,
