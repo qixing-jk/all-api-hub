@@ -213,7 +213,6 @@
       "empty": "{{protocol}} 未返回模型，无法核对 {{model}}。仍可直接测试。",
       "enhancementReset": "切换客户端后已关闭增强 CLI 模拟。",
       "failed": "{{protocol}} 模型列表获取失败，无法核对 {{model}}。仍可直接测试。",
-      "found": "已保留 {{model}}，{{protocol}} 列表中有此模型。",
       "lastUsed": "上次使用",
       "loading": "已保留 {{model}}，正在核对 {{protocol}} 模型列表…",
       "missing": "{{protocol}} 列表中未找到 {{model}}，仍可直接测试。",

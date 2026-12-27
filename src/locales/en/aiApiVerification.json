@@ -218,7 +218,6 @@
       "empty": "{{protocol}} returned no models. You can still test {{model}} directly.",
       "enhancementReset": "Changing clients turned off enhanced CLI simulation.",
       "failed": "Couldn’t load the {{protocol}} model list. You can still test {{model}} directly.",
-      "found": "Kept {{model}}. It appears in the {{protocol}} list.",
       "lastUsed": "Last used",
       "loading": "Kept {{model}}. Checking the {{protocol}} model list…",
       "missing": "{{model}} wasn’t found in the {{protocol}} list. You can still test it directly.",

@@ -170,12 +170,10 @@ export function VerificationModelFeedback({
       ) : null
     }
     if (ids.includes(id)) {
+      if (!keySuggestions) return null
       return carried === id || checkList ? (
-        <InlineMessage size="sm" tone="success">
-          {keySuggestions
-            ? t("verifyDialog.modelCheck.suggested", args)
-            : t("verifyDialog.modelCheck.found", args)}{" "}
-          {checkList}
+        <InlineMessage size="sm" tone="info">
+          {t("verifyDialog.modelCheck.suggested", args)} {checkList}
         </InlineMessage>
       ) : null
     }

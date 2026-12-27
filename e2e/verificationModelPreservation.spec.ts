@@ -129,18 +129,23 @@ for (const source of ["profile", "account", "profile-vi"] as const) {
       const client = account ? "Client simulation" : "客户端模拟"
       const protocol = account ? "API type" : "接口类型"
       const picker = page.getByTestId(IDS.verifyModelId)
+      const expectSilentMatch = async (model: string, fetched: string) => {
+        await expect(picker.getByTitle(fetched)).toBeVisible()
+        await expect(picker).toContainText(model)
+        await expect(
+          config.getByRole("status").filter({ hasText: model }),
+        ).toHaveCount(0)
+      }
       if (source === "profile-vi") {
         await expect(picker).toContainText(original)
         catalog = [original, "other-model"]
         await choose("Loại API", "Anthropic")
-        await expect(config).toContainText(
-          `Đã giữ ${original}. Mô hình này có trong danh sách Anthropic.`,
-        )
+        await expectSilentMatch(original, "Đã lấy 2 mô hình.")
         await capture("found")
         await picker.click()
         await page.getByRole("option", { name: "other-model" }).click()
         await choose("Loại API", "Tương thích OpenAI")
-        await expect(config).toContainText("Đã giữ other-model. Mô hình này")
+        await expectSilentMatch("other-model", "Đã lấy 2 mô hình.")
         await expect(config).toContainText(
           "Mô hình dùng lần trước với Tương thích OpenAI",
         )
@@ -211,7 +216,14 @@ for (const source of ["profile", "account", "profile-vi"] as const) {
         await model.fill(original)
         catalog = [original]
         await check.click()
-        await expect(config).toContainText("It appears in the Anthropic list")
+        await expect(detail).toContainText(
+          `Current test model ${original} is in this list.`,
+        )
+        await expect(model).toHaveValue(original)
+        await expect(
+          config.getByRole("status").filter({ hasText: original }),
+        ).toHaveCount(0)
+        await expect(check).not.toBeVisible()
         await capture("rechecked")
         await changeKey("Test Token")
         await expect(config).toContainText("hasn’t been checked yet")
@@ -263,8 +275,7 @@ for (const source of ["profile", "account", "profile-vi"] as const) {
       } finally {
         gate.resolve()
       }
-      await expect(config).toContainText("列表中有此模型")
-      await expect(picker).toContainText(original)
+      await expectSilentMatch(original, "已获取 2 个模型。")
       await capture("exact")
       await config.getByRole("switch", { name: "增强 CLI 模拟" }).click()
       catalog = ["claude-haiku-4-5", variant]
@@ -324,8 +335,9 @@ for (const source of ["profile", "account", "profile-vi"] as const) {
       await expect(config).not.toBeVisible()
       await page.getByTestId(IDS.verifyButton).click()
       await expect(picker).toContainText("gpt-5")
+      catalog = ["gpt-5"]
       await choose(client, "Claude Code")
-      await expect(config).toContainText("列表中有此模型")
+      await expectSilentMatch("gpt-5", "已获取 1 个模型。")
       await expect(config).not.toContainText("上次在 Anthropic")
       googleFailed = true
       await choose(client, "Gemini CLI")
@@ -347,7 +359,7 @@ for (const source of ["profile", "account", "profile-vi"] as const) {
       )
       await models.getByTestId(IDS.verifyProbeRunButton).click()
       await expect(models).toContainText("通过")
-      await expect(config).toContainText("列表中有此模型")
+      await expectSilentMatch("gpt-5", "已获取 1 个模型。")
       await expect(config.getByRole("alert")).toHaveCount(0)
       await capture("recovered")
     },

@@ -223,7 +223,6 @@
       "empty": "{{protocol}} no devolvió modelos. Puedes probar {{model}} directamente.",
       "enhancementReset": "El cambio de cliente desactivó la simulación CLI mejorada.",
       "failed": "No se pudo cargar la lista de modelos de {{protocol}}. Puedes probar {{model}} directamente.",
-      "found": "Se conservó {{model}}. Aparece en la lista de {{protocol}}.",
       "lastUsed": "Último uso",
       "loading": "Se conservó {{model}}. Verificando la lista de {{protocol}}…",
       "missing": "No se encontró {{model}} en la lista de {{protocol}}. Puedes probarlo directamente.",

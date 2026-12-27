@@ -541,7 +541,12 @@ describe("VerifyApiDialog", () => {
     ).toBeEnabled()
     await user.clear(model)
     await user.type(model, "gpt-5")
-    expect(await screen.findByText(/modelCheck.suggested/)).toBeVisible()
+    const suggestion = await screen.findByText(/modelCheck.suggested/)
+    expect(suggestion).toBeVisible()
+    expect(suggestion.closest('[role="status"]')).toHaveAttribute(
+      "data-tone",
+      "info",
+    )
     mockRunApiVerificationProbe.mockResolvedValueOnce({
       id: "models",
       status: "pass",

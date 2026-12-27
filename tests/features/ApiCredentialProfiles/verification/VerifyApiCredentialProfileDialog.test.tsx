@@ -1899,7 +1899,7 @@ describe("VerifyApiCredentialProfileDialog", () => {
     expect(result.current.modelOptions).toEqual(["model"])
   })
 
-  it("clears discovery errors when the current protocol's models probe succeeds", async () => {
+  it("silently keeps an exact match when the current protocol's models probe recovers", async () => {
     const user = userEvent.setup()
     mockFetchAnthropicModelIds.mockRejectedValueOnce(new Error("Offline"))
     mockRunApiVerificationProbe.mockResolvedValueOnce({
@@ -1919,11 +1919,16 @@ describe("VerifyApiCredentialProfileDialog", () => {
     await user.click(
       within(row).getByRole("button", { name: /actions.runOne/ }),
     )
-    expect(await screen.findByText(/modelCheck.found/)).toBeVisible()
-    expect(screen.queryByText(/modelCheck.failed/)).toBeNull()
-    await user.click(
-      screen.getByTestId(API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId),
+    const picker = screen.getByTestId(
+      API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId,
     )
+    expect(
+      await within(picker).findByTitle(/searchableSelect.fetchSuccess/),
+    ).toBeVisible()
+    expect(picker).toHaveTextContent("model")
+    expect(screen.queryByText(/modelCheck.found/)).toBeNull()
+    expect(screen.queryByText(/modelCheck.failed/)).toBeNull()
+    await user.click(picker)
     expect(await screen.findByRole("option", { name: "other" })).toBeVisible()
     expect(screen.queryByText(/searchableSelect.fetchFailed/)).toBeNull()
   })

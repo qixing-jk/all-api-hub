@@ -218,7 +218,6 @@
       "empty": "{{protocol}} からモデルが返されませんでした。{{model}} はそのままテストできます。",
       "enhancementReset": "クライアントの変更により拡張 CLI シミュレーションをオフにしました。",
       "failed": "{{protocol}} のモデル一覧を取得できませんでした。{{model}} はそのままテストできます。",
-      "found": "{{model}} を維持しました。{{protocol}} の一覧に含まれています。",
       "lastUsed": "前回使用",
       "loading": "{{model}} を維持し、{{protocol}} のモデル一覧を確認中…",
       "missing": "{{protocol}} の一覧に {{model}} が見つかりません。そのままテストできます。",
