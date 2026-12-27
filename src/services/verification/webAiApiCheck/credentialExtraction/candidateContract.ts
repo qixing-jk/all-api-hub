@@ -38,8 +38,8 @@ export type ApiCheckCandidateKind =
 
 export type ApiCheckCandidate = {
   value: string
-  /** URL before family-specific path shortening, for matching the selected source. */
-  sourceBaseUrl?: string
+  /** Original URLs that produced this suggestion through protocol path shortening. */
+  sourceBaseUrls?: string[]
   kind: ApiCheckCandidateKind
   confidence: ApiCheckCandidateConfidence
   reasons: ApiCheckCandidateReason[]

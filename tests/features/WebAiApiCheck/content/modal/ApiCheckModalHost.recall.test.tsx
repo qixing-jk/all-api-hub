@@ -409,6 +409,70 @@ describe("page API check session", () => {
   })
 
   it.each([
+    [gatewayB, true],
+    [gatewayA, false],
+    [`${gatewayA} ${gatewayB}`, true],
+  ] as const)(
+    "matches the manually chosen gateway from a multiple-URL selection against %s",
+    async (selection, matches) => {
+      const { result } = renderHook(useApiCheckModalViewModel)
+      const key = "sk-test-secret-fixture"
+      await open(`${gatewayA} ${gatewayB} ${key}`)
+      act(() => {
+        result.current.actions.updateBaseUrl(gatewayB)
+        result.current.actions.setNotes("beta only")
+      })
+      act(() => result.current.actions.close())
+      await open(`${selection} ${key}`)
+      expect(result.current.view).toMatchObject({
+        restoredDraft: matches,
+        hasConflict: false,
+        notes: matches ? "beta only" : "",
+      })
+    },
+  )
+
+  it("asks before narrowing an unedited pair of gateway paths to just one", async () => {
+    const { result } = renderHook(useApiCheckModalViewModel)
+    const key = "sk-test-secret-fixture"
+    await open(`${gatewayA} ${gatewayB} ${key}`)
+    act(() => result.current.actions.setNotes("choose later"))
+    act(() => result.current.actions.close())
+    await open(`${gatewayB} ${key}`)
+    expect(result.current.view.hasConflict).toBe(true)
+    act(() => result.current.actions.restore())
+    expect(result.current.view.notes).toBe("choose later")
+  })
+
+  it.each([true, false])(
+    "confirms competing gateway paths before restoring or replacing (keep %s)",
+    async (keep) => {
+      const { result } = renderHook(useApiCheckModalViewModel)
+      const key = "sk-test-secret-fixture"
+      await open(`${gatewayA} ${key}`)
+      act(() => result.current.actions.setNotes("alpha only"))
+      act(() => result.current.actions.close())
+      await open(`${gatewayA} ${gatewayB} ${key}`)
+      expect(result.current.view).toMatchObject({
+        hasConflict: true,
+        isMinimized: true,
+        isOpen: true,
+      })
+      act(() =>
+        keep
+          ? result.current.actions.restore()
+          : result.current.actions.useSelection(),
+      )
+      expect(result.current.view).toMatchObject({
+        hasConflict: false,
+        isMinimized: false,
+        restoredDraft: keep,
+        notes: keep ? "alpha only" : "",
+      })
+    },
+  )
+
+  it.each([
     [gatewayA, true],
     [`https://gateway.ai.cloudflare.com ${gatewayB}`, false],
   ] as const)(

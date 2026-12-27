@@ -221,7 +221,7 @@ export function extractBaseUrlCandidates(
     if (!value) return
     pushCandidate(candidates, {
       value,
-      ...(sourceBaseUrl && { sourceBaseUrl }),
+      ...(sourceBaseUrl && { sourceBaseUrls: [sourceBaseUrl] }),
       kind: API_CHECK_CANDIDATE_KINDS.BASE_URL,
       confidence,
       reasons,

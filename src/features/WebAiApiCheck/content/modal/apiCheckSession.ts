@@ -5,6 +5,7 @@ import {
   API_VERIFICATION_REQUEST_PROFILES,
 } from "~/services/verification/aiApiVerification"
 import { normalizeProbeBaseUrl } from "~/services/verification/webAiApiCheck/credentialExtraction/baseUrlCandidates"
+import { API_CHECK_CANDIDATE_REASONS } from "~/services/verification/webAiApiCheck/credentialExtraction/candidateContract"
 import { extractApiCheckCredentialsFromText } from "~/services/verification/webAiApiCheck/extractCredentials"
 
 import { normalizeApiCheckSourceUrl } from "../profiles/apiCheckSourceUrl"
@@ -38,7 +39,7 @@ export function readApiCheckSelection(detail: ApiCheckOpenModalDetail) {
     apiKeyCleanupPatterns,
     extraction,
     baseUrl,
-    sourceBaseUrl: candidate?.sourceBaseUrl ?? baseUrl,
+    sourceBaseUrls: candidate?.sourceBaseUrls ?? [baseUrl],
     apiKey: extraction.candidates.apiKeys[0]?.value ?? extracted.apiKey ?? "",
   }
 }
@@ -57,31 +58,59 @@ export function resumesActiveSelection(
   )
 }
 
-/** A closed draft accepts an empty selection or matching credentials on the same page. */
-export function matchesApiCheckSelection(
+/** Resolve competing paths against the user's explicit choice, then labeled endpoints. */
+function gatewayRoots(
+  selection: ApiCheckSelection,
+  root: (url: string) => string | null,
+  selected?: string,
+) {
+  const sources = selection.sourceBaseUrls
+  const roots = new Set(sources.map(root))
+  if (roots.size <= 1) return roots
+  const chosen = selected && root(selected)
+  if (chosen && roots.has(chosen)) return new Set([chosen])
+  const labeled = selection.extraction.candidates.baseUrls.filter(
+    (candidate) =>
+      candidate.reasons.includes(API_CHECK_CANDIDATE_REASONS.LABELED) &&
+      sources.includes(candidate.value),
+  )
+  return labeled.length
+    ? new Set(labeled.map((candidate) => root(candidate.value)))
+    : roots
+}
+
+/** A changed selection can overlap the old draft without identifying a unique gateway. */
+export function resolveApiCheckSelection(
   origin: ApiCheckSelection,
   next: ApiCheckSelection,
   view: Pick<ApiCheckModalViewModel, "apiKey" | "baseUrl" | "apiType">,
-) {
-  if (origin.pageUrl !== next.pageUrl) return false
-  if (!next.sourceText.trim()) return true
+): "resume" | "replace" | "confirm" {
+  if (origin.pageUrl !== next.pageUrl) return "replace"
+  if (!next.sourceText.trim()) return "resume"
+  const sameText = origin.sourceText.trim() === next.sourceText.trim()
   if (!next.apiKey || !next.baseUrl) {
-    return (
-      origin.apiKey === next.apiKey &&
+    return origin.apiKey === next.apiKey &&
       origin.baseUrl === next.baseUrl &&
-      origin.sourceText.trim() === next.sourceText.trim()
-    )
+      sameText
+      ? "resume"
+      : "replace"
   }
 
-  // A shortened suggestion can represent several gateways under /v1/.
-  // Only fall back to the edits when the original selection had no pair.
   const hasPair = !!(origin.apiKey && origin.baseUrl)
   if (next.apiKey !== (hasPair ? origin.apiKey : view.apiKey.trim()))
-    return false
+    return "replace"
+  if (sameText && origin.baseUrl === next.baseUrl) return "resume"
   const root = (baseUrl: string) =>
     normalizeProbeBaseUrl({ apiType: view.apiType, baseUrl })
-  const previousRoot = root(hasPair ? origin.sourceBaseUrl : view.baseUrl)
-  return previousRoot !== null && previousRoot === root(next.sourceBaseUrl)
+  const previous = hasPair
+    ? gatewayRoots(origin, root, view.baseUrl)
+    : new Set([root(view.baseUrl)])
+  const incoming = gatewayRoots(next, root)
+  for (const endpoint of incoming) {
+    if (endpoint && previous.has(endpoint))
+      return previous.size === 1 && incoming.size === 1 ? "resume" : "confirm"
+  }
+  return "replace"
 }
 
 export interface ApiCheckSession {

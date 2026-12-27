@@ -60,7 +60,7 @@ import {
   API_CHECK_DEFAULTS,
   draftSnapshot,
   hasDraftChanges,
-  matchesApiCheckSelection,
+  resolveApiCheckSelection,
   resumesActiveSelection,
   type ApiCheckSelection,
   type ApiCheckSession,
@@ -572,18 +572,22 @@ export function useApiCheckModalViewModel() {
         }
         return
       }
-      if (
-        current &&
-        matchesApiCheckSelection(current.origin, next, {
+      if (current) {
+        const decision = resolveApiCheckSelection(current.origin, next, {
           apiKey,
           baseUrl,
           apiType,
         })
-      ) {
-        setRestoredDraft(true)
-        setTrigger(next.trigger)
-        setIsOpen(true)
-        return
+        if (decision !== "replace") {
+          if (decision === "confirm") {
+            setPendingSelection(next)
+            setIsMinimized(true)
+          }
+          setRestoredDraft(true)
+          setTrigger(next.trigger)
+          setIsOpen(true)
+          return
+        }
       }
       resetSession(next)
     },

@@ -40,6 +40,8 @@ To **check the webpage**, select **Minimize** (—) in the title bar. You can sc
 
 **Closing** with ×, the backdrop, or Esc leaves no return button. The dialog draft stays in memory on this page only. The extension separately stores context capacity test summaries in local verification history even if you never save the credentials. Reopen with no selection or select the original `Base URL` and `API Key` to resume. Choose **Extract again** to discard the draft and start from the original selection. Using different credentials, closing after a successful save without further changes, reloading, or leaving the page clears the draft.
 
+If the original selection listed several gateways, reopening with the gateway you chose can resume your draft. When multiple gateway paths share a root and the match is ambiguous, choose whether to continue the original test or use the new selection.
+
 Verification history includes only routine test summaries that match the credentials, API type and model selected when you click Save. Earlier results may still be visible after you switch models, but they are never saved under the new model. Saving credentials also excludes the model authenticity report. Minimize to keep these results available. Closing after a successful save without further edits clears the draft and these results.
 
 If the credentials are saved but the verification history write fails, reopen on the same page to see the results without saving the credentials again.
