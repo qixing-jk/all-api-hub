@@ -5,7 +5,10 @@ import {
   buildAllowanceSignals,
 } from "~/features/ApiCredentialProfiles/allowance/apiCredentialAllowance"
 import { MEASUREMENT_UNIT_KINDS } from "~/services/amounts/financialConstants"
-import { TelemetryRefreshSupersededError } from "~/services/apiCredentialProfiles/telemetry/contracts"
+import {
+  ScheduledTelemetryDeferredError,
+  TelemetryRefreshSupersededError,
+} from "~/services/apiCredentialProfiles/telemetry/contracts"
 import { credentialTelemetryScheduler } from "~/services/apiCredentialProfiles/telemetryScheduler"
 import { SiteHealthStatus } from "~/types"
 import type { ApiCredentialProfile } from "~/types/apiCredentialProfiles"
@@ -847,6 +850,7 @@ describe("credentialTelemetryScheduler", () => {
         task: TASK_NOTIFICATION_TASKS.CredentialAllowance,
         status: TASK_NOTIFICATION_STATUSES.Success,
       }),
+      expect.objectContaining({ isCurrent: expect.any(Function) }),
     )
     expect(mockRecordLevel).toHaveBeenCalledWith({
       context: expect.stringMatching(/^[a-f0-9]{64}$/),
@@ -975,6 +979,7 @@ describe("credentialTelemetryScheduler", () => {
       expect.objectContaining({
         task: TASK_NOTIFICATION_TASKS.CredentialAllowance,
       }),
+      expect.objectContaining({ isCurrent: expect.any(Function) }),
     )
     expect(mockRecordLevel).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1025,6 +1030,51 @@ describe("credentialTelemetryScheduler", () => {
       expect(mockRecordLevel).toHaveBeenCalledTimes(1)
     },
   )
+  it("still alerts for a known expiry while a manual check is pending", async () => {
+    const profile = buildProfile()
+    profile.telemetrySnapshot!.facts!.usage = { expiresAt: 1000 }
+    mockListProfiles.mockResolvedValue([profile])
+    mockGetProfileById.mockResolvedValue(profile)
+    mockRefreshTelemetry.mockRejectedValueOnce(
+      new ScheduledTelemetryDeferredError(),
+    )
+    expect(
+      await credentialTelemetryScheduler.runScheduledRefresh(),
+    ).toMatchObject({
+      skipped: 1,
+      notified: 1,
+    })
+    expect(mockNotifyTaskResult.mock.calls[0]![0].message).toMatch(
+      /^allowanceAlert.lastConfirmedExpiry [^\n]+$/,
+    )
+    expect(mockBackoffRecordOutcome).not.toHaveBeenCalled()
+  })
+
+  it.each(["apiKey", "telemetryConfig", "name", "pausedExpiry"])(
+    "prevents a later channel from sending stale details after changing %s",
+    async (field) => {
+      const profile = buildProfile()
+      profile.telemetrySnapshot!.facts = { usage: { expiresAt: 1000 } }
+      mockListProfiles.mockResolvedValue([profile])
+      mockGetProfileById.mockResolvedValue(profile)
+      mockRefreshTelemetry.mockResolvedValue(profile.telemetrySnapshot)
+      await credentialTelemetryScheduler.runScheduledRefresh()
+      const guard = mockNotifyTaskResult.mock.calls[0]![1]?.isCurrent
+      expect(await guard()).toBe(true)
+      const changes = {
+        apiKey: "new",
+        telemetryConfig: { mode: "disabled" },
+        name: "other",
+        pausedExpiry: 1000,
+      }
+      mockGetProfileById.mockResolvedValue({
+        ...profile,
+        [field]: changes[field as keyof typeof changes],
+      })
+      expect(await guard()).toBe(false)
+    },
+  )
+
   it("honors a pause completed during an alert history read", async () => {
     const profile = buildProfile()
     const expiresAt = Date.now() + 86400000

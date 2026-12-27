@@ -10,8 +10,8 @@ import type {
   ApiCredentialTelemetryTokenUsage,
 } from "~/types/apiCredentialProfiles"
 
-/** No scheduled request was admitted because a manual check is still running. */
-export class ManualTelemetryRefreshInProgressError extends Error {}
+/** A manual check or provider cooldown deferred this scheduled query. */
+export class ScheduledTelemetryDeferredError extends Error {}
 
 /** A completed request whose result was invalidated by newer credential work. */
 export class TelemetryRefreshSupersededError extends Error {

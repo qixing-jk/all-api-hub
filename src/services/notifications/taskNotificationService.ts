@@ -212,6 +212,7 @@ async function sendConfiguredChannels(
         payload.task === TASK_NOTIFICATION_TASKS.CredentialAllowance &&
         deliveryResults.length
       ) {
+        if (options.isCurrent && !(await options.isCurrent())) break
         const prefs = await userPreferences.getPreferences()
         const current = normalizeTaskNotificationPreferences(
           prefs.taskNotifications,

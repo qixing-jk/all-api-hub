@@ -2277,7 +2277,7 @@ describe("taskNotificationService", () => {
       }),
     ).toBe(TASK_NOTIFICATION_STATUSES.Failure)
   })
-  it.each(["task", "destination", "url", "unchanged"])(
+  it.each(["task", "destination", "url", "replaced", "unchanged"])(
     "rechecks credential delivery after a pending browser notification (%s)",
     async (change) => {
       const task = TASK_NOTIFICATION_TASKS.CredentialAllowance
@@ -2297,12 +2297,15 @@ describe("taskNotificationService", () => {
         return getTaskNotificationId(task)
       })
       expect(
-        await notifyTaskResult({
-          task,
-          status: TASK_NOTIFICATION_STATUSES.Success,
-          title: "Work credential",
-          message: "Low quota",
-        }),
+        await notifyTaskResult(
+          {
+            task,
+            status: TASK_NOTIFICATION_STATUSES.Success,
+            title: "Work credential",
+            message: "Low quota",
+          },
+          { isCurrent: async () => change !== "replaced" },
+        ),
       ).toBe(true)
       expect(createNotificationMock).toHaveBeenCalledOnce()
       expect(fetchMock).toHaveBeenCalledTimes(change === "unchanged" ? 1 : 0)

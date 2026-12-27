@@ -1856,6 +1856,113 @@ describe("api credential profile telemetry", () => {
     },
   )
 
+  it.each(["manual", "scheduled"] as const)(
+    "retains the longer cooldown when an older %s request finishes last",
+    async (trigger) => {
+      const profile = await apiCredentialProfilesStorage.createProfile({
+        name: "NewAPI",
+        apiType: API_TYPES.OPENAI_COMPATIBLE,
+        baseUrl: "https://newapi.example.com",
+        apiKey: "sk-newapi",
+        telemetryConfig: { mode: "newApiTokenUsage" },
+      })
+      const started = createDeferred<void>()
+      const release = createDeferred<void>()
+      const fetchMock = vi.fn(async (): Promise<Response> => {
+        const first = fetchMock.mock.calls.length === 1
+        if (first) {
+          started.resolve()
+          await release.promise
+        }
+        const long = trigger === "manual" ? first : !first
+        return new Response("{}", {
+          status: 429,
+          headers: { "Retry-After": long ? "7200" : "60" },
+        })
+      })
+      vi.stubGlobal("fetch", fetchMock)
+      const manual = () => refreshApiCredentialProfileTelemetry(profile.id)
+      const scheduled = () => credentialTelemetryScheduler.runScheduledRefresh()
+      const older =
+        trigger === "manual" ? manual().catch((error) => error) : scheduled()
+      await started.promise
+      await manual()
+      vi.advanceTimersByTime(1000)
+      release.resolve()
+      await older
+      const entry = await apiCredentialTelemetryBackoff.getEntry(
+        profile.id,
+        await scheduledContext(profile),
+      )
+      expect(entry?.retryAfterMs).toBe(trigger === "manual" ? 7200000 : 7199000)
+      vi.advanceTimersByTime(3600000)
+      expect((await scheduled()).skipped).toBe(1)
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    },
+  )
+
+  it("keeps a manual result usable when the separate cooldown write fails", async () => {
+    const profile = await apiCredentialProfilesStorage.createProfile({
+      name: "NewAPI",
+      apiType: API_TYPES.OPENAI_COMPATIBLE,
+      baseUrl: "https://newapi.example.com",
+      apiKey: "sk-newapi",
+      telemetryConfig: { mode: "newApiTokenUsage" },
+    })
+    vi.stubGlobal(
+      "fetch",
+      async () =>
+        new Response("{}", {
+          status: 503,
+          headers: { "Retry-After": "7200" },
+        }),
+    )
+    const write = vi
+      .spyOn(apiCredentialTelemetryBackoff, "recordManualCooldown")
+      .mockRejectedValueOnce(new Error("busy"))
+    try {
+      const result = await refreshApiCredentialProfileTelemetry(profile.id)
+      expect(result.attempts).toContainEqual(
+        expect.objectContaining({ retryAfterMs: 7200000 }),
+      )
+      expect(
+        (await credentialTelemetryScheduler.runScheduledRefresh()).skipped,
+      ).toBe(1)
+    } finally {
+      write.mockRestore()
+    }
+  })
+
+  it.each([true, false])(
+    "rechecks the manual cooldown after listing, including when a later check clears the snapshot delay (%s)",
+    async (replaceSnapshot) => {
+      const profile = await apiCredentialProfilesStorage.createProfile({
+        name: "NewAPI",
+        apiType: API_TYPES.OPENAI_COMPATIBLE,
+        baseUrl: "https://newapi.example.com",
+        apiKey: "sk-newapi",
+        telemetryConfig: { mode: "newApiTokenUsage" },
+      })
+      const fetchMock = vi.fn(
+        async () =>
+          new Response("{}", {
+            status: 503,
+            headers: { "Retry-After": "7200" },
+          }),
+      )
+      vi.stubGlobal("fetch", fetchMock)
+      await refreshApiCredentialProfileTelemetry(profile.id)
+      if (replaceSnapshot) {
+        fetchMock.mockImplementationOnce(async () => jsonResponse({}, 401))
+        await refreshApiCredentialProfileTelemetry(profile.id)
+      }
+      await expect(
+        refreshApiCredentialProfileTelemetry(profile.id, profile, "scheduled"),
+      ).rejects.toThrow()
+      expect(fetchMock).toHaveBeenCalledTimes(replaceSnapshot ? 2 : 1)
+    },
+  )
+
   it("does not start a scheduled query for a key replaced since listing", async () => {
     const profile = await apiCredentialProfilesStorage.createProfile({
       name: "NewAPI",

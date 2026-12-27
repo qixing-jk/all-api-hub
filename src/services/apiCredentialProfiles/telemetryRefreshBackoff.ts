@@ -4,7 +4,10 @@ import { createLogger } from "~/utils/core/logger"
 
 import { readApiCredentialProfilesConfig } from "./storage/configReader"
 import { ScheduledProfileState } from "./storage/scheduledProfileState"
-import { coerceRetryAfterMs } from "./telemetry/retryAfter"
+import {
+  coerceRetryAfterMs,
+  getRetryAfterDelayMs,
+} from "./telemetry/retryAfter"
 
 export { getRetryAfterDelayMs } from "./telemetry/retryAfter"
 
@@ -49,6 +52,19 @@ export async function scheduledContext(profile: ApiCredentialProfile) {
 }
 
 const MINUTE_MS = 60_000
+
+/** A saved server deadline remains authoritative even if another attempt finished later. */
+export function hasSnapshotCooldown(
+  profile: ApiCredentialProfile,
+  now: number,
+) {
+  const saved = profile.telemetrySnapshot
+  return (
+    !!saved &&
+    now >= saved.lastSyncTime &&
+    now - saved.lastSyncTime < (getRetryAfterDelayMs(saved.attempts) ?? 0)
+  )
+}
 
 export type ApiCredentialTelemetryBackoffEntry = {
   profileId: string
@@ -163,6 +179,21 @@ class ApiCredentialTelemetryBackoffService {
     return (await this.getEntry(profileId))?.consecutiveFailures ?? 0
   }
 
+  /** A manual response may extend a provider deadline without changing alarm cadence or failures. */
+  async recordManualCooldown(
+    profile: ApiCredentialProfile,
+    retryAfterMs: number,
+    now: number,
+  ) {
+    await this.recordOutcome({
+      profileId: profile.id,
+      context: await scheduledContext(profile),
+      usageSucceeded: undefined,
+      retryAfterMs,
+      now,
+    })
+  }
+
   /**
    * Records the outcome of one refresh attempt.
    *
@@ -175,7 +206,8 @@ class ApiCredentialTelemetryBackoffService {
     profileId: string
     context?: string
     sweepStartedAt?: number
-    usageSucceeded: boolean
+    /** Undefined for a provider deadline from a manual check. */
+    usageSucceeded: boolean | undefined
     retryAfterMs?: number
     now?: number
   }): Promise<void> {
@@ -193,6 +225,16 @@ class ApiCredentialTelemetryBackoffService {
             ? prior.lastAttemptAt + prior.retryAfterMs - now
             : 0
         const retryAfterMs = Math.max(delay ?? 0, remaining)
+        if (params.usageSucceeded === undefined) {
+          return {
+            profileId: params.profileId,
+            context: params.context,
+            consecutiveFailures: prior?.consecutiveFailures ?? 0,
+            sweepStartedAt: prior?.sweepStartedAt ?? prior?.lastAttemptAt ?? 0,
+            lastAttemptAt: now,
+            retryAfterMs,
+          }
+        }
         return {
           profileId: params.profileId,
           ...(params.context ? { context: params.context } : {}),

@@ -22,6 +22,7 @@ import { refreshApiCredentialProfileTelemetry } from "~/services/apiCredentialPr
 import {
   apiCredentialTelemetryBackoff,
   getRetryAfterDelayMs,
+  hasSnapshotCooldown,
   scheduledContext,
   shouldAttemptRefresh,
   TELEMETRY_REFRESH_INTERVAL_MINUTES,
@@ -49,7 +50,7 @@ import { t } from "~/utils/i18n/core"
 
 import { confirmedProfileExpiry } from "./telemetry/config"
 import {
-  ManualTelemetryRefreshInProgressError,
+  ScheduledTelemetryDeferredError,
   TelemetryRefreshSupersededError,
 } from "./telemetry/contracts"
 
@@ -256,14 +257,16 @@ class CredentialTelemetryScheduler {
       // The worker can stop after the snapshot is saved but before the
       // corresponding backoff record is written. Keep that provider deadline.
       const now = Date.now()
-      const saved = profile.telemetrySnapshot
-      const pendingCooldown =
-        saved &&
-        saved.lastSyncTime > (entry?.lastAttemptAt ?? 0) &&
-        now >= saved.lastSyncTime &&
-        now - saved.lastSyncTime < (getRetryAfterDelayMs(saved.attempts) ?? 0)
+      const preserveExpiry = () => {
+        if (profile.telemetrySnapshot)
+          snapshots.set(profile.id, {
+            context,
+            snapshot: profile.telemetrySnapshot,
+            expiryOnly: true,
+          })
+      }
       if (
-        pendingCooldown ||
+        hasSnapshotCooldown(profile, now) ||
         !shouldAttemptRefresh({
           consecutiveFailures: entry?.consecutiveFailures ?? 0,
           lastAttemptAt: entry?.lastAttemptAt,
@@ -272,12 +275,7 @@ class CredentialTelemetryScheduler {
           now,
         })
       ) {
-        if (profile.telemetrySnapshot)
-          snapshots.set(profile.id, {
-            context,
-            snapshot: profile.telemetrySnapshot,
-            expiryOnly: true,
-          })
+        preserveExpiry()
         skipped += 1
         continue
       }
@@ -316,7 +314,8 @@ class CredentialTelemetryScheduler {
       } catch (error) {
         // One bad endpoint must not abort the sweep. A fetch that threw still
         // leaves any 429 cooldown in the persisted snapshot, so read it back.
-        if (error instanceof ManualTelemetryRefreshInProgressError) {
+        if (error instanceof ScheduledTelemetryDeferredError) {
+          preserveExpiry()
           skipped += 1
           continue
         }
@@ -324,12 +323,7 @@ class CredentialTelemetryScheduler {
         const superseded = error instanceof TelemetryRefreshSupersededError
         if (superseded && !error.retryAfterMs) continue
         const now = Date.now()
-        if (!superseded && profile.telemetrySnapshot)
-          snapshots.set(profile.id, {
-            context,
-            snapshot: profile.telemetrySnapshot,
-            expiryOnly: true,
-          })
+        if (!superseded) preserveExpiry()
         // A rejected snapshot cannot replace the manual result. Its provider
         // deadline still applies if recordOutcome finds the same query under lock.
         const retryAfterMs = superseded
@@ -432,25 +426,42 @@ class CredentialTelemetryScheduler {
         )
           ? t("apiCredentialProfiles:allowanceAlert.critical")
           : t("apiCredentialProfiles:allowanceAlert.low")
-        const sent = await notifyTaskResult({
-          task: TASK_NOTIFICATION_TASKS.CredentialAllowance,
-          status: TASK_NOTIFICATION_STATUSES.Success,
-          title: t("apiCredentialProfiles:allowanceAlert.title", {
-            profile: latest.name,
-            level: levelLabel,
-          }),
-          message: crossings
-            .map((signal) =>
-              expiryOnly &&
-              signal.kind === API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS.Expiry
-                ? t(
-                    "apiCredentialProfiles:allowanceAlert.lastConfirmedExpiry",
-                    { date: new Date(signal.expiresAt).toLocaleString() },
-                  )
-                : formatAlertLine(signal),
-            )
-            .join("\n"),
-        })
+        const sent = await notifyTaskResult(
+          {
+            task: TASK_NOTIFICATION_TASKS.CredentialAllowance,
+            status: TASK_NOTIFICATION_STATUSES.Success,
+            title: t("apiCredentialProfiles:allowanceAlert.title", {
+              profile: latest.name,
+              level: levelLabel,
+            }),
+            message: crossings
+              .map((signal) =>
+                expiryOnly &&
+                signal.kind === API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS.Expiry
+                  ? t(
+                      "apiCredentialProfiles:allowanceAlert.lastConfirmedExpiry",
+                      { date: new Date(signal.expiresAt).toLocaleString() },
+                    )
+                  : formatAlertLine(signal),
+              )
+              .join("\n"),
+          },
+          {
+            isCurrent: async () => {
+              const owner = await currentObservation(profileId, observation)
+              return (
+                !!owner &&
+                owner.name === latest.name &&
+                crossings.every(
+                  (signal) =>
+                    signal.kind !==
+                      API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS.Expiry ||
+                    !isExpiryPaused(owner, signal),
+                )
+              )
+            },
+          },
+        )
 
         if (!sent) continue
         notified += 1
