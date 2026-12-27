@@ -282,17 +282,18 @@ describe("browser compatibility matrix selection", () => {
 })
 
 describe("daily E2E scheduling", () => {
-  it("starts real-site checks 90–120 minutes before the daily compatibility matrix", () => {
-    function dailyMinutes(name: string) {
-      const cron = workflow(name).match(/- cron: "(\d+) (\d+) \* \* \*"/)
-      if (!cron) throw new Error(`Missing daily schedule for ${name}`)
-      return Number(cron[2]) * 60 + Number(cron[1])
-    }
-    const gap =
-      dailyMinutes("e2e-browser-compat") - dailyMinutes("e2e-real-site")
-    expect(gap).toBeGreaterThanOrEqual(90)
-    expect(gap).toBeLessThanOrEqual(120)
-  })
+  it.each([
+    ["e2e-real-site", "08:07"],
+    ["e2e-browser-compat", "08:53"],
+  ])(
+    "schedules %s once a day at %s Singapore time (UTC+8)",
+    (name, localTime) => {
+      const [hour, minute] = localTime.split(":")
+      const expectedCron = `${Number(minute)} ${Number(hour) - 8} * * *`
+      const crons = workflow(name).matchAll(/^ +- cron: ["']?([^"'\r\n]+)/gm)
+      expect(Array.from(crons, (match) => match[1])).toEqual([expectedCron])
+    },
+  )
 })
 
 describe("compiled unit test modules", () => {
