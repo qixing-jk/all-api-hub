@@ -251,6 +251,19 @@ describe("Infistar Rewards Center", () => {
     expect(envelope).not.toHaveBeenCalled()
   })
 
+  it("accepts a standalone claim without scheduler lifecycle callbacks", async () => {
+    envelope.mockImplementationOnce(async (_, options) => {
+      await options.beforeDispatch?.()
+      return { success: true, message: "Claimed", data: undefined }
+    })
+    expect(
+      await provider.checkIn(account, {
+        ...executionContext,
+        statusProof: claimableStatus,
+      }),
+    ).toMatchObject({ status: "success", rawMessage: "Claimed" })
+  })
+
   it("claims the daily reward through the Rewards Center endpoint", async () => {
     envelope.mockResolvedValueOnce({
       success: true,

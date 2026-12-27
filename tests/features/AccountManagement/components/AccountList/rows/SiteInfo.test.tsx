@@ -641,6 +641,25 @@ describe("SiteInfo", () => {
     ).toBeVisible()
   })
 
+  it("uses the reward fallback when Infistar supplies no eligibility explanation", () => {
+    const checkIn = infistarCheckIn()
+    const status =
+      checkIn.methodKnowledge.methods[
+        AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn
+      ]?.status
+    if (status?.outcome === "known") delete status.availabilityMessage
+    render(
+      <SiteInfo
+        site={buildSite({ baseUrl: "https://infistar.cc", checkIn })}
+      />,
+    )
+    expect(
+      screen.getByRole("button", {
+        name: /account:filter.checkIn.reward-unavailable/,
+      }),
+    ).toBeVisible()
+  })
+
   it.each(["checked", "not_checked"] as const)(
     "explains a failed query with a last confirmed %s result",
     (today) => {

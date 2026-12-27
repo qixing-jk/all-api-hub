@@ -18,7 +18,10 @@ import {
   getAccountCheckInFilterValue,
 } from "~/features/AccountManagement/components/AccountList/filtering/checkInFilter"
 import { createCompatibilityCheckInConfig } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
-import { mergeCheckInDiscoveryResults } from "~/services/checkin/autoCheckin/domain"
+import {
+  getCheckInStatusForDisplay,
+  mergeCheckInDiscoveryResults,
+} from "~/services/checkin/autoCheckin/domain"
 import { getDayKeyFromUnixSeconds } from "~/utils/core/dayKey"
 import { buildDisplaySiteData } from "~~/tests/test-utils/factories"
 
@@ -86,6 +89,33 @@ describe("unified check-in presentation", () => {
       ACCOUNT_CHECK_IN_AUTOMATION_KINDS.AccountDisabled,
     )
   })
+  it("does not reuse undated legacy eligibility after a failed recheck", () => {
+    const { checkIn } = rewardAccount()
+    const knowledge = checkIn.methodKnowledge.methods[methodId]!
+    if (
+      knowledge.status?.outcome !== "known" ||
+      knowledge.detection.outcome !== "matched"
+    )
+      throw new Error("Missing reward observation")
+    knowledge.status.evidence = { source: "legacy_migration" }
+    knowledge.detection.lastUnknownAttempt = {
+      reason: "timeout",
+      attemptedAt: Date.now(),
+    }
+    expect(getCheckInStatusForDisplay(checkIn, methodId)).toMatchObject({
+      outcome: "unknown",
+      reason: "timeout",
+      lastKnown: knowledge.status,
+    })
+    knowledge.detection = {
+      outcome: "unsupported",
+      evidence: { source: "probe", observedAt: Date.now() },
+    }
+    expect(getCheckInStatusForDisplay(checkIn, methodId)).toEqual(
+      knowledge.status,
+    )
+  })
+
   it("keeps a saved read-only restriction as Not checked in until revalidated", () => {
     const site = rewardAccount()
     expect(getAccountCheckInFilterValue(site)).toBe(

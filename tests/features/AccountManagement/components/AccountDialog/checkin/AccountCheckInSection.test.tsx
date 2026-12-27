@@ -441,6 +441,42 @@ describe("check-in method replacement feedback", () => {
     expect(screen.queryByText(enAutoCheckin.methods.infistar.manual)).toBeNull()
   })
 
+  it("drops the automatic Infistar migration notice after manually choosing generic check-in", async () => {
+    const methodId = AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn
+    const generic = AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn
+    const props = infistarProps(methodId)
+    props.checkInRedetectionFeedback = migrationProps(
+      generic,
+      methodId,
+      true,
+    ).checkInRedetectionFeedback
+    const detection = {
+      outcome: "matched",
+      evidence: { source: "probe", observedAt: Date.now() },
+    } as const
+    props.checkIn.methodKnowledge.methods = {
+      [generic]: { detection },
+      [methodId]: { detection },
+    }
+    props.checkIn.selection = { mode: "automatic", methodId }
+    const { rerender } = render(<AccountCheckInSection {...props} />)
+    expect(
+      await screen.findByText(/Automatic selection updated .*Infistar/),
+    ).toBeVisible()
+    rerender(
+      <AccountCheckInSection
+        {...props}
+        checkIn={{
+          ...props.checkIn,
+          selection: { mode: "manual", methodId: generic },
+        }}
+      />,
+    )
+    expect(
+      screen.queryByText(/Automatic selection updated .*Infistar/),
+    ).toBeNull()
+  })
+
   it("drops the Rewards Center instruction when switching back to generic check-in", async () => {
     const methodId = AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn
     const generic = AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn
