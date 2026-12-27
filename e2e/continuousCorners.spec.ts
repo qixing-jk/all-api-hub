@@ -205,7 +205,7 @@ test("card edge rows and notification surfaces use the actual shared radius", as
     await expect(toast).toHaveCSS("border-top-left-radius", "16px")
     await expect(toast).toHaveCSS(
       "background-color",
-      dark ? "rgb(44, 44, 44)" : "rgb(255, 255, 255)",
+      dark ? "rgb(30, 41, 59)" : "rgb(255, 255, 255)",
     )
     await expectCornerShape(toast, "superellipse(1.5)")
     await page.keyboard.press("Tab")
