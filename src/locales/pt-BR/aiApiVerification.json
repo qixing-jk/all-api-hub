@@ -77,7 +77,7 @@
     "suggested": "Modelo de teste sugerido: {{model}}",
     "switchApiType": "Altere o tipo de API na configuração para ativar a listagem automática.",
     "timeoutFailed": "A solicitação da lista de modelos expirou.",
-    "truncated": "A lista de modelos está incompleta após {{total}} modelos. Pode haver mais modelos disponíveis.",
+    "truncated": "A lista de modelos está incompleta. Até agora, mostramos {{total}}.",
     "unsupported": "A listagem automática de modelos não é compatível com este tipo de API.",
     "upstreamFailed": "O serviço upstream não conseguiu retornar a lista de modelos.",
     "upstreamFields": "Campos retornados pelo endpoint",

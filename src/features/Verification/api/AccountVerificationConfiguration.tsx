@@ -35,6 +35,7 @@ export function AccountVerificationConfiguration({
   modelsProbe,
   probeModels,
   emptyList,
+  incomplete,
   account,
   onManageModelKey,
 }: {
@@ -71,6 +72,7 @@ export function AccountVerificationConfiguration({
     Pick<(typeof controller.probes)[number], "result" | "isRunning"> | undefined
   probeModels: string[]
   emptyList: boolean
+  incomplete: boolean
   account: VerifyApiDialogProps["account"]
   onManageModelKey?: VerifyApiDialogProps["onManageModelKey"]
 }) {
@@ -232,6 +234,7 @@ export function AccountVerificationConfiguration({
               modelId={modelId}
               modelSwitch={modelSwitch}
               ids={result ? probeModels : keyModels}
+              incomplete={incomplete}
               loading={!!modelsProbe?.isRunning}
               failed={
                 !!result &&

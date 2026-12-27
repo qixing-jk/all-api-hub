@@ -46,6 +46,7 @@ type ModelCheckProps = {
   loading: boolean
   failed: boolean
   fetched: boolean
+  incomplete?: boolean
   keySuggestions?: boolean
   disabled: boolean
   onChange: (id: string) => void
@@ -116,6 +117,7 @@ export function VerificationModelFeedback({
   loading,
   failed,
   fetched,
+  incomplete,
   keySuggestions,
   disabled,
   onChange,
@@ -181,11 +183,13 @@ export function VerificationModelFeedback({
     const suggestion = variant ?? pickDefaultVerificationModelId(ids)
     return (
       <InlineMessage size="sm" tone="warning">
-        {keySuggestions
-          ? t("verifyDialog.modelCheck.notSuggested", args)
-          : variant && variant !== remembered
-            ? t("verifyDialog.modelCheck.variant", args)
-            : t("verifyDialog.modelCheck.missing", args)}
+        {incomplete
+          ? t("modelsResult.truncated", { total: ids.length })
+          : keySuggestions
+            ? t("verifyDialog.modelCheck.notSuggested", args)
+            : variant && variant !== remembered
+              ? t("verifyDialog.modelCheck.variant", args)
+              : t("verifyDialog.modelCheck.missing", args)}
         <div className="flex flex-wrap gap-x-3">
           {suggestion && suggestion !== remembered && (
             <NoticeActionButton
@@ -197,6 +201,11 @@ export function VerificationModelFeedback({
             </NoticeActionButton>
           )}
           {checkList}
+          {incomplete && onRetry && (
+            <NoticeActionButton disabled={disabled} onClick={onRetry}>
+              {t("verifyDialog.modelCheck.retry")}
+            </NoticeActionButton>
+          )}
           {onBrowse && (
             <NoticeActionButton disabled={disabled} onClick={onBrowse}>
               {t("verifyDialog.modelCheck.browse")}

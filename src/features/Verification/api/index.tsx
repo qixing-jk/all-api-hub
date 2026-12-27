@@ -94,10 +94,11 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
         : null,
   }
   const modelsOutput = liveModelsProbe?.result?.output
-  const { probeModels, emptyList } = useMemo(() => {
+  const { probeModels, emptyList, incomplete } = useMemo(() => {
     const output = readModelsProbeOutput(modelsOutput)
     return {
       probeModels: output.models.map(({ id }) => id),
+      incomplete: output.incomplete,
       emptyList: output.failureKind === MODEL_LIST_FAILURE_KINDS.Empty,
     }
   }, [modelsOutput])
@@ -236,6 +237,7 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
             <AccountVerificationConfiguration
               modelsProbe={liveModelsProbe}
               emptyList={emptyList}
+              incomplete={incomplete}
               probeModels={probeModels}
               controller={controller}
               account={account}

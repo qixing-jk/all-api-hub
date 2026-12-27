@@ -45,6 +45,7 @@ export function ProfileVerificationConfiguration({
     | "requestProfileEnhanced"
     | "setRequestProfileEnhanced"
     | "modelOptions"
+    | "incompleteCatalog"
     | "resetModelDiscovery"
     | "isFetchingModels"
     | "fetchModelsError"
@@ -76,6 +77,7 @@ export function ProfileVerificationConfiguration({
     requestProfileEnhanced,
     setRequestProfileEnhanced,
     modelOptions,
+    incompleteCatalog,
     resetModelDiscovery,
     isFetchingModels,
     fetchModelsError,
@@ -99,6 +101,7 @@ export function ProfileVerificationConfiguration({
     modelId,
     modelSwitch,
     ids: modelOptions,
+    incomplete: incompleteCatalog,
     loading: isFetchingModels,
     failed: !!fetchModelsError,
     fetched: fetchedModelCount !== null,

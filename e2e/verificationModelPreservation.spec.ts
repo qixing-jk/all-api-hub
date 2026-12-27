@@ -228,7 +228,26 @@ for (const source of ["profile", "account", "profile-vi"] as const) {
         await changeKey("Test Token")
         await expect(config).toContainText("hasn’t been checked yet")
         catalog = ["claude-haiku-4-5"]
+        await context.route(
+          baseUrl + "/v1/models**",
+          (route) =>
+            route.fulfill({
+              json: {
+                data: [{ id: catalog[0], type: "model" }],
+                has_more: true,
+              },
+            }),
+          { times: 1 },
+        )
         await check.click()
+        await expect(config).toContainText(
+          "The model list is incomplete. Showing 1 so far.",
+        )
+        await expect(config).not.toContainText("wasn’t found")
+        await expect(model).toHaveValue(original)
+        await capture("partial")
+        await config.getByRole("button", { name: "Retry model list" }).click()
+        await expect(config).toContainText("wasn’t found")
         await config
           .getByRole("button", { name: "Use claude-haiku-4-5" })
           .click()

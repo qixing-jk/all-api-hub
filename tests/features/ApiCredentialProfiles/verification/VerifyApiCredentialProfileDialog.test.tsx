@@ -1954,6 +1954,111 @@ describe("VerifyApiCredentialProfileDialog", () => {
     },
   )
 
+  it("keeps partial profile choices without reporting a completed count after an empty lookup", async () => {
+    const user = userEvent.setup()
+    mockFetchOpenAICompatibleModelIds
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce(["model"])
+    mockRunApiVerificationProbe.mockResolvedValueOnce({
+      id: "models",
+      status: "pass",
+      latencyMs: 1,
+      summary: "Preview",
+      output: { modelCount: 2, modelIdsPreview: ["other"] },
+    })
+    render(<VerifyApiCredentialProfileDialog {...sessionProps} />)
+    await screen.findByText(/modelCheck.empty/)
+    const row = screen.getByTestId(
+      getApiCredentialProfileVerifyProbeTestId("models"),
+    )
+    await user.click(
+      within(row).getByRole("button", { name: /actions.runOne/ }),
+    )
+    expect(await screen.findByText(/modelsResult.truncated/)).toBeVisible()
+    expect(screen.queryByText(/modelCheck.missing/)).toBeNull()
+    await user.click(screen.getByRole("button", { name: /modelCheck.retry/ }))
+    await waitFor(() =>
+      expect(screen.queryByText(/modelsResult.truncated/)).toBeNull(),
+    )
+    expect(
+      screen.getByTestId(API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId),
+    ).toHaveTextContent("model")
+    expect(mockFetchOpenAICompatibleModelIds).toHaveBeenCalledTimes(2)
+  })
+
+  it("retains a complete profile catalog after a failed refresh and a partial probe", async () => {
+    mockFetchOpenAICompatibleModelIds
+      .mockResolvedValueOnce(["model", "other"])
+      .mockRejectedValueOnce(new Error("Offline"))
+    mockRunApiVerificationProbe.mockResolvedValueOnce({
+      id: "models",
+      status: "pass",
+      latencyMs: 1,
+      summary: "Preview",
+      output: { modelCount: 2, modelIdsPreview: ["other"] },
+    })
+    const { result } = renderHook(useProfileVerification, {
+      initialProps: sessionProps,
+    })
+    await waitFor(() => expect(result.current.fetchedModelCount).toBe(2))
+    await act(async () => {
+      await result.current.fetchModels(result.current.apiType)
+    })
+    await act(async () => {
+      await result.current.runSingleProbe("models")
+    })
+    expect(result.current.modelOptions).toEqual(["model", "other"])
+    expect(result.current.fetchModelsError).toBeTruthy()
+    expect(result.current.fetchedModelCount).toBeNull()
+    mockRunApiVerificationProbe.mockResolvedValueOnce({
+      id: "models",
+      status: "pass",
+      latencyMs: 1,
+      summary: "Recovered",
+      output: { modelIdsPreview: ["model", "new"] },
+    })
+    await act(async () => {
+      await result.current.runSingleProbe("models")
+    })
+    expect(result.current.modelOptions).toEqual(["model", "new"])
+    expect(result.current.fetchModelsError).toBeNull()
+  })
+
+  it("replaces a partial probe catalog with the complete probe before discovery settles", async () => {
+    const pending = createDeferred<string[]>()
+    mockFetchOpenAICompatibleModelIds.mockReturnValueOnce(pending.promise)
+    const probe = {
+      id: "models",
+      status: "pass",
+      latencyMs: 1,
+      summary: "Models",
+    }
+    mockRunApiVerificationProbe
+      .mockResolvedValueOnce({
+        ...probe,
+        output: { modelCount: 2, modelIdsPreview: ["other"] },
+      })
+      .mockResolvedValueOnce({
+        ...probe,
+        output: { modelIdsPreview: ["other", "model"] },
+      })
+    const { result } = renderHook(useProfileVerification, {
+      initialProps: sessionProps,
+    })
+    await waitFor(() => expect(result.current.isFetchingModels).toBe(true))
+    await act(async () => {
+      await result.current.runSingleProbe("models")
+    })
+    expect(result.current.modelOptions).toEqual(["other"])
+    await act(async () => {
+      await result.current.runSingleProbe("models")
+    })
+    expect(result.current.modelOptions).toEqual(["other", "model"])
+    expect(result.current.fetchedModelCount).toBe(2)
+    await act(async () => pending.resolve(["stale"]))
+    expect(result.current.modelOptions).toEqual(["other", "model"])
+  })
+
   it("keeps a successful models probe when an earlier discovery fails late", async () => {
     const pending = createDeferred<string[]>()
     mockFetchOpenAICompatibleModelIds.mockReturnValueOnce(pending.promise)

@@ -89,11 +89,7 @@ function extractModelsProbeOutput(result: ApiVerificationProbeResult) {
     return null
   const output = readModelsProbeOutput(result.output)
   return {
-    incomplete: Boolean(
-      output.pagination?.truncated ||
-      output.pagination?.partialError ||
-      output.modelCount > output.models.length,
-    ),
+    incomplete: output.incomplete,
     suggestedModelId: output.suggestedModelId?.trim() || undefined,
     modelIds: output.models.map(({ id }) => id.trim()).filter(Boolean),
     firstPreviewId: output.modelIdsPreview.map((id) => id.trim()).find(Boolean),
@@ -273,6 +269,7 @@ export function useProfileVerification({
 
   const {
     modelOptions,
+    incompleteCatalog,
     acceptProbeModels,
     isFetchingModels,
     fetchModelsError,
@@ -628,6 +625,7 @@ export function useProfileVerification({
     verificationMode,
     setVerificationMode,
     modelOptions,
+    incompleteCatalog,
     resetModelDiscovery,
     isFetchingModels,
     fetchModelsError,

@@ -855,6 +855,41 @@ describe("VerifyApiDialog", () => {
     expect(screen.getByRole("textbox", { name: /meta.model$/ })).toHaveValue("")
   })
 
+  it("reports an incomplete account list without claiming the model is missing", async () => {
+    const user = userEvent.setup()
+    const account = buildDisplaySiteData()
+    const key = buildNewApiRuntimeKey(account, buildNewApiToken())
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([key])
+    mockResolveDisplayAccountRuntimeKeySecret.mockResolvedValue(key)
+    mockRunApiVerificationProbe.mockResolvedValue({
+      id: "models",
+      status: "pass",
+      latencyMs: 1,
+      summary: "Partial",
+      output: {
+        modelIdsPreview: ["other"],
+        pagination: { partialError: true },
+      },
+    })
+    render(
+      <VerifyApiDialog
+        isOpen
+        onClose={vi.fn()}
+        account={account}
+        initialModelId="gpt-5"
+      />,
+    )
+    const row = await screen.findByTestId("verify-probe-models")
+    const run = within(row).getByRole("button", { name: /actions.runOne/ })
+    await waitFor(() => expect(run).toBeEnabled())
+    await user.click(run)
+    expect(await screen.findByText(/modelsResult.truncated/)).toBeVisible()
+    expect(screen.queryByText(/modelCheck.missing/)).toBeNull()
+    expect(screen.getByRole("textbox", { name: /meta.model$/ })).toHaveValue(
+      "gpt-5",
+    )
+  })
+
   it("uses only the selected key's live catalog for feedback and prompt options", async () => {
     const user = userEvent.setup()
     const account = buildDisplaySiteData()

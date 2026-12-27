@@ -34,7 +34,10 @@ export function useProfileModelDiscovery({
   ) => void
 }) {
   const { t } = useTranslation(["aiApiVerification", "apiCredentialProfiles"])
-  const [catalog, setCatalog] = useState<string[] | null>(null)
+  const [catalog, setCatalog] = useState<{
+    ids: string[]
+    incomplete: boolean
+  } | null>(null)
   const [isFetchingModels, setIsFetchingModels] = useState(false)
   const [fetchModelsDiagnostic, setFetchModelsDiagnostic] = useState<
     string | null
@@ -70,7 +73,7 @@ export function useProfileModelDiscovery({
 
         if (fetchModelsRequestIdRef.current !== requestId) return
 
-        setCatalog(normalized)
+        setCatalog({ ids: normalized, incomplete: false })
         const suggestedModelId = pickDefaultVerificationModelId(normalized)
         if (suggestedModelId) {
           setModelId((current) => {
@@ -132,30 +135,34 @@ export function useProfileModelDiscovery({
     setFetchModelsDiagnostic(null)
   }, [])
   return {
-    modelOptions: catalog ?? [],
+    modelOptions: catalog?.ids ?? [],
+    incompleteCatalog: catalog?.incomplete,
     acceptProbeModels: (ids: string[], incomplete: boolean) => {
       // Preserve a populated discovery catalog. A failed or empty lookup can recover via the probe.
       if (!ids.length) return
-      if (incomplete) {
-        // Keep partial choices usable without cancelling discovery or clearing its error.
-        setCatalog((current) => (current?.length ? current : ids))
-        return
-      }
+      setCatalog((current) =>
+        current?.ids.length &&
+        !current.incomplete &&
+        (incomplete || !fetchModelsError)
+          ? current
+          : { ids, incomplete },
+      )
+      // A partial probe cannot settle an independent lookup or clear its error.
+      if (incomplete) return
       if (fetchModelsAbortControllerRef.current) {
         // The probe has already supplied a usable list. Ignore late discovery failures.
         fetchModelsRequestIdRef.current += 1
         cancelModelDiscovery()
         setIsFetchingModels(false)
       }
-      setCatalog((current) =>
-        current?.length && !fetchModelsError ? current : ids,
-      )
       setFetchModelsDiagnostic(null)
     },
     isFetchingModels,
     fetchModelsError,
     fetchedModelCount:
-      isFetchingModels || fetchModelsError ? null : (catalog?.length ?? null),
+      isFetchingModels || fetchModelsError || catalog?.incomplete
+        ? null
+        : (catalog?.ids.length ?? null),
     fetchModels,
     cancelModelDiscovery,
     resetModelDiscovery,
