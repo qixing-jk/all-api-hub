@@ -32,6 +32,8 @@ describe("account Cookie persistence", () => {
     ["nofxone", "https://nofxone.com", "__Secure-better-auth.session_token"],
     ["routerpark", "https://routerpark.com", "__Secure-authjs.session-token"],
     ["xiaoen", "https://free.supxh.xin", "auth_token"],
+    ["xiaoen", "https://go.toter.me", "auth_token"],
+    ["xiaoen", "http://another.example:8443", "auth_token"],
     ["foxcode", "https://foxcode.rjj.cc", "auth_token"],
     ["dahl", "https://inference.dahl.global", "dahl_session"],
     ["cubence", "https://cubence.com", "token"],

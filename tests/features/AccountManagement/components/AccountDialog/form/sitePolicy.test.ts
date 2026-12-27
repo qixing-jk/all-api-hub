@@ -571,4 +571,25 @@ describe("Account Dialog site policy", () => {
       }),
     ).toBe(false)
   })
+
+  it.each([
+    ["free.supxh.xin", "https://free.supxh.xin"],
+    [" GO.TOTER.ME/dashboard ", "https://go.toter.me"],
+    ["http://free.supxh.xin", "http://free.supxh.xin"],
+    ["https://go.toter.me:8443/dashboard", "https://go.toter.me:8443"],
+    ["https://another.example/dashboard", "https://another.example"],
+  ])("uses the selected Xiaoen deployment at %s", (url, expectedOrigin) => {
+    const siteType = SITE_TYPES.XIAOEN
+    const draft = createDraft({ siteType, exchangeRate: "7" })
+    expect(
+      getAccountDialogSitePolicy(siteType, url).allowCookieAutoImport,
+    ).toBe(true)
+    expect(getAccountFormIssues({ ...draft, url })).toEqual([])
+    expect(
+      getAccountFormIssues({ ...draft, url, cookieAuthSessionCookie: "" }),
+    ).toEqual([])
+    expect(normalizeAccountSiteProfileUrlForStorage({ siteType, url })).toBe(
+      expectedOrigin,
+    )
+  })
 })

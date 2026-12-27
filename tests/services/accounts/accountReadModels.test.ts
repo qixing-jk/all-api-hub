@@ -75,6 +75,21 @@ const buildNamedAccount = (
 }
 
 describe("accountReadModels", () => {
+  it("counts all managed accounts from a single read without a migration pass", async () => {
+    const snapshot = createDefaultAccountStorageConfig()
+    snapshot.accounts = [
+      buildSiteAccount({ id: "a" }),
+      buildSiteAccount({ id: "b", disabled: true }),
+    ]
+    const read = vi
+      .spyOn(accountConfigStore, "read")
+      .mockResolvedValue(snapshot)
+    await expect(accountReadModels.getManagedAccountCount()).resolves.toBe(2)
+    expect(read).toHaveBeenCalledTimes(1)
+    read.mockResolvedValue(createDefaultAccountStorageConfig())
+    await expect(accountReadModels.getManagedAccountCount()).resolves.toBe(0)
+  })
+
   it("preserves independent XNO while counting only USD in overview totals", async () => {
     const account = buildNamedAccount("nano", "nano", 500000)
     const usd = account.account_info.balance!.positions[0]!

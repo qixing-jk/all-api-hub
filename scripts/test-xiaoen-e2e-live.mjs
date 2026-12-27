@@ -8,7 +8,6 @@ import { expect } from "@playwright/test"
 
 import { ACCOUNT_MANAGEMENT_TEST_IDS as accounts } from "../src/features/AccountManagement/testIds.ts"
 import { KEY_MANAGEMENT_TEST_IDS as keys } from "../src/features/KeyManagement/testIds.ts"
-import { XIAOEN_WEB_ORIGIN as origin } from "../src/services/accountSiteDefinitions/identifiers.ts"
 import { connectDevBrowser, connectWorktreeExtension } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
 import { createCdpRunDirectory } from "./cdp/run-directory.mjs"
@@ -21,6 +20,9 @@ import {
 } from "./cdp/ui-driver.mjs"
 import { readModelCatalog } from "./flows/model-catalog.mjs"
 import { loadLocalEnv } from "./utils/local-env.mjs"
+
+// Keep this live fixture on its original deployment regardless of detection order.
+const origin = "https://free.supxh.xin"
 
 // Provider reads by default; --sync-message-read acknowledges one already-read message.
 // Requires an authenticated Xiaoen session in the dedicated dev browser.

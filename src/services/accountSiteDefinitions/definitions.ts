@@ -212,7 +212,6 @@ import {
   WORKBUDDY_USAGE_PATH,
   WORKBUDDY_WEB_ORIGIN,
   XIAOEN_HOSTNAMES,
-  XIAOEN_WEB_ORIGIN,
 } from "./identifiers"
 
 /**
@@ -434,7 +433,6 @@ const ACCOUNT_SITE_DEFINITIONS = [
         usesBrowserCookieSession: true,
         allowedAuthTypes: [ACCOUNT_SITE_AUTH_TYPES.Cookie],
         defaultAuthType: ACCOUNT_SITE_AUTH_TYPES.Cookie,
-        defaultAuthHostnames: XIAOEN_HOSTNAMES,
       },
       identity: {
         usernameRequired: false,
@@ -449,8 +447,7 @@ const ACCOUNT_SITE_DEFINITIONS = [
       urls: {
         recognizedHostnames: XIAOEN_HOSTNAMES,
         inferFromHostname: true,
-        storageOrigin: XIAOEN_WEB_ORIGIN,
-        duplicateOrigin: XIAOEN_WEB_ORIGIN,
+        storeOriginOnly: true,
       },
     },
   },
