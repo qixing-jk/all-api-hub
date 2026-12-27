@@ -18,6 +18,7 @@ import {
   verifyAutoCheckinAccountStatus,
 } from "~/services/checkin/autoCheckin/scheduling/schedulerMessaging"
 import { autoCheckinStorage } from "~/services/checkin/autoCheckin/storage"
+import { createKeyedTaskQueue } from "~/services/core/keyedTaskQueue"
 import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
 import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
 import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
@@ -70,7 +71,33 @@ describe("Zdxjl discovery and execution", () => {
     vi.restoreAllMocks()
   })
 
-  it("checks the site again after a duplicate saved entry finishes", async () => {
+  it("does not replay an unconfirmed submission through a duplicate saved entry", async () => {
+    fetchMock.mockImplementation(async (_, init) => {
+      if (init?.method === "POST") throw new TypeError("Response lost")
+      return Response.json({ checked_in_today: false })
+    })
+    const run = (id: string) =>
+      executeSelectedCheckIn({
+        account: selectedAccount(id),
+        globalAutomaticExecutionEnabled: true,
+        context: command(),
+      })
+    const first = await run("owner")
+    expect(first).toMatchObject({ result: { status: "uncertain" } })
+    const other = await run("duplicate")
+    expect(
+      fetchMock.mock.calls.filter(([, init]) => init?.method === "POST"),
+    ).toHaveLength(1)
+    expect(other).toMatchObject({
+      kind: "skipped",
+      reason: "status_unavailable",
+    })
+    expect((await autoCheckinStorage.getStatus())?.pendingClaims).toMatchObject(
+      [{ accountId: "owner" }],
+    )
+  })
+
+  it("checks the site again after a duplicate saved entry finishes even when selection changes in the queue", async () => {
     let checked = false
     fetchMock.mockImplementation(async (_, init) => {
       if (init?.method === "GET")
@@ -80,16 +107,23 @@ describe("Zdxjl discovery and execution", () => {
     })
     const run = (id: string) =>
       executeSelectedCheckIn({
-        account: selectedAccount(id),
+        account: buildSiteAccount({
+          ...selectedAccount(id),
+          checkIn: {
+            automaticExecutionEnabled: true,
+            selection: { mode: "automatic" },
+            methodKnowledge: { methods: {} },
+          },
+        }),
+        batchQueue: createKeyedTaskQueue(),
+        revalidateAccount: async () => selectedAccount(id),
         globalAutomaticExecutionEnabled: true,
         context: command(),
       })
     await Promise.all([run("original"), run("duplicate")])
-    expect(fetchMock.mock.calls.map(([, init]) => init?.method)).toEqual([
-      "GET",
-      "POST",
-      "GET",
-    ])
+    const methods = fetchMock.mock.calls.map(([, init]) => init?.method)
+    expect(methods.slice(0, 3)).toEqual(["GET", "POST", "GET"])
+    expect(methods.filter((method) => method === "POST")).toHaveLength(1)
   })
 
   describe("activity receipts at local midnight", () => {

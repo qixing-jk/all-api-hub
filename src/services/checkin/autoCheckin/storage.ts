@@ -341,7 +341,8 @@ class AutoCheckinStorage {
       )
       const existing = active.find(
         (row) =>
-          row.accountId === claim.accountId &&
+          (row.accountId === claim.accountId ||
+            claim.methodId === AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn) &&
           row.methodId === claim.methodId &&
           onReservedDay(row) &&
           row.pendingClaimIdentity === claim.pendingClaimIdentity,
@@ -349,7 +350,7 @@ class AutoCheckinStorage {
       if (existing) {
         // Prefer the completed batch's richer evidence. If a different identity
         // displaced it, this run has just observed the original user again.
-        const shown = current?.perAccount?.[claim.accountId]
+        const shown = current?.perAccount?.[existing.accountId]
         const result =
           shown && shown.executionReceiptId === existing.executionReceiptId
             ? shown

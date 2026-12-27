@@ -894,9 +894,17 @@ export async function executeSelectedCheckIn(
   }
   const execute = (next: ExecuteSelectedCheckInInput) => {
     const executionReceiptId = safeRandomUUID("checkin-execution")
+    // Queue the actual selection after a batch reload. Each entry reads the
+    // latest status under its own credentials and keeps its own receipt.
+    const run = () => executeSelectedCheckInOnce(next, executionReceiptId)
+    const outcome =
+      next.account.checkIn.selection.methodId ===
+      AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn
+        ? zdxjlUserQueue.run(checkInAccountIdentity(next.account), run)
+        : run()
     const attempt: ActiveAccountExecution = {
       input: next,
-      promise: executeSelectedCheckInOnce(next, executionReceiptId)
+      promise: outcome
         .then((result) => {
           // Never mark a successful or uncertain write as replayable.
           const retryableCommand =
@@ -945,17 +953,7 @@ export async function executeSelectedCheckIn(
     }
     // Register before waiting for batch capacity. A manual check-in can run
     // meanwhile, and its receipt must survive until this caller observes it.
-    // Duplicate entries share the site's daily check-in, but keep separate
-    // admission and receipts. Queue before the status read so each sees the
-    // previous entry's completed submission under its own credentials.
-    const admit = () =>
-      accountExecutionQueue.run(input.account.id, () => {
-        const { checkIn, account_info } = input.account
-        return checkIn.selection.methodId ===
-          AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn
-          ? zdxjlUserQueue.run(String(account_info?.id).trim(), start)
-          : start()
-      })
+    const admit = () => accountExecutionQueue.run(input.account.id, start)
     return await (input.batchQueue
       ? input.batchQueue.run(input.account.id, admit)
       : admit())
@@ -1183,6 +1181,18 @@ async function executeSelectedCheckInOnce(
         resetTimeZone,
       })
       if (!reservation.ok) stoppedClaim = accountStateWriteFailure()
+      else if (
+        reservation.result &&
+        reservation.result.accountId !== account.id
+      )
+        // Another entry owns this unresolved submission. Never copy its receipt.
+        stoppedClaim = {
+          kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Skipped,
+          reason: CHECK_IN_EXECUTION_SKIP_REASONS.StatusUnavailable,
+          messageKey: getAutoCheckinSkipReasonTranslationKey(
+            AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
+          ),
+        }
       else if (
         reservation.result &&
         reservation.result.executionReceiptId !== executionReceiptId
