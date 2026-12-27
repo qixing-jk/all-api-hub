@@ -105,6 +105,7 @@ const receiverOutcomes = {
 } as const
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -296,11 +297,10 @@ it.each([scenarios.Manual, scenarios.Scheduled])(
 
 it("discards a Cookie calendar when the account check crosses midnight", async () => {
   const { account, events } = ruleScenario(scenarios.Scheduled)
-  const now = Date.now()
-  vi.spyOn(Date, "now").mockReturnValue(now)
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 10, 1, 0, 30) })
   server.use(
     http.get(siteUrl + "/api/user/self", () => {
-      vi.mocked(Date.now).mockReturnValue(now + 86_400_000)
+      vi.setSystemTime(new Date().setHours(24, 0, 0, 0))
       return HttpResponse.json({ success: true, data: { id: 1 } })
     }),
   )
@@ -1768,6 +1768,8 @@ it.each([
 ])(
   "reconciles a dashboard receipt with only the same user's current grant (%s)",
   async (scenario) => {
+    if (scenario === "day rolled over")
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 10, 1, 0, 30) })
     const { requests, run } = ruleScenario(scenarios.Manual)
     let sent = false
     const record = {
@@ -1785,7 +1787,7 @@ it.each([
       http.post(endpoint, () => {
         sent = true
         if (scenario === "day rolled over")
-          vi.spyOn(Date, "now").mockReturnValue(Date.now() + 86_400_000)
+          vi.setSystemTime(new Date().setHours(24, 0, 0, 0))
         return scenario === "malformed"
           ? HttpResponse.json({ success: "false" })
           : HttpResponse.error()

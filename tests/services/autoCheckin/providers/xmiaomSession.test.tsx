@@ -63,6 +63,7 @@ vi.mock("~/services/accountLogin", () => ({
 }))
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   document.body.replaceChildren()
 })
@@ -148,7 +149,7 @@ async function runSession(
   button.onclick = () => {
     clicks.push(user)
     if (scenario === scenarios.StaleClick)
-      vi.spyOn(Date, "now").mockReturnValue(Date.now() + 86_400_000)
+      vi.setSystemTime(new Date().setHours(24, 0, 0, 0))
   }
   document.body.replaceChildren(button)
   vi.spyOn(accountCheckInState, "rememberNativeCheckInPage").mockResolvedValue(
@@ -320,6 +321,7 @@ it.each([scenarios.DisabledNoButton, scenarios.Hidden])(
 )
 
 it("does not attribute tomorrow's login-tab calendar to today's click", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 10, 1, 0, 30) })
   const { clicks, outcome } = await runSession(scenarios.StaleClick)
   expect(clicks).toEqual(["82"])
   expect(outcome).toMatchObject({
