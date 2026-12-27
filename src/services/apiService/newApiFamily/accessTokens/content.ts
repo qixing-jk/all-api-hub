@@ -78,6 +78,7 @@ export async function prepareNewApiTokenSession(
   expectedOrigin: unknown,
   expectedIdentity: unknown,
   requestId?: unknown,
+  reconnect = false,
 ) {
   if (
     expectedOrigin !== location.origin ||
@@ -85,18 +86,24 @@ export async function prepareNewApiTokenSession(
     !expectedIdentity
   )
     throw new Error(VERIFICATION_ERRORS.INVALID_CONTEXT)
-  if (typeof requestId !== "string") return acquireSession(expectedIdentity)
+  if (typeof requestId !== "string")
+    return acquireSession(expectedIdentity, reconnect)
   const controller = new AbortController()
   sessionRequests.set(requestId, controller)
   try {
-    return await acquireSession(expectedIdentity, controller.signal)
+    return await acquireSession(expectedIdentity, reconnect, controller.signal)
   } finally {
     sessionRequests.delete(requestId)
   }
 }
 
 /** Recheck the cached identity or refresh once, retaining only a verified, active result. */
-async function acquireSession(expectedIdentity: string, signal?: AbortSignal) {
+async function acquireSession(
+  expectedIdentity: string,
+  reconnect: boolean,
+  signal?: AbortSignal,
+) {
+  let identityStatus: number | undefined
   const request = async (url: string, options: RequestInit) => {
     signal?.throwIfAborted()
     const abort = composeAbortSignals([
@@ -105,6 +112,7 @@ async function acquireSession(expectedIdentity: string, signal?: AbortSignal) {
     ])
     try {
       const response = await fetch(url, { ...options, signal: abort.signal })
+      if (url === ENDPOINTS.SELF) identityStatus = response.status
       if (
         options.method === "POST" &&
         (response.status === 404 || response.status === 405)
@@ -152,11 +160,14 @@ async function acquireSession(expectedIdentity: string, signal?: AbortSignal) {
   try {
     self = await readIdentity(session.token)
   } catch (error) {
-    if (
-      !cached ||
-      !(error instanceof NewApiTokenSessionError) ||
-      error.code !== SESSION_ERRORS.LOGIN_REQUIRED
-    )
+    if (!cached || !(error instanceof NewApiTokenSessionError)) throw error
+    // A gateway 401 is inconclusive. Only an explicit reconnect may try the
+    // site's cookie session once, without discarding the previous identity.
+    const retryUnconfirmed =
+      reconnect &&
+      identityStatus === 401 &&
+      error.code === SESSION_ERRORS.UNAVAILABLE
+    if (error.code !== SESSION_ERRORS.LOGIN_REQUIRED && !retryUnconfirmed)
       throw error
     session = readBundle(await refresh())
     self = await readIdentity(session.token)

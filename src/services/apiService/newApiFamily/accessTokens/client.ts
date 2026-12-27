@@ -14,7 +14,10 @@ import {
   SITE_TAB_REINJECT_RETRY_OPTIONS,
   waitForSiteTabReady,
 } from "~/services/browsingContext/siteTabRecovery"
-import { ProtectionPageTimeoutError } from "~/services/browsingContext/tempPage/tempContextProtectionGuards"
+import {
+  checkTempContextProtectionGuards,
+  ProtectionPageTimeoutError,
+} from "~/services/browsingContext/tempPage/tempContextProtectionGuards"
 import { AuthTypeEnum } from "~/types"
 import { sendTabMessageWithRetry } from "~/utils/browser/runtimeMessages"
 import { injectContentScript } from "~/utils/browser/scripting"
@@ -35,6 +38,7 @@ async function prepareSession(
   tabId: number,
   origin: string,
   userId: string,
+  reconnect: boolean,
   abortSignal?: AbortSignal,
 ) {
   let injected = false
@@ -80,6 +84,7 @@ async function prepareSession(
         expectedOrigin: origin,
         expectedIdentity: userId,
         requestId,
+        ...(reconnect && { reconnect: true }),
       },
       {
         ...(injected ? SITE_TAB_REINJECT_RETRY_OPTIONS : { maxAttempts: 1 }),
@@ -153,18 +158,31 @@ export async function openNewApiAccessTokenCreation(
     siteUrl,
     preferredTabId,
   )
-  const prepare = async (newTab: boolean, signal?: AbortSignal) => {
-    if (
-      newTab ||
-      (await assertSiteTabOrigin(tabId, origin)).status === "loading"
-    )
-      await waitForSiteTabReady(tabId, origin, signal).catch((error) =>
-        handleTabWaitError(error, tabId),
+  const prepare = async (
+    mode: "new" | "existing" | "reconnect" | "recover",
+    signal?: AbortSignal,
+  ) => {
+    const existingTab =
+      mode === "new" ? undefined : await assertSiteTabOrigin(tabId, origin)
+    if (!existingTab || existingTab.status === "loading")
+      await waitForSiteTabReady(tabId, origin, signal, existingTab?.url).catch(
+        (error) => handleTabWaitError(error, tabId),
       )
+    else if (mode === "recover" || mode === "reconnect") {
+      // A challenge can finish loading before the original read reports a disconnect.
+      const { verificationRequired } = await checkTempContextProtectionGuards({
+        tabId,
+      })
+      if (verificationRequired)
+        throw new NewApiTokenSessionError(SESSION_ERRORS.CHALLENGE, tabId)
+    }
     signal?.throwIfAborted()
-    return prepareSession(tabId, origin, userId, signal)
+    return prepareSession(tabId, origin, userId, mode === "reconnect", signal)
   }
-  const session = await prepare(!existing)
+  // Only the user's retry targets a previous tab. Automatic recovery stays read-first.
+  const session = await prepare(
+    !existing ? "new" : preferredTabId === tabId ? "reconnect" : "existing",
+  )
   const abort = new AbortController()
   const flow = new NewApiAccessTokenCreation(
     {
@@ -189,7 +207,7 @@ export async function openNewApiAccessTokenCreation(
     userId,
     {
       ...createNewApiTokenInteraction(tabId, origin),
-      recover: (signal) => prepare(false, signal),
+      recover: (signal) => prepare("recover", signal),
     },
     createTokenIssuanceJournal(origin, userId),
   )

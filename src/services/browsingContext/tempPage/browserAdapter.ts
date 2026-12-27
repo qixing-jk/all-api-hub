@@ -666,10 +666,10 @@ function waitForProtectedTab(
           tab.status === "complete" &&
           (!document ||
             (!tab.pendingUrl &&
-              (document.probeInteractiveImmediately
-                ? current?.href === document.target.href
-                : document.allowLoadedRedirect ||
-                  (current?.origin === document.target.origin &&
+              (document.allowLoadedRedirect ||
+                (document.probeInteractiveImmediately
+                  ? current?.href === document.target.href
+                  : current?.origin === document.target.origin &&
                     current.pathname === document.target.pathname))))
         const canProbeInteractive =
           document &&

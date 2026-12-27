@@ -85,9 +85,17 @@ export async function waitForSiteTabReady(
   tabId: number,
   origin: string,
   signal?: AbortSignal,
+  interactiveUrl?: string,
 ) {
-  const { waitForTabComplete } = await import("./tempPage/browserAdapter")
-  await waitForTabComplete(tabId, { origin, signal })
+  const adapter = await import("./tempPage/browserAdapter")
+  if (interactiveUrl)
+    await adapter.waitForTabDocumentReady(tabId, interactiveUrl, {
+      origin,
+      signal,
+      probeInteractiveImmediately: true,
+      allowLoadedRedirect: true,
+    })
+  else await adapter.waitForTabComplete(tabId, { origin, signal })
   await assertSiteTabOrigin(tabId, origin)
 }
 

@@ -81,6 +81,7 @@ it.each(["success", "identity-mismatch", "unexpected"] as const)(
           expectedOrigin: "https://api.example.com",
           expectedIdentity: "42",
           requestId: "session-request",
+          reconnect: outcome === "success",
         },
         {},
         reply,
@@ -99,6 +100,7 @@ it.each(["success", "identity-mismatch", "unexpected"] as const)(
       "https://api.example.com",
       "42",
       "session-request",
+      outcome === "success",
     )
   },
 )

@@ -31,6 +31,7 @@ const rejected = {
 }
 const scenarios = [
   "progress",
+  "slow-image",
   "initial-protection",
   "reload-protection",
   "cancel-loading",
@@ -337,11 +338,13 @@ for (const scenario of scenarios) {
       )
       const button = (name: string) =>
         dialog.getByRole("button", { name, exact: true })
-      const protectedPage = async () => {
+      const pendingPage = async (protectedSite = true) => {
         await context.route(origin + "/guard", (route) =>
           route.fulfill({
             contentType: "text/html",
-            body: '<title>Just a moment</title><div id="cf-wrapper">Security check</div><img src="/pending">',
+            body: protectedSite
+              ? '<title>Just a moment</title><div id="cf-wrapper">Security check</div><img src="/pending">'
+              : '<title>Dashboard</title><img src="/pending">',
           }),
         )
         await context.route(origin + "/pending", async (route) => {
@@ -350,7 +353,8 @@ for (const scenario of scenarios) {
         })
         await site.goto(origin + "/guard", { waitUntil: "domcontentloaded" })
       }
-      if (scenario === "initial-protection") await protectedPage()
+      if (scenario === "initial-protection") await pendingPage()
+      if (scenario === "slow-image") await pendingPage(false)
       let blockOptions = scenario === "options-open-failed"
       if (blockOptions)
         await context.route(
@@ -486,6 +490,12 @@ for (const scenario of scenarios) {
         return
       }
       await name.fill("My draft")
+      if (scenario === "slow-image") {
+        expect(await site.evaluate(() => document.readyState)).toBe(
+          "interactive",
+        )
+        gates.checking.resolve()
+      }
       const phase = async (stage: keyof typeof gates, label: string) => {
         await capture(stage, button(label))
         gates[stage].resolve()
@@ -509,7 +519,7 @@ for (const scenario of scenarios) {
       await button("Verify and create token").click()
       if (scenario === "reload-protection") {
         await interruptedRead.promise
-        await protectedPage()
+        await pendingPage()
         gates.connecting.resolve()
         await checkProtection()
         await expect(name).toHaveValue("My draft")
@@ -524,7 +534,7 @@ for (const scenario of scenarios) {
         await (
           scenario === "cancel-recovery" ? interruptedRefresh : interruptedRead
         ).promise
-        if (scenario === "cancel-loading") await protectedPage()
+        if (scenario === "cancel-loading") await pendingPage()
         await button("Cancel").click()
         const retry = button("Verify and create token")
         await expect(retry).toBeEnabled({ timeout: 2000 })
@@ -577,7 +587,9 @@ for (const scenario of scenarios) {
             .poll(() => site.evaluate(() => document.visibilityState))
             .toBe("visible")
           await other.bringToFront()
-          tracking.active = false
+          // The old bearer still gets HTML 401. Only manual reconnect can
+          // obtain a fresh session without reloading this document.
+          expect(counts.refresh).toBe(0)
           tracking.reconnecting = true
           await button("Reconnect website session").click()
           await expect.poll(() => tracking.reconnectTab).toBe(site.url())
@@ -588,7 +600,7 @@ for (const scenario of scenarios) {
           state: 0,
           callback: 0,
           issue: 0,
-          refresh: scenario === "switched" || scenario === "login" ? 1 : 0,
+          refresh: ["HTML", "switched", "login"].includes(scenario) ? 1 : 0,
           logout: 0,
         })
         return

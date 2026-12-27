@@ -92,6 +92,7 @@ export function setupContentMessageHandlers() {
                   request.expectedOrigin,
                   request.expectedIdentity,
                   request.requestId,
+                  request.reconnect === true,
                 )
               : await module.requestNewApiTokenPasskey(
                   request.expectedOrigin,
