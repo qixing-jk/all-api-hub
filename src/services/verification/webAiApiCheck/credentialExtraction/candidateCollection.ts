@@ -139,15 +139,8 @@ export function pushCandidate(
   if (!candidate.value) return
   const existing = list.find((item) => item.value === candidate.value)
   if (existing) {
-    // The same shortened suggestion may come from distinct gateways.
-    if (candidate.sourceBaseUrls) {
-      existing.sourceBaseUrls = [
-        ...new Set([
-          ...(existing.sourceBaseUrls ?? []),
-          ...candidate.sourceBaseUrls,
-        ]),
-      ]
-    }
+    if (candidate.baseUrlSource && existing.baseUrlSource !== "labeled")
+      existing.baseUrlSource = candidate.baseUrlSource
     if (candidate.hasNonUrlSource) existing.hasNonUrlSource = true
     existing.reasons = mergeReasons(existing.reasons, candidate.reasons)
     if (candidate.cleanupApplied) {

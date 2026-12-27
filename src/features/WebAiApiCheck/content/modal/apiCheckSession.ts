@@ -5,7 +5,6 @@ import {
   API_VERIFICATION_REQUEST_PROFILES,
 } from "~/services/verification/aiApiVerification"
 import { normalizeProbeBaseUrl } from "~/services/verification/webAiApiCheck/credentialExtraction/baseUrlCandidates"
-import { API_CHECK_CANDIDATE_REASONS } from "~/services/verification/webAiApiCheck/credentialExtraction/candidateContract"
 import { extractApiCheckCredentialsFromText } from "~/services/verification/webAiApiCheck/extractCredentials"
 
 import { normalizeApiCheckSourceUrl } from "../profiles/apiCheckSourceUrl"
@@ -63,24 +62,17 @@ function gatewayRoots(
   root: (url: string) => string | null,
   selected?: string,
 ) {
-  const candidates = selection.extraction.candidates.baseUrls
-  const candidate =
-    candidates.find((item) => item.value === selected) ?? candidates[0]
-  const sources = candidate?.sourceBaseUrls ?? [
-    candidate?.value ?? selection.baseUrl,
-  ]
-  const roots = new Set(sources.map(root))
-  if (roots.size <= 1) return roots
-  const chosen = selected && root(selected)
-  if (chosen && roots.has(chosen)) return new Set([chosen])
-  const labeled = candidates.filter(
-    (candidate) =>
-      candidate.reasons.includes(API_CHECK_CANDIDATE_REASONS.LABELED) &&
-      sources.includes(candidate.value),
+  // Suggestions shortened for other protocols may coincide with an actual endpoint.
+  const sources = selection.extraction.candidates.baseUrls.filter(
+    (item) => item.baseUrlSource,
   )
-  return labeled.length
-    ? new Set(labeled.map((candidate) => root(candidate.value)))
-    : roots
+  const chosen = selected && root(selected)
+  if (chosen && sources.some((item) => root(item.value) === chosen))
+    return new Set([chosen])
+
+  const labeled = sources.filter((item) => item.baseUrlSource === "labeled")
+  const plausible = labeled.length ? labeled : sources
+  return new Set(plausible.map((item) => root(item.value)))
 }
 
 /** A changed selection can overlap the old draft without identifying a unique gateway. */

@@ -409,17 +409,19 @@ describe("page API check session", () => {
   })
 
   it.each([
-    [gatewayB, true],
-    [gatewayA, false],
-    [`${gatewayA} ${gatewayB}`, true],
+    [gatewayB, gatewayB, true],
+    [gatewayB, gatewayA, false],
+    [gatewayB, `${gatewayA} ${gatewayB}`, true],
+    [`${gatewayB}/v1/models`, gatewayB, true],
+    [`${gatewayB}/v1/models`, gatewayA, false],
   ] as const)(
-    "matches the manually chosen gateway from a multiple-URL selection against %s",
-    async (selection, matches) => {
+    "matches gateway %s from a multiple-URL selection against %s",
+    async (chosen, selection, matches) => {
       const { result } = renderHook(useApiCheckModalViewModel)
       const key = "sk-test-secret-fixture"
       await open(`${gatewayA} ${gatewayB} ${key}`)
       act(() => {
-        result.current.actions.updateBaseUrl(gatewayB)
+        result.current.actions.updateBaseUrl(chosen)
         result.current.actions.setNotes("beta only")
       })
       act(() => result.current.actions.close())
@@ -432,16 +434,21 @@ describe("page API check session", () => {
     },
   )
 
-  it.each([true, false])(
-    "uses the selected host even when it ranks second (matching %s)",
-    async (matches) => {
+  it.each([
+    ["", true],
+    ["", false],
+    ["/", true],
+    ["/models", false],
+  ] as const)(
+    "uses the second host with suffix '%s' (matching %s)",
+    async (suffix, matches) => {
       const first = "https://first.example.com/v1"
       const second = "https://second.example.com/v1"
       const key = "sk-test-secret-fixture"
       const { result } = renderHook(useApiCheckModalViewModel)
       await open(`${first} ${second} ${key}`)
       act(() => {
-        result.current.actions.updateBaseUrl(second)
+        result.current.actions.updateBaseUrl(second + suffix)
         result.current.actions.setNotes("second only")
       })
       await act(async () => result.current.actions.runProbe(PROBE.Models))
@@ -452,6 +459,55 @@ describe("page API check session", () => {
         notes: matches ? "second only" : "",
         hasAnyResult: matches,
       })
+    },
+  )
+
+  it.each([
+    [gatewayA, true, false],
+    [gatewayA, false, false],
+    ["https://proxy.example.com/api", true, false],
+    ["https://proxy.example.com/api", false, false],
+    ["https://proxy.example.com/api", true, true],
+  ] as const)(
+    "keeps literal gateway %s distinct from its shortened alias (matching %s, alias first %s)",
+    async (literal, matches, aliasFirst) => {
+      const key = "sk-test-secret-fixture"
+      const other = literal + "/v1beta"
+      const { result } = renderHook(useApiCheckModalViewModel)
+      await open(
+        aliasFirst
+          ? `${other} ${literal} ${key}`
+          : `${literal} ${other} ${key}`,
+      )
+      act(() => {
+        result.current.actions.updateBaseUrl(literal)
+        result.current.actions.setNotes("literal")
+      })
+      act(() => result.current.actions.close())
+      await open(`${matches ? literal : other} ${key}`)
+      expect(result.current.view).toMatchObject({
+        restoredDraft: matches,
+        hasConflict: false,
+        notes: matches ? "literal" : "",
+      })
+    },
+  )
+
+  it.each(["first", "second"])(
+    "asks before replacing when the draft host ranks %s in a changed selection",
+    async (rank) => {
+      const key = "sk-test-secret-fixture"
+      const original = "https://original.example.com/v1"
+      const other = "https://other.example.com/v1"
+      const { result } = renderHook(useApiCheckModalViewModel)
+      await open(`${original} ${key}`)
+      act(() => result.current.actions.setNotes("original"))
+      act(() => result.current.actions.close())
+      const hosts = rank === "first" ? [original, other] : [other, original]
+      await open(`${hosts.join(" ")} ${key}`)
+      expect(result.current.view.hasConflict).toBe(true)
+      act(() => result.current.actions.restore())
+      expect(result.current.view.notes).toBe("original")
     },
   )
 
@@ -748,41 +804,48 @@ describe("page API check session", () => {
     }
   }
 
-  it("keeps unsaved results when switching back to the default model", async () => {
-    vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) => {
-      if (type === messages.FetchModels)
-        return { success: true, modelIds: ["model-a", "model-b"] }
-      if (type === messages.RunProbe)
-        return {
-          success: true,
-          result: {
-            id: PROBE.TextGeneration,
-            status: STATUS.Pass,
-            latencyMs: 1,
-            summary: "Tested B",
-          },
-        }
-      return { success: false }
-    })
-    const { result } = renderHook(useApiCheckModalViewModel)
-    await open()
-    await waitFor(() => expect(result.current.view.modelId).toBe("model-a"))
-    act(() => result.current.actions.setModelId("model-b"))
-    await act(async () => result.current.actions.runProbe(PROBE.TextGeneration))
-    expect(result.current.view.hasAnyResult).toBe(true)
-    act(() => result.current.actions.setModelId("model-a"))
-    expect(result.current.view.hasAnyResult).toBe(false)
-    act(() => result.current.actions.close())
-    await open("")
-    expect(result.current.view.restoredDraft).toBe(true)
-    expect(result.current.view.hasAnyResult).toBe(false)
-    act(() => result.current.actions.setModelId("model-b"))
-    expect(
-      result.current.view.probes.find((p) => p.id === PROBE.TextGeneration)
-        ?.result?.summary,
-    ).toBe("Tested B")
-    expect(getApiCheckMessageCalls(messages.RunProbe)).toHaveLength(1)
-  })
+  it.each([
+    ["model-b", PROBE.TextGeneration],
+    ["dall-e-3", PROBE.ImageGeneration],
+    ["text-embedding-3-small", PROBE.Embedding],
+  ] as const)(
+    "keeps unsaved results for %s when switching back to the default model",
+    async (testedModel, probeId) => {
+      vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) => {
+        if (type === messages.FetchModels)
+          return { success: true, modelIds: ["a-default", testedModel] }
+        if (type === messages.RunProbe)
+          return {
+            success: true,
+            result: {
+              id: probeId,
+              status: STATUS.Pass,
+              latencyMs: 1,
+              summary: "Tested B",
+            },
+          }
+        return { success: false }
+      })
+      const { result } = renderHook(useApiCheckModalViewModel)
+      await open()
+      await waitFor(() => expect(result.current.view.modelId).toBe("a-default"))
+      act(() => result.current.actions.setModelId(testedModel))
+      await act(async () => result.current.actions.runProbe(probeId))
+      expect(result.current.view.hasAnyResult).toBe(true)
+      act(() => result.current.actions.setModelId("a-default"))
+      expect(result.current.view.hasAnyResult).toBe(false)
+      act(() => result.current.actions.close())
+      await open("")
+      expect(result.current.view.restoredDraft).toBe(true)
+      expect(result.current.view.hasAnyResult).toBe(false)
+      act(() => result.current.actions.setModelId(testedModel))
+      expect(
+        result.current.view.probes.find((p) => p.id === probeId)?.result
+          ?.summary,
+      ).toBe("Tested B")
+      expect(getApiCheckMessageCalls(messages.RunProbe)).toHaveLength(1)
+    },
+  )
 
   it("stops a minimized drawing before clearing the cached document", async () => {
     const restorePage = capturePageRestore()

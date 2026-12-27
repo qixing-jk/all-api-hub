@@ -38,8 +38,8 @@ export type ApiCheckCandidateKind =
 
 export type ApiCheckCandidate = {
   value: string
-  /** Original URLs that produced this suggestion through protocol path shortening. */
-  sourceBaseUrls?: string[]
+  /** Only original URLs carry a source, even when a shortened suggestion has the same value. */
+  baseUrlSource?: "labeled" | "literal"
   kind: ApiCheckCandidateKind
   confidence: ApiCheckCandidateConfidence
   reasons: ApiCheckCandidateReason[]
