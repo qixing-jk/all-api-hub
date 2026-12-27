@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { SITE_TYPES } from "~/constants/siteType"
 import { buildServiceCredentialRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { performCheckIn } from "~/services/apiService/xiaoen/checkIn"
@@ -49,13 +50,13 @@ const request = {
   },
 }
 const account = buildSiteAccount({
-  site_type: "xiaoen",
+  site_type: SITE_TYPES.XIAOEN,
   site_url: request.baseUrl,
   authType: AuthTypeEnum.Cookie,
   account_info: { ...buildSiteAccount().account_info, id: user.id },
   cookieAuth: { sessionCookie: request.auth.cookie },
 })
-const capabilities = getSiteTypeCapabilities("xiaoen")
+const capabilities = getSiteTypeCapabilities(SITE_TYPES.XIAOEN)
 const execution = {
   tempWindowRequestSource: "background" as const,
   protectionBypassExecution: userCommandExecution(
@@ -145,7 +146,7 @@ describe("Xiaoen protocol boundaries", () => {
     expect(fetchApi).not.toHaveBeenCalled()
   })
   it("completes Cookie onboarding from a live identity and captures recovery facts", async () => {
-    const { helpers } = createAccountCompletionHelpersMock("xiaoen", {
+    const { helpers } = createAccountCompletionHelpersMock(SITE_TYPES.XIAOEN, {
       automaticExecutionEnabled: true,
     })
     helpers.createServiceRequest.mockReturnValue(request)
@@ -153,7 +154,7 @@ describe("Xiaoen protocol boundaries", () => {
       {
         url: request.baseUrl,
         requestedAuthType: AuthTypeEnum.Cookie,
-        detected: { userId: user.id, siteType: "xiaoen" },
+        detected: { userId: user.id, siteType: SITE_TYPES.XIAOEN },
         context: {},
       },
       helpers,
@@ -178,7 +179,7 @@ describe("Xiaoen protocol boundaries", () => {
     ).toBe(true)
     expect(
       await capabilities.account!.bootstrap!.resolveRoutePath!(
-        { siteType: "xiaoen", baseUrl: request.baseUrl },
+        { siteType: SITE_TYPES.XIAOEN, baseUrl: request.baseUrl },
         "checkIn",
       ),
     ).toBe("/dashboard")
@@ -242,20 +243,27 @@ describe("Xiaoen protocol boundaries", () => {
     ).rejects.toMatchObject({ code: "COOKIE_PERMISSION_REQUIRED" })
     expect(fetchApi).not.toHaveBeenCalled()
   })
-  it("uses the permitted Firefox Cookie header without a Chromium session", async () => {
-    vi.stubEnv("BROWSER", "firefox")
-    vi.spyOn(browser.permissions, "contains").mockResolvedValue(true)
-    await fetchXiaoenEnvelope(request, "/api/auth/me")
-    expect(fetchApi).toHaveBeenCalledWith(
-      expect.objectContaining({
-        auth: expect.objectContaining({ cookie: request.auth.cookie }),
-        cookieSession: undefined,
-        forceTempWindow: false,
-      }),
-      expect.anything(),
-      false,
-    )
-  })
+  it.each([request.baseUrl, "https://go.toter.me"])(
+    "binds the Firefox Cookie header to %s without a Chromium session",
+    async (baseUrl) => {
+      vi.stubEnv("BROWSER", "firefox")
+      vi.spyOn(browser.permissions, "contains").mockResolvedValue(true)
+      await fetchXiaoenEnvelope({ ...request, baseUrl }, "/api/auth/me")
+      expect(fetchApi).toHaveBeenCalledWith(
+        expect.objectContaining({
+          firefoxCookieBinding: expect.objectContaining({
+            origin: baseUrl,
+            loginCookieName: "auth_token",
+          }),
+          auth: expect.objectContaining({ cookie: request.auth.cookie }),
+          cookieSession: undefined,
+          forceTempWindow: false,
+        }),
+        expect.anything(),
+        false,
+      )
+    },
+  )
   it.each([
     null,
     { success: false },
@@ -274,7 +282,7 @@ describe("Xiaoen protocol boundaries", () => {
       {
         id: account.id,
         name: "肖恩 AI",
-        siteType: "xiaoen",
+        siteType: SITE_TYPES.XIAOEN,
         baseUrl: request.baseUrl,
         token: "",
         userId: user.id,
@@ -376,10 +384,22 @@ describe("Xiaoen protocol boundaries", () => {
     await expect(
       capabilities.site!.announcements!.fetch({
         ...request,
-        baseUrl: "https://go.toter.me",
+        baseUrl: "file:///not-a-console",
       }),
     ).rejects.toThrow()
     expect(fetchApi).toHaveBeenCalledTimes(1)
+    await capabilities.site!.announcements!.fetch({
+      ...request,
+      baseUrl: "http://another.example:8443",
+    })
+    expect(fetchApi).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        baseUrl: "http://another.example:8443",
+        auth: { authType: AuthTypeEnum.None },
+      }),
+      expect.anything(),
+      false,
+    )
   })
   it("requires Cookie authentication and a saved identity for check-in readiness", () => {
     expect(xiaoenProvider.getReadiness(account)).toEqual({ ready: true })

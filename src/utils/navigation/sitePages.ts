@@ -1,3 +1,4 @@
+import { resolveAccountSiteHomeUrl } from "~/services/accounts/accountSiteProfile/urls"
 import {
   resolveAccountSiteRouteUrl,
   SITE_ROUTE_KINDS,
@@ -16,14 +17,14 @@ import {
 const logger = createLogger("Navigation")
 
 /**
- * Opens the stored account's base URL in a new browser tab.
+ * Opens the account's site in a new browser tab.
  * This remains available even when the account is disabled so users can still reach the provider site.
  * @param account Account metadata containing the base URL to open.
  */
 const _openAccountBaseUrl = async (
   account: Pick<DisplaySiteData, "baseUrl">,
 ) => {
-  await createTabApi(account.baseUrl, true)
+  await createTabApi(resolveAccountSiteHomeUrl(account.baseUrl), true)
 }
 
 /**
@@ -154,7 +155,7 @@ const _openRedeemPage = async (account: DisplaySiteData) => {
 }
 
 /**
- * Open the stored account's base URL in a new tab and auto-close the popup when triggered from popup.html.
+ * Open the account's site in a new tab and auto-close the popup when triggered from popup.html.
  */
 export const openAccountBaseUrl = withPopupClose(_openAccountBaseUrl)
 
