@@ -122,6 +122,16 @@ describe("Zdxjl activity check-in", () => {
     }
     expect(fetchMock).not.toHaveBeenCalled()
   })
+  it("accepts a confirmed receipt without an optional mutation lifecycle", async () => {
+    fetchMock.mockResolvedValue(Response.json({ amount: 1 }))
+    const result = await provider.checkIn(account, {
+      ...command(),
+      mutationLifecycle: undefined,
+    })
+    expect(result.status).toBe("success")
+    expect(fetchMock).toHaveBeenCalledOnce()
+  })
+
   it("rechecks intent after reserving the day and stops before dispatch", async () => {
     const context = command()
     const reserveClaim = vi.fn().mockResolvedValue(undefined)

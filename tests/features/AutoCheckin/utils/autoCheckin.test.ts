@@ -111,6 +111,16 @@ describe("autoCheckin utils", () => {
     ).toEqual([])
   })
 
+  it("does not describe an undated duplicate as today's check-in", async () => {
+    const { t } = await createResourceTestI18n({ en: { autoCheckin } })
+    expect(
+      getAutoCheckinResultMessage(t, {
+        status: "already_checked",
+        messageKey: "autoCheckin:execution.status.alreadyChecked",
+      }),
+    ).toBe("Already checked in")
+  })
+
   describe("translateAutoCheckinMessageKey", () => {
     it.each([
       "autoCheckin:providerFallback.alreadyCheckedToday",
