@@ -1090,4 +1090,422 @@ describe("a6ApiProvider", () => {
     expect(protocol.fetchA6ApiFreeTokenStatus).not.toHaveBeenCalled()
     expect(protocol.submitA6ApiFreeTokenCheckin).not.toHaveBeenCalled()
   })
+
+  it("reads status from a valid request-only context and ignores incomplete request contexts", async () => {
+    const validRequest: ApiServiceRequest = {
+      baseUrl: origin,
+      auth: {
+        authType: AuthTypeEnum.AccessToken,
+        userId: "17",
+        accessToken: "fixture-token",
+      },
+      directRequestReason: "provider_protocol",
+    }
+    await expect(
+      a6ApiProvider.getStatus?.({
+        request: validRequest,
+        observedAt: now,
+      }),
+    ).resolves.toMatchObject({ outcome: "known", today: "not_checked" })
+
+    await expect(
+      a6ApiProvider.getStatus?.({
+        account: account(),
+        observedAt: now,
+        signal: new AbortController().signal,
+      }),
+    ).resolves.toMatchObject({ outcome: "known" })
+
+    await expect(
+      a6ApiProvider.getStatus?.({ observedAt: now }),
+    ).resolves.toBeUndefined()
+
+    for (const request of [
+      {
+        ...validRequest,
+        baseUrl: "https://other.example",
+      },
+      {
+        ...validRequest,
+        auth: { ...validRequest.auth, userId: "" },
+      },
+      {
+        ...validRequest,
+        auth: { ...validRequest.auth, authType: AuthTypeEnum.Cookie },
+      },
+      {
+        ...validRequest,
+        auth: { ...validRequest.auth, accessToken: "   " },
+      },
+    ] satisfies ApiServiceRequest[]) {
+      await expect(
+        a6ApiProvider.getStatus?.({ request, observedAt: now }),
+      ).resolves.toBeUndefined()
+    }
+  })
+
+  it("maps permission, endpoint, and upstream rejection errors from the claim", async () => {
+    const checkIn = () =>
+      a6ApiProvider.checkIn(account(), {
+        ...readContext,
+        statusProof: proof(),
+        mutationLifecycle: createAutoCheckinMutationLifecycle(),
+      })
+
+    protocol.fetchA6ApiFreeTokenStatus.mockResolvedValueOnce(statusData())
+    protocol.submitA6ApiFreeTokenCheckin.mockRejectedValueOnce(
+      new ApiError(
+        "Forbidden",
+        403,
+        "/api/free-token/checkin",
+        API_ERROR_CODES.HTTP_403,
+      ),
+    )
+    await expect(checkIn()).resolves.toMatchObject({
+      status: "failed",
+      reasonCode: "permission_denied",
+    })
+
+    protocol.fetchA6ApiFreeTokenStatus.mockResolvedValueOnce(statusData())
+    protocol.submitA6ApiFreeTokenCheckin.mockRejectedValueOnce(
+      new ApiError(
+        "Not found",
+        404,
+        "/api/free-token/checkin",
+        API_ERROR_CODES.HTTP_OTHER,
+      ),
+    )
+    await expect(checkIn()).resolves.toMatchObject({
+      status: "failed",
+      reasonCode: "endpoint_unavailable",
+      messageKey: "autoCheckin:providerFallback.endpointNotSupported",
+      rawMessage: "Not found",
+    })
+
+    protocol.fetchA6ApiFreeTokenStatus.mockResolvedValueOnce(statusData())
+    protocol.submitA6ApiFreeTokenCheckin.mockRejectedValueOnce(
+      new ApiError(
+        "",
+        405,
+        "/api/free-token/checkin",
+        API_ERROR_CODES.HTTP_OTHER,
+      ),
+    )
+    await expect(checkIn()).resolves.toMatchObject({
+      status: "failed",
+      reasonCode: "endpoint_unavailable",
+      rawMessage: undefined,
+    })
+  })
+
+  it("reads an authoritative status when no current proof is provided", async () => {
+    const staleProof = proof({
+      evidence: {
+        source: CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.Probe,
+        observedAt: Date.parse("2026-12-25T00:00:00.000Z"),
+        periodKey: "2026-12-25",
+      },
+    })
+    for (const statusProof of [undefined, staleProof]) {
+      protocol.fetchA6ApiFreeTokenStatus
+        .mockResolvedValueOnce(statusData())
+        .mockResolvedValueOnce(statusData())
+        .mockResolvedValueOnce(statusData({ checkedInToday: true }))
+      await expect(
+        a6ApiProvider.checkIn(account(), {
+          ...readContext,
+          statusProof,
+          mutationLifecycle: createAutoCheckinMutationLifecycle(),
+        }),
+      ).resolves.toMatchObject({ status: "success" })
+      expect(protocol.fetchA6ApiFreeTokenStatus).toHaveBeenCalledTimes(3)
+      protocol.fetchA6ApiFreeTokenStatus.mockReset()
+    }
+  })
+
+  it("guides to the site when captcha decoding throws", async () => {
+    protocol.solveA6ApiFreeTokenCaptcha.mockRejectedValueOnce(
+      new Error("decode failed"),
+    )
+    await expect(
+      a6ApiProvider.checkIn(account(), {
+        ...readContext,
+        statusProof: proof(),
+        mutationLifecycle: createAutoCheckinMutationLifecycle(),
+      }),
+    ).resolves.toMatchObject({
+      status: "failed",
+      reasonCode: "manual_verification_required",
+      rawMessage: "decode failed",
+    })
+
+    protocol.solveA6ApiFreeTokenCaptcha.mockRejectedValueOnce("decode failed")
+    await expect(
+      a6ApiProvider.checkIn(account(), {
+        ...readContext,
+        statusProof: proof(),
+        mutationLifecycle: createAutoCheckinMutationLifecycle(),
+      }),
+    ).resolves.toMatchObject({
+      status: "failed",
+      reasonCode: "manual_verification_required",
+      rawMessage: undefined,
+    })
+  })
+
+  it("classifies captcha fetch errors from plain objects and unknown values", async () => {
+    protocol.fetchA6ApiFreeTokenCaptcha.mockRejectedValueOnce({
+      upstreamCode: "captcha_locked",
+    })
+    await expect(
+      a6ApiProvider.checkIn(account(), {
+        ...readContext,
+        statusProof: proof(),
+        mutationLifecycle: createAutoCheckinMutationLifecycle(),
+      }),
+    ).resolves.toMatchObject({
+      status: "failed",
+      reasonCode: "manual_verification_required",
+      messageKey: "autoCheckin:providerFallback.checkinVerificationLimited",
+      rawMessage: undefined,
+    })
+
+    protocol.fetchA6ApiFreeTokenCaptcha.mockRejectedValueOnce("boom")
+    await expect(
+      a6ApiProvider.checkIn(account(), {
+        ...readContext,
+        statusProof: proof(),
+        mutationLifecycle: createAutoCheckinMutationLifecycle(),
+      }),
+    ).resolves.toMatchObject({ status: "failed" })
+  })
+
+  it("keeps a claim uncertain when the reservation fails", async () => {
+    const lifecycle = createAutoCheckinMutationLifecycle()
+    lifecycle.reserveClaim = vi.fn().mockRejectedValue(new Error("locked"))
+    await expect(
+      a6ApiProvider.checkIn(account(), {
+        ...readContext,
+        statusProof: proof(),
+        mutationLifecycle: lifecycle,
+      }),
+    ).resolves.toMatchObject({
+      status: "uncertain",
+      reasonCode: "checkin_unconfirmed",
+    })
+    expect(protocol.submitA6ApiFreeTokenCheckin).not.toHaveBeenCalled()
+  })
+
+  it.each([null, "ok", { success: "yes" }])(
+    "keeps an invalid claim response uncertain (%#)",
+    async (response) => {
+      protocol.fetchA6ApiFreeTokenStatus.mockResolvedValueOnce(statusData())
+      protocol.submitA6ApiFreeTokenCheckin.mockResolvedValueOnce(response)
+      await expect(
+        a6ApiProvider.checkIn(account(), {
+          ...readContext,
+          statusProof: proof(),
+          mutationLifecycle: createAutoCheckinMutationLifecycle(),
+        }),
+      ).resolves.toMatchObject({
+        status: "uncertain",
+        reasonCode: "checkin_unconfirmed",
+      })
+    },
+  )
+
+  it("maps an unauthorized claim response without leaving an unconfirmed claim", async () => {
+    protocol.fetchA6ApiFreeTokenStatus.mockResolvedValueOnce(statusData())
+    protocol.submitA6ApiFreeTokenCheckin.mockResolvedValueOnce({
+      success: false,
+      code: "dashboard_auth_user_id_missing",
+      message: "Unauthorized",
+      data: { reason: "user" },
+    })
+    await expect(
+      a6ApiProvider.checkIn(account(), {
+        ...readContext,
+        statusProof: proof(),
+        mutationLifecycle: createAutoCheckinMutationLifecycle(),
+      }),
+    ).resolves.toMatchObject({
+      status: "failed",
+      reasonCode: "authentication_required",
+      rawMessage: "Unauthorized",
+      data: { reason: "user" },
+    })
+  })
+
+  it.each(["captcha_unavailable", "checkin_failed"])(
+    "maps %s claim responses as upstream errors",
+    async (code) => {
+      protocol.fetchA6ApiFreeTokenStatus.mockResolvedValueOnce(statusData())
+      protocol.submitA6ApiFreeTokenCheckin.mockResolvedValueOnce({
+        success: false,
+        code,
+        message: "site error",
+        data: { code },
+      })
+      await expect(
+        a6ApiProvider.checkIn(account(), {
+          ...readContext,
+          statusProof: proof(),
+          mutationLifecycle: createAutoCheckinMutationLifecycle(),
+        }),
+      ).resolves.toMatchObject({
+        status: "failed",
+        reasonCode: "upstream_error",
+        rawMessage: "site error",
+        data: { code },
+      })
+    },
+  )
+
+  it("classifies an unrecognized claim refusal with and without server text", async () => {
+    const checkIn = () =>
+      a6ApiProvider.checkIn(account(), {
+        ...readContext,
+        statusProof: proof(),
+        mutationLifecycle: createAutoCheckinMutationLifecycle(),
+      })
+
+    protocol.fetchA6ApiFreeTokenStatus.mockResolvedValueOnce(statusData())
+    protocol.submitA6ApiFreeTokenCheckin.mockResolvedValueOnce({
+      success: false,
+      code: "unexpected_code",
+      message: "",
+      data: null,
+    })
+    await expect(checkIn()).resolves.toMatchObject({
+      status: "failed",
+      reasonCode: "upstream_rejected",
+      rawMessage: undefined,
+      messageKey: "autoCheckin:providerFallback.checkinFailed",
+    })
+
+    protocol.fetchA6ApiFreeTokenStatus.mockResolvedValueOnce(statusData())
+    protocol.submitA6ApiFreeTokenCheckin.mockResolvedValueOnce({
+      success: false,
+      code: "unexpected_code",
+      message: "  try later  ",
+      data: null,
+    })
+    await expect(checkIn()).resolves.toMatchObject({
+      status: "failed",
+      reasonCode: "upstream_rejected",
+      rawMessage: "try later",
+      messageKey: undefined,
+    })
+  })
+
+  it("completes a claim without mutation lifecycle and classifies pre-dispatch failures", async () => {
+    protocol.fetchA6ApiFreeTokenStatus
+      .mockResolvedValueOnce(statusData())
+      .mockResolvedValueOnce(statusData({ checkedInToday: true }))
+    await expect(
+      a6ApiProvider.checkIn(account(), {
+        ...readContext,
+        statusProof: proof(),
+      }),
+    ).resolves.toMatchObject({ status: "success" })
+
+    protocol.fetchA6ApiFreeTokenStatus.mockResolvedValueOnce(statusData())
+    protocol.submitA6ApiFreeTokenCheckin.mockRejectedValueOnce(
+      new TypeError("offline"),
+    )
+    await expect(
+      a6ApiProvider.checkIn(account(), {
+        ...readContext,
+        statusProof: proof(),
+        mutationLifecycle: createAutoCheckinMutationLifecycle(),
+      }),
+    ).resolves.toMatchObject({ status: "failed" })
+
+    protocol.fetchA6ApiFreeTokenStatus.mockResolvedValueOnce(statusData())
+    protocol.submitA6ApiFreeTokenCheckin.mockRejectedValueOnce(
+      new TypeError("offline"),
+    )
+    await expect(
+      a6ApiProvider.checkIn(account(), {
+        ...readContext,
+        statusProof: proof(),
+      }),
+    ).resolves.toMatchObject({
+      status: "uncertain",
+      reasonCode: "checkin_unconfirmed",
+    })
+  })
+
+  it("keeps a claim uncertain when the readback status is unavailable", async () => {
+    protocol.fetchA6ApiFreeTokenStatus
+      .mockResolvedValueOnce(statusData())
+      .mockResolvedValueOnce(statusData({ today: "2026-12-26" }))
+    await expect(
+      a6ApiProvider.checkIn(account(), {
+        ...readContext,
+        statusProof: proof(),
+        mutationLifecycle: createAutoCheckinMutationLifecycle(),
+      }),
+    ).resolves.toMatchObject({
+      status: "uncertain",
+      reasonCode: "checkin_unconfirmed",
+    })
+  })
+
+  it("keeps a claim uncertain when the readback request rejects", async () => {
+    protocol.fetchA6ApiFreeTokenStatus
+      .mockResolvedValueOnce(statusData())
+      .mockRejectedValueOnce(new TypeError("offline"))
+    await expect(
+      a6ApiProvider.checkIn(account(), {
+        ...readContext,
+        statusProof: proof(),
+        mutationLifecycle: createAutoCheckinMutationLifecycle(),
+      }),
+    ).resolves.toMatchObject({
+      status: "uncertain",
+      reasonCode: "checkin_unconfirmed",
+    })
+  })
+
+  it("fails without dispatching when account credentials are missing", async () => {
+    const missingToken = account()
+    missingToken.account_info.access_token = ""
+    await expect(
+      a6ApiProvider.checkIn(missingToken, {
+        ...readContext,
+        statusProof: proof(),
+        mutationLifecycle: createAutoCheckinMutationLifecycle(),
+      }),
+    ).resolves.toMatchObject({
+      status: "failed",
+      reasonCode: "credentials_missing",
+    })
+    expect(protocol.fetchA6ApiFreeTokenStatus).not.toHaveBeenCalled()
+  })
+
+  it("falls back to the A6API check-in page when the account site type has no check-in route", async () => {
+    const routed = { ...account(), site_type: SITE_TYPES.KRILL }
+    protocol.fetchA6ApiFreeTokenStatus.mockResolvedValueOnce(statusData())
+    protocol.submitA6ApiFreeTokenCheckin.mockResolvedValueOnce({
+      success: false,
+      code: "captcha_too_frequent",
+      message: "等待 30 秒后再试",
+    })
+    await expect(
+      a6ApiProvider.checkIn(routed, {
+        ...readContext,
+        statusProof: proof(),
+        mutationLifecycle: createAutoCheckinMutationLifecycle(),
+      }),
+    ).resolves.toMatchObject({
+      status: "failed",
+      reasonCode: "manual_verification_required",
+      messageParams: {
+        checkInUrl: "https://a6api.cc/#/free-token",
+        cooldown: "30",
+        cooldownUnit: "second",
+      },
+    })
+  })
 })

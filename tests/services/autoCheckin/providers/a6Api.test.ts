@@ -46,6 +46,14 @@ const record = (width: number, height: number, fill: number) => ({
   data: new Uint8ClampedArray(width * height * 4).fill(fill),
 })
 
+/** Envelope fixtures keep the site's extra `code` field without widening the response type. */
+const envelopeFailure = (payload: {
+  success: boolean
+  message: string
+  data?: unknown
+  code?: unknown
+}) => ({ data: undefined, ...payload })
+
 /** Paint a deterministic high-contrast pattern inside a rectangle. */
 function paintPattern(
   image: { width: number; height: number; data: Uint8ClampedArray },
@@ -352,5 +360,243 @@ describe("A6API Free Tokens protocol", () => {
       code: API_ERROR_CODES.BUSINESS_ERROR,
       upstreamCode: "dashboard_auth_user_id_missing",
     })
+  })
+
+  it("uses the default authentication text when the site omits a message", async () => {
+    vi.spyOn(newApiFamilyRequests, "envelope").mockResolvedValueOnce(
+      envelopeFailure({
+        success: false,
+        message: "",
+        data: null,
+        code: "dashboard_auth_user_id_missing",
+      }),
+    )
+    await expect(fetchA6ApiFreeTokenStatus(request)).rejects.toMatchObject({
+      message: "Unauthorized, New-Api-User header not provided",
+      upstreamCode: "dashboard_auth_user_id_missing",
+    })
+  })
+
+  it("surfaces status and captcha protocol errors with the server code and default text", async () => {
+    const envelope = vi.spyOn(newApiFamilyRequests, "envelope")
+    envelope.mockResolvedValueOnce(
+      envelopeFailure({
+        success: false,
+        code: "checkin_failed",
+        message: "  site failed  ",
+      }),
+    )
+    await expect(fetchA6ApiFreeTokenStatus(request)).rejects.toMatchObject({
+      message: "site failed",
+      code: API_ERROR_CODES.BUSINESS_ERROR,
+      upstreamCode: "checkin_failed",
+    })
+
+    envelope.mockResolvedValueOnce(
+      envelopeFailure({ success: false, code: 500, message: "" }),
+    )
+    await expect(fetchA6ApiFreeTokenStatus(request)).rejects.toMatchObject({
+      message: "A6API Free Tokens request failed",
+      upstreamCode: undefined,
+    })
+
+    envelope.mockResolvedValueOnce({
+      success: true,
+      message: "",
+      data: { enabled: "yes" },
+    })
+    await expect(fetchA6ApiFreeTokenStatus(request)).rejects.toThrow(
+      "Invalid A6API Free Tokens status response",
+    )
+
+    envelope.mockResolvedValueOnce(
+      envelopeFailure({
+        success: false,
+        code: "captcha_locked",
+        message: "locked",
+      }),
+    )
+    await expect(fetchA6ApiFreeTokenCaptcha(request)).rejects.toMatchObject({
+      message: "locked",
+      upstreamCode: "captcha_locked",
+    })
+
+    envelope.mockResolvedValueOnce({
+      success: true,
+      message: "",
+      data: { captcha_id: "" },
+    })
+    await expect(fetchA6ApiFreeTokenCaptcha(request)).rejects.toThrow(
+      "Invalid A6API Free Tokens captcha response",
+    )
+  })
+
+  it("defaults a missing captcha expiry and rejects invalid expiry values", async () => {
+    const captcha = {
+      captcha_id: "a".repeat(32),
+      background: "data:image/jpeg;base64,",
+      piece: "data:image/png;base64,",
+      piece_y: 20,
+      piece_size: 56,
+      width: 320,
+      height: 160,
+    }
+    const envelope = vi.spyOn(newApiFamilyRequests, "envelope")
+    envelope.mockResolvedValueOnce({
+      success: true,
+      message: "",
+      data: captcha,
+    })
+    await expect(fetchA6ApiFreeTokenCaptcha(request)).resolves.toMatchObject({
+      expiresIn: 0,
+    })
+    envelope.mockResolvedValueOnce({
+      success: true,
+      message: "",
+      data: { ...captcha, expires_in: Number.NaN },
+    })
+    await expect(fetchA6ApiFreeTokenCaptcha(request)).resolves.toMatchObject({
+      expiresIn: 0,
+    })
+  })
+
+  it("decodes captcha images with the browser decoder and reports unavailable or invalid images", async () => {
+    const challenge = {
+      captchaId: "a".repeat(32),
+      background: "data:image/png;base64,AAAA",
+      piece: "data:image/png;base64,AAAA",
+      pieceY: 0,
+      pieceSize: 2,
+      width: 4,
+      height: 4,
+      expiresIn: 120,
+    }
+    const imageData = {
+      width: 4,
+      height: 4,
+      data: new Uint8ClampedArray(4 * 4 * 4).fill(200),
+    }
+    const createContext = () => ({
+      drawImage: vi.fn(),
+      getImageData: vi.fn(() => imageData),
+    })
+
+    try {
+      vi.stubGlobal("createImageBitmap", undefined)
+      vi.stubGlobal("OffscreenCanvas", undefined)
+      await expect(solveA6ApiFreeTokenCaptcha(challenge)).rejects.toThrow(
+        "A6API captcha image decoding is unavailable",
+      )
+
+      const closeBitmap = vi.fn()
+      const createBitmap = vi.fn(async () => ({
+        width: 4,
+        height: 4,
+        close: closeBitmap,
+      }))
+      vi.stubGlobal("createImageBitmap", createBitmap)
+      vi.stubGlobal(
+        "OffscreenCanvas",
+        class {
+          getContext() {
+            return createContext()
+          }
+        },
+      )
+      await expect(
+        solveA6ApiFreeTokenCaptcha({
+          ...challenge,
+          background: "data:image/png;base64",
+        }),
+      ).rejects.toThrow("Invalid A6API captcha image data URL")
+
+      await expect(
+        solveA6ApiFreeTokenCaptcha(challenge),
+      ).resolves.toBeUndefined()
+      expect(closeBitmap).toHaveBeenCalled()
+
+      vi.stubGlobal("createImageBitmap", async () => ({ width: 4, height: 4 }))
+      await expect(
+        solveA6ApiFreeTokenCaptcha(challenge),
+      ).resolves.toBeUndefined()
+
+      vi.stubGlobal("createImageBitmap", async () => ({
+        width: 4,
+        height: 4,
+        close: vi.fn(),
+      }))
+      vi.stubGlobal(
+        "OffscreenCanvas",
+        class {
+          getContext() {
+            return null
+          }
+        },
+      )
+      await expect(solveA6ApiFreeTokenCaptcha(challenge)).rejects.toThrow(
+        "A6API captcha canvas is unavailable",
+      )
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it("rejects malformed image dimensions and mismatched challenge widths", () => {
+    const background = record(320, 160, 10)
+    const piece = record(56, 56, 255)
+    expect(
+      correlateA6ApiSliderGap(record(0, 160, 10), piece, 24, 320),
+    ).toBeUndefined()
+    expect(
+      correlateA6ApiSliderGap(record(Number.NaN, 160, 10), piece, 24, 320),
+    ).toBeUndefined()
+    expect(
+      correlateA6ApiSliderGap(background, record(0, 56, 255), 24, 320),
+    ).toBeUndefined()
+    expect(
+      correlateA6ApiSliderGap(background, record(56, Number.NaN, 255), 24, 320),
+    ).toBeUndefined()
+
+    const patternedPiece = record(56, 56, 0)
+    paintPattern(background, 84, 16, 56, 56, 5)
+    paintPattern(patternedPiece, 0, 0, 56, 56, 5)
+    expect(
+      correlateA6ApiSliderGap(background, patternedPiece, 16),
+    ).toMatchObject({ dx: 84 })
+    expect(
+      correlateA6ApiSliderGap(background, patternedPiece, 16, 200),
+    ).toBeUndefined()
+
+    const emptyData = {
+      width: 56,
+      height: 56,
+      data: [] as unknown as Uint8ClampedArray,
+    }
+    expect(
+      correlateA6ApiSliderGap(background, emptyData, 16, 320),
+    ).toBeUndefined()
+  })
+
+  it("rejects non-positive quota values and trims blank optional fields", () => {
+    expect(
+      readA6ApiFreeTokenStatus({ enabled: true, checked_in_today: false }),
+    ).toEqual({ enabled: true, checkedInToday: false })
+    expect(
+      readA6ApiFreeTokenStatus({
+        enabled: true,
+        checked_in_today: false,
+        today: "   ",
+        quota_per_unit: 500,
+      }),
+    ).toEqual({ enabled: true, checkedInToday: false, quotaPerUnit: 500 })
+    for (const quota of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, "500"]) {
+      expect(
+        readA6ApiFreeTokenStatus({
+          enabled: true,
+          checked_in_today: false,
+          quota_per_unit: quota,
+        }),
+      ).toBeUndefined()
+    }
   })
 })
