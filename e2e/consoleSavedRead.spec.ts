@@ -6,7 +6,10 @@ import {
 } from "~/features/AccountManagement/testIds"
 import { AuthTypeEnum, SiteHealthStatus } from "~/types"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
-import { readStoredAccounts } from "~~/e2e/scenarios/accountManualAdd"
+import {
+  openAccountRowActionsMenu,
+  readStoredAccounts,
+} from "~~/e2e/scenarios/accountManualAdd"
 import {
   createStoredAccount,
   forceExtensionLanguage,
@@ -29,6 +32,9 @@ test("saved console refresh rejects another user and restores matching observati
   extensionId,
   extensionDir,
 }, testInfo) => {
+  // Sixteen sequential menu actions share one account list. On CI the first eight
+  // took 42s, before the matching-user pass. Keep each storage check bounded.
+  test.slow()
   await page.setViewportSize({ width: 1400, height: 1250 })
   await forceExtensionLanguage(page, "en")
   await stubLlmMetadataIndex(context)
@@ -136,8 +142,7 @@ test("saved console refresh rejects another user and restores matching observati
         const row = page.getByTestId(
           getAccountManagementListItemTestId(account.id),
         )
-        await row.hover()
-        await row.getByTestId(ids.rowMoreActionsButton).click()
+        await openAccountRowActionsMenu(row)
         await page.getByTestId(ids.rowRefreshMenuItem).click()
         const stored = async () =>
           (await readStoredAccounts(worker)).find((a) => a.id === account.id)!

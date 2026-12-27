@@ -189,7 +189,7 @@ async function waitForStoredAccountBalance(params: {
     )
 }
 
-async function openAccountRowActionsMenu(row: Locator) {
+export async function openAccountRowActionsMenu(row: Locator) {
   // Hover near the row edge so transient centered toasts cannot intercept the
   // pointer while the previous account refresh notification is still visible.
   await row.hover({ position: { x: 8, y: 8 } })
