@@ -1986,6 +1986,45 @@ describe("VerifyApiCredentialProfileDialog", () => {
     expect(mockFetchOpenAICompatibleModelIds).toHaveBeenCalledTimes(2)
   })
 
+  it("accepts a complete probe when the overlapping profile refresh fails first", async () => {
+    const refresh = createDeferred<string[]>()
+    const probe = createDeferred<ApiVerificationProbeResult>()
+    mockFetchOpenAICompatibleModelIds
+      .mockResolvedValueOnce(["model", "old"])
+      .mockReturnValueOnce(refresh.promise)
+    mockRunApiVerificationProbe.mockReturnValueOnce(probe.promise)
+    const { result } = renderHook(useProfileVerification, {
+      initialProps: sessionProps,
+    })
+    await waitFor(() => expect(result.current.fetchedModelCount).toBe(2))
+    let refreshing!: Promise<void>
+    let probing!: Promise<void>
+    act(() => {
+      refreshing = result.current.fetchModels(result.current.apiType)
+    })
+    act(() => {
+      probing = result.current.runSingleProbe("models")
+    })
+    await waitFor(() => expect(mockRunApiVerificationProbe).toHaveBeenCalled())
+    await act(async () => {
+      refresh.reject(new Error("Offline"))
+      await refreshing
+    })
+    expect(result.current.fetchModelsError).toBeTruthy()
+    await act(async () => {
+      probe.resolve({
+        id: "models",
+        status: "pass",
+        latencyMs: 1,
+        summary: "Recovered",
+        output: { modelIdsPreview: ["model", "new"] },
+      })
+      await probing
+    })
+    expect(result.current.modelOptions).toEqual(["model", "new"])
+    expect(result.current.fetchModelsError).toBeNull()
+  })
+
   it("retains a complete profile catalog after a failed refresh and a partial probe", async () => {
     mockFetchOpenAICompatibleModelIds
       .mockResolvedValueOnce(["model", "other"])

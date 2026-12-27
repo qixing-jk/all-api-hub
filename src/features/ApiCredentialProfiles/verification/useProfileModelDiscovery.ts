@@ -16,6 +16,14 @@ import type { ApiCredentialProfile } from "~/types/apiCredentialProfiles"
 import { createLogger } from "~/utils/core/logger"
 
 const logger = createLogger("VerifyApiCredentialProfileDialog")
+
+type ModelDiscovery = {
+  catalog: { ids: string[]; incomplete: boolean } | null
+  diagnostic: string | null
+}
+
+const initialDiscovery: ModelDiscovery = { catalog: null, diagnostic: null }
+
 /** Discover models within the active profile and API-type request, discarding cancelled results. */
 export function useProfileModelDiscovery({
   profile,
@@ -34,14 +42,9 @@ export function useProfileModelDiscovery({
   ) => void
 }) {
   const { t } = useTranslation(["aiApiVerification", "apiCredentialProfiles"])
-  const [catalog, setCatalog] = useState<{
-    ids: string[]
-    incomplete: boolean
-  } | null>(null)
+  const [{ catalog, diagnostic: fetchModelsDiagnostic }, setDiscovery] =
+    useState(initialDiscovery)
   const [isFetchingModels, setIsFetchingModels] = useState(false)
-  const [fetchModelsDiagnostic, setFetchModelsDiagnostic] = useState<
-    string | null
-  >(null)
   const fetchModelsError =
     fetchModelsDiagnostic === null
       ? null
@@ -57,7 +60,7 @@ export function useProfileModelDiscovery({
       fetchModelsAbortControllerRef.current?.abort()
       const abortController = new AbortController()
       fetchModelsAbortControllerRef.current = abortController
-      setFetchModelsDiagnostic(null)
+      setDiscovery((current) => ({ ...current, diagnostic: null }))
       setIsFetchingModels(true)
 
       try {
@@ -73,7 +76,10 @@ export function useProfileModelDiscovery({
 
         if (fetchModelsRequestIdRef.current !== requestId) return
 
-        setCatalog({ ids: normalized, incomplete: false })
+        setDiscovery({
+          catalog: { ids: normalized, incomplete: false },
+          diagnostic: null,
+        })
         const suggestedModelId = pickDefaultVerificationModelId(normalized)
         if (suggestedModelId) {
           setModelId((current) => {
@@ -107,7 +113,7 @@ export function useProfileModelDiscovery({
 
         if (fetchModelsRequestIdRef.current !== requestId) return
 
-        setFetchModelsDiagnostic(message)
+        setDiscovery((current) => ({ ...current, diagnostic: message }))
       } finally {
         if (fetchModelsAbortControllerRef.current === abortController) {
           fetchModelsAbortControllerRef.current = null
@@ -131,22 +137,27 @@ export function useProfileModelDiscovery({
     fetchModelsAbortControllerRef.current = null
   }, [])
   const resetModelDiscovery = useCallback(() => {
-    setCatalog(null)
-    setFetchModelsDiagnostic(null)
+    setDiscovery(initialDiscovery)
   }, [])
   return {
     modelOptions: catalog?.ids ?? [],
     incompleteCatalog: catalog?.incomplete,
     acceptProbeModels: (ids: string[], incomplete: boolean) => {
-      // Preserve a populated discovery catalog. A failed or empty lookup can recover via the probe.
       if (!ids.length) return
-      setCatalog((current) =>
-        current?.ids.length &&
-        !current.incomplete &&
-        (incomplete || !fetchModelsError)
-          ? current
-          : { ids, incomplete },
-      )
+      // A refresh can fail while the probe is in flight. Read both values at completion.
+      setDiscovery((current) => {
+        if (
+          current.catalog?.ids.length &&
+          !current.catalog.incomplete &&
+          (incomplete || current.diagnostic === null)
+        ) {
+          return current
+        }
+        return {
+          catalog: { ids, incomplete },
+          diagnostic: incomplete ? current.diagnostic : null,
+        }
+      })
       // A partial probe cannot settle an independent lookup or clear its error.
       if (incomplete) return
       if (fetchModelsAbortControllerRef.current) {
@@ -155,7 +166,6 @@ export function useProfileModelDiscovery({
         cancelModelDiscovery()
         setIsFetchingModels(false)
       }
-      setFetchModelsDiagnostic(null)
     },
     isFetchingModels,
     fetchModelsError,

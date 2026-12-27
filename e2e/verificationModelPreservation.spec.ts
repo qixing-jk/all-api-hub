@@ -244,10 +244,12 @@ for (const source of ["profile", "account", "profile-vi"] as const) {
           "The model list is incomplete. Showing 1 so far.",
         )
         await expect(config).not.toContainText("wasn’t found")
+        await expect(detail).not.toContainText("is not in this list")
         await expect(model).toHaveValue(original)
         await capture("partial")
         await config.getByRole("button", { name: "Retry model list" }).click()
         await expect(config).toContainText("wasn’t found")
+        await expect(detail).toContainText("is not in this list")
         await config
           .getByRole("button", { name: "Use claude-haiku-4-5" })
           .click()

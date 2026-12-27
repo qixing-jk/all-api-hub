@@ -884,6 +884,7 @@ describe("VerifyApiDialog", () => {
     await waitFor(() => expect(run).toBeEnabled())
     await user.click(run)
     expect(await screen.findByText(/modelsResult.truncated/)).toBeVisible()
+    expect(screen.queryByText(/modelsResult.currentMissing/)).toBeNull()
     expect(screen.queryByText(/modelCheck.missing/)).toBeNull()
     expect(screen.getByRole("textbox", { name: /meta.model$/ })).toHaveValue(
       "gpt-5",
