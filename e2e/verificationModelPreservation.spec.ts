@@ -404,6 +404,12 @@ for (const source of ["profile", "account", "profile-vi"] as const) {
       await expectSilentMatch("gpt-5", "已获取 1 个模型。")
       await expect(config.getByRole("alert")).toHaveCount(0)
       await capture("recovered")
+      await choose(client, "普通 API")
+      await expect(config.getByRole("alert")).toContainText("列表获取失败")
+      await expect(picker).toContainText("gpt-5")
+      await models.getByTestId(IDS.verifyProbeRunButton).click()
+      await expectSilentMatch("gpt-5", "已获取 1 个模型。")
+      await expect(config.getByRole("alert")).toHaveCount(0)
 
       // The CLI's user-agent override takes an exclusive lock. Queue it between
       // pages so its response can arrive before the ordinary list is complete.

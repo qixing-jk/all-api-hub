@@ -560,17 +560,22 @@ describe("VerifyApiCredentialProfileDialog", () => {
   )
 
   it("keeps a prefix-only model editable without treating other IDs as variants", async () => {
-    mockFetchOpenAICompatibleModelIds.mockResolvedValue(["vendor/other"])
+    const catalog = createDeferred<string[]>()
+    mockFetchOpenAICompatibleModelIds.mockReturnValueOnce(catalog.promise)
     render(
       <VerifyApiCredentialProfileDialog
         {...sessionProps}
         initialModelId="vendor/"
       />,
     )
-    expect(await screen.findByText(/modelCheck.missing/)).toBeVisible()
-    expect(
-      screen.getByTestId(API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId),
-    ).toHaveTextContent("vendor/")
+    const picker = await screen.findByTestId(
+      API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId,
+    )
+    expect(picker).toHaveTextContent("vendor/")
+    await act(async () => catalog.resolve(["vendor/other"]))
+    expect(screen.getByText(/modelCheck.missing/)).toBeVisible()
+    expect(screen.queryByText(/modelCheck.variant/)).toBeNull()
+    expect(picker).toHaveTextContent("vendor/")
   })
 
   it("offers a related variant and restores the previous protocol model only on request", async () => {
@@ -2105,6 +2110,102 @@ describe("VerifyApiCredentialProfileDialog", () => {
     expect(result.current.modelOptions).toEqual(["model", "new"])
     expect(result.current.fetchModelsError).toBeNull()
   })
+
+  it.each(["failure", "truncated", "empty"])(
+    "keeps the credential lookup separate from a CLI result after %s",
+    async (outcome) => {
+      if (outcome === "failure") {
+        mockFetchAnthropicModelCatalog.mockRejectedValueOnce(
+          new Error("Offline"),
+        )
+      } else {
+        mockFetchAnthropicModelCatalog.mockResolvedValueOnce({
+          ids: outcome === "empty" ? [] : ["first-page"],
+          incomplete: outcome === "truncated",
+        })
+      }
+      const probe = {
+        id: "models",
+        status: "pass",
+        latencyMs: 1,
+        summary: "Models",
+      }
+      mockRunApiVerificationProbe
+        .mockResolvedValueOnce({
+          ...probe,
+          output: { modelIdsPreview: ["cli-only"] },
+        })
+        .mockResolvedValueOnce({
+          ...probe,
+          output: { modelIdsPreview: ["model", "default"] },
+        })
+      const { result } = renderHook(useProfileVerification, {
+        initialProps: {
+          ...sessionProps,
+          initialRequestProfile: API_VERIFICATION_REQUEST_PROFILES.Claude,
+        },
+      })
+      await waitFor(() => expect(result.current.isFetchingModels).toBe(false))
+      await act(async () => {
+        await result.current.runSingleProbe("models")
+      })
+      if (outcome === "failure")
+        expect(result.current.fetchModelsError).toBeTruthy()
+      if (outcome === "truncated") {
+        expect(result.current.incompleteCatalog).toBe(true)
+        expect(result.current.modelOptions).toEqual(["first-page"])
+      }
+      act(() =>
+        result.current.setRequestProfile(
+          API_VERIFICATION_REQUEST_PROFILES.Default,
+        ),
+      )
+      expect(result.current.modelId).toBe("model")
+      expect(result.current.modelOptions).not.toContain("cli-only")
+      if (outcome === "failure")
+        expect(result.current.fetchModelsError).toBeTruthy()
+      await act(async () => {
+        await result.current.runSingleProbe("models")
+      })
+      expect(result.current.modelOptions).toEqual(["model", "default"])
+      expect(result.current.fetchModelsError).toBeNull()
+      expect(result.current.fetchedModelCount).toBe(2)
+    },
+  )
+
+  it.each([true, false])(
+    "scopes a matching CLI fallback to its request settings (partial: %s)",
+    async (incomplete) => {
+      mockFetchAnthropicModelCatalog.mockRejectedValueOnce(new Error("Offline"))
+      mockRunApiVerificationProbe.mockResolvedValueOnce({
+        id: "models",
+        status: "pass",
+        latencyMs: 1,
+        summary: "CLI",
+        output: {
+          modelIdsPreview: ["model"],
+          pagination: { truncated: incomplete },
+        },
+      })
+      const { result } = renderHook(useProfileVerification, {
+        initialProps: {
+          ...sessionProps,
+          initialRequestProfile: API_VERIFICATION_REQUEST_PROFILES.Claude,
+        },
+      })
+      await waitFor(() => expect(result.current.fetchModelsError).toBeTruthy())
+      await act(async () => {
+        await result.current.runSingleProbe("models")
+      })
+      expect(result.current.modelOptions).toEqual(["model"])
+      expect(result.current.fetchedModelCount).toBe(incomplete ? null : 1)
+      expect(Boolean(result.current.fetchModelsError)).toBe(incomplete)
+      act(() => result.current.setRequestProfileEnhanced(true))
+      expect(result.current.modelOptions).toEqual([])
+      expect(result.current.fetchModelsError).toBeTruthy()
+      expect(result.current.modelId).toBe("model")
+    },
+  )
 
   it("lets the stored-header catalog replace the CLI probe seed", async () => {
     const pending = createDeferred<{ ids: string[]; incomplete: boolean }>()

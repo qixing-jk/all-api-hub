@@ -271,6 +271,7 @@ export function useProfileVerification({
     modelOptions,
     incompleteCatalog,
     acceptProbeModels,
+    clearSimulatedCatalog,
     isFetchingModels,
     fetchModelsError,
     fetchedModelCount,
@@ -279,6 +280,7 @@ export function useProfileVerification({
     resetModelDiscovery,
   } = useProfileModelDiscovery({
     profile,
+    modelId,
     setModelId,
     probesRef,
     apiTypeRef,
@@ -605,6 +607,7 @@ export function useProfileVerification({
         requestProfile === API_VERIFICATION_REQUEST_PROFILES.Default
       )
         return
+      clearSimulatedCatalog()
       setRequestProfileEnhanced(next)
       setPersistedSummary(null)
       replaceProbes(buildProbeState(apiType, null, modelModality))
@@ -613,6 +616,7 @@ export function useProfileVerification({
       if (!canClose) return
       setShowRequestProfileHint(false)
       const nextApiType = getVerificationRequestProfileApiType(next) ?? apiType
+      clearSimulatedCatalog()
       recordSwitch(nextApiType, true)
       if (nextApiType !== apiType) {
         resetModelDiscovery()

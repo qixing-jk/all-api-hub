@@ -17,8 +17,9 @@ import { createLogger } from "~/utils/core/logger"
 
 const logger = createLogger("VerifyApiCredentialProfileDialog")
 
+type ModelCatalog = { ids: string[]; incomplete: boolean }
 type ModelDiscovery = {
-  catalog: { ids: string[]; incomplete: boolean } | null
+  catalog: ModelCatalog | null
   diagnostic: string | null
 }
 
@@ -27,12 +28,14 @@ const initialDiscovery: ModelDiscovery = { catalog: null, diagnostic: null }
 /** Discover models within the active profile and API-type request, discarding cancelled results. */
 export function useProfileModelDiscovery({
   profile,
+  modelId,
   setModelId,
   probesRef,
   apiTypeRef,
   preserveCurrentProbeStateForModel,
 }: {
   profile: ApiCredentialProfile | null
+  modelId: string
   setModelId: Dispatch<SetStateAction<string>>
   probesRef: RefObject<ProbeItemState[]>
   apiTypeRef: RefObject<ApiVerificationApiType>
@@ -42,8 +45,22 @@ export function useProfileModelDiscovery({
   ) => void
 }) {
   const { t } = useTranslation(["aiApiVerification", "apiCredentialProfiles"])
-  const [{ catalog, diagnostic: fetchModelsDiagnostic }, setDiscovery] =
-    useState(initialDiscovery)
+  const [discovery, setDiscovery] = useState(initialDiscovery)
+  const [simulatedCatalog, setSimulatedCatalog] = useState<ModelCatalog | null>(
+    null,
+  )
+  // A CLI response can offer choices but cannot settle the ordinary lookup.
+  const useCliFallback =
+    !discovery.catalog?.ids.length &&
+    !discovery.catalog?.incomplete &&
+    simulatedCatalog !== null
+  const catalog = useCliFallback ? simulatedCatalog : discovery.catalog
+  const fetchModelsDiagnostic =
+    useCliFallback &&
+    !simulatedCatalog.incomplete &&
+    simulatedCatalog.ids.includes(modelId.trim())
+      ? null
+      : discovery.diagnostic
   // Probe completion and request cancellation must use the same snapshot, even between renders.
   const discoveryRef = useRef(initialDiscovery)
   const updateDiscovery = useCallback((next: ModelDiscovery) => {
@@ -144,16 +161,22 @@ export function useProfileModelDiscovery({
   }, [])
   const resetModelDiscovery = useCallback(() => {
     updateDiscovery(initialDiscovery)
+    setSimulatedCatalog(null)
   }, [updateDiscovery])
   return {
     modelOptions: catalog?.ids ?? [],
     incompleteCatalog: catalog?.incomplete,
+    clearSimulatedCatalog: () => setSimulatedCatalog(null),
     acceptProbeModels: (
       ids: string[],
       incomplete: boolean,
       simulated: boolean,
     ) => {
       if (!ids.length) return
+      if (simulated) {
+        setSimulatedCatalog({ ids, incomplete })
+        return
+      }
       const current = discoveryRef.current
       if (
         current.catalog?.ids.length &&
@@ -166,8 +189,7 @@ export function useProfileModelDiscovery({
         catalog: { ids, incomplete },
         diagnostic: incomplete ? current.diagnostic : null,
       })
-      // CLI headers can produce a different catalog from the stored credential headers.
-      if (incomplete || simulated) return
+      if (incomplete) return
       if (fetchModelsAbortControllerRef.current) {
         // The probe has already supplied a usable list. Ignore late discovery failures.
         fetchModelsRequestIdRef.current += 1

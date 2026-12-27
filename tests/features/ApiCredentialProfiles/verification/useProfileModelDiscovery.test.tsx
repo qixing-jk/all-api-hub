@@ -37,6 +37,7 @@ describe("useProfileModelDiscovery", () => {
       const apiTypeRef = useRef(profile.apiType)
       const discovery = useProfileModelDiscovery({
         profile,
+        modelId,
         setModelId,
         probesRef,
         apiTypeRef,
