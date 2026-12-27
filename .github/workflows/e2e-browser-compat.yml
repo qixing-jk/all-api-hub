@@ -20,7 +20,8 @@ on:
           - "2"
           - "4"
   schedule:
-    - cron: "23 18 * * *"
+    # 08:53 Singapore time, after the scheduled real-site start.
+    - cron: "53 0 * * *"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
