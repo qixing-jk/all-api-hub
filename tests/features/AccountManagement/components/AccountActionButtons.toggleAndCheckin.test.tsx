@@ -87,6 +87,12 @@ describe("AccountActionButtons", () => {
     ],
     [
       CHECKIN_RESULT_STATUS.SKIPPED,
+      { reasonCode: "manual_checkin_required" },
+      "autoCheckin:messages.warning.quickWebsiteCheckIn",
+      PRODUCT_ANALYTICS_RESULTS.Skipped,
+    ],
+    [
+      CHECKIN_RESULT_STATUS.SKIPPED,
       {},
       "autoCheckin:providerFallback.unknownError",
       PRODUCT_ANALYTICS_RESULTS.Skipped,

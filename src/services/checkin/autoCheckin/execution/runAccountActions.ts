@@ -24,7 +24,10 @@ import {
   type VerifiedCheckinGrants,
 } from "~/services/checkin/autoCheckin/execution/accountExecution"
 import { checkInAccountIdentity } from "~/services/checkin/autoCheckin/execution/checkInMutationAdmission"
-import { canAutomaticallyRetryCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
+import {
+  canAutomaticallyRetryCheckinResult,
+  isWebsiteCheckInRequired,
+} from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { accountCheckinRunWorkflow } from "~/services/checkin/autoCheckin/execution/runAccountWorkflow"
 import type { AutoCheckinRetryScheduling } from "~/services/checkin/autoCheckin/execution/runContracts"
 import {
@@ -326,7 +329,7 @@ export async function verifyAccountStatus(
     return unknownStatus
 
   const statusUpdate = await autoCheckinStorage.updateStatus<
-    typeof verifiedToday | "unknown"
+    typeof verifiedToday | "unknown" | "method_changed"
   >((current) => {
     // Waiting for another writer can carry a valid read across the site's reset.
     const now = Date.now()
@@ -338,6 +341,14 @@ export async function verifyAccountStatus(
       verifiedToday === CHECK_IN_METHOD_TODAY_STATUSES.Checked
 
     const currentResult = current.perAccount?.[account.id]
+    // A read updates the selected account method, but cannot confirm a
+    // different method's outstanding website action after an account edit.
+    if (
+      currentResult?.methodId &&
+      currentResult.methodId !== selectedMethodId &&
+      isWebsiteCheckInRequired(currentResult)
+    )
+      return { patch: null, result: "method_changed" }
     const timestamp = observedAt ?? now
     const attribution = siteDay
       ? { siteDay }
@@ -378,6 +389,12 @@ export async function verifyAccountStatus(
         methodId: selectedMethodId,
         timestamp,
       }
+    } else if (
+      currentResult?.methodId === selectedMethodId &&
+      isWebsiteCheckInRequired(currentResult)
+    ) {
+      // Checking before the website action is complete is still a skip.
+      updatedResult = { ...currentResult, accountName, timestamp }
     } else {
       const reasonCode =
         currentResult?.reasonCode ??
@@ -492,6 +509,11 @@ export async function verifyAccountStatus(
 
   if (!statusUpdate.ok || !statusUpdate.result) return notSaved()
   if (statusUpdate.result === "unknown") return unknownStatus
+  if (statusUpdate.result === "method_changed")
+    return {
+      outcome: "not_saved" as const,
+      error: t("autoCheckin:messages.error.statusVerificationMethodChanged"),
+    }
 
   await retryScheduling.scheduleRetryAlarm(config)
   return { outcome: "verified" as const, verifiedStatus: statusUpdate.result }

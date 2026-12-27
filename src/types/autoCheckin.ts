@@ -75,6 +75,7 @@ export const AUTO_CHECKIN_SKIP_REASON = {
   ACCOUNT_STATE_WRITE_FAILED: "account_state_write_failed",
   AUTHENTICATION_REQUIRED: "authentication_required",
   CREDENTIALS_MISSING: "credentials_missing",
+  MANUAL_CHECKIN_REQUIRED: "manual_checkin_required",
   MANUAL_VERIFICATION_REQUIRED: "manual_verification_required",
   NETWORK_ERROR: "network_error",
   SOURCE_UNAVAILABLE: "source_unavailable",
@@ -162,6 +163,8 @@ const SKIP_REASON_TRANSLATION_KEYS: Record<AutoCheckinSkipReason, string> = {
     "autoCheckin:skipReasons.execution_context_invalid",
   [AUTO_CHECKIN_SKIP_REASON.SESSION_BUSY]:
     "autoCheckin:skipReasons.session_busy",
+  [AUTO_CHECKIN_SKIP_REASON.MANUAL_CHECKIN_REQUIRED]:
+    "autoCheckin:skipReasons.manual_checkin_required",
   [AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED]:
     "autoCheckin:skipReasons.manual_verification_required",
   [AUTO_CHECKIN_SKIP_REASON.DAILY_BALANCE_FULL]:
