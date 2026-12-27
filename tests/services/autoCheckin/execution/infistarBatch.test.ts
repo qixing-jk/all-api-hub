@@ -421,6 +421,40 @@ it.each(["disabled", "credentials"])(
   },
 )
 
+it.each([true, false])(
+  "does not credit a replacement account with a previous identity's amountless completion (success: %s)",
+  async (success) => {
+    setClock(observedAt)
+    const account = claimableAccount(CHECK_IN_SELECTION_MODES.Automatic)
+    let posts = 0
+    server.use(
+      http.all(origin + "/*", async ({ request }) => {
+        if (request.method === "GET")
+          return HttpResponse.json({ success: true, data: claimable })
+        posts++
+        await accountConfigStore.mutate((config) => {
+          config.accounts.find(
+            (saved) => saved.id === account.id,
+          )!.account_info.id = "222"
+          return { changed: true, result: undefined }
+        })
+        return HttpResponse.json({
+          success,
+          message: success ? "签到成功" : "今日已签到",
+        })
+      }),
+    )
+    await runBatch("daily", [account])
+    expect(posts).toBe(1)
+    const status = await autoCheckinStorage.getStatus()
+    expect(status?.perAccount?.[account.id]).toMatchObject({
+      status: "skipped",
+      reasonCode: "account_unavailable",
+    })
+    expect(status?.summary?.successCount).toBe(0)
+  },
+)
+
 it("expires eligibility if reserving a claim crosses Beijing midnight", async () => {
   setClock(midnight - 1)
   const requests: string[] = []

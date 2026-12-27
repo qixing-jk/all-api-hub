@@ -1,4 +1,5 @@
 import {
+  AUTO_CHECKIN_METHOD_IDS,
   CHECK_IN_EXECUTION_SKIP_REASONS,
   CHECK_IN_METHOD_EXECUTION_RESULT_KINDS,
   CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES,
@@ -80,7 +81,7 @@ export type VerifiedCheckinGrants = {
 }
 
 /**
- * Only grants need serialization with identity edits. Acquire the account
+ * Serialize reward completions with identity edits. Acquire the account
  * lock before the status lock and release both before refresh or notification.
  */
 export function withVerifiedCheckinGrants<T>(
@@ -363,17 +364,22 @@ export async function executeAccountCheckin(
       result.pendingClaimIdentity = execution.pendingClaimIdentity
     const matchesSubject = (current: SiteAccount) =>
       hasSameAccountRequestIdentity(current, account)
+    const completed =
+      providerResult.status === CHECKIN_RESULT_STATUS.SUCCESS ||
+      providerResult.status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED
+    // Infistar can confirm a claim without reporting a reward amount.
+    const verifySubject =
+      result.awards?.length ||
+      (completed &&
+        execution.methodId === AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn)
     const outcome: AccountCheckinExecutionOutcome = {
       result,
       ...(execution.reused ? { reused: true } : {}),
-      ...(result.awards?.length ? { matchesGrantSubject: matchesSubject } : {}),
+      ...(verifySubject ? { matchesGrantSubject: matchesSubject } : {}),
       ...(result.status === CHECKIN_RESULT_STATUS.SUCCESS
         ? { matchesRefreshAccount: matchesSubject }
         : {}),
     }
-    const completed =
-      providerResult.status === CHECKIN_RESULT_STATUS.SUCCESS ||
-      providerResult.status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED
     // A new day's status is independent of an uncertain or stopped claim.
     const observedStatus =
       (providerResult.status === CHECKIN_RESULT_STATUS.UNCERTAIN ||
