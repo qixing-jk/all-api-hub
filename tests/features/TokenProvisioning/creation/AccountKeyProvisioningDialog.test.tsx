@@ -144,6 +144,11 @@ const setup = () => {
 }
 
 describe("account list key provisioning notices", () => {
+  beforeEach(() => {
+    vi.mocked(openKeysPage).mockClear()
+    vi.mocked(openApiCredentialProfilesPage).mockClear()
+  })
+
   const identity = () =>
     accountRequestIdentityFingerprint(
       buildSiteAccount({ site_type: account.siteType }),

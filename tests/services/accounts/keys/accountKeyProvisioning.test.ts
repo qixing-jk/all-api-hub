@@ -468,6 +468,7 @@ describe("interactive account key provisioning plans", () => {
     expect(await plan.entries[0]!.create()).toMatchObject({
       createdSecret: { secret: "create-only" },
     })
+    expect(session.openCollection).not.toHaveBeenCalled()
   })
 
   it("applies caller and saved-account admission before creating", async () => {
