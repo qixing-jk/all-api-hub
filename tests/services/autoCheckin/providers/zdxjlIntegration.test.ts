@@ -71,10 +71,15 @@ describe("Zdxjl discovery and execution", () => {
     vi.restoreAllMocks()
   })
 
-  it("does not replay an unconfirmed submission through a duplicate saved entry", async () => {
+  it("lets a queued entry check in after a definitive rejection", async () => {
+    let submissions = 0
     fetchMock.mockImplementation(async (_, init) => {
-      if (init?.method === "POST") throw new TypeError("Response lost")
-      return Response.json({ checked_in_today: false })
+      if (init?.method === "GET")
+        return Response.json({ checked_in_today: false })
+      submissions++
+      return submissions === 1
+        ? Response.json({ code: 403 }, { status: 403 })
+        : Response.json({ amount: 1 })
     })
     const run = (id: string) =>
       executeSelectedCheckIn({
@@ -82,20 +87,43 @@ describe("Zdxjl discovery and execution", () => {
         globalAutomaticExecutionEnabled: true,
         context: command(),
       })
-    const first = await run("owner")
-    expect(first).toMatchObject({ result: { status: "uncertain" } })
-    const other = await run("duplicate")
-    expect(
-      fetchMock.mock.calls.filter(([, init]) => init?.method === "POST"),
-    ).toHaveLength(1)
-    expect(other).toMatchObject({
-      kind: "skipped",
-      reason: "status_unavailable",
+    const [first, second] = await Promise.all([run("owner"), run("duplicate")])
+    expect(first).toMatchObject({
+      result: { status: "failed", reasonCode: "permission_denied" },
     })
-    expect((await autoCheckinStorage.getStatus())?.pendingClaims).toMatchObject(
-      [{ accountId: "owner" }],
-    )
+    expect(second).toMatchObject({ result: { status: "success" } })
+    expect(submissions).toBe(2)
   })
+
+  it.each([true, false])(
+    "does not replay an unconfirmed submission through a duplicate saved entry (overlap=%s)",
+    async (overlap) => {
+      fetchMock.mockImplementation(async (_, init) => {
+        if (init?.method === "POST") throw new TypeError("Response lost")
+        return Response.json({ checked_in_today: false })
+      })
+      const run = (id: string) =>
+        executeSelectedCheckIn({
+          account: selectedAccount(id),
+          globalAutomaticExecutionEnabled: true,
+          context: command(),
+        })
+      const [first, other] = overlap
+        ? await Promise.all([run("owner"), run("duplicate")])
+        : [await run("owner"), await run("duplicate")]
+      expect(first).toMatchObject({ result: { status: "uncertain" } })
+      expect(
+        fetchMock.mock.calls.filter(([, init]) => init?.method === "POST"),
+      ).toHaveLength(1)
+      expect(other).toMatchObject({
+        kind: "skipped",
+        reason: "status_unavailable",
+      })
+      expect(
+        (await autoCheckinStorage.getStatus())?.pendingClaims,
+      ).toMatchObject([{ accountId: "owner" }])
+    },
+  )
 
   it("checks the site again after a duplicate saved entry finishes even when selection changes in the queue", async () => {
     let checked = false

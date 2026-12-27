@@ -1221,7 +1221,12 @@ async function executeSelectedCheckInOnce(
     ...(statusProof ? { statusProof } : {}),
     ...(beforeRecoveredMutation ? { beforeRecoveredMutation } : {}),
   })
-  if (reserved && !mutationLifecycle.dispatched) {
+  // ZDXJL duplicates can run before batch persistence. Release a definitive
+  // rejection here, keeping ambiguous submissions guarded across entries.
+  const rejected =
+    registration.id === AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn &&
+    providerResult.status === CHECKIN_RESULT_STATUS.FAILED
+  if (reserved && (!mutationLifecycle.dispatched || rejected)) {
     const released = await autoCheckinStorage.releaseClaim(executionReceiptId)
     if (!released.ok) return accountStateWriteFailure(executionReceiptId)
   }
