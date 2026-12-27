@@ -326,7 +326,8 @@ class AutoCheckinStorage {
       // Keep the original boundary as well as the current day's duplicate guard.
       const onReservedDay = (row: PendingCheckinClaim) =>
         row.siteDay === claim.siteDay ||
-        (claim.methodId === AUTO_CHECKIN_METHOD_IDS.WorkBuddyDailyCheckIn &&
+        ((claim.methodId === AUTO_CHECKIN_METHOD_IDS.WorkBuddyDailyCheckIn ||
+          claim.methodId === AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn) &&
           row.resetTimeZone &&
           row.resetTimeZone !== claim.resetTimeZone &&
           getDayKeyFromUnixSeconds(
@@ -336,6 +337,9 @@ class AutoCheckinStorage {
       const active = (current?.pendingClaims ?? []).filter(
         (row) =>
           row.methodId !== claim.methodId ||
+          (claim.methodId === AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn &&
+            (row.accountId !== claim.accountId ||
+              row.pendingClaimIdentity !== claim.pendingClaimIdentity)) ||
           row.siteDay > claim.siteDay ||
           onReservedDay(row),
       )
