@@ -235,6 +235,7 @@ type CheckInMethodSourceNameKey = `methods.sources.${
   | "apiKeyCasa"
   | "chatflows"
   | "omniAi"
+  | "hqb"
   | "hubway"
   | "agentRouter"}`
 
@@ -291,6 +292,7 @@ export const NON_REPEAT_SAFE_CHECKIN_METHOD_IDS: ReadonlySet<CheckInMethodId> =
     AUTO_CHECKIN_METHOD_IDS.HiyoDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.YboDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.OmniAiDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.DaiguaDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn,
@@ -1220,6 +1222,25 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     legacy: false,
     newAccountCompatibility: false,
   },
+  [AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn]: {
+    id: AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn,
+    presentation: { sourceNameKey: "methods.sources.hqb" },
+    siteTypes: [SITE_TYPES.SUB2API],
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "华强北AI",
+    },
+    // The widget supplies no server day. Bind claims and later observations
+    // to the same device calendar without assuming a site reset time.
+    get resetTimeZone() {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone
+    },
+    nativePagePath: "/profile",
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: [{ path: STANDALONE_CHECK_IN_STATUS_ENDPOINT }],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
   [AUTO_CHECKIN_METHOD_IDS.ApiKeyCasaDailyCheckIn]: {
     resetTimeZone: API_KEY_CASA_CHECK_IN_RESET_TIME_ZONE,
     // Public dashboard contract observed at https://apikey.casa/redeem.
@@ -1405,6 +1426,10 @@ export function getCheckInResetTimeZone(
 ): string | undefined {
   const definition: AutoCheckinMethodDefinition =
     AUTO_CHECKIN_METHOD_DEFINITIONS[methodId]
+  // The widget has no server calendar. Keep a captured device zone through
+  // fallback and history attribution even if the live device zone changes.
+  if (methodId === AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn && observedTimeZone)
+    return observedTimeZone
   return (
     (definition.reportsResetTimeZone ? observedTimeZone : undefined) ??
     definition.resetTimeZone

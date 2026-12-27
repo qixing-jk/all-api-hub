@@ -114,10 +114,11 @@ vi.mock(
   }),
 )
 
-vi.mock("~/services/apiService/sub2api/checkin/omniAiCheckIn", () => ({
-  fetchOmniAiCheckInStatus: vi
-    .fn()
-    .mockRejectedValue(new ApiError("unsupported OmniAi protocol", 404)),
+vi.mock("~/services/apiService/sub2api/checkin/standaloneStatus", () => ({
+  createStandaloneStatusReader: () =>
+    vi
+      .fn()
+      .mockRejectedValue(new ApiError("unsupported standalone status", 404)),
 }))
 
 vi.mock(

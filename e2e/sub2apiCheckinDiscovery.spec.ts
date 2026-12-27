@@ -12,6 +12,10 @@ import { getDayKeyFromUnixSeconds } from "~/utils/core/dayKey"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import { readStoredAccounts } from "~~/e2e/scenarios/accountManualAdd"
 import {
+  DISCOVERY_SETTLE_TIMEOUT_MS,
+  hqbWidgetStatus,
+} from "~~/e2e/scenarios/standaloneCheckin"
+import {
   createStoredAccount,
   forceExtensionLanguage,
   seedStoredAccounts,
@@ -22,7 +26,12 @@ import { getServiceWorker } from "~~/e2e/utils/extensionState"
 import { openAccountManagementPage } from "~~/e2e/utils/realSite/accountAdd"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
-const calendars = [
+const fixtures = [
+  {
+    name: "Huaqiangbei AI",
+    methodId: AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn,
+    status: () => hqbWidgetStatus(false),
+  },
   {
     name: "ChatflowsAI",
     methodId: AUTO_CHECKIN_METHOD_IDS.ChatflowsDailyCheckIn,
@@ -56,7 +65,7 @@ const calendars = [
   },
 ] as const
 
-for (const fixture of calendars) {
+for (const fixture of fixtures) {
   test(`Sub2API redetection selects ${fixture.name} only after the inconclusive sibling returns 404`, async ({
     context,
     extensionDir,
@@ -64,7 +73,7 @@ for (const fixture of calendars) {
     page,
   }, testInfo) => {
     const origin = "https://calendar.example"
-    const calendar = "/api/checkin/status"
+    const statusPath = "/api/checkin/status"
     const sibling = "/api/v1/tbe-sponsor-checkin/status"
     const reads: string[] = []
     const selected = `Automatic selection: ${fixture.name}`
@@ -75,7 +84,7 @@ for (const fixture of calendars) {
       const path = new URL(request.url()).pathname
       expect(request.method()).toBe("GET")
       reads.push(path)
-      if (path === calendar) {
+      if (path === statusPath) {
         return route.fulfill({
           json: { code: 0, message: "ok", data: fixture.status() },
         })
@@ -115,7 +124,7 @@ for (const fixture of calendars) {
         ready: method,
         captureTarget: dialog,
         extensionDir,
-        id: fixture.name + "-" + id,
+        id: fixture.name.replaceAll(" ", "-") + "-" + id,
       })
     }
     const detect = dialog.getByRole("button", {
@@ -127,10 +136,9 @@ for (const fixture of calendars) {
       siblingStatus = status
       reads.length = 0
       await detect.click()
-      // Discovery can use its full 15-second budget before the editor settles.
-      await expect(detect).toBeEnabled({ timeout: 20_000 })
+      await expect(detect).toBeEnabled({ timeout: DISCOVERY_SETTLE_TIMEOUT_MS })
       expect(reads).toContain(sibling)
-      expect(reads.filter((path) => path === calendar)).toHaveLength(1)
+      expect(reads.filter((path) => path === statusPath)).toHaveLength(1)
       await testInfo.attach(`GETs with sibling HTTP ${status}`, {
         body: JSON.stringify(reads),
         contentType: "application/json",

@@ -44,6 +44,7 @@ type ConfirmedCheckInResult = Extract<
 export function getObservedCompletionStatus(methodId?: CheckInMethodId) {
   return methodId === AUTO_CHECKIN_METHOD_IDS.WorkBuddyDailyCheckIn ||
     methodId === AUTO_CHECKIN_METHOD_IDS.OmniAiDailyCheckIn ||
+    methodId === AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn ||
     methodId === AUTO_CHECKIN_METHOD_IDS.XishuApiDailyCheckIn ||
     methodId === AUTO_CHECKIN_METHOD_IDS.HanhegufeiDailyCheckIn
     ? CHECKIN_RESULT_STATUS.ALREADY_CHECKED
