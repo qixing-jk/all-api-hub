@@ -2832,6 +2832,78 @@ test("selects CLI simulation inside the page API check shadow portal", async ({
   }
 })
 
+for (const source of ["post selection", "two-line input"] as const) {
+  test(`decodes a line-terminated web key from ${source}`, async ({
+    context,
+    extensionDir,
+    page,
+  }) => {
+    const worker = await getServiceWorker(context)
+    await seedAutoDetectApiCheckPreferences(worker)
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await page.goto(TEST_PAGE_URL)
+    const apiKey = ["sk", "0123456789abcdef".repeat(2)].join("-")
+    const encoded = Buffer.from(`${apiKey}\n`).toString("base64")
+    const url = `${API_BASE_URL}/v1`
+    const host = page.locator("all-api-hub-redemption-toast")
+    const modal = host.getByTestId(WEB_AI_API_CHECK_TEST_IDS.modal)
+    if (source === "post selection") {
+      await page.locator("#copy-credentials").evaluate(
+        (target, { url, encoded }) => {
+          target.outerHTML = `<article><p><a href="${url}">${url}</a></p><p>base64：${encoded}</p></article>`
+        },
+        { url, encoded },
+      )
+      // Drag backwards so the browser selects the link instead of dragging it.
+      const post = page.getByRole("article")
+      const bounds = (await post.boundingBox())!
+      await page.mouse.move(
+        bounds.x + bounds.width - 1,
+        bounds.y + bounds.height - 2,
+      )
+      await page.mouse.down()
+      await page.mouse.move(bounds.x, bounds.y + 2, { steps: 12 })
+      await page.mouse.up()
+      expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(
+        `${url}\n\nbase64：${encoded}`,
+      )
+      await expect(host.getByText(enApiCheck.confirmToast.title)).toBeVisible()
+      const enhancedInfo = host.getByText(enApiCheck.confirmToast.enhancedInfo)
+      await expect(enhancedInfo).toBeVisible()
+      await captureVisualViews({
+        page,
+        ready: enhancedInfo,
+        id: "web-key-selection-prompt",
+        extensionDir,
+      })
+      await host.getByRole("button", { name: "Open", exact: true }).click()
+    } else {
+      await sendApiCheckContextMenuTrigger(worker, {
+        pageUrl: TEST_PAGE_URL,
+        selectionText: "",
+      })
+      await modal
+        .getByRole("textbox", { name: "Extraction source" })
+        .fill(`${url}\n${encoded}`)
+    }
+    await expect(modal.getByLabel("API key", { exact: true })).toHaveValue(
+      apiKey,
+    )
+    await expect(modal.getByLabel("Base URL", { exact: true })).toHaveValue(
+      API_BASE_URL,
+    )
+    await captureVisualViews({
+      page,
+      ready: modal,
+      id:
+        source === "post selection"
+          ? "web-key-selection-decoded"
+          : "web-key-input-decoded",
+      extensionDir,
+    })
+  })
+}
+
 for (const includeLink of [true, false]) {
   test(`reviews a decoded web key ${includeLink ? "with a selected API link" : "without a URL"}`, async ({
     context,
