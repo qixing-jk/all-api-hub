@@ -85,6 +85,8 @@ describe("parseRetryAfterHeader", () => {
     expect(parseRetryAfterHeader("", now)).toBe(undefined)
     expect(parseRetryAfterHeader("abc", now)).toBe(undefined)
     expect(parseRetryAfterHeader("-3600", now)).toBeUndefined()
+    expect(parseRetryAfterHeader("0", now)).toBeUndefined()
+    expect(parseRetryAfterHeader("9".repeat(400), now)).toBeUndefined()
     expect(parseRetryAfterHeader("-5", now)).toBe(undefined)
     const past = new Date(now - 60_000).toUTCString()
     expect(parseRetryAfterHeader(past, now)).toBe(undefined)
@@ -346,6 +348,7 @@ describe("apiCredentialTelemetryBackoff", () => {
     storageMock.get.mockResolvedValue({
       version: 1,
       entries: {
+        empty: null,
         p1: { profileId: "p1", consecutiveFailures: "nope" },
         p2: { consecutiveFailures: 1, lastAttemptAt: 1 },
         p3: { profileId: "p3", consecutiveFailures: -3, lastAttemptAt: 5 },
@@ -360,6 +363,46 @@ describe("apiCredentialTelemetryBackoff", () => {
     expect(
       await apiCredentialTelemetryBackoff.getConsecutiveFailures("p3"),
     ).toBe(0)
+  })
+
+  it("restores the successful sweep start without retaining it after failure", async () => {
+    const state = apiCredentialTelemetryBackoff
+    await state.recordOutcome({
+      profileId: "p1",
+      sweepStartedAt: 10,
+      now: 20,
+      usageSucceeded: true,
+    })
+    storageMock.get.mockResolvedValue(storageMock.set.mock.lastCall![1])
+    expect(await state.getEntry("p1")).toMatchObject({
+      sweepStartedAt: 10,
+      lastAttemptAt: 20,
+    })
+    await state.recordOutcome({
+      profileId: "p1",
+      sweepStartedAt: 30,
+      now: 40,
+      usageSucceeded: false,
+    })
+    storageMock.get.mockResolvedValue(storageMock.set.mock.lastCall![1])
+    expect(await state.getEntry("p1")).not.toHaveProperty("sweepStartedAt")
+  })
+
+  it("avoids rewriting empty or already pruned state", async () => {
+    const removed = {
+      profileId: "removed",
+      consecutiveFailures: 1,
+      lastAttemptAt: 1,
+    }
+    storageMock.get
+      .mockResolvedValueOnce({ entries: null })
+      .mockResolvedValueOnce({ entries: { removed } })
+      .mockResolvedValueOnce({ entries: {} })
+    const prune = () =>
+      apiCredentialTelemetryBackoff.pruneDeletedProfiles(async () => [])
+    expect(await prune()).toEqual({ removed: 0 })
+    expect(await prune()).toEqual({ removed: 0 })
+    expect(storageMock.set).not.toHaveBeenCalled()
   })
 
   it("prunes from the latest entries and preserves concurrent updates", async () => {

@@ -30,6 +30,35 @@ describe("quota pace", () => {
         ?.status,
     ).toBe(status)
   })
+  it("uses the previous calendar month only for unambiguous reset dates", () => {
+    const monthly = {
+      ...window,
+      type: WINDOWS.Monthly,
+      observedAt: Date.UTC(2026, 1, 15),
+    }
+    expect(
+      quotaPace(
+        { ...monthly, resetTime: Date.UTC(2026, 2, 1) },
+        monthly.observedAt,
+      )?.elapsedPercent,
+    ).toBe(50)
+    for (const resetTime of [
+      undefined,
+      Date.UTC(2026, 1, 28),
+      Date.UTC(2026, 2, 30),
+    ]) {
+      expect(
+        quotaPace({ ...monthly, resetTime }, monthly.observedAt),
+      ).toBeUndefined()
+    }
+    expect(
+      quotaPace(
+        { ...window, resetTime: observedAt + 300 * minute },
+        observedAt,
+      ),
+    ).toBeUndefined()
+  })
+
   it("freezes speed while the estimate runs down and expires", () => {
     const sample = { ...window, resetTime: observedAt + 90 * minute }
     const result = quotaPace(sample, observedAt)

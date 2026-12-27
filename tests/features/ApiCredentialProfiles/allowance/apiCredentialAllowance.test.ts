@@ -448,6 +448,34 @@ describe("buildAllowanceSignals", () => {
     })
   })
 
+  it.each([
+    [0, 5],
+    [-1, 10],
+    [Infinity, 10],
+    [10, NaN],
+  ])(
+    "omits an unusable grant ratio (%s granted, %s available)",
+    (granted, remaining) => {
+      const unit = {
+        kind: MEASUREMENT_UNIT_KINDS.Quota,
+        code: "tokens",
+        label: "tokens",
+      } as const
+      const signals = buildAllowanceSignals({
+        usage: {
+          totalGranted: { unit, value: granted },
+          totalAvailable: { unit, value: remaining },
+        },
+      })
+      expect(
+        signals.some(
+          (signal) =>
+            signal.kind === API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS.Grant,
+        ),
+      ).toBe(false)
+    },
+  )
+
   it("derives a grant-level signal when the token reports no spend today", () => {
     // New API /api/usage/token/ shape after fact normalization: the token's
     // own grant split into totalGranted/totalAvailable with no todayCost, so

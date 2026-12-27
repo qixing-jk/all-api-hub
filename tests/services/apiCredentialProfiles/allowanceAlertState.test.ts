@@ -100,6 +100,18 @@ describe("apiCredentialAllowanceAlertState", () => {
     )
   })
 
+  it.each([undefined, API_CREDENTIAL_ALLOWANCE_LEVELS.Unknown])(
+    "preserves delivered history for an unavailable level (%s)",
+    async (nextLevel) => {
+      await apiCredentialAllowanceAlertState.recordLevel({
+        profileId: "p1",
+        signalId: "s1",
+        nextLevel,
+      })
+      expect(storageMock.set).not.toHaveBeenCalled()
+    },
+  )
+
   it("records and reloads a level", async () => {
     storageMock.get.mockResolvedValue({
       version: 1,
@@ -146,6 +158,7 @@ describe("apiCredentialAllowanceAlertState", () => {
     storageMock.get.mockResolvedValue({
       version: 1,
       entries: {
+        "p1:null": null,
         "p1:missing-fields": { profileId: "p1" },
         "bad-key": {
           profileId: "p1",

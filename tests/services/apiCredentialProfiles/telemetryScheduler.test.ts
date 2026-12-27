@@ -5,6 +5,7 @@ import {
   buildAllowanceSignals,
 } from "~/features/ApiCredentialProfiles/allowance/apiCredentialAllowance"
 import { MEASUREMENT_UNIT_KINDS } from "~/services/amounts/financialConstants"
+import { TelemetryRefreshSupersededError } from "~/services/apiCredentialProfiles/telemetry/contracts"
 import { credentialTelemetryScheduler } from "~/services/apiCredentialProfiles/telemetryScheduler"
 import { SiteHealthStatus } from "~/types"
 import type { ApiCredentialProfile } from "~/types/apiCredentialProfiles"
@@ -183,14 +184,126 @@ describe("credentialTelemetryScheduler", () => {
     mockBackoffPrune.mockResolvedValue({ removed: 0 })
   })
 
-  it("registers a periodic alarm on initialize", async () => {
+  it("runs only its own alarm and registers once across repeated startup", async () => {
+    mockListProfiles.mockResolvedValue([])
     await credentialTelemetryScheduler.initialize()
+    await credentialTelemetryScheduler.initialize()
+    expect(mockOnAlarm).toHaveBeenCalledTimes(1)
+    const onAlarm = mockOnAlarm.mock.calls[0]![0]
+    await onAlarm({ name: "other" })
+    expect(mockListProfiles).not.toHaveBeenCalled()
+    await onAlarm({ name: "credentialTelemetryRefresh" })
+    expect(mockListProfiles).toHaveBeenCalledTimes(1)
 
-    expect(mockOnAlarm).toHaveBeenCalled()
     expect(mockCreateAlarm).toHaveBeenCalledWith(
       "credentialTelemetryRefresh",
       expect.objectContaining({ periodInMinutes: 30 }),
     )
+  })
+
+  it("keeps the existing cadence and tolerates unavailable alarms", async () => {
+    mockHasAlarmsAPI.mockReturnValueOnce(false)
+    await credentialTelemetryScheduler.setupAlarm()
+    expect(mockGetAlarm).not.toHaveBeenCalled()
+    mockGetAlarm.mockResolvedValueOnce({ periodInMinutes: 30 })
+    await credentialTelemetryScheduler.setupAlarm()
+    expect(mockClearAlarm).not.toHaveBeenCalled()
+    expect(mockCreateAlarm).not.toHaveBeenCalled()
+  })
+
+  it("allows a later startup to retry after alarm registration fails", async () => {
+    vi.resetModules()
+    const { credentialTelemetryScheduler: scheduler } =
+      await import("~/services/apiCredentialProfiles/telemetryScheduler")
+    mockOnAlarm.mockImplementationOnce(() => {
+      throw new Error("unavailable")
+    })
+    await scheduler.initialize()
+    expect(mockCreateAlarm).not.toHaveBeenCalled()
+    mockCreateAlarm.mockRejectedValueOnce(new Error("unavailable"))
+    await scheduler.initialize()
+    await scheduler.setupAlarm()
+    expect(mockCreateAlarm).toHaveBeenCalledTimes(2)
+  })
+
+  it("does not register a listener without browser alarm support", async () => {
+    vi.resetModules()
+    const { credentialTelemetryScheduler: scheduler } =
+      await import("~/services/apiCredentialProfiles/telemetryScheduler")
+    mockHasAlarmsAPI.mockReturnValue(false)
+    await scheduler.initialize()
+    expect(mockOnAlarm).not.toHaveBeenCalled()
+    expect(mockCreateAlarm).not.toHaveBeenCalled()
+  })
+
+  it("leaves history intact if profiles cannot be listed", async () => {
+    mockListProfiles.mockRejectedValueOnce(new Error("offline"))
+    expect(await credentialTelemetryScheduler.runScheduledRefresh()).toEqual({
+      refreshed: 0,
+      failed: 0,
+      skipped: 0,
+      notified: 0,
+    })
+    expect(mockPrune).not.toHaveBeenCalled()
+    expect(mockBackoffPrune).not.toHaveBeenCalled()
+  })
+
+  it("never records a superseded attempt against the replacement", async () => {
+    mockListProfiles.mockResolvedValueOnce([buildProfile()])
+    mockRefreshTelemetry.mockRejectedValueOnce(
+      new TelemetryRefreshSupersededError(),
+    )
+    await credentialTelemetryScheduler.runScheduledRefresh()
+    expect(mockBackoffRecordOutcome).not.toHaveBeenCalled()
+    expect(mockNotifyTaskResult).not.toHaveBeenCalled()
+  })
+
+  it("keeps a local cooldown when no snapshot or persisted retry delay is available", async () => {
+    const profile = buildProfile({ telemetrySnapshot: undefined })
+    mockListProfiles.mockResolvedValueOnce([
+      profile,
+      { ...profile, id: "deferred" },
+    ])
+    mockBackoffGetEntry.mockResolvedValueOnce(undefined).mockResolvedValueOnce({
+      lastAttemptAt: Date.now(),
+      consecutiveFailures: 1,
+    })
+    mockRefreshTelemetry.mockRejectedValueOnce(new Error("offline"))
+    mockGetProfileById.mockRejectedValueOnce(new Error("unreadable"))
+    expect(
+      await credentialTelemetryScheduler.runScheduledRefresh(),
+    ).toMatchObject({ failed: 1, skipped: 1, notified: 0 })
+    expect(mockBackoffRecordOutcome).toHaveBeenCalledTimes(1)
+    expect(mockBackoffRecordOutcome.mock.calls[0]![0]).not.toHaveProperty(
+      "retryAfterMs",
+    )
+  })
+
+  it("skips stale or unreadable alerts and keeps other deliveries if pruning fails", async () => {
+    const profile = buildProfile()
+    profile.telemetrySnapshot!.facts = {
+      usage: { expiresAt: Date.now() + 3600000 },
+    }
+    mockListProfiles.mockResolvedValueOnce([
+      { ...profile, id: "deleted" },
+      { ...profile, id: "unreadable" },
+      profile,
+    ])
+    mockGetProfileById
+      .mockResolvedValueOnce({ ...profile, id: "deleted" })
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("unreadable"))
+      .mockResolvedValue(profile)
+    mockRefreshTelemetry.mockResolvedValue(profile.telemetrySnapshot)
+    mockPrune.mockRejectedValueOnce(new Error("locked"))
+    expect(
+      await credentialTelemetryScheduler.runScheduledRefresh(),
+    ).toMatchObject({ refreshed: 3, notified: 1 })
+    expect(mockNotifyTaskResult).toHaveBeenCalledTimes(1)
+    expect(mockNotifyTaskResult.mock.calls[0]![0].title).toContain(
+      "allowanceAlert.low",
+    )
+    expect(mockRecordLevel).toHaveBeenCalledTimes(1)
   })
 
   it("does not refresh profiles with telemetry disabled", async () => {
@@ -436,6 +549,7 @@ describe("credentialTelemetryScheduler", () => {
   })
 
   it.each([
+    ["//legacy.invalid/usage", undefined, false, undefined],
     ["/usage", "independent", false, undefined],
     ["https://other.example.invalid/usage", undefined, false, undefined],
     ["/usage", undefined, true, undefined],

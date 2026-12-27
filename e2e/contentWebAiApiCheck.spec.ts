@@ -1185,7 +1185,7 @@ test("web needle test plans automatically, follows a context probe and restores 
       .filter({ hasText: "History keeps measurements" })
     await historyBadge.hover()
     await expect(historyHint).toBeVisible()
-    await expect(historyHint).toHaveCSS("opacity", "0.9")
+    await expect(historyHint).toHaveCSS("opacity", "1")
     await expect(historyHint).toHaveCSS("font-size", "12px")
     expect(
       await historyHint.evaluate(

@@ -194,6 +194,7 @@ function renderListItem(
     visibleKeys?: Set<string>
     toggleKeyVisibility?: (profileId: string) => void
     onCopyBundle?: (profile: ApiCredentialProfile) => void
+    onEdit?: (profile: ApiCredentialProfile) => void
     onVerify?: (profile: ApiCredentialProfile) => void
     onExport?: (
       profile: ApiCredentialProfile,
@@ -225,7 +226,7 @@ function renderListItem(
       onVerify={overrides.onVerify ?? vi.fn()}
       onVerifyCliSupport={vi.fn()}
       onRefreshTelemetry={onRefreshTelemetry}
-      onEdit={vi.fn()}
+      onEdit={overrides.onEdit ?? vi.fn()}
       onDelete={vi.fn()}
       onExport={overrides.onExport ?? vi.fn()}
       isTelemetryRefreshing={overrides.isTelemetryRefreshing ?? false}
@@ -317,6 +318,7 @@ describe("ApiCredentialProfileListItem", () => {
 
   beforeAll(() => {
     testI18n.addResourceBundle("en", "apiCredentialProfiles", {
+      pace: enApiCredentialProfiles.pace,
       expiry: {
         expiresIn: enApiCredentialProfiles.expiry.expiresIn,
         soonDate: enApiCredentialProfiles.expiry.soonDate,
@@ -864,7 +866,11 @@ describe("ApiCredentialProfileListItem", () => {
   })
 
   it("offers both date editing and replacement when only the local date has passed", () => {
-    renderListItem(buildProfile({ expiresAt: Date.now() - 172800000 }))
+    const profile = buildProfile({ expiresAt: Date.now() - 172800000 })
+    const onEdit = vi.fn()
+    renderListItem(profile, { onEdit })
+    fireEvent.click(screen.getByText("apiCredentialProfiles:expiry.updateDate"))
+    expect(onEdit).toHaveBeenCalledWith(profile)
     for (const name of ["expiry.updateDate", "expiry.replace"])
       expect(
         screen.getByRole("button", { name: "apiCredentialProfiles:" + name }),
@@ -895,6 +901,66 @@ describe("ApiCredentialProfileListItem", () => {
     },
   )
 
+  it("retains the draft on save failure and dismisses the successful replacement check", async () => {
+    const user = userEvent.setup()
+    const profile = buildProfile({ expiresAt: Date.now() - 172800000 })
+    const next = buildProfile({
+      apiKey: "new-test-key",
+      updatedAt: profile.updatedAt + 1,
+    })
+    const snapshot = next.telemetrySnapshot!
+    snapshot.facts!.usage = { expiresAt: Date.now() + 30 * 86400000 }
+    vi.spyOn(apiCredentialProfilesStorage, "updateProfile")
+      .mockRejectedValueOnce(new Error("busy"))
+      .mockResolvedValueOnce(next)
+    const refresh = vi
+      .spyOn(telemetry, "refreshApiCredentialProfileTelemetry")
+      .mockResolvedValueOnce(snapshot)
+    const { rerenderWith } = renderListItem(profile)
+    await user.click(screen.getByText("apiCredentialProfiles:expiry.replace"))
+    const draft = screen.getByLabelText("apiCredentialProfiles:expiry.replace")
+    await user.type(draft, next.apiKey)
+    await user.click(screen.getByText("apiCredentialProfiles:expiry.save"))
+    expect(
+      screen.getByText("apiCredentialProfiles:expiry.failed"),
+    ).toBeVisible()
+    expect(draft).toHaveValue(next.apiKey)
+    expect(refresh).not.toHaveBeenCalled()
+    await user.click(screen.getByText("apiCredentialProfiles:expiry.save"))
+    rerenderWith({ profile: next })
+    expect(
+      screen.getByText("apiCredentialProfiles:expiry.success"),
+    ).toBeVisible()
+    await user.click(screen.getByText(testI18n.t("common:actions.close")))
+    expect(
+      screen.queryByText("apiCredentialProfiles:expiry.success"),
+    ).toBeNull()
+  })
+
+  it("reports a successful retry when the provider confirms a later deadline", async () => {
+    const profile = buildProfile()
+    profile.telemetrySnapshot!.source =
+      API_CREDENTIAL_TELEMETRY_SOURCES.CustomReadOnlyEndpoint
+    profile.telemetrySnapshot!.facts!.usage = {
+      expiresAt: Date.now() - 3600000,
+    }
+    const snapshot = buildProfile().telemetrySnapshot!
+    snapshot.lastSyncTime = profile.telemetrySnapshot!.lastSyncTime + 1
+    snapshot.facts!.usage = { expiresAt: Date.now() + 30 * 86400000 }
+    vi.spyOn(
+      telemetry,
+      "refreshApiCredentialProfileTelemetry",
+    ).mockResolvedValueOnce(snapshot)
+    const { rerenderWith } = renderListItem(profile)
+    await userEvent
+      .setup()
+      .click(screen.getByText("apiCredentialProfiles:expiry.retry"))
+    rerenderWith({ profile: { ...profile, telemetrySnapshot: snapshot } })
+    expect(
+      screen.getByText("apiCredentialProfiles:expiry.retrySuccess"),
+    ).toBeVisible()
+  })
+
   it("attributes custom dates without declaring the key expired", () => {
     const profile = buildProfile()
     profile.telemetrySnapshot!.source =
@@ -922,6 +988,7 @@ describe("ApiCredentialProfileListItem", () => {
     ["http", "retryHttp"],
     ["missing", "retryMissing"],
     ["unknown", "retryUnknown"],
+    ["unavailable", "retryUnknown"],
   ])(
     "reports the expiry check result (%s) for the action taken",
     async (result, retry) => {
@@ -970,6 +1037,7 @@ describe("ApiCredentialProfileListItem", () => {
         const snapshot = buildProfile().telemetrySnapshot!
         snapshot.lastSyncTime = refresh.mock.calls.length + 2
         snapshot.source = source
+        if (result === "unavailable") snapshot.source = undefined
         if (result === "http") {
           snapshot.source = undefined
           snapshot.attempts = [
@@ -1006,7 +1074,11 @@ describe("ApiCredentialProfileListItem", () => {
         screen.getByLabelText("apiCredentialProfiles:expiry.replace"),
         replacement.apiKey,
       )
-      await check("save", replacement, result)
+      await check(
+        "save",
+        replacement,
+        result === "unavailable" ? "unknown" : result,
+      )
       expect(update).toHaveBeenCalledExactlyOnceWith(
         profile.id,
         { apiKey: replacement.apiKey },
@@ -1288,6 +1360,43 @@ describe("ApiCredentialProfileListItem", () => {
       }),
     ).toBeVisible()
   })
+
+  it.each([
+    ["fiveHour", 50, 180, "ahead", "2 hr"],
+    ["fiveHour", 40, 180, "fast", "1 hr 20 min"],
+    ["weekly", 50, 144 * 60, "fast", "1 day"],
+    ["weekly", 50, 140 * 60, "fast", "1 day 4 hr"],
+    ["fiveHour", 100, undefined, "idle", undefined],
+    ["fiveHour", 50, 150, "normal", undefined],
+  ] as const)(
+    "shows %s pace with %s percent remaining and %s minutes to reset",
+    (type, remainingPercent, minutes, label, duration) => {
+      vi.useFakeTimers()
+      const now = Date.now()
+      const profile = buildProfile()
+      profile.telemetrySnapshot!.facts = {
+        quota: {
+          windows: [
+            {
+              type,
+              unit: { kind: "percent" },
+              remainingPercent,
+              observedAt: now,
+              resetTime:
+                minutes === undefined ? undefined : now + minutes * 60000,
+            },
+          ],
+        },
+      }
+      renderListItem(profile)
+      const badge = screen.getAllByText(enApiCredentialProfiles.pace[label])[0]!
+      expect(badge).toBeVisible()
+      if (label === "idle") expect(badge).not.toHaveAttribute("title")
+      if (duration)
+        expect(screen.getByText("Runs out in about " + duration)).toBeVisible()
+      else expect(screen.queryByText(/Runs out in about/)).toBeNull()
+    },
+  )
 
   it("shows consumption pace in the summary and a projection in the meter", () => {
     const profile = buildProfile()
