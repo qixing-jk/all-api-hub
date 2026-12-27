@@ -301,6 +301,43 @@ describe("apiCredentialTelemetryBackoff", () => {
     })
   })
 
+  it.each([
+    [undefined, 80_000],
+    [10_000, 80_000],
+    [100_000, 100_000],
+  ] as const)(
+    "keeps the later provider deadline after an overlapping failure with delay %s",
+    async (delay, remaining) => {
+      const state = apiCredentialTelemetryBackoff
+      await state.recordOutcome({
+        profileId: "one",
+        usageSucceeded: false,
+        now: 1000,
+        retryAfterMs: 90_000,
+      })
+      storageMock.get.mockResolvedValue(storageMock.set.mock.lastCall![1])
+      await state.recordOutcome({
+        profileId: "one",
+        usageSucceeded: false,
+        now: 11000,
+        retryAfterMs: delay,
+      })
+      storageMock.get.mockResolvedValue(storageMock.set.mock.lastCall![1])
+      expect(await state.getEntry("one")).toMatchObject({
+        lastAttemptAt: 11000,
+        retryAfterMs: remaining,
+        consecutiveFailures: 2,
+      })
+      await state.recordOutcome({
+        profileId: "one",
+        usageSucceeded: false,
+        now: 120000,
+      })
+      storageMock.get.mockResolvedValue(storageMock.set.mock.lastCall![1])
+      expect(await state.getEntry("one")).not.toHaveProperty("retryAfterMs")
+    },
+  )
+
   it("stores the server retry-after window so the next attempt waits it out", async () => {
     await apiCredentialTelemetryBackoff.recordOutcome({
       profileId: "p1",

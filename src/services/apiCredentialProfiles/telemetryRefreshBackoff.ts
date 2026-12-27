@@ -181,23 +181,31 @@ class ApiCredentialTelemetryBackoffService {
   }): Promise<void> {
     const now = params.now ?? Date.now()
 
-    const retryAfterMs = coerceRetryAfterMs(params.retryAfterMs)
+    const delay = coerceRetryAfterMs(params.retryAfterMs)
     await this.state.update(
       params.profileId,
-      (previous) => ({
-        profileId: params.profileId,
-        ...(params.context ? { context: params.context } : {}),
-        consecutiveFailures: params.usageSucceeded
-          ? 0
-          : (previous && previous.context === params.context
-              ? previous.consecutiveFailures
-              : 0) + 1,
-        lastAttemptAt: now,
-        ...(params.usageSucceeded && params.sweepStartedAt !== undefined
-          ? { sweepStartedAt: params.sweepStartedAt }
-          : {}),
-        ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
-      }),
+      (previous) => {
+        const prior =
+          previous?.context === params.context ? previous : undefined
+        // Overlapping failures must neither drop nor restart a provider deadline.
+        const remaining =
+          !params.usageSucceeded && prior?.retryAfterMs
+            ? prior.lastAttemptAt + prior.retryAfterMs - now
+            : 0
+        const retryAfterMs = Math.max(delay ?? 0, remaining)
+        return {
+          profileId: params.profileId,
+          ...(params.context ? { context: params.context } : {}),
+          consecutiveFailures: params.usageSucceeded
+            ? 0
+            : (prior?.consecutiveFailures ?? 0) + 1,
+          lastAttemptAt: now,
+          ...(params.usageSucceeded && params.sweepStartedAt !== undefined
+            ? { sweepStartedAt: params.sweepStartedAt }
+            : {}),
+          ...(retryAfterMs > 0 ? { retryAfterMs } : {}),
+        }
+      },
       params.context
         ? async () => {
             // The query can change while a completed refresh waits for the profile lock.
