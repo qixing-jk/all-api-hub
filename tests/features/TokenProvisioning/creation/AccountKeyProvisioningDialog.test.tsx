@@ -14,7 +14,9 @@ import type { AccountKeyResourceEditorDialogProps } from "~/features/KeyManageme
 import { AccountKeyProvisioningDialog } from "~/features/TokenProvisioning/creation/AccountKeyProvisioningDialog"
 import type { OneTimeSecretDialog } from "~/features/TokenProvisioning/secretDelivery/OneTimeSecretDialog"
 import notify from "~/lib/notify"
+import * as jobActions from "~/services/accounts/accountKeyAutoProvisioning/addJobs"
 import { readAddJobs } from "~/services/accounts/accountKeyAutoProvisioning/addJobs"
+import * as identityService from "~/services/accounts/identity/accountIdentity"
 import { accountRequestIdentityFingerprint } from "~/services/accounts/identity/accountIdentity"
 import { AccountKeyResourceError } from "~/services/apiAdapters/contracts/accountKeyResource"
 import { ACCOUNT_KEY_AUTO_PROVISIONING_STORAGE_KEYS as keys } from "~/services/core/storageKeys"
@@ -22,12 +24,18 @@ import {
   ACCOUNT_KEY_AUTO_PROVISION_MODES as Modes,
   ADD_JOB_STATUSES as Status,
 } from "~/types/accountKeyAutoProvisioning"
+import { openApiCredentialProfilesPage, openKeysPage } from "~/utils/navigation"
 import { buildAccountKeyAddJob } from "~~/tests/test-utils/accountKeyAddJob"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 import {
   buildDisplaySiteData,
   buildSiteAccount,
 } from "~~/tests/test-utils/factories"
+
+vi.mock("~/utils/navigation", () => ({
+  openKeysPage: vi.fn(),
+  openApiCredentialProfilesPage: vi.fn(),
+}))
 
 const { prepare } = vi.hoisted(() => ({
   prepare: vi.fn(),
@@ -140,6 +148,140 @@ describe("account list key provisioning notices", () => {
     accountRequestIdentityFingerprint(
       buildSiteAccount({ site_type: account.siteType }),
     )
+  async function showNotice(
+    status: jobActions.AddJob["status"],
+    overrides: Partial<jobActions.AddJob> = {},
+  ) {
+    const job = { ...buildAccountKeyAddJob(account.id, status), ...overrides }
+    const storage = new Storage({ area: "local" })
+    await storage.set(keys.ADD_JOBS, [job])
+    render(
+      <ProvisioningNotices accounts={[account]} visibleIds={[account.id]}>
+        <AccountProvisioningNotice account={account} />
+      </ProvisioningNotices>,
+    )
+    return userEvent.setup()
+  }
+
+  it.each([
+    [Status.Verified, "backgroundKeys.verified"],
+    [Status.Lost, "backgroundKeys.lost"],
+    [Status.Changed, "backgroundKeys.changed"],
+    [Status.Saved, "keyManagement:provisioning.completed"],
+  ] as const)(
+    "opens key management and dismisses a %s result",
+    async (status, label) => {
+      const user = await showNotice(status)
+      expect(await screen.findByText(label)).toBeVisible()
+      await user.click(
+        screen.getByRole("button", { name: "account:actions.keyManagement" }),
+      )
+      expect(openKeysPage).toHaveBeenCalledWith(account.id)
+      await user.click(
+        screen.getByRole("button", { name: "common:actions.close" }),
+      )
+      await waitFor(async () => expect(await readAddJobs()).toEqual([]))
+    },
+  )
+
+  it.each([false, true])(
+    "opens the saved credential destination (unlinked %s)",
+    async (unlinked) => {
+      const user = await showNotice(Status.Saved, {
+        profileIds: unlinked ? ["a", "b"] : ["a"],
+        unlinked,
+      })
+      expect(
+        await screen.findByText(
+          unlinked ? "backgroundKeys.unlinked" : "backgroundKeys.stored",
+        ),
+      ).toBeVisible()
+      await user.click(
+        screen.getByRole("button", {
+          name: "keyManagement:actions.openApiProfiles",
+        }),
+      )
+      expect(openApiCredentialProfilesPage).toHaveBeenCalledWith({
+        profileId: unlinked ? undefined : "a",
+      })
+      expect(
+        screen.queryByRole("button", { name: "account:actions.keyManagement" }),
+      ).toBeNull()
+    },
+  )
+
+  it.each([Status.Queued, Status.Writing])(
+    "requests a stop while %s",
+    async (status) => {
+      const user = await showNotice(status)
+      await user.click(
+        await screen.findByRole("button", { name: "backgroundKeys.stop" }),
+      )
+      await waitFor(async () =>
+        expect((await readAddJobs())[0]).toMatchObject(
+          status === Status.Writing
+            ? { stopRequested: true }
+            : { status: Status.Stopped },
+        ),
+      )
+    },
+  )
+
+  it("hides another stop while finishing the current request", async () => {
+    await showNotice(Status.Writing, { stopRequested: true })
+    expect(await screen.findByText("backgroundKeys.stopping")).toBeVisible()
+    expect(
+      screen.queryByRole("button", { name: "backgroundKeys.stop" }),
+    ).toBeNull()
+  })
+
+  it.each([true, false])(
+    "reports a rejected action (busy %s)",
+    async (busy) => {
+      const action = vi
+        .spyOn(jobActions, "actOnAddJob")
+        .mockRejectedValueOnce(
+          busy
+            ? new AccountKeyResourceError({ code: "unavailable" })
+            : new Error("storage"),
+        )
+      try {
+        const user = await showNotice(Status.Queued)
+        await user.click(
+          await screen.findByRole("button", { name: "backgroundKeys.stop" }),
+        )
+        if (busy)
+          expect(notify.info).toHaveBeenCalledWith("backgroundKeys.busy", {
+            position: "top-center",
+          })
+        else
+          expect(notify.error).toHaveBeenCalledWith(
+            "keyManagement:native.editor.feedback.error",
+          )
+        expect((await readAddJobs())[0]?.status).toBe(Status.Queued)
+      } finally {
+        action.mockRestore()
+      }
+    },
+  )
+
+  it("keeps recovery blocked on an unreadable identity", async () => {
+    const lookup = vi
+      .spyOn(identityService, "accountRequestIdentityFingerprint")
+      .mockRejectedValueOnce(new Error("identity"))
+    try {
+      await showNotice(Status.Uncertain)
+      expect(
+        await screen.findByText("backgroundKeys.restoreIdentity"),
+      ).toBeVisible()
+      expect(
+        screen.getByRole("button", { name: "backgroundKeys.check" }),
+      ).toBeDisabled()
+    } finally {
+      lookup.mockRestore()
+    }
+  })
+
   it.each([
     [Status.Input, "keyManagement:provisioning.continue", { userId: "202" }],
     [

@@ -452,6 +452,65 @@ describe("interactive account key provisioning plans", () => {
     expect(create).toHaveBeenCalledOnce()
   })
 
+  it("returns the response immediately for background capture", async () => {
+    const { session } = setup()
+    session.provisioning.inspect.mockResolvedValueOnce({
+      requirements: [requirement("one")],
+      items: [],
+    })
+    session.provisioning.provision.mockResolvedValueOnce({
+      certainty: "applied",
+      value: { ref, createdSecret: { secret: "create-only" } },
+    } as never)
+    const plan = await prepareAccountKeyProvisioning(account, "all-groups", {
+      backgroundAdd: true,
+    })
+    expect(await plan.entries[0]!.create()).toMatchObject({
+      createdSecret: { secret: "create-only" },
+    })
+  })
+
+  it("applies caller and saved-account admission before creating", async () => {
+    setup()
+    const { get, job: inputJob } = await seedIdentityJob(Status.Input)
+    const previous = vi.fn(async () => {})
+    try {
+      prepareDefault.mockImplementationOnce(async (_account, options) => ({
+        kind: "ready",
+        create: async () => {
+          await options.beforeMutationDispatch()
+          expect(previous).toHaveBeenCalledOnce()
+          expect((await readAddJobs())[0]?.status).toBe(Status.Uncertain)
+          return { ref }
+        },
+      }))
+      const plan = await prepareAccountKeyProvisioning(account, "default", {
+        inputJob,
+        beforeMutationDispatch: previous,
+      })
+      await plan.entries[0]!.create()
+      expect((await readAddJobs())[0]?.completed).toEqual(["default"])
+    } finally {
+      get.mockRestore()
+    }
+  })
+
+  it("keeps a completed default requirement while inventory catches up", async () => {
+    setup()
+    const { get, job } = await seedIdentityJob(Status.Input)
+    try {
+      const inputJob = { ...job, completed: ["default"] }
+      await new Storage({ area: "local" }).set(keys.ADD_JOBS, [inputJob])
+      const plan = await prepareAccountKeyProvisioning(account, "default", {
+        inputJob,
+      })
+      expect(plan.entries).toHaveLength(0)
+      expect(prepareDefault).not.toHaveBeenCalled()
+    } finally {
+      get.mockRestore()
+    }
+  })
+
   it("returns response-only secrets to the foreground owner", async () => {
     const { session } = setup()
     session.provisioning.inspect.mockResolvedValueOnce({

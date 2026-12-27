@@ -10,6 +10,10 @@ import {
   updateAddJob,
 } from "~/services/accounts/accountKeyAutoProvisioning/addJobs"
 import {
+  provisioningUnavailable,
+  withProvisioningLock,
+} from "~/services/accounts/accountKeyAutoProvisioning/provisioningLock"
+import {
   checkAddJobBeforeRepair,
   createRepairAdmission,
 } from "~/services/accounts/accountKeyAutoProvisioning/repairGuard"
@@ -80,6 +84,7 @@ const oneTime = (accountId: string) =>
   })
 describe("adding an account with background key creation", () => {
   beforeEach(async () => {
+    vi.restoreAllMocks()
     await storage.remove(keys.ADD_JOBS)
     prepare.mockReset()
   })
@@ -147,6 +152,289 @@ describe("adding an account with background key creation", () => {
     }))
     await background.release()
     expect(await readAddJobs()).toEqual([replacement])
+  })
+
+  it("ignores stale list actions and empty cleanup", async () => {
+    await add()
+    const [queued] = await readAddJobs()
+    await actOnAddJob({ ...queued!, fingerprint: "old" }, Action.Stop)
+    await actOnAddJob(queued!, Action.Dismiss)
+    await forgetAddJobs(new Set())
+    expect(await readAddJobs()).toEqual([queued])
+    await actOnAddJob(queued!, Action.Stop)
+    await actOnAddJob(queued!, Action.Stop)
+    await actOnAddJob(queued!, Action.Dismiss)
+    expect((await readAddJobs())[0]?.status).toBe(Status.Stopped)
+  })
+
+  it("rejects concurrent local repairs without Web Locks", async () => {
+    vi.stubGlobal("navigator", {})
+    try {
+      await withProvisioningLock("busy", async () => {
+        await expect(
+          withProvisioningLock("busy", async () => true),
+        ).rejects.toThrow()
+      })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it("ignores stale editors and prevents resubmitting completed requirements", async () => {
+    const id = await add()
+    const account = (await accountQueries.getAccountById(id))!
+    const job = await updateAddJob(id, (current) => ({
+      ...current,
+      status: Status.Input,
+      completed: ["first"],
+    }))
+    await expect(
+      checkAddJobBeforeRepair(account, { ...job!, updatedAt: 0 }),
+    ).rejects.toThrow()
+    const guard = await checkAddJobBeforeRepair(account, job!)
+    const write = vi.fn()
+    await expect(guard.run(write, "first")).rejects.toThrow()
+    await expect(guard.run(write)).rejects.toThrow()
+    expect(write).not.toHaveBeenCalled()
+    const requestId = crypto.randomUUID()
+    const handoff =
+      await guard.beforeMutationDispatch!.repairHandoff!(requestId)
+    for (const [owner, request] of [
+      [id, requestId],
+      [id, undefined],
+      [undefined, requestId],
+    ]) {
+      const receiver = createRepairAdmission(
+        owner,
+        request,
+        handoff.repairFingerprint,
+        undefined,
+      )
+      expect(await receiver.admit()).toBe(false)
+    }
+  })
+
+  it("restores a direct rejection and permits a corrected submission", async () => {
+    const id = await add()
+    const account = (await accountQueries.getAccountById(id))!
+    const job = await updateAddJob(id, (current) => ({
+      ...current,
+      status: Status.Input,
+    }))
+    const guard = await checkAddJobBeforeRepair(account, job!)
+    await expect(
+      guard.run(async () => {
+        await guard.beforeMutationDispatch!()
+        throw provisioningUnavailable()
+      }, "first"),
+    ).rejects.toThrow()
+    expect((await readAddJobs())[0]?.status).toBe(Status.Input)
+    await guard.run(async () => guard.beforeMutationDispatch!(), "first")
+    expect((await readAddJobs())[0]?.completed).toEqual(["first"])
+  })
+
+  it("keeps a confirmed response when recording completion fails", async () => {
+    const id = await add()
+    const account = (await accountQueries.getAccountById(id))!
+    const job = await updateAddJob(id, (current) => ({
+      ...current,
+      status: Status.Input,
+    }))
+    const guard = await checkAddJobBeforeRepair(account, job!)
+    await expect(
+      guard.run(async () => {
+        await guard.beforeMutationDispatch!()
+        vi.spyOn(browser.storage.local, "get").mockRejectedValueOnce(
+          new Error("read failed"),
+        )
+        return "confirmed"
+      }, "first"),
+    ).resolves.toBe("confirmed")
+    expect((await readAddJobs())[0]?.status).toBe(Status.Uncertain)
+  })
+
+  it("does not hand off a superseded local submission", async () => {
+    const id = await add()
+    const account = (await accountQueries.getAccountById(id))!
+    const job = await updateAddJob(id, (current) => ({
+      ...current,
+      status: Status.Input,
+    }))
+    const guard = await checkAddJobBeforeRepair(account, job!)
+    await expect(
+      guard.run(async () => {
+        await guard.beforeMutationDispatch!()
+        await updateAddJob(id, (current) => ({
+          ...current,
+          status: Status.Verified,
+          repairClaim: undefined,
+        }))
+        await guard.beforeMutationDispatch!.repairHandoff!(crypto.randomUUID())
+      }, "first"),
+    ).rejects.toThrow()
+    expect((await readAddJobs())[0]?.status).toBe(Status.Verified)
+  })
+
+  it("preserves a later resolution while the check reads inventory", async () => {
+    const { id } = await checkDuringRepair(false)
+    prepare.mockImplementationOnce(async () => {
+      await updateAddJob(id, (current) => ({
+        ...current,
+        status: Status.Input,
+        pending: undefined,
+      }))
+      return { coveredCount: 1, coveredKeys: new Set(["second"]), entries: [] }
+    })
+    await resumeAddJobs()
+    expect((await readAddJobs())[0]?.status).toBe(Status.Input)
+  })
+
+  it("ignores a superseded interrupted delivery when the session read finishes", async () => {
+    const id = await add()
+    await updateAddJob(id, (current) => ({
+      ...current,
+      status: Status.Writing,
+      pending: "first",
+      deliveryId: "first",
+    }))
+    const get = browserStorage.getSessionStorageValues
+    vi.spyOn(browserStorage, "getSessionStorageValues")
+      .mockImplementationOnce(get)
+      .mockImplementationOnce(async () => {
+        await updateAddJob(id, (current) => ({
+          ...current,
+          deliveryId: "newer",
+        }))
+        return {}
+      })
+    await resumeAddJobs()
+    expect((await readAddJobs())[0]).toMatchObject({
+      status: Status.Writing,
+      deliveryId: "newer",
+    })
+  })
+
+  it("preserves Stop if the in-flight request is rejected before applying", async () => {
+    await add()
+    const create = vi.fn().mockImplementation(async () => {
+      const [writing] = await readAddJobs()
+      await actOnAddJob(writing!, Action.Stop)
+      throw provisioningUnavailable()
+    })
+    prepare.mockResolvedValue({
+      coveredCount: 0,
+      entries: [{ key: "first", label: "first", create }],
+    })
+    await resumeAddJobs()
+    expect((await readAddJobs())[0]?.status).toBe(Status.Stopped)
+  })
+
+  it.each([true, false])(
+    "keeps a stopped job when inspection completes (editor %s)",
+    async (editor) => {
+      const id = await add()
+      prepare.mockImplementationOnce(async () => {
+        const [queued] = await readAddJobs()
+        await actOnAddJob(queued!, Action.Stop)
+        return {
+          coveredCount: 0,
+          entries: editor
+            ? [
+                {
+                  key: "first",
+                  label: "first",
+                  editor: {} as never,
+                  create: vi.fn(),
+                },
+              ]
+            : [],
+        }
+      })
+      await resumeAddJobs()
+      expect(
+        (await readAddJobs()).find((job) => job.accountId === id)?.status,
+      ).toBe(Status.Stopped)
+    },
+  )
+
+  it("skips disabled accounts before inventory", async () => {
+    const id = await add()
+    await accountMutations.setAccountDisabled(id, true)
+    await resumeAddJobs()
+    expect(prepare).not.toHaveBeenCalled()
+    expect((await readAddJobs())[0]?.status).toBe(Status.Changed)
+  })
+
+  it("reports a missing one-time response without sending again", async () => {
+    await accountMutations.addAccountWithProvisioning(
+      buildSiteAccount({ site_type: SITE_TYPES.AIHUBMIX }),
+      Modes.Default,
+    )
+    const create = vi.fn().mockResolvedValue({})
+    prepare.mockResolvedValue({
+      coveredCount: 0,
+      entries: [{ key: "default", label: "default", create }],
+    })
+    await resumeAddJobs()
+    await resumeAddJobs()
+    expect(create).toHaveBeenCalledOnce()
+    expect((await readAddJobs())[0]?.status).toBe(Status.Lost)
+  })
+
+  it.each(["read", "save", "stop", "lost"] as const)(
+    "recovers session delivery after %s",
+    async (scenario) => {
+      const id = await add()
+      const capture = vi
+        .spyOn(apiCredentialProfilesStorage, "captureProfile")
+        .mockRejectedValueOnce(new Error("storage full"))
+      const create = vi.fn().mockResolvedValue({ createdSecret: oneTime(id) })
+      prepare.mockResolvedValue({
+        coveredCount: 0,
+        entries: [{ key: "first", label: "first", create }],
+      })
+      await resumeAddJobs()
+      const [job] = await readAddJobs()
+      expect(job?.status).toBe(Status.Temporary)
+      await actOnAddJob(job!, Action.RetryCapture)
+      if (scenario === "read") {
+        const get = browserStorage.getSessionStorageValues
+        vi.spyOn(browserStorage, "getSessionStorageValues")
+          .mockImplementationOnce(get)
+          .mockRejectedValueOnce(new Error("offline"))
+      }
+      if (scenario === "save")
+        capture.mockRejectedValueOnce(new Error("still full"))
+      if (scenario === "stop")
+        await updateAddJob(id, (current) => ({
+          ...current,
+          stopRequested: true,
+        }))
+      if (scenario === "lost")
+        await browserStorage.setSessionStorageValues({
+          [keys.ADD_SECRET_PREFIX + id]: { deliveryId: "another" },
+        })
+      await resumeAddJobs()
+      expect(create).toHaveBeenCalledOnce()
+      expect((await readAddJobs())[0]?.status).toBe(
+        scenario === "stop"
+          ? Status.Stopped
+          : scenario === "lost"
+            ? Status.Lost
+            : Status.Temporary,
+      )
+    },
+  )
+
+  it("keeps account deletion successful on a session cleanup failure", async () => {
+    const id = await add()
+    vi.spyOn(
+      browserStorage,
+      "removeSessionStorageValues",
+    ).mockRejectedValueOnce(new Error("unavailable"))
+    await accountMutations.deleteAccount(id)
+    expect(await accountQueries.getAccountById(id)).toBeNull()
+    expect(await readAddJobs()).toEqual([])
   })
 
   it("transfers a direct claim to its permitted browser fallback", async () => {
