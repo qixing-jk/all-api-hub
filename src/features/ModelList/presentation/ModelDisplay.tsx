@@ -146,17 +146,21 @@ const locateComparisonGroup: CalculateViewLocation = ({
   return null
 }
 
-/** Keep a reordered offer below the pinned header and any still-visible toolbar. */
+/** Keep a reordered offer below the header, toolbar and pinned price preview. */
 function keepComparisonOfferVisible(element: HTMLElement) {
   const header = document.querySelector("[data-options-header]")
-  const toolbar = element
-    .closest("[data-model-source]")
-    ?.querySelector("[data-model-toolbar]")
+  const source = element.closest("[data-model-source]")
+  const toolbar = source?.querySelector("[data-model-toolbar]")
+  const preview = source?.querySelector("[data-model-price-preview]")
 
   const correctOverlap = () => {
     const visibleTop = Math.max(
       header?.getBoundingClientRect().bottom ?? 0,
       toolbar?.getBoundingClientRect().bottom ?? 0,
+      // The time editor changes height and scrolls with the page below lg.
+      preview && getComputedStyle(preview).position === "sticky"
+        ? preview.getBoundingClientRect().bottom
+        : 0,
     )
     const row = element.getBoundingClientRect()
     // The scroll margin can also leave the price below a short viewport.

@@ -783,6 +783,26 @@ describe("ModelDisplay", () => {
           expect.objectContaining({ index: 1 }),
         ),
       )
+      const locate = scrollIntoViewSpy.mock.lastCall?.[0].calculateViewLocation
+      if (showPriceComparisonGroups) {
+        const viewport = {
+          viewportTop: 100,
+          viewportBottom: 600,
+          locationParams: { index: 1, behavior: "auto" },
+        }
+        // Mount groups beyond either edge without moving a group that spans the viewport.
+        expect(locate({ ...viewport, itemTop: 0, itemBottom: 100 })).toEqual({
+          ...viewport.locationParams,
+          align: "start",
+        })
+        expect(locate({ ...viewport, itemTop: 600, itemBottom: 800 })).toEqual({
+          ...viewport.locationParams,
+          align: "end",
+        })
+        expect(locate({ ...viewport, itemTop: 0, itemBottom: 800 })).toBeNull()
+      } else {
+        expect(locate).toBeUndefined()
+      }
       expect(
         screen
           .getByRole("button", { name: "change-group-first" })
@@ -794,6 +814,31 @@ describe("ModelDisplay", () => {
   it.each([
     { grouped: false, toolbarBottom: 132, rowTop: 123, offset: 0 },
     { grouped: true, toolbarBottom: 132, rowTop: 123, offset: -9 },
+    {
+      grouped: true,
+      toolbarBottom: 132,
+      previewBottom: 174,
+      rowTop: 208,
+      rowHeight: window.innerHeight,
+      offset: 34,
+    },
+    {
+      grouped: true,
+      toolbarBottom: 132,
+      previewBottom: 292,
+      rowTop: 132,
+      rowHeight: window.innerHeight,
+      offset: -160,
+    },
+    {
+      grouped: true,
+      toolbarBottom: 132,
+      previewBottom: 292,
+      previewPosition: "static" as const,
+      rowTop: 208,
+      rowHeight: window.innerHeight,
+      offset: 76,
+    },
     { grouped: true, toolbarBottom: -6, rowTop: 54, offset: -6 },
     { grouped: true, toolbarBottom: -6, rowTop: 78, offset: 0 },
     {
@@ -804,10 +849,13 @@ describe("ModelDisplay", () => {
     },
     { grouped: true, toolbarBottom: -6, rowTop: 60, offset: 0, settledTop: 39 },
   ])(
-    "reveals the reordered card at $rowTop with toolbar bottom $toolbarBottom (grouped: $grouped)",
+    "reveals the reordered card at $rowTop with toolbar bottom $toolbarBottom and scroll offset $offset (grouped: $grouped)",
     async ({
       grouped: showPriceComparisonGroups,
       toolbarBottom,
+      previewBottom,
+      previewPosition = "sticky" as const,
+      rowHeight = 200,
       rowTop,
       offset,
       settledTop,
@@ -832,6 +880,14 @@ describe("ModelDisplay", () => {
         <div data-model-source="first">
           <header data-options-header="">Options</header>
           <div data-model-toolbar="">Filters</div>
+          {previewBottom && (
+            <section
+              data-model-price-preview=""
+              style={{ position: previewPosition }}
+            >
+              Preview
+            </section>
+          )}
           <ModelDisplay {...props} models={models} />
         </div>
       )
@@ -848,15 +904,29 @@ describe("ModelDisplay", () => {
         screen.getByText("Filters"),
         "getBoundingClientRect",
       ).mockReturnValue(new DOMRect(0, toolbarBottom - 72, 568, 72))
+      if (previewBottom) {
+        vi.spyOn(
+          screen.getByText("Preview"),
+          "getBoundingClientRect",
+        ).mockReturnValue(
+          new DOMRect(0, toolbarBottom, 568, previewBottom - toolbarBottom),
+        )
+      }
       const rowBounds = vi
         .spyOn(row, "getBoundingClientRect")
-        .mockReturnValue(new DOMRect(0, rowTop, 568, 200))
+        .mockReturnValue(new DOMRect(0, rowTop, 568, rowHeight))
       row.scrollIntoView = vi.fn()
       await user.click(trigger)
       expect(onModelGroupChange).toHaveBeenCalledWith(
         "account:first:gpt-4o-mini",
         "vip",
       )
+      vi.useFakeTimers({
+        toFake: ["requestAnimationFrame", "cancelAnimationFrame"],
+      })
+      onTestFinished(() => {
+        vi.useRealTimers()
+      })
       view.rerender(list([second, { ...first, effectiveGroup: "vip" }]))
       const changedRow = screen
         .getByRole("button", { name: "change-group-first" })
@@ -870,13 +940,13 @@ describe("ModelDisplay", () => {
         })
       if (settledTop !== undefined) {
         // The first paint is clear, then a preceding offer loses one line.
+        vi.advanceTimersToNextFrame()
         rowBounds.mockReturnValue(new DOMRect(0, settledTop, 568, 200))
-        await waitFor(() =>
-          expect(scrollBy).toHaveBeenCalledExactlyOnceWith({
-            top: -21,
-            behavior: "instant",
-          }),
-        )
+        vi.advanceTimersToNextFrame()
+        expect(scrollBy).toHaveBeenCalledExactlyOnceWith({
+          top: -21,
+          behavior: "instant",
+        })
       }
       expect(row.scrollIntoView).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
@@ -890,6 +960,10 @@ describe("ModelDisplay", () => {
       ).not.toHaveAttribute("data-group-change-highlight")
       view.unmount()
       expect(changedRow).not.toHaveAttribute("data-group-change-highlight")
+      scrollBy.mockClear()
+      vi.advanceTimersToNextFrame()
+      vi.advanceTimersToNextFrame()
+      expect(scrollBy).not.toHaveBeenCalled()
     },
   )
   beforeEach(() => {
