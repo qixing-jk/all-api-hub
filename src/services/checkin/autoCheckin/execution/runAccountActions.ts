@@ -6,6 +6,7 @@ import {
 } from "~/constants/checkIn"
 import { accountCheckInState } from "~/services/accounts/accountStorage/accountCheckInState"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
+import { hasSameAccountRequestIdentity } from "~/services/accounts/identity/accountIdentity"
 import { buildAccountDisplayNameMap } from "~/services/accounts/utils/accountDisplayName"
 import { preserveCheckinAwards } from "~/services/checkin/autoCheckin/awards"
 import {
@@ -46,7 +47,10 @@ import {
 } from "~/services/checkin/autoCheckin/resultReconciliation"
 import { refreshSelectedStatus } from "~/services/checkin/autoCheckin/scheduling/refresh"
 import { mergeRunResults } from "~/services/checkin/autoCheckin/scheduling/retryQueue"
-import { autoCheckinStorage } from "~/services/checkin/autoCheckin/storage"
+import {
+  autoCheckinStorage,
+  type AutoCheckinStatusUpdate,
+} from "~/services/checkin/autoCheckin/storage"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import { userPreferences } from "~/services/preferences/userPreferences"
 import { type ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
@@ -329,9 +333,9 @@ export async function verifyAccountStatus(
   if (!selectedMethodId || !selectedStatus || !verifiedToday)
     return unknownStatus
 
-  const statusUpdate = await autoCheckinStorage.updateStatus<
+  const publish: AutoCheckinStatusUpdate<
     typeof verifiedToday | "unknown" | "method_changed"
-  >((current) => {
+  > = (current) => {
     // Waiting for another writer can carry a valid read across the site's reset.
     const now = Date.now()
     if (!isCheckInMethodStatusCurrent(selectedMethodId, selectedStatus, now))
@@ -514,9 +518,25 @@ export async function verifyAccountStatus(
         ),
       },
     }
-  })
+  }
 
-  if (!statusUpdate.ok || !statusUpdate.result) return notSaved()
+  // A saved entry can change users after the observation was persisted.
+  // Keep the same account-before-history lock order as receipt publication.
+  const statusUpdate =
+    selectedMethodId === AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn
+      ? await accountCheckInState.withLockedCheckInAccounts(
+          async (accounts) => {
+            if (
+              !accounts.some((current) =>
+                hasSameAccountRequestIdentity(current, account),
+              )
+            )
+              return null
+            return autoCheckinStorage.updateStatus(publish)
+          },
+        )
+      : await autoCheckinStorage.updateStatus(publish)
+  if (!statusUpdate?.ok || !statusUpdate.result) return notSaved()
   if (statusUpdate.result === "unknown") return unknownStatus
   if (statusUpdate.result === "method_changed")
     return {

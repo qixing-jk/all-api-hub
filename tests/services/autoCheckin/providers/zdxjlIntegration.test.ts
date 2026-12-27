@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
+import { accountCheckInState } from "~/services/accounts/accountStorage/accountCheckInState"
 import { accountConfigStore } from "~/services/accounts/accountStorage/accountConfigStore"
 import { accountRefresh } from "~/services/accounts/accountStorage/accountRefresh"
 import { CURRENT_CONFIG_VERSION } from "~/services/accounts/migrations/accountDataMigration"
@@ -192,12 +193,15 @@ describe("Zdxjl discovery and execution", () => {
       fetchMock.mockResolvedValueOnce(state(false))
     })
 
+    const replaceUser = () =>
+      accountConfigStore.mutate((config) => {
+        config.accounts[0]!.account_info.id = "another-user"
+        return { changed: true, result: undefined }
+      })
+
     it("does not publish a receipt under a replacement user", async () => {
       fetchMock.mockImplementationOnce(async () => {
-        await accountConfigStore.mutate((config) => {
-          config.accounts[0]!.account_info.id = "another-user"
-          return { changed: true, result: undefined }
-        })
+        await replaceUser()
         return Response.json({ amount: 1 })
       })
       await run()
@@ -207,6 +211,31 @@ describe("Zdxjl discovery and execution", () => {
         reasonCode: "account_unavailable",
       })
       expect(accountRefresh.refreshAccount).not.toHaveBeenCalled()
+    })
+
+    it("rejects verification if the entry changes users between saving the observation and publishing history", async () => {
+      await autoCheckinStorage.updateStatus(() => ({
+        patch: { perAccount: {} },
+      }))
+      const save =
+        accountCheckInState.prepareAccountForSelectedCheckIn.bind(
+          accountCheckInState,
+        )
+      vi.spyOn(
+        accountCheckInState,
+        "prepareAccountForSelectedCheckIn",
+      ).mockImplementationOnce(async (...args) => {
+        const saved = await save(...args)
+        await replaceUser()
+        return saved
+      })
+      fetchMock.mockReset().mockResolvedValueOnce(state(true))
+      await expect(verify()).resolves.toMatchObject({
+        success: false,
+        outcome: "not_saved",
+      })
+      expect(methods()).toEqual(["GET"])
+      expect(await history()).toBeUndefined()
     })
 
     it.each(
@@ -544,12 +573,16 @@ describe("Zdxjl discovery and execution", () => {
       globalAutomaticExecutionEnabled: true,
       context: command(),
     })
-    await vi.advanceTimersByTimeAsync(30_000)
+    await vi.advanceTimersByTimeAsync(14_999)
+    const signal = fetchMock.mock.calls[0]?.[1]?.signal
+    expect(signal?.aborted).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(signal?.aborted).toBe(true)
+    expect(await run).toMatchObject({ kind: "blocked" })
+    await vi.advanceTimersByTimeAsync(15_000)
     expect(fetchMock.mock.calls.map(([, init]) => init?.method)).toEqual([
       "GET",
     ])
-    expect(fetchMock.mock.calls[0]?.[1]?.signal?.aborted).toBe(true)
-    expect(await run).toMatchObject({ kind: "blocked" })
   })
 
   it("keeps an explicit missing-route rejection definitive", async () => {
