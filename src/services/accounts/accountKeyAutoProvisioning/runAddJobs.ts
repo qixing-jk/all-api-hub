@@ -128,14 +128,23 @@ async function capture(
     // Deletion can finish while the provider request is in flight. Admit
     // library capture against the same queue and account snapshot as deletion.
     let owned = false
+    let sameIdentity = false
     await updateAttempt(job, async (current) => {
       if (current.status !== Status.Writing && current.status !== Status.Retry)
         return
-      owned = (await accountConfigStore.read()).accounts.some(
-        (account) => account.id === current.accountId,
+      const account = (await accountConfigStore.read()).accounts.find(
+        (item) => item.id === current.accountId,
       )
+      if (!account) return
+      owned = true
+      sameIdentity =
+        (await accountRequestIdentityFingerprint(account)) ===
+        current.identityFingerprint
     })
     if (!owned) return {}
+    // Keep the response recoverable in this session for the original login.
+    if (!sameIdentity)
+      throw new Error("Account identity changed during key creation")
     const result = await captureProfileFromAccountToken(
       creationProfileInput(secret),
     )

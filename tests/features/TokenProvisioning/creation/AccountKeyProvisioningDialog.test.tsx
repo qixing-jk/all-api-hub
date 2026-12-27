@@ -31,6 +31,7 @@ import {
   buildDisplaySiteData,
   buildSiteAccount,
 } from "~~/tests/test-utils/factories"
+import { render as renderWithProviders } from "~~/tests/test-utils/render"
 
 vi.mock("~/utils/navigation", () => ({
   openKeysPage: vi.fn(),
@@ -45,7 +46,8 @@ vi.spyOn(notify, "info")
 vi.spyOn(notify, "error")
 vi.spyOn(notify, "loading")
 vi.spyOn(notify, "dismiss")
-vi.mock("react-i18next", () => ({
+vi.mock("react-i18next", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react-i18next")>()),
   useTranslation: () => ({
     t: (key: string, options?: Record<string, unknown>) =>
       key === "keyManagement:provisioning.progress"
@@ -145,6 +147,8 @@ const setup = () => {
 
 describe("account list key provisioning notices", () => {
   beforeEach(() => {
+    vi.mocked(notify.info).mockClear()
+    vi.mocked(notify.error).mockClear()
     vi.mocked(openKeysPage).mockClear()
     vi.mocked(openApiCredentialProfilesPage).mockClear()
   })
@@ -160,7 +164,7 @@ describe("account list key provisioning notices", () => {
     const job = { ...buildAccountKeyAddJob(account.id, status), ...overrides }
     const storage = new Storage({ area: "local" })
     await storage.set(keys.ADD_JOBS, [job])
-    render(
+    renderWithProviders(
       <ProvisioningNotices accounts={[account]} visibleIds={[account.id]}>
         <AccountProvisioningNotice account={account} />
       </ProvisioningNotices>,
@@ -311,7 +315,9 @@ describe("account list key provisioning notices", () => {
       )
       const user = userEvent.setup()
       try {
-        const { rerender } = render(notice({ ...account, ...change }))
+        const { rerender } = renderWithProviders(
+          notice({ ...account, ...change }),
+        )
         const button = await screen.findByRole("button", { name: label })
         await user.click(button)
         expect(button).toBeDisabled()
@@ -356,7 +362,7 @@ describe("account list key provisioning notices", () => {
         </ProvisioningNotices>
       )
       try {
-        const { rerender, unmount } = render(
+        const { rerender, unmount } = renderWithProviders(
           notice({ ...account, disabled, token: "" }),
         )
         const button = await screen.findByRole("button", { name: label })
@@ -417,7 +423,7 @@ describe("account list key provisioning notices", () => {
           {visible && <AccountProvisioningNotice account={account} />}
         </ProvisioningNotices>
       )
-      const { rerender } = render(list(true))
+      const { rerender } = renderWithProviders(list(true))
       const button = await screen.findByRole("button", {
         name: "keyManagement:provisioning.continue",
       })
@@ -457,7 +463,7 @@ describe("account list key provisioning notices", () => {
       const storage = new Storage({ area: "local" })
       await storage.set(keys.ADD_JOBS, [job])
       try {
-        render(
+        renderWithProviders(
           <ProvisioningNotices accounts={[account]} visibleIds={[account.id]}>
             <AccountProvisioningNotice account={account} />
           </ProvisioningNotices>,
