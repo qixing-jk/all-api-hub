@@ -822,6 +822,7 @@ describe("ModelDisplay", () => {
     offset: number
     settledTop?: number
     input?: Event
+    inputTarget?: EventTarget
     userScrolled?: boolean
   }>([
     { grouped: false, toolbarBottom: 132, rowTop: 123, offset: 0 },
@@ -859,20 +860,33 @@ describe("ModelDisplay", () => {
       rowTop: window.innerHeight - 50,
       offset: 150,
     },
-    { grouped: true, toolbarBottom: -6, rowTop: 60, offset: 0, settledTop: 39 },
-    {
+    ...[
+      {},
+      { input: new KeyboardEvent("keydown", { key: "Shift", bubbles: true }) },
+      { input: new PointerEvent("pointerdown", { bubbles: true }) },
+      { input: new Event("scroll"), inputTarget: document },
+    ].map((scenario) => ({
       grouped: true,
       toolbarBottom: -6,
       rowTop: 60,
       offset: 0,
       settledTop: 39,
-      input: new KeyboardEvent("keydown", { key: "Shift", bubbles: true }),
-    },
+      ...scenario,
+    })),
     ...[
-      new WheelEvent("wheel", { deltaY: 100, bubbles: true }),
-      new Event("touchmove", { bubbles: true }),
-      new KeyboardEvent("keydown", { key: "PageDown", bubbles: true }),
-    ].map((input) => ({
+      { input: new WheelEvent("wheel", { deltaY: 100, bubbles: true }) },
+      { input: new Event("touchmove", { bubbles: true }) },
+      {
+        input: new KeyboardEvent("keydown", { key: "PageDown", bubbles: true }),
+      },
+      {
+        input: new PointerEvent("pointerdown", {
+          bubbles: true,
+          clientX: 1272,
+        }),
+        inputTarget: document.documentElement,
+      },
+    ].map((scenario) => ({
       grouped: true,
       toolbarBottom: 132,
       previewBottom: 174,
@@ -880,7 +894,7 @@ describe("ModelDisplay", () => {
       rowHeight: window.innerHeight,
       offset: 0,
       settledTop: 74,
-      input,
+      ...scenario,
       userScrolled: true,
     })),
   ])(
@@ -895,6 +909,7 @@ describe("ModelDisplay", () => {
       offset,
       settledTop,
       input,
+      inputTarget,
       userScrolled,
     }) => {
       const user = userEvent.setup()
@@ -977,7 +992,7 @@ describe("ModelDisplay", () => {
         })
       if (settledTop !== undefined) {
         vi.advanceTimersToNextFrame()
-        if (input) row.dispatchEvent(input)
+        if (input) (inputTarget ?? row).dispatchEvent(input)
         rowBounds.mockReturnValue(new DOMRect(0, settledTop, 568, rowHeight))
         vi.advanceTimersToNextFrame()
         if (userScrolled) {

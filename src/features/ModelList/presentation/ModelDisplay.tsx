@@ -193,6 +193,14 @@ function keepComparisonOfferVisible(element: HTMLElement) {
   window.addEventListener("wheel", interrupt, options)
   window.addEventListener("touchmove", interrupt, options)
   window.addEventListener(
+    "pointerdown",
+    (event) => {
+      // Chromium targets the root element when a native scrollbar drag starts.
+      if (event.target === document.documentElement) interrupt()
+    },
+    options,
+  )
+  window.addEventListener(
     "keydown",
     (event) => {
       if (verticalScrollKeys.has(event.key)) interrupt()
