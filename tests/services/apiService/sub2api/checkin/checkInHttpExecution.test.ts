@@ -56,6 +56,7 @@ import { userCommandExecution } from "~~/tests/services/protectionBypass/fixture
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
 import { installCheckInPageFetch } from "~~/tests/test-utils/checkInPageFetch"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
+import { availableHqbWidget } from "~~/tests/test-utils/hqbWidget"
 
 type HttpReply = { status: number; body: unknown }
 
@@ -474,6 +475,18 @@ const statusProtocols: HttpCheckInProtocol[] = [
       }
     },
     receipt: () => ({ code: 0, data: { amount: 50 } }),
+  },
+  {
+    name: "Huaqiangbei",
+    methodId: AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn,
+    statusPath: "/api/checkin/status",
+    status: (checked) => ({
+      ...availableHqbWidget,
+      checked,
+      today_amount: 8.75,
+      balance: 12.75,
+    }),
+    receipt: () => ({ code: 0, data: { amount: 8.75, balance: 12.75 } }),
   },
   {
     name: "OmniAi",
