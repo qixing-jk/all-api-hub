@@ -87,6 +87,19 @@ it("reports a trusted verification 429 before releasing the slot, and never repe
   await vi.advanceTimersByTimeAsync(60000)
   expect(post).toHaveBeenCalledOnce()
 })
+it("discards a verification received on the previous day even within the admission deadline", async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date(2026, 11, 27, 0, 0, 1))
+  const send = vi.fn()
+  await expect(
+    verifiedDelivery("https://midnight.example", async () => async () => {})(
+      send,
+      Date.now() - 2000,
+    ),
+  ).rejects.toMatchObject({ dispatched: false })
+  expect(send).not.toHaveBeenCalled()
+})
+
 it("drops an expired token and a token outlived by a later cooldown without posting", async () => {
   vi.useFakeTimers()
   const url = "https://expired.example"

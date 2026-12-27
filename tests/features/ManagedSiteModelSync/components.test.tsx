@@ -1,15 +1,9 @@
-import {
-  act,
-  fireEvent,
-  render as rtlRender,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react"
-import type { ReactNode } from "react"
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import type { ReactElement } from "react"
 import { I18nextProvider } from "react-i18next"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { SiteRequestFeedback } from "~/components/SiteRequestFeedback"
 import ActionBar, {
   ModelSyncSelectionDock,
 } from "~/features/ManagedSiteModelSync/commands/ActionBar"
@@ -28,6 +22,7 @@ import {
   SITE_REQUEST_WAIT_REASONS,
 } from "~/services/apiTransport/requestScheduling"
 import { getManagedResourceRefKey } from "~/services/managedSites/managedResourceIdentity"
+import { sendModelSyncMessage } from "~/services/models/modelSync/messaging"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
   PRODUCT_ANALYTICS_ENTRYPOINTS,
@@ -36,6 +31,11 @@ import {
 } from "~/services/productAnalytics/contracts"
 import { testI18n } from "~~/tests/test-utils/i18n"
 import { modelResourceRef } from "~~/tests/test-utils/managedModelResource"
+import { render as renderWithProviders } from "~~/tests/test-utils/render"
+
+vi.mock("~/services/models/modelSync/messaging", () => ({
+  sendModelSyncMessage: vi.fn(),
+}))
 
 const { trackStartedMock } = vi.hoisted(() => ({
   trackStartedMock: vi.fn(),
@@ -61,8 +61,11 @@ vi.mock("~/features/ManagedSiteWidgets/ManagedSiteChannelLinkButton", () => ({
   ),
 }))
 
-function render(ui: ReactNode) {
-  return rtlRender(<I18nextProvider i18n={testI18n}>{ui}</I18nextProvider>)
+function render(ui: ReactElement) {
+  return renderWithProviders(ui, {
+    withUserPreferencesProvider: false,
+    withThemeProvider: false,
+  })
 }
 
 describe("ManagedSiteModelSync components", () => {
@@ -144,6 +147,54 @@ describe("ManagedSiteModelSync components", () => {
     }
   })
 
+  it("delays ordinary queue hints, cancels waiting work and reports the default retry state", () => {
+    vi.useFakeTimers()
+    try {
+      const cancel = vi.fn()
+      const { rerender } = render(
+        <SiteRequestFeedback
+          wait={{
+            source: SITE_REQUEST_SOURCES.Detection,
+            id: 1,
+            reason: SITE_REQUEST_WAIT_REASONS.Capacity,
+            queuedAt: Date.now(),
+          }}
+          onCancel={cancel}
+        />,
+      )
+      expect(screen.queryByRole("note")).toBeNull()
+      act(() => vi.advanceTimersByTime(1000))
+      expect(screen.getByText("common:siteWait.queued")).toBeVisible()
+      fireEvent.click(
+        screen.getByRole("button", { name: "common:siteWait.cancel" }),
+      )
+      expect(cancel).toHaveBeenCalledOnce()
+      rerender(<SiteRequestFeedback retryAt={Date.now() + 10000} />)
+      expect(screen.getByText("common:siteWait.limited")).toBeVisible()
+      rerender(<SiteRequestFeedback />)
+      expect(screen.queryByRole("note")).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("shows the retrying label for unfinished channels", () => {
+    render(
+      <ActionBar
+        isRunning
+        includesLimited
+        failedCount={1}
+        activeAction={MANAGED_SITE_MODEL_SYNC_ACTIONS.RETRY_FAILED}
+        onRunAll={vi.fn()}
+        onRetryFailed={vi.fn()}
+        onRefresh={vi.fn()}
+      />,
+    )
+    expect(
+      screen.getByRole("button", { name: "common:status.retrying" }),
+    ).toBeDisabled()
+  })
+
   it("shows a static inventory wait and a batch-wide cancellation action", () => {
     const { container } = render(
       <ProgressCard
@@ -165,6 +216,12 @@ describe("ManagedSiteModelSync components", () => {
     expect(
       screen.getByRole("button", { name: "common:siteWait.cancelBatch" }),
     ).toBeVisible()
+    fireEvent.click(
+      screen.getByRole("button", { name: "common:siteWait.cancelBatch" }),
+    )
+    expect(sendModelSyncMessage).toHaveBeenCalledWith("modelSync:cancelWait", {
+      id: 4,
+    })
     expect(container.querySelector(".animate-spin")).toBeNull()
     expect(container.querySelector('[data-slot="card"]')).toHaveClass(
       "bg-warning-soft",

@@ -266,6 +266,8 @@ interface CheckinAccountResultBase {
   executionReceiptId?: string
   /** Normalized site and user of an unresolved claim that cannot be repeated. */
   pendingClaimIdentity?: string
+  /** Origin that returned the cooldown, independent of later account edits. */
+  siteRetryOrigin?: string
   /** Local executions whose confirmed awards are retained in this result. */
   awardExecutionReceiptIds?: string[]
   message?: string

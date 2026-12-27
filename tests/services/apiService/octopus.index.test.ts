@@ -256,6 +256,35 @@ describe("Octopus API service", () => {
     mockValidateConfig.mockResolvedValue({ success: true })
   })
 
+  it.each(["bearer", "cookie"])(
+    "preserves a scheduled %s inventory refusal without leaking queue controls",
+    async (mode) => {
+      const requestScheduling = { priority: "foreground" as const }
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValue(new Response("limited", { status: 429 }))
+      vi.stubGlobal("fetch", fetchMock)
+      if (mode === "cookie") {
+        mockGetValidSession.mockResolvedValue({
+          mode: OCTOPUS_AUTH_MODES.Cookie,
+          confirmed: true,
+        })
+        mockTempWindowOctopusApiFetch.mockResolvedValue({
+          success: false,
+          status: 429,
+        })
+      }
+      await expect(
+        listChannels(config, { requestScheduling }),
+      ).rejects.toMatchObject({ statusCode: 429 })
+      const options =
+        mode === "cookie"
+          ? mockTempWindowOctopusApiFetch.mock.calls[0]?.[0].fetchOptions
+          : fetchMock.mock.calls[0]?.[1]
+      expect(options).not.toHaveProperty("requestScheduling")
+    },
+  )
+
   it("lists channels with JWT auth headers", async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(
       new Response(

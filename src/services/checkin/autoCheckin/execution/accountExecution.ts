@@ -51,6 +51,7 @@ import {
 import type { CheckInMethodId } from "~/types/checkIn"
 import { type TempWindowRequestSource } from "~/types/tempWindowFetch"
 import { getErrorMessage } from "~/utils/core/error"
+import { tryParseOrigin } from "~/utils/core/urlParsing"
 
 export interface RunAccountCheckinOptions {
   batchQueue?: KeyedTaskQueue
@@ -190,6 +191,9 @@ export async function executeAccountCheckin(
             timestamp,
             isCheckInMethodId(partial?.methodId) ? partial.methodId : undefined,
           )
+        : {}),
+      ...(Number.isFinite(partial?.messageParams?.siteRetryAt)
+        ? { siteRetryOrigin: tryParseOrigin(account.site_url) ?? undefined }
         : {}),
       ...(partial ?? {}),
     } as CheckinAccountResult

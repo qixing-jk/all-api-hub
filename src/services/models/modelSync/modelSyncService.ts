@@ -17,7 +17,10 @@ import {
   type ManagedSiteMutationRetryDecision,
 } from "~/services/managedSites/mutations/retryPolicy"
 import { collectManagedConfigSecrets } from "~/services/managedSites/utils/resourceSecrets"
-import { runModelSyncBatch } from "~/services/models/modelSync/runModelSyncBatch"
+import {
+  runModelSyncBatch,
+  waitForModelSyncRetry,
+} from "~/services/models/modelSync/runModelSyncBatch"
 import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import type { ChannelResourceConfigMap } from "~/types/channelConfig"
 import type { ChannelModelFilterRule } from "~/types/channelModelFilters"
@@ -474,18 +477,7 @@ export class ModelSyncService {
           break
         }
 
-        // Exponential backoff: 1s, 2s, 4s, ...
-        const backoffMs = Math.pow(2, attempts - 1) * 1000
-        if (queueSignal?.aborted) break
-        await new Promise<void>((resolve) => {
-          const done = () => {
-            clearTimeout(timer)
-            queueSignal?.removeEventListener("abort", done)
-            resolve()
-          }
-          const timer = setTimeout(done, backoffMs)
-          queueSignal?.addEventListener("abort", done, { once: true })
-        })
+        await waitForModelSyncRetry(attempts, queueSignal)
       }
     }
 

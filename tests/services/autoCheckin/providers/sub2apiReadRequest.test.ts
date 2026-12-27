@@ -614,8 +614,9 @@ describe("Sub2API check-in read request", () => {
           .mockReturnValueOnce(undefined)
           .mockReturnValueOnce(undefined)
           .mockReturnValue(retryAt)
-      fetch.mockResolvedValueOnce(
-        scenario === "limited"
+      fetch.mockImplementationOnce(async (_request, options) => {
+        if (scenario === "success") await options.beforeDispatch?.()
+        return scenario === "limited"
           ? {
               ok: false,
               status: 429,
@@ -625,14 +626,14 @@ describe("Sub2API check-in read request", () => {
           : {
               ok: true,
               status: 200,
-              headers: {},
+              headers: {} as Record<string, string>,
               body: {
                 code: 0,
                 message: "ok",
                 data: { attendance: { awarded_points: 3 } },
               },
-            },
-      )
+            }
+      })
       const challenge = vi
         .spyOn(tempWindow, "tempWindowTurnstileFetch")
         .mockImplementation(async (params, hooks) => ({
@@ -707,6 +708,7 @@ describe("Sub2API check-in read request", () => {
           }
         })
       }
+      const leases = vi.spyOn(limiter, "withSiteApiRequestLease")
       if (scenario === "checked during verification") {
         readSession.mockResolvedValueOnce({ session }).mockResolvedValue({
           session: { ...session, id: "renewed" },
@@ -727,6 +729,9 @@ describe("Sub2API check-in read request", () => {
         return
       }
       if (scenario === "success") {
+        expect(leases.mock.calls[0]?.[3]).toEqual(
+          fetch.mock.calls[1]?.[0].requestScheduling,
+        )
         expect(fetch.mock.calls[1]?.[0].requestScheduling).toMatchObject({
           deadlineAt: expect.any(Number),
           deferOnCooldown: true,

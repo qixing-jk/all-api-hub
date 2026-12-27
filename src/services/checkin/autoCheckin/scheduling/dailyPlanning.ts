@@ -319,17 +319,11 @@ export function computeNextRetryTriggerTime(
   config: AutoCheckinPreferences,
   status: AutoCheckinStatus | null,
   now: Date,
+  deadlines: readonly number[] = [],
 ): Date {
   const normal = retryIntervalTarget(config, status, now)
-  const pending = status?.retryState?.pendingAccountIds
-  if (!pending?.length) return normal
-  // One alarm wakes the first eligible account. Later origins keep their attempts.
-  const first = Math.min(
-    ...pending.map((id) => {
-      const until = status?.perAccount?.[id]?.messageParams?.siteRetryAt
-      return Number.isFinite(until) ? until : 0
-    }),
-  )
+  // Wake the first eligible account. Later sites keep their attempts.
+  const first = Math.min(...deadlines)
   return first > +normal && first <= MAX_DATE_TIMESTAMP_MS
     ? new Date(first)
     : normal

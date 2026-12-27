@@ -4,6 +4,7 @@ import { SITE_TYPES } from "~/constants/siteType"
 import { getSiteRequestBudget } from "~/services/accountSiteDefinitions/requestLimits"
 import { createDeferredAbortDeadline } from "~/services/apiTransport/abortableTask"
 import {
+  observeSiteRequestWait,
   REQUEST_SCHEDULING_PRIORITIES,
   SITE_REQUEST_SOURCES,
   SITE_REQUEST_WAIT_REASONS,
@@ -33,6 +34,65 @@ describe("createTaskLimiter", () => {
     vi.useRealTimers()
   })
 
+  it("expires a queued request independently of its sibling and unsubscribes cooldown listeners", async () => {
+    const limit = createSiteRequestLeaseLimiter({
+      maxConcurrentPerSite: 1,
+      requestsPerMinute: 60,
+      burst: 1,
+    })
+    const publish = vi.fn()
+    const observer = vi.fn()
+    const unsubscribe = limit.subscribe(observer)
+    const onWait = observeSiteRequestWait(publish)
+    const priority = REQUEST_SCHEDULING_PRIORITIES.Foreground
+    const budget = { delayMs: () => 2000, tryAcquire: vi.fn() }
+    const dispatch = vi.fn()
+    const first = limit("site", dispatch, undefined, {
+      priority,
+      budget,
+      onWait,
+      deadlineAt: 500,
+    }).catch((error) => error)
+    const second = limit("site", dispatch, undefined, {
+      priority,
+      budget,
+      onWait,
+      deadlineAt: 1500,
+    }).catch((error) => error)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(await first).toMatchObject({ dispatched: false, retryAt: undefined })
+    expect(publish).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 2, source: SITE_REQUEST_SOURCES.Request }),
+    )
+    limit.pause("site", "3")
+    expect(await second).toMatchObject({ retryAt: 3500 })
+    expect(publish).toHaveBeenLastCalledWith(undefined)
+    unsubscribe()
+    limit.pause("site", "5")
+    expect(observer).toHaveBeenCalledOnce()
+    expect(dispatch).not.toHaveBeenCalled()
+  })
+
+  it("rechecks the local budget if a ready token was claimed before dispatch", async () => {
+    const limit = createSiteRequestLeaseLimiter({
+      maxConcurrentPerSite: 1,
+      requestsPerMinute: 60,
+      burst: 1,
+    })
+    const dispatch = vi.fn(async () => "sent")
+    const budget = {
+      delayMs: vi.fn(() => 0),
+      tryAcquire: vi.fn().mockReturnValueOnce(false).mockReturnValue(true),
+    }
+    await expect(
+      limit("site", () => createTaskLease(dispatch), undefined, {
+        priority: "foreground",
+        budget,
+      }),
+    ).resolves.toBe("sent")
+    expect(budget.tryAcquire).toHaveBeenCalledTimes(2)
+    expect(dispatch).toHaveBeenCalledOnce()
+  })
   it("reports queue changes and defers unsent work immediately when a later 429 exceeds its deadline", async () => {
     const limit = createSiteRequestLeaseLimiter({
       maxConcurrentPerSite: 1,

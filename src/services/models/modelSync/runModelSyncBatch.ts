@@ -78,3 +78,21 @@ export async function runModelSyncBatch<T>(
     },
   }
 }
+
+/** Stop exponential backoff as soon as the next attempt is cancelled. */
+export async function waitForModelSyncRetry(
+  attempts: number,
+  queueSignal?: AbortSignal,
+) {
+  const backoffMs = Math.pow(2, attempts - 1) * 1000
+  if (queueSignal?.aborted) return
+  await new Promise<void>((resolve) => {
+    const done = () => {
+      clearTimeout(timer)
+      queueSignal?.removeEventListener("abort", done)
+      resolve()
+    }
+    const timer = setTimeout(done, backoffMs)
+    queueSignal?.addEventListener("abort", done, { once: true })
+  })
+}

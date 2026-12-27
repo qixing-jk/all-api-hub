@@ -1,3 +1,4 @@
+import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { logger } from "~/services/checkin/autoCheckin/diagnostics"
 import {
   computeNextDailyTriggerPlan,
@@ -5,7 +6,10 @@ import {
   DAILY_RUN_PERSIST_FAILURE_GUARD_MS,
   type AutoCheckinDailyTriggerPlan,
 } from "~/services/checkin/autoCheckin/scheduling/dailyPlanning"
-import { pruneExhaustedPending } from "~/services/checkin/autoCheckin/scheduling/retryQueue"
+import {
+  pruneExhaustedPending,
+  siteRetryDeadline,
+} from "~/services/checkin/autoCheckin/scheduling/retryQueue"
 import { autoCheckinStorage } from "~/services/checkin/autoCheckin/storage"
 import { AUTO_CHECKIN_SESSION_STORAGE_KEYS } from "~/services/core/storageKeys"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
@@ -488,9 +492,27 @@ class AutoCheckinAlarmSchedule {
       return
     }
 
-    const existingAlarm = options?.preserveExisting
-      ? await getAlarm(AUTO_CHECKIN_ALARM_NAMES.Retry)
-      : undefined
+    const cooling = eligiblePending.filter(
+      (id) => currentStatus.perAccount?.[id]?.messageParams?.siteRetryAt > +now,
+    )
+    const deadlines = new Map<string, number>()
+    if (cooling.length) {
+      const accounts = await accountQueries.getAllAccounts()
+      const sites = new Map(
+        accounts.map((account) => [account.id, account.site_url]),
+      )
+      for (const id of cooling)
+        deadlines.set(
+          id,
+          siteRetryDeadline(currentStatus.perAccount?.[id], sites.get(id)),
+        )
+    }
+    // A restored alarm may still be waiting for a site the user replaced.
+    const staleCooldown = cooling.some((id) => !deadlines.get(id))
+    const existingAlarm =
+      options?.preserveExisting && !staleCooldown
+        ? await getAlarm(AUTO_CHECKIN_ALARM_NAMES.Retry)
+        : undefined
 
     if (options?.preserveExisting && existingAlarm?.scheduledTime) {
       const scheduledTime = new Date(existingAlarm.scheduledTime)
@@ -512,7 +534,7 @@ class AutoCheckinAlarmSchedule {
       return
     }
 
-    if (options?.preserveExisting) {
+    if (options?.preserveExisting && !staleCooldown) {
       logger.warn("Retry alarm missing on startup; restoring")
     }
 
@@ -522,6 +544,7 @@ class AutoCheckinAlarmSchedule {
       config,
       currentStatus,
       now,
+      eligiblePending.map((id) => deadlines.get(id) ?? 0),
     )
     const retryTargetDay = formatLocalDayKey(nextRetryTime)
 

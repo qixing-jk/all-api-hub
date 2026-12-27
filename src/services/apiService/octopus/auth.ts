@@ -4,6 +4,7 @@
  */
 import { OCTOPUS_LOGIN_PATH } from "~/constants/octopus"
 import { SITE_TYPES } from "~/constants/siteType"
+import type { RequestScheduling } from "~/services/apiTransport/requestScheduling"
 import {
   reportSiteRateLimitResponse,
   withSiteApiRequestTask,
@@ -108,7 +109,9 @@ class OctopusAuthManager {
   async login(
     baseUrl: string,
     credentials: OctopusLoginRequest,
-    options?: Pick<RequestInit, "signal">,
+    options?: Pick<RequestInit, "signal"> & {
+      requestScheduling?: RequestScheduling
+    },
   ): Promise<OctopusAuthSession> {
     const url = `${baseUrl.replace(/\/$/, "")}${OCTOPUS_LOGIN_PATH}`
 
@@ -183,7 +186,7 @@ class OctopusAuthManager {
         }
       },
       options?.signal ?? undefined,
-      undefined,
+      options?.requestScheduling,
       SITE_TYPES.OCTOPUS,
     )
   }
@@ -198,7 +201,9 @@ class OctopusAuthManager {
    */
   async getValidSession(
     config: OctopusConfig,
-    options?: Pick<RequestInit, "signal">,
+    options?: Pick<RequestInit, "signal"> & {
+      requestScheduling?: RequestScheduling
+    },
   ): Promise<OctopusAuthSession> {
     if (!config.baseUrl || !config.username || !config.password) {
       throw new Error("Octopus config is incomplete")

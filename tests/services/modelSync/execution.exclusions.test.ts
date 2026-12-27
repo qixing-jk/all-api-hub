@@ -139,6 +139,15 @@ describe("model sync channel exclusions", () => {
     expect(result.statistics.skippedCount ?? 0).toBe(0)
   })
 
+  it("preserves inventory failures and empty inventories as ordinary errors", async () => {
+    const execution = new ModelSyncExecution()
+    mocks.list
+      .mockRejectedValueOnce(new Error("inventory offline"))
+      .mockResolvedValueOnce({ items: [], total: 0 })
+    await expect(execution.executeSync()).rejects.toThrow("inventory offline")
+    await expect(execution.executeSync()).rejects.toThrow()
+    expect(mocks.save).not.toHaveBeenCalled()
+  })
   it("publishes and cancels the inventory wait before any model operations", async () => {
     const execution = new ModelSyncExecution()
     const wait = {
@@ -152,6 +161,8 @@ describe("model sync channel exclusions", () => {
     mocks.list.mockImplementationOnce(async (_config, options) => {
       options.requestScheduling?.onWait(wait, wait.id)
       observed = execution.getProgress()?.siteWait
+      execution.cancelWait(wait.id + 1)
+      expect(options.requestScheduling.queueSignal.aborted).toBe(false)
       execution.cancelWait(wait.id)
       options.requestScheduling?.queueSignal.throwIfAborted()
       return { items: [channel(includedRef)], total: 1 }

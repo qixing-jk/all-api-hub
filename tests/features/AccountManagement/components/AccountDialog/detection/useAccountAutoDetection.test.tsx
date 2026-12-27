@@ -12,6 +12,18 @@ import {
   SITE_REQUEST_SOURCES,
   SITE_REQUEST_WAIT_REASONS,
 } from "~/services/apiTransport/requestScheduling"
+import {
+  getSiteCooldown,
+  subscribeSiteCooldown,
+} from "~/services/apiTransport/siteRequestLimiter"
+
+vi.mock("~/services/apiTransport/siteRequestLimiter", async (original) => ({
+  ...(await original<
+    typeof import("~/services/apiTransport/siteRequestLimiter")
+  >()),
+  getSiteCooldown: vi.fn(),
+  subscribeSiteCooldown: vi.fn(() => vi.fn()),
+}))
 
 const { autoDetectAccount } = vi.hoisted(() => ({
   autoDetectAccount: vi.fn(),
@@ -94,6 +106,35 @@ describe("account detection onboarding outcomes", () => {
     return { ...hook, form, run }
   }
 
+  it.each(["already cooling", "completion", "exception"])(
+    "keeps the draft and waits when limited during %s",
+    async (phase) => {
+      const { run, form, result } = setup(vi.fn())
+      const until = Date.now() + 60000
+      const recoveryData = { userId: "123", username: "known" }
+      if (phase !== "already cooling")
+        autoDetectAccount.mockImplementationOnce(async () => {
+          vi.mocked(getSiteCooldown).mockReturnValue(until)
+          if (phase === "exception") throw new Error("rate limited")
+          return { success: false, recoveryData }
+        })
+      else vi.mocked(getSiteCooldown).mockReturnValue(until)
+      await act(() => run("https://fixture.example"))
+      vi.mocked(getSiteCooldown).mockReset()
+      expect(result.current.state.retryAt).toBe(until)
+      expect(form.enterManual).not.toHaveBeenCalled()
+      if (phase === "completion")
+        expect(form.applyRecovery).toHaveBeenCalledWith(
+          recoveryData,
+          undefined,
+          false,
+          expect.any(Function),
+        )
+      if (phase === "already cooling")
+        expect(autoDetectAccount).not.toHaveBeenCalled()
+    },
+  )
+
   it("cancels queued detection without changing the draft or entering manual mode", async () => {
     const { run, form, result } = setup(vi.fn())
     let signal: AbortSignal | undefined
@@ -110,6 +151,12 @@ describe("account detection onboarding outcomes", () => {
         await new Promise((resolve) =>
           signal?.addEventListener("abort", resolve),
         )
+        options.isCurrent.probeScheduling.onWait({
+          id: 2,
+          reason: "budget",
+          source: "detection",
+          queuedAt: Date.now(),
+        })
         return { success: false }
       },
     )
@@ -124,7 +171,13 @@ describe("account detection onboarding outcomes", () => {
       result.current.cancelWait()
       await pending
     })
+    const listener = vi.mocked(subscribeSiteCooldown).mock.calls[0]![0]
+    act(() => listener())
+    vi.mocked(getSiteCooldown).mockReturnValueOnce(Date.now() + 5000)
+    act(() => listener())
+    expect(result.current.state.retryAt).toBeUndefined()
     expect(signal?.aborted).toBe(true)
+    expect(result.current.state.siteWait).toBeUndefined()
     expect(form.enterManual).not.toHaveBeenCalled()
     expect(result.current.state.isDetecting).toBe(false)
   })

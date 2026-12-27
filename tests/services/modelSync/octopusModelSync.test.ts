@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { ManagedResourceModelSyncBatchOptions } from "~/services/apiAdapters/contracts/managedResourceModelSync"
 import { createOctopusModelSyncCapability } from "~/services/apiAdapters/managedResources/octopus/modelSync"
 import { ApiError } from "~/services/apiTransport/errors"
+import { SiteRequestDeferred } from "~/services/apiTransport/siteRequestLimiter"
 import {
   PROTECTION_BYPASS_AUTOMATIC_TRIGGERS,
   PROTECTION_BYPASS_FEATURES,
@@ -274,6 +275,112 @@ describe("runOctopusBatch", () => {
 
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it("preserves a dispatched Octopus write but never starts the next channel on queue cancellation", async () => {
+    const controller = new AbortController()
+    const requestScheduling = {
+      priority: "foreground" as const,
+      queueSignal: controller.signal,
+    }
+    fetchRemoteModelsMock.mockResolvedValue(["model-b"])
+    const result = await runOctopusBatch(
+      config,
+      [createChannel(), createChannel({ id: 2 })],
+      {
+        concurrency: 1,
+        maxRetries: 1,
+        channelProcessingTimeout: 90,
+        requestScheduling,
+        onProgress: async () => controller.abort(new SiteRequestDeferred()),
+      },
+    )
+    expect(fetchRemoteModelsMock).toHaveBeenCalledOnce()
+    expect(updateModelsMock).toHaveBeenCalledOnce()
+    expect(updateModelsMock.mock.calls[0]?.[3].requestScheduling).toMatchObject(
+      { ...requestScheduling, deadlineAt: expect.any(Number) },
+    )
+    expect(result.items).toMatchObject([
+      { ok: true },
+      { ok: false, attempts: 0 },
+    ])
+  })
+
+  it.each(["read", "write"])(
+    "keeps a confirmed 429 on the last Octopus %s attempt",
+    async (stage) => {
+      if (stage === "read")
+        fetchRemoteModelsMock.mockRejectedValueOnce(
+          new ApiError("limited", 429),
+        )
+      else {
+        fetchRemoteModelsMock.mockResolvedValueOnce(["model-b"])
+        updateModelsMock.mockResolvedValueOnce({
+          outcome: "rejected",
+          diagnostic: { message: "limited", statusCode: 429 },
+        })
+      }
+      const result = await runOctopusBatch(config, [createChannel()], {
+        concurrency: 1,
+        maxRetries: 0,
+        requestScheduling: { priority: "foreground" },
+      })
+      expect(result.items[0]).toMatchObject({
+        ok: false,
+        httpStatus: 429,
+        attempts: 1,
+      })
+    },
+  )
+
+  it("records cancellation of an unsent Octopus write without retrying", async () => {
+    fetchRemoteModelsMock.mockResolvedValueOnce(["model-b"])
+    updateModelsMock.mockRejectedValueOnce(new SiteRequestDeferred())
+    const result = await runOctopusBatch(config, [createChannel()], {
+      concurrency: 1,
+      maxRetries: 2,
+    })
+    expect(updateModelsMock).toHaveBeenCalledOnce()
+    expect(result.items[0]).toMatchObject({
+      ok: false,
+      attempts: 1,
+      oldModels: ["model-a"],
+      message: "common:status.cancelled",
+    })
+  })
+
+  it("stops Octopus retry delays as soon as queued work is cancelled", async () => {
+    vi.useFakeTimers()
+    const controller = new AbortController()
+    fetchRemoteModelsMock.mockRejectedValueOnce(new Error("offline"))
+    const batch = runOctopusBatch(config, [createChannel()], {
+      concurrency: 1,
+      maxRetries: 2,
+      requestScheduling: {
+        priority: "foreground",
+        queueSignal: controller.signal,
+      },
+    })
+    await vi.advanceTimersByTimeAsync(10)
+    controller.abort(new SiteRequestDeferred())
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await batch).toMatchObject({ items: [{ ok: false, attempts: 1 }] })
+    expect(fetchRemoteModelsMock).toHaveBeenCalledOnce()
+  })
+
+  it("does not replay a deferred Octopus model read", async () => {
+    const retryAt = Date.now() + 180000
+    fetchRemoteModelsMock.mockRejectedValueOnce(
+      new SiteRequestDeferred(retryAt),
+    )
+    const result = await runOctopusBatch(config, [createChannel()], {
+      concurrency: 1,
+      maxRetries: 1,
+      requestScheduling: { priority: "foreground" },
+    })
+    expect(fetchRemoteModelsMock).toHaveBeenCalledOnce()
+    expect(result.items[0]).toMatchObject({ ok: false, attempts: 1, retryAt })
+    expect(result.statistics.limitedCount).toBe(1)
   })
 
   it("syncs a native Octopus channel without a converted carrier and preserves its probe settings", async () => {

@@ -34,30 +34,10 @@ describe("autoCheckinScheduler retry scheduling", () => {
         maxAttemptsPerDay: 3,
       },
     }
-    const at = (id: string, delay: number) => ({
-      accountId: id,
-      accountName: id,
-      timestamp: +now,
-      status: "failed" as const,
-      reasonCode: "upstream_rejected" as const,
-      messageParams: { siteRetryAt: +now + delay },
-    })
-    const perAccount = { a: at("a", 180000), b: at("b", 120000) }
-    const next = (pendingAccountIds: string[]) =>
-      +computeNextRetryTriggerTime(
-        config,
-        {
-          perAccount,
-          retryState: {
-            day: "2026-12-27",
-            attemptsByAccount: {},
-            pendingAccountIds,
-          },
-        },
-        now,
-      ) - +now
-    expect(next(["a", "b"])).toBe(120000)
-    expect(next(["a", "c"])).toBe(60000)
+    const next = (deadlines: number[]) =>
+      +computeNextRetryTriggerTime(config, null, now, deadlines) - +now
+    expect(next([+now + 180000, +now + 120000])).toBe(120000)
+    expect(next([+now + 180000, 0])).toBe(60000)
   })
 
   it("returns a short fallback delay when retry timing inputs are invalid", () => {
@@ -178,6 +158,53 @@ describe("autoCheckinScheduler retry scheduling", () => {
       attemptsByAccount: { a: 1 },
     })
   })
+
+  it.each(["https://old.example/path", "https://new.example"])(
+    "honors only cooldowns from the current origin when restoring an alarm for %s",
+    async (site_url) => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date(2024, 0, 1, 9))
+      const until = Date.now() + 3600000
+      mockedAccountStorage.getAllAccounts.mockResolvedValue([
+        { id: "a", site_url },
+      ])
+      schedulerTestState.storedStatus = {
+        lastDailyRunDay: "2024-01-01",
+        lastRunAt: new Date().toISOString(),
+        perAccount: {
+          a: {
+            siteRetryOrigin: "https://old.example",
+            messageParams: { siteRetryAt: until },
+          },
+        },
+        retryState: {
+          day: "2024-01-01",
+          pendingAccountIds: ["a"],
+          attemptsByAccount: { a: 1 },
+        },
+      } as any
+      schedulerTestState.alarmStore.autoCheckinRetry = {
+        name: "autoCheckinRetry",
+        scheduledTime: until,
+      }
+      await autoCheckinAlarmSchedule.scheduleRetryAlarm(
+        {
+          ...DEFAULT_PREFERENCES.autoCheckin!,
+          retryStrategy: {
+            enabled: true,
+            intervalMinutes: 1,
+            maxAttemptsPerDay: 3,
+          },
+        },
+        { preserveExisting: true },
+      )
+      expect(schedulerTestState.storedStatus.nextRetryScheduledAt).toBe(
+        new Date(
+          site_url.includes("old") ? until : Date.now() + 60000,
+        ).toISOString(),
+      )
+    },
+  )
 
   it("syncs a preserved same-day retry alarm back into stored state", async () => {
     vi.useFakeTimers()

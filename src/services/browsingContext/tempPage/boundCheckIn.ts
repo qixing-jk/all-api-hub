@@ -77,7 +77,10 @@ export async function dispatchBoundCheckIn(
   assertVerificationFresh(task.fetchUrl, scheduling)
   await binding.beforeResume()
   // Resume checks the original tab, store, document lease and user, allowing CSRF rotation.
-  const fetchContext = await resumeSub2ApiCheckInSession(request)
+  const fetchContext = await resumeSub2ApiCheckInSession({
+    ...request,
+    requestScheduling: scheduling,
+  })
   if (!fetchContext)
     throw new ApiError(
       "Luna session unavailable",

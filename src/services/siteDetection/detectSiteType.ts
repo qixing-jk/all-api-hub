@@ -350,6 +350,7 @@ async function detectSub2ApiFromAuthEndpoint(
         return SITE_TYPES.UNKNOWN
       },
       scheduling,
+      PUBLIC_PROBE_TIMEOUT_MS,
     )
   } catch (error) {
     logger.debug("Sub2API auth endpoint probe failed", { url, error })
@@ -406,6 +407,7 @@ async function detectVoApiV2FromProtectedEndpoint(
         return SITE_TYPES.UNKNOWN
       },
       scheduling,
+      PUBLIC_PROBE_TIMEOUT_MS,
     )
   } catch (error) {
     logger.debug("VoAPI v2 protected endpoint probe failed", { url, error })

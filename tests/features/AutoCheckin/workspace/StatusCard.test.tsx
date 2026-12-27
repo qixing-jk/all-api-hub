@@ -6,6 +6,7 @@ import {
   AUTO_CHECKIN_RUN_RESULT,
   CHECKIN_RESULT_STATUS,
   type AutoCheckinPreferences,
+  type AutoCheckinRunSummary,
 } from "~/types/autoCheckin"
 import { render } from "~~/tests/test-utils/render"
 
@@ -125,6 +126,14 @@ describe("AutoCheckin StatusCard", () => {
       <StatusCard
         preferences={preferences}
         status={{
+          // Older summaries may lack the failed count. Derive it from these rows.
+          summary: {
+            totalEligible: 3,
+            executed: 3,
+            successCount: 0,
+            skippedCount: 0,
+            needsRetry: true,
+          } as AutoCheckinRunSummary,
           perAccount: {
             early: failed("early", 10),
             late: failed("late", 60),

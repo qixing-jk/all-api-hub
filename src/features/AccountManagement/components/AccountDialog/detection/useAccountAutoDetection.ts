@@ -544,13 +544,6 @@ export function useAccountAutoDetection({
               })
               return
             }
-            if (!result.success && getSiteCooldown(requestedUrl)) {
-              updateCooldown()
-              analyticsAction.complete(PRODUCT_ANALYTICS_RESULTS.Failure, {
-                insights: createAutoDetectAnalyticsInsights(result, false),
-              })
-              return
-            }
             if (!result.success) {
               const recoveryApplied = form.applyRecovery(
                 result.recoveryData,
@@ -559,6 +552,13 @@ export function useAccountAutoDetection({
                   AutoDetectErrorType.ACCESS_TOKEN_VERIFICATION_REQUIRED,
                 isCurrentAutoDetectRun,
               )
+              if (getSiteCooldown(requestedUrl)) {
+                updateCooldown()
+                analyticsAction.complete(PRODUCT_ANALYTICS_RESULTS.Failure, {
+                  insights: createAutoDetectAnalyticsInsights(result, false),
+                })
+                return
+              }
               if (
                 recoveryApplied &&
                 isAccessTokenRecoveryError(result.detailedError)

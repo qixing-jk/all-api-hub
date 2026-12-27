@@ -7,6 +7,7 @@ import {
   throwIfOctopusRequestAborted,
 } from "~/services/apiService/octopus/requestContext"
 import { tempWindowOctopusApiFetch } from "~/services/apiService/octopus/tempContextClient"
+import type { RequestScheduling } from "~/services/apiTransport/requestScheduling"
 import {
   reportSiteRateLimit,
   resolveSiteRequestLimitKey,
@@ -28,6 +29,7 @@ export const fetchOctopusCookieApi = async (params: {
   endpoint: string
   fetchOptions: RequestInit
   protectionBypassExecution?: ProtectionBypassExecution
+  requestScheduling?: RequestScheduling
   resourceBinding?: OctopusApiResourceBinding
 }): Promise<TempWindowFetch> => {
   const execution = resolveOctopusProtectionExecution(
@@ -59,7 +61,7 @@ export const fetchOctopusCookieApi = async (params: {
         return response
       },
       params.fetchOptions.signal ?? undefined,
-      undefined,
+      params.requestScheduling,
       SITE_TYPES.OCTOPUS,
     )
   }

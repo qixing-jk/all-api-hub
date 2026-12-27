@@ -2067,6 +2067,40 @@ describe("ModelSyncService - batching and mapping", () => {
       }
     },
   )
+  it("uses a per-channel deadline without explicit queue options and skips backoff after cancellation", async () => {
+    const service = new ModelSyncService(makeExampleRuntimeConfig(), {
+      requestsPerMinute: 30,
+      burst: 1,
+    })
+    const channel = makeChannel({ id: 42, models: ["old"] })
+    fetchChannelModelsMock.mockResolvedValueOnce(["old"])
+    await service.runBatch([channel], {
+      concurrency: 1,
+      maxRetries: 0,
+      channelProcessingTimeout: 90,
+    })
+    expect(
+      fetchChannelModelsMock.mock.calls[0]?.[2].requestScheduling,
+    ).toMatchObject({
+      deadlineAt: expect.any(Number),
+      budget: expect.anything(),
+    })
+    const controller = new AbortController()
+    fetchChannelModelsMock.mockImplementationOnce(async () => {
+      controller.abort()
+      throw new Error("offline")
+    })
+    const result = await service.runBatch([channel], {
+      concurrency: 1,
+      maxRetries: 2,
+      requestScheduling: {
+        priority: "foreground",
+        queueSignal: controller.signal,
+      },
+    })
+    expect(result.items[0]).toMatchObject({ attempts: 1, ok: false })
+    expect(fetchChannelModelsMock).toHaveBeenCalledTimes(2)
+  })
   it("does not consume retries after a queue deadline and preserves the last models", async () => {
     const service = new ModelSyncService(makeExampleRuntimeConfig())
     const channel = makeChannel({ id: 55, models: ["old"] })

@@ -80,6 +80,15 @@ function installOriginRules() {
   return { updateSessionRules, containsPermission, current: () => rule }
 }
 
+it.each([undefined, 200])(
+  "does not infer HTTP rejection from a missing or successful response (%s)",
+  (status) => {
+    expect(
+      new MagpieApiError("invalid data", status, true, false).httpStatus,
+    ).toBeUndefined()
+  },
+)
+
 describe("Magpie management transport", () => {
   it("forwards model sync admission options to both inventory requests", async () => {
     const admit = vi.spyOn(limiter, "withSiteApiRequestTask")

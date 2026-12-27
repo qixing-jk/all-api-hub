@@ -27,6 +27,7 @@ import {
   resolveStandardCheckinResult,
   resolveTurnstilePreTrigger,
   toNewApiMethodStatus,
+  unavailableCheckInStatus,
   uncertainNewApiClaim,
   usesDashboardReward,
   usesDashboardTokenAccount,
@@ -343,13 +344,13 @@ async function runAssistedAttempt(input: {
               false,
               statusRequest,
             )
-            if (status?.checkedInToday || status?.enabled === false) {
-              const outcome = resolveNewApiCheckInReadback(status, {
-                account: input.account,
-              })
-              if (outcome) throw new VerificationStopped(outcome)
-            }
-            if (status?.checkedInToday !== false || status.enabled === false)
+            const outcome = resolveNewApiCheckInReadback(status, {
+              account: input.account,
+            })
+            if (outcome) throw new VerificationStopped(outcome)
+            if (status?.enabled === false)
+              throw new VerificationStopped(unavailableCheckInStatus(false))
+            if (status?.checkedInToday !== false)
               throw new SiteRequestDeferred(getSiteCooldown(request.fetchUrl))
             return async () => {
               if (!isCheckInObservationCurrent(status.observedAt))

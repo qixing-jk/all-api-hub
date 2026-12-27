@@ -418,7 +418,10 @@ describe("ManagedSiteModelSync page", () => {
         ? { success: false, cancelled: true, error: "common:status.cancelled" }
         : fallback(type, ...args),
     )
-    render(<ManagedSiteModelSync />)
+    renderWithProviders(<ManagedSiteModelSync />, {
+      withUserPreferencesProvider: false,
+      withThemeProvider: false,
+    })
     const button = await screen.findByRole("button", {
       name: "managedSiteModelSync:execution.actions.runAll",
     })
@@ -428,6 +431,43 @@ describe("ManagedSiteModelSync page", () => {
     expect(toast.error).not.toHaveBeenCalled()
     expect(await screen.findByText("Alpha#101")).toBeVisible()
   })
+  it.each(["selected", "retry", "row"])(
+    "keeps the previous run when cancelling %s inventory",
+    async (action) => {
+      const fallback = mockSendRuntimeMessage.getMockImplementation()!
+      mockSendRuntimeMessage.mockImplementation(async (type, ...args) =>
+        type === ModelSyncMessageTypes.TriggerSelected
+          ? { success: false, cancelled: true, error: "cancelled" }
+          : fallback(type, ...args),
+      )
+      renderWithProviders(<ManagedSiteModelSync />, {
+        withUserPreferencesProvider: false,
+        withThemeProvider: false,
+      })
+      const row = (await screen.findByText("Alpha#101")).closest("tr")!
+      if (action === "selected")
+        fireEvent.click(atIndex(screen.getAllByRole("checkbox"), 1))
+      const button =
+        action === "row"
+          ? within(row).getByRole("button", {
+              name: "managedSiteModelSync:execution.table.syncChannel",
+            })
+          : screen.getByRole("button", {
+              name:
+                action === "selected"
+                  ? "managedSiteModelSync:execution.actions.runSelected (1)"
+                  : "managedSiteModelSync:execution.actions.retryFailed",
+            })
+      await waitFor(() => expect(button).toBeEnabled())
+      fireEvent.click(button)
+      await waitFor(() =>
+        expect(toast.info).toHaveBeenCalledWith("common:status.cancelled"),
+      )
+      expect(toast.error).not.toHaveBeenCalled()
+      expect(screen.getByText("Alpha#101")).toBeVisible()
+    },
+  )
+
   it("reports a separate limit without a toast retry and clears the count on a successful row retry", async () => {
     const user = userEvent.setup()
     const limited: ExecutionResult = createExecution("Limited", 101)
@@ -444,7 +484,10 @@ describe("ManagedSiteModelSync page", () => {
         ? { success: true, data: limited }
         : fallback(type, ...args),
     )
-    render(<ManagedSiteModelSync />)
+    renderWithProviders(<ManagedSiteModelSync />, {
+      withUserPreferencesProvider: false,
+      withThemeProvider: false,
+    })
     const run = await screen.findByRole("button", {
       name: "managedSiteModelSync:execution.actions.runAll",
     })
@@ -469,6 +512,16 @@ describe("ManagedSiteModelSync page", () => {
       "text-warning-text",
     )
     expect(screen.getByText("common:siteWait.continueAt")).toBeVisible()
+    mockSendRuntimeMessage.mockImplementationOnce(async () => ({
+      success: true,
+      data: limited,
+    }))
+    await user.click(
+      within(row).getByRole("button", {
+        name: "managedSiteModelSync:execution.table.syncChannel",
+      }),
+    )
+    await waitFor(() => expect(mockWarningToast).toHaveBeenCalledTimes(2))
     await user.click(
       within(row).getByRole("button", {
         name: "managedSiteModelSync:execution.table.syncChannel",

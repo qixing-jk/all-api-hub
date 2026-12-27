@@ -162,53 +162,65 @@ const confirmedAward = (
 })
 
 describe("AutoCheckin ResultsTable", () => {
-  it("matches the limited total and enables an explicit retry only at expiry", async () => {
-    const i18n = await createResourceTestI18n({
-      en: {
-        autoCheckin: autoCheckinLocale,
-        common: commonLocale,
-        account: accountLocale,
-      },
-    })
-    vi.useFakeTimers()
-    onTestFinished(() => {
-      vi.useRealTimers()
-    })
-    const retry = vi.fn()
-    render(
-      <I18nextProvider i18n={i18n}>
-        <ResultsTable
-          onRetryAccount={retry}
-          results={[
-            {
-              ...failedResult,
-              reasonCode: AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE,
-              messageKey: CHECK_IN_RESULT_MESSAGE_KEYS.VerifyLater,
-              messageParams: { siteRetryAt: Date.now() + 2000 },
-            },
-          ]}
-        />
-      </I18nextProvider>,
-      { withUserPreferencesProvider: false, withThemeProvider: false },
-    )
-    const row = within(screen.getByRole("row", { name: /Private Account/ }))
-    expect(row.getByText(commonLocale.siteWait.limited)).toHaveClass(
-      "bg-warning-soft",
-    )
-    const button = row.getByRole("button", {
-      name: autoCheckinLocale.execution.actions.retryAccount,
-    })
-    expect(button).toBeDisabled()
-    act(() => {
-      vi.advanceTimersByTime(2000)
-    })
-    expect(button).toBeEnabled()
-    expect(row.queryByText(commonLocale.siteWait.limited)).toBeNull()
-    expect(row.getByText(commonLocale.siteWait.verifyAgain)).toBeVisible()
-    expect(retry).not.toHaveBeenCalled()
-    fireEvent.click(button)
-    expect(retry).toHaveBeenCalledWith(failedResult.accountId)
-  })
+  it.each([
+    [
+      CHECK_IN_RESULT_MESSAGE_KEYS.VerifyLater,
+      commonLocale.siteWait.verifyAgain,
+    ],
+    [CHECK_IN_RESULT_MESSAGE_KEYS.RateLimited, commonLocale.siteWait.ready],
+    [CHECK_IN_RESULT_MESSAGE_KEYS.RequestUnsent, commonLocale.siteWait.ready],
+  ] as const)(
+    "enables an explicit retry only at expiry for %s",
+    async (messageKey, readyMessage) => {
+      const i18n = await createResourceTestI18n({
+        en: {
+          autoCheckin: autoCheckinLocale,
+          common: commonLocale,
+          account: accountLocale,
+        },
+      })
+      vi.useFakeTimers()
+      onTestFinished(() => {
+        vi.useRealTimers()
+      })
+      const retry = vi.fn()
+      render(
+        <I18nextProvider i18n={i18n}>
+          <ResultsTable
+            onRetryAccount={retry}
+            results={[
+              {
+                ...failedResult,
+                reasonCode: AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE,
+                messageKey,
+                messageParams: { siteRetryAt: Date.now() + 2000 },
+              },
+            ]}
+          />
+        </I18nextProvider>,
+        { withUserPreferencesProvider: false, withThemeProvider: false },
+      )
+      const row = within(screen.getByRole("row", { name: /Private Account/ }))
+      expect(
+        row
+          .getAllByText(commonLocale.siteWait.limited)
+          .find((node) => node.classList.contains("bg-warning-soft")),
+      ).toHaveClass("bg-warning-soft")
+      const button = row.getByRole("button", {
+        name: autoCheckinLocale.execution.actions.retryAccount,
+      })
+      expect(button).toBeDisabled()
+      act(() => {
+        vi.advanceTimersByTime(2000)
+      })
+      expect(button).toBeEnabled()
+      expect(row.queryByText(commonLocale.siteWait.limited)).toBeNull()
+      expect(row.getByText(readyMessage)).toBeVisible()
+      expect(retry).not.toHaveBeenCalled()
+      fireEvent.click(button)
+      expect(retry).toHaveBeenCalledWith(failedResult.accountId)
+    },
+  )
 
   it.each([
     [
