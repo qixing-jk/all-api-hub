@@ -1,3 +1,5 @@
+import PQueue from "p-queue"
+
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { logger } from "~/services/checkin/autoCheckin/diagnostics"
 import {
@@ -34,8 +36,16 @@ export const AUTO_CHECKIN_ALARM_NAMES = {
   Retry: "autoCheckinRetry",
 } as const
 
+type RetryScheduleOptions = {
+  preserveExisting?: boolean
+  suppressRetryRearm?: boolean
+}
+
 /** Reconciles browser alarms with durable daily and retry schedule facts. */
 class AutoCheckinAlarmSchedule {
+  // Browser alarm changes and status writes form one operation in this worker.
+  private readonly retryUpdates = new PQueue({ concurrency: 1 })
+
   private async syncDailyScheduleStatus(
     scheduledTime: Date,
     targetDay = formatLocalDayKey(scheduledTime),
@@ -178,6 +188,10 @@ class AutoCheckinAlarmSchedule {
 
   /** A same-day ledger can have no alarm when all sites were cooling past midnight. */
   async restoreRetryAfterSiteChange(previous: unknown, current: unknown) {
+    await this.retryUpdates.add(() => this.restoreSiteRetry(previous, current))
+  }
+
+  private async restoreSiteRetry(previous: unknown, current: unknown) {
     const status = await autoCheckinStorage.getStatus()
     const now = new Date()
     if (status?.retryState?.day !== formatLocalDayKey(now)) return
@@ -215,7 +229,7 @@ class AutoCheckinAlarmSchedule {
       (await this.persistenceGuardUntil()) > Date.now()
     )
       return
-    await this.scheduleRetryAlarm(config, { preserveExisting: true })
+    await this.reconcileRetryAlarm(config, { preserveExisting: true })
   }
 
   /**
@@ -243,21 +257,23 @@ class AutoCheckinAlarmSchedule {
 
     if (!config.globalEnabled) {
       await clearAlarm(AUTO_CHECKIN_ALARM_NAMES.Daily)
-      await clearAlarm(AUTO_CHECKIN_ALARM_NAMES.Retry)
-      logger.info("Auto check-in disabled; alarms cleared")
-      await autoCheckinStorage.updateStatus((current) => ({
-        patch: current
-          ? {
-              nextDailyScheduledAt: undefined,
-              dailyAlarmTargetDay: undefined,
-              nextRetryScheduledAt: undefined,
-              retryAlarmTargetDay: undefined,
-              retryState: undefined,
-              pendingRetry: false,
-              nextScheduledAt: undefined,
-            }
-          : null,
-      }))
+      await this.retryUpdates.add(async () => {
+        await clearAlarm(AUTO_CHECKIN_ALARM_NAMES.Retry)
+        logger.info("Auto check-in disabled; alarms cleared")
+        await autoCheckinStorage.updateStatus((current) => ({
+          patch: current
+            ? {
+                nextDailyScheduledAt: undefined,
+                dailyAlarmTargetDay: undefined,
+                nextRetryScheduledAt: undefined,
+                retryAlarmTargetDay: undefined,
+                retryState: undefined,
+                pendingRetry: false,
+                nextScheduledAt: undefined,
+              }
+            : null,
+        }))
+      })
       return
     }
 
@@ -391,6 +407,10 @@ class AutoCheckinAlarmSchedule {
    * accounts all ran out of budget stops looking like pending work.
    */
   async clearRetryAlarm(maxAttempts?: number) {
+    await this.retryUpdates.add(() => this.removeRetryAlarm(maxAttempts))
+  }
+
+  private async removeRetryAlarm(maxAttempts?: number) {
     await clearAlarm(AUTO_CHECKIN_ALARM_NAMES.Retry)
     const today = formatLocalDayKey()
 
@@ -421,6 +441,10 @@ class AutoCheckinAlarmSchedule {
    * is `clearRetryAlarm` instead, because the day's spent attempts stay spent.
    */
   async clearRetryAlarmAndState() {
+    await this.retryUpdates.add(() => this.removeRetryAlarmAndState())
+  }
+
+  private async removeRetryAlarmAndState() {
     await clearAlarm(AUTO_CHECKIN_ALARM_NAMES.Retry)
 
     await autoCheckinStorage.updateStatus((current) => ({
@@ -497,27 +521,34 @@ class AutoCheckinAlarmSchedule {
    */
   async scheduleRetryAlarm(
     config: AutoCheckinPreferences,
-    options?: { preserveExisting?: boolean; suppressRetryRearm?: boolean },
+    options?: RetryScheduleOptions,
+  ) {
+    await this.retryUpdates.add(() => this.reconcileRetryAlarm(config, options))
+  }
+
+  private async reconcileRetryAlarm(
+    config: AutoCheckinPreferences,
+    options?: RetryScheduleOptions,
   ) {
     const currentStatus = await autoCheckinStorage.getStatus()
     const now = new Date()
     const today = formatLocalDayKey(now)
 
     if (!config.retryStrategy?.enabled) {
-      await this.clearRetryAlarmAndState()
+      await this.removeRetryAlarmAndState()
       return
     }
 
     // A pending queue is enough. Manual runs do not set lastDailyRunDay.
     if (currentStatus?.retryState?.day !== today) {
-      await this.clearRetryAlarmAndState()
+      await this.removeRetryAlarmAndState()
       return
     }
 
     const maxAttempts = config.retryStrategy.maxAttemptsPerDay
     const retryState = currentStatus.retryState
     if (!retryState || retryState.pendingAccountIds.length === 0) {
-      await this.clearRetryAlarm(maxAttempts)
+      await this.removeRetryAlarm(maxAttempts)
       return
     }
 
@@ -529,14 +560,14 @@ class AutoCheckinAlarmSchedule {
     if (eligiblePending.length === 0) {
       // Every queued account spent the day's budget. Nothing to schedule, and
       // the counts stay: they are what stops the next run from re-adding them.
-      await this.clearRetryAlarm(maxAttempts)
+      await this.removeRetryAlarm(maxAttempts)
       return
     }
 
     if (options?.suppressRetryRearm) {
       // Failed daily persistence leaves this queue stale. Stop its alarm
       // without resetting the attempts already spent today.
-      await this.clearRetryAlarm()
+      await this.removeRetryAlarm()
       return
     }
 
@@ -577,7 +608,7 @@ class AutoCheckinAlarmSchedule {
 
       // If the preserved alarm targets a different day, treat it as stale and clear it.
       if (targetDay !== today) {
-        await this.clearRetryAlarmAndState()
+        await this.removeRetryAlarmAndState()
         return
       }
 
@@ -603,9 +634,9 @@ class AutoCheckinAlarmSchedule {
       // A site change can still make today's pending work eligible again.
       const normal = computeNextRetryTriggerTime(config, currentStatus, now)
       if (formatLocalDayKey(normal) === today) {
-        await this.clearRetryAlarm(maxAttempts)
+        await this.removeRetryAlarm(maxAttempts)
       } else {
-        await this.clearRetryAlarmAndState()
+        await this.removeRetryAlarmAndState()
       }
       return
     }

@@ -31,6 +31,7 @@ import {
 } from "~/services/apiService/octopus/responseProtocol"
 import { octopusV013Contract } from "~/services/apiService/octopus/v013"
 import { ApiError } from "~/services/apiTransport/errors"
+import type { ReadWriteBudget } from "~/services/apiTransport/requestScheduling"
 import {
   reportSiteRateLimitResponse,
   SiteRequestDeferred,
@@ -56,6 +57,7 @@ export async function fetchOctopusApi<T>(
   let fetchStarted = false
   let responseReceived = false
   let responseStatus: number | undefined
+  let pair: ReadWriteBudget | undefined
 
   try {
     throwIfOctopusRequestAborted(signal)
@@ -115,6 +117,10 @@ export async function fetchOctopusApi<T>(
       usesV013Contract &&
       operation.kind === OCTOPUS_API_OPERATIONS.UpdateChannel
     ) {
+      // v0.13 replaces the entire channel. Avoid waiting on other batch work
+      // with a prepared snapshot of the administrator's settings.
+      pair = requestScheduling?.budget?.beginReadWrite?.()
+      if (pair) signal?.addEventListener("abort", pair.release, { once: true })
       const detailEndpoint = octopusV013Contract.detailEndpoint(
         operation.input.id,
       )
@@ -126,7 +132,10 @@ export async function fetchOctopusApi<T>(
         fetchOptions: signal ? { signal } : {},
         protectionBypassExecution,
         resourceBinding,
-        requestScheduling,
+        requestScheduling:
+          pair && requestScheduling
+            ? { ...requestScheduling, budget: pair.read }
+            : requestScheduling,
       })
       if (!detailResponse.success) {
         throw octopusCookieError(
@@ -213,7 +222,10 @@ export async function fetchOctopusApi<T>(
         fetchOptions: nativeRequest.init,
         protectionBypassExecution,
         resourceBinding,
-        requestScheduling,
+        requestScheduling:
+          pair && requestScheduling
+            ? { ...requestScheduling, budget: pair.write }
+            : requestScheduling,
       })
 
       fetchStarted =
@@ -387,5 +399,10 @@ export async function fetchOctopusApi<T>(
       ...(responseStatus === undefined ? {} : { statusCode: responseStatus }),
       code: getOctopusErrorCode(error),
     })
+  } finally {
+    if (pair) {
+      signal?.removeEventListener("abort", pair.release)
+      pair.release()
+    }
   }
 }

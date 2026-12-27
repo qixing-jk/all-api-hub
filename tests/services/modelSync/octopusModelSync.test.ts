@@ -19,6 +19,7 @@ import {
   type OctopusChannel,
 } from "~/types/octopus"
 import { automaticExecution } from "~~/tests/services/protectionBypass/fixtures"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 import { modelResourceRef } from "~~/tests/test-utils/managedModelResource"
 
 const {
@@ -285,7 +286,14 @@ describe("runOctopusBatch", () => {
       queueSignal: controller.signal,
     }
     fetchRemoteModelsMock.mockResolvedValue(["model-b"])
-    const result = await runOctopusBatch(
+    const sending = createDeferred<void>()
+    const finish = createDeferred<void>()
+    updateModelsMock.mockImplementationOnce(async () => {
+      sending.resolve()
+      await finish.promise
+      return { outcome: "succeeded", data: undefined, confirmedEffects: [] }
+    })
+    const batch = runOctopusBatch(
       config,
       [createChannel(), createChannel({ id: 2 })],
       {
@@ -293,9 +301,12 @@ describe("runOctopusBatch", () => {
         maxRetries: 1,
         channelProcessingTimeout: 90,
         requestScheduling,
-        onProgress: async () => controller.abort(new SiteRequestDeferred()),
       },
     )
+    await sending.promise
+    controller.abort(new SiteRequestDeferred())
+    finish.resolve()
+    const result = await batch
     expect(fetchRemoteModelsMock).toHaveBeenCalledOnce()
     expect(updateModelsMock).toHaveBeenCalledOnce()
     expect(updateModelsMock.mock.calls[0]?.[3].requestScheduling).toMatchObject(

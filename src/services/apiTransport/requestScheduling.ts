@@ -29,9 +29,22 @@ export interface SiteRequestWait {
   earliestAt?: number
 }
 
+/** Local token accounting. A full replacement can protect its follow-up write. */
+export interface RequestBudget {
+  delayMs(): number
+  tryAcquire(): boolean
+  beginReadWrite?(): ReadWriteBudget
+}
+
+export interface ReadWriteBudget {
+  read: RequestBudget
+  write: RequestBudget
+  release(): void
+}
+
 export interface RequestScheduling {
   /** Synchronous local budget, consumed only when the origin can dispatch. */
-  readonly budget?: { delayMs(): number; tryAcquire(): boolean }
+  readonly budget?: RequestBudget
   readonly source?: string
   readonly queueSignal?: AbortSignal
   /** Absolute admission deadline. Does not time out work already sent. */

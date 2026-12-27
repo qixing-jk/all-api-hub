@@ -27,8 +27,10 @@ import {
 } from "~/services/apiService/octopus/models"
 import { createOctopusRequestHeaders } from "~/services/apiService/octopus/requestContext"
 import { OctopusMutationApiError } from "~/services/apiService/octopus/responseProtocol"
+import * as limiter from "~/services/apiTransport/siteRequestLimiter"
 import { getManagedSiteChannelExactMatch } from "~/services/managedSites/matching/channelMatch"
 import { resolveManagedSiteChannelMatch } from "~/services/managedSites/matching/channelMatchResolver"
+import { RateLimiter } from "~/services/models/modelSync/rateLimiter"
 import {
   createAutomaticProtectionBypassExecution,
   PROTECTION_BYPASS_AUTOMATIC_TRIGGERS,
@@ -342,6 +344,97 @@ describe("Octopus API service", () => {
     expect(mockTempWindowOctopusApiFetch).toHaveBeenCalledTimes(
       stage === "stats" || stage === "relogin" ? 2 : 1,
     )
+  })
+
+  it("waits for batch capacity before reading a v0.13 full-replacement snapshot", async () => {
+    vi.useFakeTimers()
+    const budget = new RateLimiter(20, 2)
+    budget.tryAcquire()
+    const start = Date.now()
+    const admission = vi
+      .spyOn(limiter, "withSiteApiRequestTask")
+      .mockImplementation(async (_url, task, _signal, schedule) => {
+        const tokens = schedule!.budget!
+        vi.advanceTimersByTime(tokens.delayMs())
+        expect(tokens.tryAcquire()).toBe(true)
+        return task()
+      })
+    try {
+      mockGetValidSession.mockResolvedValue(v013CookieSession())
+      mockTempWindowOctopusApiFetch
+        .mockImplementationOnce(async () => ({
+          success: true,
+          status: 200,
+          data: {
+            code: 200,
+            data: v013ChannelDetailResponse({
+              name: Date.now() - start >= 3000 ? "admin edit" : "old name",
+            }),
+          },
+        }))
+        .mockResolvedValueOnce({
+          success: true,
+          status: 200,
+          data: { code: 200, data: null },
+        })
+      await updateChannel(
+        config,
+        { id: 7, model: "model-b" },
+        { requestScheduling: { priority: "foreground", budget } },
+      )
+      const sent = JSON.parse(
+        atIndex(mockTempWindowOctopusApiFetch.mock.calls, 1)[0].fetchOptions
+          .body,
+      )
+      expect(sent).toMatchObject({ name: "admin edit", models: ["model-b"] })
+      expect(Date.now() - start).toBe(3000)
+      expect(budget.tryAcquire()).toBe(false)
+    } finally {
+      admission.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
+  it("releases the write reservation when a timed-out detail read has not settled", async () => {
+    const controller = new AbortController()
+    const budget = new RateLimiter(20, 2)
+    const started = createDeferred<void>()
+    const finish = createDeferred<void>()
+    const admission = vi
+      .spyOn(limiter, "withSiteApiRequestTask")
+      .mockImplementation(async (_url, task, _signal, schedule) => {
+        expect(schedule!.budget!.tryAcquire()).toBe(true)
+        return task()
+      })
+    try {
+      mockGetValidSession.mockResolvedValue(v013CookieSession())
+      mockTempWindowOctopusApiFetch.mockImplementationOnce(async () => {
+        started.resolve()
+        await finish.promise
+        return {
+          success: true,
+          status: 200,
+          data: { code: 200, data: v013ChannelDetailResponse() },
+        }
+      })
+      const update = updateChannel(
+        config,
+        { id: 7, model: "model-b" },
+        {
+          signal: controller.signal,
+          requestScheduling: { priority: "foreground", budget },
+        },
+      )
+      await started.promise
+      controller.abort()
+      const available = budget.tryAcquire()
+      finish.resolve()
+      await expect(update).rejects.toThrow()
+      expect(mockTempWindowOctopusApiFetch).toHaveBeenCalledOnce()
+      expect(available).toBe(true)
+    } finally {
+      admission.mockRestore()
+    }
   })
 
   it("lists channels with JWT auth headers", async () => {

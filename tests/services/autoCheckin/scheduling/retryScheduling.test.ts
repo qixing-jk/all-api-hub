@@ -10,6 +10,7 @@ import { computeNextRetryTriggerTime } from "~/services/checkin/autoCheckin/sche
 import { autoCheckinScheduler } from "~/services/checkin/autoCheckin/scheduling/schedulerCore"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import {
+  createDeferred,
   mockedAccountStorage,
   mockedAutoCheckinStorage,
   mockedBrowserApi,
@@ -255,6 +256,71 @@ describe("autoCheckinScheduler retry scheduling", () => {
       )
     },
   )
+
+  it("orders site restoration and a manual retry so a stale cleanup cannot erase the new alarm", async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2024, 0, 1, 23, 30))
+    const config = {
+      ...DEFAULT_PREFERENCES.autoCheckin!,
+      globalEnabled: true,
+      retryStrategy: {
+        enabled: true,
+        intervalMinutes: 1,
+        maxAttemptsPerDay: 3,
+      },
+    }
+    mockedUserPreferences.getPreferences.mockResolvedValue({
+      autoCheckin: config,
+    })
+    const site_url = "https://limited.example"
+    const accounts = [{ id: "a", site_url }]
+    schedulerTestState.storedStatus = {
+      lastRunAt: new Date().toISOString(),
+      perAccount: {
+        a: {
+          siteRetryOrigin: site_url,
+          messageParams: { siteRetryAt: Date.now() + 3600000 },
+        },
+      },
+      retryState: {
+        day: "2024-01-01",
+        pendingAccountIds: ["a"],
+        attemptsByAccount: { a: 1 },
+      },
+    }
+    mockedAccountStorage.getAllAccounts.mockResolvedValue(accounts)
+    const restoring = createDeferred<void>()
+    const release = createDeferred<void>()
+    mockedBrowserApi.getAlarm.mockImplementationOnce(async () => {
+      restoring.resolve()
+      await release.promise
+      return undefined
+    })
+    const restore = autoCheckinAlarmSchedule.restoreRetryAfterSiteChange(
+      { accounts: [{ id: "a", site_url: "https://other.example" }] },
+      { accounts },
+    )
+    await restoring.promise
+    schedulerTestState.storedStatus = {
+      ...schedulerTestState.storedStatus,
+      retryState: {
+        day: "2024-01-01",
+        pendingAccountIds: ["a", "b"],
+        attemptsByAccount: { a: 1, b: 1 },
+      },
+    }
+    const manual = autoCheckinAlarmSchedule.scheduleRetryAlarm(config)
+    await vi.advanceTimersByTimeAsync(0)
+    release.resolve()
+    await Promise.all([manual, restore])
+    expect(schedulerTestState.storedStatus.pendingRetry).toBe(true)
+    expect(schedulerTestState.alarmStore.autoCheckinRetry?.scheduledTime).toBe(
+      Date.now() + 60000,
+    )
+    expect(
+      schedulerTestState.storedStatus.retryState.attemptsByAccount,
+    ).toEqual({ a: 1, b: 1 })
+  })
 
   it("syncs a preserved same-day retry alarm back into stored state", async () => {
     vi.useFakeTimers()
