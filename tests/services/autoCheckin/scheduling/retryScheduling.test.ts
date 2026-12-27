@@ -806,16 +806,17 @@ describe("autoCheckinScheduler retry scheduling", () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date(2024, 0, 1, 10, 0, 0))
 
-    mockedUserPreferences.getPreferences.mockResolvedValue({
-      autoCheckin: {
-        ...(DEFAULT_PREFERENCES as any).autoCheckin,
-        globalEnabled: true,
-        retryStrategy: {
-          enabled: true,
-          intervalMinutes: 30,
-          maxAttemptsPerDay: 3,
-        },
+    const config = {
+      ...DEFAULT_PREFERENCES.autoCheckin!,
+      globalEnabled: true,
+      retryStrategy: {
+        enabled: true,
+        intervalMinutes: 30,
+        maxAttemptsPerDay: 3,
       },
+    }
+    mockedUserPreferences.getPreferences.mockResolvedValue({
+      autoCheckin: config,
     })
 
     schedulerTestState.storedStatus = {
@@ -875,6 +876,10 @@ describe("autoCheckinScheduler retry scheduling", () => {
       attemptsByAccount: { a: 1, b: 1 },
     })
 
+    // A failed daily run also suppresses scheduling without advancing attempts.
+    await autoCheckinAlarmSchedule.scheduleRetryAlarm(config, {
+      suppressRetryRearm: true,
+    })
     const accounts = [{ id: "b", site_url: "https://new.example" }]
     mockedAccountStorage.getAllAccounts.mockResolvedValue(accounts)
     await autoCheckinAlarmSchedule.restoreRetryAfterSiteChange(

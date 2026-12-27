@@ -536,7 +536,8 @@ class AutoCheckinAlarmSchedule {
   ) {
     await this.retryUpdates.add(async () => {
       await this.reconcileRetryAlarm(config, options)
-      this.stoppedRetryDay = undefined
+      // Suppression only removes the alarm. The failed ledger has not advanced.
+      if (!options?.suppressRetryRearm) this.stoppedRetryDay = undefined
     })
   }
 

@@ -5,6 +5,7 @@ import { createOctopusModelSyncCapability } from "~/services/apiAdapters/managed
 import { ApiError } from "~/services/apiTransport/errors"
 import * as siteLimiter from "~/services/apiTransport/siteRequestLimiter"
 import { SiteRequestDeferred } from "~/services/apiTransport/siteRequestLimiter"
+import { RateLimiter } from "~/services/models/modelSync/rateLimiter"
 import {
   PROTECTION_BYPASS_AUTOMATIC_TRIGGERS,
   PROTECTION_BYPASS_FEATURES,
@@ -21,6 +22,7 @@ import {
 import { automaticExecution } from "~~/tests/services/protectionBypass/fixtures"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 import { modelResourceRef } from "~~/tests/test-utils/managedModelResource"
+import { createTaskLimiter } from "~~/tests/test-utils/siteRequestLease"
 
 const {
   apiListChannelsMock,
@@ -869,6 +871,60 @@ describe("runOctopusBatch", () => {
     expect(onProgress).toHaveBeenCalledTimes(2)
     expect(loggerErrorMock).toHaveBeenCalled()
   })
+
+  it.each([0, 2, 3, 4])(
+    "honors a %i second timeout while a burst-one write waits for its next token",
+    async (timeout) => {
+      vi.useFakeTimers()
+      const budget = new RateLimiter(20, 1)
+      const limit = createTaskLimiter({
+        maxConcurrentPerSite: 2,
+        requestsPerMinute: 120,
+        burst: 5,
+      })
+      const sent = vi.fn(async () => ({
+        outcome: "succeeded",
+        data: undefined,
+        confirmedEffects: [],
+      }))
+      fetchRemoteModelsMock.mockResolvedValue(["model-b"])
+      updateModelsMock.mockImplementationOnce(
+        async (_config, _ref, _models, { signal, requestScheduling }) => {
+          const pair = budget.beginReadWrite()
+          try {
+            await limit(config.baseUrl, async () => {}, signal, {
+              ...requestScheduling,
+              budget: pair.read,
+            })
+            return await limit(config.baseUrl, sent, signal, {
+              ...requestScheduling,
+              budget: pair.write,
+            })
+          } finally {
+            pair.release()
+          }
+        },
+      )
+      const run = runOctopusBatch(config, [createChannel()], {
+        concurrency: 1,
+        maxRetries: 0,
+        channelProcessingTimeout: timeout,
+        requestScheduling: { priority: "foreground", budget },
+      })
+      await vi.advanceTimersByTimeAsync(5000)
+      const result = await run
+      if (timeout > 0 && timeout <= 3) {
+        expect(sent).not.toHaveBeenCalled()
+        expect(result.items[0]).toMatchObject({
+          ok: false,
+          message: "managedSiteModelSync:execution.errors.channelTimeout",
+        })
+      } else {
+        expect(sent).toHaveBeenCalledOnce()
+        expect(result.items[0]?.ok).toBe(true)
+      }
+    },
+  )
 
   it("marks a channel failed when per-channel processing exceeds the configured timeout", async () => {
     vi.useFakeTimers()
