@@ -86,6 +86,10 @@ describe("account saving through the shared check-in update", () => {
           )
           return HttpResponse.json({ success: true, data: { id: tokenUserId } })
         }),
+        // Keep the public status fallback inconclusive when check-in returns 403.
+        http.get(`${url}/api/status`, () =>
+          HttpResponse.json({ success: false }),
+        ),
         http.get(`${url}/api/user/checkin`, () =>
           checkInAvailable
             ? HttpResponse.json({
