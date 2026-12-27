@@ -829,4 +829,72 @@ describe("credentialTelemetryScheduler", () => {
       clock.mockRestore()
     }
   })
+  it.each([0, 1800000])(
+    "keeps a healthy profile on the next tick unless a completion-based cooldown of %i ms still applies",
+    async (delay) => {
+      const profile = buildProfile()
+      const snapshot = profile.telemetrySnapshot!
+      snapshot.facts = {}
+      if (delay)
+        snapshot.attempts = [
+          {
+            status: API_CREDENTIAL_TELEMETRY_ATTEMPT_STATUSES.Error,
+            source: API_CREDENTIAL_TELEMETRY_SOURCES.GlmQuota,
+            endpoint: "/usage",
+            retryAfterMs: delay,
+          },
+        ]
+      mockListProfiles.mockResolvedValue([profile])
+      mockGetProfileById.mockResolvedValue(profile)
+      const clock = vi.spyOn(Date, "now").mockReturnValue(10000)
+      try {
+        mockRefreshTelemetry
+          .mockImplementationOnce(async () => {
+            clock.mockReturnValue(11000)
+            return snapshot
+          })
+          .mockResolvedValue(snapshot)
+        await credentialTelemetryScheduler.runScheduledRefresh()
+        const outcome = mockBackoffRecordOutcome.mock.calls[0]![0]
+        mockBackoffGetEntry.mockResolvedValue({
+          ...outcome,
+          consecutiveFailures: 0,
+          lastAttemptAt: outcome.now,
+        })
+        clock.mockReturnValue(1810000)
+        expect(
+          (await credentialTelemetryScheduler.runScheduledRefresh()).refreshed,
+        ).toBe(delay ? 0 : 1)
+        if (delay) {
+          clock.mockReturnValue(1811000)
+          expect(
+            (await credentialTelemetryScheduler.runScheduledRefresh())
+              .refreshed,
+          ).toBe(1)
+        }
+      } finally {
+        clock.mockRestore()
+      }
+    },
+  )
+  it("announces changed deadlines at the same severity once each", async () => {
+    const profile = buildProfile()
+    const snapshot = profile.telemetrySnapshot!
+    const levels = new Map()
+    mockGetLevel.mockImplementation((_, id, context) =>
+      levels.get(id + context),
+    )
+    mockRecordLevel.mockImplementation(({ signalId, context, nextLevel }) =>
+      levels.set(signalId + context, nextLevel),
+    )
+    mockListProfiles.mockResolvedValue([profile])
+    mockGetProfileById.mockResolvedValue(profile)
+    mockRefreshTelemetry.mockResolvedValue(snapshot)
+    const deadline = Date.now() - 60000
+    for (const expiresAt of [deadline, deadline, deadline + 1000]) {
+      snapshot.facts = { usage: { expiresAt } }
+      await credentialTelemetryScheduler.runScheduledRefresh()
+    }
+    expect(mockNotifyTaskResult).toHaveBeenCalledTimes(2)
+  })
 })

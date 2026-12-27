@@ -35,6 +35,8 @@ export type ApiCredentialTelemetryBackoffEntry = {
   /** Consecutive refreshes where no usage mode returned usable data. */
   consecutiveFailures: number
   lastAttemptAt: number
+  /** Normal cadence follows the alarm. Server cooldowns start at completion. */
+  sweepStartedAt?: number
   /** Server-provided cooldown from the last 429/503, if any. */
   retryAfterMs?: number
 }
@@ -63,6 +65,10 @@ function coerceEntry(
     ...(typeof entry.context === "string" ? { context: entry.context } : {}),
     consecutiveFailures: entry.consecutiveFailures,
     lastAttemptAt: entry.lastAttemptAt,
+    ...(typeof entry.sweepStartedAt === "number" &&
+    Number.isFinite(entry.sweepStartedAt)
+      ? { sweepStartedAt: entry.sweepStartedAt }
+      : {}),
     ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
   }
 }
@@ -98,6 +104,7 @@ export function getEffectiveRefreshIntervalMinutes(
  */
 export function shouldAttemptRefresh(params: {
   consecutiveFailures: number
+  sweepStartedAt?: number
   lastAttemptAt: number | undefined
   retryAfterMs?: number
   now: number
@@ -107,12 +114,12 @@ export function shouldAttemptRefresh(params: {
   const intervalMs =
     getEffectiveRefreshIntervalMinutes(params.consecutiveFailures) * MINUTE_MS
   const serverCooldownMs = params.retryAfterMs ?? 0
-  const waitMs = Math.max(intervalMs, serverCooldownMs)
+  const cadenceStart = params.sweepStartedAt ?? params.lastAttemptAt
 
   const elapsed = params.now - params.lastAttemptAt
   if (elapsed < 0) return true
 
-  return elapsed >= waitMs
+  return elapsed >= serverCooldownMs && params.now - cadenceStart >= intervalMs
 }
 
 class ApiCredentialTelemetryBackoffService {
@@ -146,6 +153,7 @@ class ApiCredentialTelemetryBackoffService {
   async recordOutcome(params: {
     profileId: string
     context?: string
+    sweepStartedAt?: number
     usageSucceeded: boolean
     retryAfterMs?: number
     now?: number
@@ -162,6 +170,9 @@ class ApiCredentialTelemetryBackoffService {
             ? previous.consecutiveFailures
             : 0) + 1,
       lastAttemptAt: now,
+      ...(params.usageSucceeded && params.sweepStartedAt !== undefined
+        ? { sweepStartedAt: params.sweepStartedAt }
+        : {}),
       ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
     }))
   }

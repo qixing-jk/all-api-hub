@@ -17,6 +17,7 @@ import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
 import {
   API_CREDENTIAL_ALLOWANCE_LEVELS,
+  buildExpiryAllowanceSignal,
   getExpiryDistance,
   isExpiryPaused,
   type ApiCredentialExpiryAllowanceSignal,
@@ -146,7 +147,12 @@ export function CredentialExpiryNotice({
   const [failed, setFailed] = useState(false)
   const expired = expiry?.level === API_CREDENTIAL_ALLOWANCE_LEVELS.Critical
   const soon = expiry?.level === API_CREDENTIAL_ALLOWANCE_LEVELS.Low
-  const paused = expiry && isExpiryPaused(profile, expiry)
+  const [previous] = buildExpiryAllowanceSignal(
+    profile.telemetrySnapshot?.lastConfirmedExpiry,
+    now,
+  )
+  const reminder = expiry ?? previous
+  const paused = reminder && isExpiryPaused(profile, reminder)
 
   const perform = async (action: () => Promise<void>) => {
     setPending(true)
@@ -290,6 +296,35 @@ export function CredentialExpiryNotice({
       </ExpiryStrip>
     )
   }
+  const toggle = (
+    <NoticeActionButton
+      onClick={() =>
+        void perform(() => storage.setExpiryPaused(profile, !paused, now))
+      }
+    >
+      {paused
+        ? t("apiCredentialProfiles:expiry.resume")
+        : t("apiCredentialProfiles:expiry.pause")}
+    </NoticeActionButton>
+  )
+  if (
+    !checked &&
+    !expiry &&
+    previous &&
+    previous.level !== API_CREDENTIAL_ALLOWANCE_LEVELS.Normal
+  ) {
+    return (
+      <div>
+        <InlineMessage size="sm" className="leading-normal" role="note">
+          {t("apiCredentialProfiles:allowanceAlert.lastConfirmedExpiry", {
+            date: formatExpiry(previous.expiresAt),
+          })}
+          <InlineExpiryActions>{toggle}</InlineExpiryActions>
+        </InlineMessage>
+        {error}
+      </div>
+    )
+  }
   if (!soon && !expired) {
     if (checked)
       return (
@@ -318,17 +353,6 @@ export function CredentialExpiryNotice({
       )
     return null
   }
-  const toggle = (
-    <NoticeActionButton
-      onClick={() =>
-        void perform(() => storage.setExpiryPaused(profile, !paused, now))
-      }
-    >
-      {paused
-        ? t("apiCredentialProfiles:expiry.resume")
-        : t("apiCredentialProfiles:expiry.pause")}
-    </NoticeActionButton>
-  )
   if (paused)
     return (
       <div>

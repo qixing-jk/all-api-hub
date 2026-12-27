@@ -2277,4 +2277,12 @@ describe("taskNotificationService", () => {
       }),
     ).toBe(TASK_NOTIFICATION_STATUSES.Failure)
   })
+  it("gives successive credential notifications separate clickable slots", () => {
+    const task = TASK_NOTIFICATION_TASKS.CredentialAllowance
+    const first = getTaskNotificationId(task)
+    const second = getTaskNotificationId(task)
+    expect(first).not.toBe(second)
+    expect(parseTaskNotificationId(first)).toBe(task)
+    expect(parseTaskNotificationId(second)).toBe(task)
+  })
 })

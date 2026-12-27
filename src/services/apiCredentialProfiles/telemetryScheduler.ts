@@ -227,6 +227,7 @@ class CredentialTelemetryScheduler {
       return config.mode !== API_CREDENTIAL_TELEMETRY_MODES.Disabled
     })
 
+    const sweepStartedAt = Date.now()
     let refreshed = 0
     let failed = 0
     let skipped = 0
@@ -252,6 +253,7 @@ class CredentialTelemetryScheduler {
         !shouldAttemptRefresh({
           consecutiveFailures: entry?.consecutiveFailures ?? 0,
           lastAttemptAt: entry?.lastAttemptAt,
+          sweepStartedAt: entry?.sweepStartedAt,
           retryAfterMs: entry?.retryAfterMs,
           now: Date.now(),
         })
@@ -267,7 +269,10 @@ class CredentialTelemetryScheduler {
       }
 
       try {
-        const snapshot = await refreshApiCredentialProfileTelemetry(profile.id)
+        const snapshot = await refreshApiCredentialProfileTelemetry(
+          profile.id,
+          profile,
+        )
         // A usage adapter supplying the snapshot's source is the only signal
         // that this provider is actually readable; models alone is not enough.
         const usageSucceeded = snapshot.source !== undefined
@@ -277,6 +282,7 @@ class CredentialTelemetryScheduler {
         await apiCredentialTelemetryBackoff.recordOutcome({
           profileId: profile.id,
           usageSucceeded,
+          sweepStartedAt,
           ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
           context,
           now: Date.now(),
@@ -372,12 +378,16 @@ class CredentialTelemetryScheduler {
         ).filter(
           (signal) => signal.level !== API_CREDENTIAL_ALLOWANCE_LEVELS.Unknown,
         )
+        const signalContext = (signal: ApiCredentialAllowanceSignal) =>
+          signal.kind === API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS.Expiry
+            ? `${context}:${signal.expiresAt}`
+            : context
         const pending: ApiCredentialAllowanceSignal[] = []
         for (const signal of signals) {
           const previous = await apiCredentialAllowanceAlertState.getLevel(
             profileId,
             signal.id,
-            context,
+            signalContext(signal),
           )
           if (shouldNotifyAllowanceCrossing(signal.level, previous)) {
             pending.push(signal)
@@ -385,7 +395,7 @@ class CredentialTelemetryScheduler {
             // Recovery is independent of which other signals need delivery.
             await apiCredentialAllowanceAlertState.recordLevel({
               profileId,
-              context,
+              context: signalContext(signal),
               signalId: signal.id,
               nextLevel: signal.level,
             })
@@ -432,7 +442,7 @@ class CredentialTelemetryScheduler {
         for (const signal of crossings) {
           await apiCredentialAllowanceAlertState.recordLevel({
             profileId,
-            context,
+            context: signalContext(signal),
             signalId: signal.id,
             nextLevel: signal.level,
           })

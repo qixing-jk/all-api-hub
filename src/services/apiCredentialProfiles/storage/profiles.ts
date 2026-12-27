@@ -64,6 +64,7 @@ import { onStorageChanged } from "~/utils/browser/storage"
 import { createLogger } from "~/utils/core/logger"
 
 import { confirmedProfileExpiry } from "../telemetry/config"
+import { TelemetryRefreshSupersededError } from "../telemetry/contracts"
 
 /**
  * Unified logger scoped to API credential profiles storage.
@@ -442,12 +443,12 @@ class ApiCredentialProfilesStorageService {
     await this.withStorageWriteLock(async () => {
       const config = cloneConfig(await readApiCredentialProfilesConfig())
       const current = config.profiles.find((item) => item.id === expected.id)
-      const expiry = expected.telemetrySnapshot?.facts?.usage?.expiresAt
+      const expiry = reminderDate(expected)
       if (
         !expiry ||
         !current ||
-        getIdentityKey(current) !== getIdentityKey(expected) ||
-        expiry !== current.telemetrySnapshot?.facts?.usage?.expiresAt
+        !sameQuery(current, expected) ||
+        expiry !== reminderDate(current)
       )
         throw new Error("Expiry changed")
       current.pausedExpiry = paused ? expiry : undefined
@@ -463,11 +464,16 @@ class ApiCredentialProfilesStorageService {
   }
 
   /** Reserve the next generation before querying telemetry. */
-  async beginTelemetryRefresh(id: string): Promise<ApiCredentialProfile> {
+  async beginTelemetryRefresh(
+    id: string,
+    expected?: ApiCredentialProfile,
+  ): Promise<ApiCredentialProfile> {
     return this.withStorageWriteLock(async () => {
       const config = cloneConfig(await readApiCredentialProfilesConfig())
       const current = config.profiles.find((profile) => profile.id === id)
       if (!current) throw new Error("Profile not found.")
+      if (expected && !sameQuery(current, expected))
+        throw new TelemetryRefreshSupersededError()
       const generation = await this.reserveTelemetryGeneration(
         current.telemetryRefreshGeneration ?? 0,
       )
@@ -504,15 +510,7 @@ class ApiCredentialProfilesStorageService {
         expectedProfile &&
         (current.telemetryRefreshGeneration !==
           expectedProfile.telemetryRefreshGeneration ||
-          getIdentityKey(current) !== getIdentityKey(expectedProfile) ||
-          JSON.stringify(normalizeHeaderOverrides(current.requestHeaders)) !==
-            JSON.stringify(
-              normalizeHeaderOverrides(expectedProfile.requestHeaders),
-            ) ||
-          !isSameTelemetryConfig(
-            coerceApiCredentialTelemetryConfig(current.telemetryConfig),
-            coerceApiCredentialTelemetryConfig(expectedProfile.telemetryConfig),
-          ))
+          !sameQuery(current, expectedProfile))
       )
         return { accepted: false, profile: current }
 
@@ -677,3 +675,29 @@ class ApiCredentialProfilesStorageService {
 
 export const apiCredentialProfilesStorage =
   new ApiCredentialProfilesStorageService()
+
+/** The same query must still own both admission and the completed observation. */
+function sameQuery(
+  current: ApiCredentialProfile,
+  expectedProfile: ApiCredentialProfile,
+) {
+  return !(
+    getIdentityKey(current) !== getIdentityKey(expectedProfile) ||
+    JSON.stringify(normalizeHeaderOverrides(current.requestHeaders)) !==
+      JSON.stringify(
+        normalizeHeaderOverrides(expectedProfile.requestHeaders),
+      ) ||
+    !isSameTelemetryConfig(
+      coerceApiCredentialTelemetryConfig(current.telemetryConfig),
+      coerceApiCredentialTelemetryConfig(expectedProfile.telemetryConfig),
+    )
+  )
+}
+
+/** Accept a pause only for the same current or last confirmed deadline. */
+function reminderDate(profile: ApiCredentialProfile) {
+  return (
+    confirmedProfileExpiry(profile) ??
+    profile.telemetrySnapshot?.lastConfirmedExpiry
+  )
+}

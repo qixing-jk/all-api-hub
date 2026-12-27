@@ -281,21 +281,22 @@ export function ApiCredentialProfileListItem({
   const now = useCurrentTime()
   const expiresAtProvider = telemetry?.facts?.usage?.expiresAt
   const [providerExpiry] = buildExpiryAllowanceSignal(expiresAtProvider, now)
+  const reminderDeadline = expiresAtProvider ?? telemetry?.lastConfirmedExpiry
   // Only wake this row if the deadline falls before the next shared minute tick.
   const [, refreshExpiry] = useReducer((tick) => tick + 1, 0)
   useEffect(() => {
     if (
-      !expiresAtProvider ||
-      expiresAtProvider <= now ||
-      expiresAtProvider - now > 60_000
+      !reminderDeadline ||
+      reminderDeadline <= now ||
+      reminderDeadline - now > 60_000
     )
       return
     const timer = setTimeout(
       refreshExpiry,
-      Math.max(0, expiresAtProvider - Date.now()),
+      Math.max(0, reminderDeadline - Date.now()),
     )
     return () => clearTimeout(timer)
-  }, [expiresAtProvider, now])
+  }, [reminderDeadline, now])
   const allowanceFacts = getCredentialAllowanceFacts(profile)
   const customExpiry = !!providerExpiry && !allowanceFacts?.usage?.expiresAt
   const [checkResult, setCheckResult] = useState<ExpiryCheck>()

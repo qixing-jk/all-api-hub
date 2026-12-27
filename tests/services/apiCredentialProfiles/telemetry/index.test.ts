@@ -1756,4 +1756,22 @@ describe("api credential profile telemetry", () => {
     )
     expect((await refresh()).lastConfirmedExpiry).toBeUndefined()
   })
+  it("does not start a scheduled query for a key replaced since listing", async () => {
+    const profile = await apiCredentialProfilesStorage.createProfile({
+      name: "NewAPI",
+      apiType: API_TYPES.OPENAI_COMPATIBLE,
+      baseUrl: "https://newapi.example.com",
+      apiKey: "sk-newapi",
+      telemetryConfig: { mode: "newApiTokenUsage" },
+    })
+    await apiCredentialProfilesStorage.updateProfile(profile.id, {
+      apiKey: "sk-new",
+    })
+    const fetchMock = vi.fn(async () => jsonResponse({}))
+    vi.stubGlobal("fetch", fetchMock)
+    await expect(
+      refreshApiCredentialProfileTelemetry(profile.id, profile),
+    ).rejects.toThrow()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
 })

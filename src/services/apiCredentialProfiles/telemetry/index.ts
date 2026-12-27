@@ -23,6 +23,7 @@ import {
 } from "~/services/apiCredentialProfiles/telemetry/modePlanner"
 import { buildTelemetrySnapshot } from "~/services/apiCredentialProfiles/telemetry/snapshotBuilder"
 import type {
+  ApiCredentialProfile,
   ApiCredentialTelemetryAttempt,
   ApiCredentialTelemetrySnapshot,
 } from "~/types/apiCredentialProfiles"
@@ -36,9 +37,12 @@ import {
  */
 export async function refreshApiCredentialProfileTelemetry(
   profileId: string,
+  expected?: ApiCredentialProfile,
 ): Promise<ApiCredentialTelemetrySnapshot> {
-  const profile =
-    await apiCredentialProfilesStorage.beginTelemetryRefresh(profileId)
+  const profile = await apiCredentialProfilesStorage.beginTelemetryRefresh(
+    profileId,
+    expected,
+  )
 
   const config = coerceApiCredentialTelemetryConfig(profile.telemetryConfig, {
     baseUrl: profile.baseUrl,

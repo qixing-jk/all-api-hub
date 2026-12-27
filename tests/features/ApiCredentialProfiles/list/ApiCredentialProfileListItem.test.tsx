@@ -2101,4 +2101,43 @@ describe("ApiCredentialProfileListItem", () => {
       }),
     ).not.toHaveAttribute("aria-busy")
   })
+  it("shows the previous date with pause and resume only while the check fails", async () => {
+    const expiresAt = Date.now() - 60000
+    const storage = apiCredentialProfilesStorage
+    const original = await storage.createProfile(buildProfile())
+    const snapshot = {
+      ...buildProfile().telemetrySnapshot!,
+      lastSyncTime: Date.now(),
+      facts: { usage: { expiresAt } },
+    }
+    await storage.updateTelemetrySnapshot(original.id, snapshot)
+    const { profile } = await storage.updateTelemetrySnapshot(original.id, {
+      ...snapshot,
+      source: undefined,
+      facts: {},
+    })
+    const { rerenderWith } = renderListItem(profile)
+    expect(screen.getByText(/allowanceAlert.lastConfirmedExpiry/)).toBeVisible()
+    expect(
+      screen.queryByText("apiCredentialProfiles:expiry.replace"),
+    ).toBeNull()
+    await act(async () => {
+      fireEvent.click(screen.getByText("apiCredentialProfiles:expiry.pause"))
+    })
+    const saved = await storage.getProfileById(profile.id)
+    expect(saved?.pausedExpiry).toBe(expiresAt)
+    rerenderWith({ profile: saved! })
+    await act(async () => {
+      fireEvent.click(screen.getByText("apiCredentialProfiles:expiry.resume"))
+    })
+    expect(
+      (await storage.getProfileById(profile.id))?.pausedExpiry,
+    ).toBeUndefined()
+    const success = await storage.updateTelemetrySnapshot(original.id, snapshot)
+    rerenderWith({ profile: success.profile })
+    expect(screen.queryByText(/allowanceAlert.lastConfirmedExpiry/)).toBeNull()
+    expect(
+      screen.getByText("apiCredentialProfiles:expiry.replace"),
+    ).toBeVisible()
+  })
 })
