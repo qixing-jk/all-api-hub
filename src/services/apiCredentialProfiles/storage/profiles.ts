@@ -63,7 +63,7 @@ import { API_CREDENTIAL_PROFILES_CONFIG_VERSION } from "~/types/apiCredentialPro
 import { onStorageChanged } from "~/utils/browser/storage"
 import { createLogger } from "~/utils/core/logger"
 
-import { confirmedProfileExpiry } from "../telemetry/config"
+import { confirmedProfileExpiry, reminderDate } from "../telemetry/config"
 import { TelemetryRefreshSupersededError } from "../telemetry/contracts"
 
 /**
@@ -453,6 +453,10 @@ class ApiCredentialProfilesStorageService {
         throw new Error("Expiry changed")
       current.pausedExpiry = paused ? expiry : undefined
       current.pausedBeforeExpiry = (paused && expiry > displayedAt) || undefined
+      current.expiryReminderUpdatedAt = Math.max(
+        Date.now(),
+        (current.expiryReminderUpdatedAt ?? 0) + 1,
+      )
       await this.saveConfig(
         createNextConfig({
           current: config,
@@ -538,9 +542,10 @@ class ApiCredentialProfilesStorageService {
       }
 
       const expiry = telemetrySnapshot.facts?.usage?.expiresAt
-      if (expiry !== undefined && expiry !== current.pausedExpiry) {
+      if (expiry !== undefined && expiry !== reminderDate(current)) {
         delete nextProfile.pausedExpiry
         delete nextProfile.pausedBeforeExpiry
+        delete nextProfile.expiryReminderUpdatedAt
       }
 
       const nextProfiles = profiles.map((profile) =>
@@ -691,13 +696,5 @@ function sameQuery(
       coerceApiCredentialTelemetryConfig(current.telemetryConfig),
       coerceApiCredentialTelemetryConfig(expectedProfile.telemetryConfig),
     )
-  )
-}
-
-/** Accept a pause only for the same current or last confirmed deadline. */
-function reminderDate(profile: ApiCredentialProfile) {
-  return (
-    confirmedProfileExpiry(profile) ??
-    profile.telemetrySnapshot?.lastConfirmedExpiry
   )
 }

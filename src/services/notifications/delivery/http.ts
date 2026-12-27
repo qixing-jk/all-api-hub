@@ -1,7 +1,7 @@
 import { runAbortableTask } from "~/services/apiTransport/abortableTask"
 import { fetchWithHeaderOverrides } from "~/services/apiTransport/headerOverrides"
 
-const NOTIFICATION_REQUEST_TIMEOUT_MS = 30_000
+export const NOTIFICATION_REQUEST_TIMEOUT_MS = 30_000
 
 /** Bound notification header waits and abort stalled fetches holding a shared lock. */
 export function fetchNotification(

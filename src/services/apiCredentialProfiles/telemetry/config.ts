@@ -208,3 +208,11 @@ export function confirmedProfileExpiry(
     return undefined
   }
 }
+
+/** A reminder can use the last confirmed deadline after an unsuccessful check. */
+export function reminderDate(profile: ApiCredentialProfile) {
+  return (
+    confirmedProfileExpiry(profile) ??
+    profile.telemetrySnapshot?.lastConfirmedExpiry
+  )
+}

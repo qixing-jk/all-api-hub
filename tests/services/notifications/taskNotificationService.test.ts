@@ -2277,6 +2277,101 @@ describe("taskNotificationService", () => {
       }),
     ).toBe(TASK_NOTIFICATION_STATUSES.Failure)
   })
+  const credentialAlert = {
+    task: TASK_NOTIFICATION_TASKS.CredentialAllowance,
+    status: TASK_NOTIFICATION_STATUSES.Success,
+    title: "Work credential",
+    message: "Low quota",
+  } as const
+
+  it.each([true, false])(
+    "checks the first credential destination after loading preferences (browser %s)",
+    async (browser) => {
+      const prefs = structuredClone(DEFAULT_TASK_NOTIFICATION_PREFERENCES)
+      prefs.channels.browser.enabled = browser
+      prefs.channels.webhook = {
+        enabled: true,
+        url: "https://hooks.example.com/first",
+      }
+      let current = true
+      getPreferencesMock.mockImplementation(async () => {
+        current = false
+        return { taskNotifications: prefs }
+      })
+      expect(
+        await notifyTaskResult(credentialAlert, {
+          isCurrent: async () => current,
+        }),
+      ).toBe(false)
+      expect(createNotificationMock).not.toHaveBeenCalled()
+      expect(fetchMock).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each(["disable", "unrelated", "repeated"])(
+    "rechecks settings changes during credential delivery (%s)",
+    async (change) => {
+      const prefs = structuredClone(DEFAULT_TASK_NOTIFICATION_PREFERENCES)
+      prefs.channels.browser.enabled = false
+      prefs.channels.webhook = {
+        enabled: true,
+        url: "https://hooks.example.com/first",
+      }
+      getPreferencesMock.mockImplementation(async () => ({
+        taskNotifications: structuredClone(prefs),
+      }))
+      const addListener = vi.fn()
+      const removeListener = vi.fn()
+      vi.stubGlobal("browser", {
+        storage: { onChanged: { addListener, removeListener } },
+      })
+      let checks = 0
+      const sent = await notifyTaskResult(credentialAlert, {
+        isCurrent: async () => {
+          checks++
+          if (change === "disable") prefs.tasks.credentialAllowance = false
+          const listener = addListener.mock.lastCall?.[0]
+          listener({ other_key: {} }, "local")
+          listener({ user_preferences: {} }, "sync")
+          if (checks === 1 || change === "repeated")
+            listener({ user_preferences: {} }, "local")
+          return true
+        },
+      })
+      expect(sent).toBe(change === "unrelated")
+      expect(fetchMock).toHaveBeenCalledTimes(change === "unrelated" ? 1 : 0)
+      expect(removeListener).toHaveBeenCalledWith(
+        addListener.mock.lastCall?.[0],
+      )
+    },
+  )
+
+  it("aborts stalled Telegram credential alerts and continues to the next channel", async () => {
+    const prefs = structuredClone(DEFAULT_TASK_NOTIFICATION_PREFERENCES)
+    prefs.channels.browser.enabled = false
+    prefs.channels.telegram = {
+      enabled: true,
+      botToken: "demo",
+      chatId: "test",
+    }
+    prefs.channels.webhook = {
+      enabled: true,
+      url: "https://hooks.example.com/next",
+    }
+    getPreferencesMock.mockResolvedValue({ taskNotifications: prefs })
+    fetchMock.mockImplementationOnce(() => new Promise(() => {}))
+    vi.useFakeTimers()
+    try {
+      const delivery = notifyTaskResult(credentialAlert)
+      await vi.advanceTimersByTimeAsync(30_001)
+      expect(fetchMock.mock.calls[0]?.[1].signal?.aborted).toBe(true)
+      await expect(delivery).resolves.toBe(true)
+      expect(fetchMock.mock.calls[1]?.[0]).toBe(prefs.channels.webhook.url)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it.each([
     "task",
     "destination",
@@ -2300,6 +2395,7 @@ describe("taskNotificationService", () => {
         return { taskNotifications: structuredClone(prefs) }
       })
       createNotificationMock.mockImplementationOnce(async () => {
+        if (change === "replaced") current = false
         if (change === "task") prefs.tasks[task] = false
         if (change === "destination") prefs.channels.webhook.enabled = false
         if (change === "url")
@@ -2314,7 +2410,7 @@ describe("taskNotificationService", () => {
             title: "Work credential",
             message: "Low quota",
           },
-          { isCurrent: async () => current && change !== "replaced" },
+          { isCurrent: async () => current },
         ),
       ).toBe(true)
       expect(createNotificationMock).toHaveBeenCalledOnce()

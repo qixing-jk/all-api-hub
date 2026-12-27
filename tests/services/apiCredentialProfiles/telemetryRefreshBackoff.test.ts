@@ -338,14 +338,19 @@ describe("apiCredentialTelemetryBackoff", () => {
     },
   )
 
-  it.each([1000, 2000, 2500])(
+  it.each([1000, 2000, 2500, 2800])(
     "only clears manual deadlines older than the successful sweep at %i",
     async (sweepStartedAt) => {
       const state = apiCredentialTelemetryBackoff
       const profile = credential("same")
       const context = await scheduledContext(profile)
       readProfiles.mockResolvedValue({ profiles: [profile] })
-      await state.recordManualCooldown(profile, 90000, 2000)
+      const clock = vi.spyOn(Date, "now").mockReturnValue(2600)
+      try {
+        await state.recordManualCooldown(profile, 90000, 2000)
+      } finally {
+        clock.mockRestore()
+      }
       storageMock.get.mockResolvedValue(storageMock.set.mock.lastCall![1])
       await state.recordOutcome({
         profileId: profile.id,
@@ -356,7 +361,7 @@ describe("apiCredentialTelemetryBackoff", () => {
       })
       storageMock.get.mockResolvedValue(storageMock.set.mock.lastCall![1])
       expect((await state.getEntry(profile.id, context))?.retryAfterMs).toBe(
-        sweepStartedAt <= 2000 ? 89000 : undefined,
+        sweepStartedAt <= 2600 ? 89000 : undefined,
       )
     },
   )

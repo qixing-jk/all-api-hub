@@ -14,6 +14,7 @@ const TELEGRAM_NOTIFICATION_LABEL_KEY =
 export async function sendTelegramNotification(
   content: TaskNotificationContent,
   config: TaskNotificationPreferences["channels"][typeof TASK_NOTIFICATION_CHANNELS.Telegram],
+  signal?: AbortSignal,
 ): Promise<boolean> {
   const botToken = config.botToken.trim()
   const chatId = config.chatId.trim()
@@ -25,6 +26,7 @@ export async function sendTelegramNotification(
     `https://api.telegram.org/bot${encodeURIComponent(botToken)}/sendMessage`,
     {
       method: "POST",
+      signal,
       headers: {
         "Content-Type": "application/json",
       },

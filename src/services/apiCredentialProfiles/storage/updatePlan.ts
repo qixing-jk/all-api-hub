@@ -125,6 +125,7 @@ export function planApiCredentialProfileUpdate(
   if (!next.telemetrySnapshot) {
     delete next.pausedExpiry
     delete next.pausedBeforeExpiry
+    delete next.expiryReminderUpdatedAt
   }
 
   const merged = profiles.map((p) => (p.id === id ? next : p))

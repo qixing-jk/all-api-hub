@@ -72,6 +72,8 @@ export type ApiCredentialTelemetryBackoffEntry = {
   /** Consecutive refreshes where no usage mode returned usable data. */
   consecutiveFailures: number
   lastAttemptAt: number
+  /** A manual response can wait for the profile lock after it was observed. */
+  manualCooldownRecordedAt?: number
   /** Normal cadence follows the alarm. Server cooldowns start at completion. */
   sweepStartedAt?: number
   /** Server-provided cooldown from the last 429/503, if any. */
@@ -102,6 +104,10 @@ function coerceEntry(
     ...(typeof entry.context === "string" ? { context: entry.context } : {}),
     consecutiveFailures: entry.consecutiveFailures,
     lastAttemptAt: entry.lastAttemptAt,
+    ...(typeof entry.manualCooldownRecordedAt === "number" &&
+    Number.isFinite(entry.manualCooldownRecordedAt)
+      ? { manualCooldownRecordedAt: entry.manualCooldownRecordedAt }
+      : {}),
     ...(typeof entry.sweepStartedAt === "number" &&
     Number.isFinite(entry.sweepStartedAt)
       ? { sweepStartedAt: entry.sweepStartedAt }
@@ -223,7 +229,8 @@ class ApiCredentialTelemetryBackoffService {
         const overlaps =
           prior &&
           params.sweepStartedAt !== undefined &&
-          prior.lastAttemptAt >= params.sweepStartedAt
+          (prior.manualCooldownRecordedAt ?? prior.lastAttemptAt) >=
+            params.sweepStartedAt
         const remaining =
           (!params.usageSucceeded || overlaps) && prior?.retryAfterMs
             ? prior.lastAttemptAt + prior.retryAfterMs - now
@@ -236,6 +243,7 @@ class ApiCredentialTelemetryBackoffService {
             consecutiveFailures: prior?.consecutiveFailures ?? 0,
             sweepStartedAt: prior?.sweepStartedAt ?? prior?.lastAttemptAt ?? 0,
             lastAttemptAt: now,
+            manualCooldownRecordedAt: Date.now(),
             retryAfterMs,
           }
         }

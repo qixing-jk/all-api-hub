@@ -429,6 +429,8 @@ export type ApiCredentialProfile = {
   pausedExpiry?: number
   /** Only the advance warning was muted. Expiry itself remains actionable. */
   pausedBeforeExpiry?: boolean
+  /** Last explicit pause or resume, independent of profile edits during sync. */
+  expiryReminderUpdatedAt?: number
   telemetryConfig?: ApiCredentialTelemetryConfig
   telemetrySnapshot?: ApiCredentialTelemetrySnapshot
   /** Cross-context admission order, independent of request completion time. */

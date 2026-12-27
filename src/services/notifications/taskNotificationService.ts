@@ -1,9 +1,12 @@
 import { BASIC_SETTINGS_TAB_IDS } from "~/constants/basicSettingsTabs"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { SETTINGS_ANCHORS } from "~/constants/settingsAnchors"
+import { runAbortableTask } from "~/services/apiTransport/abortableTask"
+import { USER_PREFERENCES_STORAGE_KEYS } from "~/services/core/storageKeys"
 import { sendBrowserNotification } from "~/services/notifications/delivery/browser"
 import { sendDingtalkNotification } from "~/services/notifications/delivery/dingtalk"
 import { sendFeishuNotification } from "~/services/notifications/delivery/feishu"
+import { NOTIFICATION_REQUEST_TIMEOUT_MS } from "~/services/notifications/delivery/http"
 import { sendNtfyNotification } from "~/services/notifications/delivery/ntfy"
 import { sendTelegramNotification } from "~/services/notifications/delivery/telegram"
 import { sendWebhookNotification } from "~/services/notifications/delivery/webhook"
@@ -37,6 +40,7 @@ import {
   clearNotification,
   onNotificationClicked,
 } from "~/utils/browser/notifications"
+import { onStorageChanged } from "~/utils/browser/storage"
 import { getErrorMessage } from "~/utils/core/error"
 import { createLogger } from "~/utils/core/logger"
 import { t } from "~/utils/i18n/core"
@@ -118,6 +122,42 @@ async function sendConfiguredChannels(
 ): Promise<boolean> {
   const deliveryResults: boolean[] = []
   const channels = taskNotifications.channels
+  const credentialAlert =
+    payload.task === TASK_NOTIFICATION_TASKS.CredentialAllowance
+  // Re-read destinations after a pending send. Watch for preference edits while
+  // checking the profile so neither async read can invalidate the other.
+  const canDeliver = async (channel: TaskNotificationChannel) => {
+    let changed: boolean
+    const unsubscribe = onStorageChanged((changes, area) => {
+      if (
+        area === "local" &&
+        changes[USER_PREFERENCES_STORAGE_KEYS.USER_PREFERENCES]
+      )
+        changed = true
+    })
+    try {
+      // One unrelated preference edit need not suppress the alert. Defer
+      // delivery if the settings keep changing during both checks.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        changed = false
+        const prefs = await userPreferences.getPreferences()
+        const current = normalizeTaskNotificationPreferences(
+          prefs.taskNotifications,
+        )
+        if (
+          !isTaskNotificationEnabled(payload, current, options) ||
+          JSON.stringify(current.channels[channel]) !==
+            JSON.stringify(channels[channel]) ||
+          (options.isCurrent && !(await options.isCurrent()))
+        )
+          return false
+        if (!changed) return true
+      }
+      return false
+    } finally {
+      unsubscribe()
+    }
+  }
   const requestedChannels = options.channels
   const isSingleChannelTest = options.surfaceErrors && requestedChannels
   const shouldSendChannel = (channel: TaskNotificationChannel) =>
@@ -141,7 +181,13 @@ async function sendConfiguredChannels(
     shouldSendChannel(TASK_NOTIFICATION_CHANNELS.Browser) &&
     channels[TASK_NOTIFICATION_CHANNELS.Browser].enabled
   ) {
-    const delivered = await sendBrowserNotification(payload, content)
+    const delivered = await sendBrowserNotification(
+      payload,
+      content,
+      credentialAlert
+        ? () => canDeliver(TASK_NOTIFICATION_CHANNELS.Browser)
+        : undefined,
+    )
     if (!delivered && options.surfaceErrors) {
       throw new Error(t("settings:taskNotifications.test.browserFailed"))
     }
@@ -155,11 +201,19 @@ async function sendConfiguredChannels(
   }> = [
     {
       channel: TASK_NOTIFICATION_CHANNELS.Telegram,
-      send: () =>
-        sendTelegramNotification(
-          content,
-          channels[TASK_NOTIFICATION_CHANNELS.Telegram],
-        ),
+      send: () => {
+        const sendTelegram = (signal?: AbortSignal) =>
+          sendTelegramNotification(
+            content,
+            channels[TASK_NOTIFICATION_CHANNELS.Telegram],
+            signal,
+          )
+        return credentialAlert
+          ? runAbortableTask(sendTelegram, {
+              timeoutMs: NOTIFICATION_REQUEST_TIMEOUT_MS,
+            })
+          : sendTelegram()
+      },
     },
     {
       channel: TASK_NOTIFICATION_CHANNELS.Feishu,
@@ -206,24 +260,7 @@ async function sendConfiguredChannels(
   for (const { channel, send } of networkDeliveries) {
     if (!shouldSendChannel(channel) || !channels[channel].enabled) continue
     try {
-      // A previous destination may have been pending while the user disabled
-      // credential alerts or changed where their profile details should go.
-      if (
-        payload.task === TASK_NOTIFICATION_TASKS.CredentialAllowance &&
-        deliveryResults.length
-      ) {
-        const prefs = await userPreferences.getPreferences()
-        const current = normalizeTaskNotificationPreferences(
-          prefs.taskNotifications,
-        )
-        if (!isTaskNotificationEnabled(payload, current, options)) break
-        if (
-          JSON.stringify(current.channels[channel]) !==
-          JSON.stringify(channels[channel])
-        )
-          continue
-        if (options.isCurrent && !(await options.isCurrent())) break
-      }
+      if (credentialAlert && !(await canDeliver(channel))) continue
       deliveryResults.push(await send())
     } catch (error) {
       handleChannelFailure(channel, error)
