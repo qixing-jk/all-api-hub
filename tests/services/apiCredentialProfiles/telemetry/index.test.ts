@@ -2130,7 +2130,7 @@ describe("api credential profile telemetry", () => {
     },
   )
 
-  it("aborts stalled scheduled model discovery before continuing usage checks", async () => {
+  it("checks the next profile while the first scheduled model discovery remains stalled", async () => {
     const profile = await apiCredentialProfilesStorage.createProfile({
       name: "Discovery",
       apiType: API_TYPES.OPENAI_COMPATIBLE,
@@ -2138,24 +2138,49 @@ describe("api credential profile telemetry", () => {
       apiKey: "test-key",
       telemetryConfig: { mode: "newApiTokenUsage" },
     })
+    const next = await apiCredentialProfilesStorage.createProfile({
+      name: "Next",
+      apiType: API_TYPES.OPENAI_COMPATIBLE,
+      baseUrl: "https://next.example",
+      apiKey: "next-key",
+      telemetryConfig: { mode: "newApiTokenUsage" },
+    })
     const started = createDeferred<AbortSignal | undefined>()
-    const discovery = createDeferred<string[]>()
     fetchApiCredentialModelIdsMock.mockImplementationOnce(({ abortSignal }) => {
       started.resolve(abortSignal)
-      return discovery.promise
+      // Ignore cancellation entirely. Progress must not depend on this settling.
+      return new Promise<string[]>(() => {})
     })
-    const fetchMock = vi.fn(async () => jsonResponse({}, 401))
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({
+        code: true,
+        data: {
+          total_granted: 1000000,
+          total_used: 100000,
+          total_available: 900000,
+          unlimited_quota: false,
+        },
+      }),
+    )
     vi.stubGlobal("fetch", fetchMock)
     const sweep = credentialTelemetryScheduler.runScheduledRefresh()
     const signal = await started.promise
     await vi.advanceTimersByTimeAsync(10001)
-    try {
-      expect(signal?.aborted).toBe(true)
-    } finally {
-      discovery.resolve([])
-      await sweep
-    }
-    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(signal?.aborted).toBe(true)
+    await expect(sweep).resolves.toMatchObject({ refreshed: 2 })
+    expect(fetchApiCredentialModelIdsMock).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ baseUrl: profile.baseUrl }),
+    )
+    expect(fetchApiCredentialModelIdsMock).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ baseUrl: next.baseUrl }),
+    )
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(
+      (await apiCredentialProfilesStorage.getProfileById(next.id))
+        ?.telemetrySnapshot?.source,
+    ).toBe("newApiTokenUsage")
     expect(
       (await apiCredentialProfilesStorage.getProfileById(profile.id))
         ?.telemetrySnapshot?.attempts[0],
