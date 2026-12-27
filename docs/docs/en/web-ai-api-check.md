@@ -36,6 +36,8 @@ Perform the following operations without leaving the current webpage:
 
 The dialog splits the credentials into `Base URL`, `API key`, `API type`, `Model ID`, `Test mode`, and `Client simulation`. Each probe on the right runs independently and shows its latency once it passes; when one fails, expand **"Execution result"** to read the raw request and response.
 
+Changing the API type or simulated client keeps the current model ID. If it isn’t listed, test it directly or choose a suggestion. You can retry both failed and empty lists. When you return to an API type, click its previous model name to restore it. Changing the URL or key clears the selection. Closing the panel clears the shortcuts.
+
 ### 4. Pelican drawing test
 
 Run the drawing test in the same in-page panel to generate and preview an SVG of a pelican riding a bicycle with the selected model. Agent mode also tests artifact creation through tools. The screenshot uses a demo response and does not represent a model benchmark result.

@@ -18,7 +18,10 @@ import { VerificationRunAllButton } from "~/features/Verification/api/Verificati
 import { VerificationToolsPanel } from "~/features/Verification/api/VerificationToolsPanel"
 import { API_VERIFICATION_PROBE_IDS } from "~/services/verification/aiApiVerification"
 import { getApiVerificationProbeLabel } from "~/services/verification/aiApiVerification/i18n"
-import { readModelsProbeOutput } from "~/services/verification/aiApiVerification/modelsProbeOutput"
+import {
+  MODEL_LIST_FAILURE_KINDS,
+  readModelsProbeOutput,
+} from "~/services/verification/aiApiVerification/modelsProbeOutput"
 import { API_TYPES } from "~/services/verification/aiApiVerification/types"
 
 import { AccountVerificationConfiguration } from "./AccountVerificationConfiguration"
@@ -76,10 +79,13 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
     (probe) => probe.definition.id === API_VERIFICATION_PROBE_IDS.Models,
   )
   const modelsOutput = modelsProbe?.result?.output
-  const probeModels = useMemo(
-    () => readModelsProbeOutput(modelsOutput).models.map(({ id }) => id),
-    [modelsOutput],
-  )
+  const { probeModels, emptyList } = useMemo(() => {
+    const output = readModelsProbeOutput(modelsOutput)
+    return {
+      probeModels: output.models.map(({ id }) => id),
+      emptyList: output.failureKind === MODEL_LIST_FAILURE_KINDS.Empty,
+    }
+  }, [modelsOutput])
 
   const suggestedModelOptions = useMemo(() => {
     const set = new Set<string>()
@@ -92,6 +98,8 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
       options.push({ value: trimmed, label: trimmed, group })
     }
 
+    const remembered = controller.modelSwitch.remembered
+    if (remembered) addModel(remembered, t("verifyDialog.modelCheck.lastUsed"))
     if (modelId) addModel(modelId)
     if (initialModelId) addModel(initialModelId)
     if (tokenModelHint) addModel(tokenModelHint)
@@ -116,6 +124,7 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
 
     return options
   }, [
+    controller.modelSwitch.remembered,
     modelId,
     initialModelId,
     tokenModelHint,
@@ -210,6 +219,9 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
           }}
           configuration={
             <AccountVerificationConfiguration
+              modelsProbe={modelsProbe}
+              emptyList={emptyList}
+              probeModels={probeModels}
               controller={controller}
               account={account}
               onManageModelKey={onManageModelKey}

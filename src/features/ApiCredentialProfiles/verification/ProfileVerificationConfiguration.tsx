@@ -9,6 +9,10 @@ import { buildProbeState } from "~/features/Verification/api/probeState"
 import { VerificationConfigSection } from "~/features/Verification/api/VerificationConfigSection"
 import { VerificationModeSelect } from "~/features/Verification/api/VerificationMode"
 import {
+  useVerificationModelPicker,
+  VerificationResetNote,
+} from "~/features/Verification/api/VerificationModelFeedback"
+import {
   VerificationRequestProfileEnhancement,
   VerificationRequestProfileHint,
   VerificationRequestProfileSelect,
@@ -30,6 +34,7 @@ export function ProfileVerificationConfiguration({
     | "isRunning"
     | "apiType"
     | "setApiType"
+    | "modelSwitch"
     | "modelId"
     | "setModelId"
     | "verificationMode"
@@ -61,6 +66,7 @@ export function ProfileVerificationConfiguration({
     isRunning,
     apiType,
     setApiType,
+    modelSwitch,
     modelId,
     setModelId,
     verificationMode,
@@ -86,6 +92,22 @@ export function ProfileVerificationConfiguration({
     modelModality,
     tools,
   } = controller
+  const onModelChange = (value: string) => {
+    setModelId(value)
+    setPersistedSummary(null)
+  }
+  const { picker, feedback } = useVerificationModelPicker({
+    apiType,
+    modelId,
+    modelSwitch,
+    ids: modelOptions,
+    loading: isFetchingModels,
+    failed: !!fetchModelsError,
+    fetched: fetchedModelCount !== null,
+    disabled: !canClose,
+    onChange: onModelChange,
+    onRetry: () => void fetchModels(apiType),
+  })
   const overrideHintId = useId()
   return (
     <div className="space-y-density-3">
@@ -151,15 +173,9 @@ export function ProfileVerificationConfiguration({
             <SearchableSelect
               aria-label={t("aiApiVerification:verifyDialog.meta.model")}
               data-testid={API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId}
-              options={modelOptions.map((id) => ({
-                value: id,
-                label: id,
-              }))}
+              {...picker}
               value={modelId}
-              onChange={(value) => {
-                setModelId(value)
-                setPersistedSummary(null)
-              }}
+              onChange={onModelChange}
               placeholder={t(
                 "apiCredentialProfiles:verify.modelPickerPlaceholder",
               )}
@@ -173,6 +189,7 @@ export function ProfileVerificationConfiguration({
               allowCustomValue
               disabled={!canClose}
             />
+            {feedback}
           </div>
 
           {modelModality === MODEL_TEST_MODALITIES.Text ? (
@@ -201,6 +218,7 @@ export function ProfileVerificationConfiguration({
             />
           </div>
         )}
+        <VerificationResetNote {...modelSwitch} />
       </VerificationConfigSection>
       {showRequestProfileHint && (
         <VerificationRequestProfileHint profile={requestProfile} />

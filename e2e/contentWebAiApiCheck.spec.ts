@@ -3107,6 +3107,23 @@ test("selects CLI simulation inside the page API check shadow portal", async ({
       exact: true,
     }),
   ).toBeVisible()
+  await expect(modelPicker).toContainText("gpt-4o-mini")
+  await expect(modal.getByTestId("verification-config")).toContainText(
+    "gpt-4o-mini wasn’t found in the Anthropic list",
+  )
+  await page.keyboard.press("Escape")
+  await page.setViewportSize({ width: 1440, height: 1160 })
+  await modal
+    .getByTestId("verification-config")
+    .evaluate((element) => element.scrollIntoView({ block: "center" }))
+  await captureVisualViews({
+    page,
+    ready: modal.getByTestId("verification-config"),
+    captureTarget: modal.getByTestId("verification-config"),
+    id: "web-missing",
+    extensionDir,
+  })
+  await modelPicker.click()
   await contentHost
     .getByPlaceholder("Search...", { exact: true })
     .fill("claude-ui-fixture")

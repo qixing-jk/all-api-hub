@@ -498,6 +498,74 @@ describe("VerifyApiDialog", () => {
     expect(mockRunApiVerificationProbe).not.toHaveBeenCalled()
   })
 
+  it("prefers a text fallback from key suggestions and distinguishes them from a protocol list", async () => {
+    const account = buildDisplaySiteData()
+    const key = buildNewApiRuntimeKey(account, buildNewApiToken())
+    const suggestedKey = {
+      ...key,
+      modelAccess: {
+        ...key.modelAccess,
+        suggestedModelIds: ["text-embedding-3-small", "gpt-5"],
+      },
+    }
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([suggestedKey])
+    mockResolveDisplayAccountRuntimeKeySecret.mockResolvedValue(suggestedKey)
+    mockRunApiVerificationProbe.mockResolvedValue({
+      id: "text-generation",
+      status: "pass",
+      latencyMs: 1,
+      summary: "OK",
+    })
+    render(<VerifyApiDialog isOpen onClose={vi.fn()} account={account} />)
+    const user = userEvent.setup()
+    const row = await screen.findByTestId("verify-probe-text-generation")
+    const run = within(row).getByRole("button", {
+      name: "aiApiVerification:verifyDialog.actions.runOne",
+    })
+    await waitFor(() => expect(run).toBeEnabled())
+    await user.click(run)
+    await waitFor(() =>
+      expect(mockRunApiVerificationProbe).toHaveBeenCalledWith(
+        expect.objectContaining({ fallbackModelId: "gpt-5" }),
+      ),
+    )
+    const model = screen.getByRole("textbox", {
+      name: "aiApiVerification:verifyDialog.meta.model",
+    })
+    await user.clear(model)
+    await user.type(model, "custom")
+    expect(await screen.findByText(/modelCheck.notSuggested/)).toBeVisible()
+    expect(screen.queryByText(/modelCheck.missing/)).toBeNull()
+  })
+
+  it("uses a text model when the account model is empty and discovery succeeds", async () => {
+    const account = buildDisplaySiteData()
+    const key = buildNewApiRuntimeKey(account, buildNewApiToken())
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([key])
+    mockResolveDisplayAccountRuntimeKeySecret.mockResolvedValue(key)
+    mockRunApiVerificationProbe.mockResolvedValue({
+      id: "models",
+      status: "pass",
+      latencyMs: 1,
+      summary: "Models found",
+      output: { modelIdsPreview: ["text-embedding-3-small", "gpt-5"] },
+    })
+    render(<VerifyApiDialog isOpen onClose={vi.fn()} account={account} />)
+    const models = await screen.findByTestId("verify-probe-models")
+    const run = within(models).getByRole("button", {
+      name: "aiApiVerification:verifyDialog.actions.runOne",
+    })
+    await waitFor(() => expect(run).toBeEnabled())
+    await userEvent.setup().click(run)
+    await waitFor(() =>
+      expect(
+        screen.getByRole("textbox", {
+          name: "aiApiVerification:verifyDialog.meta.model",
+        }),
+      ).toHaveValue("gpt-5"),
+    )
+  })
+
   it("offers models discovered by the Models probe in the prompt selector", async () => {
     const user = userEvent.setup()
     const account = buildDisplaySiteData()
@@ -538,6 +606,7 @@ describe("VerifyApiDialog", () => {
     await waitFor(() =>
       expect(getVerificationHeader(models)).toHaveTextContent("Models found"),
     )
+    expect(await screen.findByText(/modelCheck.missing/)).toBeVisible()
     await user.click(
       within(screen.getByTestId("verify-probe-text-generation")).getByRole(
         "button",

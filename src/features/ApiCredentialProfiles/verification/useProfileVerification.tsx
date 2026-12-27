@@ -10,6 +10,7 @@ import {
   withUnfinishedProbesStopped,
 } from "~/features/Verification/api/probeState"
 import type { ProbeItemState } from "~/features/Verification/api/types"
+import { useVerificationModelSwitch } from "~/features/Verification/api/useVerificationModelSwitch"
 import { useVerificationTools } from "~/features/Verification/api/useVerificationTools"
 import { type VerificationToolRequestParams } from "~/features/Verification/api/verificationToolRequestTypes"
 import { useModelMetadataLookup } from "~/hooks/verification/useModelMetadataLookup"
@@ -245,6 +246,14 @@ export function useProfileVerification({
     isBlocked: !profile || !requestedModelId.trim(),
   })
 
+  const hasAnyResult = probes.some((p) => p.result !== null)
+  const { modelSwitch, recordSwitch, resetModelSwitch } =
+    useVerificationModelSwitch(
+      apiType,
+      modelId,
+      hasAnyResult,
+      requestProfileEnhanced,
+    )
   const canClose =
     !isRunning && !isAnyProbeRunning && !isPersisting && !tools.isRunning
 
@@ -252,7 +261,6 @@ export function useProfileVerification({
     apiTypeRef.current = apiType
   }, [apiType])
 
-  const hasAnyResult = probes.some((p) => p.result !== null)
   const hasApiTypeOverride = Boolean(profile && apiType !== profile.apiType)
   const savedApiTypeLabel = profile
     ? getApiVerificationApiTypeLabel(t, profile.apiType)
@@ -278,6 +286,7 @@ export function useProfileVerification({
 
   useEffect(() => {
     reset()
+    resetModelSwitch()
     setActiveProbeIds(new Set())
     persistenceLeases.current.clear()
     setIsPersisting(false)
@@ -321,6 +330,7 @@ export function useProfileVerification({
   }, [
     beginHistoryContext,
     resetHistoryContext,
+    resetModelSwitch,
     fetchModels,
     cancelModelDiscovery,
     resetModelDiscovery,
@@ -577,7 +587,9 @@ export function useProfileVerification({
     concurrency,
     isRunning,
     apiType,
+    modelSwitch,
     setApiType: (next: ApiVerificationApiType) => {
+      recordSwitch(next)
       setShowRequestProfileHint(false)
       setApiType(next)
     },
@@ -598,8 +610,8 @@ export function useProfileVerification({
       if (!canClose) return
       setShowRequestProfileHint(false)
       const nextApiType = getVerificationRequestProfileApiType(next) ?? apiType
+      recordSwitch(nextApiType, true)
       if (nextApiType !== apiType) {
-        setModelId("")
         resetModelDiscovery()
         void fetchModels(nextApiType)
       }

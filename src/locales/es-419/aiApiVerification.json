@@ -217,6 +217,26 @@
       "quotaCost": "Por llamada",
       "video": "Crea un video y espera hasta dos minutos para reproducirlo. Detener solo interrumpe la espera local; la tarea del servidor puede continuar y generar cargos."
     },
+    "modelCheck": {
+      "browse": "Elegir de la lista",
+      "check": "Verificar lista de modelos",
+      "empty": "{{protocol}} no devolvió modelos. Puedes probar {{model}} directamente.",
+      "enhancementReset": "El cambio de cliente desactivó la simulación CLI mejorada.",
+      "failed": "No se pudo cargar la lista de modelos de {{protocol}}. Puedes probar {{model}} directamente.",
+      "found": "Se conservó {{model}}. Aparece en la lista de {{protocol}}.",
+      "lastUsed": "Último uso",
+      "loading": "Se conservó {{model}}. Verificando la lista de {{protocol}}…",
+      "missing": "No se encontró {{model}} en la lista de {{protocol}}. Puedes probarlo directamente.",
+      "notSuggested": "{{model}} no figura en las sugerencias de esta clave.",
+      "previous": "Último modelo usado con {{protocol}}",
+      "related": "Relacionado",
+      "resultsReset": "El cambio de configuración restableció los resultados anteriores.",
+      "retry": "Volver a cargar la lista",
+      "suggested": "{{model}} es una sugerencia para esta clave.",
+      "unchecked": "Se conservó {{model}}. Aún no se verificó la lista de {{protocol}}.",
+      "use": "Usar {{model}}",
+      "variant": "No se encontró {{model}} en la lista de {{protocol}}. Elige un modelo relacionado o prueba el ID directamente."
+    },
     "modelSelector": {
       "discoveredModels": "Modelos detectados",
       "suggestedModels": "Modelos sugeridos"

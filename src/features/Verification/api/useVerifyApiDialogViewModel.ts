@@ -10,6 +10,7 @@ import type { VerifyApiDialogProps } from "~/features/Verification/api/types"
 import { useAccountVerificationRuntimeKeys } from "~/features/Verification/api/useAccountVerificationRuntimeKeys"
 import { MASKED_CONTEXT_HISTORY_REQUEST } from "~/features/Verification/api/useContextCapacity"
 import { useVerificationDialogState } from "~/features/Verification/api/useVerificationDialogState"
+import { useVerificationModelSwitch } from "~/features/Verification/api/useVerificationModelSwitch"
 import { useVerificationTools } from "~/features/Verification/api/useVerificationTools"
 import { type VerificationToolRequestParams } from "~/features/Verification/api/verificationToolRequestTypes"
 import {
@@ -49,12 +50,15 @@ import type {
 import {
   API_TYPES,
   API_VERIFICATION_MODES,
+  API_VERIFICATION_PROBE_IDS,
   API_VERIFICATION_PROBE_STATUSES,
   getVerificationRequestProfileApiType,
   MODEL_TEST_MODALITIES,
+  pickDefaultVerificationModelId,
   resolveModelTestModality,
   resolveVerificationApiType,
 } from "~/services/verification/aiApiVerification"
+import { readModelsProbeOutput } from "~/services/verification/aiApiVerification/modelsProbeOutput"
 import { getVerificationRequestProfileOptions } from "~/services/verification/aiApiVerification/requestProfiles"
 import { API_VERIFICATION_REQUEST_PROFILES } from "~/services/verification/aiApiVerification/types"
 import { VERIFICATION_CONCURRENCY_KINDS } from "~/services/verification/concurrency"
@@ -202,7 +206,9 @@ export function useVerifyApiDialogViewModel({
       )
       const requestedQualityModelId =
         requestedModelId ||
-        resolvedRuntimeKey.modelAccess.suggestedModelIds[0] ||
+        pickDefaultVerificationModelId(
+          resolvedRuntimeKey.modelAccess.suggestedModelIds,
+        ) ||
         ""
       if (!requestedQualityModelId) return null
 
@@ -263,13 +269,10 @@ export function useVerifyApiDialogViewModel({
       requestProfileEnhanced,
     ]),
     historyTarget:
-      requestedModelId.trim() ||
-      selectedRuntimeKey?.modelAccess.suggestedModelIds[0]?.trim()
+      requestedModelId.trim() || tokenModelHint?.trim()
         ? createAccountModelVerificationHistoryTarget(
             account.id,
-            requestedModelId.trim() ||
-              selectedRuntimeKey?.modelAccess.suggestedModelIds[0]?.trim() ||
-              "",
+            requestedModelId.trim() || tokenModelHint?.trim() || "",
           )
         : null,
     historyApiType: apiType,
@@ -301,6 +304,14 @@ export function useVerifyApiDialogViewModel({
       !(requestedModelId.trim() || tokenModelHint?.trim()),
   })
 
+  const hasAnyResult = probes.some((p) => p.result !== null)
+  const { modelSwitch, recordSwitch, resetModelSwitch } =
+    useVerificationModelSwitch(
+      apiType,
+      modelId,
+      hasAnyResult,
+      requestProfileEnhanced,
+    )
   const canClose = !isRunning && !isAnyProbeRunning && !tools.isRunning
   const probeTargetKey = JSON.stringify([
     account.id,
@@ -309,7 +320,6 @@ export function useVerifyApiDialogViewModel({
     modelId.trim() || tokenModelHint,
   ])
 
-  const hasAnyResult = probes.some((p) => p.result !== null)
   const analyticsContext = {
     featureId: PRODUCT_ANALYTICS_FEATURE_IDS.ModelList,
     actionId: PRODUCT_ANALYTICS_ACTION_IDS.VerifyModelApi,
@@ -357,19 +367,34 @@ export function useVerifyApiDialogViewModel({
           apiType,
           mode: executedMode,
           modelId: modelId.trim() || undefined,
-          fallbackModelId: resolvedRuntimeKey.modelAccess.suggestedModelIds[0],
+          fallbackModelId: pickDefaultVerificationModelId(
+            resolvedRuntimeKey.modelAccess.suggestedModelIds,
+          ),
           probeId,
           probePromptOverrides: tools.promptDraft,
           onProgress,
           abortSignal,
         })
       },
-      acceptResult: (nextProbes) =>
-        persistCurrentResults(
-          apiType,
-          nextProbes,
-          modelId.trim() || tokenModelHint || initialModelId?.trim(),
-        ),
+      acceptResult: (nextProbes, result) => {
+        let selected =
+          modelId.trim() || tokenModelHint || initialModelId?.trim()
+        if (
+          !selected &&
+          result.id === API_VERIFICATION_PROBE_IDS.Models &&
+          result.status === API_VERIFICATION_PROBE_STATUSES.Pass
+        ) {
+          const { models } = readModelsProbeOutput(result.output)
+          const suggested = pickDefaultVerificationModelId(
+            models.map(({ id }) => id),
+          )
+          if (suggested) {
+            selected = suggested
+            setModelId((current) => (current.trim() ? current : suggested))
+          }
+        }
+        return persistCurrentResults(apiType, nextProbes, selected)
+      },
       failure: {
         secrets: () =>
           filterRedactions([
@@ -482,6 +507,7 @@ export function useVerifyApiDialogViewModel({
 
   useEffect(() => {
     reset()
+    resetModelSwitch()
     if (!isOpen) return
 
     let cancelled = false
@@ -548,7 +574,9 @@ export function useVerifyApiDialogViewModel({
     selectedRuntimeKeyId,
     setSelectedRuntimeKeyId,
     apiType,
+    modelSwitch,
     setApiType: (next: ApiVerificationApiType) => {
+      recordSwitch(next)
       setShowRequestProfileHint(false)
       setApiType(next)
     },
@@ -565,6 +593,7 @@ export function useVerifyApiDialogViewModel({
       if (!canClose) return
       setShowRequestProfileHint(false)
       const nextApiType = getVerificationRequestProfileApiType(next) ?? apiType
+      recordSwitch(nextApiType, true)
       setApiType(nextApiType)
       setRequestProfileEnhanced(false)
       setRequestProfile(next)

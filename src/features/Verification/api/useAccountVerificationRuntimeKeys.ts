@@ -8,6 +8,7 @@ import {
   type AccountRuntimeKey,
 } from "~/services/accounts/keys/accountRuntimeKeys"
 import { fetchDisplayAccountRuntimeKeys } from "~/services/accounts/utils/apiServiceRequest"
+import { pickDefaultVerificationModelId } from "~/services/verification/aiApiVerification"
 import { toSanitizedErrorSummary } from "~/services/verification/aiApiVerification/utils"
 import { createLogger } from "~/utils/core/logger"
 
@@ -82,7 +83,9 @@ export function useAccountVerificationRuntimeKeys({
           ? t("verifyDialog.selectedRuntimeKeyIncompatibleHint")
           : null
 
-  const tokenModelHint = selectedRuntimeKey?.modelAccess.suggestedModelIds[0]
+  const tokenModelHint = pickDefaultVerificationModelId(
+    selectedRuntimeKey?.modelAccess.suggestedModelIds ?? [],
+  )
 
   const loadRuntimeKeys = async () => {
     const isCurrentContext = captureContext()

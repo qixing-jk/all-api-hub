@@ -497,6 +497,35 @@ describe("VerifyApiCredentialProfileDialog", () => {
     })
   })
 
+  it("offers a related variant and restores the previous protocol model only on request", async () => {
+    const user = userEvent.setup()
+    const original = "claude-sonnet-4.5"
+    const variant = "vendor/claude-sonnet-4-5-20250929"
+    mockFetchOpenAICompatibleModelIds.mockResolvedValue(["other", original])
+    mockFetchAnthropicModelIds.mockResolvedValue([
+      "claude-sonnet-4-50",
+      variant,
+    ])
+    render(
+      <VerifyApiCredentialProfileDialog
+        {...sessionProps}
+        initialModelId={original}
+      />,
+    )
+    const picker = await screen.findByTestId(
+      API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId,
+    )
+    await selectApiTypeOption(user)
+    const change = await screen.findByRole("button", { name: /modelCheck.use/ })
+    expect(picker).toHaveTextContent(original)
+    await user.click(change)
+    expect(picker).toHaveTextContent(variant)
+    await selectOpenAICompatibleApiTypeOption(user)
+    expect(picker).toHaveTextContent(variant)
+    await user.click(await screen.findByRole("button", { name: original }))
+    expect(picker).toHaveTextContent(original)
+  })
+
   it("refreshes model discovery when client simulation changes the protocol", async () => {
     mockFetchOpenAICompatibleModelIds.mockResolvedValue(["openai-model"])
     mockFetchAnthropicModelIds.mockResolvedValue(["claude-model"])
@@ -511,18 +540,18 @@ describe("VerifyApiCredentialProfileDialog", () => {
         API_VERIFICATION_REQUEST_PROFILES.Claude,
       ),
     )
-    expect(result.current.modelId).toBe("")
+    expect(result.current.modelId).toBe("model")
     expect(result.current.modelOptions).toEqual([])
     await waitFor(() =>
       expect(result.current.modelOptions).toEqual(["claude-model"]),
     )
-    expect(result.current.modelId).toBe("claude-model")
+    expect(result.current.modelId).toBe("model")
     act(() =>
       result.current.setRequestProfile(
         API_VERIFICATION_REQUEST_PROFILES.Default,
       ),
     )
-    expect(result.current.modelId).toBe("claude-model")
+    expect(result.current.modelId).toBe("model")
     expect(mockFetchAnthropicModelIds).toHaveBeenCalledTimes(1)
   })
 

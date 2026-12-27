@@ -1,0 +1,234 @@
+import { useMemo, useState } from "react"
+import { useTranslation } from "react-i18next"
+
+import { InlineMessage, NoticeActionButton } from "~/components/ui"
+import type { VerificationModelSwitch } from "~/features/Verification/api/useVerificationModelSwitch"
+import {
+  pickDefaultVerificationModelId,
+  type ApiVerificationApiType,
+} from "~/services/verification/aiApiVerification"
+import { getApiVerificationApiTypeLabel } from "~/services/verification/aiApiVerification/i18n"
+
+/** Compare aliases for suggestions only. Exact IDs retain case, prefix and suffix. */
+function family(id: string) {
+  return id
+    .toLowerCase()
+    .replace(/^[^/]+\//, "")
+    .replaceAll(".", "-")
+    .replace(/-(?:\d{4}-?\d{2}-?\d{2}|preview.*|latest)$/, "")
+}
+
+/** Prefer normalized aliases over broader dash-delimited family matches. */
+function findVariants(id: string, ids: readonly string[]) {
+  const target = family(id)
+  if (!target) return []
+  const aliases: string[] = []
+  const related: string[] = []
+  for (const candidate of ids) {
+    const name = family(candidate)
+    if (name === target) aliases.push(candidate)
+    else if (
+      related.length < 3 &&
+      name &&
+      (name.startsWith(target + "-") || target.startsWith(name + "-"))
+    )
+      related.push(candidate)
+    if (aliases.length === 3) break
+  }
+  return [...aliases, ...related].slice(0, 3)
+}
+
+type ModelCheckProps = {
+  apiType: ApiVerificationApiType
+  modelId: string
+  modelSwitch: VerificationModelSwitch
+  ids: readonly string[]
+  loading: boolean
+  failed: boolean
+  fetched: boolean
+  keySuggestions?: boolean
+  disabled: boolean
+  onChange: (id: string) => void
+  onRetry?: () => void
+  onBrowse?: () => void
+}
+
+/** Keep recommendations separate from the actual catalog, including its count and empty state. */
+export function useVerificationModelPicker(
+  props: Omit<ModelCheckProps, "onBrowse">,
+) {
+  const { ids, modelSwitch, modelId } = props
+  const { t } = useTranslation("aiApiVerification")
+  const [open, onOpenChange] = useState(false)
+  const variants = useMemo(
+    () =>
+      modelId.trim() && !ids.includes(modelId.trim())
+        ? findVariants(modelId.trim(), ids)
+        : [],
+    [modelId, ids],
+  )
+  const options = useMemo(() => {
+    const pinned = new Map<string, string>()
+    if (modelSwitch.remembered)
+      pinned.set(modelSwitch.remembered, t("verifyDialog.modelCheck.lastUsed"))
+    for (const id of variants) {
+      if (!pinned.has(id)) pinned.set(id, t("verifyDialog.modelCheck.related"))
+    }
+    return [
+      ...Array.from(pinned, ([value, label]) => ({
+        value,
+        label: value,
+        suffix: (
+          <span className="shrink-0 text-xs text-muted-foreground">
+            {label}
+          </span>
+        ),
+      })),
+      ...ids
+        .filter((value) => !pinned.has(value))
+        .map((value) => ({ value, label: value })),
+    ]
+  }, [ids, modelSwitch.remembered, t, variants])
+  return {
+    picker: { options, open, onOpenChange },
+    feedback: (
+      <VerificationModelFeedback
+        {...props}
+        onBrowse={() => onOpenChange(true)}
+        variants={variants}
+      />
+    ),
+  }
+}
+
+/** Show what the available list establishes without requiring a match to run. */
+export function VerificationModelFeedback({
+  apiType,
+  modelId,
+  modelSwitch,
+  ids,
+  loading,
+  failed,
+  fetched,
+  keySuggestions,
+  disabled,
+  onChange,
+  onRetry,
+  onBrowse,
+  variants,
+}: ModelCheckProps & { variants?: string[] }) {
+  const { t } = useTranslation("aiApiVerification")
+  const id = modelId.trim()
+  const protocol = getApiVerificationApiTypeLabel(t, apiType)
+  const args = { model: id, protocol }
+  const { carried, remembered } = modelSwitch
+
+  /** A missing model is actionable only when a list was actually returned. */
+  function status() {
+    if (!id) return null
+    if (loading && carried !== id) return null
+    if (loading)
+      return (
+        <InlineMessage size="sm" tone="info">
+          {t("verifyDialog.modelCheck.loading", args)}
+        </InlineMessage>
+      )
+    if (failed || (fetched && !ids.length)) {
+      return (
+        <InlineMessage
+          size="sm"
+          role={failed ? "alert" : "status"}
+          tone={failed ? "warning" : "neutral"}
+        >
+          {failed
+            ? t("verifyDialog.modelCheck.failed", args)
+            : t("verifyDialog.modelCheck.empty", args)}{" "}
+          {onRetry && (
+            <NoticeActionButton disabled={disabled} onClick={onRetry}>
+              {t("verifyDialog.modelCheck.retry")}
+            </NoticeActionButton>
+          )}
+        </InlineMessage>
+      )
+    }
+    if (!ids.length) {
+      return carried && keySuggestions && onRetry ? (
+        <InlineMessage size="sm" tone="info">
+          {t("verifyDialog.modelCheck.unchecked", args)}{" "}
+          <NoticeActionButton disabled={disabled} onClick={onRetry}>
+            {t("verifyDialog.modelCheck.check")}
+          </NoticeActionButton>
+        </InlineMessage>
+      ) : null
+    }
+    if (ids.includes(id)) {
+      return carried === id ? (
+        <InlineMessage size="sm" tone="success">
+          {keySuggestions
+            ? t("verifyDialog.modelCheck.suggested", args)
+            : t("verifyDialog.modelCheck.found", args)}
+        </InlineMessage>
+      ) : null
+    }
+    const variant = (variants ?? findVariants(id, ids))[0]
+    const suggestion = variant ?? pickDefaultVerificationModelId(ids)
+    return (
+      <InlineMessage size="sm" tone="warning">
+        {keySuggestions
+          ? t("verifyDialog.modelCheck.notSuggested", args)
+          : variant
+            ? t("verifyDialog.modelCheck.variant", args)
+            : t("verifyDialog.modelCheck.missing", args)}
+        <div className="flex flex-wrap gap-x-3">
+          {suggestion && suggestion !== remembered && (
+            <NoticeActionButton
+              className="min-w-0 text-start wrap-anywhere"
+              disabled={disabled}
+              onClick={() => onChange(suggestion)}
+            >
+              {t("verifyDialog.modelCheck.use", { model: suggestion })}
+            </NoticeActionButton>
+          )}
+          {onBrowse && (
+            <NoticeActionButton disabled={disabled} onClick={onBrowse}>
+              {t("verifyDialog.modelCheck.browse")}
+            </NoticeActionButton>
+          )}
+        </div>
+      </InlineMessage>
+    )
+  }
+
+  return (
+    <>
+      {status()}
+      {remembered && (
+        <InlineMessage size="sm" tone="info">
+          {t("verifyDialog.modelCheck.previous", { protocol })}{" "}
+          <NoticeActionButton
+            className="max-w-full text-start wrap-anywhere"
+            disabled={disabled}
+            onClick={() => onChange(remembered)}
+          >
+            {remembered}
+          </NoticeActionButton>
+        </InlineMessage>
+      )}
+    </>
+  )
+}
+
+/** Explain only the test state that the switch actually cleared. */
+export function VerificationResetNote({
+  resultsReset,
+  enhancementReset,
+}: VerificationModelSwitch) {
+  const { t } = useTranslation("aiApiVerification")
+  if (!resultsReset && !enhancementReset) return null
+  return (
+    <InlineMessage size="sm" className="mt-density-2">
+      {resultsReset && t("verifyDialog.modelCheck.resultsReset")}{" "}
+      {enhancementReset && t("verifyDialog.modelCheck.enhancementReset")}
+    </InlineMessage>
+  )
+}
