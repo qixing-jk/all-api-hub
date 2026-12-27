@@ -125,7 +125,10 @@ export const hqbProvider = withSub2ApiCheckInExecution(
           confirmedWidgetResult(site, amount, observed.todayAmount),
           {
             kind: CHECK_IN_CONFIRMATION_KINDS.Observed,
-            status: toSub2ApiCheckInStatus(observed, observed.observedAt),
+            status: {
+              ...toSub2ApiCheckInStatus(observed, observed.observedAt),
+              resetTimeZone: zone,
+            },
           },
         )
       } catch (error) {

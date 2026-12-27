@@ -122,6 +122,27 @@ it("does not send a claim with missing or previous-day widget proof", async () =
   expect(methods()).toEqual([])
 })
 
+it("builds a direct claim from fresh proof and reads back the same site", async () => {
+  replay(available, receipt, checked)
+  const result = await hqbProvider.checkIn(account(), {
+    ...context(),
+    statusProof: {
+      outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
+      availability: CHECK_IN_METHOD_AVAILABILITIES.Enabled,
+      today: CHECK_IN_METHOD_TODAY_STATUSES.NotChecked,
+      evidence: {
+        source: CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.Probe,
+        observedAt: Date.now(),
+      },
+    },
+  })
+  expect(result).toMatchObject({ status: statuses.SUCCESS })
+  expect(requests.map(({ method, url }) => [method, url])).toEqual([
+    ["POST", "https://widget.example/api/checkin"],
+    ["GET", "https://widget.example/api/checkin/status"],
+  ])
+})
+
 it("reads the widget back and credits only the receipt in site units", async () => {
   replay(available, receipt, checked)
   expect(await execute()).toMatchObject({
@@ -457,6 +478,49 @@ it("keeps the first account's reservation when a second account cancels the next
   expect((await autoCheckinStorage.getStatus())?.pendingClaims).toHaveLength(2)
   await autoCheckinStorage.releaseClaim(second.executionReceiptId)
   expect((await autoCheckinStorage.getStatus())?.pendingClaims).toEqual(pending)
+})
+
+it("dates a confirmed credit by the admission zone after travel during submission", async () => {
+  const site = account()
+  await accountConfigStore.mutate((config) => {
+    config.accounts = [{ ...site, configVersion: CURRENT_CONFIG_VERSION }]
+    return { changed: true, result: undefined }
+  })
+  const settings = Intl.DateTimeFormat().resolvedOptions()
+  const zone = vi
+    .spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+    .mockReturnValue({ ...settings, timeZone: "UTC" })
+  const refresh = vi
+    .spyOn(accountRefresh, "refreshAccount")
+    .mockResolvedValue(null)
+  try {
+    vi.setSystemTime(new Date("2026-12-26T16:01:00Z"))
+    replay(
+      available,
+      () => {
+        zone.mockReturnValue({ ...settings, timeZone: "Asia/Shanghai" })
+        return receipt()
+      },
+      checked,
+    )
+    await runAutoCheckinNow({
+      protectionBypassExecution: userCommandExecution(
+        PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
+      ),
+    })
+    expect(methods()).toEqual(["GET", "POST", "GET"])
+    const run = await autoCheckinStorage.getStatus()
+    expect(run?.perAccount?.[site.id]).toMatchObject({
+      status: statuses.SUCCESS,
+      siteDay: "2026-12-26",
+      resetTimeZone: "UTC",
+      awards: [{ amount: { value: "8.75" } }],
+    })
+    expect(run?.pendingClaims).toEqual([])
+  } finally {
+    refresh.mockRestore()
+    zone.mockRestore()
+  }
 })
 
 it("rechecks a previously paused deployment on the next scheduled day", async () => {
