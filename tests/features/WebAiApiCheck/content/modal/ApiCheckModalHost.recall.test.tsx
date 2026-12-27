@@ -43,6 +43,10 @@ import {
 
 const original = "https://proxy.example.com/api sk-test-secret-fixture"
 const different = "https://proxy.example.com/api sk-test-another-fixture"
+const twoKeys =
+  "https://proxy.example.com/api\napi_key=sk-test-secret-fixture\napi_key=sk-test-another-fixture"
+const reversedKeys =
+  "https://proxy.example.com/api\napi_key=sk-test-another-fixture\napi_key=sk-test-secret-fixture"
 const pageUrl = "https://example.com"
 const savedProfile = {
   success: true,
@@ -508,6 +512,81 @@ describe("page API check session", () => {
       expect(result.current.view.hasConflict).toBe(true)
       act(() => result.current.actions.restore())
       expect(result.current.view.notes).toBe("original")
+    },
+  )
+
+  it.each([
+    [original, true],
+    [different, false],
+  ] as const)(
+    "keeps a manually edited key bound to its original pair (%s)",
+    async (selection, keep) => {
+      const { result } = renderHook(useApiCheckModalViewModel)
+      await open()
+      act(() => {
+        result.current.actions.setApiKey("sk-test-another-fixture")
+        result.current.actions.setNotes("original pair only")
+      })
+      act(() => result.current.actions.close())
+      await open(selection)
+      expect(result.current.view).toMatchObject({
+        restoredDraft: keep,
+        apiKey: "sk-test-another-fixture",
+        notes: keep ? "original pair only" : "",
+      })
+    },
+  )
+
+  it.each([
+    [different, "resume"],
+    [original, "replace"],
+    [twoKeys, "resume"],
+    ["Updated " + twoKeys, "confirm"],
+    ["Updated " + reversedKeys, "confirm"],
+  ] as const)(
+    "resolves the second key in %s as %s",
+    async (selection, decision) => {
+      const { result } = renderHook(useApiCheckModalViewModel)
+      await open(twoKeys)
+      expect(result.current.view.apiKey).toBe("sk-test-secret-fixture")
+      act(() => {
+        result.current.actions.setApiKey("sk-test-another-fixture")
+        result.current.actions.setNotes("only for the second key")
+      })
+      await act(async () => result.current.actions.runProbe(PROBE.Models))
+      act(() => result.current.actions.close())
+      await open(selection)
+      expect(result.current.view.hasConflict).toBe(decision === "confirm")
+      if (decision === "confirm") act(() => result.current.actions.restore())
+      const keep = decision !== "replace"
+      expect(result.current.view).toMatchObject({
+        restoredDraft: keep,
+        hasAnyResult: keep,
+        notes: keep ? "only for the second key" : "",
+        apiKey: keep ? "sk-test-another-fixture" : "sk-test-secret-fixture",
+      })
+      expect(getApiCheckMessageCalls(messages.RunProbe)).toHaveLength(1)
+    },
+  )
+
+  it.each([true, false])(
+    "matches a shortened suggestion only when explicitly selected (%s)",
+    async (explicit) => {
+      const { result } = renderHook(useApiCheckModalViewModel)
+      const key = "sk-test-secret-fixture"
+      const suggestion = "https://gateway.ai.cloudflare.com"
+      await open(`${gatewayA} ${key}`)
+      expect(result.current.view.baseUrl).toBe(suggestion)
+      act(() => {
+        if (explicit) result.current.actions.updateBaseUrl(suggestion)
+        result.current.actions.setNotes("chosen")
+      })
+      act(() => result.current.actions.close())
+      await open(`${suggestion} ${key}`)
+      expect(result.current.view).toMatchObject({
+        restoredDraft: explicit,
+        notes: explicit ? "chosen" : "",
+      })
     },
   )
 

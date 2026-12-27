@@ -140,7 +140,8 @@ export function useApiCheckModalViewModel() {
   const { popoverPortalContainer, refs: modalShellRefs } =
     useApiCheckModalShell(isOpen && !isMinimized, sessionId)
 
-  const updateBaseUrl = useCallback((value: string) => {
+  const updateBaseUrl = useCallback((value: string, explicit = false) => {
+    if (session.current) session.current.explicitBaseUrl = explicit
     baseUrlValueRef.current = value
     setBaseUrl(value)
   }, [])
@@ -577,7 +578,7 @@ export function useApiCheckModalViewModel() {
         return
       }
       if (current) {
-        const decision = resolveApiCheckSelection(current.origin, next, {
+        const decision = resolveApiCheckSelection(current, next, {
           apiKey,
           baseUrl,
           apiType,
@@ -629,7 +630,7 @@ export function useApiCheckModalViewModel() {
         }
       },
       setSourceText,
-      updateBaseUrl,
+      updateBaseUrl: (value: string) => updateBaseUrl(value, true),
       setIsBaseUrlHistoryPickerOpen,
       selectBaseUrlHistory: handleSelectBaseUrlHistory,
       removeBaseUrlHistory,
