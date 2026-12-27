@@ -148,6 +148,7 @@ it.each(["test_example", "test_example..."])(
     const differs = (key: string) =>
       hasAssociatedProfileKeyMismatch(locator, item, key)
 
+    expect(item.maskedLabel).toBe(`${prefix}••••abcd`)
     expect(differs("test_example_hidden_abcd")).toBe(false)
     expect(differs("test_changed_hidden_abcd")).toBe(true)
     expect(differs("test_example_hidden_wxyz")).toBe(true)

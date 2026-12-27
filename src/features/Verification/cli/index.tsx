@@ -18,6 +18,7 @@ export function VerifyCliSupportDialog(props: VerifyCliSupportDialogProps) {
     <VerifyApiDialog
       {...preset}
       account={props.account}
+      modelCatalog={props.modelCatalog}
       modelEnableGroups={props.modelEnableGroups}
     />
   )

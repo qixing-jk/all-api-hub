@@ -5,9 +5,10 @@ import {
   extractProbeResults,
 } from "~/features/Verification/api/probeState"
 import type { ProbeItemState } from "~/features/Verification/api/types"
-import type {
-  ApiVerificationApiType,
-  ModelTestModality,
+import {
+  API_VERIFICATION_PROBE_IDS,
+  type ApiVerificationApiType,
+  type ModelProbeScope,
 } from "~/services/verification/aiApiVerification"
 import {
   createVerificationHistorySummary,
@@ -32,8 +33,12 @@ type LoadVerificationHistoryParams = {
  */
 export function useVerificationDialogState(
   historyTarget: ApiVerificationHistoryTarget | null,
-  modelModality?: ModelTestModality,
-  context?: { apiType: ApiVerificationApiType; isOpen: boolean },
+  modelModality?: ModelProbeScope,
+  context?: {
+    apiType: ApiVerificationApiType
+    isOpen: boolean
+    separateInventory?: boolean
+  },
 ) {
   const [probes, setProbeState] = useState<ProbeItemState[]>([])
   const [persistedSummary, setPersistedSummaryState] =
@@ -44,6 +49,19 @@ export function useVerificationDialogState(
   const loadTokenRef = useRef(0)
   const modalityRef = useRef(modelModality)
   modalityRef.current = modelModality
+  // Key inventory can change while a model history operation is awaiting storage.
+  const separateInventory = context?.separateInventory
+  const currentInventory = useCallback(
+    () =>
+      separateInventory
+        ? probesRef.current.find(
+            (probe) =>
+              probe.definition.id === API_VERIFICATION_PROBE_IDS.Models &&
+              !probe.historical,
+          )
+        : undefined,
+    [separateInventory],
+  )
 
   const applyProbes = useCallback(
     (next: ProbeItemState[], invalidatePendingLoad = true) => {
@@ -55,13 +73,6 @@ export function useVerificationDialogState(
       setProbeState(next)
     },
     [],
-  )
-
-  const setProbes = useCallback(
-    (next: ProbeItemState[], invalidatePendingLoad = true) => {
-      applyProbes(next, invalidatePendingLoad)
-    },
-    [applyProbes],
   )
 
   const applyPersistedSummary = useCallback(
@@ -77,16 +88,6 @@ export function useVerificationDialogState(
       setPersistedSummaryState(next)
     },
     [],
-  )
-
-  const setPersistedSummary = useCallback(
-    (
-      next: ApiVerificationHistorySummary | null,
-      invalidatePendingLoad = true,
-    ) => {
-      applyPersistedSummary(next, invalidatePendingLoad)
-    },
-    [applyPersistedSummary],
   )
 
   const previousContextRef = useRef({
@@ -171,12 +172,23 @@ export function useVerificationDialogState(
     ) => {
       if (!target) return
       const requestToken = ++loadTokenRef.current
+      const previousInventory = currentInventory()
       await verificationResultHistoryStorage.clearTarget(target)
       if (loadTokenRef.current !== requestToken) return
+      // Clear the original list, but keep a new key's pending or finished request.
+      const inventory = currentInventory()
       applyPersistedSummary(null, false)
-      applyProbes(buildProbeState(apiType, null, modalityRef.current), false)
+      applyProbes(
+        buildProbeState(
+          apiType,
+          null,
+          modalityRef.current,
+          inventory !== previousInventory ? inventory : undefined,
+        ),
+        false,
+      )
     },
-    [applyPersistedSummary, applyProbes, historyTarget],
+    [applyPersistedSummary, applyProbes, currentInventory, historyTarget],
   )
 
   const loadVerificationHistory = useCallback(
@@ -206,6 +218,7 @@ export function useVerificationDialogState(
             apiType,
             shouldApplySummary ? summary : null,
             modalityRef.current,
+            currentInventory(),
           ),
           false,
         )
@@ -220,19 +233,28 @@ export function useVerificationDialogState(
           return null
 
         applyPersistedSummary(null, false)
-        applyProbes(buildProbeState(apiType, null, modalityRef.current), false)
+        applyProbes(
+          buildProbeState(
+            apiType,
+            null,
+            modalityRef.current,
+            currentInventory(),
+          ),
+          false,
+        )
         return null
       }
     },
-    [applyPersistedSummary, applyProbes, historyTarget],
+    [applyPersistedSummary, applyProbes, currentInventory, historyTarget],
   )
 
   return {
+    currentInventory,
     probes,
-    setProbes,
+    setProbes: applyProbes,
     probesRef,
     persistedSummary,
-    setPersistedSummary,
+    setPersistedSummary: applyPersistedSummary,
     persistedSummaryRef,
     persistCurrentResults,
     clearVerificationHistory,

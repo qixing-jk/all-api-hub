@@ -214,6 +214,7 @@
     },
     "modalityNotice": {
       "image": "Este es un modelo de generación de imágenes; las llamadas de prueba consumen cuota por solicitud.",
+      "modelsOnly": "La extensión no puede probar la generación de audio o video de este modelo. Solo puede consultar los modelos disponibles para tu clave. Obtener la lista no confirma que la generación funcione.",
       "quotaCost": "Por llamada",
       "video": "Crea un video y espera hasta dos minutos para reproducirlo. Detener solo interrumpe la espera local; la tarea del servidor puede continuar y generar cargos."
     },

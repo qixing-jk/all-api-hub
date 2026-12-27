@@ -4,6 +4,7 @@ import type React from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
+import { MODEL_MANAGEMENT_SOURCE_KINDS } from "~/features/ModelList/catalog/modelManagementSources"
 import {
   getBatchVerifyModelCheckboxTestId,
   getBatchVerifyRowTestId,
@@ -31,9 +32,16 @@ import {
   PRODUCT_ANALYTICS_RESULTS,
   PRODUCT_ANALYTICS_SURFACE_IDS,
 } from "~/services/productAnalytics/contracts"
-import { API_TYPES } from "~/services/verification/aiApiVerification"
+import {
+  API_TYPES,
+  API_VERIFICATION_PROBE_IDS,
+  API_VERIFICATION_PROBE_STATUSES,
+} from "~/services/verification/aiApiVerification"
 import { AuthTypeEnum } from "~/types"
-import { buildNewApiRuntimeKey } from "~~/tests/test-utils/accountKeyFixtures"
+import {
+  buildApioneRuntimeKey,
+  buildNewApiRuntimeKey,
+} from "~~/tests/test-utils/accountKeyFixtures"
 import { buildNewApiToken } from "~~/tests/test-utils/factories"
 import { testI18n } from "~~/tests/test-utils/i18n"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
@@ -885,6 +893,64 @@ describe("BatchVerifyModelsDialog", () => {
       { abortSignal: expect.any(AbortSignal) },
     )
   })
+
+  it.each([false, true])(
+    "keeps APIONE inventory out of batch model history with generation selected = %s",
+    async (generate) => {
+      const owner = { ...account, siteType: SITE_TYPES.APIONE }
+      const key = buildApioneRuntimeKey(owner)
+      mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([key])
+      mockResolveDisplayAccountRuntimeKeySecret.mockResolvedValue(key)
+      mockRunApiVerificationProbe.mockImplementation(async ({ probeId }) => ({
+        id: probeId,
+        status: API_VERIFICATION_PROBE_STATUSES.Pass,
+        latencyMs: 1,
+        summary: "Success",
+      }))
+      renderDialog([
+        {
+          key: SITE_TYPES.APIONE,
+          modelId: "deepseek-v4-flash",
+          enableGroups: null,
+          source: {
+            kind: MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT,
+            account: owner,
+          },
+        },
+      ])
+      if (!generate)
+        fireEvent.click(
+          await screen.findByText(
+            "aiApiVerification:verifyDialog.probes.text-generation",
+          ),
+        )
+      fireEvent.click(
+        await screen.findByText("aiApiVerification:verifyDialog.probes.models"),
+      )
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "modelList:batchVerify.actions.start",
+        }),
+      )
+      await waitFor(() =>
+        expect(mockCompleteStartProductAnalyticsAction).toHaveBeenCalled(),
+      )
+      expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(
+        generate ? 2 : 1,
+      )
+      if (generate)
+        expect(mockUpsertLatestSummary).toHaveBeenCalledWith(
+          expect.objectContaining({
+            probes: [
+              expect.objectContaining({
+                id: API_VERIFICATION_PROBE_IDS.TextGeneration,
+              }),
+            ],
+          }),
+        )
+      else expect(mockUpsertLatestSummary).not.toHaveBeenCalled()
+    },
+  )
 
   it("runs the selected probe set for each model and persists combined results", async () => {
     mockNewApiInventory.mockResolvedValueOnce([

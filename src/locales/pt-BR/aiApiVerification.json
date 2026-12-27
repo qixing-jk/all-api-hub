@@ -214,6 +214,7 @@
     },
     "modalityNotice": {
       "image": "Este é um modelo de geração de imagem; chamadas de teste consomem cota por requisição.",
+      "modelsOnly": "A extensão não pode testar a geração de áudio ou vídeo deste modelo. Só é possível listar os modelos disponíveis para sua chave. Obter a lista não confirma que a geração funciona.",
       "quotaCost": "Por chamada",
       "video": "Cria um vídeo e aguarda até dois minutos para reproduzi-lo. Parar interrompe apenas a espera local; a tarefa no servidor pode continuar e gerar cobranças."
     },

@@ -38,6 +38,8 @@ export type SiteTypeCapabilities = {
     modelCatalog?: ModelCatalogCapability
     providerModelCatalog?: ProviderModelCatalogCapability
     modelPricing?: ModelPricingCapability
+    /** Use the active catalog row for probes and keep key inventory out of model history. */
+    verifyCatalogModelsIndividually?: true
     data?: AccountDataCapability
     persistence?: AccountPersistenceCapability
     bootstrap?: AccountBootstrapCapability

@@ -15,7 +15,9 @@ import {
   buildServiceCredentialRuntimeKey,
 } from "~/services/accounts/keys/accountRuntimeKeys"
 import type { AccountRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
+import { buildApioneCatalog } from "~/services/apiAdapters/apione/modelCatalog"
 import * as siteCapabilities from "~/services/apiAdapters/registry"
+import { parseSquare } from "~/services/apiService/apione/catalog"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
   PRODUCT_ANALYTICS_ENTRYPOINTS,
@@ -43,7 +45,10 @@ import {
 import { AuthTypeEnum } from "~/types"
 import { server } from "~~/tests/msw/server"
 import { serveFingerprintDownloads } from "~~/tests/services/modelQuality/fingerprintFixtures"
-import { buildNewApiRuntimeKey } from "~~/tests/test-utils/accountKeyFixtures"
+import {
+  buildApioneRuntimeKey,
+  buildNewApiRuntimeKey,
+} from "~~/tests/test-utils/accountKeyFixtures"
 import { buildCompleteTodayStatsAvailability } from "~~/tests/test-utils/accountTodayStats"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
 import { createDeferred } from "~~/tests/test-utils/deferred"
@@ -940,6 +945,578 @@ describe("VerifyApiDialog", () => {
     expect(await screen.findByRole("option", { name: "gpt-5" })).toBeVisible()
     expect(screen.queryByRole("option", { name: "first-only" })).toBeNull()
     expect(mockRunApiVerificationProbe).toHaveBeenCalledOnce()
+  })
+
+  const apioneModels = buildApioneCatalog(
+    parseSquare({
+      items: [
+        { id: "deepseek-v4-flash", family: "openai_compatible" },
+        { id: "Doubao-Seed-2.2-turbo", family: "openai_compatible" },
+        { id: "MiniMax-H3", family: "video" },
+        { id: "kling-3.0", family: "video" },
+        { id: "gemini-3.1-flash-tts-preview", family: "audio" },
+        { id: "doubao-seedream-3-0-t2i-250415", family: "image" },
+      ],
+    }),
+  ).data
+
+  function setupApione() {
+    const account = buildDisplaySiteData({ siteType: SITE_TYPES.APIONE })
+    const key = buildApioneRuntimeKey(account)
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([key])
+    mockResolveDisplayAccountRuntimeKeySecret.mockResolvedValue(key)
+    return { account, key }
+  }
+
+  it.each(["completion", "stop"])(
+    "locks APIONE settings during a single probe and releases them after %s",
+    async (end) => {
+      const user = userEvent.setup()
+      const { account } = setupApione()
+      const pending = createDeferred<ApiVerificationProbeResult>()
+      mockRunApiVerificationProbe.mockReturnValueOnce(pending.promise)
+      render(
+        <VerifyApiDialog
+          isOpen
+          onClose={vi.fn()}
+          account={account}
+          initialModelId="deepseek-v4-flash"
+          modelCatalog={apioneModels}
+        />,
+      )
+      const model = await screen.findByRole("textbox", { name: /meta.model$/ })
+      const key = screen.getByRole("combobox", { name: /meta.runtimeKey$/ })
+      const run = within(
+        screen.getByTestId("verify-probe-text-generation"),
+      ).getByRole("button", { name: /actions.runOne/ })
+      await waitFor(() => expect(run).toBeEnabled())
+      expect(model).toBeEnabled()
+      expect(key).toBeEnabled()
+      await user.click(run)
+      await waitFor(() =>
+        expect(mockRunApiVerificationProbe).toHaveBeenCalledOnce(),
+      )
+      expect(model).toBeDisabled()
+      expect(key).toBeDisabled()
+      if (end === "stop") {
+        await user.click(
+          screen.getByRole("button", { name: /actions.stopProbe/ }),
+        )
+        expect(
+          mockRunApiVerificationProbe.mock.calls[0]?.[0].abortSignal.aborted,
+        ).toBe(true)
+      }
+      await act(async () => {
+        pending.resolve({
+          id: PROBE.TextGeneration,
+          status: STATUS.Pass,
+          latencyMs: 11,
+          summary: "Finished",
+        })
+      })
+      expect(model).toBeEnabled()
+      expect(key).toBeEnabled()
+    },
+  )
+
+  it("keeps a delayed APIONE generation out of the next model's tool history", async () => {
+    const { account, key } = setupApione()
+    const first = "deepseek-v4-flash"
+    const second = "Doubao-Seed-2.2-turbo"
+    const pending = createDeferred<ApiVerificationProbeResult>()
+    mockRunApiVerificationProbe.mockReturnValueOnce(pending.promise)
+    const { result } = renderHook(useVerifyApiDialogViewModel, {
+      initialProps: {
+        account,
+        isOpen: true,
+        initialModelId: first,
+        modelCatalog: apioneModels,
+      },
+    })
+    await waitFor(() => expect(result.current.selectedRuntimeKey).toBeTruthy())
+    act(() => result.current.runSingleProbe(PROBE.TextGeneration))
+    await waitFor(() =>
+      expect(mockRunApiVerificationProbe).toHaveBeenCalledOnce(),
+    )
+    act(() => {
+      result.current.setModelId(second)
+      result.current.setSelectedRuntimeKeyId("")
+    })
+    expect(result.current.canClose).toBe(false)
+    expect(result.current.modelId).toBe(first)
+    expect(result.current.selectedRuntimeKeyId).toBe(key.id)
+    await act(async () =>
+      pending.resolve({
+        id: PROBE.TextGeneration,
+        status: STATUS.Pass,
+        latencyMs: 11,
+        summary: first,
+      }),
+    )
+    await waitFor(() =>
+      expect(result.current.persistedSummary?.resolvedModelId).toBe(first),
+    )
+    act(() => result.current.setModelId(second))
+    mockRunApiVerificationProbe.mockResolvedValueOnce({
+      id: PROBE.ToolCalling,
+      status: STATUS.Pass,
+      latencyMs: 21,
+      summary: second,
+    })
+    act(() => result.current.runSingleProbe(PROBE.ToolCalling))
+    await waitFor(() =>
+      expect(result.current.persistedSummary?.resolvedModelId).toBe(second),
+    )
+    expect(result.current.persistedSummary?.probes.map((p) => p.id)).toEqual([
+      PROBE.ToolCalling,
+    ])
+  })
+
+  it.each(["select", "reload", "select-before-edit"])(
+    "reuses APIONE inventory only for the same key after %s",
+    async (change) => {
+      const { account, key } = setupApione()
+      const other = buildApioneRuntimeKey(account, "18")
+      mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([key, other])
+      const { result } = renderHook(useVerifyApiDialogViewModel, {
+        initialProps: {
+          account,
+          isOpen: true,
+          initialModelId: "deepseek-v4-flash",
+          modelCatalog: apioneModels,
+        },
+      })
+      await waitFor(() =>
+        expect(result.current.accountRuntimeKeys).toHaveLength(2),
+      )
+      act(() => result.current.setSelectedRuntimeKeyId(key.id))
+      mockRunApiVerificationProbe.mockResolvedValueOnce({
+        id: PROBE.Models,
+        status: STATUS.Pass,
+        latencyMs: 1,
+        summary: "Only for the first key",
+        output: { modelIdsPreview: ["first-key-only"] },
+      })
+      const inventory = () =>
+        result.current.probes.find((p) => p.definition.id === PROBE.Models)
+      act(() => result.current.runSingleProbe(PROBE.Models))
+      await waitFor(() => expect(inventory()?.result?.status).toBe(STATUS.Pass))
+      if (change !== "select-before-edit")
+        act(() => result.current.setModelId("MiniMax-H3"))
+      expect(inventory()?.result?.output).toEqual({
+        modelIdsPreview: ["first-key-only"],
+      })
+      if (change === "reload") {
+        mockFetchDisplayAccountRuntimeKeys.mockResolvedValueOnce([other])
+        await act(async () => result.current.reloadRuntimeKeys())
+      } else {
+        act(() => result.current.setSelectedRuntimeKeyId(other.id))
+      }
+      expect(result.current.selectedRuntimeKeyId).toBe(other.id)
+      expect(inventory()?.result).toBeNull()
+      act(() => result.current.setModelId("kling-3.0"))
+      expect(inventory()?.result).toBeNull()
+      expect(inventory()?.attempts).toBe(0)
+      expect(mockRunApiVerificationProbe).toHaveBeenCalledOnce()
+    },
+  )
+
+  describe("APIONE history during key changes", () => {
+    const first = "deepseek-v4-flash"
+    const second = "Doubao-Seed-2.2-turbo"
+    const storage = verificationResultHistoryStorage
+
+    async function openDialog() {
+      const { account, key } = setupApione()
+      const other = buildApioneRuntimeKey(account, "18")
+      mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([key, other])
+      mockResolveDisplayAccountRuntimeKeySecret.mockImplementation(
+        async (_, selected) => selected,
+      )
+      const { result } = renderHook(useVerifyApiDialogViewModel, {
+        initialProps: {
+          account,
+          isOpen: true,
+          initialModelId: first,
+          modelCatalog: apioneModels,
+        },
+      })
+      await waitFor(() =>
+        expect(result.current.selectedRuntimeKeyId).toBe(key.id),
+      )
+      const switchKey = () =>
+        act(() => result.current.setSelectedRuntimeKeyId(other.id))
+      const probe = (id: ApiVerificationProbeResult["id"]) =>
+        result.current.probes.find((row) => row.definition.id === id)
+      const run = async (
+        id: ApiVerificationProbeResult["id"],
+        status: ApiVerificationProbeResult["status"],
+      ) => {
+        mockRunApiVerificationProbe.mockResolvedValueOnce({
+          id,
+          status,
+          latencyMs: 13,
+          summary: result.current.selectedRuntimeKeyId,
+        })
+        act(() => result.current.runSingleProbe(id))
+        await waitFor(() => expect(probe(id)?.result?.status).toBe(status))
+        if (id !== PROBE.Models)
+          await waitFor(() =>
+            expect(
+              result.current.persistedSummary?.probes.some((p) => p.id === id),
+            ).toBe(true),
+          )
+      }
+      return { result, account, key, other, switchKey, probe, run }
+    }
+
+    it.each(["none", "pending", "completed"])(
+      "clears a delayed failure before saving a later tool pass (new inventory: %s)",
+      async (refresh) => {
+        const { result, other, switchKey, probe, run } = await openDialog()
+        await run(PROBE.TextGeneration, STATUS.Fail)
+        await run(PROBE.Models, STATUS.Pass)
+        const target = requireHistoryTarget(result.current.historyTarget)
+        const clear = storage.clearTarget.bind(storage)
+        const gate = createDeferred<void>()
+        const clearing = vi
+          .spyOn(storage, "clearTarget")
+          .mockImplementationOnce(async (requested) => {
+            await gate.promise
+            return clear(requested)
+          })
+        const pending = result.current.clearHistory()
+        expect(clearing).toHaveBeenCalledWith(target)
+        switchKey()
+        expect(probe(PROBE.Models)?.result).toBeNull()
+        const inventory = createDeferred<ApiVerificationProbeResult>()
+        if (refresh === "completed") await run(PROBE.Models, STATUS.Pass)
+        if (refresh === "pending") {
+          mockRunApiVerificationProbe.mockReturnValueOnce(inventory.promise)
+          act(() => result.current.runSingleProbe(PROBE.Models))
+          await waitFor(() => expect(probe(PROBE.Models)?.isRunning).toBe(true))
+        }
+        await act(async () => {
+          gate.resolve()
+          await pending
+        })
+        expect(await storage.getLatestSummary(target)).toBeNull()
+        expect.soft(result.current.persistedSummary).toBeNull()
+        expect.soft(probe(PROBE.TextGeneration)?.result).toBeNull()
+        if (refresh === "pending") {
+          expect(result.current.targetLocked).toBe(true)
+          await act(async () =>
+            inventory.resolve({
+              id: PROBE.Models,
+              status: STATUS.Pass,
+              latencyMs: 17,
+              summary: other.id,
+            }),
+          )
+          expect(result.current.targetLocked).toBe(false)
+        }
+        expect(probe(PROBE.Models)?.result?.summary).toBe(
+          refresh === "none" ? undefined : other.id,
+        )
+        await run(PROBE.ToolCalling, STATUS.Pass)
+        const saved = await storage.getLatestSummary(target)
+        expect
+          .soft(saved?.probes.map((row) => row.id))
+          .toEqual([PROBE.ToolCalling])
+        expect(saved?.status).toBe(STATUS.Pass)
+      },
+    )
+
+    it("keeps a pending model save when a key change invalidates its inventory", async () => {
+      const { result, switchKey, probe, run } = await openDialog()
+      await run(PROBE.Models, STATUS.Pass)
+      const gate = createDeferred<void>()
+      const save = storage.upsertLatestSummary.bind(storage)
+      const pending = vi
+        .spyOn(storage, "upsertLatestSummary")
+        .mockImplementationOnce(async (summary) => {
+          await gate.promise
+          return save(summary)
+        })
+      mockRunApiVerificationProbe.mockResolvedValueOnce({
+        id: PROBE.ToolCalling,
+        status: STATUS.Pass,
+        latencyMs: 17,
+        summary: "Tool pass",
+      })
+      act(() => result.current.runSingleProbe(PROBE.ToolCalling))
+      await waitFor(() => expect(pending).toHaveBeenCalledOnce())
+      switchKey()
+      await act(async () => gate.resolve())
+      await waitFor(() =>
+        expect(result.current.persistedSummary?.status).toBe(STATUS.Pass),
+      )
+      expect(probe(PROBE.Models)?.result).toBeNull()
+    })
+
+    it.each(["same key", "switch", "switch and refresh", "switch and reject"])(
+      "settles the edited model's delayed history read with %s",
+      async (scenario) => {
+        const { result, account, key, other, switchKey, probe, run } =
+          await openDialog()
+        const target = requireHistoryTarget(
+          createAccountModelVerificationHistoryTarget(account.id, second),
+        )
+        const summary = createVerificationHistorySummary({
+          target,
+          apiType: API_TYPES.OPENAI_COMPATIBLE,
+          preferredModelId: second,
+          results: [
+            {
+              id: PROBE.ToolCalling,
+              status: STATUS.Pass,
+              latencyMs: 23,
+              summary: "Saved tool",
+            },
+          ],
+        })
+        if (!summary) throw new Error("Expected model history")
+        const stored = await storage.upsertLatestSummary(summary)
+        await run(PROBE.Models, STATUS.Pass)
+        const gate = createDeferred<void>()
+        const load = storage.getLatestSummary.bind(storage)
+        const delayed = gate.promise.then(() => load(target))
+        const read = vi
+          .spyOn(storage, "getLatestSummary")
+          .mockReturnValueOnce(delayed)
+        act(() => result.current.setModelId(second))
+        expect(read).toHaveBeenCalledWith(target)
+        expect(probe(PROBE.Models)?.result?.summary).toBe(key.id)
+        if (scenario !== "same key") switchKey()
+        if (scenario === "switch and refresh")
+          await run(PROBE.Models, STATUS.Pass)
+        const rejected = scenario === "switch and reject"
+        await act(async () => {
+          if (rejected) gate.reject(new Error("History unavailable"))
+          else gate.resolve()
+          await delayed.catch(() => null)
+        })
+        expect(result.current.persistedSummary).toEqual(
+          rejected ? null : stored,
+        )
+        expect(probe(PROBE.ToolCalling)?.result?.summary).toBe(
+          rejected ? undefined : "Saved tool",
+        )
+        expect(probe(PROBE.Models)?.result?.summary).toBe(
+          scenario === "same key"
+            ? key.id
+            : scenario === "switch and refresh"
+              ? other.id
+              : undefined,
+        )
+      },
+    )
+  })
+
+  it.each(["MiniMax-H3", "deepseek-v4-flash"])(
+    "resolves APIONE checks and history for each edited model starting at %s",
+    async (initialModelId) => {
+      const { account } = setupApione()
+      const { result } = renderHook(useVerifyApiDialogViewModel, {
+        initialProps: {
+          isOpen: true,
+          account,
+          initialModelId,
+          modelCatalog: apioneModels,
+        },
+      })
+      await waitFor(() =>
+        expect(result.current.selectedRuntimeKey).toBeTruthy(),
+      )
+      for (const model of ["kling-3.0", "gemini-3.1-flash-tts-preview"]) {
+        act(() => result.current.setModelId(model))
+        expect(result.current.probes.map((p) => p.definition.id)).toEqual([
+          PROBE.Models,
+        ])
+        expect(result.current.historyTarget).toBeNull()
+      }
+      const image = "doubao-seedream-3-0-t2i-250415"
+      act(() => result.current.setModelId(image))
+      expect(result.current.probes.map((p) => p.definition.id)).toEqual([
+        PROBE.Models,
+        PROBE.ImageGeneration,
+      ])
+      mockRunApiVerificationProbe.mockResolvedValue({
+        id: PROBE.ImageGeneration,
+        status: STATUS.Pass,
+        latencyMs: 42,
+        summary: "Image",
+      })
+      act(() => result.current.runSingleProbe(PROBE.ImageGeneration))
+      const target = (id: string) =>
+        requireHistoryTarget(
+          createAccountModelVerificationHistoryTarget(account.id, id),
+        )
+      await waitFor(() =>
+        expect(result.current.persistedSummary?.target).toEqual(target(image)),
+      )
+      expect(
+        await verificationResultHistoryStorage.getLatestSummary(
+          target(initialModelId),
+        ),
+      ).toBeNull()
+      act(() => result.current.setModelId("other-image"))
+      expect(result.current.hasAnyResult).toBe(false)
+      act(() => result.current.setModelId(image))
+      await waitFor(() =>
+        expect(result.current.persistedSummary?.target).toEqual(target(image)),
+      )
+      expect(mockFetchDisplayAccountRuntimeKeys).toHaveBeenCalledOnce()
+    },
+  )
+
+  it.each(["deepseek-v4-flash", "doubao-seedream-3-0-t2i-250415"])(
+    "keeps a successful APIONE inventory read out of %s history",
+    async (initialModelId) => {
+      const { account } = setupApione()
+      const { result } = renderHook(useVerifyApiDialogViewModel, {
+        initialProps: {
+          isOpen: true,
+          account,
+          initialModelId,
+          modelCatalog: apioneModels,
+        },
+      })
+      await waitFor(() =>
+        expect(result.current.selectedRuntimeKey).toBeTruthy(),
+      )
+      mockRunApiVerificationProbe.mockResolvedValue({
+        id: PROBE.Models,
+        status: STATUS.Pass,
+        latencyMs: 1,
+        summary: "Inventory",
+      })
+      act(() => result.current.runSingleProbe(PROBE.Models))
+      await waitFor(() =>
+        expect(result.current.hasAnyResult && result.current.canClose).toBe(
+          true,
+        ),
+      )
+      expect(result.current.persistedSummary).toBeNull()
+      expect(
+        await verificationResultHistoryStorage.getLatestSummary(
+          requireHistoryTarget(result.current.historyTarget),
+        ),
+      ).toBeNull()
+    },
+  )
+
+  it("preserves a failed APIONE model verdict when the CLI inventory passes and limits a media switch", async () => {
+    const { account } = setupApione()
+    const initialModelId = "deepseek-v4-flash"
+    const { result } = renderHook(useVerifyApiDialogViewModel, {
+      initialProps: {
+        isOpen: true,
+        account,
+        initialModelId,
+        modelCatalog: apioneModels,
+        initialRequestProfile: API_VERIFICATION_REQUEST_PROFILES.Claude,
+      },
+    })
+    await waitFor(() => expect(result.current.selectedRuntimeKey).toBeTruthy())
+    mockRunApiVerificationProbe.mockResolvedValueOnce({
+      id: PROBE.TextGeneration,
+      status: STATUS.Fail,
+      latencyMs: 12,
+      summary: "Failed",
+    })
+    act(() => result.current.runSingleProbe(PROBE.TextGeneration))
+    await waitFor(() =>
+      expect(result.current.persistedSummary?.status).toBe(STATUS.Fail),
+    )
+    const saved = result.current.persistedSummary
+    mockRunApiVerificationProbe.mockResolvedValueOnce({
+      id: PROBE.Models,
+      status: STATUS.Pass,
+      latencyMs: 9,
+      summary: "Available",
+    })
+    act(() => result.current.runSingleProbe(PROBE.Models))
+    await waitFor(() =>
+      expect(
+        result.current.probes.find((p) => p.definition.id === PROBE.Models)
+          ?.result?.status,
+      ).toBe(STATUS.Pass),
+    )
+    expect(
+      await verificationResultHistoryStorage.getLatestSummary(
+        requireHistoryTarget(result.current.historyTarget),
+      ),
+    ).toEqual(saved)
+    const reopened = renderHook(useVerifyApiDialogViewModel, {
+      initialProps: {
+        isOpen: true,
+        account,
+        initialModelId,
+        modelCatalog: apioneModels,
+        initialRequestProfile: API_VERIFICATION_REQUEST_PROFILES.Claude,
+      },
+    })
+    await waitFor(() =>
+      expect(reopened.result.current.persistedSummary).toEqual(saved),
+    )
+    reopened.unmount()
+    act(() => result.current.setModelId("MiniMax-H3"))
+    expect(result.current.requestProfile).toBe(
+      API_VERIFICATION_REQUEST_PROFILES.Default,
+    )
+    expect(result.current.apiType).toBe(API_TYPES.OPENAI_COMPATIBLE)
+    expect(result.current.hasAnyResult).toBe(false)
+    expect(result.current.persistedSummary).toBeNull()
+  })
+
+  it("checks only the key inventory without marking an unsupported generation model as tested", async () => {
+    const { account, key } = setupApione()
+    const modelId = "gemini-3.1-flash-tts-preview"
+    mockRunApiVerificationProbe.mockResolvedValue({
+      id: PROBE.Models,
+      status: STATUS.Pass,
+      latencyMs: 1,
+      summary: "Inventory returned",
+    })
+    render(
+      <VerifyApiDialog
+        isOpen
+        onClose={vi.fn()}
+        account={account}
+        initialModelId={modelId}
+        modelCatalog={apioneModels}
+      />,
+    )
+    const run = await screen.findByRole("button", {
+      name: "aiApiVerification:verifyDialog.actions.runAll",
+    })
+    await waitFor(() => expect(run).toBeEnabled())
+    expect(screen.getAllByTestId(/^verify-probe-/)).toHaveLength(1)
+    expect(
+      screen.getByText(
+        "aiApiVerification:verifyDialog.modalityNotice.modelsOnly",
+      ),
+    ).toBeVisible()
+    expect(
+      screen.queryByText("aiApiVerification:verifyDialog.sections.onDemand"),
+    ).not.toBeInTheDocument()
+    await userEvent.setup().click(run)
+    await waitFor(() =>
+      expect(mockCompleteProductAnalyticsAction).toHaveBeenCalled(),
+    )
+    expect(mockRunApiVerificationProbe).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        probeId: PROBE.Models,
+        apiType: API_TYPES.OPENAI_COMPATIBLE,
+        baseUrl: key.baseUrl,
+      }),
+    )
+    expect(
+      await verificationResultHistoryStorage.getLatestSummary(
+        createAccountModelVerificationHistoryTarget(account.id, modelId)!,
+      ),
+    ).toBeNull()
   })
 
   it("offers models discovered by the Models probe in the prompt selector", async () => {

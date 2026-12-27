@@ -255,6 +255,7 @@ export default function ModelList(props: {
 
   const {
     verifyContext,
+    modelCatalog,
     verifyCliContext,
     verifyProfileContext,
     modelKeyContext,
@@ -271,6 +272,8 @@ export default function ModelList(props: {
     handleCloseProfileVerification,
     handleCloseBatchVerification,
   } = useModelListVerificationWorkflow({
+    pricingContexts: modelListData.pricingContexts,
+    pricingData,
     displayedModels,
     selectedSource,
     sourceCapabilities,
@@ -859,6 +862,8 @@ export default function ModelList(props: {
               onClose={handleCloseModelVerification}
               account={verifyContext.account}
               initialModelId={verifyContext.modelId}
+              initialModelsOnly={verifyContext.modelsOnly}
+              modelCatalog={modelCatalog}
               initialSupportedEndpointTypes={
                 verifyContext.supportedEndpointTypes
               }
@@ -875,6 +880,7 @@ export default function ModelList(props: {
                   isOpen={true}
                   onClose={handleCloseCliVerification}
                   account={verifyCliContext.source.account}
+                  modelCatalog={modelCatalog}
                   initialModelId={verifyCliContext.modelId}
                   modelEnableGroups={verifyCliContext.compatibleGroups}
                 />

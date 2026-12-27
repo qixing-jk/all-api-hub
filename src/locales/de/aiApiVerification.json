@@ -209,6 +209,7 @@
     },
     "modalityNotice": {
       "image": "Dies ist ein Bildgenerierungsmodell; Testaufrufe verbrauchen Kontingent pro Anfrage.",
+      "modelsOnly": "Die Erweiterung kann für dieses Modell keine Audio- oder Videogenerierung testen. Sie kann nur die für Ihren Schlüssel verfügbaren Modelle auflisten. Eine erfolgreiche Abfrage bestätigt keine Generierung.",
       "quotaCost": "Pro Aufruf",
       "video": "Erstellt ein Video und wartet bis zu zwei Minuten auf die Wiedergabe. Stoppen beendet nur das lokale Warten; die Serveraufgabe kann weiterlaufen und Kosten verursachen."
     },

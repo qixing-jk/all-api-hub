@@ -4,6 +4,7 @@ import {
   buildAccountKeyResourceRuntimeKey,
   buildAccountKeyResourceRuntimeKeyId,
 } from "~/services/accounts/keys/accountRuntimeKeys"
+import { APIONE_API_BASE_URL } from "~/services/accountSiteDefinitions/identifiers"
 import { projectTokenCreatedAt } from "~/services/accountTokens/tokenCreatedAt"
 import {
   ASSET_KINDS,
@@ -28,6 +29,21 @@ import { maskSecretForDisplay } from "~/utils/core/formatters"
 import { buildNewApiToken } from "./newApiToken"
 
 type Account = Parameters<typeof buildAccountKeyResourceRuntimeKey>[0]
+
+/** A linked personal key with its own APIONE resource identity and API origin. */
+export function buildApioneRuntimeKey(account: Account, resourceId = "17") {
+  return buildAccountKeyResourceRuntimeKey(account, {
+    ref: {
+      accountId: account.id,
+      siteType: account.siteType,
+      scopeKey: "account",
+      resourceId,
+    },
+    label: `Linked key ${resourceId}`,
+    secret: `credential-${resourceId}`,
+    baseUrl: APIONE_API_BASE_URL,
+  })
+}
 
 export function buildKeyRevealPermissionError() {
   return new AccountRuntimeKeySecretUnavailableError(

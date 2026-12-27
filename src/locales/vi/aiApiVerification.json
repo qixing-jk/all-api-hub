@@ -209,6 +209,7 @@
     },
     "modalityNotice": {
       "image": "Đây là mô hình tạo hình ảnh; lệnh gọi thử nghiệm sẽ tiêu tốn hạn mức theo từng lượt.",
+      "modelsOnly": "Tiện ích chưa hỗ trợ kiểm tra khả năng tạo âm thanh hoặc video của mô hình này. Bạn chỉ có thể xem danh sách mô hình dùng được với khóa của mình. Lấy danh sách thành công không đảm bảo mô hình có thể tạo nội dung.",
       "quotaCost": "Tính theo lượt",
       "video": "Tạo video và đợi tối đa hai phút để phát. Dừng chỉ kết thúc việc chờ tại máy; tác vụ trên máy chủ có thể tiếp tục và phát sinh phí."
     },

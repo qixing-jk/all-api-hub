@@ -209,6 +209,7 @@
     },
     "modalityNotice": {
       "image": "This is an image generation model; test calls incur per-request quota consumption.",
+      "modelsOnly": "This extension can only list the models available to your key here. It cannot test audio or video generation for this model. A successful list request does not confirm generation works.",
       "quotaCost": "Per-call",
       "video": "Creates a video and waits up to two minutes for playback. Stopping only ends local waiting; the server task may continue and incur charges."
     },

@@ -45,6 +45,7 @@ export function AccountVerificationConfiguration({
     | "isLoadingRuntimeKeys"
     | "accountRuntimeKeys"
     | "selectedRuntimeKeyId"
+    | "targetLocked"
     | "setSelectedRuntimeKeyId"
     | "apiType"
     | "setApiType"
@@ -82,6 +83,7 @@ export function AccountVerificationConfiguration({
     isLoadingRuntimeKeys,
     accountRuntimeKeys,
     selectedRuntimeKeyId,
+    targetLocked,
     setSelectedRuntimeKeyId,
     apiType,
     setApiType,
@@ -183,7 +185,7 @@ export function AccountVerificationConfiguration({
               value={isLoadingRuntimeKeys ? "" : selectedRuntimeKeyId}
               onChange={setSelectedRuntimeKeyId}
               loading={isLoadingRuntimeKeys}
-              disabled={isLoadingRuntimeKeys}
+              disabled={isLoadingRuntimeKeys || targetLocked}
               placeholder={runtimeKeyPlaceholder}
             />
             {runtimeKeyCompatibilityHint ||
@@ -227,7 +229,7 @@ export function AccountVerificationConfiguration({
               value={modelId}
               onChange={(e) => setModelId(e.target.value)}
               placeholder={t("verifyDialog.meta.modelPlaceholder")}
-              disabled={isRunning || tools.isRunning}
+              disabled={isRunning || tools.isRunning || targetLocked}
             />
             <VerificationModelFeedback
               apiType={apiType}

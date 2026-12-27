@@ -5,7 +5,9 @@ import {
   MODEL_LIST_BATCH_VERIFY_PERSIST_FLUSH_SIZE,
   type BatchVerifyModelItem,
 } from "~/features/ModelList/verification/batchVerification"
+import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import {
+  API_VERIFICATION_PROBE_IDS,
   type ApiVerificationApiType,
   type ApiVerificationProbeResult,
 } from "~/services/verification/aiApiVerification"
@@ -68,7 +70,14 @@ export function useBatchVerificationHistory() {
         target,
         apiType,
         preferredModelId: item.modelId,
-        results,
+        results:
+          item.source.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT &&
+          getSiteTypeCapabilities(item.source.account.siteType).account
+            ?.verifyCatalogModelsIndividually
+            ? results.filter(
+                (result) => result.id !== API_VERIFICATION_PROBE_IDS.Models,
+              )
+            : results,
       })
       if (!historySummary) return
 

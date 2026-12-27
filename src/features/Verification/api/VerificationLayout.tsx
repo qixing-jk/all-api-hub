@@ -153,25 +153,27 @@ export function VerificationTestSection({
                         {children}
                       </div>
                     </section>
-                    <section
-                      aria-label={t("verifyDialog.sections.onDemand")}
-                      className={cn(
-                        "min-w-0 border-t border-border",
-                        listCollapsed
-                          ? "my-2 pt-2"
-                          : "space-y-1 pt-2 [@container(min-width:52rem)]:space-y-2 [@container(min-width:52rem)]:pt-4",
-                      )}
-                    >
-                      <Heading6
-                        hidden={listCollapsed}
-                        className="text-xs font-medium text-muted-foreground"
+                    {tools != null && (
+                      <section
+                        aria-label={t("verifyDialog.sections.onDemand")}
+                        className={cn(
+                          "min-w-0 border-t border-border",
+                          listCollapsed
+                            ? "my-2 pt-2"
+                            : "space-y-1 pt-2 [@container(min-width:52rem)]:space-y-2 [@container(min-width:52rem)]:pt-4",
+                        )}
                       >
-                        {t("verifyDialog.sections.onDemand")}
-                      </Heading6>
-                      <div className="[@container(min-width:52rem)]:space-y-1">
-                        {tools}
-                      </div>
-                    </section>
+                        <Heading6
+                          hidden={listCollapsed}
+                          className="text-xs font-medium text-muted-foreground"
+                        >
+                          {t("verifyDialog.sections.onDemand")}
+                        </Heading6>
+                        <div className="[@container(min-width:52rem)]:space-y-1">
+                          {tools}
+                        </div>
+                      </section>
+                    )}
                   </div>
                 </div>
               </VerificationSidebarPanel>

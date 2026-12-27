@@ -30,6 +30,7 @@ const MODEL_MANAGEMENT_SOURCE_VALUE_PREFIXES = {
 } as const
 
 export type ModelManagementSourceCapabilities = {
+  modelsOnly?: true
   supportsRuntimeModelList?: boolean
   supportsPricing: boolean
   /** Legacy omitted values inherit supportsPricing; quota-only sources set false. */
