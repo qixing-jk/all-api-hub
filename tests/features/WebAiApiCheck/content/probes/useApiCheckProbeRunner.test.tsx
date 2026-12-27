@@ -15,6 +15,7 @@ import {
   WebAiApiCheckMessageTypes,
 } from "~/services/verification/webAiApiCheck/messaging"
 import { server } from "~~/tests/msw/server"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 
 vi.mock(
   "~/services/verification/webAiApiCheck/messaging",
@@ -77,6 +78,32 @@ describe("API check probe session", () => {
     expect(models()?.result).toBeNull()
     rerender({ baseUrl: "https://other.example.com" })
     expect(models()?.result).toBeNull()
+  })
+
+  it("shows an accepted result when the embedding row returns before completion", async () => {
+    const pending = createDeferred<{ success: false; error: string }>()
+    vi.mocked(sendWebAiApiCheckMessage).mockReturnValueOnce(pending.promise)
+    const target = { modelId: "text-embedding-3-small" }
+    const { result, rerender } = renderProbeRunner(target)
+    const embedding = () =>
+      result.current.probes.find((probe) => probe.id === "embedding")
+    act(() => result.current.runProbe("embedding"))
+    rerender({ apiKey: "", modelId: "" })
+    expect(embedding()).toBeUndefined()
+    rerender(target)
+    await act(async () =>
+      pending.resolve({ success: false, error: "Embedding unavailable" }),
+    )
+    expect(
+      result.current.getCurrentVerificationResultsSnapshot()?.results[0]
+        ?.summary,
+    ).toBe("Embedding unavailable")
+    expect(embedding()).toMatchObject({
+      attempts: 1,
+      result: { summary: "Embedding unavailable" },
+    })
+    rerender({ ...target, apiKey: "another-key" })
+    expect(embedding()?.result).toBeNull()
   })
 
   it("keeps an earlier request stoppable without showing its output under another key", async () => {

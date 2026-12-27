@@ -414,6 +414,17 @@ test.beforeEach(async ({ context, page }, testInfo) => {
   })
 })
 
+/** The initial model name also appears as a placeholder before discovery. */
+async function waitForDiscoveredModel(modal: Locator) {
+  const selector = modal.getByRole("combobox", {
+    name: "Model ID",
+    exact: true,
+  })
+  await expect(selector.getByLabel(/^Fetched \d+ models?\.$/)).toBeVisible()
+  await expect(selector).toContainText("gpt-4o-mini")
+  return selector
+}
+
 /** Run the inventory probe after automatic discovery has selected the initial model. */
 async function openWebModelListResult(page: Page) {
   await seedAutoDetectApiCheckPreferences(
@@ -422,11 +433,7 @@ async function openWebModelListResult(page: Page) {
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.setViewportSize({ width: 1440, height: 900 })
   const { modal } = await openApiCheckModalFromCopiedCredentials(page)
-  const selector = modal.getByRole("combobox", {
-    name: "Model ID",
-    exact: true,
-  })
-  await expect(selector).toContainText("gpt-4o-mini")
+  const selector = await waitForDiscoveredModel(modal)
   const models = modal.getByTestId(getWebAiApiCheckProbeTestId("models"))
   const run = models
     .locator("[data-verification-summary]")
@@ -2635,11 +2642,7 @@ test("refreshes models inside the dropdown without changing the selection", asyn
   await page.emulateMedia({ reducedMotion: "reduce" })
   const { contentHost, modal } =
     await openApiCheckModalFromCopiedCredentials(page)
-  const selector = modal.getByRole("combobox", {
-    name: "Model ID",
-    exact: true,
-  })
-  await expect(selector).toContainText("gpt-4o-mini")
+  const selector = await waitForDiscoveredModel(modal)
   await expect(
     modal.getByRole("button", { name: "Fetch models", exact: true }),
   ).toHaveCount(0)

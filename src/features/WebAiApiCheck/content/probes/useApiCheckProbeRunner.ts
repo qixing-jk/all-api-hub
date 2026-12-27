@@ -248,11 +248,15 @@ export function useApiCheckProbeRunner({
       acceptResult: (result: ApiVerificationProbeResult) => boolean,
     ) => {
       if (!acceptResult(result)) return false
+      // A modality change can recreate this row while the request is pending.
+      // Use the request's inputs even if the new row has no attempt state.
       setProbes((prev) =>
         prev.map((probe) =>
           probe.id === probeId
             ? {
                 ...probe,
+                contextKey: probeContextKey(probe),
+                attempts: Math.max(1, probe.attempts),
                 isRunning: false,
                 result,
                 progress:
@@ -265,7 +269,7 @@ export function useApiCheckProbeRunner({
       )
       return true
     },
-    [],
+    [probeContextKey],
   )
 
   const getCurrentVerificationResultsSnapshot =
