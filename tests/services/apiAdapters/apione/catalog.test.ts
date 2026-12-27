@@ -114,7 +114,7 @@ it("quotes only supplied public groups, without claiming personal key access", (
     null,
   ])
   expect(getAccountSiteModelListProfile(SITE_TYPES.APIONE).groupSemantics).toBe(
-    "account-or-runtime-key",
+    "public-candidates",
   )
   expect(snapshot.model_list_source?.actionPolicy?.supportsGroupFiltering).toBe(
     true,

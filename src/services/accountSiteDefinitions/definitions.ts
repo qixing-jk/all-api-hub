@@ -642,7 +642,7 @@ const ACCOUNT_SITE_DEFINITIONS = [
         displayCapabilitiesSource:
           ACCOUNT_SITE_MODEL_LIST_DISPLAY_CAPABILITY_SOURCES.Profile,
         groupSemantics:
-          ACCOUNT_SITE_MODEL_LIST_GROUP_SEMANTICS.ACCOUNT_OR_RUNTIME_KEY,
+          ACCOUNT_SITE_MODEL_LIST_GROUP_SEMANTICS.PUBLIC_CANDIDATES,
       },
       createdToken: {
         secretHandling:
