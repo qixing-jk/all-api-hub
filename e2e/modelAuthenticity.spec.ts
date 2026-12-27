@@ -22,6 +22,9 @@ import { serveFingerprintBanks } from "~~/e2e/utils/verificationResultContract"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 import { digits } from "~~/tests/services/modelQuality/mockFingerprints"
 
+// Start with the fixture's language and empty banks, then exercise cache reuse on reload.
+test.use({ isolatedProfile: true })
+
 const DESKTOP = { width: 1440, height: 1000 }
 const identityDetail = (page: Page) =>
   page.locator("[data-verification-detail]:visible")
