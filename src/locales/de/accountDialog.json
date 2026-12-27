@@ -522,6 +522,7 @@
     "refreshBrowserSession": "Melde dich in einem geöffneten Tab bei der Website an. Beim Verbinden kann die Website-Sitzung einmal erneuert werden."
   },
   "login": {
+    "anyRouterAutomaticRecoveryDescription": "Wenn das gespeicherte Cookie abläuft, meldet dich die Erweiterung mit der gewählten Methode erneut an und aktualisiert das Cookie. Dabei kann sich eine Webseite öffnen, eine OAuth-Zustimmung oder eine Verifizierung erforderlich sein und der tägliche Check-in ausgelöst werden.",
     "automaticRecovery": "Anmeldung automatisch wiederherstellen",
     "automaticRecoveryDescription": "Bei abgelaufenen Zugangsdaten erneut mit der gewählten Methode anmelden und die in der Erweiterung gespeicherten Zugangsdaten aktualisieren. Eine Website-Verifizierung kann Ihre Hilfe erfordern.",
     "change": "Anmeldung ändern",

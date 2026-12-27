@@ -4,6 +4,12 @@ import {
   DEFAULT_USD_TO_CNY_RATE,
   QUOTA_PER_USD,
 } from "~/constants/money"
+import { verifySavedReadIdentity } from "~/services/accountCredentialRecovery/savedRead"
+import {
+  collectConsistentPages,
+  RestartPagination,
+  type ReadConsistentPage,
+} from "~/services/accountCredentialRecovery/sessionRequest"
 import type {
   AccountData,
   ApiServiceAccountRequest,
@@ -16,6 +22,7 @@ import {
   accountBalanceScope,
   accountReportingScope as createAccountReportingScope,
 } from "~/services/accounts/balanceSnapshot"
+import { normalizeAccountIdentity } from "~/services/accounts/identity/accountIdentity"
 import { balancePosition, observeAmount } from "~/services/amounts/balance"
 import { parseDecimal, sumDecimals } from "~/services/amounts/decimal"
 import {
@@ -59,6 +66,7 @@ import type {
 import {
   ACCOUNT_TODAY_METRIC_REASONS,
   ACCOUNT_TODAY_METRIC_STATUSES,
+  AuthTypeEnum,
   type AccountTodayMetricAvailability,
 } from "~/types"
 import { createLogger } from "~/utils/core/logger"
@@ -245,14 +253,25 @@ export async function fetchAccountQuota(
   if (isQulinkBaseUrl(request.baseUrl)) {
     return (await fetchQulinkPointsWalletBalance(request)).points
   }
-  const userData = await newApiFamilyRequests.data<{ quota?: unknown }>(
-    request,
-    {
-      endpoint: "/api/user/self",
-      credentialRecovery: ACCOUNT_CREDENTIAL_RECOVERY_OPERATIONS.Read,
-    },
-  )
+  const userData = await newApiFamilyRequests.data<{
+    id?: unknown
+    quota?: unknown
+  }>(request, {
+    endpoint: "/api/user/self",
+    credentialRecovery: ACCOUNT_CREDENTIAL_RECOVERY_OPERATIONS.Read,
+  })
 
+  if (
+    request.accountId &&
+    request.allowAccountCredentialRecovery &&
+    request.auth.authType === AuthTypeEnum.Cookie
+  ) {
+    verifySavedReadIdentity(
+      userData?.id,
+      normalizeAccountIdentity(request.auth.userId),
+      false,
+    )
+  }
   return userData?.quota
 }
 
@@ -379,7 +398,7 @@ const buildTodayLogQueryParams = (
 
 /**
  * Fetch paginated logs and aggregate results for the current day.
- * @param request ApiServiceRequest.
+ * @param readPage Operation-scoped page reader.
  * @param logTypes Log categories to fetch.
  * @param dataAggregator Reducer to merge items into accumulator.
  * @param initialValue Initial accumulator value.
@@ -389,7 +408,7 @@ const buildTodayLogQueryParams = (
  * @returns Aggregated value plus source, page, failure, invalid-payload, and page-limit metadata.
  */
 const fetchPaginatedLogs = async <T>(
-  request: ApiServiceRequest,
+  readPage: ReadConsistentPage,
   logTypes: LogType[],
   dataAggregator: (
     accumulator: T,
@@ -464,10 +483,12 @@ const fetchPaginatedLogs = async <T>(
           resolvedQueryConfig,
         )
 
-        const logData = await newApiFamilyRequests.data<unknown>(request, {
-          endpoint: `${resolvedQueryConfig.endpoint}?${params.toString()}`,
-          credentialRecovery: ACCOUNT_CREDENTIAL_RECOVERY_OPERATIONS.Read,
-        })
+        const logData = await readPage((request) =>
+          newApiFamilyRequests.data<unknown>(request, {
+            endpoint: `${resolvedQueryConfig.endpoint}?${params.toString()}`,
+            credentialRecovery: ACCOUNT_CREDENTIAL_RECOVERY_OPERATIONS.Read,
+          }),
+        )
 
         const normalizedLogData = normalizeLogResponse(logData)
         if (!normalizedLogData.valid) {
@@ -505,6 +526,7 @@ const fetchPaginatedLogs = async <T>(
         currentPage += 1
       }
     } catch (error) {
+      if (error instanceof RestartPagination) throw error
       failedSourceCount += 1
       if (errorHandler) {
         errorHandler(error, logType)
@@ -565,14 +587,16 @@ const fetchTodayUsageFromLogs = async (
     items: readonly unknown[],
   ) => aggregateUsageData(items, accumulator)
 
-  const result = await fetchPaginatedLogs(
-    request,
-    [LogType.Consume],
-    usageAggregator,
-    aggregateUsageData([]),
-    timestampRange,
-    undefined,
-    queryConfig,
+  const result = await collectConsistentPages(request, (readPage) =>
+    fetchPaginatedLogs(
+      readPage,
+      [LogType.Consume],
+      usageAggregator,
+      aggregateUsageData([]),
+      timestampRange,
+      undefined,
+      queryConfig,
+    ),
   )
 
   const consumptionCoverage = result.value.coverage.consumption
@@ -749,6 +773,19 @@ export async function fetchTodayIncome(
     request.exchangeRate > 0
       ? request.exchangeRate
       : DEFAULT_USD_TO_CNY_RATE
+  return collectConsistentPages(request, (readPage) =>
+    collectIncome(request, readPage, exchangeRate, timestampRange, queryConfig),
+  )
+}
+
+/** Each attempt owns its aggregates, including the per-source coverage and native amounts. */
+async function collectIncome(
+  request: ApiServiceAccountRequest,
+  readPage: ReadConsistentPage,
+  exchangeRate: number,
+  timestampRange: TodayTimestampRange,
+  queryConfig?: TodayLogQueryConfig,
+) {
   const incomeCoverageBySource = new Map<LogType, MetricAggregationCoverage>()
   const nativeIncomeValues: string[] = []
   const textIncomeValues = { USD: [] as string[], CNY: [] as string[] }
@@ -803,7 +840,7 @@ export async function fetchTodayIncome(
   }
 
   const result = await fetchPaginatedLogs(
-    request,
+    readPage,
     [LogType.Topup, LogType.System],
     incomeAggregator,
     aggregateIncomeData([], exchangeRate, QUOTA_PER_USD),

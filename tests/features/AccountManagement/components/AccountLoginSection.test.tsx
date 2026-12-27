@@ -957,6 +957,35 @@ describe("account login guidance", () => {
       }),
     ).not.toBeInTheDocument()
   })
+  it("does not transfer automatic recovery to a different login method", async () => {
+    const previous = { methodId: "retired-sso", automaticRecovery: true }
+    render(
+      <AccountLoginSection
+        {...props}
+        siteType={SITE_TYPES.ANYROUTER}
+        siteUrl="https://anyrouter.top"
+        login={previous}
+        savedLogin={previous}
+      />,
+    )
+    await userEvent.click(
+      await screen.findByRole("combobox", {
+        name: "accountDialog:login.method",
+      }),
+    )
+    await userEvent.click(
+      screen.getByRole("option", {
+        name: "accountDialog:login.passwordMethod",
+      }),
+    )
+    expect(props.onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        methodId: ACCOUNT_LOGIN_METHODS.Password,
+        automaticRecovery: false,
+      }),
+    )
+  })
+
   it("lets AnyRouter opt into recovery without changing its selected login", async () => {
     render(
       <AccountLoginSection

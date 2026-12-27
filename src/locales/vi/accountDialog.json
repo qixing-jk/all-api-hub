@@ -522,6 +522,7 @@
     "refreshBrowserSession": "Hãy đăng nhập vào trang web trong một thẻ đang mở. Khi kết nối, phiên trang web có thể được gia hạn một lần."
   },
   "login": {
+    "anyRouterAutomaticRecoveryDescription": "Khi Cookie đã lưu hết hạn, tiện ích đăng nhập lại bằng phương thức đã chọn và cập nhật Cookie. Thao tác này có thể mở trang web, yêu cầu bạn cấp quyền OAuth hoặc xác minh trên trang và kích hoạt điểm danh hằng ngày.",
     "automaticRecovery": "Tự động khôi phục đăng nhập",
     "automaticRecoveryDescription": "Khi thông tin xác thực hết hạn, đăng nhập lại bằng phương thức đã chọn và cập nhật thông tin đã lưu trong tiện ích. Việc xác minh trang web có thể cần bạn hỗ trợ.",
     "change": "Đổi cách đăng nhập",

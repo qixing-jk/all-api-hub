@@ -8,6 +8,11 @@ import { BROWSER_LOGIN_STATUS } from "~/constants/browserLogin"
 import { SITE_TYPES } from "~/constants/siteType"
 import { createProviderJsonRequests } from "~/services/apiService/common/providerRequest"
 import { createAccessToken } from "~/services/apiService/newApiFamily/default/accountBootstrap"
+import {
+  fetchTodayIncome,
+  fetchTodayUsage,
+} from "~/services/apiService/newApiFamily/default/accountData"
+import { fetchAccountTokens } from "~/services/apiService/newApiFamily/default/keyManagement"
 import { defaultModelPricingImplementation } from "~/services/apiService/newApiFamily/default/modelPricing"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
@@ -20,6 +25,7 @@ import {
 import { createAccountModelPricingRequest } from "~/services/modelCatalog/accountRequest"
 import { AuthTypeEnum } from "~/types"
 import { modelListExecution } from "~~/tests/services/protectionBypass/fixtures"
+import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
 
 const deps = vi.hoisted(() => ({
   data: vi.fn(),
@@ -46,6 +52,89 @@ describe("AnyRouter account request recovery", () => {
       credential: { cookie: "session=new" },
     })
   })
+
+  it.each(["tokens", "usage", "income"] as const)(
+    "discards stale %s observations after recovery on page two",
+    async (kind) => {
+      const request = {
+        directRequestReason: API_DIRECT_REQUEST_REASONS.CallerManaged,
+        baseUrl: "https://anyrouter.top",
+        siteType: SITE_TYPES.ANYROUTER,
+        checkIn: buildCheckInConfig(),
+        accountId: "saved",
+        allowAccountCredentialRecovery: true,
+        auth: {
+          authType: AuthTypeEnum.Cookie,
+          userId: "17",
+          cookie: "session=old",
+        },
+      }
+      const stored = {
+        id: request.accountId,
+        site_type: request.siteType,
+        site_url: request.baseUrl,
+        authType: request.auth.authType,
+        account_info: { id: "17" },
+        cookieAuth: { sessionCookie: "session=old" },
+        login: {
+          methodId: ACCOUNT_LOGIN_PROVIDERS.Github,
+          automaticRecovery: true,
+        },
+      }
+      deps.read.mockResolvedValue({ accounts: [stored] })
+      deps.mutate.mockImplementation(
+        async (_id, mutation) => mutation(stored).result,
+      )
+      const pages: string[] = []
+      deps.data.mockImplementation(async (input, { endpoint }) => {
+        const url = new URL(endpoint, request.baseUrl)
+        if (url.pathname === "/api/user/self")
+          return { id: 17, username: "member" }
+        if (url.pathname.endsWith("/stat")) return {}
+        const page = Number(url.searchParams.get("p"))
+        const stale = input.auth.cookie === "session=old"
+        pages.push(String(page) + (stale ? "old" : "new"))
+        if (page === 2 && stale)
+          throw new ApiError("expired", 401, endpoint, API_ERROR_CODES.HTTP_401)
+        const id = stale ? 99 : page
+        return {
+          page,
+          page_size: 1,
+          total: stale ? 1000 : 1,
+          items: [
+            {
+              id,
+              key: "fixture",
+              quota: id,
+              prompt_tokens: id,
+              completion_tokens: id,
+            },
+          ],
+        }
+      })
+      if (kind === "tokens") {
+        expect(
+          (await fetchAccountTokens(request)).map((item) => item.id),
+        ).toEqual([1])
+      } else if (kind === "usage") {
+        expect(await fetchTodayUsage(request)).toMatchObject({
+          today_quota_consumption: 1,
+          today_requests_count: 1,
+        })
+      } else {
+        await fetchTodayIncome(request)
+      }
+      expect(pages).toEqual([
+        "1old",
+        "2old",
+        "2new",
+        "1new",
+        ...(kind === "income" ? ["1new"] : []),
+      ])
+      expect(deps.login).toHaveBeenCalledOnce()
+      expect(request.auth.cookie).toBe("session=old")
+    },
+  )
 
   it.each([true, false, undefined])(
     "recovers pricing once only when the saved account opts in (automaticRecovery=%s)",

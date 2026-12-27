@@ -522,6 +522,7 @@
     "refreshBrowserSession": "請在已開啟的分頁登入該網站。連線時可能續期一次網站工作階段。"
   },
   "login": {
+    "anyRouterAutomaticRecoveryDescription": "Cookie 失效時，擴充功能會用所選方式重新登入並更新儲存的 Cookie。登入時可能開啟網頁、需要你完成 OAuth 授權或網站驗證，也可能觸發網站簽到。",
     "automaticRecovery": "自動恢復登入",
     "automaticRecoveryDescription": "憑據失效時，使用所選登入方式重新登入並更新擴充功能儲存的憑據。遇到網站驗證時可能需要你操作。",
     "change": "修改登入方式",

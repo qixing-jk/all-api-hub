@@ -35,7 +35,7 @@ describe("WorkBuddy Cookie persistence before deferred refresh", () => {
     vi.mocked(browser.permissions.contains).mockResolvedValue(false)
   })
 
-  it("recovers a truncated login by reimport without borrowing the browser account during refresh or detection", async () => {
+  it("tries the browser identity once for a rejected saved login and keeps reimport and detection independent", async () => {
     const { cookies } = installCookieTransport("session", "www.workbuddy.cn")
     const complete = "session=first; session_2=second=="
     const identity = origin + "/console/account"
@@ -63,7 +63,12 @@ describe("WorkBuddy Cookie persistence before deferred refresh", () => {
     })
     const accountId = saved.accountId!
     await accountStorage.refreshAccount(accountId, true)
-    expect(seen).toEqual([[identity, "session=first"]])
+    expect(seen).toEqual([
+      [identity, "session=first"],
+      [identity, "session=browser-account"],
+    ])
+    expect(cookies).toHaveBeenCalled()
+    cookies.mockClear()
     expect(await accountStorage.getAccountById(accountId)).toMatchObject({
       health: { code: "authentication_required" },
       cookieAuth: { sessionCookie: "session=first" },

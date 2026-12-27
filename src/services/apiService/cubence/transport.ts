@@ -8,6 +8,7 @@ import { AuthTypeEnum } from "~/types"
 import { isRecord } from "~/utils/core/object"
 
 import { getCubenceCookieSession, withCubenceSession } from "./session"
+import { CUBENCE_ME_ENDPOINT } from "./userPayload"
 
 /** Reject unknown wire shapes rather than converting missing data to zero. */
 export function invalidCubenceResponse(endpoint: string): never {
@@ -67,6 +68,20 @@ export async function readCubenceResponse(
       },
       {
         endpoint,
+        // Only the console identity response can establish an expired session.
+        errorResponseDecoder:
+          endpoint === CUBENCE_ME_ENDPOINT
+            ? (response) =>
+                response.status === 401 &&
+                isRecord(response.body) &&
+                response.body.error === "Unauthorized"
+                  ? {
+                      kind: "http",
+                      message: response.body.error,
+                      upstreamCode: "cubence_signed_out",
+                    }
+                  : null
+            : undefined,
         options: { cache: "no-store", ...options },
         ...(request.firefoxCookieBinding
           ? { currentTabTransport: "disabled" as const }

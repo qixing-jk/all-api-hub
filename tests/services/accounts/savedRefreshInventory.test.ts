@@ -16,7 +16,6 @@ function existingOwner(site: AccountSiteType) {
       return "native:session-renewal/authorized-login"
     case SITE_TYPES.KIMI:
     case SITE_TYPES.KIMI_GLOBAL:
-    case SITE_TYPES.REFABLE:
       return "native:rotation"
     case SITE_TYPES.GRSAI:
     case SITE_TYPES.RIGHT_CODE:
@@ -24,8 +23,6 @@ function existingOwner(site: AccountSiteType) {
     case SITE_TYPES.NOVITA:
     case SITE_TYPES.TEAMO_ROUTER:
       return "native:dual-credentials"
-    case SITE_TYPES.NOFXONE:
-      return "native:signed-out-cookie/operation"
     case SITE_TYPES.UNKNOWN:
       return "manual:unknown-protocol"
     default:

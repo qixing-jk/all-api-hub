@@ -1,6 +1,6 @@
 import { ACCOUNT_CREDENTIAL_RECOVERY_OPERATIONS } from "~/constants/accountLogin"
 import type { SiteType } from "~/constants/siteType"
-import { createCookieRecoverySessionRequest } from "~/services/accountCredentialRecovery/sessionRequest"
+import { collectConsistentPages } from "~/services/accountCredentialRecovery/sessionRequest"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { accountBalanceScope } from "~/services/accounts/balanceSnapshot"
 import { createAccountApiRequestFromStoredAccount } from "~/services/accounts/utils/apiServiceRequest"
@@ -341,100 +341,110 @@ export async function syncUsageHistoryForAccount(params: {
       return skipped()
     }
 
-    const apiRequest = createCookieRecoverySessionRequest(
-      createAccountApiRequestFromStoredAccount(account, {
-        protectionBypassExecution:
-          trigger === USAGE_HISTORY_SYNC_TRIGGERS.Manual
-            ? createUserCommandProtectionBypassExecution(
-                PROTECTION_BYPASS_USER_COMMANDS.SyncUsageHistory,
-                PROTECTION_BYPASS_SURFACES.Options,
-              )
-            : undefined,
-      }).request,
-    )
+    const apiRequest = createAccountApiRequestFromStoredAccount(account, {
+      protectionBypassExecution:
+        trigger === USAGE_HISTORY_SYNC_TRIGGERS.Manual
+          ? createUserCommandProtectionBypassExecution(
+              PROTECTION_BYPASS_USER_COMMANDS.SyncUsageHistory,
+              PROTECTION_BYPASS_SURFACES.Options,
+            )
+          : undefined,
+    }).request
     // Determine fetch range based on cursor and retention.
     const startTimestamp = Math.max(
       accountStore.cursor.lastSeenCreatedAt,
       retentionStartTimestamp,
     )
     const endTimestamp = nowUnixSeconds
-    // Collection is bounded and remains outside the storage write lock.
-    let pagesFetched = 0
-    let itemsFetched = 0
-    let partial = false
-    const collectedItems: LogItem[] = []
+    const collection = await collectConsistentPages(
+      apiRequest,
+      async (readPage) => {
+        // Collection is bounded and remains outside the storage write lock.
+        let pagesFetched = 0
+        let itemsFetched = 0
+        let partial = false
+        const collectedItems: LogItem[] = []
 
-    // Recheck page-entry policy immediately before each provider request.
-    const mayFetch = async () => {
-      if (trigger === USAGE_HISTORY_SYNC_TRIGGERS.PageOpen) {
-        const current = getUsageHistoryPreferences(
-          await userPreferences.getPreferencesStrict(),
+        // Recheck page-entry policy immediately before each provider request.
+        const mayFetch = async () => {
+          if (trigger === USAGE_HISTORY_SYNC_TRIGGERS.PageOpen) {
+            const current = getUsageHistoryPreferences(
+              await userPreferences.getPreferencesStrict(),
+            )
+            if (
+              !current.enabled ||
+              current.scheduleMode === USAGE_HISTORY_SCHEDULE_MODE.MANUAL
+            )
+              return false
+          }
+          return !params.signal?.aborted
+        }
+        if (!(await mayFetch())) return null
+        const firstPage = await readPage((request) =>
+          fetchConsumeLogPage({
+            siteType: account.site_type,
+            request,
+            page: 1,
+            startTimestamp,
+            endTimestamp,
+          }),
         )
-        if (
-          !current.enabled ||
-          current.scheduleMode === USAGE_HISTORY_SCHEDULE_MODE.MANUAL
-        )
-          return false
-      }
-      return !params.signal?.aborted
-    }
-    if (!(await mayFetch())) return skipped()
-    const firstPage = await fetchConsumeLogPage({
-      siteType: account.site_type,
-      request: apiRequest,
-      page: 1,
-      startTimestamp,
-      endTimestamp,
-    })
 
-    const totalPages = resolveTotalPages(firstPage)
-    const processPageItems = (items: LogItem[]) => {
-      if (itemsFetched >= USAGE_HISTORY_LIMITS.maxItems) {
-        partial = true
-        return
-      }
+        const totalPages = resolveTotalPages(firstPage)
+        const processPageItems = (items: LogItem[]) => {
+          if (itemsFetched >= USAGE_HISTORY_LIMITS.maxItems) {
+            partial = true
+            return
+          }
 
-      const remaining = USAGE_HISTORY_LIMITS.maxItems - itemsFetched
-      const sliced =
-        remaining < items.length ? items.slice(0, remaining) : items
-      itemsFetched += sliced.length
+          const remaining = USAGE_HISTORY_LIMITS.maxItems - itemsFetched
+          const sliced =
+            remaining < items.length ? items.slice(0, remaining) : items
+          itemsFetched += sliced.length
 
-      collectedItems.push(...sliced)
+          collectedItems.push(...sliced)
 
-      if (sliced.length < items.length) {
-        partial = true
-      }
-    }
+          if (sliced.length < items.length) {
+            partial = true
+          }
+        }
 
-    // Iterate from older pages to newer pages so that cursor advancement is safe under caps.
-    for (let page = totalPages; page >= 1; page -= 1) {
-      if (params.signal?.aborted) return skipped()
-      if (pagesFetched >= USAGE_HISTORY_LIMITS.maxPages) {
-        partial = true
-        break
-      }
+        // Iterate from older pages to newer pages so that cursor advancement is safe under caps.
+        for (let page = totalPages; page >= 1; page -= 1) {
+          if (params.signal?.aborted) return null
+          if (pagesFetched >= USAGE_HISTORY_LIMITS.maxPages) {
+            partial = true
+            break
+          }
 
-      if (page !== 1 && !(await mayFetch())) return skipped()
-      const logData =
-        page === 1
-          ? firstPage
-          : await fetchConsumeLogPage({
-              siteType: account.site_type,
-              request: apiRequest,
-              page,
-              startTimestamp,
-              endTimestamp,
-            })
+          if (page !== 1 && !(await mayFetch())) return null
+          const logData =
+            page === 1
+              ? firstPage
+              : await readPage((request) =>
+                  fetchConsumeLogPage({
+                    siteType: account.site_type,
+                    request,
+                    page,
+                    startTimestamp,
+                    endTimestamp,
+                  }),
+                )
 
-      pagesFetched += 1
-      const items = Array.isArray(logData.items) ? logData.items : []
-      processPageItems(items)
+          pagesFetched += 1
+          const items = Array.isArray(logData.items) ? logData.items : []
+          processPageItems(items)
 
-      if (partial) {
-        break
-      }
-    }
+          if (partial) {
+            break
+          }
+        }
 
+        return { collectedItems, partial, pagesFetched, itemsFetched }
+      },
+    )
+    if (!collection) return skipped()
+    const { collectedItems, partial, pagesFetched, itemsFetched } = collection
     if (params.signal?.aborted) return skipped()
     const committed = await usageHistoryStorage.commitSync(account, {
       signal: params.signal,

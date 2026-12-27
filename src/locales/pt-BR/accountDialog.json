@@ -522,6 +522,7 @@
     "refreshBrowserSession": "Entre no site em uma aba aberta. A conexão pode renovar a sessão do site uma vez."
   },
   "login": {
+    "anyRouterAutomaticRecoveryDescription": "Quando o cookie salvo expira, a extensão entra novamente com o método escolhido e atualiza o cookie. Isso pode abrir uma página da web, exigir autorização do OAuth ou verificação do site e acionar o check-in diário no site.",
     "automaticRecovery": "Recuperar login automaticamente",
     "automaticRecoveryDescription": "Quando as credenciais expirarem, entrar novamente com o método selecionado e atualizar as credenciais salvas na extensão. A verificação do site pode precisar da sua ajuda.",
     "change": "Alterar login",

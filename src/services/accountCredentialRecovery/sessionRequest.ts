@@ -41,3 +41,43 @@ export function createCookieRecoverySessionRequest(
   }
   return request
 }
+
+export type ReadConsistentPage = <Page>(
+  read: (request: ApiServiceRequest) => Promise<Page>,
+) => Promise<Page>
+
+/** Must propagate through collectors that otherwise allow partial metrics. */
+export class RestartPagination extends Error {}
+
+/**
+ * Keep sequential pages on one verified Cookie generation. A first-page
+ * recovery has no earlier observations to discard. Later recovery restarts
+ * collection once, before the caller publishes any data or advances a cursor.
+ */
+export async function collectConsistentPages<T>(
+  input: ApiServiceRequest,
+  collect: (readPage: ReadConsistentPage) => Promise<T>,
+): Promise<T> {
+  const request = createCookieRecoverySessionRequest(input)
+  const restart = new RestartPagination("Cookie changed during pagination")
+  let hasPage = false
+  const readPage = async <Page>(
+    read: (request: ApiServiceRequest) => Promise<Page>,
+  ) => {
+    const auth = request.auth
+    const page = await read(request)
+    // The session observer replaces auth only after a successful verified retry.
+    if (request.auth !== auth) {
+      request.allowAccountCredentialRecovery = false
+      if (hasPage) throw restart
+    }
+    hasPage = true
+    return page
+  }
+  try {
+    return await collect(readPage)
+  } catch (error) {
+    if (error !== restart) throw error
+    return collect(readPage)
+  }
+}

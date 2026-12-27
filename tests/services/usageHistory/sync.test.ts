@@ -363,6 +363,32 @@ describe("usageHistory sync (MSW)", () => {
     ).toBe("session=new")
   })
 
+  it("restarts from the newest page when recovery changes the session mid-collection", async () => {
+    const accountId = await createCookieAccount(true)
+    const { login, requests } = mockCookieHistory(
+      (page, cookie) => page === "2" && cookie === "session=old",
+    )
+    const result = await syncUsageHistoryForAccount({
+      accountId,
+      trigger: USAGE_HISTORY_SYNC_TRIGGERS.Manual,
+      force: true,
+    })
+    expect(result).toMatchObject({
+      status: "success",
+      ingestedCount: 2,
+      pagesFetched: 2,
+    })
+    expect(login).toHaveBeenCalledOnce()
+    expect(requests).toEqual([
+      ["/api/log/self", "1", "session=old"],
+      ["/api/log/self", "2", "session=old"],
+      ["/api/user/self", null, "session=new"],
+      ["/api/log/self", "2", "session=new"],
+      ["/api/log/self", "1", "session=new"],
+      ["/api/log/self", "2", "session=new"],
+    ])
+  })
+
   it("stops after a rejected page retry without committing earlier logs", async () => {
     const accountId = await createCookieAccount(true)
     const { login, requests } = mockCookieHistory((page) => page === "2")
@@ -2121,65 +2147,70 @@ describe("usageHistory sync (MSW)", () => {
     }
   })
 
-  it("keeps the page safety cap", async () => {
-    const baseUrl = "https://api-page-cap.example.com"
-    const accountId = await createTestAccount(baseUrl)
-    const nowUnixSeconds = Math.floor(Date.now() / 1000)
-    const originalMaxPages = USAGE_HISTORY_LIMITS.maxPages
+  it.each(["maxPages", "maxItems"] as const)(
+    "keeps the %s safety cap at a page boundary",
+    async (limit) => {
+      const baseUrl = "https://api-page-cap.example.com"
+      const accountId = await createTestAccount(baseUrl)
+      const nowUnixSeconds = Math.floor(Date.now() / 1000)
+      const originalLimit = USAGE_HISTORY_LIMITS[limit]
 
-    const dataset: LogItem[] = Array.from({ length: 101 }).map((_, index) =>
-      createConsumeLogItem({
-        id: index + 1,
-        created_at: nowUnixSeconds - index - 1,
-      }),
-    )
+      const dataset: LogItem[] = Array.from({ length: 101 }).map((_, index) =>
+        createConsumeLogItem({
+          id: index + 1,
+          created_at: nowUnixSeconds - index - 1,
+        }),
+      )
 
-    server.use(
-      http.get(`${baseUrl}/api/log/self`, ({ request }) => {
-        const url = new URL(request.url)
-        const page = Number(url.searchParams.get("p") ?? "1")
-        const pageSize = Number(url.searchParams.get("page_size") ?? "100")
-        const startIndex = (page - 1) * pageSize
-        const items = dataset.slice(startIndex, startIndex + pageSize)
+      server.use(
+        http.get(`${baseUrl}/api/log/self`, ({ request }) => {
+          const url = new URL(request.url)
+          const page = Number(url.searchParams.get("p") ?? "1")
+          const pageSize = Number(url.searchParams.get("page_size") ?? "100")
+          const startIndex = (page - 1) * pageSize
+          const items = dataset.slice(startIndex, startIndex + pageSize)
 
-        return HttpResponse.json({
-          success: true,
-          message: "",
-          data: {
-            items,
-            total: dataset.length,
+          return HttpResponse.json({
+            success: true,
+            message: "",
+            data: {
+              items,
+              total: dataset.length,
+            },
+          })
+        }),
+      )
+
+      try {
+        ;(USAGE_HISTORY_LIMITS as Record<typeof limit, number>)[limit] = 1
+
+        const result = await syncUsageHistoryForAccount({
+          accountId,
+          trigger: USAGE_HISTORY_SYNC_TRIGGERS.Manual,
+          force: true,
+          config: {
+            enabled: true,
+            retentionDays: 30,
+            scheduleMode: USAGE_HISTORY_SCHEDULE_MODE.MANUAL,
+            syncIntervalMinutes: 60,
           },
         })
-      }),
-    )
 
-    try {
-      ;(USAGE_HISTORY_LIMITS as { maxPages: number }).maxPages = 1
+        expect(result).toMatchObject({
+          accountId,
+          status: "success",
+          partial: true,
+          pagesFetched: limit === "maxPages" ? 1 : 2,
+          itemsFetched: 1,
+          ingestedCount: 1,
+        })
 
-      const result = await syncUsageHistoryForAccount({
-        accountId,
-        trigger: USAGE_HISTORY_SYNC_TRIGGERS.Manual,
-        force: true,
-        config: {
-          enabled: true,
-          retentionDays: 30,
-          scheduleMode: USAGE_HISTORY_SCHEDULE_MODE.MANUAL,
-          syncIntervalMinutes: 60,
-        },
-      })
-
-      expect(result).toMatchObject({
-        accountId,
-        status: "success",
-        partial: true,
-        pagesFetched: 1,
-      })
-
-      const store = await usageHistoryStorage.getAccountStore(accountId)
-      expect(store.status.lastWarning).toContain("Reached safety limits")
-    } finally {
-      ;(USAGE_HISTORY_LIMITS as { maxPages: number }).maxPages =
-        originalMaxPages
-    }
-  })
+        const store = await usageHistoryStorage.getAccountStore(accountId)
+        expect(store.status.lastWarning).toContain("Reached safety limits")
+      } finally {
+        ;(USAGE_HISTORY_LIMITS as Record<typeof limit, number>)[limit] =
+          originalLimit
+      }
+    },
+  )
 })

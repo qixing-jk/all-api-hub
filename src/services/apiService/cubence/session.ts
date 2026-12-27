@@ -4,16 +4,18 @@ import { createCookieOperationSession } from "~/services/apiTransport/cookieOper
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 
 // Verified console cookie and non-rotating CRUD; retain Firefox's existing transport.
-const session = createCookieOperationSession(CONSOLE_COOKIE_SESSIONS.cubence)
-export const getCubenceCookieSession = session.getSession
+export const cubenceSession = createCookieOperationSession(
+  CONSOLE_COOKIE_SESSIONS.cubence,
+)
+export const getCubenceCookieSession = cubenceSession.getSession
 /** Keep the verified Chromium operation binding and the existing Firefox transport. */
-export async function withCubenceSession<T>(
-  request: ApiServiceRequest,
-  run: (request: ApiServiceRequest) => Promise<T>,
+export async function withCubenceSession<TRequest extends ApiServiceRequest, T>(
+  request: TRequest,
+  run: (request: TRequest & ApiServiceRequest) => Promise<T>,
 ): Promise<T> {
   if (import.meta.env.BROWSER === "firefox") {
     // Page transport bypasses the operation snapshot, but still uses saved headers.
-    const cookieHeader = session.checkedSavedHeader(request)
+    const cookieHeader = cubenceSession.checkedSavedHeader(request)
     if (!cookieHeader) return run(request)
     return run({
       ...request,
@@ -26,5 +28,5 @@ export async function withCubenceSession<T>(
       },
     })
   }
-  return session.withSession(request, run)
+  return cubenceSession.withSession(request, run)
 }

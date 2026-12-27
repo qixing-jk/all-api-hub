@@ -1,4 +1,5 @@
 import { CURRENCIES } from "~/constants/money"
+import { defineCurrentCookieRefresh } from "~/services/accountCredentialRecovery/savedRead"
 import type {
   AccountData,
   ApiServiceAccountRequest,
@@ -137,6 +138,13 @@ export async function fetchAccountData(
   request: ApiServiceAccountRequest,
 ): Promise<AccountData> {
   await fetchUserInfo(request)
+  return readBalance(request)
+}
+
+/** Read credit and allowance after identity verification. */
+async function readBalance(
+  request: ApiServiceAccountRequest,
+): Promise<AccountData> {
   const [billingObservation, usageObservation] = await Promise.all([
     readFreeModelConsoleResponse(request, FREEMODEL_BILLING_ENDPOINT).then(
       (data) => ({
@@ -380,3 +388,8 @@ export async function deleteKey(
   )
   if (result.ok !== true) throw invalid(`/api/keys/${id}`)
 }
+
+export const refreshAccount = defineCurrentCookieRefresh({
+  identity: fetchUserInfo,
+  readBalance,
+})

@@ -522,6 +522,7 @@
     "refreshBrowserSession": "Sign in to the site in an open tab. Connecting can renew the website session once."
   },
   "login": {
+    "anyRouterAutomaticRecoveryDescription": "When the saved Cookie expires, the extension signs in again using the selected method and updates the Cookie. This may open a web page, require OAuth approval or site verification, and trigger a daily check-in on the site.",
     "automaticRecovery": "Automatically recover login",
     "automaticRecoveryDescription": "When credentials expire, use the selected login method to sign in again and update the credentials saved in the extension. Site verification may need your help.",
     "change": "Change login",

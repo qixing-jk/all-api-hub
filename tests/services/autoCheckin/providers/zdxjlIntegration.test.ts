@@ -26,6 +26,7 @@ import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/con
 import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
 import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
+import { isolateWebLocks } from "~~/tests/test-utils/webLocks"
 
 const origin = "https://zdxjl.com"
 const methodId = "zdxjl:daily-checkin"
@@ -63,6 +64,7 @@ const command = () => ({
 
 describe("Zdxjl discovery and execution", () => {
   beforeEach(() => {
+    isolateWebLocks()
     vi.spyOn(limiter, "withSiteApiRequestLease").mockImplementation(
       async (_key, start) => start().result,
     )

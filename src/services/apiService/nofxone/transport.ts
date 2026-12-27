@@ -15,9 +15,11 @@ import { isRecord } from "~/utils/core/object"
 
 import { NOFXONE_ENDPOINTS, NOFXONE_SESSION_HTTP } from "./constants"
 
-const session = createCookieOperationSession(CONSOLE_COOKIE_SESSIONS.nofxone)
+export const nofxoneSession = createCookieOperationSession(
+  CONSOLE_COOKIE_SESSIONS.nofxone,
+)
 
-export const withNofxoneSession = session.withSession
+export const withNofxoneSession = nofxoneSession.withSession
 
 /** Only HTTP 200 with a JSON null body confirms that Better Auth signed out. */
 async function readSessionResponse(
@@ -65,7 +67,7 @@ async function readConsole(
   endpoint: string,
 ): Promise<unknown> {
   const dashboard = endpoint === NOFXONE_ENDPOINTS.Dashboard
-  return session.withSession(request, async (scoped) => {
+  return nofxoneSession.withSession(request, async (scoped) => {
     if (
       new URL(scoped.baseUrl).origin !== NOFXONE_WEB_ORIGIN ||
       scoped.auth.authType !== AuthTypeEnum.Cookie ||
@@ -77,7 +79,7 @@ async function readConsole(
         endpoint,
         API_ERROR_CODES.FEATURE_UNSUPPORTED,
       )
-    const cookieSession = session.getSession(
+    const cookieSession = nofxoneSession.getSession(
       scoped,
       new URL(endpoint, NOFXONE_WEB_ORIGIN),
     )

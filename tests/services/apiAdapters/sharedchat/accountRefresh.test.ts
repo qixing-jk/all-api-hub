@@ -14,6 +14,7 @@ const { mockFetchAccountData } = vi.hoisted(() => ({
 
 vi.mock("~/services/apiService/sharedchat", () => ({
   fetchAccountData: mockFetchAccountData,
+  fetchUserInfo: async () => ({ id: "sharedchat-user" }),
 }))
 
 const refreshRequest = {
@@ -65,7 +66,10 @@ describe("sharedChatAccountRefresh", () => {
       },
     })
 
-    expect(mockFetchAccountData).toHaveBeenCalledWith(refreshRequest)
+    expect(mockFetchAccountData).toHaveBeenCalledWith({
+      ...refreshRequest,
+      allowAccountCredentialRecovery: false,
+    })
   })
 
   it("returns a failed health result when the SharedChat quota fetch fails", async () => {

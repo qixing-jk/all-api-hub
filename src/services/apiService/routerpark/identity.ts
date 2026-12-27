@@ -7,23 +7,29 @@ import {
   parseRouterParkIdentity,
   type RouterParkIdentity,
 } from "./identityPayload"
-import { readRouterPark, withRouterParkSession } from "./transport"
+import {
+  invalidRouterParkResponse,
+  readRouterPark,
+  withRouterParkSession,
+} from "./transport"
+
+/** The console's NextAuth session route answers JSON `null` when signed out. */
+export class RouterParkSignedOutError extends ApiError {}
 
 /** Verify the live session before any account read or mutation. */
-async function fetchRouterParkIdentity(
+export async function fetchRouterParkIdentity(
   request: ApiServiceRequest,
 ): Promise<RouterParkIdentity> {
-  const user = parseRouterParkIdentity(
-    await readRouterPark(request, ROUTERPARK_ENDPOINTS.Identity),
-  )
-  if (!user) {
-    throw new ApiError(
+  const body = await readRouterPark(request, ROUTERPARK_ENDPOINTS.Identity)
+  if (body === null)
+    throw new RouterParkSignedOutError(
       "Router Park console session unavailable",
       401,
       ROUTERPARK_ENDPOINTS.Identity,
       API_ERROR_CODES.HTTP_401,
     )
-  }
+  const user = parseRouterParkIdentity(body)
+  if (!user) invalidRouterParkResponse(ROUTERPARK_ENDPOINTS.Identity)
   if (
     request.auth.userId !== undefined &&
     String(request.auth.userId) !== user.id

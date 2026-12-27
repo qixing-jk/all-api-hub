@@ -58,6 +58,8 @@ export function AccountLoginSection({
   claimedLoginProviders = [],
   onChange,
   methodRef,
+  onMethodExit,
+  automaticRecoveryDescription,
   validationProps,
   feedback,
   open,
@@ -77,6 +79,8 @@ export function AccountLoginSection({
   claimedLoginProviders?: readonly LoginProviderClaimConflict[]
   onChange: (value: AccountLoginConfiguration | undefined) => void
   methodRef?: Ref<HTMLButtonElement>
+  onMethodExit?: () => void
+  automaticRecoveryDescription?: string
   open?: boolean
   onOpenChange?: (open: boolean) => void
   validationProps?: Pick<
@@ -98,6 +102,7 @@ export function AccountLoginSection({
   const passwordDraft = useRef(credentials)
   const [showPassword, setShowPassword] = useState(false)
   const [evidenceOpen, setEvidenceOpen] = useState(false)
+  const methodMenuOpen = useRef(false)
   const methodButtonRef = useRef<HTMLButtonElement | null>(null)
   const target = {
     authType,
@@ -172,6 +177,10 @@ export function AccountLoginSection({
       >
         <Select
           value={login?.methodId ?? UNSET_LOGIN_METHOD}
+          onOpenChange={(open) => {
+            methodMenuOpen.current = open
+            if (!open) onMethodExit?.()
+          }}
           onValueChange={(methodId) => {
             if (passwordIdentity) passwordDraft.current = credentials
             setShowPassword(false)
@@ -186,7 +195,10 @@ export function AccountLoginSection({
                 : {}),
               ...(login?.automaticRecovery === undefined
                 ? {}
-                : { automaticRecovery: login.automaticRecovery }),
+                : {
+                    automaticRecovery:
+                      login.methodId === methodId && login.automaticRecovery,
+                  }),
             })
           }}
         >
@@ -197,6 +209,10 @@ export function AccountLoginSection({
               else if (methodRef) methodRef.current = element
             }}
             aria-label={t("login.method")}
+            onBlur={() => {
+              // Opening the menu moves focus to its portalled list of options.
+              if (!methodMenuOpen.current) onMethodExit?.()
+            }}
             {...(!invalidUsername && !invalidPassword
               ? validationProps
               : undefined)}
@@ -259,7 +275,10 @@ export function AccountLoginSection({
         <FormField
           label={recoveryLabel}
           htmlFor="account-login-automatic-recovery"
-          description={t("login.automaticRecoveryDescription")}
+          description={
+            automaticRecoveryDescription ??
+            t("login.automaticRecoveryDescription")
+          }
           labelAction={
             <Switch
               id="account-login-automatic-recovery"
