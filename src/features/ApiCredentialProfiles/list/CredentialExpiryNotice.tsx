@@ -271,6 +271,34 @@ export function CredentialExpiryNotice({
   )
   const date = expiry && formatExpiry(expiry.expiresAt)
   const replaced = checked?.action === CHECK_ACTION.Replace
+  const toggle = (
+    <NoticeActionButton
+      onClick={() =>
+        void perform(() => storage.setExpiryPaused(profile, !paused, now))
+      }
+    >
+      {paused
+        ? t("apiCredentialProfiles:expiry.resume")
+        : t("apiCredentialProfiles:expiry.pause")}
+    </NoticeActionButton>
+  )
+  // A replacement can merge with a saved key that already has a deadline.
+  const showLastConfirmed =
+    !customExpiry &&
+    (!expiry || checked?.failed) &&
+    reminder &&
+    reminder.level !== API_CREDENTIAL_ALLOWANCE_LEVELS.Normal
+  const lastConfirmed = showLastConfirmed && (
+    <div>
+      <InlineMessage size="sm" className="leading-normal" role="note">
+        {t("apiCredentialProfiles:allowanceAlert.lastConfirmedExpiry", {
+          date: formatExpiry(reminder.expiresAt),
+        })}
+        <InlineExpiryActions>{toggle}</InlineExpiryActions>
+      </InlineMessage>
+      {error}
+    </div>
+  )
   if (customExpiry || (checked && (checked.failed || !expiry))) {
     let reason = replaced
       ? t("apiCredentialProfiles:expiry.unknown")
@@ -289,45 +317,22 @@ export function CredentialExpiryNotice({
       }
     }
     return (
-      <ExpiryStrip message={reason}>
-        <NoticeActionButton
-          onClick={() => void perform(() => check(profile, CHECK_ACTION.Retry))}
-        >
-          {t("apiCredentialProfiles:expiry.retry")}
-        </NoticeActionButton>
-        {replace}
-      </ExpiryStrip>
+      <>
+        <ExpiryStrip message={reason}>
+          <NoticeActionButton
+            onClick={() =>
+              void perform(() => check(profile, CHECK_ACTION.Retry))
+            }
+          >
+            {t("apiCredentialProfiles:expiry.retry")}
+          </NoticeActionButton>
+          {replace}
+        </ExpiryStrip>
+        {lastConfirmed}
+      </>
     )
   }
-  const toggle = (
-    <NoticeActionButton
-      onClick={() =>
-        void perform(() => storage.setExpiryPaused(profile, !paused, now))
-      }
-    >
-      {paused
-        ? t("apiCredentialProfiles:expiry.resume")
-        : t("apiCredentialProfiles:expiry.pause")}
-    </NoticeActionButton>
-  )
-  if (
-    !checked &&
-    !expiry &&
-    previous &&
-    previous.level !== API_CREDENTIAL_ALLOWANCE_LEVELS.Normal
-  ) {
-    return (
-      <div>
-        <InlineMessage size="sm" className="leading-normal" role="note">
-          {t("apiCredentialProfiles:allowanceAlert.lastConfirmedExpiry", {
-            date: formatExpiry(previous.expiresAt),
-          })}
-          <InlineExpiryActions>{toggle}</InlineExpiryActions>
-        </InlineMessage>
-        {error}
-      </div>
-    )
-  }
+  if (lastConfirmed) return lastConfirmed
   if (!soon && !expired) {
     if (checked)
       return (

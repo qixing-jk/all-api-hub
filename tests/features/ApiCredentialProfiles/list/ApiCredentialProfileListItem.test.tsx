@@ -2216,6 +2216,71 @@ describe("ApiCredentialProfileListItem", () => {
       }),
     ).not.toHaveAttribute("aria-busy")
   })
+  it("keeps the merged key's reminder actionable when the initial check and retry fail", async () => {
+    const user = userEvent.setup()
+    const storage = apiCredentialProfilesStorage
+    const expiresAt = Date.now() + 3600000
+    const twin = await storage.createProfile(
+      buildProfile({ apiKey: "sk-twin" }),
+    )
+    const snapshot = {
+      ...buildProfile().telemetrySnapshot!,
+      facts: { usage: { expiresAt } },
+    }
+    await storage.updateTelemetrySnapshot(twin.id, snapshot)
+    const original = await storage.createProfile(
+      buildProfile({ expiresAt: Date.now() - 172800000 }),
+    )
+    vi.spyOn(telemetry, "refreshApiCredentialProfileTelemetry")
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockImplementationOnce(async (id, expected) => {
+        const admitted = await storage.beginTelemetryRefresh(id, expected)
+        const { profile } = await storage.updateTelemetrySnapshot(
+          id,
+          {
+            ...snapshot,
+            source: undefined,
+            facts: {},
+            lastSyncTime: Date.now(),
+          },
+          admitted,
+        )
+        return profile.telemetrySnapshot!
+      })
+    const { rerenderWith } = renderListItem(original)
+    const click = (action: string) =>
+      user.click(screen.getByText("apiCredentialProfiles:expiry." + action))
+    await click("replace")
+    await user.type(
+      screen.getByLabelText("apiCredentialProfiles:expiry.replace"),
+      twin.apiKey,
+    )
+    await click("save")
+    const reload = async () => {
+      const profile = await storage.getProfileById(original.id)
+      expect(profile?.apiKey).toBe(twin.apiKey)
+      rerenderWith({ profile: profile! })
+      return profile!
+    }
+    const saved = await reload()
+    expect(saved.telemetrySnapshot?.facts?.usage?.expiresAt).toBe(expiresAt)
+    expect(
+      screen.getByText("apiCredentialProfiles:expiry.unknown"),
+    ).toBeVisible()
+    expect(screen.getByText(/allowanceAlert.lastConfirmedExpiry/)).toBeVisible()
+    await click("pause")
+    expect((await reload()).pausedExpiry).toBe(expiresAt)
+    await click("retry")
+    const retried = await reload()
+    expect(retried.telemetrySnapshot?.lastConfirmedExpiry).toBe(expiresAt)
+    expect(
+      screen.getByText("apiCredentialProfiles:expiry.retryUnknown"),
+    ).toBeVisible()
+    expect(screen.getByText(/allowanceAlert.lastConfirmedExpiry/)).toBeVisible()
+    await click("resume")
+    expect((await reload()).pausedExpiry).toBeUndefined()
+  })
+
   it("shows the previous date with pause and resume only while the check fails", async () => {
     const expiresAt = Date.now() - 60000
     const storage = apiCredentialProfilesStorage
