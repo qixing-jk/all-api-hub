@@ -12,6 +12,16 @@ import {
 import path from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
+/** Fingerprint external inputs by content, even across pnpm hard-link changes. */
+function cacheKey(inputs) {
+  // Never reuse entries published before the concurrent-edit guard.
+  const hash = createHash("sha256").update("v2\0").update(process.version)
+  for (const file of [...inputs].sort()) {
+    hash.update(file).update("\0").update(readFileSync(file)).update("\0")
+  }
+  return hash.digest("hex")
+}
+
 /**
  * Prettier fingerprints each file and its options, but not installed plugins
  * or the design system used by the Tailwind class sorter.
@@ -37,15 +47,9 @@ async function prepareCache() {
     base: path.dirname(from),
     onDependency: (file) => inputs.add(file),
   })
-  // Never reuse entries published before the concurrent-edit guard.
-  const hash = createHash("sha256").update("v2\0").update(process.version)
-  for (const file of [...inputs].sort()) {
-    hash.update(file).update("\0").update(readFileSync(file)).update("\0")
-  }
-
   const directory = "node_modules/.cache/format-check"
   mkdirSync(directory, { recursive: true })
-  const file = path.join(directory, hash.digest("hex"))
+  const file = path.join(directory, cacheKey(inputs))
   const temporary = path.join(directory, randomUUID())
   if (existsSync(file)) {
     const contents = readFileSync(file, "utf8")
@@ -66,19 +70,31 @@ async function prepareCache() {
  * Check only entries carrying format results (the CLI also records ignored
  * paths), plus the external inputs used to build this cache namespace.
  */
-async function inputsUnchanged({ temporary, inputs, startedAt }) {
+async function inputsUnchanged({ temporary, file, inputs, startedAt }) {
+  if (cacheKey(inputs) !== path.basename(file)) return false
   const { parse } = await import("flatted")
   const entries = parse(readFileSync(temporary, "utf8"))
   for (const { key, value } of entries) {
-    if (value.data) inputs.add(key)
-  }
-  for (const file of inputs) {
-    const stat = statSync(file, { throwIfNoEntry: false })
+    if (!value.data) continue
+    const stat = statSync(key, { throwIfNoEntry: false })
     // ctime also covers same-size rewrites that restore the original mtime.
     if (!stat || stat.mtimeMs >= startedAt || stat.ctimeMs >= startedAt)
       return false
   }
   return true
+}
+
+/** Discard partial results even when checking the cache itself fails. */
+async function finishCache(cache, status) {
+  // Prettier can save the new checksum with the old clean flag on a parse error.
+  // Only complete checks, including ordinary formatting warnings (1), qualify.
+  try {
+    if ((status === 0 || status === 1) && (await inputsUnchanged(cache))) {
+      renameSync(cache.temporary, cache.file)
+    }
+  } finally {
+    rmSync(cache.temporary, { force: true })
+  }
 }
 
 // Leave CI and explicit CLI options (including --no-cache) to Prettier.
@@ -103,21 +119,10 @@ const cli = fileURLToPath(import.meta.resolve("prettier/bin/prettier.cjs"))
 const result = spawnSync(process.execPath, [cli, "--check", ".", ...args], {
   stdio: "inherit",
 })
-// Prettier can save the new checksum with the old clean flag on a parse error.
-// Publish only complete checks, including ordinary formatting warnings (1).
 if (cache) {
-  try {
-    if (
-      (result.status === 0 || result.status === 1) &&
-      (await inputsUnchanged(cache))
-    ) {
-      renameSync(cache.temporary, cache.file)
-    } else {
-      rmSync(cache.temporary, { force: true })
-    }
-  } catch (error) {
+  await finishCache(cache, result.status).catch((error) => {
     console.warn("Could not update the Prettier cache:", error.message)
-  }
+  })
 }
 if (result.error) throw result.error
 process.exitCode = result.status ?? 1

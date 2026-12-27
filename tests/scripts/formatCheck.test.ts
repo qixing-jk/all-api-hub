@@ -165,7 +165,12 @@ it("reuses clean results only while formatter inputs match", () => {
     exports.parsers = { sample: {
       astFormat: "sample", locStart: () => 0, locEnd: () => 1,
       parse(text) {
-        require("node:fs").writeFileSync("parsed.log", "")
+        const fs = require("node:fs")
+        fs.writeFileSync("parsed.log", "")
+        // Another pnpm install can touch metadata on a shared package.
+        const manifest = "node_modules/recording/package.json"
+        const stat = fs.statSync(manifest)
+        fs.utimesSync(manifest, stat.atime, stat.mtime)
         return { text }
       },
     } }
