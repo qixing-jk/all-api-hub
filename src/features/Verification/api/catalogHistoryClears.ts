@@ -27,29 +27,16 @@ export function pendingCatalogClear(target: ApiVerificationHistoryTarget) {
   return pending.get(serializeVerificationHistoryTarget(target))
 }
 
-/**
- * Reserve the write order before a recovery awaits the failed deletion or a
- * read. Only writes overlapping recovery need this extra ordering. A later
- * caller never has to infer whether the previous write committed from a
- * rejection, which may also mean that post-commit cleanup failed.
- */
-export function orderCatalogHistoryWrite<T>(
-  key: string,
-  write: () => Promise<T>,
-  recovering = false,
-) {
+/** Track completion for readers only. Storage orders mutations at submission. */
+export function trackCatalogWrite<T>(key: string, operation: Promise<T>) {
   const earlier = writes.get(key)
-  // The probe may finish after its original clear has left the live registry.
-  if (!earlier && !recovering) return write()
-
-  const operation = Promise.resolve(earlier).then(write)
   const release = () => {
     if (writes.get(key) === settled) {
       writes.delete(key)
       notify()
     }
   }
-  const settled = operation.then(release, release)
+  const settled = Promise.allSettled([earlier, operation]).then(release)
   writes.set(key, settled)
   notify()
   return operation

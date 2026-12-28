@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import {
-  orderCatalogHistoryWrite,
   pendingCatalogWrite,
   trackCatalogClear,
+  trackCatalogWrite,
   usePendingCatalogClear,
   usePendingCatalogWrite,
 } from "~/features/Verification/api/catalogHistoryClears"
@@ -22,6 +22,7 @@ import {
 import {
   createVerificationHistorySummary,
   serializeVerificationHistoryTarget,
+  toPersistedProbeSummary,
   verificationResultHistoryStorage,
   type ApiVerificationHistorySummary,
   type ApiVerificationHistoryTarget,
@@ -29,6 +30,16 @@ import {
 import { createLogger } from "~/utils/core/logger"
 
 const logger = createLogger("VerificationDialogState")
+
+/** Compare only the fields that survive a history round trip. */
+function matchesSavedProbe(live: ProbeItemState, saved: ProbeItemState) {
+  return (
+    live.result &&
+    saved.result &&
+    JSON.stringify(toPersistedProbeSummary(live.result)) ===
+      JSON.stringify(toPersistedProbeSummary(saved.result))
+  )
+}
 
 /** Keep current work and the key's inventory when rolling back a failed clear. */
 function restoreMissingRows(
@@ -180,110 +191,85 @@ export function useVerificationDialogState(
       const requestToken = ++loadTokenRef.current
       const reconcile = Boolean(
         separateInventory &&
-        (pendingWrite ||
+        (pendingClear ||
+          pendingWrite ||
           restoringTarget === nextHistoryTarget ||
           rolledBackTarget.current === nextHistoryTarget ||
           pendingCatalogWrite(nextHistoryTarget)),
       )
+      const nextSummary = createVerificationHistorySummary({
+        target: nextHistoryTarget,
+        apiType: nextApiType,
+        results: extractProbeResults(
+          reconcile
+            ? nextProbes.filter((row) => row.definition.id === completedProbe)
+            : nextProbes,
+        ),
+        preferredModelId,
+      })
+      if (!nextSummary) return null
+
       const save = async () => {
-        let rows = nextProbes
-        let saved: ApiVerificationHistorySummary | null | undefined
-        // Only the just-completed row belongs to this save. A rolled-back
-        // screen or a still-loading replacement dialog is not a store snapshot.
-        const mergeRows = (
-          current: ProbeItemState[],
-          summary: ApiVerificationHistorySummary | null,
-        ) => {
-          const restored = buildProbeState(
-            nextApiType,
-            summary?.apiType === nextApiType ? summary : null,
-            modelModality,
-          )
-          return current.map((row) => {
-            if (
-              !row.definition.requiresModelId ||
-              row.definition.id === completedProbe
-            )
-              return row
-            return (
-              restored.find(
-                (item) => item.definition.id === row.definition.id,
-              ) ?? row
-            )
-          })
-        }
-        const failedClear = pendingClear && !(await pendingClear)
-        if (failedClear || reconcile) {
-          const readSaved = () =>
-            verificationResultHistoryStorage.getLatestSummary(nextHistoryTarget)
-          try {
-            // Retry only the local read, never the model request.
-            saved = await readSaved().catch(readSaved)
-          } catch (error) {
-            logger.error("Failed to read history after deletion failed", {
-              error,
-            })
-            return null
-          }
-          rows = mergeRows(nextProbes, saved)
-        }
-        const nextSummary = createVerificationHistorySummary({
-          target: nextHistoryTarget,
-          apiType: nextApiType,
-          results: extractProbeResults(rows),
-          preferredModelId,
-        })
-        if (!nextSummary) return null
-
-        let persisted: ApiVerificationHistorySummary | null
-        let committed = true
         try {
-          if (saved === undefined) {
-            persisted =
-              await verificationResultHistoryStorage.upsertLatestSummary(
-                nextSummary,
-              )
-          } else {
-            const recovery =
-              await verificationResultHistoryStorage.recoverLatestSummary(
-                nextSummary,
-                saved,
-              )
-            persisted = recovery.summary
-            committed = recovery.committed
-          }
+          if (!reconcile)
+            return await verificationResultHistoryStorage.upsertLatestSummary(
+              nextSummary,
+            )
+          // Submit before awaiting deletion or any other operation. The store
+          // merges this row under its write lock, in the original request order.
+          const stored =
+            await verificationResultHistoryStorage.recoverLatestSummary(
+              nextSummary,
+              nextProbes.map((row) => row.definition.id),
+            )
+          // This read only refreshes the view. It never feeds another write.
+          return await verificationResultHistoryStorage
+            .getLatestSummary(nextHistoryTarget)
+            .catch(() => stored)
         } catch (error) {
-          // History is optional; a storage failure must not replace live probe results.
           logger.error("Failed to persist verification history", { error })
-          return null
+          return undefined
         }
-        if (loadTokenRef.current !== requestToken) {
-          return persisted
-        }
-
-        if (saved !== undefined) {
-          const current = probesRef.current
-          const refreshed = mergeRows(current, persisted)
-          applyProbes(
-            refreshed.map((row, index) =>
-              current[index]!.isRunning ? current[index]! : row,
-            ),
-            false,
-          )
-          // A skipped write leaves the new probe visible only in this view.
-          // A later probe must not save that superseded row again.
-          rolledBackTarget.current = committed ? null : nextHistoryTarget
-        }
-        applyPersistedSummary(persisted, false)
-        return persisted
       }
-      return separateInventory
-        ? orderCatalogHistoryWrite(
+      const persisted = await (reconcile
+        ? trackCatalogWrite(
             serializeVerificationHistoryTarget(nextHistoryTarget),
-            save,
-            Boolean(pendingClear || reconcile),
+            save(),
           )
-        : save()
+        : save())
+      if (persisted === undefined) return null
+      if (loadTokenRef.current !== requestToken) return persisted
+
+      if (reconcile) {
+        const refreshed = buildProbeState(
+          nextApiType,
+          persisted?.apiType === nextApiType ? persisted : null,
+          modelModality,
+        )
+        let superseded = false
+        applyProbes(
+          probesRef.current.map((row) => {
+            if (!row.definition.requiresModelId || row.isRunning) return row
+            const stored = refreshed.find(
+              (item) => item.definition.id === row.definition.id,
+            )
+            if (!stored) return row
+            // The compact history omits output, progress and request details.
+            // Keep the full live result when its persisted fields still match.
+            if (matchesSavedProbe(row, stored)) return row
+            if (row.definition.id === completedProbe) {
+              superseded = true
+              return row
+            }
+            return stored
+          }),
+          false,
+        )
+        // A later save must never re-submit a live row superseded in storage.
+        rolledBackTarget.current = superseded ? nextHistoryTarget : null
+      }
+      applyPersistedSummary(persisted, false)
+      return persisted
     },
     [
       applyPersistedSummary,

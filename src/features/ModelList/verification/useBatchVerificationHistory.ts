@@ -6,10 +6,6 @@ import {
   type BatchVerifyModelItem,
 } from "~/features/ModelList/verification/batchVerification"
 import {
-  orderCatalogHistoryWrite,
-  pendingCatalogWrite,
-} from "~/features/Verification/api/catalogHistoryClears"
-import {
   type ApiVerificationApiType,
   type ApiVerificationProbeResult,
 } from "~/services/verification/aiApiVerification"
@@ -24,44 +20,30 @@ import {
 import { createLogger } from "~/utils/core/logger"
 
 const logger = createLogger("BatchVerifyModelsDialog")
-
-/** An unwritable group must not discard other groups or change live results. */
-async function saveBatch(rows: ApiVerificationHistorySummary[]) {
-  try {
-    await verificationResultHistoryStorage.upsertLatestSummaries(rows)
-  } catch (persistError) {
-    logger.error("Failed to persist batch verification results", {
-      count: rows.length,
-      message: toSanitizedErrorSummary(persistError, []),
-    })
-  }
-}
-
-/** Buffer completed models and hand each flush to the history adapter. */
+/** Buffer completed models and atomically hand each flush to the history adapter. */
 export function useBatchVerificationHistory() {
   const pendingSummariesRef = useRef<ApiVerificationHistorySummary[]>([])
   /**
-   * Swap the buffer before awaiting. Only a target recovering from a failed
-   * deletion needs its own ordered write. Submit the rest as one batch now.
+   * Writes the pending results in one store write.
+   *
+   * Swaps the buffer before awaiting so concurrent workers cannot flush the same
+   * results twice. A failure is logged for the batch: one unwritable store must
+   * not discard the other results, and the rows report their own probe outcomes
+   * regardless of persistence.
    */
   const flushPendingResults = useCallback(async () => {
     const pending = pendingSummariesRef.current
     if (pending.length === 0) return
 
     pendingSummariesRef.current = []
-    const ready: ApiVerificationHistorySummary[] = []
-    const writes: Promise<void>[] = []
-    for (const row of pending) {
-      if (pendingCatalogWrite(row.target)) {
-        writes.push(
-          orderCatalogHistoryWrite(row.targetKey, () => saveBatch([row])),
-        )
-      } else {
-        ready.push(row)
-      }
+    try {
+      await verificationResultHistoryStorage.upsertLatestSummaries(pending)
+    } catch (persistError) {
+      logger.error("Failed to persist batch verification results", {
+        count: pending.length,
+        message: toSanitizedErrorSummary(persistError, []),
+      })
     }
-    if (ready.length) writes.push(saveBatch(ready))
-    await Promise.all(writes)
   }, [])
 
   const persistResult = useCallback(

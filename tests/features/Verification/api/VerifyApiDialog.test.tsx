@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw"
 import { I18nextProvider } from "react-i18next"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { browser } from "wxt/browser"
 
 import { SITE_TYPES } from "~/constants/siteType"
 import { createAccountSource } from "~/features/ModelList/catalog/modelManagementSources"
@@ -1428,15 +1429,23 @@ describe("VerifyApiDialog", () => {
       return { result, unmount, account, key, other, switchKey, probe, run }
     }
 
-    function delayClear(clearHistory: () => Promise<void>) {
+    function delayClear(clearHistory: () => Promise<void>, holdStore = false) {
       const gate = createDeferred<void>()
       const clear = storage.clearTarget.bind(storage)
-      vi.spyOn(storage, "clearTarget").mockImplementationOnce(
-        async (target) => {
+      const clearSpy = vi.spyOn(storage, "clearTarget")
+      if (holdStore) {
+        const set = browser.storage.local.set.bind(browser.storage.local)
+        vi.spyOn(browser.storage.local, "set").mockImplementationOnce(
+          async (items) => {
+            await gate.promise
+            return set(items)
+          },
+        )
+      } else
+        clearSpy.mockImplementationOnce(async (target) => {
           await gate.promise
           return clear(target)
-        },
-      )
+        })
       let pending!: Promise<void>
       act(() => {
         pending = clearHistory()
@@ -1477,7 +1486,7 @@ describe("VerifyApiDialog", () => {
       const { result, run, probe } = await openDialog()
       await run(PROBE.Models, STATUS.Pass)
       await run(PROBE.TextGeneration, STATUS.Fail)
-      const { gate, pending } = delayClear(result.current.clearHistory)
+      const { gate, pending } = delayClear(result.current.clearHistory, true)
       mockRunApiVerificationProbe.mockResolvedValueOnce({
         id: PROBE.ToolCalling,
         status: STATUS.Pass,
@@ -1563,7 +1572,7 @@ describe("VerifyApiDialog", () => {
       async (scenario) => {
         const { result, probe, run } = await openDialog()
         await run(PROBE.TextGeneration, STATUS.Fail)
-        const { gate, pending } = delayClear(result.current.clearHistory)
+        const { gate, pending } = delayClear(result.current.clearHistory, true)
         if (scenario === "new protocol")
           act(() => result.current.setApiType(API_TYPES.ANTHROPIC))
         mockRunApiVerificationProbe.mockResolvedValueOnce({
@@ -1582,7 +1591,7 @@ describe("VerifyApiDialog", () => {
         ) {
           const error = new Error("storage unavailable")
           const read = vi
-            .spyOn(storage, "getLatestSummary")
+            .spyOn(browser.storage.local, "get")
             .mockRejectedValueOnce(error)
           if (scenario === "read failure") read.mockRejectedValueOnce(error)
         }
@@ -1655,13 +1664,79 @@ describe("VerifyApiDialog", () => {
       expect(probe(PROBE.TextGeneration)?.result?.summary).toBe("New batch")
     })
 
+    it.each(["live details", "later batch", "batch then clear"] as const)(
+      "orders APIONE recovery at acceptance (%s)",
+      async (scenario) => {
+        const { result, run, probe, account } = await openDialog()
+        await run(PROBE.TextGeneration, STATUS.Fail)
+        const target = requireHistoryTarget(result.current.historyTarget)
+        const { gate, pending } = delayClear(result.current.clearHistory, true)
+        for (const id of [PROBE.TextGeneration, PROBE.ToolCalling] as const) {
+          mockRunApiVerificationProbe.mockResolvedValueOnce({
+            id,
+            status: STATUS.Pass,
+            latencyMs: 3,
+            summary: "Live " + id,
+            output: { detail: id },
+          })
+          act(() => result.current.runSingleProbe(id))
+          await waitFor(() =>
+            expect(probe(id)?.result?.status).toBe(STATUS.Pass),
+          )
+        }
+        const writes: Promise<unknown>[] = []
+        if (scenario === "later batch") {
+          const saved = await storage.getLatestSummary(target)
+          if (!saved) throw new Error("Missing original")
+          writes.push(
+            storage.upsertLatestSummaries([
+              {
+                ...saved,
+                probes: saved.probes.map((p) => ({
+                  ...p,
+                  summary: "External batch",
+                })),
+              },
+            ]),
+          )
+        }
+        if (scenario === "batch then clear") {
+          const flush = await startBatch(account)
+          writes.push(flush(), storage.clearTarget(target))
+        }
+        await act(async () => {
+          gate.reject(new Error("storage offline"))
+          await expect(pending).rejects.toThrow("storage offline")
+          await Promise.all(writes)
+        })
+        await waitFor(() =>
+          expect(result.current.isClearingHistory).toBe(false),
+        )
+        const saved = await storage.getLatestSummary(target)
+        if (scenario === "live details") {
+          expect(saved?.probes.map((p) => p.id)).toEqual([
+            PROBE.TextGeneration,
+            PROBE.ToolCalling,
+          ])
+          expect(probe(PROBE.TextGeneration)?.result?.output).toEqual({
+            detail: PROBE.TextGeneration,
+          })
+          expect(probe(PROBE.TextGeneration)?.historical).toBe(false)
+        } else if (scenario === "later batch") {
+          expect(saved?.probes.map((p) => p.summary)).toEqual([
+            "External batch",
+          ])
+        } else expect(saved).toBeNull()
+      },
+    )
+
     it.each(["commit", "reject"] as const)(
       "orders an APIONE batch started before deletion settles (%s)",
       async (outcome) => {
         const { result, account, run, probe, unmount } = await openDialog()
         await run(PROBE.TextGeneration, STATUS.Fail)
         const original = requireHistoryTarget(result.current.historyTarget)
-        const { gate, pending } = delayClear(result.current.clearHistory)
+        const { gate, pending } = delayClear(result.current.clearHistory, true)
         mockRunApiVerificationProbe.mockResolvedValueOnce({
           id: PROBE.ToolCalling,
           status: STATUS.Pass,
@@ -1683,7 +1758,7 @@ describe("VerifyApiDialog", () => {
           },
         )
         const batch = flush()
-        expect(storage.upsertLatestSummaries).not.toHaveBeenCalled()
+        expect(storage.upsertLatestSummaries).toHaveBeenCalledOnce()
         await act(async () => {
           gate.reject(new Error("storage offline"))
           await expect(pending).rejects.toThrow("storage offline")
@@ -1734,9 +1809,8 @@ describe("VerifyApiDialog", () => {
       const delayed = vi
         .spyOn(storage, "getLatestSummary")
         .mockImplementationOnce(async (target) => {
-          const snapshot = await read(target)
           await recovery.promise
-          return snapshot
+          return read(target)
         })
       const completed: ApiVerificationProbeResult = {
         id: PROBE.ToolCalling,
@@ -1770,11 +1844,14 @@ describe("VerifyApiDialog", () => {
             {
               ...current,
               status: STATUS.Pass,
-              probes: current.probes.map((row) => ({
-                ...row,
-                status: STATUS.Pass,
-                summary: "Other tab",
-              })),
+              probes: [
+                {
+                  id: PROBE.TextGeneration,
+                  latencyMs: 8,
+                  status: STATUS.Pass,
+                  summary: "Other tab",
+                },
+              ],
             },
           ])
         }
@@ -1787,9 +1864,15 @@ describe("VerifyApiDialog", () => {
         )
         expect(probe(PROBE.ToolCalling)?.result?.summary).toBe("New test")
         await run(PROBE.TextGeneration, STATUS.Pass)
-        expect((await read(original))?.probes.map((p) => p.id)).toEqual([
-          PROBE.TextGeneration,
-        ])
+        await waitFor(async () =>
+          expect((await read(original))?.probes).toEqual([
+            expect.objectContaining({
+              id: PROBE.TextGeneration,
+              status: STATUS.Pass,
+              summary: result.current.selectedRuntimeKeyId,
+            }),
+          ]),
+        )
         return
       }
       if (action === "fresh probe after reopening") {

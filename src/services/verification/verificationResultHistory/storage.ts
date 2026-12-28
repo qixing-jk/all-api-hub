@@ -10,6 +10,7 @@ import {
   STORAGE_LOCKS,
 } from "~/services/core/storageKeys"
 import { withExtensionStorageWriteLock } from "~/services/core/storageWriteLock"
+import type { ApiVerificationProbeId } from "~/services/verification/aiApiVerification/types"
 import {
   cloneConfig,
   cloneSummaries,
@@ -40,7 +41,10 @@ import {
   type DrawingVerificationSummary,
   type NeedleSummary,
 } from "~/services/verification/verificationResultHistory/types"
-import { serializeVerificationHistoryTarget } from "~/services/verification/verificationResultHistory/utils"
+import {
+  deriveVerificationHistoryStatus,
+  serializeVerificationHistoryTarget,
+} from "~/services/verification/verificationResultHistory/utils"
 import { onStorageChanged } from "~/utils/browser/storage"
 import { createLogger } from "~/utils/core/logger"
 
@@ -146,11 +150,15 @@ class VerificationResultHistoryStorageService {
       changed: boolean
     },
     validateOwner?: () => Promise<void>,
+    retryRead = false,
   ): Promise<T> {
     return this.withStorageWriteLock(async () => {
       this.storeLockHeld = true
       try {
-        const { config, needsPersist } = await this.readRawConfig()
+        // Retry only a recovery read while retaining our place in the lock.
+        const { config, needsPersist } = await (retryRead
+          ? this.readRawConfig().catch(() => this.readRawConfig())
+          : this.readRawConfig())
         if (validateOwner) await validateOwner()
         const { result, next, changed } = mutation(cloneConfig(config))
         if (changed || needsPersist) {
@@ -263,37 +271,32 @@ class VerificationResultHistoryStorageService {
   async upsertLatestSummaries(
     summaries: ApiVerificationHistorySummary[],
   ): Promise<ApiVerificationHistorySummary[]> {
-    return (await this.storeSummaries(summaries)).stored
+    return this.storeSummaries(summaries)
   }
 
   /**
-   * Commit a failed-clear recovery only if its input is still current.
-   * A concurrent deletion or replacement wins, including same-millisecond
-   * writes. Return the actual stored value so the dialog can refresh its rows.
+   * Reserve the write as soon as a probe finishes. Under the same lock as
+   * deletion, merge that one row into whatever survived for this protocol.
    */
   async recoverLatestSummary(
     summary: ApiVerificationHistorySummary,
-    expected: ApiVerificationHistorySummary | null,
+    probeOrder: ApiVerificationProbeId[],
   ) {
-    const { stored, committed } = await this.storeSummaries(
-      [summary],
-      undefined,
-      expected,
-    )
-    return { summary: stored[0] ?? null, committed }
+    const [stored] = await this.storeSummaries([summary], undefined, probeOrder)
+    return stored ?? null
   }
 
   private async storeSummaries(
     summaries: ApiVerificationHistorySummary[],
     validateOwner?: () => Promise<void>,
-    expected?: ApiVerificationHistorySummary | null,
+    probeOrder?: ApiVerificationProbeId[],
   ) {
     const incoming = summaries
       .map((summary) => coerceHistorySummary(summary))
       .filter(
         (summary): summary is ApiVerificationHistorySummary => summary !== null,
       )
-    if (incoming.length === 0) return { stored: [], committed: false }
+    if (incoming.length === 0) return []
 
     const now = Date.now()
     // Within one batch the last entry wins, matching sequential upserts.
@@ -306,22 +309,26 @@ class VerificationResultHistoryStorageService {
       batchNewestFirst.push(summary)
     }
 
-    const { sweepDue, stored, committed } = await this.mutateConfig(
+    const { sweepDue } = await this.mutateConfig(
       (config) => {
-        if (expected !== undefined) {
-          const current = selectLatestVerificationSummary(
+        if (probeOrder) {
+          const fresh = batchNewestFirst[0]!
+          const saved = selectLatestVerificationSummary(
             config.summaries,
-            batchNewestFirst[0]!.targetKey,
+            fresh.targetKey,
           )
-          if (JSON.stringify(current) !== JSON.stringify(expected)) {
-            return {
-              result: {
-                sweepDue: false,
-                stored: current ? [current] : [],
-                committed: false,
-              },
-              next: config,
-              changed: false,
+          if (saved?.apiType === fresh.apiType) {
+            const byId = new Map(
+              [...saved.probes, ...fresh.probes].map((probe) => [
+                probe.id,
+                probe,
+              ]),
+            )
+            const probes = probeOrder.flatMap((id) => byId.get(id) ?? [])
+            batchNewestFirst[0] = {
+              ...fresh,
+              probes,
+              status: deriveVerificationHistoryStatus(probes),
             }
           }
         }
@@ -335,8 +342,6 @@ class VerificationResultHistoryStorageService {
 
         return {
           result: {
-            stored: batchNewestFirst,
-            committed: true,
             sweepDue:
               now - config.lastOrphanSweepAt >= ORPHAN_SWEEP_INTERVAL_MS,
           },
@@ -349,13 +354,14 @@ class VerificationResultHistoryStorageService {
         }
       },
       validateOwner,
+      Boolean(probeOrder),
     )
 
     if (sweepDue) {
       await this.sweepOrphansInternal(now)
     }
 
-    return { stored, committed }
+    return batchNewestFirst
   }
 
   async upsertLatestSummary(
