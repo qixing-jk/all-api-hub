@@ -19,6 +19,7 @@ import {
   closeModelListEditor,
   openModelListEditor,
 } from "~~/e2e/utils/modelListDisclosure"
+import { closeSelectAndWaitForFocus } from "~~/e2e/utils/selectFocus"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 const origin = "https://sub2-plaza-matrix.example"
@@ -171,14 +172,12 @@ for (const { direction, retained } of [
     )
     await waitForExtensionRoot(page)
     const priceLabel = "Price: " + direction
-    const selectedSort = page
-      .getByRole("combobox")
-      .filter({ hasText: priceLabel })
-    await page
-      .getByRole("combobox")
-      .filter({ hasText: "Default Order" })
-      .click()
-    await page.getByRole("option", { name: priceLabel, exact: true }).click()
+    const sort = page.getByRole("combobox", { name: "Sort By", exact: true })
+    const selectedSort = sort.filter({ hasText: priceLabel })
+    await sort.filter({ hasText: "Default Order" }).click()
+    await closeSelectAndWaitForFocus(sort, () =>
+      page.getByRole("option", { name: priceLabel, exact: true }).click(),
+    )
     await expect(selectedSort).toBeVisible()
     const selector = page.getByTestId(MODEL_LIST_TEST_IDS.sourceSelector)
     const display = page.getByTestId(MODEL_LIST_TEST_IDS.modelDisplay)
@@ -194,9 +193,9 @@ for (const { direction, retained } of [
       await context.setOffline(true)
       await page.waitForFunction(() => !navigator.onLine)
       await selector.click()
-      await page
-        .getByRole("option", { name: "Router Park", exact: true })
-        .click()
+      await closeSelectAndWaitForFocus(selector, () =>
+        page.getByRole("option", { name: "Router Park", exact: true }).click(),
+      )
       await expect(selector).toContainText("Router Park")
     }
     await page.clock.fastForward(60 * 60 * 1000)
