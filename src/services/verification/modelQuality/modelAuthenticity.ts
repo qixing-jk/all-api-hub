@@ -4,15 +4,17 @@ import type {
   ApiVerificationApiType,
   ApiVerificationRequestProfile,
 } from "../aiApiVerification/types"
-import type {
+import {
   FINGERPRINT_STATUSES,
-  IDENTITY_COMPLETION_ERRORS,
-  IDENTITY_REASONS,
-  IDENTITY_SERVER_ERROR,
-  IDENTITY_VERDICTS,
+  type IDENTITY_COMPLETION_ERRORS,
+  type IDENTITY_MODES,
+  type IDENTITY_REASONS,
+  type IDENTITY_SERVER_ERROR,
+  type IDENTITY_VERDICTS,
 } from "./identityConstants"
 
 export type IdentityTarget = {
+  mode?: (typeof IDENTITY_MODES)[keyof typeof IDENTITY_MODES]
   baseUrl: string
   apiType: ApiVerificationApiType
   apiKey: string
@@ -58,3 +60,11 @@ export type IdentityRunner = (
   target: IdentityTarget,
   onProgress?: (completed: number) => void,
 ) => Promise<IdentityReport>
+
+/** Missing libraries and failed scorers both limit cross-checking. */
+export function getFingerprintAvailability(report: IdentityReport) {
+  const dubias = report.dubias.status !== FINGERPRINT_STATUSES.Unavailable
+  const modelTrace =
+    report.modelTrace.status !== FINGERPRINT_STATUSES.Unavailable
+  return { available: dubias || modelTrace, single: dubias !== modelTrace }
+}
