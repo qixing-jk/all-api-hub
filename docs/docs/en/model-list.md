@@ -54,7 +54,7 @@ Select a Sub2API account to see the models and group prices visible to that acco
 
 ### 2. Search, Filter, and Sort
 
-Use the account bar below the header to switch sources. Select a site account and choose **Keys** to see its keys, then **Models** to return. If you select **All accounts**, both views keep that selection. When using an API credential profile, switch to a site account first to manage its keys.
+Use the account bar below the header to switch sources. Select a site account and choose **Keys** to see its keys. To return, choose **Models**. This button appears only for accounts that support model listings. If you select **All accounts**, both views keep that selection. When using an API credential profile, switch to a site account first to manage its keys.
 
 If a source returns no models, select **Refresh Data** in the header to retry. Search and vendor tabs stay visible as you scroll. When comparing accounts, choose accounts in **Filters** or select an account on an offer.
 
