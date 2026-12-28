@@ -364,6 +364,7 @@ export function useApiCheckModalViewModel() {
             initialBaseUrl: nextBaseUrl,
             unsavedHistory: new WeakSet<ApiVerificationProbeResult>(),
             saved: null,
+            confirmations: [],
           }
         : null
       session.current = current

@@ -1,5 +1,6 @@
 import { userPreferences } from "~/services/preferences/userPreferences"
 import { getModelContextInfo } from "~/services/verification/modelQuality/contextTokens"
+import { verificationResultHistoryStorage } from "~/services/verification/verificationResultHistory"
 import { needleHistory } from "~/services/verification/verificationResultHistory/needleHistory"
 import { discardInactiveContextCheckpoints } from "~/services/verification/webAiApiCheck/contextCapacityCheckpoint"
 import { onTabRemoved, onTabUpdated } from "~/utils/browser/tabs"
@@ -211,6 +212,22 @@ export function setupWebAiApiCheckMessagingListeners() {
     onWebAiApiCheckMessage(
       WebAiApiCheckMessageTypes.SaveProfile,
       async ({ data }) => resolveWebAiApiCheckSaveProfileMessage(data),
+    ),
+    onWebAiApiCheckMessage(
+      WebAiApiCheckMessageTypes.SaveProfileHistory,
+      async ({ data }) => {
+        if (!data?.credential?.apiKey || !data.credential.baseUrl)
+          return { success: false }
+        try {
+          await verificationResultHistoryStorage.upsertLatestSummary(
+            data.summary,
+            data.credential,
+          )
+          return { success: true }
+        } catch {
+          return { success: false }
+        }
+      },
     ),
     // A removed tab or a navigation tears the content script down before it can
     // cancel its own runs, so the background aborts them on its side.

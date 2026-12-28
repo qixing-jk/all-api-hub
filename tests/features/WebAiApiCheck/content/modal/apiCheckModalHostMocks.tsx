@@ -93,23 +93,7 @@ vi.mock(
     return {
       ...actual,
       sendWebAiApiCheckMessage: vi.fn(),
-    }
-  },
-)
-
-vi.mock(
-  "~/services/verification/verificationResultHistory",
-  async (importOriginal) => {
-    const actual =
-      await importOriginal<
-        typeof import("~/services/verification/verificationResultHistory")
-      >()
-    return {
-      ...actual,
-      verificationResultHistoryStorage: {
-        ...actual.verificationResultHistoryStorage,
-        upsertLatestSummary: upsertVerificationHistorySummaryMock,
-      },
+      saveApiCheckProfileHistory: upsertVerificationHistorySummaryMock,
     }
   },
 )

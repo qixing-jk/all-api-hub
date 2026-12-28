@@ -2690,6 +2690,51 @@ describe("webAiApiCheck background handlers", () => {
     expect(response).toEqual({ success: true })
   })
 
+  it("commits the click-time summary with its credential and reports rejected history separately", async () => {
+    vi.resetModules()
+    const background =
+      await import("~/services/verification/webAiApiCheck/background")
+    const { WebAiApiCheckMessageTypes, saveApiCheckProfileHistory } =
+      await import("~/services/verification/webAiApiCheck/messaging")
+    background.setupWebAiApiCheckMessagingListeners()
+    const {
+      verificationResultHistoryStorage,
+      createVerificationHistorySummary,
+    } = await import("~/services/verification/verificationResultHistory")
+    const upsert = vi
+      .spyOn(verificationResultHistoryStorage, "upsertLatestSummary")
+      .mockImplementationOnce(async (summary) => summary)
+      .mockRejectedValueOnce(new Error("Credential changed"))
+    const commit = webAiApiCheckMessageHandlers.get(
+      WebAiApiCheckMessageTypes.SaveProfileHistory,
+    )!
+    const summary = createVerificationHistorySummary({
+      target: { kind: "profile", profileId: "live" },
+      apiType: "openai-compatible",
+      results: [{ id: "models", status: "pass", latencyMs: 1, summary: "OK" }],
+    })!
+    const credential = { apiKey: "test-key", baseUrl: "https://old.example" }
+    const transport = vi
+      .spyOn(browser.runtime, "sendMessage")
+      .mockImplementation(async (message: unknown) => {
+        const { type, data } = message as { type: string; data: unknown }
+        return { res: await webAiApiCheckMessageHandlers.get(type)!({ data }) }
+      })
+    await expect(saveApiCheckProfileHistory(summary, credential)).resolves.toBe(
+      true,
+    )
+    expect(upsert).toHaveBeenCalledWith(summary, credential)
+    await expect(saveApiCheckProfileHistory(summary, credential)).resolves.toBe(
+      false,
+    )
+    await expect(commit({ data: { summary } })).resolves.toEqual({
+      success: false,
+    })
+    expect(upsert).toHaveBeenCalledTimes(2)
+    upsert.mockRestore()
+    transport.mockRestore()
+  })
+
   it("registers the cancel-run-probe background message handler", async () => {
     vi.resetModules()
     onWebAiApiCheckMessageMock.mockClear()
@@ -2744,6 +2789,7 @@ describe("webAiApiCheck background handlers", () => {
       WebAiApiCheckMessageTypes.DiscardContextCheckpoints,
       WebAiApiCheckMessageTypes.CancelRunProbe,
       WebAiApiCheckMessageTypes.SaveProfile,
+      WebAiApiCheckMessageTypes.SaveProfileHistory,
     ])
 
     await expect(

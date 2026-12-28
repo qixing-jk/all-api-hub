@@ -838,6 +838,10 @@ describe("page API check session", () => {
             targetKey: "profile:p:model:custom-alias",
             probes: [expect.objectContaining({ id: PROBE.Embedding })],
           }),
+          expect.objectContaining({
+            apiKey: expect.any(String),
+            baseUrl: expect.any(String),
+          }),
         )
       } finally {
         metadata.mockRestore()
@@ -1390,35 +1394,53 @@ describe("page API check session", () => {
     },
   )
 
-  it("uses the last complete credential's field history after a different target only partially saved", async () => {
-    const { result } = renderHook(useApiCheckModalViewModel)
-    await open()
-    const key = result.current.view.apiKey
-    let saves = 0
-    vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) =>
-      type === messages.SaveProfile
-        ? {
-            ...savedProfile,
-            unappliedFields: ++saves === 1 ? [] : ["notes" as const],
-          }
-        : { success: false },
-    )
-    act(() => result.current.actions.setNotes("Original"))
-    await act(async () => result.current.actions.saveProfile())
-    act(() => {
-      result.current.actions.setApiKey("sk-test-different")
-      result.current.actions.setNotes("Another")
-    })
-    await act(async () => result.current.actions.saveProfile())
-    act(() => {
-      result.current.actions.setApiKey(key)
-      result.current.actions.setNotes("")
-    })
-    await act(async () => result.current.actions.saveProfile())
-    expect(
-      getApiCheckMessageCalls(messages.SaveProfile).at(-1)?.[1],
-    ).toHaveProperty("notes", "")
-  })
+  it.each(["complete", "partial"])(
+    "keeps an explicit clear on A after a %s save for B",
+    async (otherSave) => {
+      const { result } = renderHook(useApiCheckModalViewModel)
+      await open()
+      const key = result.current.view.apiKey
+      let saves = 0
+      vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) => {
+        if (type !== messages.SaveProfile) return { success: false }
+        saves++
+        return {
+          ...savedProfile,
+          unappliedFields:
+            saves === 1 || (saves === 2 && otherSave === "complete")
+              ? []
+              : ["notes" as const],
+        }
+      })
+      act(() => result.current.actions.setNotes("Original"))
+      await act(async () => result.current.actions.saveProfile())
+      act(() => {
+        result.current.actions.setApiKey("sk-test-different")
+        result.current.actions.setNotes(
+          otherSave === "complete" ? "" : "Another",
+        )
+      })
+      await act(async () => result.current.actions.saveProfile())
+      const lastRequest = () =>
+        getApiCheckMessageCalls(messages.SaveProfile).at(-1)?.[1]
+      if (otherSave === "complete")
+        expect(lastRequest()).not.toHaveProperty("notes")
+      act(() => {
+        result.current.actions.setApiKey(key)
+        result.current.actions.setNotes("")
+      })
+      await act(async () => result.current.actions.saveProfile())
+      expect(lastRequest()).toHaveProperty("notes", "")
+      act(() => result.current.actions.close())
+      await open("")
+      expect(result.current.view).toMatchObject({
+        restoredDraft: true,
+        metadataIncomplete: true,
+        apiKey: key,
+        notes: "",
+      })
+    },
+  )
 
   it("recognizes a return to the last confirmed values after a partial save", async () => {
     const { result } = renderHook(useApiCheckModalViewModel)
@@ -1645,6 +1667,10 @@ describe("page API check session", () => {
             targetKey: "profile:p:model:model-b",
             probes: [expect.objectContaining({ id: PROBE.TextGeneration })],
           }),
+          expect.objectContaining({
+            apiKey: expect.any(String),
+            baseUrl: expect.any(String),
+          }),
         )
       } else expect(upsertVerificationHistorySummaryMock).not.toHaveBeenCalled()
       act(() => result.current.actions.minimize())
@@ -1722,9 +1748,7 @@ describe("page API check session", () => {
         result.current.actions.runProbe(PROBE.TextGeneration),
       )
       expect(generation()?.summary).toBe("model-a")
-      upsertVerificationHistorySummaryMock.mockRejectedValueOnce(
-        new Error("write failed"),
-      )
+      upsertVerificationHistorySummaryMock.mockResolvedValueOnce(false)
       await act(async () => result.current.actions.saveProfile())
       act(() => result.current.actions.setModelId("model-b"))
       if (secondProbe)
@@ -1754,6 +1778,10 @@ describe("page API check session", () => {
         expect.objectContaining({
           targetKey: "profile:p:model:model-a",
           probes: [expect.objectContaining({ id: PROBE.TextGeneration })],
+        }),
+        expect.objectContaining({
+          apiKey: expect.any(String),
+          baseUrl: expect.any(String),
         }),
       )
       act(() => result.current.actions.close())

@@ -313,6 +313,10 @@ describe("ApiCheckModalHost", () => {
               }),
             ],
           }),
+          {
+            apiKey: "sk-test-secret-fixture",
+            baseUrl: "https://proxy.example.com/api",
+          },
         )
       })
       await waitFor(() => expect(toast.success).toHaveBeenCalled())

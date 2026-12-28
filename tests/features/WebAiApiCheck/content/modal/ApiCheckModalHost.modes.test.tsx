@@ -243,6 +243,7 @@ describe("web API verification modes", () => {
           }),
         ],
       }),
+      { apiKey: "synthetic-key", baseUrl: "https://first.invalid" },
     )
     act(() => result.current.actions.close())
     await act(async () =>

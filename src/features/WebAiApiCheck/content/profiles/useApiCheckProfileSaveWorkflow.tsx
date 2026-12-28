@@ -28,9 +28,9 @@ import {
   createProfileModelVerificationHistoryTarget,
   createProfileVerificationHistoryTarget,
   createVerificationHistorySummary,
-  verificationResultHistoryStorage,
 } from "~/services/verification/verificationResultHistory"
 import {
+  saveApiCheckProfileHistory,
   sendWebAiApiCheckMessage,
   WebAiApiCheckMessageTypes,
 } from "~/services/verification/webAiApiCheck/messaging"
@@ -79,6 +79,7 @@ export function openApiProfiles() {
 /** Link only the probe results that belonged to the profile when Save was clicked. */
 async function persistPreSaveVerificationHistory(
   profileId: string,
+  baseUrl: string,
   snapshot: ReturnType<SaveOptions["getCurrentVerificationResultsSnapshot"]>,
 ) {
   if (!snapshot) return true
@@ -97,8 +98,10 @@ async function persistPreSaveVerificationHistory(
   if (!summary) return false
 
   try {
-    await verificationResultHistoryStorage.upsertLatestSummary(summary)
-    return true
+    return await saveApiCheckProfileHistory(summary, {
+      baseUrl,
+      apiKey: snapshot.apiKey,
+    })
   } catch (error) {
     logger.error("Failed to persist pre-save verification history", {
       error,
@@ -186,6 +189,7 @@ export function useApiCheckProfileSaveWorkflow({
         const unappliedFields = response.unappliedFields ?? []
         const historyComplete = await persistPreSaveVerificationHistory(
           response.profileId,
+          response.baseUrl,
           snapshot,
         )
 

@@ -5,8 +5,13 @@ import { browser } from "wxt/browser"
 import { Storage } from "@plasmohq/storage"
 
 import { accountConfigStore } from "~/services/accounts/accountStorage/accountConfigStore"
+import { coerceApiCredentialProfilesConfig } from "~/services/apiCredentialProfiles/storage/configCodec"
 import * as profileConfigReader from "~/services/apiCredentialProfiles/storage/configReader"
-import { API_VERIFICATION_HISTORY_STORAGE_KEYS } from "~/services/core/storageKeys"
+import {
+  API_VERIFICATION_HISTORY_STORAGE_KEYS,
+  STORAGE_LOCKS,
+} from "~/services/core/storageKeys"
+import { withExtensionStorageWriteLock } from "~/services/core/storageWriteLock"
 import { API_TYPES } from "~/services/verification/aiApiVerification"
 import { API_VERIFICATION_REQUEST_PROFILES } from "~/services/verification/aiApiVerification/types"
 import {
@@ -185,6 +190,81 @@ describe("verificationResultHistoryStorage", () => {
       .mockRejectedValue(new Error("profiles unavailable"))
   })
 
+  it.each([
+    { apiKey: "replacement" },
+    { baseUrl: "https://new.example" },
+    { apiType: API_TYPES.OPENAI },
+    { id: "other-profile" },
+  ])(
+    "rejects a delayed result if its profile changed before the history lock (%j)",
+    async (change) => {
+      const target = createProfileModelVerificationHistoryTarget(
+        "live",
+        "model",
+      )!
+      const expected = {
+        apiKey: "test-original",
+        baseUrl: "https://old.example",
+      }
+      const profile = {
+        id: "live",
+        apiType: API_TYPES.OPENAI_COMPATIBLE,
+        ...expected,
+      }
+      const read = vi
+        .spyOn(profileConfigReader, "readApiCredentialProfilesConfig")
+        .mockResolvedValue(
+          coerceApiCredentialProfilesConfig({ profiles: [profile] }),
+        )
+      const summary = createVerificationHistorySummary({
+        target,
+        apiType: profile.apiType,
+        results: [
+          {
+            id: "text-generation",
+            status: "pass",
+            summary: "OK",
+            latencyMs: 2,
+          },
+        ],
+      })!
+      await verificationResultHistoryStorage.upsertLatestSummary(
+        summary,
+        expected,
+      )
+      expect(
+        await verificationResultHistoryStorage.getLatestSummary(target),
+      ).toMatchObject({ status: "pass" })
+      expect(
+        JSON.stringify(await verificationResultHistoryStorage.listSummaries()),
+      ).not.toContain(expected.apiKey)
+      await verificationResultHistoryStorage.reconcileOwners({
+        removeProfileIds: [profile.id],
+      })
+      read.mockClear()
+      let delayed!: Promise<ApiVerificationHistorySummary>
+      await withExtensionStorageWriteLock(
+        STORAGE_LOCKS.API_VERIFICATION_HISTORY,
+        async () => {
+          delayed = verificationResultHistoryStorage.upsertLatestSummary(
+            summary,
+            expected,
+          )
+          expect(read).not.toHaveBeenCalled()
+          read.mockResolvedValue(
+            coerceApiCredentialProfilesConfig({
+              profiles: [{ ...profile, ...change }],
+            }),
+          )
+        },
+      )
+      await expect(delayed).rejects.toThrow("Credential changed")
+      expect(
+        await verificationResultHistoryStorage.getLatestSummary(target),
+      ).toBeNull()
+    },
+  )
+
   it("stores a drawing summary separately from API compatibility and clears both for the target", async () => {
     const target = createProfileModelVerificationHistoryTarget(
       "drawing-profile",
@@ -347,22 +427,20 @@ describe("verificationResultHistoryStorage", () => {
 
   it("retains every target now that the entry cap is gone", async () => {
     const seededAt = Date.now()
-    const summaries = Array.from(
-      { length: 500 },
-      (_, index) =>
-        createVerificationHistorySummary({
-          target: createProfileVerificationHistoryTarget(`profile-${index}`)!,
-          apiType: API_TYPES.OPENAI,
-          verifiedAt: seededAt,
-          results: [
-            {
-              id: "models",
-              status: "pass",
-              latencyMs: 1,
-              summary: "Available",
-            },
-          ],
-        })!,
+    const summaries = Array.from({ length: 500 }, (_, index) =>
+      createVerificationHistorySummary({
+        target: createProfileVerificationHistoryTarget(`profile-${index}`)!,
+        apiType: API_TYPES.OPENAI,
+        verifiedAt: seededAt,
+        results: [
+          {
+            id: "models",
+            status: "pass",
+            latencyMs: 1,
+            summary: "Available",
+          },
+        ],
+      })!,
     )
     const storage = new Storage({ area: "local" })
     await storage.set(
@@ -1108,23 +1186,22 @@ describe("verificationResultHistoryStorage", () => {
   })
 
   it("writes one batch with a single storage write", async () => {
-    const batch = ["m-1", "m-2", "m-3"].map(
-      (modelId) =>
-        createVerificationHistorySummary({
-          target: createAccountModelVerificationHistoryTarget(
-            "account-1",
-            modelId,
-          )!,
-          apiType: API_TYPES.OPENAI,
-          results: [
-            {
-              id: "models",
-              status: "pass",
-              latencyMs: 1,
-              summary: "Available",
-            },
-          ],
-        })!,
+    const batch = ["m-1", "m-2", "m-3"].map((modelId) =>
+      createVerificationHistorySummary({
+        target: createAccountModelVerificationHistoryTarget(
+          "account-1",
+          modelId,
+        )!,
+        apiType: API_TYPES.OPENAI,
+        results: [
+          {
+            id: "models",
+            status: "pass",
+            latencyMs: 1,
+            summary: "Available",
+          },
+        ],
+      })!,
     )
     const setSpy = vi.spyOn(browser.storage.local, "set")
 
@@ -1166,23 +1243,22 @@ describe("verificationResultHistoryStorage", () => {
   it("lands a batch in the same order as sequential upserts", async () => {
     // One batch reused for both runs: rebuilding it would give the two runs
     // different `verifiedAt` values and compare unequal for the wrong reason.
-    const batch = ["b-1", "b-2", "b-3"].map(
-      (modelId) =>
-        createVerificationHistorySummary({
-          target: createProfileModelVerificationHistoryTarget(
-            "profile-1",
-            modelId,
-          )!,
-          apiType: API_TYPES.OPENAI,
-          results: [
-            {
-              id: "models",
-              status: "pass",
-              latencyMs: 1,
-              summary: "Available",
-            },
-          ],
-        })!,
+    const batch = ["b-1", "b-2", "b-3"].map((modelId) =>
+      createVerificationHistorySummary({
+        target: createProfileModelVerificationHistoryTarget(
+          "profile-1",
+          modelId,
+        )!,
+        apiType: API_TYPES.OPENAI,
+        results: [
+          {
+            id: "models",
+            status: "pass",
+            latencyMs: 1,
+            summary: "Available",
+          },
+        ],
+      })!,
     )
 
     await verificationResultHistoryStorage.upsertLatestSummaries(batch)

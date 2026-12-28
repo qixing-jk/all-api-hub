@@ -167,12 +167,9 @@ export interface ApiCheckSession {
   editedBaseUrls?: ApiCheckSelection["extraction"]["candidates"]["baseUrls"]
   /** Only protect failed writes while their result rows still belong to this draft. */
   unsavedHistory: WeakSet<ApiVerificationProbeResult>
-  saved: {
-    snapshot: ReturnType<typeof draftSnapshot>
-    metadata: ProfileConfirmation
-  } | null
-  /** A partial save must not overwrite a different credential's clean baseline. */
-  partial?: ProfileConfirmation
+  saved: ReturnType<typeof draftSnapshot> | null
+  /** Field acknowledgments belong to each credential, never to another draft. */
+  confirmations: ProfileConfirmation[]
 }
 
 type DraftView = ApiCheckModalViewModel & { modelChosen: boolean }
@@ -205,15 +202,14 @@ export function sameProfile(a: ProfileIdentity, b: ProfileIdentity) {
   )
 }
 
-/** Keep the last complete baseline and at most one pending set of edits. */
+/** Manual credential switches share the form but not field acknowledgments. */
 export function profileConfirmation(
   session: ApiCheckSession | null,
   target: ProfileIdentity,
 ) {
-  if (session?.saved && sameProfile(session.saved.snapshot, target))
-    return session.saved.metadata
-  const partial = session?.partial
-  return partial && sameProfile(partial.target, target) ? partial : undefined
+  return session?.confirmations.find((entry) =>
+    sameProfile(entry.target, target),
+  )
 }
 
 /** Deduplication can acknowledge some inputs even on the first save. */
@@ -230,20 +226,17 @@ export function recordProfileSave(
 ) {
   const { apiType, apiKey, baseUrl } = snapshot
   const target = { apiType, apiKey, baseUrl }
-  const previous = profileConfirmation(session, target)
-  const confirmed = { ...previous?.confirmed }
+  let entry = profileConfirmation(session, target)
+  if (!entry) {
+    entry = { target, submitted, confirmed: {} }
+    session.confirmations.push(entry)
+  }
+  entry.submitted = submitted
   for (const field of submitted) {
-    if (!unappliedFields.includes(field)) confirmed[field] = snapshot[field]
+    if (!unappliedFields.includes(field))
+      entry.confirmed[field] = snapshot[field]
   }
-  const metadata = { target, submitted, confirmed }
-  if (!unappliedFields.length) {
-    session.saved = { snapshot, metadata }
-    session.partial = undefined
-  } else if (session.saved && previous === session.saved.metadata) {
-    session.saved.metadata = metadata
-  } else {
-    session.partial = metadata
-  }
+  if (!unappliedFields.length) session.saved = snapshot
 }
 
 /** Keep the save warning scoped to the submitted credential and metadata. */
@@ -294,7 +287,7 @@ export function hasDraftChanges(view: DraftView, session: ApiCheckSession) {
   )
     return true
   const { origin, initialBaseUrl, saved } = session
-  const confirmed: ReturnType<typeof draftSnapshot> = saved?.snapshot ?? {
+  const confirmed: ReturnType<typeof draftSnapshot> = saved ?? {
     sourceText: origin.sourceText,
     baseUrl: initialBaseUrl,
     apiKey: origin.apiKey,

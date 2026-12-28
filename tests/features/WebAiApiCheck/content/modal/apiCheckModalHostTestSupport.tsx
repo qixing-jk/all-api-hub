@@ -59,9 +59,7 @@ export const setupApiCheckModalHostTest = () => {
     updateWebAiApiCheckMock.mockReset()
     updateWebAiApiCheckMock.mockResolvedValue(true)
     upsertVerificationHistorySummaryMock.mockReset()
-    upsertVerificationHistorySummaryMock.mockImplementation(
-      async (summary) => summary,
-    )
+    upsertVerificationHistorySummaryMock.mockResolvedValue(true)
     vi.mocked(sendRuntimeMessage).mockReset()
     vi.mocked(sendRuntimeMessage).mockResolvedValue({ success: false })
     vi.mocked(sendWebAiApiCheckMessage).mockImplementation(
