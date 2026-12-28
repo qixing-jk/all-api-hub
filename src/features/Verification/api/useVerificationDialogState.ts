@@ -171,24 +171,28 @@ export function useVerificationDialogState(
       const requestToken = ++loadTokenRef.current
       let rows = nextProbes
       if (separateInventory) invalidateCatalogRecovery(nextHistoryTarget)
-      if (pendingClear && !(await pendingClear)) {
+      if (pendingClear) {
+        const recovery = beginCatalogRecovery(nextHistoryTarget)
         // The store replaces all verdicts for a target. Only do that once we
         // know which untouched rows survived the failed deletion.
-        const finishRecovery = beginCatalogRecovery(nextHistoryTarget)
         const readSaved = () =>
           verificationResultHistoryStorage.getLatestSummary(nextHistoryTarget)
         let saved: ApiVerificationHistorySummary | null
         try {
           // Retry only the local read, never the model request.
-          saved = await readSaved().catch(readSaved)
+          saved = (await pendingClear)
+            ? null
+            : await readSaved().catch(readSaved)
         } catch (error) {
-          finishRecovery()
+          recovery.finish()
           logger.error("Failed to read history after deletion failed", {
             error,
           })
           return null
         }
-        if (!finishRecovery()) return null
+        // A flush may start while waiting on the clear, the read, or a prior flush.
+        while (recovery.batches.size) await Promise.all(recovery.batches)
+        if (!recovery.finish()) return null
         if (saved?.apiType === nextApiType) {
           const restored = buildProbeState(nextApiType, saved, modelModality)
           rows = restoreMissingRows(nextProbes, restored)

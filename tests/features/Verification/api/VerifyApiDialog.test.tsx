@@ -1552,22 +1552,37 @@ describe("VerifyApiDialog", () => {
       },
     )
 
-    it.each(["another model", "newer save", "newer clear", "newer batch"])(
-      "isolates delayed APIONE recovery from %s",
-      async (action) => {
-        const { result, run, probe, account, unmount } = await openDialog()
+    async function startBatch(
+      account: ReturnType<typeof setupApione>["account"],
+    ) {
+      const batch = renderHook(useBatchVerificationHistory)
+      await batch.result.current.persistResult(
+        {
+          key: first,
+          modelId: first,
+          enableGroups: null,
+          source: createAccountSource(account),
+        },
+        API_TYPES.OPENAI_COMPATIBLE,
+        [
+          {
+            id: PROBE.TextGeneration,
+            status: STATUS.Pass,
+            latencyMs: 2,
+            summary: "New batch",
+          },
+        ],
+      )
+      return batch.result.current.flushPendingResults
+    }
+
+    it.each(["commit", "reject"] as const)(
+      "orders an APIONE batch started before deletion settles (%s)",
+      async (outcome) => {
+        const { result, account, run, probe, unmount } = await openDialog()
         await run(PROBE.TextGeneration, STATUS.Fail)
         const original = requireHistoryTarget(result.current.historyTarget)
         const { gate, pending } = delayClear(result.current.clearHistory)
-        const recovery = createDeferred<void>()
-        const read = storage.getLatestSummary.bind(storage)
-        const delayed = vi
-          .spyOn(storage, "getLatestSummary")
-          .mockImplementationOnce(async (target) => {
-            const snapshot = await read(target)
-            await recovery.promise
-            return snapshot
-          })
         mockRunApiVerificationProbe.mockResolvedValueOnce({
           id: PROBE.ToolCalling,
           status: STATUS.Pass,
@@ -1578,71 +1593,128 @@ describe("VerifyApiDialog", () => {
         await waitFor(() =>
           expect(probe(PROBE.ToolCalling)?.result?.status).toBe(STATUS.Pass),
         )
+        unmount()
+        const flush = await startBatch(account)
+        const writing = createDeferred<void>()
+        const save = storage.upsertLatestSummaries.bind(storage)
+        vi.spyOn(storage, "upsertLatestSummaries").mockImplementationOnce(
+          async (rows) => {
+            await writing.promise
+            return save(rows)
+          },
+        )
+        const single = vi.spyOn(storage, "upsertLatestSummary")
+        const batch = flush()
         await act(async () => {
           gate.reject(new Error("storage offline"))
           await expect(pending).rejects.toThrow("storage offline")
         })
-        await waitFor(() => expect(delayed).toHaveBeenCalledWith(original))
-        if (action === "another model") {
-          act(() => result.current.setModelId(second))
-          await run(PROBE.ToolCalling, STATUS.Pass)
-        } else if (action === "newer save") {
-          await run(PROBE.TextGeneration, STATUS.Pass)
-        } else if (action === "newer batch") {
-          unmount()
-          const batch = renderHook(useBatchVerificationHistory)
-          await batch.result.current.persistResult(
-            {
-              key: first,
-              modelId: first,
-              enableGroups: null,
-              source: createAccountSource(account),
-            },
-            API_TYPES.OPENAI_COMPATIBLE,
-            [
-              {
-                id: PROBE.TextGeneration,
-                status: STATUS.Pass,
-                latencyMs: 2,
-                summary: "New batch",
-              },
-            ],
+        expect.soft(single).not.toHaveBeenCalled()
+        await act(async () => {
+          if (outcome === "commit") writing.resolve()
+          else writing.reject(new Error("batch write failed"))
+          await batch
+        })
+        const saved = await storage.getLatestSummary(original)
+        expect(saved?.probes.map((row) => row.id)).toEqual(
+          outcome === "commit"
+            ? [PROBE.TextGeneration]
+            : [PROBE.TextGeneration, PROBE.ToolCalling],
+        )
+        expect(saved?.status).toBe(
+          outcome === "commit" ? STATUS.Pass : STATUS.Fail,
+        )
+      },
+    )
+
+    it.each([
+      "another model",
+      "newer save",
+      "newer clear",
+      "newer batch",
+      "failed batch",
+    ])("isolates delayed APIONE recovery from %s", async (action) => {
+      const { result, run, probe, account, unmount } = await openDialog()
+      await run(PROBE.TextGeneration, STATUS.Fail)
+      const original = requireHistoryTarget(result.current.historyTarget)
+      const { gate, pending } = delayClear(result.current.clearHistory)
+      const recovery = createDeferred<void>()
+      const read = storage.getLatestSummary.bind(storage)
+      const delayed = vi
+        .spyOn(storage, "getLatestSummary")
+        .mockImplementationOnce(async (target) => {
+          const snapshot = await read(target)
+          await recovery.promise
+          return snapshot
+        })
+      mockRunApiVerificationProbe.mockResolvedValueOnce({
+        id: PROBE.ToolCalling,
+        status: STATUS.Pass,
+        latencyMs: 2,
+        summary: "New test",
+      })
+      act(() => result.current.runSingleProbe(PROBE.ToolCalling))
+      await waitFor(() =>
+        expect(probe(PROBE.ToolCalling)?.result?.status).toBe(STATUS.Pass),
+      )
+      await act(async () => {
+        gate.reject(new Error("storage offline"))
+        await expect(pending).rejects.toThrow("storage offline")
+      })
+      await waitFor(() => expect(delayed).toHaveBeenCalledWith(original))
+      if (action === "another model") {
+        act(() => result.current.setModelId(second))
+        await run(PROBE.ToolCalling, STATUS.Pass)
+      } else if (action === "newer save") {
+        await run(PROBE.TextGeneration, STATUS.Pass)
+      } else if (action === "newer batch" || action === "failed batch") {
+        unmount()
+        const flush = await startBatch(account)
+        if (action === "failed batch")
+          vi.spyOn(storage, "upsertLatestSummaries").mockRejectedValueOnce(
+            new Error("batch write failed"),
           )
-          await batch.result.current.flushPendingResults()
-        } else {
-          await act(async () => result.current.clearHistory())
-        }
-        await act(async () => recovery.resolve())
-        const stored = await read(original)
-        if (action === "newer batch") {
-          expect(stored?.status).toBe(STATUS.Pass)
-          expect(stored?.probes.map((row) => row.id)).toEqual([
-            PROBE.TextGeneration,
-          ])
-          return
-        }
-        if (action === "newer clear") {
-          expect(stored).toBeNull()
-          expect(result.current.persistedSummary).toBeNull()
-          return
-        }
+        await flush()
+      } else {
+        await act(async () => result.current.clearHistory())
+      }
+      await act(async () => recovery.resolve())
+      const stored = await read(original)
+      if (action === "newer batch") {
+        expect(stored?.status).toBe(STATUS.Pass)
+        expect(stored?.probes.map((row) => row.id)).toEqual([
+          PROBE.TextGeneration,
+        ])
+        return
+      }
+      if (action === "failed batch") {
         expect(stored?.probes.map((row) => row.id)).toEqual([
           PROBE.TextGeneration,
           PROBE.ToolCalling,
         ])
-        if (action === "another model") {
-          expect(probe(PROBE.TextGeneration)?.result).toBeNull()
-          expect(stored?.status).toBe(STATUS.Fail)
-        } else {
-          expect(stored?.status).toBe(STATUS.Pass)
-          expect(probe(PROBE.TextGeneration)?.result?.status).toBe(STATUS.Pass)
-        }
-        expect(probe(PROBE.ToolCalling)?.result?.status).toBe(STATUS.Pass)
-        expect(result.current.persistedSummary?.target).toEqual(
-          result.current.historyTarget,
-        )
-      },
-    )
+        return
+      }
+      if (action === "newer clear") {
+        expect(stored).toBeNull()
+        expect(result.current.persistedSummary).toBeNull()
+        return
+      }
+      expect(stored?.probes.map((row) => row.id)).toEqual([
+        PROBE.TextGeneration,
+        PROBE.ToolCalling,
+      ])
+      if (action === "another model") {
+        expect(probe(PROBE.TextGeneration)?.result).toBeNull()
+        expect(stored?.status).toBe(STATUS.Fail)
+      } else {
+        expect(stored?.status).toBe(STATUS.Pass)
+        expect(probe(PROBE.TextGeneration)?.result?.status).toBe(STATUS.Pass)
+      }
+      expect(probe(PROBE.ToolCalling)?.result?.status).toBe(STATUS.Pass)
+      expect(result.current.persistedSummary?.target).toEqual(
+        result.current.historyTarget,
+      )
+    })
 
     it.each([
       "unchanged",
