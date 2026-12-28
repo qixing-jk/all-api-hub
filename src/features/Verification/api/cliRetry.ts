@@ -36,13 +36,21 @@ const clientRules = clients.map(({ client, name }) => {
   }
 })
 
+// “No” can govern an entire list. Keep the match local to adjacent known items.
+const requirementItem = String.raw`(?:${listedClient}|cli clients?|tools?|tool calls?|tool calling)`
+const negatedItems = String.raw`${requirementItem}(?:(?:${separator}|,?\s+(?:and|nor)\s+)\s*${requirementItem}){0,2}`
+const negatedRequirement = new RegExp(
+  [
+    String.raw`\bnot\s+only\b`,
+    String.raw`\b(?:not|never|doesn't|don't)\s+require\b|不需要|不必须`,
+    String.raw`\bno\s+${negatedItems}\s+(?:(?:are|is)\s+)?required\b`,
+  ].join("|"),
+  "gi",
+)
+
 // Only match errors from a rejected request. Authentication and rate limits
 // have their own recovery paths, even if the response also names a client.
 const compatibilityStatuses = new Set([400, 422, 503])
-const negatedRequirement = new RegExp(
-  String.raw`\b(?:not|never|doesn't|don't)\s+require\b|不需要|不必须|\bno\s+(?:${listedClient}|cli clients?|tools?|tool calls?|tool calling)\s+(?:(?:are|is)\s+)?required\b`,
-  "gi",
-)
 
 /** Match explicit client or tool requirements, never a model name or a rejected parameter. */
 function requiredClients(

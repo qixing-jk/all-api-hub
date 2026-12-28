@@ -69,10 +69,21 @@ describe("CLI retry choices", () => {
     [400, "This endpoint requires tool calls to be disabled"],
     [400, "This endpoint does not require tools"],
     [400, "This endpoint does not require Claude Code"],
+    [400, "Not only Codex CLI, Claude Code is supported too"],
+    [400, "Not only Codex CLI or Claude Code are supported"],
+    [
+      400,
+      "This gateway not only supports Gemini CLI but also allows other clients",
+    ],
     [400, "No tools required"],
     [400, "No CLI client required"],
     [400, "No tool calls are required"],
     [400, "No Codex CLI client is required"],
+    [400, "No CLI client or tools required"],
+    [400, "No tools or CLI clients are required"],
+    [400, "No tool calls and CLI client are required"],
+    [400, "No Codex CLI or Claude Code client is required"],
+    [400, "No Codex CLI, Claude Code, or Gemini CLI is required"],
     [400, "This endpoint requires tools to be an array"],
     [400, "This endpoint requires tools to be omitted"],
     [400, "This endpoint requires tools to be included as an array"],
@@ -115,6 +126,14 @@ describe("CLI retry choices", () => {
       [CLIENT.Claude],
     ],
     [
+      "Not only Codex CLI or Claude Code are supported. Only Gemini CLI is allowed",
+      [CLIENT.Gemini],
+    ],
+    [
+      "Only Claude Code is allowed. Not only Codex CLI or Gemini CLI are supported",
+      [CLIENT.Claude],
+    ],
+    [
       "only allows Claude Code or Gemini CLI clients",
       [CLIENT.Claude, CLIENT.Gemini],
     ],
@@ -146,6 +165,18 @@ describe("CLI retry choices", () => {
       [CLIENT.Claude],
     ],
     ["No tools required. Codex CLI is required", [CLIENT.Codex]],
+    [
+      "No CLI client or tools required. Only Claude Code is allowed",
+      [CLIENT.Claude],
+    ],
+    [
+      "No Codex CLI or Claude Code is required. Tools are required",
+      [CLIENT.Codex, CLIENT.Claude, CLIENT.Gemini],
+    ],
+    [
+      "Only Gemini CLI is allowed. No Codex CLI or Claude Code is required",
+      [CLIENT.Gemini],
+    ],
     [
       "No CLI client required, but tool calls are required",
       [CLIENT.Codex, CLIENT.Claude, CLIENT.Gemini],
