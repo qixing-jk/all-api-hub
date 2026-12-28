@@ -55,6 +55,7 @@ export function AccountVerificationConfiguration({
     | "verificationMode"
     | "setVerificationMode"
     | "requestProfile"
+    | "canChangeRequestProfile"
     | "showRequestProfileHint"
     | "requestProfileEnhanced"
     | "setRequestProfileEnhanced"
@@ -93,6 +94,7 @@ export function AccountVerificationConfiguration({
     verificationMode,
     setVerificationMode,
     requestProfile,
+    canChangeRequestProfile,
     showRequestProfileHint,
     requestProfileEnhanced,
     setRequestProfileEnhanced,
@@ -133,7 +135,7 @@ export function AccountVerificationConfiguration({
               value={requestProfile}
               apiType={apiType}
               onChange={setRequestProfile}
-              disabled={!canClose}
+              disabled={!canChangeRequestProfile}
             />
           </div>
 

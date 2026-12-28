@@ -1029,6 +1029,61 @@ describe("VerifyApiDialog", () => {
     )
   })
 
+  it("disables APIONE client simulation only while a media row is selected", async () => {
+    const { account } = setupApione()
+    render(
+      <VerifyApiDialog
+        isOpen
+        onClose={vi.fn()}
+        account={account}
+        initialModelId="doubao-seedream-3-0-t2i-250415"
+        modelCatalog={apioneModels}
+      />,
+    )
+    const client = await screen.findByRole("combobox", {
+      name: /meta.requestProfile$/,
+    })
+    const model = screen.getByRole("textbox", { name: /meta.model$/ })
+    expect(client).toBeDisabled()
+    fireEvent.change(model, { target: { value: "MiniMax-H3" } })
+    expect(client).toBeDisabled()
+    fireEvent.change(model, { target: { value: "deepseek-v4-flash" } })
+    expect(client).toBeEnabled()
+  })
+
+  it("never dispatches a CLI preset on an APIONE image request", async () => {
+    const { account } = setupApione()
+    const { result } = renderHook(useVerifyApiDialogViewModel, {
+      initialProps: {
+        isOpen: true,
+        account,
+        initialModelId: "doubao-seedream-3-0-t2i-250415",
+        initialRequestProfile: API_VERIFICATION_REQUEST_PROFILES.Claude,
+        modelCatalog: apioneModels,
+      },
+    })
+    await waitFor(() => expect(result.current.selectedRuntimeKey).toBeTruthy())
+    act(() =>
+      result.current.setRequestProfile(API_VERIFICATION_REQUEST_PROFILES.Codex),
+    )
+    act(() => result.current.setRequestProfileEnhanced(true))
+    mockRunApiVerificationProbe.mockResolvedValueOnce({
+      id: PROBE.ImageGeneration,
+      status: STATUS.Pass,
+      latencyMs: 1,
+      summary: "Image",
+    })
+    act(() => result.current.runSingleProbe(PROBE.ImageGeneration))
+    await waitFor(() =>
+      expect(mockRunApiVerificationProbe).toHaveBeenCalledOnce(),
+    )
+    const request = mockRunApiVerificationProbe.mock.calls[0]?.[0]
+    expect(request.requestProfile).toBeUndefined()
+    expect(request.requestProfileEnhanced).toBeUndefined()
+    expect(request.apiType).toBe(API_TYPES.OPENAI_COMPATIBLE)
+    expect(result.current.showRequestProfileHint).toBe(false)
+  })
+
   it.each(["completion", "stop"])(
     "locks APIONE settings during a single probe and releases them after %s",
     async (end) => {

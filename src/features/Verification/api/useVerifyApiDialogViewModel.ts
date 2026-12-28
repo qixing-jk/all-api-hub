@@ -121,20 +121,24 @@ export function useVerifyApiDialogViewModel({
   const openingModelId = initialModelId?.trim()
   const findCatalogModel = (id: string) =>
     modelCatalog?.find((model) => model.model_name === id)
+  const openingModel = findCatalogModel(openingModelId ?? "")
+  const openingProfile =
+    initialModelsOnly ||
+    openingModel?.verification?.supportsCliVerification === false
+      ? API_VERIFICATION_REQUEST_PROFILES.Default
+      : (initialRequestProfile ?? API_VERIFICATION_REQUEST_PROFILES.Default)
 
   /** Prefer the requested client protocol, then the opening catalog row. */
   function resolveInitialApiType() {
-    const modelId = openingModelId ?? ""
-    const model = findCatalogModel(modelId)
     return (
-      (initialRequestProfile &&
-        getVerificationRequestProfileApiType(initialRequestProfile)) ||
-      ((initialModelsOnly || model?.verification?.modelsOnly) &&
+      getVerificationRequestProfileApiType(openingProfile) ||
+      ((initialModelsOnly || openingModel?.verification?.modelsOnly) &&
         API_TYPES.OPENAI_COMPATIBLE) ||
       resolveVerificationApiType({
-        modelId,
+        modelId: openingModelId ?? "",
         supportedEndpointTypes:
-          model?.supported_endpoint_types ?? initialSupportedEndpointTypes,
+          openingModel?.supported_endpoint_types ??
+          initialSupportedEndpointTypes,
       })
     )
   }
@@ -150,14 +154,16 @@ export function useVerifyApiDialogViewModel({
   )
   const [requestProfileEnhanced, setRequestProfileEnhanced] = useState(false)
   const [showRequestProfileHint, setShowRequestProfileHint] = useState(false)
-  const [requestProfile, setRequestProfile] =
+  const [selectedRequestProfile, setRequestProfile] =
     useState<ApiVerificationRequestProfile>(
       API_VERIFICATION_REQUEST_PROFILES.Default,
     )
   const requestedModelId =
     modelId.trim() || (modelCatalog ? "" : (openingModelId ?? ""))
   const isInitialModel = requestedModelId === openingModelId
-  const catalogModel = findCatalogModel(requestedModelId)
+  const catalogModel = isInitialModel
+    ? openingModel
+    : findCatalogModel(requestedModelId)
   const {
     isLoadingRuntimeKeys,
     runtimeKeysLoadFailed,
@@ -222,6 +228,13 @@ export function useVerifyApiDialogViewModel({
     initialModelsOnly,
     metadataLookup,
   ])
+  // Catalog updates and automatic model discovery can bypass manual selection.
+  const supportsRequestProfile =
+    modelModality !== MODELS_ONLY &&
+    activeModel?.verification?.supportsCliVerification !== false
+  const requestProfile = supportsRequestProfile
+    ? selectedRequestProfile
+    : API_VERIFICATION_REQUEST_PROFILES.Default
   const historyModelId =
     modelModality === MODELS_ONLY
       ? undefined
@@ -377,6 +390,7 @@ export function useVerifyApiDialogViewModel({
       requestProfileEnhanced,
     )
   const canClose = !isRunning && !isAnyProbeRunning && !tools.isRunning
+  const canChangeRequestProfile = canClose && supportsRequestProfile
   // Catalog target changes rebuild the probe list, including any in-flight row.
   const targetLocked = hasCatalog && !canClose
   const probeTargetKey = JSON.stringify([
@@ -595,12 +609,9 @@ export function useVerifyApiDialogViewModel({
     setModelId(openingModelId ?? "")
     setVerificationMode(API_VERIFICATION_MODES.Streaming)
     setRequestProfileEnhanced(false)
-    setRequestProfile(
-      initialRequestProfile ?? API_VERIFICATION_REQUEST_PROFILES.Default,
-    )
+    setRequestProfile(openingProfile)
     setShowRequestProfileHint(
-      !!initialRequestProfile &&
-        initialRequestProfile !== API_VERIFICATION_REQUEST_PROFILES.Default,
+      openingProfile !== API_VERIFICATION_REQUEST_PROFILES.Default,
     )
     applyPersistedSummary(null)
 
@@ -708,16 +719,17 @@ export function useVerifyApiDialogViewModel({
       setApiType(next)
     },
     requestProfile,
-    showRequestProfileHint,
+    canChangeRequestProfile,
+    showRequestProfileHint: supportsRequestProfile && showRequestProfileHint,
     requestProfileEnhanced,
     setRequestProfileEnhanced: (value: boolean) => {
-      if (!canClose) return
+      if (!canChangeRequestProfile) return
       setRequestProfileEnhanced(value)
       applyPersistedSummary(null)
       replaceProbes(buildProbeState(apiType, null, modelModality))
     },
     setRequestProfile: (next: ApiVerificationRequestProfile) => {
-      if (!canClose) return
+      if (!canChangeRequestProfile) return
       setShowRequestProfileHint(false)
       const nextApiType = getVerificationRequestProfileApiType(next) ?? apiType
       recordSwitch(nextApiType, true)
