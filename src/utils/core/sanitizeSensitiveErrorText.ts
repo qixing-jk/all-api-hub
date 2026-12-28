@@ -2,6 +2,8 @@ import { sanitizeUrlForLog } from "~/utils/core/sanitizeUrlForLog"
 
 const REDACTED = "[REDACTED]"
 const URL_PATTERN = /https?:\/\/[^\s"'<>]+/gi
+// Mask userinfo while the original authority is intact. A later host mask can break URL parsing.
+const URL_USERINFO_PATTERN = /https?:\/\/([^\\/?#\s"'<>]+)(?=@)/gi
 const BEARER_PATTERN = /\bBearer\s+([-A-Za-z0-9._~+/]+=*)/gi
 const OPENAI_KEY_PATTERN = /\bsk-[A-Za-z0-9_-]{10,}\b/gi
 const HEADER_PATTERN = /\b((?:set-)?cookie|authorization)\s*:\s*([^\r\n]+)/gi
@@ -28,6 +30,7 @@ function maskKnownValues(text: string, secrets: readonly string[]) {
 
   // The final capture (or the full key) is the sensitive suffix.
   for (const pattern of [
+    URL_USERINFO_PATTERN,
     BEARER_PATTERN,
     OPENAI_KEY_PATTERN,
     HEADER_PATTERN,
@@ -41,8 +44,9 @@ function maskKnownValues(text: string, secrets: readonly string[]) {
   }
   for (const match of text.matchAll(URL_PATTERN)) {
     const suffix = match[0].search(/[?#]/)
+    // Leave the delimiter so a root URL still has a valid host for sanitizeUrlForLog.
     if (suffix >= 0)
-      spans.push([match.index + suffix, match.index + match[0].length])
+      spans.push([match.index + suffix + 1, match.index + match[0].length])
   }
   let result = ""
   let cursor = 0

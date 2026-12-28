@@ -302,6 +302,9 @@ export function useApiCheckProbeRunner({
     ): Promise<ApiCheckProbeResultWithAnalyticsCategory | null> => {
       const requestApiType = options.cliRetry?.request.apiType ?? apiType
       const requestMode = options.cliRetry?.request.mode ?? verificationMode
+      const insights = buildApiCheckAnalyticsInsights(requestApiType, trigger, {
+        mode: PRODUCT_ANALYTICS_MODE_IDS.Single,
+      })
       const shouldTrack = options.trackIndividual !== false
       const tracker = shouldTrack
         ? startProductAnalyticsAction({
@@ -319,9 +322,7 @@ export function useApiCheckProbeRunner({
         setValidationError(API_CHECK_VALIDATION_ERRORS.MissingCredentials)
         tracker?.complete(PRODUCT_ANALYTICS_RESULTS.Skipped, {
           errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Validation,
-          insights: buildApiCheckAnalyticsInsights(requestApiType, trigger, {
-            mode: PRODUCT_ANALYTICS_MODE_IDS.Single,
-          }),
+          insights,
         })
         return null
       }
@@ -343,9 +344,7 @@ export function useApiCheckProbeRunner({
         startAttempt(probeId, fallback)
         tracker?.complete(PRODUCT_ANALYTICS_RESULTS.Skipped, {
           errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Validation,
-          insights: buildApiCheckAnalyticsInsights(requestApiType, trigger, {
-            mode: PRODUCT_ANALYTICS_MODE_IDS.Single,
-          }),
+          insights,
         })
         return fallback
       }
@@ -364,7 +363,15 @@ export function useApiCheckProbeRunner({
           apiKey,
           modelId,
         },
-        { comparison: Boolean(options.cliRetry) },
+        {
+          comparison: Boolean(options.cliRetry),
+          cancellationDetails: {
+            insights: {
+              ...insights,
+              failureReason: PRODUCT_ANALYTICS_FAILURE_REASONS.CancelledByUser,
+            },
+          },
+        },
       )
       const unsubscribe = subscribeGenerationProgress(runId, (progress) => {
         if (run.shouldIgnoreResult() || options.shouldIgnoreResult?.()) return
@@ -420,9 +427,7 @@ export function useApiCheckProbeRunner({
                     resolveProductAnalyticsErrorCategoryFromProbeResult(result),
                 }
               : {}),
-            insights: buildApiCheckAnalyticsInsights(requestApiType, trigger, {
-              mode: PRODUCT_ANALYTICS_MODE_IDS.Single,
-            }),
+            insights,
           })
           return result
         }
@@ -444,9 +449,7 @@ export function useApiCheckProbeRunner({
           errorCategory:
             failedResponse?.errorCategory ??
             PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown,
-          insights: buildApiCheckAnalyticsInsights(requestApiType, trigger, {
-            mode: PRODUCT_ANALYTICS_MODE_IDS.Single,
-          }),
+          insights,
         })
         return fallback
       } catch (error) {
@@ -463,9 +466,7 @@ export function useApiCheckProbeRunner({
         if (!acceptResult(fallback)) return null
         tracker?.complete(PRODUCT_ANALYTICS_RESULTS.Failure, {
           errorCategory,
-          insights: buildApiCheckAnalyticsInsights(requestApiType, trigger, {
-            mode: PRODUCT_ANALYTICS_MODE_IDS.Single,
-          }),
+          insights,
         })
         return fallback
       } finally {
@@ -494,19 +495,11 @@ export function useApiCheckProbeRunner({
 
   const stopProbe = useCallback(
     (probeId: ApiVerificationProbeId) => {
-      if (
-        !session.stopProbe(probeId, {
-          insights: buildApiCheckAnalyticsInsights(apiType, trigger, {
-            mode: PRODUCT_ANALYTICS_MODE_IDS.Single,
-            failureReason: PRODUCT_ANALYTICS_FAILURE_REASONS.CancelledByUser,
-          }),
-        })
-      )
-        return
+      if (!session.stopProbe(probeId)) return
 
       setProbes((prev) => markProbeStopped(prev, probeId, verificationMode))
     },
-    [apiType, trigger, session, verificationMode],
+    [session, verificationMode],
   )
 
   const stopRunAll = useCallback(() => {

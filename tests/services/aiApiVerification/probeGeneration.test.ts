@@ -53,7 +53,7 @@ describe("runProbeGeneration", () => {
         await options.onChunk({
           chunk: {
             type: SDK_GENERATION_CHUNK_TYPES.ToolCall,
-            toolCallId: "a",
+            toolCallId: "call-secret-key",
             toolName: "secret-key",
             input: { value: "secret-key" },
           },
@@ -61,7 +61,7 @@ describe("runProbeGeneration", () => {
         await options.onChunk({
           chunk: {
             type: SDK_GENERATION_CHUNK_TYPES.ToolError,
-            toolCallId: "a",
+            toolCallId: "call-secret-key",
             toolName: "secret-key",
             error: new Error("tool failed Bearer demo1private A"),
           },
@@ -81,10 +81,12 @@ describe("runProbeGeneration", () => {
       ),
     ).rejects.toThrow("transport failed")
     const progress = onProgress.mock.calls.at(-1)![0]
+    expect(progress.tools).toMatchObject([{ id: "call-[REDACTED]" }])
     expect(progress.parts).toMatchObject([
       { type: "text", text: "Partial [REDACTED] [REDACTED]" },
       {
         type: "tool",
+        toolCallId: "call-[REDACTED]",
         state: "output-error",
         output: "tool failed [REDACTED] [REDACTED]",
       },
@@ -105,13 +107,13 @@ describe("runProbeGeneration", () => {
             { type: "reasoning", text: "Plan" },
             {
               type: SDK_GENERATION_CHUNK_TYPES.ToolCall,
-              toolCallId: "a",
+              toolCallId: "private-session",
               toolName: "read_file",
               input: { path: "a.txt" },
             },
             {
               type: SDK_GENERATION_CHUNK_TYPES.ToolResult,
-              toolCallId: "a",
+              toolCallId: "private-session",
               toolName: "read_file",
               output: "found",
             },
@@ -126,6 +128,10 @@ describe("runProbeGeneration", () => {
     await runProbeGeneration(
       { model: {} as never, prompt: "test", onProgress },
       "non-streaming",
+      ["private-session"],
+    )
+    expect(JSON.stringify(onProgress.mock.calls)).not.toContain(
+      "private-session",
     )
     expect(onProgress.mock.calls.at(-1)![0].parts).toMatchObject([
       { type: "reasoning", text: "Plan", step: 1 },

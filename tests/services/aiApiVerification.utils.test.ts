@@ -180,6 +180,19 @@ describe("aiApiVerification utils", () => {
     expect(inferStructuredHttpStatus({ statusCode: 401.5 })).toBeUndefined()
   })
 
+  it("does not attribute an earlier HTTP failure to a final network error", async () => {
+    const { inferStructuredHttpStatus } =
+      await import("~/services/verification/aiApiVerification/utils")
+    const lastError = new Error("Connection closed")
+    expect(
+      inferStructuredHttpStatus({
+        name: "AI_RetryError",
+        errors: [{ statusCode: 503 }, lastError],
+        lastError,
+      }),
+    ).toBeUndefined()
+  })
+
   it("normalizes verification base URLs to a versioned protocol mount", async () => {
     const { toVersionedProtocolMount } =
       await import("~/services/aiApi/protocolAddress")

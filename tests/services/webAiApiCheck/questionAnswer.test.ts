@@ -6,7 +6,10 @@ import {
   API_VERIFICATION_MODES as MODES,
   API_VERIFICATION_REQUEST_PROFILES as PROFILES,
 } from "~/services/verification/aiApiVerification/types"
-import { resolveWebAiApiCheckQuestionAnswerMessage } from "~/services/verification/webAiApiCheck/background"
+import {
+  resolveWebAiApiCheckCancelRunProbeMessage,
+  resolveWebAiApiCheckQuestionAnswerMessage,
+} from "~/services/verification/webAiApiCheck/background"
 import type { ApiCheckQuestionAnswerRequest } from "~/services/verification/webAiApiCheck/types"
 import { server } from "~~/tests/msw/server"
 
@@ -124,6 +127,28 @@ it.each([
       error: "Invalid question test request",
     })
     expect(requests).toBe(0)
+  },
+)
+
+it.each([false, true])(
+  "sanitizes an early question cancellation before generation (custom headers=%s)",
+  async (withHeaders) => {
+    const runId = "early-question-stop"
+    await resolveWebAiApiCheckCancelRunProbeMessage({ runId })
+    const result = await resolveWebAiApiCheckQuestionAnswerMessage({
+      runId,
+      baseUrl: "https://web-question.invalid",
+      apiKey: "synthetic-key",
+      modelId: "test",
+      apiType: API_TYPES.OPENAI_COMPATIBLE,
+      question: "Question",
+      referenceAnswer: "",
+      requestHeaders: withHeaders ? { "X-Label": "Probe" } : undefined,
+    })
+    expect(result).toEqual({
+      success: false,
+      error: withHeaders ? "[REDACTED] cancelled" : "Probe cancelled",
+    })
   },
 )
 

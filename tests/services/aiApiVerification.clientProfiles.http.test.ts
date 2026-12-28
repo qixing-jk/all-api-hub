@@ -68,6 +68,52 @@ function geminiReply(part: Record<string, unknown>, streaming = false) {
 }
 
 describe("verification CLI request profiles", () => {
+  it("keeps an opaque Codex turn override private during model discovery", async () => {
+    const turn = "x-codex-turn-metadata"
+    const value = "opaque-turn"
+    let received: string | null = null
+    server.use(
+      http.get(baseUrl + "/v1/models", ({ request }) => {
+        received = request.headers.get(turn)
+        return HttpResponse.json(
+          { error: { message: `Rejected ${received}` } },
+          { status: 400 },
+        )
+      }),
+    )
+    const result = await runApiVerificationProbe({
+      baseUrl,
+      apiKey: "synthetic-key",
+      apiType: API_TYPES.OPENAI,
+      probeId: PROBES.Models,
+      requestProfile: PROFILES.Codex,
+      requestProfileEnhanced: true,
+      requestHeaders: { [turn]: value },
+    })
+    expect(received).toBe(value)
+    expect(result.summary).toContain("Rejected [REDACTED]")
+    expect(JSON.stringify(result)).not.toContain(value)
+  })
+
+  it("does not send a placeholder model in the Gemini CLI discovery header", async () => {
+    let agent: string | null = null
+    server.use(
+      http.get(baseUrl + "/v1beta/models", ({ request }) => {
+        agent = request.headers.get("user-agent")
+        return HttpResponse.json({ models: [{ name: "models/gemini-test" }] })
+      }),
+    )
+    const result = await runApiVerificationProbe({
+      baseUrl,
+      apiKey: "synthetic-key",
+      apiType: API_TYPES.GOOGLE,
+      probeId: PROBES.Models,
+      requestProfile: PROFILES.Gemini,
+    })
+    expect(result.status).toBe("pass")
+    expect(agent).toMatch(/^GeminiCLI\/[^/]+\/ \(/)
+  })
+
   it.each([PROBES.Models, PROBES.StructuredOutput, PROBES.WebSearch] as const)(
     "redacts overridden fingerprints and session IDs in %s diagnostics",
     async (probeId) => {

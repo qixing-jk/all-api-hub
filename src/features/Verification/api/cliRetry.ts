@@ -16,12 +16,14 @@ const clients = [
 ] as const
 const listedClient = String.raw`(?:${clients.map(({ name }) => name).join("|")})(?![\w-])(?: clients?)?`
 const separator = String.raw`(?:,\s*(?:or\s+)?|\s+or\s+|\s*[、或])`
+const precedingClients = String.raw`(?:${listedClient}${separator}\s*){0,2}`
+const followingClients = String.raw`(?:${separator}\s*${listedClient}){0,2}`
 
 // Compile the fixed client patterns once. Neither expression uses a stateful flag.
 const clientRules = clients.map(({ client, name }) => {
   // Only extend the requirement across adjacent alternatives, never another sentence.
-  const requirement = String.raw`(?:\b(?:only (?:supports?|allows?|accepts?)|requires?|must use|please use)\s+(?:the )?|(?:仅|只)(?:支持|允许)|请使用)\s*(?:${listedClient}${separator}\s*){0,2}${name}(?![\w-])`
-  const exclusive = String.raw`\bonly ${name}(?: clients?)? (?:is |are )?(?:supported|allowed|accepted)\b`
+  const requirement = String.raw`(?:\b(?:only (?:supports?|allows?|accepts?)|requires?|must use|please use)\s+(?:the )?|(?:仅|只)(?:支持|允许)|请使用)\s*${precedingClients}${name}(?![\w-])`
+  const exclusive = String.raw`\bonly ${precedingClients}${name}(?: clients?)?${followingClients} (?:is |are )?(?:supported|allowed|accepted)\b`
   const required = String.raw`\b${name}(?: clients?)? (?:only\b|(?:is |are )?required\b)`
   return {
     client,
@@ -37,6 +39,10 @@ const clientRules = clients.map(({ client, name }) => {
 // Only match errors from a rejected request. Authentication and rate limits
 // have their own recovery paths, even if the response also names a client.
 const compatibilityStatuses = new Set([400, 422, 503])
+const negatedRequirement = new RegExp(
+  String.raw`\b(?:not|never|doesn't|don't)\s+require\b|不需要|不必须|\bno\s+(?:${listedClient}|cli clients?|tools?|tool calls?|tool calling)\s+(?:(?:are|is)\s+)?required\b`,
+  "gi",
+)
 
 /** Match explicit client or tool requirements, never a model name or a rejected parameter. */
 function requiredClients(
@@ -51,10 +57,7 @@ function requiredClients(
     return []
 
   // Remove negated requirements locally so a second, affirmative clause still counts.
-  const message = summary.replace(
-    /\b(?:not|never|doesn't|don't)\s+require\b|不需要|不必须/gi,
-    " ",
-  )
+  const message = summary.replace(negatedRequirement, " ")
 
   const named = clientRules.filter(({ required }) => required.test(message))
   if (named.length) return named

@@ -2820,6 +2820,76 @@ describe("VerifyApiDialog", () => {
     ).toBeVisible()
   })
 
+  it("retries on the same account protocol without changing the explicit enhancement opt-out", async () => {
+    const user = userEvent.setup()
+    mockFetchAccountTokens.mockResolvedValue([
+      buildNewApiToken({ key: "synthetic-key" }),
+    ])
+    const original = {
+      id: PROBE.TextGeneration,
+      mode: MODE.Streaming,
+      requestProfile: API_VERIFICATION_REQUEST_PROFILES.Codex,
+      status: STATUS.Fail,
+      latencyMs: 1,
+      input: {
+        apiType: API_TYPES.OPENAI,
+        modelId: "gpt-test",
+        prompt: "Reply OK",
+      },
+      output: { inferredHttpStatus: 400 },
+      summary: "Tools required",
+    }
+    mockRunApiVerificationProbe
+      .mockResolvedValueOnce(original)
+      .mockResolvedValueOnce({
+        id: PROBE.TextGeneration,
+        status: STATUS.Pass,
+        latencyMs: 1,
+        summary: "OK",
+      })
+    render(
+      <VerifyApiDialog
+        isOpen
+        onClose={vi.fn()}
+        account={buildDisplaySiteData()}
+        initialModelId="gpt-test"
+        initialRequestProfile={API_VERIFICATION_REQUEST_PROFILES.Codex}
+      />,
+    )
+    const enhancement = await screen.findByRole("switch", {
+      name: /enhancedLabel/,
+    })
+    await user.click(enhancement)
+    const text = within(
+      screen.getByTestId(`verify-probe-${PROBE.TextGeneration}`),
+    )
+    const run = text.getByRole("button", { name: /actions.runOne/ })
+    await waitFor(() => expect(run).toBeEnabled())
+    await user.click(run)
+    await user.click(
+      text.getByRole("button", { name: /probes.text-generation/ }),
+    )
+    const retry = await screen.findByRole("region", { name: /cliRetry.single/ })
+    expect(retry).toHaveTextContent(/cliRetry.same/)
+    expect(mockRunApiVerificationProbe).toHaveBeenCalledOnce()
+    await user.click(
+      within(retry).getByRole("button", { name: /OpenAI Responses/ }),
+    )
+    await waitFor(() =>
+      expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(2),
+    )
+    expect(mockRunApiVerificationProbe).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        probeId: PROBE.TextGeneration,
+        apiType: API_TYPES.OPENAI,
+        requestProfile: API_VERIFICATION_REQUEST_PROFILES.Codex,
+        requestProfileEnhanced: true,
+        probePromptOverrides: { [PROBE.TextGeneration]: "Reply OK" },
+      }),
+    )
+    expect(enhancement).not.toBeChecked()
+  })
+
   it("opens a CLI shortcut with editable protocol and normal test order", async () => {
     const user = userEvent.setup()
     mockProbeDefinitions.mockReturnValue([
