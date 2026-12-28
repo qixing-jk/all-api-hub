@@ -665,6 +665,7 @@ export function useVerifyApiDialogViewModel({
       void loadVerificationHistory({
         apiType,
         isCancelled: () => cancelled,
+        shouldApplySummaryToProbes: (summary) => summary.apiType === apiType,
       })
     return () => {
       cancelled = true
@@ -747,7 +748,10 @@ export function useVerifyApiDialogViewModel({
     historyTarget,
     probeTargetKey,
     probes,
-    persistedSummary,
+    persistedSummary:
+      hasCatalog && persistedSummary?.apiType !== apiType
+        ? null
+        : persistedSummary,
     selectedRuntimeKey,
     compatibleRuntimeKeyIds,
     selectedRuntimeKeyIsCompatible,

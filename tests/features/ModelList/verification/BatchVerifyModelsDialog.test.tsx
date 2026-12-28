@@ -894,19 +894,37 @@ describe("BatchVerifyModelsDialog", () => {
     )
   })
 
-  it.each([false, true])(
-    "keeps APIONE inventory out of batch model history with generation selected = %s",
-    async (generate) => {
+  it.each([
+    { generate: false, listFails: false },
+    { generate: false, listFails: true },
+    { generate: true, listFails: true },
+    { generate: true, listFails: false },
+    { generate: false, listFails: true, keyLoadFails: true },
+    { generate: true, listFails: true, listThrows: true },
+  ])(
+    "keeps APIONE inventory out of batch verdicts and history %o",
+    async ({ generate, listFails, keyLoadFails, listThrows }) => {
       const owner = { ...account, siteType: SITE_TYPES.APIONE }
       const key = buildApioneRuntimeKey(owner)
       mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([key])
       mockResolveDisplayAccountRuntimeKeySecret.mockResolvedValue(key)
-      mockRunApiVerificationProbe.mockImplementation(async ({ probeId }) => ({
-        id: probeId,
-        status: API_VERIFICATION_PROBE_STATUSES.Pass,
-        latencyMs: 1,
-        summary: "Success",
-      }))
+      if (keyLoadFails)
+        mockFetchDisplayAccountRuntimeKeys.mockRejectedValue(
+          new Error("Key load failed"),
+        )
+      mockRunApiVerificationProbe.mockImplementation(async ({ probeId }) => {
+        if (listThrows && probeId === API_VERIFICATION_PROBE_IDS.Models)
+          throw new Error("Inventory unavailable")
+        return {
+          id: probeId,
+          status:
+            listFails && probeId === API_VERIFICATION_PROBE_IDS.Models
+              ? API_VERIFICATION_PROBE_STATUSES.Fail
+              : API_VERIFICATION_PROBE_STATUSES.Pass,
+          latencyMs: 1,
+          summary: probeId,
+        }
+      })
       renderDialog([
         {
           key: SITE_TYPES.APIONE,
@@ -936,8 +954,27 @@ describe("BatchVerifyModelsDialog", () => {
         expect(mockCompleteStartProductAnalyticsAction).toHaveBeenCalled(),
       )
       expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(
-        generate ? 2 : 1,
+        keyLoadFails ? 0 : generate ? 2 : 1,
       )
+      const row = screen.getByTestId(getBatchVerifyRowTestId(SITE_TYPES.APIONE))
+      expect(row).toHaveTextContent(
+        generate
+          ? "modelList:batchVerify.status.pass"
+          : "aiApiVerification:verifyDialog.status.unverified",
+      )
+      expect(row).toHaveTextContent(
+        "aiApiVerification:verifyDialog.probes.models · modelList:batchVerify.status." +
+          (listFails ? "fail" : "pass"),
+      )
+      if (generate)
+        expect(mockCompleteStartProductAnalyticsAction).toHaveBeenCalledWith(
+          PRODUCT_ANALYTICS_RESULTS.Success,
+          { insights: { itemCount: 1, successCount: 1, failureCount: 0 } },
+        )
+      else
+        expect(mockCompleteStartProductAnalyticsAction).toHaveBeenCalledWith(
+          PRODUCT_ANALYTICS_RESULTS.Skipped,
+        )
       if (generate)
         expect(mockUpsertLatestSummary).toHaveBeenCalledWith(
           expect.objectContaining({

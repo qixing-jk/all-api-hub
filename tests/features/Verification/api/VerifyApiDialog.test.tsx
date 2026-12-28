@@ -1467,6 +1467,61 @@ describe("VerifyApiDialog", () => {
     },
   )
 
+  it("keeps OpenAI history out of APIONE Claude probe rows and subsequent saves", async () => {
+    const { account } = setupApione()
+    const initialModelId = "deepseek-v4-flash"
+    const target = requireHistoryTarget(
+      createAccountModelVerificationHistoryTarget(account.id, initialModelId),
+    )
+    const summary = createVerificationHistorySummary({
+      target,
+      apiType: API_TYPES.OPENAI_COMPATIBLE,
+      preferredModelId: initialModelId,
+      results: [
+        {
+          id: PROBE.TextGeneration,
+          status: STATUS.Pass,
+          latencyMs: 20,
+          summary: "OpenAI response",
+        },
+      ],
+    })
+    if (!summary) throw new Error("Expected model history")
+    await verificationResultHistoryStorage.upsertLatestSummary(summary)
+    const read = vi.spyOn(verificationResultHistoryStorage, "getLatestSummary")
+    const { result } = renderHook(useVerifyApiDialogViewModel, {
+      initialProps: {
+        isOpen: true,
+        account,
+        initialModelId,
+        modelCatalog: apioneModels,
+        initialRequestProfile: API_VERIFICATION_REQUEST_PROFILES.Claude,
+      },
+    })
+    expect(read).toHaveBeenCalledWith(target)
+    await act(async () => {
+      await read.mock.results[0]?.value
+    })
+    expect(result.current.apiType).toBe(API_TYPES.ANTHROPIC)
+    expect(result.current.persistedSummary).toBeNull()
+    expect(result.current.hasAnyResult).toBe(false)
+    mockRunApiVerificationProbe.mockResolvedValueOnce({
+      id: PROBE.ToolCalling,
+      status: STATUS.Pass,
+      latencyMs: 8,
+      summary: "Claude tools",
+    })
+    act(() => result.current.runSingleProbe(PROBE.ToolCalling))
+    await waitFor(() =>
+      expect(result.current.persistedSummary?.apiType).toBe(
+        API_TYPES.ANTHROPIC,
+      ),
+    )
+    expect(
+      result.current.persistedSummary?.probes.map((probe) => probe.id),
+    ).toEqual([PROBE.ToolCalling])
+  })
+
   it("preserves a failed APIONE model verdict when the CLI inventory passes and limits a media switch", async () => {
     const { account } = setupApione()
     const initialModelId = "deepseek-v4-flash"
