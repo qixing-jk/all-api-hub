@@ -1603,13 +1603,15 @@ describe("VerifyApiDialog", () => {
             return save(rows)
           },
         )
-        const single = vi.spyOn(storage, "upsertLatestSummary")
         const batch = flush()
+        expect(storage.upsertLatestSummaries).not.toHaveBeenCalled()
         await act(async () => {
           gate.reject(new Error("storage offline"))
           await expect(pending).rejects.toThrow("storage offline")
         })
-        expect.soft(single).not.toHaveBeenCalled()
+        await waitFor(() =>
+          expect(storage.upsertLatestSummaries).toHaveBeenCalledOnce(),
+        )
         await act(async () => {
           if (outcome === "commit") writing.resolve()
           else writing.reject(new Error("batch write failed"))
@@ -1633,6 +1635,10 @@ describe("VerifyApiDialog", () => {
       "newer clear",
       "newer batch",
       "failed batch",
+      "failed cleanup",
+      "failed retry",
+      "reopen during recovery",
+      "batch after late probe",
     ])("isolates delayed APIONE recovery from %s", async (action) => {
       const { result, run, probe, account, unmount } = await openDialog()
       await run(PROBE.TextGeneration, STATUS.Fail)
@@ -1647,47 +1653,104 @@ describe("VerifyApiDialog", () => {
           await recovery.promise
           return snapshot
         })
-      mockRunApiVerificationProbe.mockResolvedValueOnce({
+      const completed: ApiVerificationProbeResult = {
         id: PROBE.ToolCalling,
         status: STATUS.Pass,
         latencyMs: 2,
         summary: "New test",
-      })
-      act(() => result.current.runSingleProbe(PROBE.ToolCalling))
-      await waitFor(() =>
-        expect(probe(PROBE.ToolCalling)?.result?.status).toBe(STATUS.Pass),
+      }
+      const late = createDeferred<ApiVerificationProbeResult>()
+      const waitForClear = action === "batch after late probe"
+      mockRunApiVerificationProbe.mockReturnValueOnce(
+        waitForClear ? late.promise : Promise.resolve(completed),
       )
+      act(() => result.current.runSingleProbe(PROBE.ToolCalling))
+      if (!waitForClear)
+        await waitFor(() =>
+          expect(probe(PROBE.ToolCalling)?.result?.status).toBe(STATUS.Pass),
+        )
       await act(async () => {
         gate.reject(new Error("storage offline"))
         await expect(pending).rejects.toThrow("storage offline")
       })
+      if (waitForClear) await act(async () => late.resolve(completed))
       await waitFor(() => expect(delayed).toHaveBeenCalledWith(original))
+      if (action === "reopen during recovery") {
+        unmount()
+        const reopened = await openDialog()
+        await act(async () => recovery.resolve())
+        await waitFor(() =>
+          expect(reopened.probe(PROBE.ToolCalling)?.result?.status).toBe(
+            STATUS.Pass,
+          ),
+        )
+        return
+      }
+      let nextWrite: Promise<void> | undefined
       if (action === "another model") {
         act(() => result.current.setModelId(second))
         await run(PROBE.ToolCalling, STATUS.Pass)
       } else if (action === "newer save") {
-        await run(PROBE.TextGeneration, STATUS.Pass)
-      } else if (action === "newer batch" || action === "failed batch") {
+        mockRunApiVerificationProbe.mockResolvedValueOnce({
+          id: PROBE.TextGeneration,
+          status: STATUS.Pass,
+          latencyMs: 4,
+          summary: "New verdict",
+        })
+        act(() => result.current.runSingleProbe(PROBE.TextGeneration))
+        await waitFor(() =>
+          expect(probe(PROBE.TextGeneration)?.result?.status).toBe(STATUS.Pass),
+        )
+      } else if (
+        action === "newer batch" ||
+        waitForClear ||
+        action === "failed batch" ||
+        action === "failed cleanup"
+      ) {
         unmount()
         const flush = await startBatch(account)
         if (action === "failed batch")
           vi.spyOn(storage, "upsertLatestSummaries").mockRejectedValueOnce(
             new Error("batch write failed"),
           )
-        await flush()
+        if (action === "failed cleanup") {
+          const commit = storage.upsertLatestSummaries.bind(storage)
+          vi.spyOn(storage, "upsertLatestSummaries").mockImplementationOnce(
+            async (summaries) => {
+              await commit(summaries)
+              throw new Error("cleanup failed after commit")
+            },
+          )
+        }
+        nextWrite = flush()
       } else {
-        await act(async () => result.current.clearHistory())
+        if (action === "failed retry")
+          vi.mocked(storage.clearTarget).mockRejectedValueOnce(
+            new Error("retry failed"),
+          )
+        act(() => {
+          nextWrite = result.current.clearHistory()
+          if (action === "failed retry")
+            nextWrite = expect(nextWrite).rejects.toThrow("retry failed")
+        })
       }
-      await act(async () => recovery.resolve())
+      await act(async () => {
+        recovery.resolve()
+        await nextWrite
+      })
       const stored = await read(original)
-      if (action === "newer batch") {
+      if (
+        action === "newer batch" ||
+        action === "failed cleanup" ||
+        waitForClear
+      ) {
         expect(stored?.status).toBe(STATUS.Pass)
         expect(stored?.probes.map((row) => row.id)).toEqual([
           PROBE.TextGeneration,
         ])
         return
       }
-      if (action === "failed batch") {
+      if (action === "failed batch" || action === "failed retry") {
         expect(stored?.probes.map((row) => row.id)).toEqual([
           PROBE.TextGeneration,
           PROBE.ToolCalling,

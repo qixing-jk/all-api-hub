@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import {
-  beginCatalogRecovery,
-  invalidateCatalogRecovery,
+  orderCatalogHistoryWrite,
+  pendingCatalogWrite,
   trackCatalogClear,
   usePendingCatalogClear,
 } from "~/features/Verification/api/catalogHistoryClears"
@@ -169,63 +169,69 @@ export function useVerificationDialogState(
       if (!nextHistoryTarget) return null
 
       const requestToken = ++loadTokenRef.current
-      let rows = nextProbes
-      if (separateInventory) invalidateCatalogRecovery(nextHistoryTarget)
-      if (pendingClear) {
-        const recovery = beginCatalogRecovery(nextHistoryTarget)
-        // The store replaces all verdicts for a target. Only do that once we
-        // know which untouched rows survived the failed deletion.
-        const readSaved = () =>
-          verificationResultHistoryStorage.getLatestSummary(nextHistoryTarget)
-        let saved: ApiVerificationHistorySummary | null
-        try {
-          // Retry only the local read, never the model request.
-          saved = (await pendingClear)
-            ? null
-            : await readSaved().catch(readSaved)
-        } catch (error) {
-          recovery.finish()
-          logger.error("Failed to read history after deletion failed", {
-            error,
-          })
-          return null
-        }
-        // A flush may start while waiting on the clear, the read, or a prior flush.
-        while (recovery.batches.size) await Promise.all(recovery.batches)
-        if (!recovery.finish()) return null
-        if (saved?.apiType === nextApiType) {
-          const restored = buildProbeState(nextApiType, saved, modelModality)
-          rows = restoreMissingRows(nextProbes, restored)
-          if (loadTokenRef.current === requestToken) {
-            applyProbes(restoreMissingRows(probesRef.current, restored), false)
+      const save = async () => {
+        let rows = nextProbes
+        if (pendingClear) {
+          // The store replaces all verdicts for a target. Only do that once we
+          // know which untouched rows survived the failed deletion.
+          const readSaved = () =>
+            verificationResultHistoryStorage.getLatestSummary(nextHistoryTarget)
+          let saved: ApiVerificationHistorySummary | null
+          try {
+            // Retry only the local read, never the model request.
+            saved = (await pendingClear)
+              ? null
+              : await readSaved().catch(readSaved)
+          } catch (error) {
+            logger.error("Failed to read history after deletion failed", {
+              error,
+            })
+            return null
+          }
+          if (saved?.apiType === nextApiType) {
+            const restored = buildProbeState(nextApiType, saved, modelModality)
+            rows = restoreMissingRows(nextProbes, restored)
+            if (loadTokenRef.current === requestToken) {
+              applyProbes(
+                restoreMissingRows(probesRef.current, restored),
+                false,
+              )
+            }
           }
         }
-      }
-      const nextSummary = createVerificationHistorySummary({
-        target: nextHistoryTarget,
-        apiType: nextApiType,
-        results: extractProbeResults(rows),
-        preferredModelId,
-      })
-      if (!nextSummary) return null
+        const nextSummary = createVerificationHistorySummary({
+          target: nextHistoryTarget,
+          apiType: nextApiType,
+          results: extractProbeResults(rows),
+          preferredModelId,
+        })
+        if (!nextSummary) return null
 
-      let persisted: ApiVerificationHistorySummary
-      try {
-        persisted =
-          await verificationResultHistoryStorage.upsertLatestSummary(
-            nextSummary,
-          )
-      } catch (error) {
-        // History is optional; a storage failure must not replace live probe results.
-        logger.error("Failed to persist verification history", { error })
-        return null
-      }
-      if (loadTokenRef.current !== requestToken) {
+        let persisted: ApiVerificationHistorySummary
+        try {
+          persisted =
+            await verificationResultHistoryStorage.upsertLatestSummary(
+              nextSummary,
+            )
+        } catch (error) {
+          // History is optional; a storage failure must not replace live probe results.
+          logger.error("Failed to persist verification history", { error })
+          return null
+        }
+        if (loadTokenRef.current !== requestToken) {
+          return persisted
+        }
+
+        applyPersistedSummary(persisted, false)
         return persisted
       }
-
-      applyPersistedSummary(persisted, false)
-      return persisted
+      return separateInventory
+        ? orderCatalogHistoryWrite(
+            [serializeVerificationHistoryTarget(nextHistoryTarget)],
+            save,
+            Boolean(pendingClear),
+          )
+        : save()
     },
     [
       applyPersistedSummary,
@@ -244,7 +250,13 @@ export function useVerificationDialogState(
     ) => {
       if (!target || pendingClear) return
       const requestToken = ++loadTokenRef.current
-      const clearing = verificationResultHistoryStorage.clearTarget(target)
+      const clear = () => verificationResultHistoryStorage.clearTarget(target)
+      const clearing = separateInventory
+        ? orderCatalogHistoryWrite(
+            [serializeVerificationHistoryTarget(target)],
+            clear,
+          )
+        : clear()
       if (separateInventory) {
         // Start new probes with a clean slate so they cannot re-save old verdicts.
         const previousSummary = persistedSummaryRef.current
@@ -321,6 +333,8 @@ export function useVerificationDialogState(
           waitingReadToken.current = requestToken
           await pendingClear
         }
+        const writing = separateInventory && pendingCatalogWrite(historyTarget)
+        if (writing) await writing
         const summary =
           await verificationResultHistoryStorage.getLatestSummary(historyTarget)
         if (isCancelled?.() || loadTokenRef.current !== requestToken) {
@@ -382,6 +396,7 @@ export function useVerificationDialogState(
       applyProbes,
       currentInventory,
       historyTarget,
+      separateInventory,
       pendingClear,
     ],
   )

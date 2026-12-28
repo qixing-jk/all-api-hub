@@ -2,14 +2,13 @@ import { useSyncExternalStore } from "react"
 
 import {
   serializeVerificationHistoryTarget,
-  type ApiVerificationHistorySummary,
   type ApiVerificationHistoryTarget,
 } from "~/services/verification/verificationResultHistory"
 
-// The model list unmounts a closed dialog. Keep only in-flight clears in this
+// The model list unmounts a closed dialog. Keep only in-flight operations in this
 // page so a replacement dialog can order its reads and writes after deletion.
 const pending = new Map<string, Promise<boolean>>()
-const recoveryReads = new Map<string, Set<Promise<void>>>()
+const writes = new Map<string, Promise<void>>()
 const listeners = new Set<() => void>()
 
 /** Notify mounted dialogs when a clear starts or settles. */
@@ -23,52 +22,39 @@ export function pendingCatalogClear(target: ApiVerificationHistoryTarget) {
   return pending.get(serializeVerificationHistoryTarget(target))
 }
 
-/** A later save or clear of this model owns the next write, even after remount. */
-export function invalidateCatalogRecovery(
-  target: ApiVerificationHistoryTarget,
+/**
+ * Reserve the write order before a recovery awaits the failed deletion or a
+ * read. Only writes overlapping recovery need this extra ordering. A later
+ * caller never has to infer whether the previous write committed from a
+ * rejection, which may also mean that post-commit cleanup failed.
+ */
+export function orderCatalogHistoryWrite<T>(
+  keys: string[],
+  write: () => Promise<T>,
+  recovering = false,
 ) {
-  recoveryReads.delete(serializeVerificationHistoryTarget(target))
+  const earlier = new Set<Promise<void>>()
+  for (const key of keys) {
+    const active = writes.get(key)
+    if (active) earlier.add(active)
+  }
+  // The probe may finish after its original clear has left the live registry.
+  if (!earlier.size && !recovering) return write()
+
+  const operation = Promise.all(earlier).then(write)
+  const release = () => {
+    for (const key of keys) {
+      if (writes.get(key) === settled) writes.delete(key)
+    }
+  }
+  const settled = operation.then(release, release)
+  for (const key of keys) writes.set(key, settled)
+  return operation
 }
 
-/** A later batch supersedes a recovery only if it stored this model. */
-export function trackCatalogBatch(
-  summaries: ApiVerificationHistorySummary[],
-  write: Promise<ApiVerificationHistorySummary[]>,
-) {
-  for (const { targetKey } of summaries) {
-    const recovery = recoveryReads.get(targetKey)
-    if (!recovery) continue
-    const pendingWrite = write
-      .then(
-        (saved) => {
-          if (
-            recoveryReads.get(targetKey) === recovery &&
-            saved.some((row) => row.targetKey === targetKey)
-          ) {
-            recoveryReads.delete(targetKey)
-          }
-        },
-        // The batch caller reports the error. Keep the single result eligible.
-        () => undefined,
-      )
-      .finally(() => recovery.delete(pendingWrite))
-    recovery.add(pendingWrite)
-  }
-}
-
-/** Register before waiting on the clear, including when it ultimately succeeds. */
-export function beginCatalogRecovery(target: ApiVerificationHistoryTarget) {
-  const key = serializeVerificationHistoryTarget(target)
-  const batches = new Set<Promise<void>>()
-  recoveryReads.set(key, batches)
-  return {
-    batches,
-    finish: () => {
-      if (recoveryReads.get(key) !== batches) return false
-      recoveryReads.delete(key)
-      return true
-    },
-  }
+/** A reopened dialog should see a save already queued by the previous view. */
+export function pendingCatalogWrite(target: ApiVerificationHistoryTarget) {
+  return writes.get(serializeVerificationHistoryTarget(target))
 }
 
 /** Observe only the operation belonging to this account and model. */
@@ -86,7 +72,6 @@ export async function trackCatalogClear(
   operation: Promise<boolean>,
 ) {
   const key = serializeVerificationHistoryTarget(target)
-  invalidateCatalogRecovery(target)
   const outcome = operation.then(
     () => true,
     () => false,
