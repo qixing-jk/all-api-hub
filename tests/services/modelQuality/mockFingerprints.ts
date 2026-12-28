@@ -9,6 +9,7 @@ export const marker = {
   conflict: 103,
   group: 104,
   invalid: 105,
+  broken: 106,
 }
 
 export const digits = {
@@ -17,6 +18,7 @@ export const digits = {
   conflict: replies(marker.conflict),
   group: replies(marker.group),
   invalid: replies(marker.invalid),
+  broken: replies(marker.broken),
 }
 
 /** Minimal schema-compatible records exercise the real codec and coverage checks. */
