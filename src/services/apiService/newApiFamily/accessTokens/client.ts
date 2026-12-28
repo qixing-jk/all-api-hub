@@ -33,32 +33,73 @@ import {
   NEW_API_TOKEN_SESSION_ERRORS as SESSION_ERRORS,
 } from "./sessionError"
 
-/** Reacquire within the selected tab only. Never rediscover a different tab automatically. */
-async function prepareSession(
+/** Restore a missing receiver before checking a loaded page for challenges. */
+async function ensureSessionReceiver(
   tabId: number,
   origin: string,
-  userId: string,
-  reconnect: boolean,
+  checkProtection: boolean,
   abortSignal?: AbortSignal,
 ) {
   let injected = false
-  try {
-    // Probe a read-only action before considering reinjection; preserve the
-    // existing document's verified session and avoid duplicate listeners.
-    await sendTabMessageWithRetry(
+  const probe = (retry: boolean) =>
+    sendTabMessageWithRetry(
       tabId,
       {
         action: RuntimeActionIds.ContentNewApiDashboardSessionAuth,
         expectedOrigin: origin,
       },
-      { maxAttempts: 1, frameId: 0, abortSignal },
+      {
+        ...(retry ? SITE_TAB_REINJECT_RETRY_OPTIONS : { maxAttempts: 1 }),
+        frameId: 0,
+        abortSignal,
+      },
     )
+  try {
+    // Preserve the existing document's verified session and avoid duplicate listeners.
+    await probe(false)
   } catch (error) {
     if (!isTokenTabDisconnected(error)) throw error
     injected = await injectContentScript(tabId, origin)
     if (!injected)
       throw new NewApiTokenSessionError(SESSION_ERRORS.RELOAD_REQUIRED, tabId)
   }
+  if (checkProtection) {
+    if (injected) {
+      try {
+        await probe(true)
+      } catch (error) {
+        if (!isTokenTabDisconnected(error)) throw error
+        throw new NewApiTokenSessionError(SESSION_ERRORS.RELOAD_REQUIRED, tabId)
+      }
+    }
+    abortSignal?.throwIfAborted()
+    const { verificationRequired } = await checkTempContextProtectionGuards({
+      tabId,
+    })
+    if (verificationRequired)
+      throw new NewApiTokenSessionError(SESSION_ERRORS.CHALLENGE, tabId)
+  }
+  return injected
+}
+
+/** Reacquire within the selected tab only. Never rediscover a different tab automatically. */
+async function prepareSession(
+  tabId: number,
+  origin: string,
+  userId: string,
+  {
+    reconnect,
+    checkProtection,
+  }: { reconnect: boolean; checkProtection: boolean },
+  abortSignal?: AbortSignal,
+) {
+  const injected = await ensureSessionReceiver(
+    tabId,
+    origin,
+    checkProtection,
+    abortSignal,
+  )
+  abortSignal?.throwIfAborted()
   let response:
     | { success: boolean; data?: NewApiDashboardAuthBundle; code?: unknown }
     | undefined
@@ -164,20 +205,23 @@ export async function openNewApiAccessTokenCreation(
   ) => {
     const existingTab =
       mode === "new" ? undefined : await assertSiteTabOrigin(tabId, origin)
-    if (!existingTab || existingTab.status === "loading")
+    const waitForPage = !existingTab || existingTab.status === "loading"
+    if (waitForPage)
       await waitForSiteTabReady(tabId, origin, signal, existingTab?.url).catch(
         (error) => handleTabWaitError(error, tabId),
       )
-    else if (mode === "recover" || mode === "reconnect") {
-      // A challenge can finish loading before the original read reports a disconnect.
-      const { verificationRequired } = await checkTempContextProtectionGuards({
-        tabId,
-      })
-      if (verificationRequired)
-        throw new NewApiTokenSessionError(SESSION_ERRORS.CHALLENGE, tabId)
-    }
     signal?.throwIfAborted()
-    return prepareSession(tabId, origin, userId, mode === "reconnect", signal)
+    return prepareSession(
+      tabId,
+      origin,
+      userId,
+      {
+        reconnect: mode === "reconnect",
+        checkProtection:
+          !waitForPage && (mode === "recover" || mode === "reconnect"),
+      },
+      signal,
+    )
   }
   // Only the user's retry targets a previous tab. Automatic recovery stays read-first.
   const session = await prepare(

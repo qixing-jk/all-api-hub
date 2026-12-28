@@ -147,6 +147,71 @@ it.each([
   },
 )
 
+it.each([
+  { success: false, code: "ACCOUNT_IDENTITY_MISMATCH", message: "Wrong user" },
+  { success: false, code: "REQUEST_PROOF_INVALID", message: "Invalid proof" },
+  { success: false, code: "ACCOUNT_IDENTITY_MISMATCH" },
+  { error: { type: "new_api_error", code: "REQUEST_PROOF_INVALID" } },
+])(
+  "does not refresh on manual reconnect after a specific 401 rejection %j",
+  async (body) => {
+    rememberVerifiedNewApiDashboardSession({
+      token: "old",
+      sessionId: "old-session",
+      user: { id: 43 },
+      expiresAt: Date.now() / 1000 + 300,
+    })
+    const fetch = vi
+      .fn()
+      .mockImplementation(async () => Response.json(body, { status: 401 }))
+    vi.stubGlobal("fetch", fetch)
+    await expect(
+      content.prepareNewApiTokenSession(location.origin, "43", undefined, true),
+    ).rejects.toThrow("AUTH_SESSION_UNAVAILABLE")
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(
+      readNewApiDashboardSessionAuth(location.origin)?.data.session.sid,
+    ).toBe("old-session")
+  },
+)
+
+it.each([
+  [401, "SITE_LOGIN_REQUIRED"],
+  [405, "SCOPED_TOKEN_UNSUPPORTED"],
+] as const)(
+  "reports the actual refresh rejection (%s) after an unattributed 401",
+  async (status, code) => {
+    rememberVerifiedNewApiDashboardSession({
+      token: "old",
+      sessionId: "old-session",
+      user: { id: 43 },
+      expiresAt: Date.now() / 1000 + 300,
+    })
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response("<html>Gateway</html>", { status: 401 }),
+      )
+      .mockResolvedValueOnce(
+        Response.json(
+          { success: false, message: "Session expired" },
+          { status },
+        ),
+      )
+    vi.stubGlobal("fetch", fetch)
+    await expect(
+      content.prepareNewApiTokenSession(location.origin, "43", undefined, true),
+    ).rejects.toThrow(code)
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      "/api/user/self",
+      "/api/user/auth/refresh",
+    ])
+    expect(
+      readNewApiDashboardSessionAuth(location.origin)?.data.session.sid,
+    ).toBe("old-session")
+  },
+)
+
 it("distinguishes a self response without a valid session from a different account", async () => {
   const fetch = vi
     .fn()

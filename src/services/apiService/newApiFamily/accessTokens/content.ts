@@ -10,6 +10,10 @@ import {
 import { decodeNewApiResponseError } from "~/services/apiService/newApiFamily/responseError"
 import { composeAbortSignals } from "~/services/apiTransport/abortableTask"
 import { mapCompatibilityResponse } from "~/services/apiTransport/compatibilityResponse"
+import {
+  ApiError,
+  hasUnattributedMessage,
+} from "~/services/apiTransport/errors"
 import { isRecord } from "~/utils/core/object"
 
 import {
@@ -35,31 +39,21 @@ async function readSessionResponse(response: Response) {
   } catch {
     body = text
   }
-  try {
-    return mapCompatibilityResponse(
-      {
-        ok: response.ok,
-        body,
-        status: response.status,
-        headers: Object.fromEntries(response.headers),
-      },
-      {
-        endpoint: response.url,
-        responseType: "json",
-        onlyData: false,
-        decodeApplicationError: false,
-        errorResponseDecoder: decodeNewApiResponseError,
-      },
-    )
-  } catch (error) {
-    if (isTokenSessionChallenge(error))
-      throw new NewApiTokenSessionError(SESSION_ERRORS.CHALLENGE)
-    throw new NewApiTokenSessionError(
-      isTokenSessionRejected(error)
-        ? SESSION_ERRORS.LOGIN_REQUIRED
-        : SESSION_ERRORS.UNAVAILABLE,
-    )
-  }
+  return mapCompatibilityResponse(
+    {
+      ok: response.ok,
+      body,
+      status: response.status,
+      headers: Object.fromEntries(response.headers),
+    },
+    {
+      endpoint: response.url,
+      responseType: "json",
+      onlyData: false,
+      decodeApplicationError: false,
+      errorResponseDecoder: decodeNewApiResponseError,
+    },
+  )
 }
 
 const sessionRequests = new Map<string, AbortController>()
@@ -86,14 +80,24 @@ export async function prepareNewApiTokenSession(
     !expectedIdentity
   )
     throw new Error(VERIFICATION_ERRORS.INVALID_CONTEXT)
-  if (typeof requestId !== "string")
-    return acquireSession(expectedIdentity, reconnect)
-  const controller = new AbortController()
-  sessionRequests.set(requestId, controller)
+  let controller: AbortController | undefined
+  if (typeof requestId === "string") {
+    controller = new AbortController()
+    sessionRequests.set(requestId, controller)
+  }
   try {
-    return await acquireSession(expectedIdentity, reconnect, controller.signal)
+    return await acquireSession(expectedIdentity, reconnect, controller?.signal)
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error
+    if (isTokenSessionChallenge(error))
+      throw new NewApiTokenSessionError(SESSION_ERRORS.CHALLENGE)
+    throw new NewApiTokenSessionError(
+      isTokenSessionRejected(error)
+        ? SESSION_ERRORS.LOGIN_REQUIRED
+        : SESSION_ERRORS.UNAVAILABLE,
+    )
   } finally {
-    sessionRequests.delete(requestId)
+    if (typeof requestId === "string") sessionRequests.delete(requestId)
   }
 }
 
@@ -103,7 +107,6 @@ async function acquireSession(
   reconnect: boolean,
   signal?: AbortSignal,
 ) {
-  let identityStatus: number | undefined
   const request = async (url: string, options: RequestInit) => {
     signal?.throwIfAborted()
     const abort = composeAbortSignals([
@@ -112,7 +115,6 @@ async function acquireSession(
     ])
     try {
       const response = await fetch(url, { ...options, signal: abort.signal })
-      if (url === ENDPOINTS.SELF) identityStatus = response.status
       if (
         options.method === "POST" &&
         (response.status === 404 || response.status === 405)
@@ -160,15 +162,20 @@ async function acquireSession(
   try {
     self = await readIdentity(session.token)
   } catch (error) {
-    if (!cached || !(error instanceof NewApiTokenSessionError)) throw error
+    if (
+      !cached ||
+      !(error instanceof ApiError) ||
+      isTokenSessionChallenge(error)
+    )
+      throw error
     // A gateway 401 is inconclusive. Only an explicit reconnect may try the
     // site's cookie session once, without discarding the previous identity.
     const retryUnconfirmed =
       reconnect &&
-      identityStatus === 401 &&
-      error.code === SESSION_ERRORS.UNAVAILABLE
-    if (error.code !== SESSION_ERRORS.LOGIN_REQUIRED && !retryUnconfirmed)
-      throw error
+      error.statusCode === 401 &&
+      hasUnattributedMessage(error) &&
+      !error.upstreamCode
+    if (!isTokenSessionRejected(error) && !retryUnconfirmed) throw error
     session = readBundle(await refresh())
     self = await readIdentity(session.token)
   }

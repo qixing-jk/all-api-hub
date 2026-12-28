@@ -32,6 +32,7 @@ const rejected = {
 const scenarios = [
   "progress",
   "slow-image",
+  "redirect-slow-image",
   "initial-protection",
   "reload-protection",
   "cancel-loading",
@@ -354,7 +355,33 @@ for (const scenario of scenarios) {
         await site.goto(origin + "/guard", { waitUntil: "domcontentloaded" })
       }
       if (scenario === "initial-protection") await pendingPage()
-      if (scenario === "slow-image") await pendingPage(false)
+      const slowImage =
+        scenario === "slow-image" || scenario === "redirect-slow-image"
+      if (slowImage) await pendingPage(false)
+      if (scenario === "redirect-slow-image") {
+        // Change the actual SPA route after the tab snapshot, while the image is pending.
+        await page.exposeFunction("changeDashboardRoute", () =>
+          site.evaluate(() =>
+            history.replaceState(null, "", "/dashboard?account=1"),
+          ),
+        )
+        await page.evaluate((read) => {
+          chrome.tabs.sendMessage = new Proxy(chrome.tabs.sendMessage, {
+            apply(send, target, args) {
+              if (args[1]?.action !== read)
+                return Reflect.apply(send, target, args)
+              chrome.tabs.sendMessage = send
+              return (
+                globalThis as typeof globalThis & {
+                  changeDashboardRoute(): Promise<void>
+                }
+              )
+                .changeDashboardRoute()
+                .then(() => Reflect.apply(send, target, args))
+            },
+          })
+        }, RuntimeActionIds.ContentGetDocumentState)
+      }
       let blockOptions = scenario === "options-open-failed"
       if (blockOptions)
         await context.route(
@@ -490,7 +517,9 @@ for (const scenario of scenarios) {
         return
       }
       await name.fill("My draft")
-      if (scenario === "slow-image") {
+      if (slowImage) {
+        if (scenario === "redirect-slow-image")
+          await expect(site).toHaveURL(origin + "/dashboard?account=1")
         expect(await site.evaluate(() => document.readyState)).toBe(
           "interactive",
         )
@@ -603,10 +632,13 @@ for (const scenario of scenarios) {
           refresh: ["HTML", "switched", "login"].includes(scenario) ? 1 : 0,
           logout: 0,
         })
-        return
+        if (scenario !== "HTML") return
+        await button("Verify and create token").click()
       }
       if (scenario === "progress")
         await phase("connecting", "Connecting to site…")
+      // Session recovery and callback setup precede navigation to the provider.
+      await expect(button("Go to authorization")).toBeVisible()
       const findProvider = () =>
         context.pages().find((tab) => tab.url().startsWith(provider))
       await expect.poll(() => Boolean(findProvider())).toBe(true)
@@ -705,7 +737,7 @@ for (const scenario of scenarios) {
           scenario === "callback" || scenario === "callback-rejected" ? 0 : 1,
         refresh: lateIdentity
           ? 2
-          : ["expired", "reload", "cancel-recovery"].includes(scenario)
+          : ["expired", "reload", "cancel-recovery", "HTML"].includes(scenario)
             ? 1
             : 0,
         logout: 0,

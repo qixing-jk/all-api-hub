@@ -520,7 +520,7 @@ export function waitForTabDocumentReady(
   url: string,
   meta?: ProtectedTabWaitOptions & {
     allowLoadedRedirect?: boolean
-    /** Allow an interactive document at this exact URL before subresources finish. */
+    /** Probe before subresources finish. With redirects enabled, follow same-origin changes only. */
     probeInteractiveImmediately?: boolean
     timeoutMs?: number
   },
@@ -675,7 +675,11 @@ function waitForProtectedTab(
           document &&
           tab.status === "loading" &&
           !tab.pendingUrl &&
-          current?.href === document.target.href &&
+          current &&
+          (current.href === document.target.href ||
+            (document.probeInteractiveImmediately &&
+              document.allowLoadedRedirect &&
+              current.origin === document.target.origin)) &&
           (Date.now() >= fallbackAt || cached?.url === current.href)
         const readyState =
           loaded && current

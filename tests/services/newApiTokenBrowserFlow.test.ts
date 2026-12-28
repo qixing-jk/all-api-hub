@@ -229,36 +229,103 @@ it("preserves unrelated tab loading failures without treating them as security c
   ).rejects.toBe(closed)
 })
 
-it("stops OAuth recovery when the reloaded tab already finished loading a challenge", async () => {
-  mockOwningSiteTab()
-  const send = vi
-    .spyOn(browser.tabs, "sendMessage")
-    .mockImplementation(async (_id, message) => ({
+it.each([
+  ["recover", true],
+  ["recover", false],
+  ["reconnect", false],
+] as const)(
+  "stops %s at a loaded challenge before preparing a session (receiver present: %s)",
+  async (mode, receiverPresent) => {
+    const tab = mockOwningSiteTab()
+    const send = vi.spyOn(browser.tabs, "sendMessage").mockResolvedValue({
       success: true,
-      passed: message.action !== RuntimeActionIds.ContentCheckCloudflareGuard,
       data: {
         token: "session",
         sessionId: "sid",
         expiresAt: Date.now() / 1000 + 900,
         user: { id: 42 },
       },
-    }))
-  const session = await client.openNewApiAccessTokenCreation(tokenSite, "42")
-  send.mockClear()
-  vi.spyOn(session.flow, "load").mockRejectedValue(
-    new ApiError("expired", 401, "/api/user/self"),
-  )
-  await expect(
-    session.flow.create(
-      { name: "All API Hub", scopes: ["profile:read"], expires_at: 0 },
-      { method: "oauth", provider: "github" },
-    ),
-  ).rejects.toMatchObject({ code: "SITE_CHALLENGE" })
-  expect(send.mock.calls.map(([, message]) => message.action)).not.toContain(
-    RuntimeActionIds.ContentPrepareNewApiTokenSession,
-  )
-  session.cancel()
-})
+    })
+    const session =
+      mode === "recover"
+        ? await client.openNewApiAccessTokenCreation(tokenSite, "42")
+        : undefined
+    if (session)
+      vi.spyOn(session.flow, "load").mockRejectedValueOnce(
+        new ApiError("expired", 401, "/api/user/self"),
+      )
+    const inject = vi
+      .spyOn(browser.scripting, "executeScript")
+      .mockResolvedValue([{ result: true, frameId: 0 }])
+    send.mockClear().mockImplementation(async (_id, message) => {
+      if (!receiverPresent && !inject.mock.calls.length) {
+        if (
+          message.action === RuntimeActionIds.ContentNewApiDashboardSessionAuth
+        )
+          throw new Error(
+            "Could not establish connection. Receiving end does not exist.",
+          )
+        return undefined
+      }
+      return {
+        success: true,
+        passed: message.action !== RuntimeActionIds.ContentCheckCloudflareGuard,
+      }
+    })
+    const attempt = session
+      ? session.flow.create(
+          { name: "All API Hub", scopes: ["profile:read"], expires_at: 0 },
+          { method: "oauth", provider: "github" },
+        )
+      : client.openNewApiAccessTokenCreation(tokenSite, "42", tab.id)
+    await expect(attempt).rejects.toMatchObject({
+      code: "SITE_CHALLENGE",
+      tabId: tab.id,
+    })
+    expect(inject).toHaveBeenCalledTimes(receiverPresent ? 0 : 1)
+    const actions = send.mock.calls.map(([, message]) => message.action)
+    expect(actions).not.toContain(
+      RuntimeActionIds.ContentPrepareNewApiTokenSession,
+    )
+    expect(
+      actions.indexOf(RuntimeActionIds.ContentCheckCloudflareGuard),
+    ).toBeGreaterThan(
+      actions.lastIndexOf(RuntimeActionIds.ContentNewApiDashboardSessionAuth),
+    )
+    session?.cancel()
+  },
+)
+
+it.each([
+  [
+    "The message port closed before a response was received.",
+    "TAB_RELOAD_REQUIRED",
+  ],
+  ["Missing host permission", "Missing host permission"],
+])(
+  "stops reconnect if the restored receiver fails its probe (%s)",
+  async (message, expected) => {
+    const tab = mockOwningSiteTab()
+    vi.spyOn(browser.scripting, "executeScript").mockResolvedValue([
+      { result: true, frameId: 0 },
+    ])
+    const send = vi
+      .spyOn(browser.tabs, "sendMessage")
+      .mockRejectedValueOnce(
+        new Error(
+          "Could not establish connection. Receiving end does not exist.",
+        ),
+      )
+      .mockRejectedValueOnce(new Error(message))
+    await expect(
+      client.openNewApiAccessTokenCreation(tokenSite, "42", tab.id),
+    ).rejects.toThrow(expected)
+    expect(send.mock.calls.map(([, request]) => request.action)).toEqual([
+      RuntimeActionIds.ContentNewApiDashboardSessionAuth,
+      RuntimeActionIds.ContentNewApiDashboardSessionAuth,
+    ])
+  },
+)
 
 it("cancels only the in-flight OAuth recovery in the original tab even when the receiver disappears", async () => {
   const tab = mockOwningSiteTab()
