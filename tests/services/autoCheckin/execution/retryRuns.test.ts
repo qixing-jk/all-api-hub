@@ -144,6 +144,8 @@ describe("execution/retryRuns", () => {
         b: {
           accountId: "b",
           accountName: "SiteB - user-b",
+          siteRetryOrigin: "https://b.example",
+          messageParams: { siteRetryAt: Date.now() + 30000 },
           status: "failed",
           timestamp: Date.now(),
         },
@@ -152,6 +154,7 @@ describe("execution/retryRuns", () => {
 
     const accountB: any = {
       id: "b",
+      site_url: "https://b.example/path",
       disabled: false,
       site_name: "SiteB",
       site_type: SITE_TYPES.VELOERA,
@@ -167,6 +170,15 @@ describe("execution/retryRuns", () => {
     }
     resolveProviderForTest.mockReturnValue(provider)
 
+    await (autoCheckinScheduler as any).handleRetryAlarm({
+      name: "autoCheckinRetry",
+      scheduledTime: Date.now(),
+    })
+    expect(provider.checkIn).not.toHaveBeenCalled()
+    expect(
+      schedulerTestState.storedStatus.retryState?.attemptsByAccount,
+    ).toEqual({ b: 2 })
+    vi.setSystemTime(Date.now() + 30001)
     await (autoCheckinScheduler as any).handleRetryAlarm({
       name: "autoCheckinRetry",
       scheduledTime: Date.now(),

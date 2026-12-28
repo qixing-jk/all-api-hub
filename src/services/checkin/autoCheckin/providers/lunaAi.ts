@@ -76,6 +76,12 @@ import {
 } from "./sub2apiShared"
 import type { AutoCheckinProviderOutcome } from "./types"
 import { resolveVerificationContinuation } from "./verificationContinuationPreference"
+import {
+  assertVerificationFresh,
+  sub2ApiVerificationFailure,
+  verificationFailure,
+  verifiedDelivery,
+} from "./verifiedDelivery"
 
 const readStatus = async (
   context: AutoCheckinProviderReadContext,
@@ -156,19 +162,24 @@ function submissionHooks(
 ) {
   if (!isSub2ApiCookieBearerRequest(request)) {
     return {
-      async beforeFetchDispatch() {
-        await assertAdmitted(request, context)
-        // The verification page holds this origin's queue until submission returns.
-        await recheckPoints(
-          {
-            ...request,
-            protectionBypassExecution: undefined,
-            directRequestReason: API_DIRECT_REQUEST_REASONS.CallerManaged,
-          },
-          context,
-          onAuthenticatedTransport,
-        )
-      },
+      withFetchDispatch: verifiedDelivery(
+        request.baseUrl,
+        async (requestScheduling) => {
+          await assertAdmitted(request, context)
+          const fresh = await recheckPoints(
+            {
+              ...request,
+              requestScheduling,
+              protectionBypassExecution: undefined,
+              directRequestReason: API_DIRECT_REQUEST_REASONS.CallerManaged,
+            },
+            context,
+            onAuthenticatedTransport,
+          )
+          return fresh.beforeDispatch
+        },
+        request.siteType,
+      ),
     }
   }
   // The challenge page never receives the lease. Only the original document may submit.
@@ -176,9 +187,12 @@ function submissionHooks(
     boundCheckIn: {
       request,
       beforeResume: () => assertAdmitted(request, context),
-      async prepareDispatch(fetchContext: ApiTransportFetchContext) {
+      async prepareDispatch(
+        fetchContext: ApiTransportFetchContext,
+        requestScheduling: NonNullable<ApiServiceRequest["requestScheduling"]>,
+      ) {
         const fresh = await recheckPoints(
-          { ...request, fetchContext },
+          { ...request, fetchContext, requestScheduling },
           context,
           onAuthenticatedTransport,
         )
@@ -311,6 +325,7 @@ export const lunaAiProvider = withSub2ApiCheckInExecution({
             ) {
               verificationUserId = transport.browserSession?.userId
             }
+            assertVerificationFresh(site.site_url)
             const result = await tempWindowTurnstileFetch(
               {
                 allowManualVerification: await resolveVerificationContinuation(
@@ -346,6 +361,8 @@ export const lunaAiProvider = withSub2ApiCheckInExecution({
                 attempt?.onAuthenticatedTransport,
               ),
             )
+            const failure = sub2ApiVerificationFailure(site.site_url, result)
+            if (failure) return { handoff: failure }
             if (
               result.turnstile?.status !==
               TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained
@@ -420,6 +437,8 @@ export const lunaAiProvider = withSub2ApiCheckInExecution({
         ],
       })
     } catch (error) {
+      const stopped = verificationFailure(error)
+      if (stopped) return stopped
       return withReconnectGuidance(
         mapSub2ApiCheckInMutationError(error, context, site),
       )

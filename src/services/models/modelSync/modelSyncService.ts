@@ -3,6 +3,11 @@ import { union } from "lodash-es"
 import type { ManagedResourceModelsCapability } from "~/services/apiAdapters/contracts/managedResourceModels"
 import type { ManagedResourceRef } from "~/services/apiAdapters/contracts/managedResourceNative"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
+import { REQUEST_SCHEDULING_PRIORITIES } from "~/services/apiTransport/requestScheduling"
+import {
+  getSiteCooldown,
+  SiteRequestDeferred,
+} from "~/services/apiTransport/siteRequestLimiter"
 import { type ManagedSiteRuntimeConfig } from "~/services/managedSites/configuration/runtimeConfig"
 import { assertManagedResourceRefForSite } from "~/services/managedSites/managedResourceIdentity"
 import { consumeManagedSiteMutationResult } from "~/services/managedSites/mutations/consumption"
@@ -12,7 +17,10 @@ import {
   type ManagedSiteMutationRetryDecision,
 } from "~/services/managedSites/mutations/retryPolicy"
 import { collectManagedConfigSecrets } from "~/services/managedSites/utils/resourceSecrets"
-import { runModelSyncBatch } from "~/services/models/modelSync/runModelSyncBatch"
+import {
+  runModelSyncBatch,
+  waitForModelSyncRetry,
+} from "~/services/models/modelSync/runModelSyncBatch"
 import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import type { ChannelResourceConfigMap } from "~/types/channelConfig"
 import type { ChannelModelFilterRule } from "~/types/channelModelFilters"
@@ -26,6 +34,7 @@ import {
   type ExecutionResult,
 } from "~/types/managedSiteModelSync"
 import { createLogger } from "~/utils/core/logger"
+import { t } from "~/utils/i18n/core"
 
 import { ProbeFilterUnavailableError } from "./channelModelFilterEvaluator"
 import { ChannelModelSelection } from "./channelModelSelection"
@@ -108,6 +117,8 @@ export class ModelSyncService {
   }
 
   private managedSiteConfig: ManagedSiteRuntimeConfig
+  private requestScheduling?: BatchExecutionOptions["requestScheduling"]
+  private readonly deadlines = new WeakMap<AbortSignal, number>()
   private rateLimiter: RateLimiter | null = null
   private readonly modelSelection: ChannelModelSelection
 
@@ -157,7 +168,7 @@ export class ModelSyncService {
    * Respect optional rate limiter before issuing upstream requests.
    */
   private async throttle() {
-    if (this.rateLimiter) {
+    if (this.rateLimiter && !this.requestScheduling) {
       await this.rateLimiter.acquire()
     }
   }
@@ -188,33 +199,46 @@ export class ModelSyncService {
     return channels as ModelSyncChannelCapabilities
   }
 
-  private createChannelRequestOptions(abortSignal?: AbortSignal) {
-    if (!abortSignal && !this.rateLimiter) {
-      return undefined
-    }
-
+  private createChannelRequestOptions(
+    abortSignal?: AbortSignal,
+    scheduling = this.requestScheduling,
+  ) {
+    const deadlineAt = abortSignal ? this.deadlines.get(abortSignal) : undefined
+    const requestScheduling =
+      scheduling && this.rateLimiter
+        ? { ...scheduling, budget: this.rateLimiter }
+        : scheduling
+    if (!abortSignal && !requestScheduling) return undefined
     return {
+      ...(requestScheduling
+        ? {
+            requestScheduling: deadlineAt
+              ? { ...requestScheduling, deadlineAt }
+              : requestScheduling,
+          }
+        : {}),
       ...(abortSignal ? { signal: abortSignal } : {}),
-      ...(this.rateLimiter ? { bypassSiteRequestLimit: true } : {}),
     }
   }
 
   private async reconcileChannelMutation(abortSignal?: AbortSignal) {
     await this.getChannelListCapability().list(this.managedSiteConfig.config, {
       beforeRequest: async () => this.throttle(),
-      ...(abortSignal ? { signal: abortSignal } : {}),
-      ...(this.rateLimiter ? { bypassSiteRequestLimit: true } : {}),
+      ...this.createChannelRequestOptions(abortSignal),
     })
   }
 
   /** Lists complete model-task inputs through the selected provider. */
-  async listChannels(): Promise<ManagedModelChannelListData> {
+  async listChannels(
+    scheduling?: BatchExecutionOptions["requestScheduling"],
+  ): Promise<ManagedModelChannelListData> {
     try {
       const result = await this.getChannelListCapability().list(
         this.managedSiteConfig.config,
         {
-          beforeRequest: async () => this.throttle(),
-          ...(this.rateLimiter ? { bypassSiteRequestLimit: true } : {}),
+          ...(scheduling
+            ? this.createChannelRequestOptions(undefined, scheduling)
+            : { beforeRequest: async () => this.throttle() }),
         },
       )
       for (const channel of result.items) {
@@ -356,7 +380,9 @@ export class ModelSyncService {
 
     const oldModels = [...channel.models]
 
+    const queueSignal = this.requestScheduling?.queueSignal
     while (attempts <= maxRetries) {
+      if (queueSignal?.aborted) break
       try {
         throwIfAborted(abortSignal)
         const fetchedModels = await this.fetchChannelModels(
@@ -398,6 +424,20 @@ export class ModelSyncService {
           message: "Success",
         }
       } catch (error: any) {
+        if (error instanceof SiteRequestDeferred) {
+          return {
+            resourceRef: channel.ref,
+            channelName: channel.name,
+            ok: false,
+            oldModels,
+            attempts: attempts + 1,
+            finishedAt: Date.now(),
+            retryAt: error.retryAt,
+            message: error.retryAt
+              ? t("common:siteWait.unsent")
+              : t("common:status.cancelled"),
+          }
+        }
         if (writeFailureBoundary.matches(error)) throw error
         if (abortSignal?.aborted) {
           throw error
@@ -437,9 +477,7 @@ export class ModelSyncService {
           break
         }
 
-        // Exponential backoff: 1s, 2s, 4s, ...
-        const backoffMs = Math.pow(2, attempts - 1) * 1000
-        await new Promise((resolve) => setTimeout(resolve, backoffMs))
+        await waitForModelSyncRetry(attempts, queueSignal)
       }
     }
 
@@ -447,7 +485,10 @@ export class ModelSyncService {
       resourceRef: channel.ref,
       channelName: channel.name,
       ok: false,
-      httpStatus: lastError?.httpStatus,
+      ...(lastError?.statusCode === 429 || lastError?.httpStatus === 429
+        ? { retryAt: getSiteCooldown(this.managedSiteConfig.config.baseUrl) }
+        : {}),
+      httpStatus: lastError?.httpStatus ?? lastError?.statusCode,
       message: lastError?.message || "Unknown error",
       attempts,
       finishedAt: Date.now(),
@@ -468,24 +509,35 @@ export class ModelSyncService {
     for (const channel of channels) {
       assertManagedResourceRefForSite(channel.ref, this.managedSiteConfig)
     }
+    this.requestScheduling =
+      options.requestScheduling ??
+      (this.rateLimiter
+        ? { priority: REQUEST_SCHEDULING_PRIORITIES.Foreground }
+        : undefined)
     const { concurrency, maxRetries, channelProcessingTimeout, onProgress } =
       options
     return await runModelSyncBatch(
       channels,
-      { concurrency, onProgress },
+      { concurrency, onProgress, requestScheduling: options.requestScheduling },
       async (channel) => {
         let result: ExecutionItemResult
         const writeFailureBoundary = createModelSyncWriteFailureBoundary()
 
         try {
           result = await runWithChannelProcessingTimeout(
-            (abortSignal) =>
-              this.runForChannel(
+            (abortSignal) => {
+              if (abortSignal && channelProcessingTimeout)
+                this.deadlines.set(
+                  abortSignal,
+                  Date.now() + channelProcessingTimeout * 1000,
+                )
+              return this.runForChannel(
                 channel,
                 maxRetries,
                 abortSignal,
                 writeFailureBoundary,
-              ),
+              )
+            },
             {
               resourceRef: channel.ref,
               channelName: channel.name,
@@ -511,6 +563,15 @@ export class ModelSyncService {
         }
         return result
       },
+      (channel) => ({
+        resourceRef: channel.ref,
+        channelName: channel.name,
+        ok: false,
+        attempts: 0,
+        finishedAt: Date.now(),
+        oldModels: [...channel.models],
+        message: t("common:status.cancelled"),
+      }),
     )
   }
 

@@ -12,6 +12,10 @@ import {
   API_TRANSPORT_CURRENT_TAB_FALLBACK_MODES,
   API_TRANSPORT_FETCH_CONTEXT_KINDS,
 } from "~/services/apiTransport/type"
+import {
+  assertVerificationFresh,
+  verificationScheduling,
+} from "~/services/checkin/autoCheckin/providers/verifiedDelivery"
 import type { TEMP_CONTEXT_TASK_KINDS } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum } from "~/types/auth"
 
@@ -69,22 +73,37 @@ export async function dispatchBoundCheckIn(
   )
     throw new Error("Invalid bound check-in task")
 
+  const scheduling = verificationScheduling(Date.now())
+  assertVerificationFresh(task.fetchUrl, scheduling)
   await binding.beforeResume()
   // Resume checks the original tab, store, document lease and user, allowing CSRF rotation.
-  const fetchContext = await resumeSub2ApiCheckInSession(request)
+  const fetchContext = await resumeSub2ApiCheckInSession({
+    ...request,
+    requestScheduling: scheduling,
+  })
   if (!fetchContext)
     throw new ApiError(
       "Luna session unavailable",
       401,
       LUNA_AI_CHECK_IN_ENDPOINT,
     )
-  const resumed = { ...request, fetchContext }
-  const beforeDispatch = await binding.prepareDispatch(
-    structuredClone(fetchContext),
-  )
-  const response = await postLunaAiCheckIn(resumed, token, beforeDispatch)
+  const resumed = { ...request, fetchContext, requestScheduling: scheduling }
+  const beforeDispatch = await binding
+    .prepareDispatch(structuredClone(fetchContext), scheduling)
+    .catch((error) => {
+      assertVerificationFresh(task.fetchUrl, scheduling)
+      throw error
+    })
+  const response = await postLunaAiCheckIn(resumed, token, async () => {
+    await beforeDispatch()
+    assertVerificationFresh(task.fetchUrl, scheduling)
+  })
   return {
     success: response.ok,
+    transportLifecycle: {
+      upstreamRequestDispatched: true,
+      upstreamResponseReceived: true,
+    },
     status: response.status,
     headers: response.headers,
     data: response.body,

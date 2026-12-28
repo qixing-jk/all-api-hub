@@ -919,6 +919,39 @@ describe("AccountDialog", () => {
     expect(mockHandlers.handleAutoDetect).toHaveBeenCalledOnce()
   })
 
+  it.each(["retry", "queued", "slow"])(
+    "keeps the detection wait message specific to the active state (%s)",
+    (state) => {
+      Object.assign(mockState, {
+        isDetecting: true,
+        isDetectingSlow: true,
+        siteWait:
+          state === "queued"
+            ? {
+                id: 3,
+                queuedAt: Date.now(),
+                source: "detection",
+                reason: "cooldown",
+                earliestAt: Date.now() + 5000,
+              }
+            : undefined,
+        siteRetryAt: state === "retry" ? Date.now() + 5000 : undefined,
+      })
+      render(
+        <AccountDialog
+          isOpen
+          onClose={vi.fn()}
+          mode={DIALOG_MODES.ADD}
+          onSuccess={vi.fn()}
+          onError={vi.fn()}
+        />,
+      )
+      expect(Boolean(screen.queryByTestId("site-request-wait"))).toBe(
+        state !== "slow",
+      )
+    },
+  )
+
   it.each([
     { scenario: "empty URL", url: "   ", isDetecting: false },
     {

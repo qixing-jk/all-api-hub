@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
 import { DateTime } from "~/components/DateTime"
+import { useSiteLimitSummary } from "~/components/SiteRequestFeedback"
 import { Card, CardContent, CardFooter } from "~/components/ui"
 import {
   AUTO_CHECKIN_RUN_RESULT,
@@ -78,6 +79,16 @@ export default function StatusCard({
   const accountResults = status.perAccount
     ? Object.values(status.perAccount)
     : []
+  const deadlines = accountResults.flatMap((result) => {
+    const retryAt = result.messageParams?.siteRetryAt
+    return result.status === CHECKIN_RESULT_STATUS.FAILED &&
+      typeof retryAt === "number" &&
+      Number.isFinite(retryAt)
+      ? [retryAt]
+      : []
+  })
+  const limited = deadlines.length
+  const { cooling, expired } = useSiteLimitSummary(deadlines)
   const derivedSuccess = accountResults.filter(
     (r) => r.status === CHECKIN_RESULT_STATUS.SUCCESS,
   ).length
@@ -108,6 +119,11 @@ export default function StatusCard({
     needsRetry: false,
   }
 
+  const onlyLimited =
+    status.lastRunResult === AUTO_CHECKIN_RUN_RESULT.FAILED &&
+    limited > 0 &&
+    limited === summary.failedCount &&
+    !summary.uncertainCount
   const summaryItems = [
     {
       label: t("status.summary.eligible"),
@@ -134,8 +150,14 @@ export default function StatusCard({
     },
     {
       label: t("status.summary.failed"),
-      value: summary.failedCount ?? derivedFailed,
+      value: Math.max(0, (summary.failedCount ?? derivedFailed) - limited),
     },
+    ...(cooling
+      ? [{ label: t("common:siteWait.limited"), value: cooling }]
+      : []),
+    ...(expired
+      ? [{ label: t("common:siteWait.wasLimited"), value: expired }]
+      : []),
     {
       label: t("status.summary.uncertain"),
       value: summary.uncertainCount ?? derivedUncertain,
@@ -193,9 +215,13 @@ export default function StatusCard({
             <div className="mt-density-1">
               {status.lastRunResult && (
                 <span
-                  className={`inline-block rounded px-2 py-density-1 text-sm font-medium ${getResultBadgeColor(status.lastRunResult)}`}
+                  className={`inline-block rounded px-2 py-density-1 text-sm font-medium ${onlyLimited ? "bg-warning-soft text-warning-soft-foreground" : getResultBadgeColor(status.lastRunResult)}`}
                 >
-                  {getAutoCheckinRunResultLabel(t, status.lastRunResult)}
+                  {onlyLimited
+                    ? cooling
+                      ? t("common:siteWait.limited")
+                      : t("common:siteWait.wasLimited")
+                    : getAutoCheckinRunResultLabel(t, status.lastRunResult)}
                 </span>
               )}
               {!status.lastRunResult && (
@@ -210,7 +236,9 @@ export default function StatusCard({
           <div className="text-sm font-medium text-muted-foreground">
             {t("status.summary.title")}
           </div>
-          <div className="mt-density-2 grid grid-cols-2 gap-x-6 gap-y-density-3 text-sm text-muted-foreground sm:grid-cols-3 lg:grid-cols-7 dark:text-secondary-foreground">
+          <div
+            className={`mt-density-2 grid grid-cols-2 gap-x-6 gap-y-density-3 text-sm text-muted-foreground sm:grid-cols-3 ${cooling && expired ? "lg:grid-cols-9" : limited ? "lg:grid-cols-8" : "lg:grid-cols-7"} dark:text-secondary-foreground`}
+          >
             {summaryItems.map((item) => (
               <div key={item.label} className="flex flex-col justify-between">
                 <span className="text-xs text-muted-foreground">

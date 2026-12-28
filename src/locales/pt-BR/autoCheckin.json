@@ -191,6 +191,7 @@
       "quickWebsiteCheckIn": "Faça o check-in no site. Em {{page}} → {{results}}, selecione {{more}} → {{verify}} na linha desta conta.",
       "runCompletedPendingConfirmation": "Alguns check-ins aguardam confirmação. Consulte os resultados para ver os detalhes.",
       "runCompletedWithFailures": "O check-in automático terminou com falhas. Consulte os resultados para ver os detalhes.",
+      "runCompletedWithLimits": "Alguns check-ins atingiram o limite de solicitações. Veja nos resultados quando tentar novamente.",
       "websiteCheckInPending": "Ainda não há registro de check-in hoje."
     }
   },

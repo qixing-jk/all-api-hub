@@ -17,9 +17,8 @@ import {
   ApiError,
   isAuthenticationRequiredError,
 } from "~/services/apiTransport/errors"
-import { inspectRemoteFetchLifecycleEvidence } from "~/services/apiTransport/remoteLifecycle"
+import { reportRemoteRateLimit } from "~/services/apiTransport/remoteRateLimit"
 import {
-  reportSiteRateLimit,
   reserveSiteRequestTokenInLease,
   resolveSiteRequestLimitKey,
   withSiteApiRequestTask,
@@ -50,8 +49,11 @@ import {
   CHECK_IN_RESULT_MESSAGE_KEYS,
   CHECKIN_RESULT_STATUS,
 } from "~/types/autoCheckin"
-import { isRecord } from "~/utils/core/object"
 
+import {
+  assertVerificationFresh,
+  createVerificationGuard,
+} from "../verifiedDelivery"
 import { verifySavedDashboardIdentity } from "./session"
 
 type AdmissionGuard = AutoCheckinProviderContext["beforeRecoveredMutation"]
@@ -140,7 +142,11 @@ export function submitDashboardMutation<T>(
   return withSiteApiRequestTask(
     request.baseUrl,
     async () => {
-      const scoped = { ...request, bypassSiteRequestLimit: true }
+      const scoped = {
+        ...request,
+        bypassSiteRequestLimit: () =>
+          resolveSiteRequestLimitKey(request.baseUrl),
+      }
       const stale = new Error(
         "Dashboard identity check expired before dispatch",
       )
@@ -150,11 +156,26 @@ export function submitDashboardMutation<T>(
           request.abortSignal,
           request.requestScheduling,
         )
-        await verifySavedDashboardIdentity(account, {
-          ...scoped,
-          observer: undefined,
-        })
-        if (!current()) continue
+        try {
+          await verifySavedDashboardIdentity(account, {
+            ...scoped,
+            observer: undefined,
+          })
+        } catch (error) {
+          // Only the identity GET ran. The verified POST is still unsent.
+          if (
+            request.requestScheduling?.deferOnCooldown &&
+            error instanceof ApiError &&
+            error.statusCode === 429
+          )
+            assertVerificationFresh(request.baseUrl, request.requestScheduling)
+          throw error
+        }
+        if (!current()) {
+          if (request.requestScheduling?.deferOnCooldown)
+            assertVerificationFresh(request.baseUrl, request.requestScheduling)
+          continue
+        }
         try {
           return await submit({
             ...scoped,
@@ -199,7 +220,13 @@ function createRuleConfirmationGuard(
     try {
       if (request.fetchContext)
         await verifyNewApiSessionIdentity(
-          beforeRead ? { ...request, bypassSiteRequestLimit: true } : request,
+          beforeRead
+            ? {
+                ...request,
+                bypassSiteRequestLimit: () =>
+                  resolveSiteRequestLimitKey(request.baseUrl),
+              }
+            : request,
           String(account.account_info.id),
           beforeRead,
         )
@@ -331,42 +358,30 @@ export async function confirmCheckInRule(
   }
 }
 
-/** Tab submissions bypass the regular transport's HTTP response observer. */
-function reportDashboardRateLimit(fetchUrl: string, reply: unknown) {
-  if (
-    !isRecord(reply) ||
-    reply.status !== 429 ||
-    reply.localError ||
-    !inspectRemoteFetchLifecycleEvidence(reply).upstreamResponseReceived
-  )
-    return
-
-  const retryAfter = isRecord(reply.headers)
-    ? reply.headers["retry-after"]
-    : undefined
-  reportSiteRateLimit(
-    resolveSiteRequestLimitKey(fetchUrl),
-    typeof retryAfter === "string" ? retryAfter : undefined,
-  )
-}
-
 /** Reserve capacity only after verification has produced a token. */
-export function deliverVerifiedReward<T>(
+export async function deliverVerifiedReward<T>(
   account: SiteAccount,
   request: ApiServiceRequest,
   beforeRecoveredMutation: AdmissionGuard,
   fetchUrl: string,
   send: TempContextFetchDelivery<T>,
+  receivedAt = Date.now(),
 ) {
+  const { scheduling: requestScheduling, check } = createVerificationGuard(
+    fetchUrl,
+    receivedAt,
+  )
   return submitDashboardMutation(
     account,
-    request,
+    { ...request, requestScheduling },
     beforeRecoveredMutation,
     async (guarded) => {
-      await guarded.beforeDispatch()
-      return send(guarded.beforeDispatch, (reply) =>
-        reportDashboardRateLimit(fetchUrl, reply),
-      )
+      const recheck = async () => {
+        await guarded.beforeDispatch()
+        check()
+      }
+      await recheck()
+      return send(recheck, (reply) => reportRemoteRateLimit(fetchUrl, reply))
     },
   )
 }

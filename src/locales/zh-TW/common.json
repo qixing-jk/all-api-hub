@@ -79,6 +79,26 @@
     "weak": "較弱 · 建議產生強密碼",
     "weakShort": "較弱"
   },
+  "siteWait": {
+    "cancel": "取消等待",
+    "cancelBatch": "取消本批次未送出的請求",
+    "continueAt": "最早 {{time}} 可繼續（約 {{seconds}} 秒）",
+    "detectionLimited": "站點限制請求，暫時無法確認站點資訊。",
+    "failedOrLimited": "失敗或限流",
+    "inventory": "正在取得渠道清單",
+    "limited": "受限待處理",
+    "paused": "站點限制請求，佇列中的請求將自動繼續。",
+    "queued": "正在排隊，取得請求額度後自動繼續。",
+    "ready": "現在可以重試。",
+    "rejected": "站點限流，請稍後重試。",
+    "retryUnfinished": "重試失敗和限流項目",
+    "syncSummary": "成功 {{success}}，限流待處理 {{limited}}，失敗 {{failed}}",
+    "unsent": "請求尚未送出，請在限制結束後重試。",
+    "unsentReady": "請求尚未送出，現在可以重試。",
+    "verifyAgain": "尚未提交，請重新驗證後再試。",
+    "verifyLater": "站點限制請求，尚未提交。請在限制結束後重新驗證。",
+    "wasLimited": "曾受限流"
+  },
   "status": {
     "applying": "套用中...",
     "cancelled": "已取消",

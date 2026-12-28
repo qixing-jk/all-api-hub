@@ -372,6 +372,14 @@ export function translateAutoCheckinMessageKey(
   messageParams?: Record<string, unknown>,
 ): string {
   switch (messageKey) {
+    case CHECK_IN_RESULT_MESSAGE_KEYS.RateLimited:
+      return t("common:siteWait.limited")
+    case CHECK_IN_RESULT_MESSAGE_KEYS.RequestUnsent:
+      return t("common:siteWait.unsent")
+    case CHECK_IN_RESULT_MESSAGE_KEYS.VerifyAgain:
+      return t("common:siteWait.verifyAgain")
+    case CHECK_IN_RESULT_MESSAGE_KEYS.VerifyLater:
+      return t("common:siteWait.verifyLater")
     case CHECK_IN_RESULT_MESSAGE_KEYS.ManualRewardUnconfirmed:
       return t("autoCheckin:snapshot.manualRewardUnconfirmed")
     case "messages:cookieTransport.sessionUnavailable":

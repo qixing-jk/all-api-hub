@@ -33,11 +33,15 @@ export interface TempContextTaskLocalHooks {
     beforeResume: () => Promise<void>
     prepareDispatch: (
       fetchContext: ApiTransportFetchContext,
+      scheduling: NonNullable<ApiServiceRequest["requestScheduling"]>,
     ) => Promise<() => Promise<void>>
   }
   beforeFetchDispatch?: () => Promise<void>
   /** Acquire the provider's budget only once verification has completed. */
-  withFetchDispatch?: <T>(send: TempContextFetchDelivery<T>) => Promise<T>
+  withFetchDispatch?: <T>(
+    send: TempContextFetchDelivery<T>,
+    receivedAt?: number,
+  ) => Promise<T>
   /** Wait for the actionable selector before checking assistance and identity. */
   waitForTargetBeforeGuard?: boolean
   /** Verify identity on every delivery and recheck admission before resending. */

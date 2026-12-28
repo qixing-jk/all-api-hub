@@ -1,4 +1,11 @@
-import { CircleCheck, CircleMinus, CircleX, List, Search } from "lucide-react"
+import {
+  CircleCheck,
+  CircleMinus,
+  CircleX,
+  Clock,
+  List,
+  Search,
+} from "lucide-react"
 import { type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -45,6 +52,9 @@ export default function FilterBar({
 }: FilterBarProps) {
   const { t } = useTranslation("managedSiteModelSync")
 
+  const onlyLimited =
+    statistics.failureCount > 0 &&
+    statistics.failureCount === statistics.limitedCount
   const renderFilterButton = (
     value: FilterStatus,
     label: string,
@@ -97,9 +107,17 @@ export default function FilterBar({
         )}
         {renderFilterButton(
           MODEL_SYNC_FILTER_STATUSES.Failed,
-          t("execution.filters.failed"),
-          "bg-destructive text-destructive-foreground",
-          <CircleX className="h-4 w-4" />,
+          statistics.limitedCount
+            ? t("common:siteWait.failedOrLimited")
+            : t("execution.filters.failed"),
+          onlyLimited
+            ? "bg-warning text-warning-foreground"
+            : "bg-destructive text-destructive-foreground",
+          onlyLimited ? (
+            <Clock className="h-4 w-4" />
+          ) : (
+            <CircleX className="h-4 w-4" />
+          ),
           statistics.failureCount,
         )}
         {renderFilterButton(

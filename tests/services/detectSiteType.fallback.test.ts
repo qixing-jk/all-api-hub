@@ -140,6 +140,7 @@ describe("detectSiteType temp-context fallbacks", () => {
     expect(mocks.fetchApi).toHaveBeenCalledWith(
       {
         baseUrl: "https://example.com",
+        requestScheduling: expect.objectContaining({ deferOnCooldown: true }),
         auth: { authType: AuthTypeEnum.None },
         protectionBypassExecution: SITE_DETECTION_EXECUTION,
       },

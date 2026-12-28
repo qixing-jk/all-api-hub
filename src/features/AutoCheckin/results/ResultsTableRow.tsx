@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next"
 
 import AccountLinkButton from "~/components/AccountLinkButton"
 import { DateTime } from "~/components/DateTime"
+import { useSiteWaitClock } from "~/components/SiteRequestFeedback"
 import { TableCell, TableRow, WorkflowTransitionButton } from "~/components/ui"
 import { BASIC_SETTINGS_TAB_IDS } from "~/constants/basicSettingsTabs"
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
@@ -14,7 +15,9 @@ import {
 import CheckinAwards from "~/features/AutoCheckin/results/CheckinAwards"
 import type { ResultsTableActionsProps } from "~/features/AutoCheckin/results/ResultsTable.types"
 import ResultsTableRowActions from "~/features/AutoCheckin/results/ResultsTableRowActions"
-import ResultStatusBadge from "~/features/AutoCheckin/results/ResultStatusBadge"
+import ResultStatusBadge, {
+  CHECKIN_LIMIT_STATES,
+} from "~/features/AutoCheckin/results/ResultStatusBadge"
 import {
   authorizationVerificationParams,
   AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS,
@@ -72,7 +75,16 @@ export default function ResultsTableRow({
   pendingClaims,
   ...actionProps
 }: ResultsTableRowProps) {
-  const { t } = useTranslation(["autoCheckin", "account", "accountDialog"])
+  const { t } = useTranslation([
+    "autoCheckin",
+    "account",
+    "accountDialog",
+    "common",
+  ])
+  const until = result.messageParams?.siteRetryAt
+  const { running, now } = useSiteWaitClock(
+    Number.isFinite(until) ? until : undefined,
+  )
   const authorizationFailure = isAgentRouterAuthorizationFailure(result)
   const dailyLogin = isDailyLoginFailure(result)
   const websiteCheckIn = isWebsiteCheckInRequired(result)
@@ -90,9 +102,20 @@ export default function ResultsTableRow({
     )
   const methodChanged =
     account && hasWebsiteCheckInMethodChanged(result, account)
+  const limited =
+    result.status === CHECKIN_RESULT_STATUS.FAILED && Number.isFinite(until)
   const message = methodChanged
     ? t("messages.error.statusVerificationMethodChanged")
-    : getAutoCheckinResultMessage(t, result)
+    : limited &&
+        !running &&
+        result.messageKey === CHECK_IN_RESULT_MESSAGE_KEYS.VerifyLater
+      ? t("common:siteWait.verifyAgain")
+      : limited &&
+          !running &&
+          (result.messageKey === CHECK_IN_RESULT_MESSAGE_KEYS.RateLimited ||
+            result.messageKey === CHECK_IN_RESULT_MESSAGE_KEYS.RequestUnsent)
+        ? t("common:siteWait.ready")
+        : getAutoCheckinResultMessage(t, result)
   const troubleshootingHintKey = resolveAutoCheckinTroubleshootingHintKey({
     methodId: result.methodId,
     status: result.status,
@@ -171,11 +194,28 @@ export default function ResultsTableRow({
           authorizationFailure && "whitespace-nowrap",
         )}
       >
-        <ResultStatusBadge status={result.status} />
+        <ResultStatusBadge
+          status={result.status}
+          limit={
+            limited
+              ? running
+                ? CHECKIN_LIMIT_STATES.Waiting
+                : CHECKIN_LIMIT_STATES.Expired
+              : undefined
+          }
+        />
       </TableCell>
       <TableCell className="col-span-full row-start-2 px-4 pt-0 pb-density-3 text-sm wrap-anywhere text-muted-foreground [@container(min-width:48rem)]:min-w-56 [@container(min-width:48rem)]:pt-density-3 [@container(min-width:64rem)]:px-6">
         <div className="space-y-density-1">
           <p>{message}</p>
+          {running && (
+            <p className="text-xs text-muted-foreground tabular-nums">
+              {t("common:siteWait.continueAt", {
+                time: new Date(until).toLocaleTimeString(),
+                seconds: Math.ceil((until - now) / 1000),
+              })}
+            </p>
+          )}
           <CheckinAwards
             result={result}
             currencyType={currencyType}
@@ -259,6 +299,7 @@ export default function ResultsTableRow({
         )}
       >
         <ResultsTableRowActions
+          cooling={running}
           result={result}
           hasNewerClaim={hasNewerClaim}
           requiresWebsiteCheckIn={websiteCheckIn && !methodChanged}

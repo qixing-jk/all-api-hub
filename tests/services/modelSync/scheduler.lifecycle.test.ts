@@ -622,6 +622,34 @@ describe("modelSyncScheduler lifecycle and edge flows", () => {
     },
   )
 
+  it("distinguishes deferred channels in scheduled completion feedback", async () => {
+    let handler: ((alarm: { name: string }) => Promise<void>) | undefined
+    mocks.onAlarm.mockImplementation((fn) => {
+      handler = fn
+    })
+    vi.spyOn(modelSyncScheduler, "setupAlarm").mockResolvedValue(undefined)
+    vi.spyOn(modelSyncScheduler, "executeSync").mockResolvedValue({
+      items: [],
+      statistics: {
+        total: 2,
+        successCount: 1,
+        failureCount: 1,
+        limitedCount: 1,
+        startedAt: 1,
+        endedAt: 2,
+        durationMs: 1,
+      },
+    })
+    await modelSyncScheduler.initialize()
+    await handler?.({ name: "managedSiteModelSync" })
+    expect(mocks.notifyTaskResult).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "settings:taskNotifications.tasks.managedSiteModelSync",
+        message: "common:siteWait.limited 1",
+        counts: { total: 2, success: 1, failed: 0 },
+      }),
+    )
+  })
   it("notifies scheduled sync success counts after the alarm handler runs", async () => {
     let alarmHandler: ((alarm: { name: string }) => Promise<void>) | undefined
     mocks.onAlarm.mockImplementation((handler) => {
@@ -1101,6 +1129,40 @@ describe("modelSyncScheduler lifecycle and edge flows", () => {
     ).rejects.toThrow()
   })
 
+  it("cancels queued Octopus inventory without replacing history", async () => {
+    mocks.getPreferences.mockResolvedValueOnce({
+      managedSiteType: SITE_TYPES.OCTOPUS,
+      octopus: {
+        baseUrl: "https://octopus.example.com",
+        username: "admin",
+        password: "secret",
+      },
+      managedSiteModelSync: DEFAULT_PREFERENCES.managedSiteModelSync,
+    })
+    mocks.prepareOctopusBatch.mockImplementationOnce(
+      async (_refs, _excluded, scheduling) => {
+        expect(scheduling.budget).toBeDefined()
+        scheduling.onWait(
+          {
+            id: 77,
+            queuedAt: Date.now(),
+            reason: "budget",
+            source: "model-sync",
+          },
+          77,
+        )
+        expect(modelSyncScheduler.getProgress()?.siteWait?.id).toBe(77)
+        modelSyncScheduler.cancelWait(77)
+        scheduling.queueSignal.throwIfAborted()
+      },
+    )
+    await expect(modelSyncScheduler.executeSync()).rejects.toThrow(
+      "common:status.cancelled",
+    )
+    expect(mocks.saveLastExecution).not.toHaveBeenCalled()
+    expect(modelSyncScheduler.getProgress()).toBeNull()
+  })
+
   it("delegates Octopus sync batches, tracks failures, and skips full-sync caching for selected references", async () => {
     mocks.getPreferences.mockResolvedValueOnce({
       managedSiteType: SITE_TYPES.OCTOPUS,
@@ -1172,7 +1234,14 @@ describe("modelSyncScheduler lifecycle and edge flows", () => {
       expect.objectContaining({ baseUrl: "https://octopus.example.com" }),
       execution,
     )
-    expect(mocks.prepareOctopusBatch).toHaveBeenCalledWith([selectedRef], [])
+    expect(mocks.prepareOctopusBatch).toHaveBeenCalledWith(
+      [selectedRef],
+      [],
+      expect.objectContaining({
+        queueSignal: expect.any(AbortSignal),
+        onWait: expect.any(Function),
+      }),
+    )
     expect(mocks.runOctopusBatch).toHaveBeenCalledWith(
       expect.objectContaining({
         concurrency: 2,
@@ -1207,6 +1276,7 @@ describe("modelSyncScheduler lifecycle and edge flows", () => {
       },
       managedSiteModelSync: {
         ...(DEFAULT_PREFERENCES as any).managedSiteModelSync,
+        rateLimit: undefined,
       },
     })
     mocks.prepareOctopusBatch.mockResolvedValueOnce({
@@ -1250,7 +1320,14 @@ describe("modelSyncScheduler lifecycle and edge flows", () => {
         surface: PROTECTION_BYPASS_SURFACES.Background,
       }),
     )
-    expect(mocks.prepareOctopusBatch).toHaveBeenCalledWith(undefined, [])
+    expect(mocks.prepareOctopusBatch).toHaveBeenCalledWith(
+      undefined,
+      [],
+      expect.objectContaining({
+        queueSignal: expect.any(AbortSignal),
+        onWait: expect.any(Function),
+      }),
+    )
     expect(mocks.runOctopusBatch).toHaveBeenCalledWith(
       expect.not.objectContaining({
         protectionBypassExecution: expect.anything(),

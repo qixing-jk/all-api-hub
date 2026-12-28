@@ -12,6 +12,7 @@ import {
   PROTECTION_BYPASS_FEATURES,
   PROTECTION_BYPASS_USER_COMMANDS,
 } from "~/services/protectionBypass/contracts"
+import { ModelSyncMessageTypes } from "~/services/runtimeMessaging/messageTypes"
 import type { ManagedModelChannelSummaryListData } from "~/types/managedResourceModels"
 import type {
   ExecutionResult,
@@ -131,7 +132,9 @@ describe("typed runtime messaging setup", () => {
     scheduler.setupManagedSiteModelSyncMessagingListeners()
     scheduler.setupManagedSiteModelSyncMessagingListeners()
 
-    expect(onModelSyncMessage).toHaveBeenCalledTimes(10)
+    expect(onModelSyncMessage.mock.calls.map(([type]) => type).sort()).toEqual(
+      Object.values(ModelSyncMessageTypes).sort(),
+    )
     const getPreferencesHandler = onModelSyncMessage.mock.calls.find(
       ([type]) => type === "modelSync:getPreferences",
     )?.[1]
@@ -235,6 +238,7 @@ describe("typed runtime messaging setup", () => {
     })
 
     const scheduler = await import("~/services/models/modelSync/scheduler")
+    const cancelWait = vi.spyOn(scheduler.modelSyncScheduler, "cancelWait")
     vi.spyOn(scheduler.modelSyncScheduler, "executeSync").mockImplementation(
       executeSync,
     )
@@ -253,6 +257,14 @@ describe("typed runtime messaging setup", () => {
     )
 
     scheduler.setupManagedSiteModelSyncMessagingListeners()
+
+    await expect(
+      getRegisteredHandler(
+        onModelSyncMessage,
+        "modelSync:cancelWait",
+      )({ data: { id: 17 } }),
+    ).resolves.toEqual({ success: true })
+    expect(cancelWait).toHaveBeenCalledExactlyOnceWith(17)
 
     await expect(
       getRegisteredHandler(onModelSyncMessage, "modelSync:getNextRun")(),
@@ -373,6 +385,20 @@ describe("typed runtime messaging setup", () => {
     )
     expect(executeFailedOnly).toHaveBeenCalledWith(MODEL_SYNC_EXECUTION)
     expect(updateSettings).toHaveBeenCalledWith({ enableSync: false })
+    const { ModelSyncInventoryCancelled } =
+      await import("~/services/models/modelSync/execution")
+    executeSync.mockRejectedValueOnce(
+      new ModelSyncInventoryCancelled("cancelled"),
+    )
+    await expect(
+      getRegisteredHandler(
+        onModelSyncMessage,
+        "modelSync:triggerAll",
+      )({
+        data: { protectionBypassExecution: MODEL_SYNC_EXECUTION },
+        sender: OPTIONS_SENDER,
+      }),
+    ).resolves.toEqual({ success: false, cancelled: true, error: "cancelled" })
   })
 
   it("rejects model sync messages without user-command intent", async () => {

@@ -3,12 +3,13 @@ import {
   SharedRead,
   sharePendingConfigRead,
   type ScheduledReadOptions,
+  type SharedReadOptions,
 } from "~/services/apiTransport/requestScheduling"
 
 /** Owned by one read-only operation; never reused for mutation admission. */
 export type InventoryReadCache = Map<object, Map<string, SharedRead<unknown>>>
 
-export type InventoryReadOptions = ScheduledReadOptions & {
+export type InventoryReadOptions = SharedReadOptions & {
   inventoryCache?: InventoryReadCache
   operationContext?: ApiOperationContext
 }

@@ -3,6 +3,16 @@
  * Implements rate limiting using the token bucket algorithm
  */
 export class RateLimiter {
+  private reservedWrites = 0
+  private readonly wakeups = new Set<() => void>()
+  /** A cancelled write can make tokens usable before the refill timer fires. */
+  onRelease = (wake: () => void) => {
+    this.wakeups.add(wake)
+    return () => {
+      this.wakeups.delete(wake)
+    }
+  }
+
   private tokens: number
   private lastRefill: number
   private readonly capacity: number
@@ -42,21 +52,68 @@ export class RateLimiter {
     }
   }
 
+  /** Remaining wait for joint admission with the origin bucket. */
+  delayMs() {
+    return this.delayFor(this.reservedWrites + 1)
+  }
+
+  private delayFor(count: number) {
+    this.refill()
+    return Math.max(0, Math.ceil((count - this.tokens) / this.refillRate))
+  }
+
+  /**
+   * Wait before the detail read when the burst can fit both requests. Keep the
+   * next token for its write, charging each request only at actual admission.
+   * With burst one the write still waits a full interval after the read.
+   */
+  beginReadWrite() {
+    let held = false
+    const release = () => {
+      if (!held) return
+      this.reservedWrites--
+      held = false
+      for (const wake of this.wakeups) wake()
+    }
+    const readDelay = () =>
+      this.delayFor(
+        this.reservedWrites - Number(held) + Math.min(2, this.capacity),
+      )
+    return {
+      read: {
+        onRelease: this.onRelease,
+        delayMs: readDelay,
+        tryAcquire: () => {
+          if (readDelay() > 0) return false
+          this.tokens--
+          if (!held) this.reservedWrites++
+          held = true
+          return true
+        },
+      },
+      write: {
+        onRelease: this.onRelease,
+        delayMs: () => (held ? this.delayFor(1) : this.delayMs()),
+        tryAcquire: () => {
+          if (!held) return this.tryAcquire()
+          if (this.delayFor(1) > 0) return false
+          this.tokens--
+          this.reservedWrites--
+          held = false
+          return true
+        },
+      },
+      release,
+    }
+  }
+
   /**
    * Acquire a token, waiting if necessary
    * @returns Promise that resolves when a token is acquired
    */
   async acquire(): Promise<void> {
-    this.refill()
-
-    if (this.tokens >= 1) {
-      this.tokens -= 1
-      return
-    }
-
-    // Need to wait for tokens
-    const tokensNeeded = 1 - this.tokens
-    const waitTime = Math.max(tokensNeeded / this.refillRate, this.minInterval)
+    if (this.tryAcquire()) return
+    const waitTime = Math.max(this.delayMs(), this.minInterval)
 
     await new Promise((resolve) => setTimeout(resolve, waitTime))
 
@@ -71,7 +128,7 @@ export class RateLimiter {
   tryAcquire(): boolean {
     this.refill()
 
-    if (this.tokens >= 1) {
+    if (this.tokens >= this.reservedWrites + 1) {
       this.tokens -= 1
       return true
     }

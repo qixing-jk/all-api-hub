@@ -140,6 +140,20 @@ describe("Octopus auth manager", () => {
     },
   )
 
+  it("preserves a scheduled login 429 for model sync", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(new Response("limited", { status: 429 })),
+    )
+    await expect(
+      octopusAuthManager.login(
+        "https://octopus.example.com",
+        { username: "alice", password: "secret" },
+        { requestScheduling: { priority: "foreground" } },
+      ),
+    ).rejects.toMatchObject({ statusCode: 429 })
+  })
+
   it("includes the Octopus CORS hint when login returns HTTP 403", async () => {
     vi.stubGlobal(
       "fetch",

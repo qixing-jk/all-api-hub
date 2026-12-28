@@ -82,6 +82,30 @@ describe("isRetryableCheckinResult", () => {
   )
 })
 
+it("allows fresh manual verification for a confirmed DaiGua refusal and never queues a replay", () => {
+  const rejected = {
+    accountId: "a",
+    accountName: "A",
+    timestamp: 1,
+    methodId: AUTO_CHECKIN_METHOD_IDS.DaiguaDailyCheckIn,
+    status: CHECKIN_RESULT_STATUS.FAILED,
+    reasonCode: AUTO_CHECKIN_SKIP_REASON.UPSTREAM_REJECTED,
+    messageParams: { siteRetryAt: 60000 },
+  } as const
+  expect(canManuallyRetryCheckinResult(rejected)).toBe(true)
+  expect(canAutomaticallyRetryCheckinResult(rejected, rejected.methodId)).toBe(
+    false,
+  )
+  expect(
+    canManuallyRetryCheckinResult({
+      ...rejected,
+      status: CHECKIN_RESULT_STATUS.UNCERTAIN,
+      reconciliation: "unknown",
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.MUTATION_OUTCOME_UNKNOWN,
+    }),
+  ).toBe(false)
+})
+
 describe("manual retry after Xishu status failure", () => {
   const unavailable = {
     accountId: "xishu",

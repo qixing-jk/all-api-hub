@@ -8,7 +8,10 @@ beforeEach(() => {
   vi.mocked(withSiteApiRequestTask).mockClear()
 })
 
-vi.mock("~/services/apiTransport/siteRequestLimiter", () => ({
+vi.mock("~/services/apiTransport/siteRequestLimiter", async (original) => ({
+  ...(await original<
+    typeof import("~/services/apiTransport/siteRequestLimiter")
+  >()),
   reportSiteRateLimitResponse: vi.fn(),
   withSiteApiRequestTask: vi.fn(
     async (
@@ -62,30 +65,26 @@ it.each(
     vi.stubGlobal("fetch", fetchMock)
     let pending: Promise<unknown>
     if (provider === "catalog") {
-      const { fetchAIHubMixModelCatalog } = await import(
-        "~/services/apiService/aihubmix/modelCatalog"
-      )
+      const { fetchAIHubMixModelCatalog } =
+        await import("~/services/apiService/aihubmix/modelCatalog")
       pending = fetchAIHubMixModelCatalog()
     } else if (provider === "cliProxyApi") {
-      const { requestCliProxyApi } = await import(
-        "~/services/apiService/cliProxyApi"
-      )
+      const { requestCliProxyApi } =
+        await import("~/services/apiService/cliProxyApi")
       pending = requestCliProxyApi(
         { baseUrl: "https://queue.example", adminToken: "key" },
         "config",
       )
     } else if (provider === "magpie") {
-      const { requestMagpie } = await import(
-        "~/services/apiService/magpie/request"
-      )
+      const { requestMagpie } =
+        await import("~/services/apiService/magpie/request")
       pending = requestMagpie(
         { baseUrl: "https://queue.example", webKey: "key" },
         "/api/providers",
       )
     } else {
-      const { callGptLoad } = await import(
-        "~/services/apiService/gptLoad/request"
-      )
+      const { callGptLoad } =
+        await import("~/services/apiService/gptLoad/request")
       pending = callGptLoad({
         baseUrl: "https://queue.example",
         path: "/api/groups",
@@ -161,9 +160,8 @@ it.each([0, 70_000])(
   "joined Magpie callers retain the existing budget (join at %i ms)",
   async (joinAt) => {
     vi.useFakeTimers()
-    const { requestMagpie, withMagpieRequestSession } = await import(
-      "~/services/apiService/magpie/request"
-    )
+    const { requestMagpie, withMagpieRequestSession } =
+      await import("~/services/apiService/magpie/request")
     const config = withMagpieRequestSession(
       { baseUrl: "https://joined.example", webKey: "key" },
       new Map(),

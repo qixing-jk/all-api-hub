@@ -3,6 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { ManagedResourceModelSyncBatchOptions } from "~/services/apiAdapters/contracts/managedResourceModelSync"
 import { createOctopusModelSyncCapability } from "~/services/apiAdapters/managedResources/octopus/modelSync"
 import { ApiError } from "~/services/apiTransport/errors"
+import * as siteLimiter from "~/services/apiTransport/siteRequestLimiter"
+import { SiteRequestDeferred } from "~/services/apiTransport/siteRequestLimiter"
+import { RateLimiter } from "~/services/models/modelSync/rateLimiter"
 import {
   PROTECTION_BYPASS_AUTOMATIC_TRIGGERS,
   PROTECTION_BYPASS_FEATURES,
@@ -17,7 +20,9 @@ import {
   type OctopusChannel,
 } from "~/types/octopus"
 import { automaticExecution } from "~~/tests/services/protectionBypass/fixtures"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 import { modelResourceRef } from "~~/tests/test-utils/managedModelResource"
+import { createTaskLimiter } from "~~/tests/test-utils/siteRequestLease"
 
 const {
   apiListChannelsMock,
@@ -274,6 +279,153 @@ describe("runOctopusBatch", () => {
 
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it("preserves a dispatched Octopus write but never starts the next channel on queue cancellation", async () => {
+    const controller = new AbortController()
+    const requestScheduling = {
+      priority: "foreground" as const,
+      queueSignal: controller.signal,
+    }
+    fetchRemoteModelsMock.mockResolvedValue(["model-b"])
+    const sending = createDeferred<void>()
+    const finish = createDeferred<void>()
+    updateModelsMock.mockImplementationOnce(async () => {
+      sending.resolve()
+      await finish.promise
+      return { outcome: "succeeded", data: undefined, confirmedEffects: [] }
+    })
+    const batch = runOctopusBatch(
+      config,
+      [createChannel(), createChannel({ id: 2 })],
+      {
+        concurrency: 1,
+        maxRetries: 1,
+        channelProcessingTimeout: 90,
+        requestScheduling,
+      },
+    )
+    await sending.promise
+    controller.abort(new SiteRequestDeferred())
+    finish.resolve()
+    const result = await batch
+    expect(fetchRemoteModelsMock).toHaveBeenCalledOnce()
+    expect(updateModelsMock).toHaveBeenCalledOnce()
+    expect(updateModelsMock.mock.calls[0]?.[3].requestScheduling).toMatchObject(
+      { ...requestScheduling, deadlineAt: expect.any(Number) },
+    )
+    expect(result.items).toMatchObject([
+      { ok: true },
+      { ok: false, attempts: 0 },
+    ])
+  })
+
+  it.each(["read", "write"])(
+    "keeps a confirmed 429 on the last Octopus %s attempt",
+    async (stage) => {
+      if (stage === "read")
+        fetchRemoteModelsMock.mockRejectedValueOnce(
+          new ApiError("limited", 429),
+        )
+      else {
+        fetchRemoteModelsMock.mockResolvedValueOnce(["model-b"])
+        updateModelsMock.mockResolvedValueOnce({
+          outcome: "rejected",
+          diagnostic: { message: "limited", statusCode: 429 },
+        })
+      }
+      const result = await runOctopusBatch(config, [createChannel()], {
+        concurrency: 1,
+        maxRetries: 0,
+        requestScheduling: { priority: "foreground" },
+      })
+      expect(result.items[0]).toMatchObject({
+        ok: false,
+        httpStatus: 429,
+        attempts: 1,
+      })
+    },
+  )
+
+  it.each([undefined, 45000])(
+    "reports a rejected write and never replays a deferred login (%s)",
+    async (delay) => {
+      vi.useFakeTimers()
+      const retryAt = delay && Date.now() + delay
+      fetchRemoteModelsMock.mockResolvedValue(["model-b"])
+      updateModelsMock.mockResolvedValue({
+        outcome: "rejected",
+        diagnostic: {
+          message: "HTTP 401: Unauthorized",
+          statusCode: 401,
+          raw: new SiteRequestDeferred(retryAt),
+        },
+      })
+      const batch = runOctopusBatch(config, [createChannel()], {
+        concurrency: 1,
+        maxRetries: 2,
+      })
+      await vi.runAllTimersAsync()
+      const result = await batch
+      expect(updateModelsMock).toHaveBeenCalledOnce()
+      expect(result.items[0]).toMatchObject({
+        ok: false,
+        httpStatus: 401,
+        attempts: 1,
+        message: "HTTP 401: Unauthorized",
+      })
+      expect(result.items[0]?.retryAt).toBe(retryAt)
+    },
+  )
+
+  it("records cancellation of an unsent Octopus write without retrying", async () => {
+    fetchRemoteModelsMock.mockResolvedValueOnce(["model-b"])
+    updateModelsMock.mockRejectedValueOnce(new SiteRequestDeferred())
+    const result = await runOctopusBatch(config, [createChannel()], {
+      concurrency: 1,
+      maxRetries: 2,
+    })
+    expect(updateModelsMock).toHaveBeenCalledOnce()
+    expect(result.items[0]).toMatchObject({
+      ok: false,
+      attempts: 1,
+      oldModels: ["model-a"],
+      message: "common:status.cancelled",
+    })
+  })
+
+  it("stops Octopus retry delays as soon as queued work is cancelled", async () => {
+    vi.useFakeTimers()
+    const controller = new AbortController()
+    fetchRemoteModelsMock.mockRejectedValueOnce(new Error("offline"))
+    const batch = runOctopusBatch(config, [createChannel()], {
+      concurrency: 1,
+      maxRetries: 2,
+      requestScheduling: {
+        priority: "foreground",
+        queueSignal: controller.signal,
+      },
+    })
+    await vi.advanceTimersByTimeAsync(10)
+    controller.abort(new SiteRequestDeferred())
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await batch).toMatchObject({ items: [{ ok: false, attempts: 1 }] })
+    expect(fetchRemoteModelsMock).toHaveBeenCalledOnce()
+  })
+
+  it("does not replay a deferred Octopus model read", async () => {
+    const retryAt = Date.now() + 180000
+    fetchRemoteModelsMock.mockRejectedValueOnce(
+      new SiteRequestDeferred(retryAt),
+    )
+    const result = await runOctopusBatch(config, [createChannel()], {
+      concurrency: 1,
+      maxRetries: 1,
+      requestScheduling: { priority: "foreground" },
+    })
+    expect(fetchRemoteModelsMock).toHaveBeenCalledOnce()
+    expect(result.items[0]).toMatchObject({ ok: false, attempts: 1, retryAt })
+    expect(result.statistics.limitedCount).toBe(1)
   })
 
   it("syncs a native Octopus channel without a converted carrier and preserves its probe settings", async () => {
@@ -720,6 +872,60 @@ describe("runOctopusBatch", () => {
     expect(loggerErrorMock).toHaveBeenCalled()
   })
 
+  it.each([0, 2, 3, 4])(
+    "honors a %i second timeout while a burst-one write waits for its next token",
+    async (timeout) => {
+      vi.useFakeTimers()
+      const budget = new RateLimiter(20, 1)
+      const limit = createTaskLimiter({
+        maxConcurrentPerSite: 2,
+        requestsPerMinute: 120,
+        burst: 5,
+      })
+      const sent = vi.fn(async () => ({
+        outcome: "succeeded",
+        data: undefined,
+        confirmedEffects: [],
+      }))
+      fetchRemoteModelsMock.mockResolvedValue(["model-b"])
+      updateModelsMock.mockImplementationOnce(
+        async (_config, _ref, _models, { signal, requestScheduling }) => {
+          const pair = budget.beginReadWrite()
+          try {
+            await limit(config.baseUrl, async () => {}, signal, {
+              ...requestScheduling,
+              budget: pair.read,
+            })
+            return await limit(config.baseUrl, sent, signal, {
+              ...requestScheduling,
+              budget: pair.write,
+            })
+          } finally {
+            pair.release()
+          }
+        },
+      )
+      const run = runOctopusBatch(config, [createChannel()], {
+        concurrency: 1,
+        maxRetries: 0,
+        channelProcessingTimeout: timeout,
+        requestScheduling: { priority: "foreground", budget },
+      })
+      await vi.advanceTimersByTimeAsync(5000)
+      const result = await run
+      if (timeout > 0 && timeout <= 3) {
+        expect(sent).not.toHaveBeenCalled()
+        expect(result.items[0]).toMatchObject({
+          ok: false,
+          message: "managedSiteModelSync:execution.errors.channelTimeout",
+        })
+      } else {
+        expect(sent).toHaveBeenCalledOnce()
+        expect(result.items[0]?.ok).toBe(true)
+      }
+    },
+  )
+
   it("marks a channel failed when per-channel processing exceeds the configured timeout", async () => {
     vi.useFakeTimers()
     try {
@@ -952,6 +1158,16 @@ describe("runOctopusBatch", () => {
   it.each(["partial", "uncertain"] as const)(
     "reconciles and never replays a %s write",
     async (outcome) => {
+      const retryAt = Date.now() + 45000
+      const cooldown = vi
+        .spyOn(siteLimiter, "getSiteCooldown")
+        .mockReturnValue(retryAt)
+      // Reconciliation may have waited long enough for the original cooldown to expire.
+      apiListChannelsMock.mockImplementation(async () => {
+        cooldown.mockReturnValue(undefined)
+        return []
+      })
+      const diagnostic = { message: `${outcome} write`, statusCode: 429 }
       fetchRemoteModelsMock.mockResolvedValue(["model-b"])
       updateModelsMock.mockResolvedValue(
         outcome === "partial"
@@ -965,11 +1181,11 @@ describe("runOctopusBatch", () => {
                 },
               ],
               completion: "uncertain",
-              diagnostic: { message: `${outcome} write` },
+              diagnostic,
             }
           : {
               outcome,
-              diagnostic: { message: `${outcome} write` },
+              diagnostic,
             },
       )
 
@@ -978,8 +1194,10 @@ describe("runOctopusBatch", () => {
         maxRetries: 2,
       })
 
+      cooldown.mockRestore()
       expect(updateModelsMock).toHaveBeenCalledTimes(1)
       expect(apiListChannelsMock).toHaveBeenCalledTimes(2)
+      expect(result.statistics.limitedCount).toBe(1)
       expect(result.items).toEqual([
         expect.objectContaining({
           resourceRef: modelResourceRef(1, {
@@ -988,6 +1206,8 @@ describe("runOctopusBatch", () => {
           }),
           ok: false,
           attempts: 1,
+          httpStatus: 429,
+          retryAt,
           message: `${outcome} write`,
         }),
       ])

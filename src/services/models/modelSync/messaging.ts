@@ -52,20 +52,26 @@ type ModelSyncUpstreamModelOptions = Awaited<
 >
 
 type ModelSyncMutationResponse =
-  | { success: true }
-  | { success: false; error: string }
+  { success: true } | { success: false; error: string }
+
+type ModelSyncResponse = RuntimeMessageResponse<ExecutionResult> & {
+  cancelled?: boolean
+}
 
 interface ModelSyncProtocolMap {
+  [ModelSyncMessageTypes.CancelWait](data: {
+    id: number
+  }): ModelSyncMutationResponse
   [ModelSyncMessageTypes.GetNextRun](): RuntimeMessageResponse<ModelSyncNextRun>
   [ModelSyncMessageTypes.TriggerAll](
     data: ModelSyncTriggerRequest,
-  ): RuntimeMessageResponse<ExecutionResult>
+  ): ModelSyncResponse
   [ModelSyncMessageTypes.TriggerSelected](
     data: ModelSyncTriggerSelectedRequest,
-  ): RuntimeMessageResponse<ExecutionResult>
+  ): ModelSyncResponse
   [ModelSyncMessageTypes.TriggerFailedOnly](
     data: ModelSyncTriggerRequest,
-  ): RuntimeMessageResponse<ExecutionResult>
+  ): ModelSyncResponse
   [ModelSyncMessageTypes.GetLastExecution](): RuntimeMessageResponse<ExecutionHistoryResult | null>
   [ModelSyncMessageTypes.GetProgress](): RuntimeMessageResponse<ScopedExecutionProgress | null>
   [ModelSyncMessageTypes.UpdateSettings](

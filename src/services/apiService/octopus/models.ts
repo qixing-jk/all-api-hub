@@ -13,7 +13,10 @@ const logger = createLogger("OctopusAPI")
 export async function fetchRemoteModels(
   config: OctopusConfig,
   channelData: OctopusFetchModelInput,
-  options?: Pick<OctopusRequestInit, "signal" | "protectionBypassExecution">,
+  options?: Pick<
+    OctopusRequestInit,
+    "signal" | "protectionBypassExecution" | "requestScheduling"
+  >,
 ): Promise<string[]> {
   try {
     const result = await fetchOctopusApi<string[]>(
@@ -24,6 +27,7 @@ export async function fetchRemoteModels(
       },
       {
         signal: options?.signal,
+        requestScheduling: options?.requestScheduling,
         protectionBypassExecution: options?.protectionBypassExecution,
       },
     )

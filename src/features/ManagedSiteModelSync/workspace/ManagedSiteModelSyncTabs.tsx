@@ -142,6 +142,7 @@ export function ManagedSiteModelSyncTabs({
             activeAction={activeAction}
             isRefreshing={isManualRefreshPending}
             failedCount={retryableFailedRefs.length}
+            includesLimited={!!lastExecution?.statistics.limitedCount}
             onRunAll={handleRunAll}
             onRetryFailed={() => void handleRetryFailed(retryableFailedRefs)}
             onRefresh={handleRefresh}

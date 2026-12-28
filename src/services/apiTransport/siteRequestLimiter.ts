@@ -2,8 +2,14 @@ import {
   getSiteRequestBudget,
   type SiteRequestBudget,
 } from "~/services/accountSiteDefinitions/requestLimits"
-import { REQUEST_SCHEDULING_PRIORITIES } from "~/services/apiTransport/requestScheduling"
-import type { RequestScheduling } from "~/services/apiTransport/requestScheduling"
+import { composeAbortSignals } from "~/services/apiTransport/abortableTask"
+import {
+  REQUEST_SCHEDULING_PRIORITIES,
+  SITE_REQUEST_SOURCES,
+  SITE_REQUEST_WAIT_REASONS,
+  type RequestScheduling,
+  type SiteRequestWait,
+} from "~/services/apiTransport/requestScheduling"
 import { isTestMode } from "~/utils/core/environment"
 import { normalizeUrlForOriginKey } from "~/utils/core/urlParsing"
 
@@ -15,7 +21,20 @@ type SiteRequestLimiterConfig = {
   burst: number
 }
 
+/** No transport was started for this queue item. */
+export class SiteRequestDeferred extends Error {
+  readonly dispatched = false
+  constructor(readonly retryAt?: number) {
+    super("Site request deferred before dispatch")
+  }
+}
+
 type QueueItem = {
+  queuedAt: number
+  id: number
+  wait?: SiteRequestWait
+  expiry?: ReturnType<typeof setTimeout>
+  unsubscribeBudget?: () => void
   /** A token-only admission runs inside a slot already held by the caller. */
   task?: () => SiteRequestLease<unknown>
   resolve: (value: unknown) => void
@@ -75,7 +94,19 @@ export function resolveSiteRequestLimitKey(baseUrl: string): string {
 const getAbortReason = (signal: AbortSignal): unknown =>
   signal.reason ?? new DOMException("The operation was aborted", "AbortError")
 
+// Observers may render or broadcast progress but must never prevent dispatch or cancellation.
+const notifyWait = (item: QueueItem, wait: SiteRequestWait | undefined) => {
+  try {
+    item.scheduling?.onWait?.(wait, item.id)
+  } catch {
+    /* The queue retains ownership. */
+  }
+}
+
 const detachAbortListener = (item: QueueItem): void => {
+  clearTimeout(item.expiry)
+  item.unsubscribeBudget?.()
+  if (item.wait) notifyWait(item, undefined)
   if (!item.signal || !item.abortListener) return
 
   item.signal.removeEventListener("abort", item.abortListener)
@@ -152,6 +183,21 @@ export function createSiteRequestLeaseLimiter(
   )
   const states = new Map<string, SiteLimiterState>()
 
+  let sequence = 0
+  const listeners = new Set<() => void>()
+  const observations = {
+    cooldown(key: string) {
+      const until = states.get(key)?.pausedUntil
+      return until && until > Date.now() ? until : undefined
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+  }
+
   const runWithoutLimit = async <T>(
     task: () => SiteRequestLease<T>,
   ): Promise<T> => {
@@ -171,6 +217,7 @@ export function createSiteRequestLeaseLimiter(
       return await runWithoutLimit(task)
     }
     return Object.assign(unlimited, {
+      ...observations,
       pause: (_key: string, _retryAfter?: string) => {},
       reserveInLease: async (_key: string, signal?: AbortSignal) => {
         signal?.throwIfAborted()
@@ -281,14 +328,53 @@ export function createSiteRequestLeaseLimiter(
     )
   }
 
+  const observeQueue = (
+    state: SiteLimiterState,
+    reason: SiteRequestWait["reason"],
+    earliestAt?: number,
+  ) => {
+    for (const item of state.queue) {
+      if (
+        !item.scheduling?.onWait ||
+        (item.wait?.reason === reason && item.wait.earliestAt === earliestAt)
+      )
+        continue
+      item.wait = {
+        id: item.id,
+        source: item.scheduling.source ?? SITE_REQUEST_SOURCES.Request,
+        queuedAt: item.queuedAt,
+        reason,
+        earliestAt,
+      }
+      notifyWait(item, item.wait)
+    }
+  }
+
   const schedule = (key: string, state: SiteLimiterState): void => {
     if (state.timer) {
       clearTimeout(state.timer)
       state.timer = undefined
     }
 
-    const pauseMs = state.pausedUntil - Date.now()
+    const now = Date.now()
+    const pauseMs = state.pausedUntil - now
+    for (let index = state.queue.length - 1; index >= 0; index--) {
+      const item = state.queue[index]!
+      const deadline = item.scheduling?.deadlineAt ?? Infinity
+      if (
+        deadline > now &&
+        (pauseMs <= 0 ||
+          (!item.scheduling?.deferOnCooldown && deadline > state.pausedUntil))
+      )
+        continue
+      state.queue.splice(index, 1)
+      detachAbortListener(item)
+      item.reject(
+        new SiteRequestDeferred(pauseMs > 0 ? state.pausedUntil : undefined),
+      )
+    }
     if (pauseMs > 0 && state.queue.length > 0) {
+      observeQueue(state, SITE_REQUEST_WAIT_REASONS.Cooldown, state.pausedUntil)
       state.timer = setTimeout(
         () => {
           state.timer = undefined
@@ -313,20 +399,43 @@ export function createSiteRequestLeaseLimiter(
       // Waiting foreground work jumps the declared queue order, and keeps one
       // token and one concurrency slot out of reach of a background turn, so an
       // automatic scan can never turn a user action into a delayed request.
+      let budgetDelay = Infinity
+      const ready = (item: QueueItem) => {
+        if (!hasSlot && item.task) return false
+        const delay = item.scheduling?.budget?.delayMs() ?? 0
+        if (delay === 0) return true
+        budgetDelay = Math.min(budgetDelay, delay)
+        return false
+      }
       const foregroundIndex = state.queue.findIndex(
         (item) =>
-          (hasSlot || !item.task) &&
+          ready(item) &&
           item.scheduling?.priority !==
             REQUEST_SCHEDULING_PRIORITIES.Background,
       )
       const hasForegroundWork = foregroundIndex >= 0
       const backgroundIndex = state.queue.findIndex(
         (item) =>
-          (hasSlot || !item.task) &&
+          ready(item) &&
           item.scheduling?.priority ===
             REQUEST_SCHEDULING_PRIORITIES.Background,
       )
-      if (!hasForegroundWork && backgroundIndex < 0) break
+      if (!hasForegroundWork && backgroundIndex < 0) {
+        if (Number.isFinite(budgetDelay)) {
+          observeQueue(
+            state,
+            SITE_REQUEST_WAIT_REASONS.Budget,
+            Date.now() + budgetDelay,
+          )
+          state.timer = setTimeout(
+            () => schedule(key, state),
+            Math.min(budgetDelay, MAX_TIMER_DELAY_MS),
+          )
+          return
+        }
+        observeQueue(state, SITE_REQUEST_WAIT_REASONS.Capacity)
+        break
+      }
       const backgroundTakesTurn =
         hasForegroundWork &&
         backgroundIndex >= 0 &&
@@ -348,12 +457,20 @@ export function createSiteRequestLeaseLimiter(
           1,
           Math.ceil((1 - state.tokens) / refillRatePerMs),
         )
+        observeQueue(
+          state,
+          SITE_REQUEST_WAIT_REASONS.Budget,
+          Date.now() + waitMs,
+        )
         state.timer = setTimeout(() => {
           state.timer = undefined
           schedule(key, state)
         }, waitMs)
         return
       }
+
+      const budget = state.queue[index]?.scheduling?.budget
+      if (budget && !budget.tryAcquire()) continue
 
       // Abort dispatch is synchronous: queued handlers remove their item before
       // this turn, and this turn detaches the handler before starting the task.
@@ -411,6 +528,8 @@ export function createSiteRequestLeaseLimiter(
 
     return await new Promise<T>((resolve, reject) => {
       const item: QueueItem = {
+        id: ++sequence,
+        queuedAt: Date.now(),
         task,
         resolve: (value) => resolve(value as T),
         reject,
@@ -431,6 +550,15 @@ export function createSiteRequestLeaseLimiter(
         signal.addEventListener("abort", item.abortListener, { once: true })
       }
 
+      if (scheduling?.deadlineAt !== undefined) {
+        item.expiry = setTimeout(
+          () => schedule(key, state),
+          Math.max(0, scheduling.deadlineAt - Date.now()),
+        )
+      }
+      item.unsubscribeBudget = scheduling?.budget?.onRelease?.(() =>
+        schedule(key, state),
+      )
       state.queue.push(item)
       schedule(key, state)
     })
@@ -444,6 +572,7 @@ export function createSiteRequestLeaseLimiter(
   ) => enqueue(key, task, signal, scheduling, siteType)
 
   return Object.assign(admit, {
+    ...observations,
     reserveInLease: (
       key: string,
       signal?: AbortSignal,
@@ -475,7 +604,17 @@ export function createSiteRequestLeaseLimiter(
           ? serverDelay
           : backoff * (1 + Math.random() * RATE_LIMIT_BACKOFF.jitterRatio)
       state.backoffAttempts += 1
-      state.pausedUntil = Math.max(state.pausedUntil, Date.now() + delay)
+      const until = Math.max(state.pausedUntil, Date.now() + Math.ceil(delay))
+      const changed = until !== state.pausedUntil
+      state.pausedUntil = until
+      if (changed)
+        for (const listener of listeners) {
+          try {
+            listener()
+          } catch {
+            /* A detached UI cannot interrupt scheduling. */
+          }
+        }
       schedule(key, state)
     },
   })
@@ -523,6 +662,16 @@ export function reserveSiteRequestTokenInLease(
   )
 }
 
+/** Read the currently enforced deadline in this execution context. */
+export function getSiteCooldown(url: string) {
+  return productionSiteRequestLeaseLimiter.cooldown(
+    resolveSiteRequestLimitKey(url),
+  )
+}
+
+/** Re-read the relevant origin when the server extends its pause. */
+export const subscribeSiteCooldown = productionSiteRequestLeaseLimiter.subscribe
+
 /** Shares server throttling feedback across callers of the actual API origin. */
 export function reportSiteRateLimit(key: string, retryAfter?: string): void {
   productionSiteRequestLeaseLimiter.pause(key, retryAfter)
@@ -548,21 +697,26 @@ export async function withSiteApiRequestTask<T>(
   scheduling?: RequestScheduling,
   siteType?: string,
 ): Promise<T> {
-  return await withSiteApiRequestLease(
-    resolveSiteRequestLimitKey(url),
-    () => {
-      signal?.throwIfAborted()
-      const result = Promise.resolve(task())
-      return {
-        result,
-        completion: result.then(
-          () => undefined,
-          () => undefined,
-        ),
-      }
-    },
-    signal,
-    scheduling,
-    siteType,
-  )
+  const admission = composeAbortSignals([signal, scheduling?.queueSignal])
+  try {
+    return await withSiteApiRequestLease(
+      resolveSiteRequestLimitKey(url),
+      () => {
+        signal?.throwIfAborted()
+        const result = Promise.resolve(task())
+        return {
+          result,
+          completion: result.then(
+            () => undefined,
+            () => undefined,
+          ),
+        }
+      },
+      admission.signal,
+      scheduling,
+      siteType,
+    )
+  } finally {
+    admission.dispose()
+  }
 }

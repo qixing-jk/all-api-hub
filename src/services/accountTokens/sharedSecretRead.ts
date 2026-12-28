@@ -2,6 +2,7 @@ import { hasUsableApiTokenKey } from "~/services/accountTokens/apiTokenKey"
 import {
   SharedRead,
   type ScheduledReadOptions,
+  type SharedReadOptions,
 } from "~/services/apiTransport/requestScheduling"
 
 export type SecretReadEntry = {
@@ -9,7 +10,7 @@ export type SecretReadEntry = {
   secret?: string
 }
 
-export type SecretReadOptions = ScheduledReadOptions & {
+export type SecretReadOptions = SharedReadOptions & {
   executionScope?: string
   onCacheHit?: () => void
 }

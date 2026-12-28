@@ -23,6 +23,7 @@ interface ActionBarProps {
   activeAction?: ManagedSiteModelSyncAction | null
   isRefreshing?: boolean
   failedCount: number
+  includesLimited?: boolean
   onRunAll: () => void
   onRetryFailed: () => void
   onRefresh: () => void
@@ -35,6 +36,7 @@ interface ActionBarProps {
  * @param props.activeAction Identifies the action awaiting its execution promise.
  * @param props.isRefreshing Shows refresh progress while the latest snapshot is being reloaded.
  * @param props.failedCount Number of failed items eligible for retry.
+ * @param props.includesLimited Indicates that the retry selection contains rate-limited channels.
  * @param props.onRunAll Handler to run all channels.
  * @param props.onRetryFailed Handler to retry failed executions.
  * @param props.onRefresh Handler to refresh execution results.
@@ -44,6 +46,7 @@ export default function ActionBar({
   activeAction,
   isRefreshing,
   failedCount,
+  includesLimited,
   onRunAll,
   onRetryFailed,
   onRefresh,
@@ -78,8 +81,12 @@ export default function ActionBar({
           }
         >
           {activeAction === MANAGED_SITE_MODEL_SYNC_ACTIONS.RETRY_FAILED
-            ? t("execution.actions.retryingFailed")
-            : t("execution.actions.retryFailed")}
+            ? includesLimited
+              ? t("common:status.retrying")
+              : t("execution.actions.retryingFailed")
+            : includesLimited
+              ? t("common:siteWait.retryUnfinished")
+              : t("execution.actions.retryFailed")}
         </Button>
         <Button
           onClick={onRefresh}

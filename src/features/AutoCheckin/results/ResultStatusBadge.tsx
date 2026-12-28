@@ -2,6 +2,7 @@ import {
   CircleCheck,
   CircleMinus,
   CircleX,
+  Clock,
   TriangleAlert,
   type LucideIcon,
 } from "lucide-react"
@@ -28,16 +29,33 @@ function renderResultBadge(Icon: LucideIcon, label: string, className: string) {
   )
 }
 
+export const CHECKIN_LIMIT_STATES = {
+  Waiting: "waiting",
+  Expired: "expired",
+} as const
+
 /** Shared result badge for execution history and adaptation reports. */
 export default function ResultStatusBadge({
   status,
   label,
+  limit,
 }: {
   status: CheckinResultStatus
   /** Allows historical feedback to avoid presenting a success as the current command. */
   label?: string
+  limit?: (typeof CHECKIN_LIMIT_STATES)[keyof typeof CHECKIN_LIMIT_STATES]
 }) {
   const { t } = useTranslation("autoCheckin")
+  if (limit)
+    return renderResultBadge(
+      Clock,
+      limit === CHECKIN_LIMIT_STATES.Waiting
+        ? t("common:siteWait.limited")
+        : t("common:siteWait.wasLimited"),
+      limit === CHECKIN_LIMIT_STATES.Waiting
+        ? "bg-warning-soft text-warning-soft-foreground"
+        : "bg-muted text-secondary-foreground",
+    )
   switch (status) {
     case CHECKIN_RESULT_STATUS.SUCCESS:
       return renderResultBadge(

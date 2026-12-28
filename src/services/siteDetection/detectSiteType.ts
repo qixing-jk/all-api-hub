@@ -10,12 +10,24 @@ import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request
 import { detectsPmplan } from "~/services/apiService/pmplan/detection"
 import { SUB2API_AUTH_ME_ENDPOINT } from "~/services/apiService/sub2api/type"
 import {
+  composeAbortSignals,
   createDeferredAbortDeadline,
   runAbortableTask,
 } from "~/services/apiTransport/abortableTask"
 import { ApiError } from "~/services/apiTransport/errors"
+import {
+  publicProbeScheduling,
+  readPublicProbe,
+} from "~/services/apiTransport/publicProbe"
 import { bindApiTransportRequest } from "~/services/apiTransport/recovery"
+import { reportRemoteRateLimit } from "~/services/apiTransport/remoteRateLimit"
 import { fetchApi } from "~/services/apiTransport/request"
+import type { RequestScheduling } from "~/services/apiTransport/requestScheduling"
+import {
+  getSiteCooldown,
+  SiteRequestDeferred,
+  withSiteApiRequestTask,
+} from "~/services/apiTransport/siteRequestLimiter"
 import {
   API_DIRECT_REQUEST_REASONS,
   type ApiTransportResponse,
@@ -29,6 +41,11 @@ import {
 import { safeRandomUUID } from "~/utils/core/identifier"
 import { createLogger } from "~/utils/core/logger"
 
+/** Local-only controls travel with the existing attempt guard across detection sources. */
+type ProbeGuard = (() => boolean) & {
+  probeSignal?: AbortSignal
+  probeScheduling?: RequestScheduling
+}
 const logger = createLogger("DetectSiteType")
 const COMPAT_USER_ID_HEADER_MESSAGE_RULES =
   getAccountSiteCompatUserIdHeaderRules().map(({ headerName, siteType }) => ({
@@ -41,6 +58,15 @@ const COMPAT_USER_ID_HEADER_MESSAGE_RULES =
 const VOAPI_V2_USER_INFO_ENDPOINT = "/api/user/info"
 const PUBLIC_PROBE_TIMEOUT_MS = 5_000
 
+/** A confirmed refusal came from a dispatched browser read. */
+class TitleRateLimitError extends Error {
+  readonly dispatched = true
+  readonly statusCode = 429
+  constructor(readonly retryAt?: number) {
+    super("HTTP 429")
+  }
+}
+
 /**
  * Fetch the raw HTML title from the site root.
  *
@@ -50,6 +76,7 @@ export const fetchSiteOriginalTitle = async (
   url: string,
   protectionBypassExecution?: ProtectionBypassExecution,
   signal?: AbortSignal,
+  scheduling = publicProbeScheduling,
 ) => {
   const parseTitle = (html: string) => {
     const match = html.match(/<title>(.*?)<\/title>/i) // simple, case-insensitive title extract
@@ -63,18 +90,28 @@ export const fetchSiteOriginalTitle = async (
   try {
     if (protectionBypassExecution && (await canUseTempWindowFetch())) {
       signal?.throwIfAborted()
-      const tempResult = await tempWindowFetch({
-        originUrl: fetchUrl,
+      const tempResult = await withSiteApiRequestTask(
         fetchUrl,
-        responseType: "text",
-        fetchOptions: {
-          credentials: "include",
-          cache: "no-store",
-        },
-        requestId: tempRequestId,
-        protectionBypassExecution,
-      })
+        async () => {
+          const result = await tempWindowFetch({
+            originUrl: fetchUrl,
+            fetchUrl,
+            responseType: "text",
+            fetchOptions: {
+              credentials: "include",
+              cache: "no-store",
+            },
+            requestId: tempRequestId,
+            protectionBypassExecution,
+          })
 
+          if (reportRemoteRateLimit(fetchUrl, result))
+            throw new TitleRateLimitError(getSiteCooldown(fetchUrl))
+          return result
+        },
+        signal,
+        scheduling,
+      )
       if (tempResult?.success && typeof tempResult.data === "string") {
         const title = parseTitle(tempResult.data)
         logger.debug("原始 document title (temp context)", { title })
@@ -82,6 +119,11 @@ export const fetchSiteOriginalTitle = async (
       }
     }
   } catch (error) {
+    if (
+      error instanceof SiteRequestDeferred ||
+      error instanceof TitleRateLimitError
+    )
+      throw error
     logger.warn("temp context title fetch failed, fallback", error)
   }
 
@@ -93,6 +135,7 @@ export const fetchSiteOriginalTitle = async (
         baseUrl: url,
         auth: { authType: AuthTypeEnum.None },
         abortSignal: signal,
+        requestScheduling: scheduling,
         protectionBypassExecution,
       },
       API_DIRECT_REQUEST_REASONS.CallerManaged,
@@ -192,7 +235,7 @@ async function detectNewApiFamilySiteType(
   }: {
     statusIdentifiesNewApi: boolean
     authType: AuthTypeEnum.Cookie | AuthTypeEnum.None
-    isCurrent?: () => boolean
+    isCurrent?: ProbeGuard
     protectionBypassExecution?: ProtectionBypassExecution
     deferNewApi?: () => void
     signal?: AbortSignal
@@ -202,9 +245,10 @@ async function detectNewApiFamilySiteType(
   let observedIdentity = false
   // The anonymous probe must not wait out a long origin cooldown after a 429.
   const deadline =
-    authType === AuthTypeEnum.None && !signal
+    authType === AuthTypeEnum.None
       ? createDeferredAbortDeadline(PUBLIC_PROBE_TIMEOUT_MS)
       : undefined
+  const combined = composeAbortSignals([signal, deadline?.signal])
   deadline?.start()
   try {
     await newApiFamilyRequests.data<unknown>(
@@ -212,7 +256,9 @@ async function detectNewApiFamilySiteType(
         {
           baseUrl: url,
           auth: { authType },
-          abortSignal: signal ?? deadline?.signal,
+          abortSignal: combined.signal,
+          requestScheduling:
+            isCurrent?.probeScheduling ?? publicProbeScheduling,
           protectionBypassExecution,
           ...(isCurrent ? { isRequestCurrent: isCurrent } : {}),
         },
@@ -246,6 +292,7 @@ async function detectNewApiFamilySiteType(
       throw error
     }
   } finally {
+    combined.dispose()
     deadline?.dispose()
   }
   if (!identifiesNewApi) return SITE_TYPES.UNKNOWN
@@ -273,30 +320,38 @@ function isJsonObject(value: unknown): value is Record<string, unknown> {
 async function detectSub2ApiFromAuthEndpoint(
   url: string,
   signal?: AbortSignal,
+  scheduling = publicProbeScheduling,
 ): Promise<AccountSiteType> {
   try {
-    const response = await fetch(new URL(SUB2API_AUTH_ME_ENDPOINT, url), {
-      signal,
-      method: "GET",
-      cache: "no-store",
-      credentials: "omit",
-    })
+    return await readPublicProbe(
+      new URL(SUB2API_AUTH_ME_ENDPOINT, url),
+      {
+        signal,
+        method: "GET",
+        cache: "no-store",
+        credentials: "omit",
+      },
+      async (response): Promise<AccountSiteType> => {
+        const contentType = response.headers.get("content-type") || ""
+        if (!/\bjson\b/i.test(contentType)) {
+          return SITE_TYPES.UNKNOWN
+        }
 
-    const contentType = response.headers.get("content-type") || ""
-    if (!/\bjson\b/i.test(contentType)) {
-      return SITE_TYPES.UNKNOWN
-    }
-
-    const responseBody = (await response.json()) as unknown
-    const hasSub2ApiAuthFailureEnvelope =
-      response.status === 401 &&
-      isJsonObject(responseBody) &&
-      responseBody.code === "UNAUTHORIZED" &&
-      responseBody.message === "Authorization header is required" &&
-      Object.keys(responseBody).length === 2
-    if (hasSub2ApiAuthFailureEnvelope) {
-      return SITE_TYPES.SUB2API
-    }
+        const responseBody = (await response.json()) as unknown
+        const hasSub2ApiAuthFailureEnvelope =
+          response.status === 401 &&
+          isJsonObject(responseBody) &&
+          responseBody.code === "UNAUTHORIZED" &&
+          responseBody.message === "Authorization header is required" &&
+          Object.keys(responseBody).length === 2
+        if (hasSub2ApiAuthFailureEnvelope) {
+          return SITE_TYPES.SUB2API
+        }
+        return SITE_TYPES.UNKNOWN
+      },
+      scheduling,
+      PUBLIC_PROBE_TIMEOUT_MS,
+    )
   } catch (error) {
     logger.debug("Sub2API auth endpoint probe failed", { url, error })
   }
@@ -316,36 +371,44 @@ async function detectSub2ApiFromAuthEndpoint(
 async function detectVoApiV2FromProtectedEndpoint(
   url: string,
   signal?: AbortSignal,
+  scheduling = publicProbeScheduling,
 ): Promise<AccountSiteType> {
   try {
-    const response = await fetch(new URL(VOAPI_V2_USER_INFO_ENDPOINT, url), {
-      signal,
-      method: "GET",
-      cache: "no-store",
-      credentials: "omit",
-    })
+    return await readPublicProbe(
+      new URL(VOAPI_V2_USER_INFO_ENDPOINT, url),
+      {
+        signal,
+        method: "GET",
+        cache: "no-store",
+        credentials: "omit",
+      },
+      async (response): Promise<AccountSiteType> => {
+        const contentType = response.headers.get("content-type") || ""
+        if (!/\bjson\b/i.test(contentType)) {
+          return SITE_TYPES.UNKNOWN
+        }
 
-    const contentType = response.headers.get("content-type") || ""
-    if (!/\bjson\b/i.test(contentType)) {
-      return SITE_TYPES.UNKNOWN
-    }
+        const responseBody = (await response.json()) as unknown
+        if (!isJsonObject(responseBody)) {
+          return SITE_TYPES.UNKNOWN
+        }
 
-    const responseBody = (await response.json()) as unknown
-    if (!isJsonObject(responseBody)) {
-      return SITE_TYPES.UNKNOWN
-    }
+        const code = responseBody.code
+        const hasAccountInfoEnvelope =
+          response.ok &&
+          code === 0 &&
+          isJsonObject(responseBody.data) &&
+          ("basicBalance" in responseBody.data ||
+            "bindBalance" in responseBody.data)
 
-    const code = responseBody.code
-    const hasAccountInfoEnvelope =
-      response.ok &&
-      code === 0 &&
-      isJsonObject(responseBody.data) &&
-      ("basicBalance" in responseBody.data ||
-        "bindBalance" in responseBody.data)
-
-    if (hasAccountInfoEnvelope) {
-      return SITE_TYPES.VO_API_V2
-    }
+        if (hasAccountInfoEnvelope) {
+          return SITE_TYPES.VO_API_V2
+        }
+        return SITE_TYPES.UNKNOWN
+      },
+      scheduling,
+      PUBLIC_PROBE_TIMEOUT_MS,
+    )
   } catch (error) {
     logger.debug("VoAPI v2 protected endpoint probe failed", { url, error })
   }
@@ -424,7 +487,7 @@ const NO_STATUS_SIGNALS: PublicSiteStatusSignals = {
 async function fetchPublicSiteStatusSignals(
   url: string,
   protectionBypassExecution?: ProtectionBypassExecution,
-  isCurrent?: () => boolean,
+  isCurrent?: ProbeGuard,
   signal?: AbortSignal,
 ): Promise<PublicSiteStatusSignals> {
   const fallback = { ...NO_STATUS_SIGNALS }
@@ -438,6 +501,8 @@ async function fetchPublicSiteStatusSignals(
           auth: { authType: AuthTypeEnum.None },
           requestTimeoutMs: PUBLIC_PROBE_TIMEOUT_MS,
           abortSignal: signal,
+          requestScheduling:
+            isCurrent?.probeScheduling ?? publicProbeScheduling,
           ...(attempt ? { protectionBypassExecution: attempt } : {}),
         },
         API_DIRECT_REQUEST_REASONS.CallerManaged,
@@ -500,7 +565,12 @@ async function fetchPublicSiteStatusSignals(
     logger.debug("public site status probe failed", { url, error })
   }
 
-  if (!protectionBypassExecution || signal?.aborted || isCurrent?.() === false)
+  if (
+    getSiteCooldown(url) ||
+    !protectionBypassExecution ||
+    signal?.aborted ||
+    isCurrent?.() === false
+  )
     return fallback
 
   // A shielded attempt needs a browser context that some deployments never let
@@ -545,7 +615,7 @@ interface ExistingTabRecovery {
 export async function getAccountSiteType(
   url: string,
   protectionBypassExecution?: ProtectionBypassExecution,
-  isCurrent?: () => boolean,
+  isCurrent?: ProbeGuard,
   recovery?: ExistingTabRecovery,
 ): Promise<AccountSiteType> {
   if (!recovery?.priorNewApiSignature)
@@ -554,20 +624,26 @@ export async function getAccountSiteType(
       protectionBypassExecution,
       isCurrent,
       recovery,
+      isCurrent?.probeSignal,
     )
 
   const deadline = createDeferredAbortDeadline(PUBLIC_PROBE_TIMEOUT_MS)
   deadline.start()
+  const combined = composeAbortSignals([
+    deadline.signal,
+    isCurrent?.probeSignal,
+  ])
   try {
     const result = await classifyAccountSite(
       url,
       protectionBypassExecution,
       isCurrent,
       recovery,
-      deadline.signal,
+      combined.signal,
     )
     return isCurrent?.() === false ? SITE_TYPES.UNKNOWN : result
   } finally {
+    combined.dispose()
     deadline.dispose()
   }
 }
@@ -576,7 +652,7 @@ export async function getAccountSiteType(
 async function classifyAccountSite(
   url: string,
   protectionBypassExecution?: ProtectionBypassExecution,
-  isCurrent?: () => boolean,
+  isCurrent?: ProbeGuard,
   recovery?: ExistingTabRecovery,
   signal?: AbortSignal,
 ): Promise<AccountSiteType> {
@@ -596,6 +672,7 @@ async function classifyAccountSite(
       throw error
     })
   }
+  const scheduling = isCurrent?.probeScheduling ?? publicProbeScheduling
   const statusRead = probe(
     () =>
       fetchPublicSiteStatusSignals(
@@ -606,9 +683,9 @@ async function classifyAccountSite(
       ),
     NO_STATUS_SIGNALS,
   )
-  const pmplanRead = probe(() => detectsPmplan(url), false)
+  const pmplanRead = probe(() => detectsPmplan(url, signal, scheduling), false)
   const voApiV2SiteType = await probe(
-    () => detectVoApiV2FromProtectedEndpoint(url, signal),
+    () => detectVoApiV2FromProtectedEndpoint(url, signal, scheduling),
     SITE_TYPES.UNKNOWN,
   )
   if (isCurrent?.() === false) return SITE_TYPES.UNKNOWN
@@ -616,7 +693,7 @@ async function classifyAccountSite(
     voApiV2SiteType !== SITE_TYPES.UNKNOWN
       ? voApiV2SiteType
       : await probe(
-          () => detectSub2ApiFromAuthEndpoint(url, signal),
+          () => detectSub2ApiFromAuthEndpoint(url, signal, scheduling),
           SITE_TYPES.UNKNOWN,
         )
 
@@ -639,7 +716,12 @@ async function classifyAccountSite(
 
   const [title, publicSiteStatus] = await Promise.all([
     probe(() =>
-      fetchSiteOriginalTitle(url, protectionBypassExecution, signal),
+      fetchSiteOriginalTitle(
+        url,
+        protectionBypassExecution,
+        signal,
+        scheduling,
+      ),
     ).then(
       (value) => ({ value }),
       (error: unknown) => ({ error }),
@@ -673,6 +755,12 @@ async function classifyAccountSite(
     return identifyingTextSiteType
   }
 
+  const retryAt = getSiteCooldown(url)
+  if (retryAt) {
+    if (publicSiteStatus.identifiesNewApi || recovery?.priorNewApiSignature)
+      return SITE_TYPES.NEW_API
+    throw new SiteRequestDeferred(retryAt)
+  }
   // Let the reusable-tab caller try its authorized title lookup before
   // committing to a generic signature. Only the final pass probes identity.
   if ("error" in title && recovery?.deferNewApi) {

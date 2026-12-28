@@ -17,6 +17,11 @@ import {
 } from "~/services/apiService/magpie/request"
 import { fetchWithHeaderOverrides } from "~/services/apiTransport/headerOverrides"
 import { createApiOperationContext } from "~/services/apiTransport/operationContext"
+import {
+  REQUEST_SCHEDULING_PRIORITIES,
+  SITE_REQUEST_SOURCES,
+} from "~/services/apiTransport/requestScheduling"
+import * as limiter from "~/services/apiTransport/siteRequestLimiter"
 import { createManagedSiteOperationContext } from "~/services/managedSites/operationContext"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 import { isolateWebLocks } from "~~/tests/test-utils/webLocks"
@@ -75,7 +80,31 @@ function installOriginRules() {
   return { updateSessionRules, containsPermission, current: () => rule }
 }
 
+it.each([undefined, 200])(
+  "does not infer HTTP rejection from a missing or successful response (%s)",
+  (status) => {
+    expect(
+      new MagpieApiError("invalid data", status, true, false).httpStatus,
+    ).toBeUndefined()
+  },
+)
+
 describe("Magpie management transport", () => {
+  it("forwards model sync admission options to both inventory requests", async () => {
+    const admit = vi.spyOn(limiter, "withSiteApiRequestTask")
+    const requestScheduling = {
+      priority: REQUEST_SCHEDULING_PRIORITIES.Foreground,
+      source: SITE_REQUEST_SOURCES.ModelSync,
+    }
+    fetchMock.mockImplementation(async () => json({ providers: [provider] }))
+    await magpieManagedSiteCapabilities.models!.list!(config, {
+      requestScheduling,
+    })
+    expect(admit.mock.calls.map((call) => call[3])).toEqual([
+      requestScheduling,
+      requestScheduling,
+    ])
+  })
   it.each(["permission", "install", "cleanup"])(
     "settles the caller deadline during stalled native %s while retaining pending rule ownership",
     async (phase) => {

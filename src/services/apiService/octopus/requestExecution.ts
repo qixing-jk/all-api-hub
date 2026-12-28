@@ -6,6 +6,7 @@ import {
 } from "~/services/apiService/octopus/auth"
 import {
   fetchOctopusV013Channels,
+  octopusCookieError,
   resolveOctopusCookieApiVersion,
 } from "~/services/apiService/octopus/cookieProtocol"
 import { fetchOctopusCookieApi } from "~/services/apiService/octopus/cookieTransport"
@@ -25,11 +26,15 @@ import {
   getOctopusErrorCode,
   getOctopusMutationErrorMessage,
   OctopusMutationApiError,
+  octopusRequestError,
   parseOctopusEnvelope,
 } from "~/services/apiService/octopus/responseProtocol"
 import { octopusV013Contract } from "~/services/apiService/octopus/v013"
+import { ApiError } from "~/services/apiTransport/errors"
+import type { ReadWriteBudget } from "~/services/apiTransport/requestScheduling"
 import {
   reportSiteRateLimitResponse,
+  SiteRequestDeferred,
   withSiteApiRequestTask,
 } from "~/services/apiTransport/siteRequestLimiter"
 import { type OctopusApiResponse } from "~/types/octopus"
@@ -51,18 +56,25 @@ export async function fetchOctopusApi<T>(
   const isMutation = requestKind === "mutation"
   let fetchStarted = false
   let responseReceived = false
+  let mutationUnauthorized = false
   let responseStatus: number | undefined
+  let pair: ReadWriteBudget | undefined
 
   try {
     throwIfOctopusRequestAborted(signal)
     const session = await octopusAuthManager.getValidSession(config, {
       signal,
+      requestScheduling: options.requestScheduling,
     })
     throwIfOctopusRequestAborted(signal)
     const baseUrl = normalizeBaseUrl(config.baseUrl)
 
-    const { protectionBypassExecution, resourceBinding, ...fetchOptions } =
-      options
+    const {
+      protectionBypassExecution,
+      resourceBinding,
+      requestScheduling,
+      ...fetchOptions
+    } = options
     if (
       session.mode === OCTOPUS_AUTH_MODES.Cookie &&
       session.apiVersion === OCTOPUS_COOKIE_API_VERSIONS.V013 &&
@@ -75,6 +87,7 @@ export async function fetchOctopusApi<T>(
         signal,
         protectionBypassExecution: options.protectionBypassExecution,
         resourceBinding: options.resourceBinding,
+        requestScheduling,
       })
       session.confirmed = true
       return { success: true, data: channels as T, message: "success" }
@@ -93,6 +106,7 @@ export async function fetchOctopusApi<T>(
         signal,
         protectionBypassExecution,
         resourceBinding,
+        requestScheduling,
       })
     }
 
@@ -104,6 +118,10 @@ export async function fetchOctopusApi<T>(
       usesV013Contract &&
       operation.kind === OCTOPUS_API_OPERATIONS.UpdateChannel
     ) {
+      // v0.13 replaces the entire channel. Avoid waiting on other batch work
+      // with a prepared snapshot of the administrator's settings.
+      pair = requestScheduling?.budget?.beginReadWrite?.()
+      if (pair) signal?.addEventListener("abort", pair.release, { once: true })
       const detailEndpoint = octopusV013Contract.detailEndpoint(
         operation.input.id,
       )
@@ -115,15 +133,16 @@ export async function fetchOctopusApi<T>(
         fetchOptions: signal ? { signal } : {},
         protectionBypassExecution,
         resourceBinding,
+        requestScheduling:
+          pair && requestScheduling
+            ? { ...requestScheduling, budget: pair.read }
+            : requestScheduling,
       })
       if (!detailResponse.success) {
-        throw new Error(
-          detailResponse.status
-            ? "HTTP " +
-              detailResponse.status +
-              ": " +
-              (detailResponse.error || "Octopus request failed")
-            : detailResponse.error || "Octopus request failed",
+        throw octopusCookieError(
+          detailResponse,
+          detailEndpoint,
+          requestScheduling,
         )
       }
       existingV013Detail = octopusV013Contract.parseDetail(
@@ -162,12 +181,14 @@ export async function fetchOctopusApi<T>(
           fetchOptions: confirmationRequest.init,
           protectionBypassExecution,
           resourceBinding,
+          requestScheduling,
         })
         if (!confirmation.success) {
-          throw new Error(
-            confirmation.status
-              ? `HTTP ${confirmation.status}: ${confirmation.error || "Octopus session confirmation failed"}`
-              : confirmation.error || "Octopus session confirmation failed",
+          throw octopusCookieError(
+            confirmation,
+            confirmationRequest.endpoint,
+            requestScheduling,
+            "Octopus session confirmation failed",
           )
         }
         const confirmationEnvelope = parseOctopusEnvelope(
@@ -200,8 +221,15 @@ export async function fetchOctopusApi<T>(
         baseUrl,
         endpoint,
         fetchOptions: nativeRequest.init,
+        onUnauthorized: () => {
+          mutationUnauthorized = isMutation
+        },
         protectionBypassExecution,
         resourceBinding,
+        requestScheduling:
+          pair && requestScheduling
+            ? { ...requestScheduling, budget: pair.write }
+            : requestScheduling,
       })
 
       fetchStarted =
@@ -222,16 +250,13 @@ export async function fetchOctopusApi<T>(
             signal,
             protectionBypassExecution,
             resourceBinding,
+            requestScheduling,
           })
           session.apiVersion = OCTOPUS_COOKIE_API_VERSIONS.V013
           session.confirmed = true
           return { success: true, data: channels as T, message: "success" }
         }
-        throw new Error(
-          remote.status
-            ? `HTTP ${remote.status}: ${remote.error || "Octopus request failed"}`
-            : remote.error || "Octopus request failed",
-        )
+        throw octopusCookieError(remote, endpoint, requestScheduling)
       }
       data = remote.data
       if (operation.kind === OCTOPUS_API_OPERATIONS.ListChannels) {
@@ -290,8 +315,11 @@ export async function fetchOctopusApi<T>(
               errorMessage = rawBody
             }
 
-            throw new Error(
+            throw octopusRequestError(
               `HTTP ${response.status} ${response.statusText}: ${errorMessage}`,
+              response.status,
+              endpoint,
+              requestScheduling,
             )
           }
 
@@ -312,7 +340,7 @@ export async function fetchOctopusApi<T>(
           return false
         },
         signal,
-        undefined,
+        requestScheduling,
         SITE_TYPES.OCTOPUS,
       )
       if (retryAuth)
@@ -358,9 +386,25 @@ export async function fetchOctopusApi<T>(
       message: (responseData.message as string) || "success",
     }
   } catch (error) {
-    if (!isMutation || error instanceof OctopusMutationApiError) {
+    // Deferring login or the second attempt does not undo the first response.
+    if (mutationUnauthorized && error instanceof SiteRequestDeferred) {
+      throw new OctopusMutationApiError("HTTP 401: Unauthorized", {
+        dispatch: "dispatched",
+        responseReceived: true,
+        confirmedNonApplication: true,
+        statusCode: 401,
+        raw: error,
+      })
+    }
+    if (
+      error instanceof SiteRequestDeferred ||
+      !isMutation ||
+      error instanceof OctopusMutationApiError
+    ) {
       throw error
     }
+    // A failed preliminary request is not evidence of mutation dispatch.
+    if (error instanceof ApiError) responseStatus ??= error.statusCode
     throw new OctopusMutationApiError(getOctopusMutationErrorMessage(error), {
       dispatch: fetchStarted ? "dispatched" : "not-dispatched",
       responseReceived,
@@ -369,5 +413,10 @@ export async function fetchOctopusApi<T>(
       ...(responseStatus === undefined ? {} : { statusCode: responseStatus }),
       code: getOctopusErrorCode(error),
     })
+  } finally {
+    if (pair) {
+      signal?.removeEventListener("abort", pair.release)
+      pair.release()
+    }
   }
 }

@@ -1,4 +1,8 @@
 import type { ManagedResourceRef } from "~/services/apiAdapters/contracts/managedResourceNative"
+import type {
+  RequestScheduling,
+  SiteRequestWait,
+} from "~/services/apiTransport/requestScheduling"
 
 import type { ChannelModelFilterRule } from "./channelModelFilters"
 
@@ -11,6 +15,7 @@ export interface ExecutionItemResult {
   ok: boolean
   /** A recorded no-op, never a successful sync or a retryable failure. */
   skipReason?: "excluded"
+  retryAt?: number
   httpStatus?: number
   message?: string
   attempts: number
@@ -27,6 +32,7 @@ export interface ExecutionStatistics {
   total: number
   successCount: number
   failureCount: number
+  limitedCount?: number
   /** Absent in older execution history. */
   skippedCount?: number
   durationMs: number
@@ -99,6 +105,7 @@ export interface ManagedSiteModelSyncPreferences {
  * Batch execution options
  */
 export interface BatchExecutionOptions {
+  requestScheduling?: RequestScheduling
   concurrency: number
   maxRetries: number
   /**
@@ -117,6 +124,7 @@ export interface BatchExecutionOptions {
  * Current execution progress
  */
 export interface ExecutionProgress {
+  siteWait?: SiteRequestWait
   isRunning: boolean
   total: number
   completed: number

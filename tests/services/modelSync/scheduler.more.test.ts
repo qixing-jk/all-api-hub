@@ -166,11 +166,17 @@ describe("modelSyncScheduler additional scheduler flows", () => {
       skippedResources: [{ ref, name: "Excluded provider channel" }],
       run: mocks.runOctopusBatch,
     })
-    const { modelSyncScheduler } = await import(
-      "~/services/models/modelSync/scheduler"
-    )
+    const { modelSyncScheduler } =
+      await import("~/services/models/modelSync/scheduler")
     const result = await modelSyncScheduler.executeSync()
-    expect(mocks.prepareOctopusBatch).toHaveBeenCalledWith(undefined, [ref])
+    expect(mocks.prepareOctopusBatch).toHaveBeenCalledWith(
+      undefined,
+      [ref],
+      expect.objectContaining({
+        queueSignal: expect.any(AbortSignal),
+        onWait: expect.any(Function),
+      }),
+    )
     expect(result.statistics).toMatchObject({
       total: 0,
       successCount: 0,
@@ -238,9 +244,8 @@ describe("modelSyncScheduler additional scheduler flows", () => {
       managedSiteType: "new-api",
       managedSiteModelSync: DEFAULT_PREFERENCES.managedSiteModelSync,
     })
-    const { modelSyncScheduler } = await import(
-      "~/services/models/modelSync/scheduler"
-    )
+    const { modelSyncScheduler } =
+      await import("~/services/models/modelSync/scheduler")
     await expect(modelSyncScheduler.executeSync()).rejects.toThrow()
     expect(mocks.ensureMigration).not.toHaveBeenCalled()
     expect(mocks.runBatch).not.toHaveBeenCalled()
@@ -280,9 +285,8 @@ describe("modelSyncScheduler additional scheduler flows", () => {
           )
         }
       })
-      const { modelSyncScheduler } = await import(
-        "~/services/models/modelSync/scheduler"
-      )
+      const { modelSyncScheduler } =
+        await import("~/services/models/modelSync/scheduler")
       await expect(modelSyncScheduler.executeSync([ref])).rejects.toThrow(
         "backoff-active",
       )
@@ -326,9 +330,8 @@ describe("modelSyncScheduler additional scheduler flows", () => {
   )
 
   it("skips alarm setup when alarms are unavailable and clears alarm when sync is disabled", async () => {
-    const { modelSyncScheduler } = await import(
-      "~/services/models/modelSync/scheduler"
-    )
+    const { modelSyncScheduler } =
+      await import("~/services/models/modelSync/scheduler")
 
     mocks.hasAlarmsAPI.mockReturnValue(false)
     await expect(modelSyncScheduler.setupAlarm()).resolves.toBeUndefined()
@@ -348,9 +351,8 @@ describe("modelSyncScheduler additional scheduler flows", () => {
   })
 
   it("initializes only once even when called repeatedly", async () => {
-    const { modelSyncScheduler } = await import(
-      "~/services/models/modelSync/scheduler"
-    )
+    const { modelSyncScheduler } =
+      await import("~/services/models/modelSync/scheduler")
 
     await modelSyncScheduler.initialize()
     await modelSyncScheduler.initialize()
@@ -376,9 +378,8 @@ describe("modelSyncScheduler additional scheduler flows", () => {
     mocks.ensureMigration.mockImplementation(async () => {
       mocks.channelConfigGetConfigsForScope.mockResolvedValue(migratedConfigs)
     })
-    const { modelSyncScheduler } = await import(
-      "~/services/models/modelSync/scheduler"
-    )
+    const { modelSyncScheduler } =
+      await import("~/services/models/modelSync/scheduler")
     await modelSyncScheduler.executeSync([modelResourceRef(1)])
     expect(mocks.setChannelConfigs).toHaveBeenCalledWith(migratedConfigs)
     expect(mocks.setChannelConfigs.mock.invocationCallOrder[0]).toBeLessThan(
@@ -404,9 +405,8 @@ describe("modelSyncScheduler additional scheduler flows", () => {
           baseUrl: "https://other.example",
         },
       })
-    const { modelSyncScheduler } = await import(
-      "~/services/models/modelSync/scheduler"
-    )
+    const { modelSyncScheduler } =
+      await import("~/services/models/modelSync/scheduler")
 
     await modelSyncScheduler.executeSync([ref])
 
@@ -438,9 +438,8 @@ describe("modelSyncScheduler additional scheduler flows", () => {
   ])(
     "rejects a same-ID selection from another target before provider access",
     async (foreignRef) => {
-      const { modelSyncScheduler } = await import(
-        "~/services/models/modelSync/scheduler"
-      )
+      const { modelSyncScheduler } =
+        await import("~/services/models/modelSync/scheduler")
       await expect(
         modelSyncScheduler.executeSync([foreignRef]),
       ).rejects.toMatchObject({ failure: { code: "validation_failed" } })
@@ -459,9 +458,8 @@ describe("modelSyncScheduler additional scheduler flows", () => {
     "never binds unscoped or foreign failed history to the current channel",
     async (item) => {
       mocks.getLastExecution.mockResolvedValue({ items: [item] })
-      const { modelSyncScheduler } = await import(
-        "~/services/models/modelSync/scheduler"
-      )
+      const { modelSyncScheduler } =
+        await import("~/services/models/modelSync/scheduler")
 
       await expect(modelSyncScheduler.executeFailedOnly()).rejects.toThrow()
       expect(mocks.listChannels).not.toHaveBeenCalled()
@@ -490,9 +488,8 @@ describe("modelSyncScheduler additional scheduler flows", () => {
       },
     })
 
-    const { modelSyncScheduler } = await import(
-      "~/services/models/modelSync/scheduler"
-    )
+    const { modelSyncScheduler } =
+      await import("~/services/models/modelSync/scheduler")
 
     await modelSyncScheduler.listChannels()
 
@@ -638,9 +635,8 @@ describe("model sync operation helpers additional actions", () => {
   })
 
   it("returns structured errors when a model-sync action throws", async () => {
-    const { modelSyncScheduler, triggerAllModelSync } = await import(
-      "~/services/models/modelSync/scheduler"
-    )
+    const { modelSyncScheduler, triggerAllModelSync } =
+      await import("~/services/models/modelSync/scheduler")
 
     vi.spyOn(modelSyncScheduler, "executeSync").mockRejectedValueOnce(
       new Error("sync boom"),

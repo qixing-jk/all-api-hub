@@ -79,6 +79,26 @@
     "weak": "Schwach · Passwort erzeugen",
     "weakShort": "Schwach"
   },
+  "siteWait": {
+    "cancel": "Warten abbrechen",
+    "cancelBatch": "Ungesendete Anfragen dieses Laufs abbrechen",
+    "continueAt": "Frühestens um {{time}} · {{seconds}} s",
+    "detectionLimited": "Anfragelimit erreicht. Website noch nicht erkannt.",
+    "failedOrLimited": "Fehler oder Limit",
+    "inventory": "Kanalliste wird geladen",
+    "limited": "Durch Limit ausstehend",
+    "paused": "Anfragelimit erreicht. Die Warteschlange wird automatisch fortgesetzt.",
+    "queued": "Warten auf einen freien Anfrageplatz.",
+    "ready": "Erneuter Versuch möglich.",
+    "rejected": "Anfragelimit erreicht. Später erneut versuchen.",
+    "retryUnfinished": "Fehlgeschlagene und begrenzte erneut versuchen",
+    "syncSummary": "Erfolgreich {{success}} · Begrenzt {{limited}} · Fehlgeschlagen {{failed}}",
+    "unsent": "Nicht gesendet. Nach Ablauf erneut versuchen.",
+    "unsentReady": "Anfrage nicht gesendet. Sie können es jetzt erneut versuchen.",
+    "verifyAgain": "Nicht gesendet. Bitte erneut verifizieren.",
+    "verifyLater": "Anfragelimit erreicht. Nicht gesendet. Danach erneut verifizieren.",
+    "wasLimited": "Zuvor begrenzt"
+  },
   "status": {
     "applying": "Wird angewendet...",
     "cancelled": "Abgebrochen",
