@@ -8,6 +8,33 @@ This page records major updates for general users (feature changes / experience 
 - **Troubleshooting**: You can enable console logs in "Settings → General → Logs" and report reproduction steps to [Issues](https://github.com/qixing-jk/all-api-hub/issues).
 :::
 
+## 4.17.0
+You can now add personal APIONE accounts and check in daily on 8 more sites. The API Credential Library can estimate when your quota will run out and alert you when your quota is low or a key is about to expire.
+
+- **New Features:**
+  - **Personal APIONE accounts**. View your balance and reference prices for models, manage API keys and test supported models. See [Supported Sites](./supported-sites.md), [Key Management](./key-management.md) and [Model List](./model-list.md).
+  - **Quota forecasts and alerts for API credentials**. Check your remaining quota and estimated usage rate, and get alerts when your quota is low or a key is nearing expiry. See [API Credential Library](./api-credential-profiles.md).
+  - **Daily check-ins on 8 more sites**. Check in on OmniAi, Huaqiangbei AI, NBAPI, zdxjl.com, Infistar, Stellaisle, Xmiaom and A6API. See [Automatic Check-in](./auto-checkin.md).
+  - **Find similar models from their responses**. If the authenticity check reports that a model is unlisted, you can choose “Probe similar models”. This sends 3 requests, each of which may incur a charge. If a site doesn’t support the Responses API, you can also switch to the OpenAI format and retry. See [Model List](./model-list.md).
+  - **Create keys in the background after adding an account**. Turn on “Automatically create keys after adding an account” (off by default) and close the popup once the new account is saved. The extension creates missing keys on supported sites. Track progress and see results in the account list. Keys created in the background that the site shows only once are saved automatically to the API Credential Library. See [Add Accounts](./add-account.md).
+
+- **Experience Improvements:**
+  - **Clearer time-based pricing previews**. Pick a date and time to see which prices apply to each model. You can also tell when the catalog includes models outside your account’s access. See [Model List](./model-list.md).
+  - **Compare archived and current balance records on one chart**. When viewing wallet balances by account, the trend chart shows converted snapshots from the selected period alongside wallet balances in their original currency. See [Balance History](./balance-history.md).
+  - **Search by part of a key**. Enter a full key or any consecutive characters in Key Management, an account’s key list or the API Credential Library. To match hidden characters in a key the site shows only once, first link the site entry to a saved credential. The search box shows what you type. Results keep full keys hidden until you reveal them. See [Key Management](./key-management.md) and [API Credential Library](./api-credential-profiles.md).
+  - **Switch between Model List and Key Management**. Select “Keys” in the account bar to see the current account’s keys. If the account supports viewing models, select “Models” to go back. Switching pages also preserves the “All accounts” selection. See [Model List](./model-list.md) and [Key Management](./key-management.md).
+  - **Resume a web API test**. Minimize the test window and return to your unsaved draft on the same page. When you switch targets, the previous results disappear. See [Web API Testing](./web-ai-api-check.md).
+  - **Sign-in recovery and test retries**. Find sign-in help when editing an account. API tests keep your selected model when you change the API format or simulated CLI client, and you can retry failed checks directly. See [Add Accounts](./add-account.md), [Model List](./model-list.md) and [Web API Testing](./web-ai-api-check.md).
+  - **Less copying when reporting check-in problems**. The extension fills in long check-in reports for you. See [Automatic Check-in](./auto-checkin.md).
+  - **Smoother scrolling and account switching**. Model search, price comparisons and account switching reuse loaded data. Account pages scroll more smoothly, and the balance summary in the popup leaves more room for accounts. See [Model List](./model-list.md) and [Account Management](./account-management.md).
+
+- **Bug Fixes:**
+  - **More reliable sign-in and access token setup**. Fixed detection of some New API consoles, improved data retrieval after cookie refreshes and made it easier to recover from failed access token creation and complete OAuth verification. See [Add Accounts](./add-account.md) and [Troubleshooting Auto-Identification](./auto-detect.md).
+  - **More reliable web API tests and model verification**. Web API tests recognize keys ending in a line break. Verification keeps your test criteria and clears stale results when you switch targets. See [Web API Testing](./web-ai-api-check.md) and [Model List](./model-list.md).
+  - **Fewer retries when sites limit requests**. Model sync, site detection and check-ins that require verification now respect site rate limits more consistently. See [Automatic Check-in](./auto-checkin.md).
+  - **Separate Xiaoen accounts and up-to-date check-in results**. You can save accounts for both Xiaoen consoles. After you detect a check-in method again, an earlier failure can no longer overwrite the new result. See [Account Management](./account-management.md) and [Automatic Check-in](./auto-checkin.md).
+  - **More reliable check-in detection**. When a Sub2API site reports that one check-in method is unsupported, the extension continues looking for a working method. See [Automatic Check-in](./auto-checkin.md).
+
 ## 4.16.0
 Model List now lets you preview prices by time of day and quickly compare routes. Usage Analytics opens with your saved records and daily or weekly trends. For daily check-ins, you can choose to have the extension wait while you complete verification. This update also adds support for Weiwan, GPT-GOD, Luna AI, WorkBuddy and NofxOne accounts and brings daily check-ins to more sites.
 
