@@ -751,7 +751,7 @@ it("keeps the token review visible when reconnecting the website session fails",
   })
   expect(refresh).toBeEnabled()
   reloadSite.mockRejectedValueOnce(
-    new NewApiTokenSessionError(SESSION_ERRORS.CHALLENGE, 18),
+    new NewApiTokenSessionError(SESSION_ERRORS.CHALLENGE, 23),
   )
   await user.click(refresh)
   await waitFor(() => expect(refresh).toBeEnabled())
@@ -761,6 +761,10 @@ it("keeps the token review visible when reconnecting the website session fails",
   expect(within(review).getByRole("alert")).toHaveTextContent(
     "tokenCreation.connection.reloadRequired",
   )
+  reloadSite.mockRejectedValueOnce(new Error("Tab unavailable"))
+  await user.click(refresh)
+  expect(reloadSite).toHaveBeenLastCalledWith(selfHostedSite, 23)
+  await waitFor(() => expect(refresh).toBeEnabled())
   expect(
     screen.getByRole("button", { name: "tokenCreation.reviewAllowRetry" }),
   ).toBeDisabled()

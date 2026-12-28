@@ -97,14 +97,16 @@ export function NewApiTokenCreator({
       } catch (error) {
         if (!current.active) return
         // Token review must retain its reload action until the tab reload succeeds.
+        const knownError =
+          error instanceof NewApiTokenSessionError ? error : undefined
         const sessionError =
-          error instanceof NewApiTokenSessionError && !(inReview && reloading)
-            ? error
+          knownError && !(inReview && reloading)
+            ? knownError
             : new NewApiTokenSessionError(
                 reloading
                   ? SESSION_ERRORS.RELOAD_REQUIRED
                   : SESSION_ERRORS.UNAVAILABLE,
-                tabId,
+                knownError?.tabId ?? tabId,
               )
         if (inReview) setReviewReconnectError(sessionError)
         else setFailure(sessionError)

@@ -162,13 +162,6 @@ export async function focusNewApiTokenTab(
   await focusSiteTab(siteUrl, preferredTabId)
 }
 
-/** Keep the affected tab available for manual verification and reconnect. */
-function handleTabWaitError(error: unknown, tabId?: number): never {
-  if (error instanceof ProtectionPageTimeoutError)
-    throw new NewApiTokenSessionError(SESSION_ERRORS.CHALLENGE, tabId)
-  throw error
-}
-
 /** Refresh the affected tab and return its ID once the site has loaded. */
 export async function reloadNewApiTokenTab(
   siteUrl: string,
@@ -178,7 +171,14 @@ export async function reloadNewApiTokenTab(
     siteUrl,
     preferredTabId,
     createIfMissing: true,
-  }).catch((error) => handleTabWaitError(error, preferredTabId))
+    mapWaitError: (error, tabId) =>
+      new NewApiTokenSessionError(
+        error instanceof ProtectionPageTimeoutError
+          ? SESSION_ERRORS.CHALLENGE
+          : SESSION_ERRORS.RELOAD_REQUIRED,
+        tabId,
+      ),
+  })
 }
 
 /** Open a session-bound creator; only its independently checked PAT may enter the account form. */
@@ -204,7 +204,9 @@ export async function openNewApiAccessTokenCreation(
       // the first session exists. A reconnect must check that page again.
       if (error instanceof TabLoadTimeoutError)
         throw new NewApiTokenSessionError(SESSION_ERRORS.UNAVAILABLE, tabId)
-      return handleTabWaitError(error, tabId)
+      if (error instanceof ProtectionPageTimeoutError)
+        throw new NewApiTokenSessionError(SESSION_ERRORS.CHALLENGE, tabId)
+      throw error
     }
     if (existingTab?.status === "loading") {
       // Injection can itself wait for document_idle while a script blocks parsing.

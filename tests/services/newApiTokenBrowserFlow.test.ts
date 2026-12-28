@@ -12,7 +12,10 @@ import {
   NEW_API_TOKEN_VERIFICATION_ERRORS as VERIFICATION_ERRORS,
 } from "~/services/apiService/newApiFamily/accessTokens/protocol"
 import { ApiError } from "~/services/apiTransport/errors"
-import { ProtectionPageTimeoutError } from "~/services/browsingContext/tempPage/tempContextProtectionGuards"
+import {
+  ProtectionPageTimeoutError,
+  TabLoadTimeoutError,
+} from "~/services/browsingContext/tempPage/tempContextProtectionGuards"
 import { AuthTypeEnum } from "~/types"
 import { server } from "~~/tests/msw/server"
 import { createDeferred } from "~~/tests/test-utils/deferred"
@@ -608,10 +611,14 @@ it.each([
   },
 )
 
-it.each(["matched", "changed origin", "protection timeout"])(
-  "reloads the preferred tab only while it still belongs to the site (%s)",
-  async (outcome) => {
-    const preferredMatches = outcome !== "changed origin"
+it.each([
+  [true, false],
+  [true, true],
+  [false, false],
+  [false, true],
+] as const)(
+  "keeps the actual reload target (preferred matches=%s, challenge=%s)",
+  async (preferredMatches, challenge) => {
     const siteTab = mockOwningSiteTab()
     const preferred = {
       ...siteTab,
@@ -652,7 +659,7 @@ it.each(["matched", "changed origin", "protection timeout"])(
     await vi.waitFor(() =>
       expect(wait).toHaveBeenCalledWith(target, { origin: tokenSite }),
     )
-    if (outcome === "protection timeout") {
+    if (challenge) {
       reject(new ProtectionPageTimeoutError())
       await expect(reloading).rejects.toMatchObject({
         code: "SITE_CHALLENGE",
@@ -662,6 +669,28 @@ it.each(["matched", "changed origin", "protection timeout"])(
     }
     resolve()
     await expect(reloading).resolves.toBe(target)
+  },
+)
+
+it.each([
+  [new ProtectionPageTimeoutError(), "SITE_CHALLENGE"],
+  [new TabLoadTimeoutError(), "TAB_RELOAD_REQUIRED"],
+  [new Error("Tab unavailable"), "TAB_RELOAD_REQUIRED"],
+] as const)(
+  "keeps the new tab when the preferred tab closed and its replacement reports %s",
+  async (error, code) => {
+    const tab = mockOwningSiteTab()
+    vi.mocked(browser.tabs.query).mockResolvedValue([])
+    vi.spyOn(browser.tabs, "create").mockResolvedValue(tab)
+    const adapter =
+      await import("~/services/browsingContext/tempPage/browserAdapter")
+    vi.spyOn(adapter, "waitForTabComplete").mockRejectedValueOnce(error)
+    await expect(
+      client.reloadNewApiTokenTab(tokenSite, 10),
+    ).rejects.toMatchObject({
+      code,
+      tabId: 9,
+    })
   },
 )
 

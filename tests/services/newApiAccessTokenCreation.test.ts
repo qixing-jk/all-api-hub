@@ -191,12 +191,16 @@ describe("New API management token creation", () => {
         await hold()
         return {}
       })
+      const recovery = release.promise.then(() => ({
+        token: "late",
+        sessionId: "late",
+      }))
       const flow = new NewApiAccessTokenCreation(request, "42", {
         verify,
         prepareOAuth,
-        async recover() {
-          await hold()
-          return { token: "late", sessionId: "late" }
+        recover() {
+          waiting.resolve()
+          return recovery
         },
       })
       const settled = vi.fn()
@@ -210,6 +214,9 @@ describe("New API management token creation", () => {
         await expect(flow.reviewRecovery()).resolves.toBe(false)
       } finally {
         release.resolve()
+        // The cancelled attempt already settled. Let prepareCreation resume
+        // from this same promise before checking which session load uses.
+        if (stage === "recovery") await recovery
         await attempt
       }
       await flow.load()

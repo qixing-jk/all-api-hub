@@ -136,6 +136,8 @@ type ReloadSiteTabOptions = {
   siteUrl: string
   preferredTabId?: number
   createIfMissing?: boolean
+  /** Translate wait failures using the actual target, which can differ from the preferred tab. */
+  mapWaitError?: (error: unknown, tabId: number) => Error
 }
 
 /** Reload the matching site tab, optionally opening a fresh tab if it is missing. */
@@ -149,22 +151,26 @@ export async function reloadSiteTabAndWait({
   siteUrl,
   preferredTabId,
   createIfMissing = false,
+  mapWaitError,
 }: ReloadSiteTabOptions): Promise<number | null> {
+  const wait = async (tabId: number, origin: string, existing: boolean) => {
+    try {
+      if (existing) await reloadSiteTabByIdAndWait(tabId, origin)
+      else await waitForSiteTabReady(tabId, origin)
+    } catch (error) {
+      throw mapWaitError?.(error, tabId) ?? error
+    }
+    return tabId
+  }
   if (createIfMissing) {
     const { tabId, origin, existing } = await resolveOrCreateSiteTab(
       siteUrl,
       preferredTabId,
     )
-    if (existing) {
-      await reloadSiteTabByIdAndWait(tabId, origin)
-    } else {
-      await waitForSiteTabReady(tabId, origin)
-    }
-    return tabId
+    return wait(tabId, origin, existing)
   }
 
   const { origin, tab } = await findMatchingSiteTab(siteUrl, preferredTabId)
   if (tab?.id == null) return null
-  await reloadSiteTabByIdAndWait(tab.id, origin)
-  return tab.id
+  return wait(tab.id, origin, true)
 }

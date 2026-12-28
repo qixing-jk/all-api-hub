@@ -36,6 +36,7 @@ const scenarios = [
   "redirect-slow-image",
   "missing-receiver-slow-image",
   "missing-receiver-protection",
+  "missing-receiver-replacement-protection",
   "blocked-parser",
   "blocked-parser-protection",
   "reload-blocked-parser",
@@ -330,7 +331,7 @@ for (const scenario of scenarios) {
       dashboardAuthMode: "auth-bundle",
       accessToken: token,
     })
-    const site = await context.newPage()
+    let site = await context.newPage()
     await site.goto(origin)
     const {
       counts,
@@ -428,6 +429,14 @@ for (const scenario of scenarios) {
             return result?.result
           }, site.url())
         await expect.poll(removeReceiver).toBe(true)
+        if (scenario === "missing-receiver-replacement-protection")
+          await page.evaluate(() => {
+            const inject = chrome.scripting.executeScript
+            chrome.scripting.executeScript = () => {
+              chrome.scripting.executeScript = inject
+              throw new Error("Reinjection unavailable")
+            }
+          })
       }
       if (scenario === "redirect-slow-image") {
         // Change the actual SPA route after the tab snapshot, while the image is pending.
@@ -550,7 +559,7 @@ for (const scenario of scenarios) {
         await expect(name).toBeEnabled()
         return
       }
-      const checkProtection = async () => {
+      const checkProtection = async (previous?: Page) => {
         gates.checking.resolve()
         const warning = dialog.getByRole("alert")
         await expect(warning).toContainText("Complete the security check", {
@@ -567,23 +576,57 @@ for (const scenario of scenarios) {
           await expect(button("Open site page")).toBeInViewport({ ratio: 1 })
         }
         await capture(scenario, warning)
+        if (previous) {
+          await previous.goto(origin + "/other")
+          await previous.bringToFront()
+        }
         await button("Open site page").click()
         await expect
           .poll(() => site.evaluate(() => document.visibilityState))
           .toBe("visible")
+        if (previous)
+          await expect
+            .poll(() =>
+              page.evaluate(async () => {
+                const [active] = await chrome.tabs.query({
+                  active: true,
+                  currentWindow: true,
+                })
+                return active?.url
+              }),
+            )
+            .toBe(site.url())
         await site.goto(origin)
-        await page.bringToFront()
-        tracking.active = false
+        await (previous ?? page).bringToFront()
+        if (previous) {
+          expect(counts.refresh).toBe(0)
+          tracking.reconnecting = true
+        } else tracking.active = false
         await button("Reconnect website session").click()
         await expect(warning).toHaveCount(0)
         await expect(name).toBeEnabled()
+        if (previous) expect(tracking.reconnectTab).toBe(site.url())
         expect(counts).toEqual({
           state: 0,
           callback: 0,
           issue: 0,
-          refresh: 0,
+          refresh: previous ? 1 : 0,
           logout: 0,
         })
+      }
+      if (scenario === "missing-receiver-replacement-protection") {
+        const refresh = button("Refresh site page & retry")
+        await expect(refresh).toBeVisible()
+        const previous = site
+        await previous.goto("about:blank")
+        site = await context.newPage()
+        await pendingPage()
+        const reloaded = site.waitForEvent("domcontentloaded")
+        tracking.active = true
+        await refresh.click()
+        await reloaded
+        await checkProtection(previous)
+        return
       }
       if (initialProtection) {
         await expect(dialog.getByText("Still loading…")).toBeVisible()
