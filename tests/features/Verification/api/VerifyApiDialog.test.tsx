@@ -951,7 +951,12 @@ describe("VerifyApiDialog", () => {
     parseSquare({
       items: [
         { id: "deepseek-v4-flash", family: "openai_compatible" },
-        { id: "Doubao-Seed-2.2-turbo", family: "openai_compatible" },
+        {
+          id: "Doubao-Seed-2.2-turbo",
+          family: "openai_compatible",
+          price: { inputPriceMicro: "300000", outputPriceMicro: "1200000" },
+          groups: [{ groupId: 5, multiplier: 2000, eligibleProviderCount: 1 }],
+        },
         { id: "MiniMax-H3", family: "video" },
         { id: "kling-3.0", family: "video" },
         { id: "gemini-3.1-flash-tts-preview", family: "audio" },
@@ -967,6 +972,62 @@ describe("VerifyApiDialog", () => {
     mockResolveDisplayAccountRuntimeKeySecret.mockResolvedValue(key)
     return { account, key }
   }
+
+  it("uses the APIONE key hint's media restrictions after clearing a text model", async () => {
+    const { account, key } = setupApione()
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([
+      {
+        ...key,
+        modelAccess: {
+          ...key.modelAccess,
+          groups: ["4"],
+          suggestedModelIds: ["MiniMax-H3"],
+        },
+      },
+    ])
+    const { result } = renderHook(useVerifyApiDialogViewModel, {
+      initialProps: {
+        isOpen: true,
+        account,
+        initialModelId: "deepseek-v4-flash",
+        modelCatalog: apioneModels,
+      },
+    })
+    await waitFor(() => expect(result.current.selectedRuntimeKey).toBeTruthy())
+    act(() => result.current.setModelId(""))
+    expect(result.current.probes.map((p) => p.definition.id)).toEqual([
+      PROBE.Models,
+    ])
+    expect(result.current.historyTarget).toBeNull()
+    expect(mockRunApiVerificationProbe).not.toHaveBeenCalled()
+    act(() => result.current.setModelId("Doubao-Seed-2.2-turbo"))
+    expect(result.current.selectedRuntimeKeyIsCompatible).toBe(false)
+    expect(result.current.canRunAll).toBe(false)
+    expect(result.current.probes.map((p) => p.definition.id)).toContain(
+      PROBE.TextGeneration,
+    )
+  })
+
+  it("keeps APIONE inventory-only checks while the opening catalog row is unavailable", async () => {
+    const { account } = setupApione()
+    const { result } = renderHook(useVerifyApiDialogViewModel, {
+      initialProps: {
+        isOpen: true,
+        account,
+        initialModelId: "MiniMax-H3",
+        initialModelsOnly: true,
+        modelCatalog: [],
+      },
+    })
+    await waitFor(() => expect(result.current.selectedRuntimeKey).toBeTruthy())
+    expect(result.current.probes.map((p) => p.definition.id)).toEqual([
+      PROBE.Models,
+    ])
+    act(() => result.current.setModelId("deepseek-v4-flash"))
+    expect(result.current.probes.map((p) => p.definition.id)).toContain(
+      PROBE.TextGeneration,
+    )
+  })
 
   it.each(["completion", "stop"])(
     "locks APIONE settings during a single probe and releases them after %s",
@@ -3180,6 +3241,38 @@ describe("VerifyApiDialog", () => {
         "aiApiVerification:verifyDialog.unsupportedProbeForApiType",
       ),
     ).toBeInTheDocument()
+  })
+
+  it("restores the last resolved model if the input is empty when history arrives", async () => {
+    const account = buildDisplaySiteData()
+    const initialModelId = "gpt-test"
+    const target = requireHistoryTarget(
+      createAccountModelVerificationHistoryTarget(account.id, initialModelId),
+    )
+    const summary = createVerificationHistorySummary({
+      target,
+      apiType: API_TYPES.OPENAI_COMPATIBLE,
+      preferredModelId: "gpt-restored",
+      results: [
+        {
+          id: PROBE.TextGeneration,
+          status: STATUS.Pass,
+          latencyMs: 5,
+          summary: "Stored history",
+        },
+      ],
+    })
+    const gate = createDeferred<void>()
+    vi.spyOn(
+      verificationResultHistoryStorage,
+      "getLatestSummary",
+    ).mockReturnValueOnce(gate.promise.then(() => summary))
+    const { result } = renderHook(useVerifyApiDialogViewModel, {
+      initialProps: { isOpen: true, account, initialModelId },
+    })
+    act(() => result.current.setModelId(""))
+    await act(async () => gate.resolve())
+    expect(result.current.modelId).toBe("gpt-restored")
   })
 
   it("restores persisted history and clears it", async () => {
