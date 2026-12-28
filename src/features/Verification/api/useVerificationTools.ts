@@ -100,6 +100,8 @@ export type UseVerificationToolsOptions = {
   isSupported: boolean
   /** Required configuration is unavailable; unrelated tests do not block runs. */
   isBlocked: boolean
+  /** Keep new history writes out of a pending deletion for the same target. */
+  isClearingHistory?: boolean
   /** Pelican prompt override; blank falls back to the built-in prompt. */
   pelicanPrompt?: string
   /**
@@ -120,6 +122,7 @@ export function useVerificationTools({
   historyApiType,
   isSupported,
   isBlocked,
+  isClearingHistory = false,
   pelicanPrompt,
   runPelicanRequest,
   enableContextCapacity = false,
@@ -148,7 +151,7 @@ export function useVerificationTools({
     historyTarget,
     historyApiType,
     isSupported,
-    isBlocked,
+    isBlocked: isBlocked || isClearingHistory,
     pelicanPrompt,
     runPelicanRequest,
     promptDraft: prompts.promptDraft,
@@ -170,7 +173,7 @@ export function useVerificationTools({
   })
   const contextCapacity = useContextCapacity({
     enabled: enableContextCapacity && isSupported,
-    blocked: isBlocked,
+    blocked: isBlocked || isClearingHistory,
     contextKey,
     resolveRequest,
     resolveHistoryRequest: resolveContextHistoryRequest,
@@ -182,7 +185,7 @@ export function useVerificationTools({
   const measurement = contextCapacity.result ?? contextCapacity.history
   const needle = useNeedleTest({
     enabled: enableContextCapacity && isSupported,
-    blocked: isBlocked,
+    blocked: isBlocked || isClearingHistory,
     contextKey,
     modelId,
     resolveRequest,

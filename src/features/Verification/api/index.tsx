@@ -165,7 +165,12 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div>
         {historyTarget ? (
-          <Button variant="outline" onClick={clearHistory} disabled={!canClose}>
+          <Button
+            variant="outline"
+            onClick={clearHistory}
+            disabled={!canClose || controller.isClearingHistory}
+            loading={controller.isClearingHistory}
+          >
             {t("verifyDialog.history.clear")}
           </Button>
         ) : null}

@@ -79,6 +79,14 @@ import { createLogger } from "~/utils/core/logger"
  */
 const logger = createLogger("VerifyApiDialog")
 
+/** Recognize media probes that cannot simulate a text client. */
+function isMedia(modality: ModelProbeScope) {
+  return (
+    modality === MODEL_TEST_MODALITIES.Image ||
+    modality === MODEL_TEST_MODALITIES.Video
+  )
+}
+
 /**
  * Owns runtime-key preparation and verification runs while reusing history state.
  */
@@ -122,17 +130,28 @@ export function useVerifyApiDialogViewModel({
   const findCatalogModel = (id: string) =>
     modelCatalog?.find((model) => model.model_name === id)
   const openingModel = findCatalogModel(openingModelId ?? "")
-  const openingProfile =
+  const hasCatalog = modelCatalog !== undefined
+  /** Prefer the catalog capability and infer media only for unlisted IDs. */
+  function requiresDefaultProfile(id: string, row = findCatalogModel(id)) {
+    if (row) return row.verification?.supportsCliVerification === false
+    return (
+      hasCatalog &&
+      Boolean(id) &&
+      isMedia(resolveModelTestModality({ modelId: id }))
+    )
+  }
+  const openingRequiresDefault =
     initialModelsOnly ||
-    openingModel?.verification?.supportsCliVerification === false
-      ? API_VERIFICATION_REQUEST_PROFILES.Default
-      : (initialRequestProfile ?? API_VERIFICATION_REQUEST_PROFILES.Default)
+    requiresDefaultProfile(openingModelId ?? "", openingModel)
+  const openingProfile = openingRequiresDefault
+    ? API_VERIFICATION_REQUEST_PROFILES.Default
+    : (initialRequestProfile ?? API_VERIFICATION_REQUEST_PROFILES.Default)
 
   /** Prefer the requested client protocol, then the opening catalog row. */
   function resolveInitialApiType() {
     return (
       getVerificationRequestProfileApiType(openingProfile) ||
-      ((initialModelsOnly || openingModel?.verification?.modelsOnly) &&
+      ((openingRequiresDefault || openingModel?.verification?.modelsOnly) &&
         API_TYPES.OPENAI_COMPATIBLE) ||
       resolveVerificationApiType({
         modelId: openingModelId ?? "",
@@ -231,6 +250,7 @@ export function useVerifyApiDialogViewModel({
   // Catalog updates and automatic model discovery can bypass manual selection.
   const supportsRequestProfile =
     modelModality !== MODELS_ONLY &&
+    !(hasCatalog && !activeModel && isMedia(modelModality)) &&
     activeModel?.verification?.supportsCliVerification !== false
   const requestProfile = supportsRequestProfile
     ? selectedRequestProfile
@@ -246,8 +266,8 @@ export function useVerifyApiDialogViewModel({
       ? createAccountModelVerificationHistoryTarget(account.id, historyModelId)
       : null
   }, [account.id, historyModelId])
-  const hasCatalog = modelCatalog !== undefined
   const {
+    isClearingHistory,
     currentInventory,
     probes,
     setProbes: replaceProbes,
@@ -318,6 +338,7 @@ export function useVerifyApiDialogViewModel({
   )
 
   const tools = useVerificationTools({
+    isClearingHistory,
     runPelicanRequest: runPelicanTest,
     runContextCapacityRequest: runContextCapacity,
     runIdentityRequest: runIdentityProbe,
@@ -381,6 +402,9 @@ export function useVerifyApiDialogViewModel({
       !effectiveModelId,
   })
 
+  const currentTools = useRef({ historyTarget, tools })
+  currentTools.current = { historyTarget, tools }
+
   const hasAnyResult = probes.some((p) => p.result !== null)
   const { modelSwitch, recordSwitch, resetModelSwitch } =
     useVerificationModelSwitch(
@@ -397,11 +421,7 @@ export function useVerifyApiDialogViewModel({
   /** Apply the same media protocol to manual choices and discovered defaults. */
   function selectModel(value: string) {
     const nextId = value.trim()
-    const next = findCatalogModel(nextId)
-    if (
-      next?.verification?.supportsCliVerification === false &&
-      nextId !== requestedModelId
-    ) {
+    if (nextId !== requestedModelId && requiresDefaultProfile(nextId)) {
       setApiType(API_TYPES.OPENAI_COMPATIBLE)
       setRequestProfile(API_VERIFICATION_REQUEST_PROFILES.Default)
       setRequestProfileEnhanced(false)
@@ -525,11 +545,18 @@ export function useVerifyApiDialogViewModel({
   }
 
   const clearHistory = async () => {
-    if (!historyTarget) return
-    const applied = await clearVerificationHistory(apiType)
-    if (hasCatalog && !applied) return
-    tools.clearPelicanHistory?.()
-    tools.clearContextCapacityHistory?.(historyTarget)
+    if (!historyTarget || isClearingHistory) return
+    await clearVerificationHistory(apiType)
+    const latest = currentTools.current
+    if (
+      hasCatalog &&
+      (latest.historyTarget?.accountId !== historyTarget.accountId ||
+        latest.historyTarget.modelId !== historyTarget.modelId)
+    )
+      return
+    const owner = hasCatalog ? latest.tools : tools
+    owner.clearPelicanHistory?.()
+    owner.clearContextCapacityHistory?.(historyTarget)
   }
 
   // The suite can always run the models probe without a model id.
@@ -776,6 +803,7 @@ export function useVerifyApiDialogViewModel({
     runtimeKeyCompatibilityHint,
     tokenModelHint,
     canClose,
+    isClearingHistory,
     hasAnyResult,
     clearHistory,
     canRunAll,

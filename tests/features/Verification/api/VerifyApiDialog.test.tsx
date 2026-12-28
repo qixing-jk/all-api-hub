@@ -1051,9 +1051,47 @@ describe("VerifyApiDialog", () => {
     expect(client).toBeEnabled()
   })
 
-  it("normalizes the protocol when discovery selects an APIONE image automatically", async () => {
+  it.each(["doubao-seedream-3-0-t2i-250415", "gpt-image-1"])(
+    "normalizes the protocol when discovery selects an APIONE image automatically (%s)",
+    async (image) => {
+      const { account } = setupApione()
+      const { result } = renderHook(useVerifyApiDialogViewModel, {
+        initialProps: {
+          isOpen: true,
+          account,
+          initialModelId: "deepseek-v4-flash",
+          initialRequestProfile: API_VERIFICATION_REQUEST_PROFILES.Claude,
+          modelCatalog: apioneModels,
+        },
+      })
+      await waitFor(() =>
+        expect(result.current.selectedRuntimeKey).toBeTruthy(),
+      )
+      expect(result.current.apiType).toBe(API_TYPES.ANTHROPIC)
+      act(() => result.current.setModelId(""))
+      mockRunApiVerificationProbe.mockResolvedValueOnce({
+        id: PROBE.Models,
+        status: STATUS.Pass,
+        latencyMs: 2,
+        summary: "Inventory",
+        output: { modelIdsPreview: [image] },
+      })
+      act(() => result.current.runSingleProbe(PROBE.Models))
+      await waitFor(() => expect(result.current.modelId).toBe(image))
+      expect(result.current.apiType).toBe(API_TYPES.OPENAI_COMPATIBLE)
+      expect(result.current.requestProfile).toBe(
+        API_VERIFICATION_REQUEST_PROFILES.Default,
+      )
+      expect(result.current.probes.map((probe) => probe.definition.id)).toEqual(
+        [PROBE.Models, PROBE.ImageGeneration],
+      )
+      expect(result.current.hasAnyResult).toBe(false)
+      expect(mockRunApiVerificationProbe).toHaveBeenCalledOnce()
+    },
+  )
+
+  it("uses the image protocol for a manually entered APIONE image outside the catalog", async () => {
     const { account } = setupApione()
-    const image = "doubao-seedream-3-0-t2i-250415"
     const { result } = renderHook(useVerifyApiDialogViewModel, {
       initialProps: {
         isOpen: true,
@@ -1064,61 +1102,53 @@ describe("VerifyApiDialog", () => {
       },
     })
     await waitFor(() => expect(result.current.selectedRuntimeKey).toBeTruthy())
-    expect(result.current.apiType).toBe(API_TYPES.ANTHROPIC)
-    act(() => result.current.setModelId(""))
-    mockRunApiVerificationProbe.mockResolvedValueOnce({
-      id: PROBE.Models,
-      status: STATUS.Pass,
-      latencyMs: 2,
-      summary: "Inventory",
-      output: { modelIdsPreview: [image] },
-    })
-    act(() => result.current.runSingleProbe(PROBE.Models))
-    await waitFor(() => expect(result.current.modelId).toBe(image))
+    act(() => result.current.setModelId("gpt-image-1"))
     expect(result.current.apiType).toBe(API_TYPES.OPENAI_COMPATIBLE)
-    expect(result.current.requestProfile).toBe(
-      API_VERIFICATION_REQUEST_PROFILES.Default,
-    )
-    expect(result.current.probes.map((probe) => probe.definition.id)).toEqual([
-      PROBE.Models,
-      PROBE.ImageGeneration,
-    ])
-    expect(result.current.hasAnyResult).toBe(false)
-    expect(mockRunApiVerificationProbe).toHaveBeenCalledOnce()
+    expect(result.current.canChangeRequestProfile).toBe(false)
+    act(() => result.current.setModelId("uncatalogued-chat"))
+    expect(result.current.canChangeRequestProfile).toBe(true)
   })
 
-  it("never dispatches a CLI preset on an APIONE image request", async () => {
-    const { account } = setupApione()
-    const { result } = renderHook(useVerifyApiDialogViewModel, {
-      initialProps: {
-        isOpen: true,
-        account,
-        initialModelId: "doubao-seedream-3-0-t2i-250415",
-        initialRequestProfile: API_VERIFICATION_REQUEST_PROFILES.Claude,
-        modelCatalog: apioneModels,
-      },
-    })
-    await waitFor(() => expect(result.current.selectedRuntimeKey).toBeTruthy())
-    act(() =>
-      result.current.setRequestProfile(API_VERIFICATION_REQUEST_PROFILES.Codex),
-    )
-    act(() => result.current.setRequestProfileEnhanced(true))
-    mockRunApiVerificationProbe.mockResolvedValueOnce({
-      id: PROBE.ImageGeneration,
-      status: STATUS.Pass,
-      latencyMs: 1,
-      summary: "Image",
-    })
-    act(() => result.current.runSingleProbe(PROBE.ImageGeneration))
-    await waitFor(() =>
-      expect(mockRunApiVerificationProbe).toHaveBeenCalledOnce(),
-    )
-    const request = mockRunApiVerificationProbe.mock.calls[0]?.[0]
-    expect(request.requestProfile).toBeUndefined()
-    expect(request.requestProfileEnhanced).toBeUndefined()
-    expect(request.apiType).toBe(API_TYPES.OPENAI_COMPATIBLE)
-    expect(result.current.showRequestProfileHint).toBe(false)
-  })
+  it.each(["doubao-seedream-3-0-t2i-250415", "gemini-2.5-flash-image"])(
+    "never dispatches a CLI preset on an APIONE image request (%s)",
+    async (image) => {
+      const { account } = setupApione()
+      const { result } = renderHook(useVerifyApiDialogViewModel, {
+        initialProps: {
+          isOpen: true,
+          account,
+          initialModelId: image,
+          initialRequestProfile: API_VERIFICATION_REQUEST_PROFILES.Claude,
+          modelCatalog: apioneModels,
+        },
+      })
+      await waitFor(() =>
+        expect(result.current.selectedRuntimeKey).toBeTruthy(),
+      )
+      act(() =>
+        result.current.setRequestProfile(
+          API_VERIFICATION_REQUEST_PROFILES.Codex,
+        ),
+      )
+      act(() => result.current.setRequestProfileEnhanced(true))
+      expect(result.current.apiType).toBe(API_TYPES.OPENAI_COMPATIBLE)
+      mockRunApiVerificationProbe.mockResolvedValueOnce({
+        id: PROBE.ImageGeneration,
+        status: STATUS.Pass,
+        latencyMs: 1,
+        summary: "Image",
+      })
+      act(() => result.current.runSingleProbe(PROBE.ImageGeneration))
+      await waitFor(() =>
+        expect(mockRunApiVerificationProbe).toHaveBeenCalledOnce(),
+      )
+      const request = mockRunApiVerificationProbe.mock.calls[0]?.[0]
+      expect(request.requestProfile).toBeUndefined()
+      expect(request.requestProfileEnhanced).toBeUndefined()
+      expect(request.apiType).toBe(API_TYPES.OPENAI_COMPATIBLE)
+      expect(result.current.showRequestProfileHint).toBe(false)
+    },
+  )
 
   it.each(["completion", "stop"])(
     "locks APIONE settings during a single probe and releases them after %s",
@@ -1322,8 +1352,7 @@ describe("VerifyApiDialog", () => {
       return { result, account, key, other, switchKey, probe, run }
     }
 
-    it("keeps a new APIONE drawing when an earlier model's clear finishes", async () => {
-      const { result } = await openDialog()
+    function delayClear(clearHistory: () => Promise<void>) {
       const gate = createDeferred<void>()
       const clear = storage.clearTarget.bind(storage)
       vi.spyOn(storage, "clearTarget").mockImplementationOnce(
@@ -1332,7 +1361,136 @@ describe("VerifyApiDialog", () => {
           return clear(target)
         },
       )
-      const pending = result.current.clearHistory()
+      let pending!: Promise<void>
+      act(() => {
+        pending = clearHistory()
+      })
+      return { gate, pending }
+    }
+
+    it("does not restore the deleted APIONE verdict after returning to the original model", async () => {
+      const { result, run, probe } = await openDialog()
+      await run(PROBE.TextGeneration, STATUS.Fail)
+      const { gate, pending } = delayClear(result.current.clearHistory)
+      act(() => result.current.setModelId(second))
+      await act(async () => result.current.setModelId(first))
+      await act(async () => {
+        gate.resolve()
+        await pending
+      })
+      expect.soft(probe(PROBE.TextGeneration)?.result).toBeNull()
+      await run(PROBE.ToolCalling, STATUS.Pass)
+      expect(result.current.persistedSummary?.probes.map((p) => p.id)).toEqual([
+        PROBE.ToolCalling,
+      ])
+    })
+
+    it("clears the original APIONE inventory and keeps only a new result that finishes before deletion", async () => {
+      const { result, run, probe } = await openDialog()
+      await run(PROBE.Models, STATUS.Pass)
+      await run(PROBE.TextGeneration, STATUS.Fail)
+      const { gate, pending } = delayClear(result.current.clearHistory)
+      mockRunApiVerificationProbe.mockResolvedValueOnce({
+        id: PROBE.ToolCalling,
+        status: STATUS.Pass,
+        latencyMs: 1,
+        summary: "Success",
+      })
+      act(() => result.current.runSingleProbe(PROBE.ToolCalling))
+      await waitFor(() =>
+        expect(probe(PROBE.ToolCalling)?.result?.status).toBe(STATUS.Pass),
+      )
+      await act(async () => {
+        gate.resolve()
+        await pending
+      })
+      expect(probe(PROBE.Models)?.result).toBeNull()
+      await waitFor(() =>
+        expect(
+          result.current.persistedSummary?.probes.map((p) => p.id),
+        ).toEqual([PROBE.ToolCalling]),
+      )
+      expect(
+        (
+          await storage.getLatestSummary(
+            requireHistoryTarget(result.current.historyTarget),
+          )
+        )?.status,
+      ).toBe(STATUS.Pass)
+    })
+
+    it("restores APIONE results on deletion failure without overwriting a refreshed inventory", async () => {
+      const { result, run, probe, switchKey, other } = await openDialog()
+      await run(PROBE.TextGeneration, STATUS.Fail)
+      const { gate, pending } = delayClear(result.current.clearHistory)
+      switchKey()
+      await run(PROBE.Models, STATUS.Pass)
+      await act(async () => {
+        gate.reject(new Error("storage offline"))
+        await expect(pending).rejects.toThrow("storage offline")
+      })
+      expect(probe(PROBE.TextGeneration)?.result?.status).toBe(STATUS.Fail)
+      expect(probe(PROBE.Models)?.result?.summary).toBe(other.id)
+      expect(result.current.persistedSummary?.status).toBe(STATUS.Fail)
+      expect(result.current.tools.canRunPelican).toBe(true)
+    })
+
+    it("removes an old APIONE drawing independently of a new text probe", async () => {
+      const { result, probe } = await openDialog()
+      mockRunPelicanTest.mockResolvedValueOnce({
+        runAt: Date.now(),
+        latencyMs: 9,
+        text: "<svg/>",
+        svg: "<svg/>",
+      })
+      act(() => result.current.tools.runPelican())
+      await waitFor(() =>
+        expect(result.current.tools.pelicanSummary).toBeTruthy(),
+      )
+      const { gate, pending } = delayClear(result.current.clearHistory)
+      const next = createDeferred<ApiVerificationProbeResult>()
+      mockRunApiVerificationProbe.mockReturnValueOnce(next.promise)
+      act(() => result.current.runSingleProbe(PROBE.TextGeneration))
+      await waitFor(() =>
+        expect(probe(PROBE.TextGeneration)?.isRunning).toBe(true),
+      )
+      await act(async () => {
+        gate.resolve()
+        await pending
+      })
+      expect.soft(result.current.tools.pelican).toBeNull()
+      expect.soft(result.current.tools.pelicanSummary).toBeNull()
+      expect(probe(PROBE.TextGeneration)?.isRunning).toBe(true)
+      await act(async () =>
+        next.resolve({
+          id: PROBE.TextGeneration,
+          status: STATUS.Pass,
+          latencyMs: 1,
+          summary: "Success",
+        }),
+      )
+      expect(probe(PROBE.TextGeneration)?.result?.status).toBe(STATUS.Pass)
+    })
+
+    it("keeps APIONE tools from racing deletion on the same model after switching keys", async () => {
+      const { result, switchKey } = await openDialog()
+      expect(result.current.tools.canRunPelican).toBe(true)
+      const { gate, pending } = delayClear(result.current.clearHistory)
+      switchKey()
+      expect.soft(result.current.tools.canRunPelican).toBe(false)
+      expect.soft(result.current.tools.contextCapacity?.canRun).toBe(false)
+      act(() => result.current.tools.runPelican())
+      await act(async () => {
+        gate.resolve()
+        await pending
+      })
+      expect(mockRunPelicanTest).not.toHaveBeenCalled()
+      expect(result.current.tools.canRunPelican).toBe(true)
+    })
+
+    it("keeps a new APIONE drawing when an earlier model's clear finishes", async () => {
+      const { result } = await openDialog()
+      const { gate, pending } = delayClear(result.current.clearHistory)
       act(() => result.current.setModelId(second))
       mockRunPelicanTest.mockResolvedValueOnce({
         runAt: Date.now(),
@@ -1359,16 +1517,8 @@ describe("VerifyApiDialog", () => {
         await run(PROBE.TextGeneration, STATUS.Fail)
         await run(PROBE.Models, STATUS.Pass)
         const target = requireHistoryTarget(result.current.historyTarget)
-        const clear = storage.clearTarget.bind(storage)
-        const gate = createDeferred<void>()
-        const clearing = vi
-          .spyOn(storage, "clearTarget")
-          .mockImplementationOnce(async (requested) => {
-            await gate.promise
-            return clear(requested)
-          })
-        const pending = result.current.clearHistory()
-        expect(clearing).toHaveBeenCalledWith(target)
+        const { gate, pending } = delayClear(result.current.clearHistory)
+        expect(storage.clearTarget).toHaveBeenCalledWith(target)
         switchKey()
         expect(probe(PROBE.Models)?.result).toBeNull()
         const inventory = createDeferred<ApiVerificationProbeResult>()
