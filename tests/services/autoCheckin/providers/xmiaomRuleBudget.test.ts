@@ -47,6 +47,8 @@ vi.mock("~/utils/core/environment", async (load) => ({
 
 const scenarios = {
   Same: "same",
+  IdentityLimited: "identity GET returns 429",
+  AfterToken: "cooldown during identity",
   Disabled: "disabled",
   Switched: "switched",
   Lost: "lost",
@@ -163,10 +165,15 @@ async function runStandaloneVerification(
       const id = changed && scenario === scenarios.Switched ? "96" : "82"
       if (verified) {
         ids.push(id)
-        if (pausedAt === undefined) {
-          pausedAt = Date.now()
-          pause()
-        }
+        if (scenario === scenarios.IdentityLimited)
+          return Response.json(
+            { message: "Too Many Requests" },
+            {
+              status: 429,
+              headers: { "Retry-After": "45" },
+            },
+          )
+        if (scenario === scenarios.AfterToken) pause()
       }
       return Response.json({ success: true, data: { id } })
     }
@@ -208,6 +215,11 @@ async function runStandaloneVerification(
   })
   vi.spyOn(browser.tabs, "sendMessage").mockImplementation(async (_, msg) => {
     if (msg.action === RuntimeActionIds.ContentWaitForTurnstileToken) {
+      // While the challenge is unresolved no token exists. The operator may
+      // change accounts and the previous limit can expire before receipt.
+      pausedAt = Date.now()
+      pause()
+      await new Promise((resolve) => setTimeout(resolve, 2000))
       verified = true
       return {
         success: true,
@@ -221,7 +233,7 @@ async function runStandaloneVerification(
     if (
       (scenario === scenarios.MissingReceiver ||
         scenario === scenarios.UndeliveredRule) &&
-      ids.length === 2
+      ids.length === 1
     )
       throw Error(
         "Could not establish connection. Receiving end does not exist.",
@@ -272,7 +284,8 @@ async function runStandaloneVerification(
   })
   // The first execution loads the provider registry on a cold worker.
   // Browser Cookie preflights exhaust the initial burst before verification.
-  if (useBrowserCookie) await vi.advanceTimersByTimeAsync(3 * refillMs)
+  for (let i = 0; useBrowserCookie && pausedAt === undefined && i < 3; i++)
+    await vi.advanceTimersByTimeAsync(refillMs)
   await vi.waitFor(() => expect(pausedAt).toBeDefined(), { timeout: 5000 })
   await vi.advanceTimersByTimeAsync(300)
   changed = true
@@ -281,11 +294,7 @@ async function runStandaloneVerification(
   const earlyOverrides = [...overrides]
   // Receiver retries and delayed replies schedule timers after admission.
   // Wait for delivery before advancing past the reply and cooldown timers.
-  if (
-    scenario === scenarios.MissingReceiver ||
-    scenario === scenarios.Lock ||
-    feedback
-  )
+  if (scenario === scenarios.MissingReceiver || feedback)
     await vi.waitFor(() => expect(deliveries).toHaveLength(1), {
       timeout: 5000,
     })
@@ -300,11 +309,32 @@ async function runStandaloneVerification(
   expect(posts).toBe(1)
   expect(early).toEqual([])
   // A lost reply can trigger an additional readback.
-  expect(ids.slice(0, 2)).toEqual([
-    "82",
-    scenario === scenarios.Switched ? "96" : "82",
-  ])
-  if (scenario === scenarios.MissingReceiver) expect(ids).toHaveLength(3)
+  if (
+    scenario === scenarios.AfterToken ||
+    scenario === scenarios.IdentityLimited ||
+    scenario === scenarios.Lock
+  ) {
+    expect(deliveries).toEqual([])
+    expect(ids).toEqual(["82"])
+    expect(overrides).toEqual(
+      scenario === scenarios.Lock ? ["install", "remove 998"] : [],
+    )
+    expect(outcome).toMatchObject({
+      result: {
+        status: "failed",
+        messageKey: "common:siteWait.verifyLater",
+        messageParams: {
+          siteRetryAt:
+            scenario === scenarios.IdentityLimited
+              ? pausedAt! + 2000 + 45000
+              : expect.any(Number),
+        },
+      },
+    })
+    return { outcome, blocked: true, readbacks }
+  }
+  expect(ids[0]).toBe(scenario === scenarios.Switched ? "96" : "82")
+  if (scenario === scenarios.MissingReceiver) expect(ids).toHaveLength(2)
   if (cannotRetry) {
     expect(overrides).toEqual([
       "install",
@@ -312,8 +342,8 @@ async function runStandaloneVerification(
       "remove 998",
       "remove 998",
     ])
-    // Two admission reads, then read-only reconciliation of the original POST.
-    expect(ids).toHaveLength(3)
+    // One admission read, then read-only reconciliation of the original POST.
+    expect(ids).toHaveLength(2)
     expect(deliveries).toEqual([])
     expect(release).toHaveBeenCalledWith(expect.any(String), {
       forceClose: true,
@@ -338,10 +368,7 @@ async function runStandaloneVerification(
     : ["install", "send", "remove 998"]
   if (scenario === scenarios.MissingReceiver)
     expect(overrides).toEqual([...attempt, ...attempt])
-  else if (scenario === scenarios.Lock) {
-    expect(ids).toHaveLength(3)
-    expect(overrides).toEqual(["install", "remove 998", ...attempt])
-  } else if (scenario === scenarios.RemovalFailure) {
+  else if (scenario === scenarios.RemovalFailure) {
     expect(overrides).toEqual([...attempt, "remove 998"])
     expect(release).toHaveBeenCalledWith(expect.any(String), {
       forceClose: true,
@@ -354,6 +381,8 @@ async function runStandaloneVerification(
 
 it.each([
   scenarios.Same,
+  scenarios.AfterToken,
+  scenarios.IdentityLimited,
   scenarios.Disabled,
   scenarios.Switched,
   scenarios.Lost,
@@ -363,7 +392,7 @@ it.each([
   scenarios.StaleRule,
   scenarios.UndeliveredRule,
 ])(
-  "respects a new cooldown before standalone verification delivery (%s)",
+  "checks identity and cooldown at standalone verification delivery (%s)",
   async (scenario) => {
     const { outcome, blocked } = await runStandaloneVerification(scenario)
     if (

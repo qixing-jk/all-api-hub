@@ -309,6 +309,20 @@ describe("AutoCheckin status view refresh", () => {
       warningKey: "runCompletedWithFailures",
     },
     {
+      successCount: 0,
+      failedCount: 1,
+      limitedCount: 1,
+      uncertainCount: 0,
+      warningKey: "runCompletedWithLimits",
+    },
+    {
+      successCount: 0,
+      failedCount: 2,
+      limitedCount: 1,
+      uncertainCount: 0,
+      warningKey: "runCompletedWithFailures",
+    },
+    {
       successCount: 1,
       failedCount: 1,
       uncertainCount: 0,
@@ -322,7 +336,13 @@ describe("AutoCheckin status view refresh", () => {
     },
   ])(
     "warns when a batch has $failedCount failures and $uncertainCount uncertain results with $successCount successes",
-    async ({ successCount, failedCount, uncertainCount, warningKey }) => {
+    async ({
+      successCount,
+      failedCount,
+      limitedCount,
+      uncertainCount,
+      warningKey,
+    }) => {
       const executed = successCount + failedCount + uncertainCount
       const user = userEvent.setup()
       vi.mocked(toast.success).mockClear()
@@ -336,6 +356,7 @@ describe("AutoCheckin status view refresh", () => {
                 executed,
                 successCount,
                 failedCount,
+                ...(limitedCount ? { limitedCount } : {}),
                 ...(uncertainCount > 0 ? { uncertainCount } : {}),
                 skippedCount: 0,
                 needsRetry: false,

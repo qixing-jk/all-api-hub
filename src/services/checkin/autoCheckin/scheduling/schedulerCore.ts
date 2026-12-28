@@ -30,6 +30,7 @@ import {
 } from "~/services/checkin/autoCheckin/scheduling/chatflowsResetAlarm"
 import { DailyTriggerWorkflow } from "~/services/checkin/autoCheckin/scheduling/dailyTriggerWorkflow"
 import { autoCheckinStorage } from "~/services/checkin/autoCheckin/storage"
+import { ACCOUNT_STORAGE_KEYS } from "~/services/core/storageKeys"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import { userPreferences } from "~/services/preferences/userPreferences"
 import {
@@ -46,6 +47,7 @@ import {
   type TempWindowRequestSource,
 } from "~/types/tempWindowFetch"
 import { hasAlarmsAPI, onAlarm } from "~/utils/browser/alarms"
+import { onStorageChanged } from "~/utils/browser/storage"
 import { formatLocalDayKey } from "~/utils/core/dayKey"
 import { t } from "~/utils/i18n/core"
 
@@ -167,6 +169,20 @@ class AutoCheckinScheduler {
             } catch (error) {
               logger.error("Failed to restore schedule", error)
             }
+          }
+        })
+
+        onStorageChanged(async (changes, area) => {
+          const accounts = changes[ACCOUNT_STORAGE_KEYS.ACCOUNTS]
+          if (area !== "local" || !accounts?.oldValue || !accounts.newValue)
+            return
+          try {
+            await autoCheckinAlarmSchedule.restoreRetryAfterSiteChange(
+              accounts.oldValue,
+              accounts.newValue,
+            )
+          } catch {
+            logger.warn("Failed to restore retry alarm after account change")
           }
         })
 
@@ -401,7 +417,7 @@ class AutoCheckinScheduler {
       } else {
         // The run could not persist its results, so the stored queue is stale.
         // Re-arming from it would replay the same pending accounts in a loop.
-        await autoCheckinAlarmSchedule.clearRetryAlarm()
+        await autoCheckinAlarmSchedule.stopAfterRetryPersistenceFailure()
       }
     }
   }

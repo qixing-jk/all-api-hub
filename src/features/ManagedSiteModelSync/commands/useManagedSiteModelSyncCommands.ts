@@ -114,6 +114,17 @@ export function useManagedSiteModelSyncCommands({
       work,
     )
   }
+  /** A cancelled inventory wait leaves the last completed execution visible. */
+  function notifyCancellation(
+    tracker: ReturnType<typeof startModelSyncAnalytics>,
+  ) {
+    toast.info(t("common:status.cancelled"))
+    completeModelSyncActionAnalytics(
+      tracker,
+      PRODUCT_ANALYTICS_RESULTS.Cancelled,
+    )
+  }
+
   /**
    * Shows a toast notification based on the execution result, highlighting any failures and providing a retry action if needed.
    */
@@ -125,6 +136,17 @@ export function useManagedSiteModelSyncCommands({
     }
     const skipSummary =
       skipped > 0 ? ` ${t("messages.skippedSummary", { skipped })}` : ""
+    const limited = execution.statistics.limitedCount ?? 0
+    if (limited) {
+      toast.warning(
+        t("common:siteWait.syncSummary", {
+          success: execution.statistics.successCount,
+          failed: execution.statistics.failureCount - limited,
+          limited,
+        }) + skipSummary,
+      )
+      return
+    }
     if (hasModelSyncFailures(execution)) {
       toast.warning(
         t("messages.warning.syncCompletedWithFailures", {
@@ -192,6 +214,7 @@ export function useManagedSiteModelSyncCommands({
 
       if (!isCurrentSyncRequest(requestToken)) return
 
+      if (response.cancelled) return notifyCancellation(tracker)
       if (response.success) {
         notifySyncCompletion(response.data)
         setLastExecution(response.data)
@@ -247,6 +270,7 @@ export function useManagedSiteModelSyncCommands({
 
       if (!isCurrentSyncRequest(requestToken)) return
 
+      if (response.cancelled) return notifyCancellation(tracker)
       if (response.success) {
         notifySyncCompletion(response.data)
         setLastExecution(response.data)
@@ -344,6 +368,7 @@ export function useManagedSiteModelSyncCommands({
 
       if (!isCurrentSyncRequest(requestToken)) return
 
+      if (response.cancelled) return notifyCancellation(tracker)
       if (response.success) {
         notifySyncCompletion(response.data)
         setLastExecution(response.data)
@@ -411,11 +436,14 @@ export function useManagedSiteModelSyncCommands({
 
       if (!isCurrentSyncRequest(requestToken)) return
 
+      if (response.cancelled) return notifyCancellation(tracker)
       if (response.success) {
         const newItem = response.data.items[0]
 
         if (newItem) {
-          if (newItem.ok) {
+          if (newItem.retryAt) {
+            notifySyncCompletion(response.data)
+          } else if (newItem.ok) {
             toast.success(
               t("messages.success.syncCompleted", {
                 success: 1,
@@ -460,6 +488,9 @@ export function useManagedSiteModelSyncCommands({
                 total: successCount + failureCount,
                 successCount,
                 failureCount,
+                limitedCount: updatedItems.filter(
+                  (item) => !item.ok && item.retryAt,
+                ).length,
                 ...(prev.statistics.skippedCount !== undefined ||
                 skippedCount > 0
                   ? { skippedCount }

@@ -229,7 +229,13 @@ export function useAutoCheckinViewModel(props: {
 
       if (response.success) {
         const { summary } = response
-        if ((summary?.failedCount ?? 0) > 0) {
+        if (
+          summary?.limitedCount &&
+          summary.failedCount === summary.limitedCount &&
+          !summary.uncertainCount
+        ) {
+          toast.warning(t("messages.warning.runCompletedWithLimits"))
+        } else if ((summary?.failedCount ?? 0) > 0) {
           toast.warning(t("messages.warning.runCompletedWithFailures"))
         } else if ((summary?.uncertainCount ?? 0) > 0) {
           toast.warning(t("messages.warning.runCompletedPendingConfirmation"))

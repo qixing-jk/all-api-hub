@@ -4,6 +4,8 @@
  */
 import { OCTOPUS_LOGIN_PATH } from "~/constants/octopus"
 import { SITE_TYPES } from "~/constants/siteType"
+import { octopusRequestError } from "~/services/apiService/octopus/responseProtocol"
+import type { RequestScheduling } from "~/services/apiTransport/requestScheduling"
 import {
   reportSiteRateLimitResponse,
   withSiteApiRequestTask,
@@ -108,7 +110,9 @@ class OctopusAuthManager {
   async login(
     baseUrl: string,
     credentials: OctopusLoginRequest,
-    options?: Pick<RequestInit, "signal">,
+    options?: Pick<RequestInit, "signal"> & {
+      requestScheduling?: RequestScheduling
+    },
   ): Promise<OctopusAuthSession> {
     const url = `${baseUrl.replace(/\/$/, "")}${OCTOPUS_LOGIN_PATH}`
 
@@ -142,9 +146,12 @@ class OctopusAuthManager {
             throw new Error(`${detail}\n${corsHint}`)
           }
 
-          throw new Error(
+          throw octopusRequestError(
             serverMessage ||
               `HTTP ${response.status} - ${bodyText || "Unknown error"}`,
+            response.status,
+            OCTOPUS_LOGIN_PATH,
+            options?.requestScheduling,
           )
         }
 
@@ -183,7 +190,7 @@ class OctopusAuthManager {
         }
       },
       options?.signal ?? undefined,
-      undefined,
+      options?.requestScheduling,
       SITE_TYPES.OCTOPUS,
     )
   }
@@ -198,7 +205,9 @@ class OctopusAuthManager {
    */
   async getValidSession(
     config: OctopusConfig,
-    options?: Pick<RequestInit, "signal">,
+    options?: Pick<RequestInit, "signal"> & {
+      requestScheduling?: RequestScheduling
+    },
   ): Promise<OctopusAuthSession> {
     if (!config.baseUrl || !config.username || !config.password) {
       throw new Error("Octopus config is incomplete")

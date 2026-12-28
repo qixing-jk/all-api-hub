@@ -79,6 +79,26 @@
     "weak": "Fraca · gere uma senha",
     "weakShort": "Fraca"
   },
+  "siteWait": {
+    "cancel": "Cancelar espera",
+    "cancelBatch": "Cancelar solicitações não enviadas deste lote",
+    "continueAt": "A partir de {{time}} · {{seconds}} s",
+    "detectionLimited": "O limite do site impediu a identificação.",
+    "failedOrLimited": "Falhas ou limitadas",
+    "inventory": "Carregando canais",
+    "limited": "Pendentes por limite",
+    "paused": "Limite do site. A fila será retomada automaticamente.",
+    "queued": "Aguardando uma vaga para a solicitação.",
+    "ready": "Já é possível tentar novamente.",
+    "rejected": "Limite do site atingido. Tente novamente mais tarde.",
+    "retryUnfinished": "Tentar novamente as que falharam ou foram limitadas",
+    "syncSummary": "Sucesso {{success}} · Limitadas {{limited}} · Falhas {{failed}}",
+    "unsent": "Não enviado. Tente novamente após a espera.",
+    "unsentReady": "A solicitação não foi enviada. Já é possível tentar novamente.",
+    "verifyAgain": "Não enviado. Faça a verificação novamente.",
+    "verifyLater": "Não enviado devido ao limite do site. Repita a verificação após a espera.",
+    "wasLimited": "Limite anterior"
+  },
   "status": {
     "applying": "Aplicando...",
     "cancelled": "Cancelado",

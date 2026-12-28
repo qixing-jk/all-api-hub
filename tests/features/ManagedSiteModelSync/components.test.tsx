@@ -1,14 +1,9 @@
-import {
-  fireEvent,
-  render as rtlRender,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react"
-import type { ReactNode } from "react"
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import type { ReactElement } from "react"
 import { I18nextProvider } from "react-i18next"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { SiteRequestFeedback } from "~/components/SiteRequestFeedback"
 import ActionBar, {
   ModelSyncSelectionDock,
 } from "~/features/ManagedSiteModelSync/commands/ActionBar"
@@ -22,7 +17,12 @@ import OverviewCard from "~/features/ManagedSiteModelSync/status/OverviewCard"
 import ProgressCard from "~/features/ManagedSiteModelSync/status/ProgressCard"
 import StatisticsCard from "~/features/ManagedSiteModelSync/status/StatisticsCard"
 import type { ManagedResourceRef } from "~/services/apiAdapters/contracts/managedResourceNative"
+import {
+  SITE_REQUEST_SOURCES,
+  SITE_REQUEST_WAIT_REASONS,
+} from "~/services/apiTransport/requestScheduling"
 import { getManagedResourceRefKey } from "~/services/managedSites/managedResourceIdentity"
+import { sendModelSyncMessage } from "~/services/models/modelSync/messaging"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
   PRODUCT_ANALYTICS_ENTRYPOINTS,
@@ -31,6 +31,11 @@ import {
 } from "~/services/productAnalytics/contracts"
 import { testI18n } from "~~/tests/test-utils/i18n"
 import { modelResourceRef } from "~~/tests/test-utils/managedModelResource"
+import { render as renderWithProviders } from "~~/tests/test-utils/render"
+
+vi.mock("~/services/models/modelSync/messaging", () => ({
+  sendModelSyncMessage: vi.fn(),
+}))
 
 const { trackStartedMock } = vi.hoisted(() => ({
   trackStartedMock: vi.fn(),
@@ -56,8 +61,11 @@ vi.mock("~/features/ManagedSiteWidgets/ManagedSiteChannelLinkButton", () => ({
   ),
 }))
 
-function render(ui: ReactNode) {
-  return rtlRender(<I18nextProvider i18n={testI18n}>{ui}</I18nextProvider>)
+function render(ui: ReactElement) {
+  return renderWithProviders(ui, {
+    withUserPreferencesProvider: false,
+    withThemeProvider: false,
+  })
 }
 
 describe("ManagedSiteModelSync components", () => {
@@ -66,6 +74,163 @@ describe("ManagedSiteModelSync components", () => {
     trackStartedMock.mockResolvedValue(undefined)
   })
 
+  it("updates channel history and summary together as limits expire", () => {
+    vi.useFakeTimers()
+    try {
+      const items = [10, 60].map((seconds) => ({
+        resourceRef: modelResourceRef(seconds),
+        channelName: String(seconds),
+        ok: false,
+        attempts: 1,
+        finishedAt: Date.now(),
+        retryAt: Date.now() + seconds * 1000,
+        ...(seconds === 10
+          ? { message: "common:siteWait.unsent" }
+          : { httpStatus: 429, message: "HTTP rejection" }),
+      }))
+      render(
+        <>
+          <StatisticsCard
+            statistics={{
+              total: 2,
+              successCount: 0,
+              failureCount: 2,
+              limitedCount: 2,
+              durationMs: 1000,
+              startedAt: Date.now() - 1000,
+              endedAt: Date.now(),
+            }}
+            deadlines={items.map((item) => item.retryAt)}
+          />
+          <ResultsTable
+            items={items}
+            selectedKeys={new Set()}
+            onSelectAll={vi.fn()}
+            onSelectItem={vi.fn()}
+            onRunSingle={vi.fn()}
+            isRunning={false}
+          />
+        </>,
+      )
+      const pending = "common:siteWait.limited"
+      const past = "common:siteWait.wasLimited"
+      const table = within(screen.getByRole("table"))
+      expect(table.getAllByText(pending)).toHaveLength(2)
+      expect(
+        table.getByText("common:siteWait.unsent").parentElement,
+      ).toHaveClass("min-w-36")
+      act(() => {
+        vi.advanceTimersByTime(20000)
+      })
+      expect(table.getByText(pending)).toBeVisible()
+      expect(table.getByText(past)).toBeVisible()
+      expect(table.getByText("common:siteWait.unsentReady")).toBeVisible()
+      expect(table.queryByText("common:siteWait.unsent")).toBeNull()
+      const summary = within(
+        screen.getByText("managedSiteModelSync:execution.lastExecution")
+          .parentElement!,
+      )
+      expect(summary.getByText(pending).nextElementSibling).toHaveTextContent(
+        "1",
+      )
+      expect(summary.getByText(past).nextElementSibling).toHaveTextContent("1")
+      act(() => {
+        vi.advanceTimersByTime(40000)
+      })
+      expect(screen.queryByText(pending)).toBeNull()
+      expect(table.getAllByText(past)).toHaveLength(2)
+      expect(table.getByText("HTTP rejection")).toBeVisible()
+      expect(summary.getByText(past).nextElementSibling).toHaveTextContent("2")
+      expect(summary.getByText("common:siteWait.ready")).toBeVisible()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("delays ordinary queue hints, cancels waiting work and reports the default retry state", () => {
+    vi.useFakeTimers()
+    try {
+      const cancel = vi.fn()
+      const { rerender } = render(
+        <SiteRequestFeedback
+          wait={{
+            source: SITE_REQUEST_SOURCES.Detection,
+            id: 1,
+            reason: SITE_REQUEST_WAIT_REASONS.Capacity,
+            queuedAt: Date.now(),
+          }}
+          onCancel={cancel}
+        />,
+      )
+      expect(screen.queryByRole("note")).toBeNull()
+      act(() => vi.advanceTimersByTime(1000))
+      expect(screen.getByText("common:siteWait.queued")).toBeVisible()
+      fireEvent.click(
+        screen.getByRole("button", { name: "common:siteWait.cancel" }),
+      )
+      expect(cancel).toHaveBeenCalledOnce()
+      rerender(<SiteRequestFeedback retryAt={Date.now() + 10000} />)
+      expect(screen.getByText("common:siteWait.limited")).toBeVisible()
+      rerender(<SiteRequestFeedback />)
+      expect(screen.queryByRole("note")).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("shows the retrying label for unfinished channels", () => {
+    render(
+      <ActionBar
+        isRunning
+        includesLimited
+        failedCount={1}
+        activeAction={MANAGED_SITE_MODEL_SYNC_ACTIONS.RETRY_FAILED}
+        onRunAll={vi.fn()}
+        onRetryFailed={vi.fn()}
+        onRefresh={vi.fn()}
+      />,
+    )
+    expect(
+      screen.getByRole("button", { name: "common:status.retrying" }),
+    ).toBeDisabled()
+  })
+
+  it("shows a static inventory wait and a batch-wide cancellation action", () => {
+    const { container } = render(
+      <ProgressCard
+        progress={{
+          isRunning: true,
+          total: 0,
+          completed: 0,
+          failed: 0,
+          siteWait: {
+            source: SITE_REQUEST_SOURCES.ModelSync,
+            id: 4,
+            queuedAt: Date.now(),
+            reason: SITE_REQUEST_WAIT_REASONS.Cooldown,
+            earliestAt: Date.now() + 15000,
+          },
+        }}
+      />,
+    )
+    expect(
+      screen.getByRole("button", { name: "common:siteWait.cancelBatch" }),
+    ).toBeVisible()
+    fireEvent.click(
+      screen.getByRole("button", { name: "common:siteWait.cancelBatch" }),
+    )
+    expect(sendModelSyncMessage).toHaveBeenCalledWith("modelSync:cancelWait", {
+      id: 4,
+    })
+    expect(container.querySelector(".animate-spin")).toBeNull()
+    expect(container.querySelector('[data-slot="card"]')).toHaveClass(
+      "bg-warning-soft",
+      "border-warning-border",
+    )
+    expect(
+      screen.queryByText("managedSiteModelSync:execution.progress.running"),
+    ).toBeNull()
+  })
   it("renders overview, progress, and statistics states", () => {
     const { rerender } = render(
       <OverviewCard
@@ -221,6 +386,42 @@ describe("ManagedSiteModelSync components", () => {
     ).not.toBeInTheDocument()
     expect(trackStartedMock).not.toHaveBeenCalled()
   })
+
+  it.each([
+    [1, "bg-warning"],
+    [2, "bg-destructive"],
+  ] as const)(
+    "distinguishes a limit-only filter from ordinary failures (%i unfinished)",
+    (failureCount, tone) => {
+      const onStatusChange = vi.fn()
+      render(
+        <FilterBar
+          status={MODEL_SYNC_FILTER_STATUSES.Failed}
+          statistics={{
+            total: failureCount,
+            successCount: 0,
+            failureCount,
+            limitedCount: 1,
+            durationMs: 1000,
+            startedAt: 0,
+            endedAt: 1000,
+          }}
+          keyword=""
+          onStatusChange={onStatusChange}
+          onKeywordChange={vi.fn()}
+        />,
+      )
+      const filter = screen.getByRole("button", {
+        name: /common:siteWait.failedOrLimited/,
+        pressed: true,
+      })
+      expect(filter).toHaveClass(tone)
+      fireEvent.click(filter)
+      expect(onStatusChange).toHaveBeenCalledWith(
+        MODEL_SYNC_FILTER_STATUSES.Failed,
+      )
+    },
+  )
 
   it("wires action and filter callbacks", () => {
     const onRunAll = vi.fn()

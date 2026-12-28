@@ -1169,8 +1169,9 @@ describe("detectSiteType", () => {
               () => current,
               { priorNewApiSignature: retry },
             ).catch((error) => error)
-            await vi.advanceTimersByTimeAsync(0)
+            // A known cooldown now resolves immediately. Supersede before settlement.
             if (scenario === "superseded retry") current = false
+            await vi.advanceTimersByTimeAsync(0)
             if (!retry)
               expect(pause).toHaveBeenCalledWith(expect.any(String), "3600")
             await vi.advanceTimersByTimeAsync(5001)
@@ -1258,46 +1259,55 @@ describe("detectSiteType", () => {
         ).rejects.toBe(failure)
       })
 
-      it("preserves the title failure when an anonymous identity body never finishes", async () => {
-        let finish!: () => void
-        let started!: () => void
-        const reading = new Promise<void>((resolve) => {
-          started = resolve
-        })
-        server.use(
-          http.get("https://example.com", () =>
-            HttpResponse.text("unavailable", { status: 503 }),
-          ),
-          http.get(
-            "https://example.com/api/user/self",
-            () =>
-              new HttpResponse(
-                new ReadableStream({
-                  start(controller) {
-                    controller.enqueue(new TextEncoder().encode("{"))
-                    finish = () => controller.close()
-                    started()
-                  },
-                }),
-                { headers: { "Content-Type": "application/json" } },
-              ),
-          ),
-        )
-        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
-        try {
-          const result = getAccountSiteType("https://example.com").catch(
-            (error) => error,
+      it.each([true, false])(
+        "bounds an unfinished anonymous body with UI signal %s",
+        async (withSignal) => {
+          let finish!: () => void
+          let started!: () => void
+          const reading = new Promise<void>((resolve) => {
+            started = resolve
+          })
+          server.use(
+            http.get("https://example.com", () =>
+              HttpResponse.text("unavailable", { status: 503 }),
+            ),
+            http.get(
+              "https://example.com/api/user/self",
+              () =>
+                new HttpResponse(
+                  new ReadableStream({
+                    start(controller) {
+                      controller.enqueue(new TextEncoder().encode("{"))
+                      finish = () => controller.close()
+                      started()
+                    },
+                  }),
+                  { headers: { "Content-Type": "application/json" } },
+                ),
+            ),
           )
-          await reading
-          await vi.advanceTimersByTimeAsync(5001)
-          expect(
-            await Promise.race([result, Promise.resolve("pending")]),
-          ).toMatchObject({ statusCode: 503 })
-        } finally {
-          vi.useRealTimers()
-          finish?.()
-        }
-      })
+          vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+          try {
+            const result = getAccountSiteType(
+              "https://example.com",
+              undefined,
+              withSignal
+                ? Object.assign(() => true, {
+                    probeSignal: new AbortController().signal,
+                  })
+                : undefined,
+            ).catch((error) => error)
+            await reading
+            await vi.advanceTimersByTimeAsync(5001)
+            expect(
+              await Promise.race([result, Promise.resolve("pending")]),
+            ).toMatchObject({ statusCode: 503 })
+          } finally {
+            vi.useRealTimers()
+            finish?.()
+          }
+        },
+      )
 
       it("uses an anonymous identity probe when the title fails and status is unavailable", async () => {
         const credentials: RequestCredentials[] = []

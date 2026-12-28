@@ -112,6 +112,9 @@ export function canManuallyRetryCheckinResult(
   result: CheckinAccountResult,
 ): boolean {
   if (
+    (result.status === CHECKIN_RESULT_STATUS.FAILED &&
+      result.reasonCode === AUTO_CHECKIN_SKIP_REASON.UPSTREAM_REJECTED &&
+      Number.isFinite(result.messageParams?.siteRetryAt)) ||
     isDailyLoginFailure(result) ||
     isAgentRouterAuthorizationFailure(result) ||
     canAutomaticallyRetryCheckinResult(result, result.methodId) ||

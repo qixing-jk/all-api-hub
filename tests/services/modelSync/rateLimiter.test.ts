@@ -28,6 +28,51 @@ describe("RateLimiter", () => {
     })
   })
 
+  it.each([1, 2])(
+    "protects the next write without exceeding burst %i",
+    (burst) => {
+      const limiter = new RateLimiter(20, burst)
+      const pair = limiter.beginReadWrite()
+      expect(pair.read.tryAcquire()).toBe(true)
+      expect(limiter.tryAcquire()).toBe(false)
+      expect(pair.write.delayMs()).toBe(burst === 1 ? 3000 : 0)
+      if (burst === 1) {
+        expect(pair.write.tryAcquire()).toBe(false)
+        vi.advanceTimersByTime(3000)
+        expect(limiter.tryAcquire()).toBe(false)
+      }
+      expect(pair.write.tryAcquire()).toBe(true)
+      pair.release()
+      expect(limiter.delayMs()).toBe(3000)
+    },
+  )
+
+  it("returns a cancelled write's reservation without spending it", () => {
+    const limiter = new RateLimiter(20, 2)
+    const pair = limiter.beginReadWrite()
+    expect(pair.read.tryAcquire()).toBe(true)
+    expect(limiter.beginReadWrite().read.tryAcquire()).toBe(false)
+    const wake = vi.fn()
+    const unsubscribe = limiter.onRelease(wake)
+    pair.release()
+    pair.release()
+    expect(wake).toHaveBeenCalledOnce()
+    unsubscribe()
+    expect(limiter.tryAcquire()).toBe(true)
+    expect(limiter.tryAcquire()).toBe(false)
+  })
+
+  it("charges every request even if cookie recovery needs another read or write", () => {
+    const limiter = new RateLimiter(20, 4)
+    const pair = limiter.beginReadWrite()
+    expect(pair.read.tryAcquire()).toBe(true)
+    expect(pair.read.tryAcquire()).toBe(true)
+    expect(pair.write.tryAcquire()).toBe(true)
+    expect(pair.write.delayMs()).toBe(0)
+    expect(pair.write.tryAcquire()).toBe(true)
+    expect(limiter.tryAcquire()).toBe(false)
+  })
+
   describe("tryAcquire", () => {
     it("acquires token when available", () => {
       const limiter = new RateLimiter(60, 5)

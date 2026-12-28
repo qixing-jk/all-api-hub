@@ -187,6 +187,7 @@
       "quickWebsiteCheckIn": "Check in on the website. In {{page}} → {{results}}, choose {{more}} → {{verify}} on this account’s row.",
       "runCompletedPendingConfirmation": "Some check-ins are pending confirmation. See the results for details.",
       "runCompletedWithFailures": "Auto check-in finished with failures. See the results for details.",
+      "runCompletedWithLimits": "Some check-ins were rate limited. See the results for retry times.",
       "websiteCheckInPending": "No check-in recorded for today."
     }
   },

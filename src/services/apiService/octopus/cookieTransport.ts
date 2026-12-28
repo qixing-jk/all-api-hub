@@ -6,7 +6,9 @@ import {
   resolveOctopusProtectionExecution,
   throwIfOctopusRequestAborted,
 } from "~/services/apiService/octopus/requestContext"
+import { octopusRequestError } from "~/services/apiService/octopus/responseProtocol"
 import { tempWindowOctopusApiFetch } from "~/services/apiService/octopus/tempContextClient"
+import type { RequestScheduling } from "~/services/apiTransport/requestScheduling"
 import {
   reportSiteRateLimit,
   resolveSiteRequestLimitKey,
@@ -27,7 +29,9 @@ export const fetchOctopusCookieApi = async (params: {
   baseUrl: string
   endpoint: string
   fetchOptions: RequestInit
+  onUnauthorized?: () => void
   protectionBypassExecution?: ProtectionBypassExecution
+  requestScheduling?: RequestScheduling
   resourceBinding?: OctopusApiResourceBinding
 }): Promise<TempWindowFetch> => {
   const execution = resolveOctopusProtectionExecution(
@@ -59,13 +63,14 @@ export const fetchOctopusCookieApi = async (params: {
         return response
       },
       params.fetchOptions.signal ?? undefined,
-      undefined,
+      params.requestScheduling,
       SITE_TYPES.OCTOPUS,
     )
   }
 
   let response = await perform(params.endpoint, params.fetchOptions)
   if (response.status !== 401) return response
+  params.onUnauthorized?.()
 
   throwIfOctopusRequestAborted(params.fetchOptions.signal ?? undefined)
   const login = await perform(OCTOPUS_LOGIN_PATH, {
@@ -76,7 +81,12 @@ export const fetchOctopusCookieApi = async (params: {
     }),
   })
   if (!login.success) {
-    throw new Error(login.error || "Octopus cookie login failed")
+    throw octopusRequestError(
+      login.error || "Octopus cookie login failed",
+      login.status,
+      OCTOPUS_LOGIN_PATH,
+      params.requestScheduling,
+    )
   }
   const loginData = login.data
   if (

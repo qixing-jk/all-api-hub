@@ -43,6 +43,7 @@ export const octopusManagedResourceModels = {
         return options
           ? await updateOctopusChannel(config, payload, {
               signal: options.signal,
+              requestScheduling: options.requestScheduling,
               ...(options.protectionBypassExecution
                 ? {
                     protectionBypassExecution:

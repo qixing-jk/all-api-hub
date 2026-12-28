@@ -183,6 +183,7 @@
       "quickWebsiteCheckIn": "請在官網簽到。完成後前往「{{page}} → {{results}}」，在該帳號列選擇「{{more}} → {{verify}}」。",
       "runCompletedPendingConfirmation": "這輪有帳號的簽到結果待確認，請查看執行結果。",
       "runCompletedWithFailures": "這輪自動簽到有失敗的帳號，請查看執行結果。",
+      "runCompletedWithLimits": "本輪簽到遇到站點限流，請在執行結果中查看重試時間。",
       "websiteCheckInPending": "尚未查到今天的簽到記錄。"
     }
   },

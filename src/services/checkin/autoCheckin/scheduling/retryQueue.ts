@@ -3,6 +3,20 @@ import type {
   AutoCheckinRetryState,
   CheckinAccountResult,
 } from "~/types/autoCheckin"
+import { tryParseOrigin } from "~/utils/core/urlParsing"
+
+/** A saved 429 belongs to its original site, even if the account id is reused. */
+export function siteRetryDeadline(
+  result: CheckinAccountResult | undefined,
+  siteUrl: string | undefined,
+): number {
+  const until = result?.messageParams?.siteRetryAt
+  return Number.isFinite(until) &&
+    result?.siteRetryOrigin &&
+    result.siteRetryOrigin === tryParseOrigin(siteUrl)
+    ? until
+    : 0
+}
 
 /**
  * Today's automatic-retry bookkeeping, and the only place its transitions are
@@ -68,7 +82,7 @@ export function mergeRunResults(input: {
   const current = toTodayLedger(input.current, input.today)
   const attemptsByAccount = { ...(current?.attemptsByAccount ?? {}) }
   const pending = new Set(
-    input.replacePendingWithResults ? [] : current?.pendingAccountIds ?? [],
+    input.replacePendingWithResults ? [] : (current?.pendingAccountIds ?? []),
   )
 
   for (const [accountId, result] of Object.entries(input.results)) {

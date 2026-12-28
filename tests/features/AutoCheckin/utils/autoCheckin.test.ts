@@ -24,8 +24,9 @@ import {
 } from "~/features/AutoCheckin/utils/autoCheckin"
 import accountDialog from "~/locales/en/accountDialog.json"
 import autoCheckin from "~/locales/en/autoCheckin.json"
-import { AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS } from "~/services/checkin/autoCheckin/providers/shared"
+import common from "~/locales/en/common.json"
 import zhAutoCheckin from "~/locales/zh-CN/autoCheckin.json"
+import { AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS } from "~/services/checkin/autoCheckin/providers/shared"
 import {
   AUTO_CHECKIN_SKIP_CATEGORY,
   type AutoCheckinSkipCategory,
@@ -175,6 +176,16 @@ describe("autoCheckin utils", () => {
   )
 
   describe("translateAutoCheckinMessageKey", () => {
+    it.each([
+      CHECK_IN_RESULT_MESSAGE_KEYS.RateLimited,
+      CHECK_IN_RESULT_MESSAGE_KEYS.VerifyLater,
+      CHECK_IN_RESULT_MESSAGE_KEYS.VerifyAgain,
+      CHECK_IN_RESULT_MESSAGE_KEYS.RequestUnsent,
+    ])("translates %s in result rows", async (key) => {
+      const i18n = await createResourceTestI18n({ en: { common } })
+      expect(i18n.exists(key)).toBe(true)
+      expect(translateAutoCheckinMessageKey(i18n.t, key)).toBe(i18n.t(key))
+    })
     it.each(Object.values(AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS))(
       "renders provider feedback instead of exposing %s",
       async (key) => {

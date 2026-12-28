@@ -3,6 +3,7 @@ import {
   type OctopusAuthSession,
 } from "~/services/apiService/octopus/auth"
 import { buildOctopusAuthHeaders } from "~/services/apiService/octopus/utils"
+import type { RequestScheduling } from "~/services/apiTransport/requestScheduling"
 import {
   createAutomaticProtectionBypassExecution,
   PROTECTION_BYPASS_AUTOMATIC_TRIGGERS,
@@ -14,6 +15,7 @@ import { getCurrentTempWindowRequestSource } from "~/utils/browser/tempWindowReq
 
 export type OctopusRequestInit = RequestInit & {
   protectionBypassExecution?: ProtectionBypassExecution
+  requestScheduling?: RequestScheduling
   resourceBinding?: OctopusApiResourceBinding
 }
 

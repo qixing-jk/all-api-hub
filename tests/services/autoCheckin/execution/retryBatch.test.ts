@@ -69,6 +69,8 @@ describe("retryBatch", () => {
         },
         success: {
           accountId: "success",
+          siteRetryOrigin: "https://old.example",
+          messageParams: { siteRetryAt: Date.now() + 3600000 },
           accountName: "Success Site · success-user",
           status: "failed",
           timestamp: Date.now(),
@@ -105,6 +107,7 @@ describe("retryBatch", () => {
     }
     const successAccount: any = {
       id: "success",
+      site_url: "https://new.example",
       disabled: false,
       site_name: "Success Site",
       site_type: SITE_TYPES.VELOERA,

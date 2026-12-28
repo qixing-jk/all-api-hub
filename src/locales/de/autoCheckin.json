@@ -187,6 +187,7 @@
       "quickWebsiteCheckIn": "Auf der Website einchecken. Unter „{{page}} → {{results}}“ in der Zeile dieses Kontos „{{more}} → {{verify}}“ auswählen.",
       "runCompletedPendingConfirmation": "Einige Check-ins warten auf Bestätigung. Details finden Sie in den Ergebnissen.",
       "runCompletedWithFailures": "Beim automatischen Check-in sind Fehler aufgetreten. Details finden Sie in den Ergebnissen.",
+      "runCompletedWithLimits": "Einige Check-ins wurden durch ein Anfragelimit gebremst. Die Ergebnisse zeigen, wann Sie es erneut versuchen können.",
       "websiteCheckInPending": "Für heute liegt noch kein Check-in vor."
     }
   },

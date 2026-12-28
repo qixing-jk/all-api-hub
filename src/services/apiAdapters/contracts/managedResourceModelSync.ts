@@ -21,6 +21,7 @@ export interface ManagedResourceModelSyncWorkflow {
   prepareBatch(
     resourceRefs?: readonly ManagedResourceRef[],
     excludedResourceRefs?: readonly ManagedResourceRef[],
+    requestScheduling?: BatchExecutionOptions["requestScheduling"],
   ): Promise<{
     resources: readonly ManagedModelChannelSummary[]
     /** Existing inventory entries excluded before any model requests. */

@@ -18,7 +18,14 @@ import {
   type Sub2ApiCheckInStatusAuth,
 } from "~/services/apiService/sub2api/checkin/statusAuthentication"
 import { ApiError } from "~/services/apiTransport/errors"
-import type { ApiServiceRequest } from "~/services/apiTransport/type"
+import {
+  getSiteCooldown,
+  SiteRequestDeferred,
+} from "~/services/apiTransport/siteRequestLimiter"
+import {
+  API_DIRECT_REQUEST_REASONS,
+  type ApiServiceRequest,
+} from "~/services/apiTransport/type"
 import { normalizeCheckInPagePath } from "~/services/checkin/autoCheckin/configuration/nativePagePath"
 import {
   CHECK_IN_CONFIRMATION_KINDS,
@@ -28,7 +35,10 @@ import {
   AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS,
   manualVerificationMessageKey,
 } from "~/services/checkin/autoCheckin/providers/shared"
-import { readDayStableCheckInObservation } from "~/services/checkin/statusObservation"
+import {
+  isCheckInObservationCurrent,
+  readDayStableCheckInObservation,
+} from "~/services/checkin/statusObservation"
 import type { SiteAccount } from "~/types"
 import { AuthTypeEnum } from "~/types"
 import {
@@ -57,6 +67,13 @@ import {
   toSub2ApiCheckInStatus,
 } from "./sub2apiShared"
 import { resolveVerificationContinuation } from "./verificationContinuationPreference"
+import {
+  assertVerificationFresh,
+  sub2ApiVerificationFailure,
+  verificationFailure,
+  VerificationStopped,
+  verifiedDelivery,
+} from "./verifiedDelivery"
 
 const readStatus = async (
   context: AutoCheckinProviderReadContext,
@@ -86,6 +103,7 @@ async function assistTurnstile(
   context: AutoCheckinProviderContext,
   request: ApiServiceRequest,
 ) {
+  assertVerificationFresh(account.site_url)
   let checkInUrl = new URL(
     normalizeCheckInPagePath(account.checkIn.nativePagePath) ??
       DAIGUA_CHECK_IN_PAGE_PATH,
@@ -126,43 +144,107 @@ async function assistTurnstile(
   const allowManualVerification = await resolveVerificationContinuation(
     account.checkIn,
   )
+  assertVerificationFresh(account.site_url)
   const response = await executeAuthenticatedSub2ApiRequest(
     request,
     DAIGUA_CHECK_IN_ENDPOINT,
     (authenticatedRequest) =>
-      tempWindowTurnstileFetch({
-        allowManualVerification,
-        originUrl: account.site_url,
-        pageUrl: checkInUrl,
-        discoverCheckInPage: !normalizeCheckInPagePath(
-          account.checkIn.nativePagePath,
-        ),
-        fetchUrl: new URL(DAIGUA_CHECK_IN_ENDPOINT, account.site_url).href,
-        fetchOptions: {
-          method: "POST",
-          body: "{}",
-          credentials: "omit",
-          headers: {
-            Authorization: `Bearer ${authenticatedRequest.auth?.accessToken}`,
-            "Content-Type": "application/json",
+      tempWindowTurnstileFetch(
+        {
+          allowManualVerification,
+          originUrl: account.site_url,
+          pageUrl: checkInUrl,
+          discoverCheckInPage: !normalizeCheckInPagePath(
+            account.checkIn.nativePagePath,
+          ),
+          fetchUrl: new URL(DAIGUA_CHECK_IN_ENDPOINT, account.site_url).href,
+          fetchOptions: {
+            method: "POST",
+            body: "{}",
+            credentials: "omit",
+            headers: {
+              Authorization: `Bearer ${authenticatedRequest.auth?.accessToken}`,
+              "Content-Type": "application/json",
+            },
           },
+          accountId: account.id,
+          authType: AuthTypeEnum.AccessToken,
+          responseType: "json",
+          turnstileParamName: "turnstile_token",
+          turnstileTokenPlacement: "json-body",
+          turnstileTimeoutMs: TURNSTILE_DEFAULT_WAIT_TIMEOUT_MS,
+          turnstilePreTrigger: {
+            kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
+            selector: '[data-testid="header-normal-checkin"]',
+            throttle: { maxAttempts: 1 },
+          },
+          tempWindowRequestSource: context.tempWindowRequestSource,
+          protectionBypassExecution: context.protectionBypassExecution,
         },
-        accountId: account.id,
-        authType: AuthTypeEnum.AccessToken,
-        responseType: "json",
-        turnstileParamName: "turnstile_token",
-        turnstileTokenPlacement: "json-body",
-        turnstileTimeoutMs: TURNSTILE_DEFAULT_WAIT_TIMEOUT_MS,
-        turnstilePreTrigger: {
-          kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
-          selector: '[data-testid="header-normal-checkin"]',
-          throttle: { maxAttempts: 1 },
+        {
+          withFetchDispatch: verifiedDelivery(
+            new URL(DAIGUA_CHECK_IN_ENDPOINT, account.site_url).href,
+            async (requestScheduling) => {
+              const fresh = await readDayStableCheckInObservation(() =>
+                fetchDaiguaDailyCheckInStatus({
+                  ...authenticatedRequest,
+                  requestScheduling,
+                  observer: undefined,
+                  protectionBypassExecution: undefined,
+                  directRequestReason: API_DIRECT_REQUEST_REASONS.CallerManaged,
+                }),
+              )
+              if (!fresh)
+                throw new SiteRequestDeferred(getSiteCooldown(account.site_url))
+              const current = toSub2ApiCheckInStatus(
+                fresh.observation,
+                fresh.observedAt,
+              )
+              if (current.today === CHECK_IN_METHOD_TODAY_STATUSES.Checked)
+                throw new VerificationStopped(
+                  withCheckInConfirmation(
+                    account,
+                    { status: CHECKIN_RESULT_STATUS.ALREADY_CHECKED },
+                    {
+                      kind: CHECK_IN_CONFIRMATION_KINDS.Observed,
+                      status: current,
+                    },
+                  ),
+                )
+              if (
+                current.availability !==
+                  CHECK_IN_METHOD_AVAILABILITIES.Enabled ||
+                current.today !== CHECK_IN_METHOD_TODAY_STATUSES.NotChecked
+              )
+                throw new SiteRequestDeferred()
+              return async () => {
+                let same = true
+                const admitted = await context.beforeRecoveredMutation?.(
+                  (latest) => {
+                    same =
+                      latest.account_info.access_token.trim() ===
+                        authenticatedRequest.auth.accessToken?.trim() &&
+                      latest.account_info.id === account.account_info.id
+                  },
+                )
+                if (!same || admitted === false)
+                  throw new VerificationStopped(
+                    failedSub2ApiCheckIn(
+                      AUTO_CHECKIN_SKIP_REASON.ACCOUNT_UNAVAILABLE,
+                    ),
+                  )
+                if (!isCheckInObservationCurrent(fresh.observedAt))
+                  throw new SiteRequestDeferred()
+              }
+            },
+            account.site_type,
+          ),
         },
-        tempWindowRequestSource: context.tempWindowRequestSource,
-        protectionBypassExecution: context.protectionBypassExecution,
-      }),
+      ),
     PASSIVE_CHECK_IN_AUTH,
   )
+  const failure = sub2ApiVerificationFailure(account.site_url, response)
+  if (failure) return failure
   if (response.pageUrl) checkInUrl = response.pageUrl
   if (
     response.turnstile?.status !== TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained
@@ -220,6 +302,8 @@ export const daiguaProvider = withSub2ApiCheckInExecution({
         try {
           return await assistTurnstile(account as SiteAccount, context, request)
         } catch (assistError) {
+          const stopped = verificationFailure(assistError)
+          if (stopped) return stopped
           return mapSub2ApiCheckInMutationError(
             assistError,
             context,

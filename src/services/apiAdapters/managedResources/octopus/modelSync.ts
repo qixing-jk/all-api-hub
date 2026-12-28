@@ -16,6 +16,10 @@ import { requireManagedResourceChannelId } from "~/services/apiAdapters/managedR
 import { listChannels } from "~/services/apiService/octopus/channels"
 import { fetchRemoteModels } from "~/services/apiService/octopus/models"
 import { ApiError } from "~/services/apiTransport/errors"
+import {
+  getSiteCooldown,
+  SiteRequestDeferred,
+} from "~/services/apiTransport/siteRequestLimiter"
 import { createManagedChannelResourceRef } from "~/services/managedSites/managedResourceIdentity"
 import { consumeManagedSiteMutationResult } from "~/services/managedSites/mutations/consumption"
 import {
@@ -29,7 +33,10 @@ import {
   ProbeFilterUnavailableError,
 } from "~/services/models/modelSync/channelModelFilterEvaluator"
 import { runWithChannelProcessingTimeout } from "~/services/models/modelSync/channelProcessingTimeout"
-import { runModelSyncBatch } from "~/services/models/modelSync/runModelSyncBatch"
+import {
+  runModelSyncBatch,
+  waitForModelSyncRetry,
+} from "~/services/models/modelSync/runModelSyncBatch"
 import {
   createModelSyncWriteFailureBoundary,
   type ModelSyncWriteFailureBoundary,
@@ -44,17 +51,20 @@ import type { OctopusChannel, OctopusFetchModelInput } from "~/types/octopus"
 import type { OctopusConfig } from "~/types/octopusConfig"
 import { getErrorMessage } from "~/utils/core/error"
 import { createLogger } from "~/utils/core/logger"
+import { t } from "~/utils/i18n/core"
 
 const logger = createLogger("OctopusModelSync")
 
 const createOctopusModelSyncClient = (
   config: OctopusConfig,
   protectionBypassExecution: ProtectionBypassExecution,
+  requestScheduling?: ManagedResourceModelSyncBatchOptions["requestScheduling"],
 ) => {
-  const requestOptions = (signal?: AbortSignal) =>
-    signal
-      ? { signal, protectionBypassExecution }
-      : { protectionBypassExecution }
+  const requestOptions = (signal?: AbortSignal) => ({
+    ...(signal ? { signal } : {}),
+    protectionBypassExecution,
+    ...(requestScheduling ? { requestScheduling } : {}),
+  })
 
   return {
     listChannels: async (signal?: AbortSignal) =>
@@ -87,6 +97,8 @@ class OctopusModelSyncMutationError extends Error {
   constructor(
     message: string,
     readonly retryDecision: ManagedSiteMutationRetryDecision,
+    readonly statusCode?: number,
+    readonly retryAt?: number,
   ) {
     super(message)
     this.name = "OctopusModelSyncMutationError"
@@ -142,18 +154,32 @@ async function updateChannelModels(
 ): Promise<void> {
   throwIfAborted(abortSignal)
   const result = await client.updateModels(channel.id, models, abortSignal)
+  const recovery =
+    result?.outcome === "rejected" ? result.diagnostic?.raw : undefined
+  const deferred =
+    recovery instanceof SiteRequestDeferred ? recovery : undefined
+  let retryAt = deferred?.retryAt
   await consumeManagedSiteMutationResult(result, {
     idempotent: true,
-    retryableRejection: true,
+    retryableRejection: !deferred,
     knownSecrets: collectManagedConfigSecrets(config),
     knownSecretsComplete: true,
     reconcile: async () => {
+      // The inventory request can wait until the write's cooldown has expired.
+      retryAt = getSiteCooldown(config.baseUrl)
       await client.listChannels(abortSignal)
     },
     rejectedFallbackMessage: "Model update was rejected",
     ambiguousFallbackMessage: "Model update requires reconciliation",
     createError: (message, retryDecision) =>
-      new OctopusModelSyncMutationError(message, retryDecision),
+      new OctopusModelSyncMutationError(
+        message,
+        retryDecision,
+        result.outcome !== "succeeded"
+          ? result.diagnostic.statusCode
+          : undefined,
+        retryAt,
+      ),
   })
 }
 
@@ -188,6 +214,7 @@ async function runForChannel(
   abortSignal?: AbortSignal,
   writeFailureBoundary: ModelSyncWriteFailureBoundary = createModelSyncWriteFailureBoundary(),
   channelConfigs?: ChannelResourceConfigMap,
+  queueSignal?: AbortSignal,
 ): Promise<ExecutionItemResult> {
   let attempts = 0
   let lastError: unknown = null
@@ -195,6 +222,7 @@ async function runForChannel(
   const oldModels = getOctopusChannelModels(channel)
 
   while (attempts <= maxRetries) {
+    if (queueSignal?.aborted) break
     try {
       throwIfAborted(abortSignal)
       const fetchedModels = await fetchChannelModels(
@@ -264,6 +292,24 @@ async function runForChannel(
         message: "Success",
       }
     } catch (error: unknown) {
+      if (error instanceof SiteRequestDeferred) {
+        return {
+          resourceRef: createManagedChannelResourceRef(
+            SITE_TYPES.OCTOPUS,
+            config.baseUrl,
+            channel.id,
+          ),
+          channelName: channel.name,
+          oldModels,
+          ok: false,
+          attempts: attempts + 1,
+          finishedAt: Date.now(),
+          retryAt: error.retryAt,
+          message: error.retryAt
+            ? t("common:siteWait.unsent")
+            : t("common:status.cancelled"),
+        }
+      }
       if (writeFailureBoundary.matches(error)) throw error
       if (abortSignal?.aborted) {
         throw error
@@ -307,12 +353,21 @@ async function runForChannel(
         break
       }
 
-      // Exponential backoff: 1s, 2s, 4s, ...
-      const backoffMs = Math.pow(2, attempts - 1) * 1000
-      await new Promise((resolve) => setTimeout(resolve, backoffMs))
+      await waitForModelSyncRetry(attempts, queueSignal)
     }
   }
 
+  const httpStatus =
+    lastError instanceof ApiError ||
+    lastError instanceof OctopusModelSyncMutationError
+      ? lastError.statusCode
+      : undefined
+  const retryAt =
+    lastError instanceof OctopusModelSyncMutationError
+      ? lastError.retryAt
+      : undefined
+  const limited =
+    httpStatus === 429 || (httpStatus === 401 && retryAt !== undefined)
   return {
     resourceRef: createManagedChannelResourceRef(
       SITE_TYPES.OCTOPUS,
@@ -321,8 +376,8 @@ async function runForChannel(
     ),
     channelName: channel.name,
     ok: false,
-    httpStatus:
-      lastError instanceof ApiError ? lastError.statusCode : undefined,
+    ...(limited ? { retryAt: getSiteCooldown(config.baseUrl) ?? retryAt } : {}),
+    httpStatus,
     message: getErrorMessage(lastError),
     attempts,
     finishedAt: Date.now(),
@@ -333,9 +388,9 @@ async function runForChannel(
 /**
  * 批量执行 Octopus 模型同步
  */
-async function runOctopusBatchWithClient(
+async function runOctopusBatch(
   config: OctopusConfig,
-  client: OctopusModelSyncClient,
+  protectionBypassExecution: ProtectionBypassExecution,
   channels: OctopusChannel[],
   options: ManagedResourceModelSyncBatchOptions,
 ): Promise<ExecutionResult> {
@@ -348,7 +403,7 @@ async function runOctopusBatchWithClient(
   } = options
   return await runModelSyncBatch(
     channels,
-    { concurrency, onProgress },
+    { concurrency, onProgress, requestScheduling: options.requestScheduling },
     async (channel) => {
       let result: ExecutionItemResult
       const writeFailureBoundary = createModelSyncWriteFailureBoundary()
@@ -358,12 +413,22 @@ async function runOctopusBatchWithClient(
           (abortSignal) =>
             runForChannel(
               config,
-              client,
+              createOctopusModelSyncClient(
+                config,
+                protectionBypassExecution,
+                options.requestScheduling && channelProcessingTimeout
+                  ? {
+                      ...options.requestScheduling,
+                      deadlineAt: Date.now() + channelProcessingTimeout * 1000,
+                    }
+                  : options.requestScheduling,
+              ),
               channel,
               maxRetries,
               abortSignal,
               writeFailureBoundary,
               channelConfigs,
+              options.requestScheduling?.queueSignal,
             ),
           {
             resourceRef: createManagedChannelResourceRef(
@@ -402,6 +467,19 @@ async function runOctopusBatchWithClient(
       }
       return result
     },
+    (channel) => ({
+      resourceRef: createManagedChannelResourceRef(
+        SITE_TYPES.OCTOPUS,
+        config.baseUrl,
+        channel.id,
+      ),
+      channelName: channel.name,
+      ok: false,
+      attempts: 0,
+      oldModels: getOctopusChannelModels(channel),
+      finishedAt: Date.now(),
+      message: t("common:status.cancelled"),
+    }),
   )
 }
 
@@ -424,7 +502,11 @@ export function createOctopusModelSyncCapability(
       const channels = await client.listChannels()
       return { items: channels.map(summarize), total: channels.length }
     },
-    prepareBatch: async (resourceRefs, excludedResourceRefs = []) => {
+    prepareBatch: async (
+      resourceRefs,
+      excludedResourceRefs = [],
+      requestScheduling,
+    ) => {
       if (
         resourceRefs !== undefined &&
         (!Array.isArray(resourceRefs) || resourceRefs.length === 0)
@@ -445,7 +527,11 @@ export function createOctopusModelSyncCapability(
           requireManagedResourceChannelId(SITE_TYPES.OCTOPUS, config, ref),
         ),
       )
-      const inventory = await client.listChannels()
+      const inventory = await createOctopusModelSyncClient(
+        config,
+        protectionBypassExecution,
+        requestScheduling,
+      ).listChannels()
       const channels = selectedIds
         ? inventory.filter((channel) => selectedIds.has(channel.id))
         : inventory.filter((channel) => !excludedIds.has(channel.id))
@@ -457,7 +543,12 @@ export function createOctopusModelSyncCapability(
               .filter((channel) => excludedIds.has(channel.id))
               .map(summarize),
         run: async (options) =>
-          await runOctopusBatchWithClient(config, client, channels, options),
+          await runOctopusBatch(
+            config,
+            protectionBypassExecution,
+            channels,
+            options,
+          ),
       }
     },
   }

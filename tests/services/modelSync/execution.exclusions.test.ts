@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import {
+  SITE_REQUEST_SOURCES,
+  SITE_REQUEST_WAIT_REASONS,
+} from "~/services/apiTransport/requestScheduling"
 import { channelConfigStorage } from "~/services/managedSites/configuration/channelConfigStorage"
 import { toManagedUpstreamResourceRef } from "~/services/managedSites/managedResourceIdentity"
 import { ModelSyncExecution } from "~/services/models/modelSync/execution"
@@ -135,6 +139,42 @@ describe("model sync channel exclusions", () => {
     expect(result.statistics.skippedCount ?? 0).toBe(0)
   })
 
+  it("preserves inventory failures and empty inventories as ordinary errors", async () => {
+    const execution = new ModelSyncExecution()
+    mocks.list
+      .mockRejectedValueOnce(new Error("inventory offline"))
+      .mockResolvedValueOnce({ items: [], total: 0 })
+    await expect(execution.executeSync()).rejects.toThrow("inventory offline")
+    await expect(execution.executeSync()).rejects.toThrow()
+    expect(mocks.save).not.toHaveBeenCalled()
+  })
+  it("publishes and cancels the inventory wait before any model operations", async () => {
+    const execution = new ModelSyncExecution()
+    const wait = {
+      id: 123,
+      source: SITE_REQUEST_SOURCES.ModelSync,
+      reason: SITE_REQUEST_WAIT_REASONS.Cooldown,
+      queuedAt: Date.now(),
+      earliestAt: Date.now() + 180000,
+    }
+    let observed
+    mocks.list.mockImplementationOnce(async (_config, options) => {
+      options.requestScheduling?.onWait(wait, wait.id)
+      observed = execution.getProgress()?.siteWait
+      execution.cancelWait(wait.id + 1)
+      expect(options.requestScheduling.queueSignal.aborted).toBe(false)
+      execution.cancelWait(wait.id)
+      options.requestScheduling?.queueSignal.throwIfAborted()
+      return { items: [channel(includedRef)], total: 1 }
+    })
+    await expect(execution.executeSync()).rejects.toThrow(
+      "common:status.cancelled",
+    )
+    expect(observed).toEqual(wait)
+    expect(execution.getProgress()).toBeNull()
+    expect(mocks.fetchModels).not.toHaveBeenCalled()
+    expect(mocks.save).not.toHaveBeenCalled()
+  })
   it("publishes skip counts while participating channels run", async () => {
     const execution = new ModelSyncExecution()
     let duringFetch: ReturnType<typeof execution.getProgress>

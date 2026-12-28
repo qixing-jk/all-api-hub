@@ -79,6 +79,26 @@
     "weak": "Débil · genera una contraseña",
     "weakShort": "Débil"
   },
+  "siteWait": {
+    "cancel": "Cancelar espera",
+    "cancelBatch": "Cancelar solicitudes pendientes de este lote",
+    "continueAt": "A partir de las {{time}} · {{seconds}} s",
+    "detectionLimited": "El límite del sitio impidió completar la detección.",
+    "failedOrLimited": "Fallidas o limitadas",
+    "inventory": "Cargando canales",
+    "limited": "Pendientes por límite",
+    "paused": "Límite del sitio. Las solicitudes en cola se reanudarán automáticamente.",
+    "queued": "Esperando un turno para enviar la solicitud.",
+    "ready": "Ya puedes reintentar.",
+    "rejected": "Se alcanzó el límite del sitio. Vuelve a intentarlo más tarde.",
+    "retryUnfinished": "Reintentar fallidas y limitadas",
+    "syncSummary": "Correctas {{success}} · Limitadas {{limited}} · Fallidas {{failed}}",
+    "unsent": "No se envió. Reintenta al terminar la espera.",
+    "unsentReady": "No se envió la solicitud. Ya puedes reintentar.",
+    "verifyAgain": "No se envió. Verifica de nuevo antes de reintentar.",
+    "verifyLater": "No se envió por el límite del sitio. Verifica de nuevo al terminar la espera.",
+    "wasLimited": "Límite anterior"
+  },
   "status": {
     "applying": "Aplicando...",
     "cancelled": "Cancelado",
