@@ -306,6 +306,90 @@ it.each([tokenSite, "https://different.example"])(
   },
 )
 
+it.each([
+  ["https://other.example", 0, "AUTH_SESSION_UNAVAILABLE"],
+  [tokenSite, 22_200, "SITE_CHALLENGE"],
+] as const)(
+  "uses the guard retry reply from %s after the first send at %i ms",
+  async (replyOrigin, firstSend, code) => {
+    const tab = mockOwningSiteTab()
+    const loading = { ...tab, status: "loading" as const }
+    const initial =
+      replyOrigin === tokenSite ? "https://other.example" : tokenSite
+    const snapshot = { ...tab, url: initial + "/guard" }
+    const start = createDeferred<void>()
+    const sends: number[] = []
+    vi.useFakeTimers()
+    try {
+      const since = Date.now()
+      const elapsed = () => Date.now() - since
+      // The retry lands on a different document. Only the foreign challenge
+      // redirects again, back to the still-parsing site before the next poll.
+      const currentTab = () => {
+        const delta = elapsed() - firstSend
+        if (delta < 0) return loading
+        if (delta < 400) return snapshot
+        if (replyOrigin !== tokenSite && delta >= 650) return loading
+        return { ...tab, url: replyOrigin + "/guard" }
+      }
+      vi.mocked(browser.tabs.get)
+        .mockResolvedValueOnce(loading)
+        .mockImplementation(async () => currentTab())
+      const send = vi
+        .spyOn(browser.tabs, "sendMessage")
+        .mockImplementation(async (_id, message) => {
+          if (message.action === RuntimeActionIds.ContentGetDocumentState) {
+            start.resolve()
+            const { url, status } = currentTab()
+            return {
+              url,
+              readyState: status,
+              timeOrigin: status === "loading" ? 1 : 2,
+            }
+          }
+          if (message.action === RuntimeActionIds.ContentCheckCloudflareGuard) {
+            sends.push(elapsed())
+            if (sends.length === 1)
+              throw new Error("Receiving end does not exist")
+            return {
+              success: true,
+              passed: false,
+              origin: message.includeOrigin ? replyOrigin : undefined,
+            }
+          }
+          return { success: true, passed: true }
+        })
+      const settled = vi.fn()
+      const open = client
+        .openNewApiAccessTokenCreation(tokenSite, "42", {
+          preferredTabId: tab.id,
+        })
+        .then(settled, settled)
+      await start.promise
+      await vi.advanceTimersByTimeAsync(22_999)
+      expect(settled).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      await open
+      expect(sends).toEqual([firstSend, firstSend + 400])
+      expect(settled).toHaveBeenCalledWith(
+        expect.objectContaining({ code, tabId: tab.id }),
+      )
+      expect(send).toHaveBeenCalledWith(
+        tab.id,
+        expect.objectContaining({
+          action: RuntimeActionIds.ContentCheckCloudflareGuard,
+          includeOrigin: true,
+        }),
+      )
+      expect(
+        send.mock.calls.map(([, request]) => request.action),
+      ).not.toContain(RuntimeActionIds.ContentPrepareNewApiTokenSession)
+    } finally {
+      vi.useRealTimers()
+    }
+  },
+)
+
 it("does not carry a foreign challenge back to a still-loading site at the deadline", async () => {
   const tab = mockOwningSiteTab()
   const foreign = "https://other.example/guard"
@@ -321,7 +405,7 @@ it("does not carry a foreign challenge back to a still-loading site at the deadl
         return { url: foreign, readyState: "complete", timeOrigin: 2 }
       if (message.action === RuntimeActionIds.ContentCheckCloudflareGuard) {
         observed.resolve()
-        return { success: true, passed: false }
+        return { success: true, passed: false, origin: new URL(foreign).origin }
       }
       return { success: true, passed: true }
     })
@@ -435,9 +519,11 @@ it.each([
   ["reconnect", false, tokenSite],
   ["recover", true, "https://other.example"],
   ["reconnect", false, "https://other.example"],
+  ["recover", true, "https://other.example", tokenSite],
+  ["reconnect", true, tokenSite, "https://other.example"],
 ] as const)(
-  "stops %s before preparation and attributes challenges only to the site (receiver present: %s, destination: %s)",
-  async (mode, receiverPresent, destination) => {
+  "stops %s before preparation and checks the replying and current site (receiver present: %s, reply: %s, current: %s)",
+  async (mode, receiverPresent, replyOrigin, current = replyOrigin) => {
     const { tab, send, attempt, session } = await setupChallengeAttempt(mode)
     const inject = vi
       .spyOn(browser.scripting, "executeScript")
@@ -454,12 +540,16 @@ it.each([
       }
       const blocked =
         message.action === RuntimeActionIds.ContentCheckCloudflareGuard
-      if (blocked) tab.url = destination + "/guard"
-      return { success: true, passed: !blocked }
+      if (blocked) tab.url = current + "/guard"
+      return {
+        success: true,
+        passed: !blocked,
+        origin: message.includeOrigin ? replyOrigin : undefined,
+      }
     })
     await expect(attempt()).rejects.toMatchObject({
       code:
-        destination === tokenSite
+        replyOrigin === tokenSite && current === tokenSite
           ? "SITE_CHALLENGE"
           : "AUTH_SESSION_UNAVAILABLE",
       tabId: tab.id,

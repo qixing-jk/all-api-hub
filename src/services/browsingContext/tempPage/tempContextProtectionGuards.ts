@@ -8,8 +8,8 @@ export class TabLoadTimeoutError extends Error {}
 export class ProtectionPageTimeoutError extends Error {
   constructor(
     message = "Protection page did not clear",
-    /** Origin observed during the guard check, which can differ from the tab at timeout. */
-    readonly observedOrigin?: string,
+    /** Whether a blocking reply came from the requested site. */
+    readonly verificationMatchesOrigin = true,
   ) {
     super(message)
     this.name = "ProtectionPageTimeoutError"
@@ -19,6 +19,7 @@ export class ProtectionPageTimeoutError extends Error {
 type GuardCheckMessageResponse = {
   success: boolean
   passed: boolean
+  origin?: string
   detection?: unknown
   error?: string
 }
@@ -29,6 +30,7 @@ type TempContextProtectionGuardStatus = {
   cloudflarePassed: boolean
   aliyunPassed: boolean
   verificationRequired: boolean
+  verificationMatchesOrigin?: boolean
   cap?: GuardCheckMessageResponse | null
   cloudflare?: GuardCheckMessageResponse | null
   aliyun?: GuardCheckMessageResponse | null
@@ -61,31 +63,42 @@ function parseGuardCheckResult(result: PromiseSettledResult<any>): {
 export async function checkTempContextProtectionGuards(params: {
   tabId: number
   requestId?: string
+  expectedOrigin?: string
 }): Promise<TempContextProtectionGuardStatus> {
+  const request = {
+    requestId: params.requestId,
+    ...(params.expectedOrigin && { includeOrigin: true }),
+  }
   const [capResult, cloudflareResult, aliyunResult] = await Promise.allSettled([
     sendTabMessageWithRetry(params.tabId, {
       action: RuntimeActionIds.ContentCheckCapGuard,
-      requestId: params.requestId,
+      ...request,
     }),
     sendTabMessageWithRetry(params.tabId, {
       action: RuntimeActionIds.ContentCheckCloudflareGuard,
-      requestId: params.requestId,
+      ...request,
     }),
     sendTabMessageWithRetry(params.tabId, {
       action: RuntimeActionIds.ContentCheckAliyunGuard,
-      requestId: params.requestId,
+      ...request,
     }),
   ])
 
   const cap = parseGuardCheckResult(capResult)
   const cloudflare = parseGuardCheckResult(cloudflareResult)
   const aliyun = parseGuardCheckResult(aliyunResult)
+  const blocked = [cap, cloudflare, aliyun].filter(
+    ({ response }) => response?.success === true && response.passed === false,
+  )
 
   return {
     passed: cap.passed && cloudflare.passed && aliyun.passed,
-    verificationRequired: [cap, cloudflare, aliyun].some(
-      ({ response }) => response?.success === true && response.passed === false,
-    ),
+    verificationRequired: blocked.length > 0,
+    ...(params.expectedOrigin && {
+      verificationMatchesOrigin: blocked.some(
+        ({ response }) => response?.origin === params.expectedOrigin,
+      ),
+    }),
     capPassed: cap.passed,
     cloudflarePassed: cloudflare.passed,
     aliyunPassed: aliyun.passed,

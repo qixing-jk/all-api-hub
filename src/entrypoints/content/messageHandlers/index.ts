@@ -258,15 +258,24 @@ export function setupContentMessageHandlers() {
       return false
     }
 
-    if (request.action === RuntimeActionIds.ContentCheckCapGuard) {
-      return handleCheckCapGuard(request, sendResponse)
-    }
-
-    if (request.action === RuntimeActionIds.ContentCheckCloudflareGuard) {
-      return handleCheckCloudflareGuard(request, sendResponse)
-    }
-    if (request.action === RuntimeActionIds.ContentCheckAliyunGuard) {
-      return handleCheckAliyunGuard(sendResponse)
+    if (
+      request.action === RuntimeActionIds.ContentCheckCapGuard ||
+      request.action === RuntimeActionIds.ContentCheckCloudflareGuard ||
+      request.action === RuntimeActionIds.ContentCheckAliyunGuard
+    ) {
+      // A retry can reach a different document than the one the tab API reported.
+      const reply =
+        request.includeOrigin === true
+          ? (result: unknown) =>
+              sendResponse(
+                Object.assign({}, result, { origin: location.origin }),
+              )
+          : sendResponse
+      if (request.action === RuntimeActionIds.ContentCheckCapGuard)
+        return handleCheckCapGuard(request, reply)
+      if (request.action === RuntimeActionIds.ContentCheckCloudflareGuard)
+        return handleCheckCloudflareGuard(request, reply)
+      return handleCheckAliyunGuard(reply)
     }
 
     if (request.action === RuntimeActionIds.ContentWaitForTurnstileToken) {

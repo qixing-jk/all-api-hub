@@ -27,6 +27,23 @@ vi.mock("~/utils/browser/runtimeMessages", async (original) => ({
   onRuntimeMessage: vi.fn(() => vi.fn()),
 }))
 
+it.each([
+  RuntimeActionIds.ContentCheckCapGuard,
+  RuntimeActionIds.ContentCheckCloudflareGuard,
+  RuntimeActionIds.ContentCheckAliyunGuard,
+])("reports only the receiving origin on request for %s", (action) => {
+  setupContentMessageHandlers()
+  const receive = vi.mocked(onRuntimeMessage).mock.lastCall![0]
+  const reply = vi.fn()
+  receive({ action }, {}, reply)
+  expect(reply.mock.lastCall![0]).not.toHaveProperty("origin")
+  receive({ action, includeOrigin: true }, {}, reply)
+  expect(reply.mock.lastCall![0]).toMatchObject({
+    success: true,
+    origin: location.origin,
+  })
+})
+
 it.each([true, false])(
   "delegates the cue and replies once (success=%s)",
   async (success) => {

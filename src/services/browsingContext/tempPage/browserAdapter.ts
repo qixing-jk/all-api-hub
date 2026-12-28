@@ -587,7 +587,7 @@ function waitForProtectedTab(
   return new Promise((resolve, reject) => {
     let settled = false
     let verificationRequired = false
-    let verificationOrigin: string | undefined
+    let verificationMatchesOrigin: boolean | undefined
     let preparation: AbortController | undefined
     let retry: ReturnType<typeof setTimeout> | undefined
     const finish = (error?: unknown) => {
@@ -617,7 +617,7 @@ function waitForProtectedTab(
           verificationRequired
             ? new ProtectionPageTimeoutError(
                 t("messages:background.pageLoadTimeout"),
-                verificationOrigin,
+                verificationMatchesOrigin,
               )
             : new TabLoadTimeoutError(t("messages:background.pageLoadTimeout")),
         )
@@ -728,14 +728,14 @@ function waitForProtectedTab(
             const result = await checkTempContextProtectionGuards({
               tabId,
               requestId: meta?.requestId,
+              expectedOrigin: meta?.origin,
             })
             capPassed = result.capPassed
             cloudflarePassed = result.cloudflarePassed
             aliyunPassed = result.aliyunPassed
             passed = result.passed
             verificationRequired = result.verificationRequired
-            if (verificationRequired)
-              verificationOrigin = tryParseHttpUrl(tab.url)?.origin
+            verificationMatchesOrigin = result.verificationMatchesOrigin
             if (!settled && verificationRequired) meta?.onVerification?.(true)
           } catch (error) {
             logger.warn("Guard checks via content script failed", error)

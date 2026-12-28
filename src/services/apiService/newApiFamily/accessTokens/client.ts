@@ -38,12 +38,12 @@ import {
 async function siteChallengeError(
   tabId: number,
   origin: string,
-  observedOrigin = origin,
+  verificationMatchesOrigin: boolean,
   fallback:
     | typeof SESSION_ERRORS.UNAVAILABLE
     | typeof SESSION_ERRORS.RELOAD_REQUIRED = SESSION_ERRORS.UNAVAILABLE,
 ) {
-  if (observedOrigin !== origin)
+  if (!verificationMatchesOrigin)
     return new NewApiTokenSessionError(fallback, tabId)
   try {
     await assertSiteTabOrigin(tabId, origin)
@@ -94,10 +94,16 @@ async function ensureSessionReceiver(
   }
   if (checkProtection) {
     abortSignal?.throwIfAborted()
-    const { verificationRequired } = await checkTempContextProtectionGuards({
+    const guards = await checkTempContextProtectionGuards({
       tabId,
+      expectedOrigin: origin,
     })
-    if (verificationRequired) throw await siteChallengeError(tabId, origin)
+    if (guards.verificationRequired)
+      throw await siteChallengeError(
+        tabId,
+        origin,
+        guards.verificationMatchesOrigin === true,
+      )
   }
   return missing
 }
@@ -199,7 +205,7 @@ export async function reloadNewApiTokenTab(
         ? siteChallengeError(
             tabId,
             origin,
-            error.observedOrigin,
+            error.verificationMatchesOrigin,
             SESSION_ERRORS.RELOAD_REQUIRED,
           )
         : new NewApiTokenSessionError(SESSION_ERRORS.RELOAD_REQUIRED, tabId),
@@ -234,7 +240,11 @@ export async function openNewApiAccessTokenCreation(
       if (error instanceof TabLoadTimeoutError)
         throw new NewApiTokenSessionError(SESSION_ERRORS.UNAVAILABLE, tabId)
       if (error instanceof ProtectionPageTimeoutError)
-        throw await siteChallengeError(tabId, origin, error.observedOrigin)
+        throw await siteChallengeError(
+          tabId,
+          origin,
+          error.verificationMatchesOrigin,
+        )
       throw error
     }
     if (existingTab?.status === "loading") {
