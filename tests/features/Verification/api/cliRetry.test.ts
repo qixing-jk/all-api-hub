@@ -29,6 +29,27 @@ describe("CLI retry choices", () => {
   it.each([
     ["Codex CLI client required", CLIENT.Codex, API_TYPES.OPENAI],
     [
+      "No Codex CLI, Claude Code is required instead.",
+      CLIENT.Claude,
+      API_TYPES.ANTHROPIC,
+    ],
+    [
+      "No Codex CLI. Claude Code is required instead.",
+      CLIENT.Claude,
+      API_TYPES.ANTHROPIC,
+    ],
+    [
+      "No Codex CLI, Claude Code is required.",
+      CLIENT.Claude,
+      API_TYPES.ANTHROPIC,
+    ],
+    [
+      "No Claude Code, Codex CLI required instead.",
+      CLIENT.Codex,
+      API_TYPES.OPENAI,
+    ],
+    ["No tools, Gemini CLI is required", CLIENT.Gemini, API_TYPES.GOOGLE],
+    [
       "This endpoint only allows Claude Code clients",
       CLIENT.Claude,
       API_TYPES.ANTHROPIC,
@@ -84,6 +105,9 @@ describe("CLI retry choices", () => {
     [400, "No tool calls and CLI client are required"],
     [400, "No Codex CLI or Claude Code client is required"],
     [400, "No Codex CLI, Claude Code, or Gemini CLI is required"],
+    [400, "No Codex CLI or Claude Code is required instead."],
+    [400, "No Codex CLI, Claude Code required."],
+    [400, "No Codex CLI, Claude Code are required."],
     [400, "This endpoint requires tools to be an array"],
     [400, "This endpoint requires tools to be omitted"],
     [400, "This endpoint requires tools to be included as an array"],
@@ -179,6 +203,10 @@ describe("CLI retry choices", () => {
     ],
     [
       "No CLI client required, but tool calls are required",
+      [CLIENT.Codex, CLIENT.Claude, CLIENT.Gemini],
+    ],
+    [
+      "No CLI client, tools are required instead.",
       [CLIENT.Codex, CLIENT.Claude, CLIENT.Gemini],
     ],
     [

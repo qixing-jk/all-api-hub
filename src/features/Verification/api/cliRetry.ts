@@ -38,7 +38,10 @@ const clientRules = clients.map(({ client, name }) => {
 
 // “No” can govern an entire list. Keep the match local to adjacent known items.
 const requirementItem = String.raw`(?:${listedClient}|cli clients?|tools?|tool calls?|tool calling)`
-const negatedItems = String.raw`${requirementItem}(?:(?:${separator}|,?\s+(?:and|nor)\s+)\s*${requirementItem}){0,2}`
+// A bare comma can begin an independent requirement, as in “No X, Y is required instead.”
+const separateRequirement = String.raw`,\s*${requirementItem}\s+(?:is\s+required|(?:are\s+)?required\s+instead)\b`
+const negatedSeparator = String.raw`(?!${separateRequirement})(?:${separator}|,?\s+(?:and|nor)\s+)\s*`
+const negatedItems = String.raw`${requirementItem}(?:${negatedSeparator}${requirementItem}){0,2}`
 const negatedRequirement = new RegExp(
   [
     String.raw`\bnot\s+only\b`,
