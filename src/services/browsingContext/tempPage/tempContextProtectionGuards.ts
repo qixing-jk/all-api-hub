@@ -6,7 +6,11 @@ export class TabLoadTimeoutError extends Error {}
 
 /** A loaded protection page remained blocked throughout the bounded wait. */
 export class ProtectionPageTimeoutError extends Error {
-  constructor(message = "Protection page did not clear") {
+  constructor(
+    message = "Protection page did not clear",
+    /** Origin observed during the guard check, which can differ from the tab at timeout. */
+    readonly observedOrigin?: string,
+  ) {
     super(message)
     this.name = "ProtectionPageTimeoutError"
   }

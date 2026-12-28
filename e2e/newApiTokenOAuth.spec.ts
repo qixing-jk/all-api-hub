@@ -40,6 +40,8 @@ const scenarios = [
   "missing-receiver-replacement-error",
   "navigation-protection",
   "foreign-navigation-protection",
+  "foreign-probe-navigation-protection",
+  "foreign-wait-navigation-protection",
   "blocked-parser",
   "blocked-parser-protection",
   "reload-blocked-parser",
@@ -233,7 +235,8 @@ async function setupOAuthRoutes(
       }
       if (
         scenario === "cancel-recovery" ||
-        scenario.endsWith("navigation-protection") ||
+        (scenario.endsWith("navigation-protection") &&
+          scenario !== "foreign-wait-navigation-protection") ||
         scenario === "expired" ||
         scenario === "switched" ||
         scenario === "login"
@@ -258,6 +261,7 @@ async function setupOAuthRoutes(
         return route.fulfill({ status: 401, json: { message: "Unauthorized" } })
       if (
         scenario === "HTML" ||
+        scenario === "foreign-wait-navigation-protection" ||
         scenario === "challenge" ||
         scenario === "reconnect-replacement"
       )
@@ -783,14 +787,27 @@ for (const scenario of scenarios) {
       }
       const foreign = "https://other-oauth-flow.example.invalid"
       const foreignRequests: string[] = []
+      const manualWait = scenario === "foreign-wait-navigation-protection"
+      tracking.active = true
+      if (manualWait) {
+        await button("Verify and create token").click()
+        await expect(dialog.getByRole("alert")).toContainText(
+          "We can’t confirm",
+        )
+        await pendingPage(false)
+      }
       if (scenario.endsWith("navigation-protection")) {
-        // Commit a new document after the old one passed the page checks.
+        // Navigate during the readiness wait, a guard probe, or final preparation.
         await beforeNextTabMessage(
           page,
-          RuntimeActionIds.ContentPrepareNewApiTokenSession,
+          manualWait
+            ? RuntimeActionIds.ContentNewApiDashboardSessionAuth
+            : scenario === "foreign-probe-navigation-protection"
+              ? RuntimeActionIds.ContentCheckCloudflareGuard
+              : RuntimeActionIds.ContentPrepareNewApiTokenSession,
           async () => {
             gates.checking.resolve()
-            if (scenario === "foreign-navigation-protection") {
+            if (scenario.startsWith("foreign-")) {
               await context.route(foreign + "/**", (route) => {
                 const path = new URL(route.request().url()).pathname
                 if (path.startsWith("/api/")) foreignRequests.push(path)
@@ -807,8 +824,13 @@ for (const scenario of scenarios) {
           },
         )
       }
-      tracking.active = true
-      await button("Verify and create token").click()
+      if (manualWait) {
+        await button("Reconnect website session").click()
+        await expect(site).toHaveURL(foreign + "/guard")
+        await expect(button("Reconnect website session")).toBeEnabled({
+          timeout: 30_000,
+        })
+      } else await button("Verify and create token").click()
       if (scenario.endsWith("navigation-protection")) {
         await expect
           .poll(
@@ -819,7 +841,7 @@ for (const scenario of scenarios) {
           .toBe(true)
         expect(counts.refresh).toBe(0)
         await expect(name).toHaveValue("My draft")
-        if (scenario === "foreign-navigation-protection") {
+        if (scenario.startsWith("foreign-")) {
           await expect(site).toHaveURL(foreign + "/guard")
           await expect(dialog.getByRole("alert")).toContainText(
             "We can’t confirm",

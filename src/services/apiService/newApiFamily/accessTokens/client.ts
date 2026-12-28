@@ -34,6 +34,25 @@ import {
   NEW_API_TOKEN_SESSION_ERRORS as SESSION_ERRORS,
 } from "./sessionError"
 
+/** A tab can leave the site while a guard runs or before its wait expires. */
+async function siteChallengeError(
+  tabId: number,
+  origin: string,
+  observedOrigin = origin,
+  fallback:
+    | typeof SESSION_ERRORS.UNAVAILABLE
+    | typeof SESSION_ERRORS.RELOAD_REQUIRED = SESSION_ERRORS.UNAVAILABLE,
+) {
+  if (observedOrigin !== origin)
+    return new NewApiTokenSessionError(fallback, tabId)
+  try {
+    await assertSiteTabOrigin(tabId, origin)
+  } catch {
+    return new NewApiTokenSessionError(fallback, tabId)
+  }
+  return new NewApiTokenSessionError(SESSION_ERRORS.CHALLENGE, tabId)
+}
+
 /** Restore a missing receiver before document or protection checks depend on it. */
 async function ensureSessionReceiver(
   tabId: number,
@@ -78,8 +97,7 @@ async function ensureSessionReceiver(
     const { verificationRequired } = await checkTempContextProtectionGuards({
       tabId,
     })
-    if (verificationRequired)
-      throw new NewApiTokenSessionError(SESSION_ERRORS.CHALLENGE, tabId)
+    if (verificationRequired) throw await siteChallengeError(tabId, origin)
   }
   return missing
 }
@@ -176,13 +194,15 @@ export async function reloadNewApiTokenTab(
     siteUrl,
     preferredTabId,
     createIfMissing: true,
-    mapWaitError: (error, tabId) =>
-      new NewApiTokenSessionError(
-        error instanceof ProtectionPageTimeoutError
-          ? SESSION_ERRORS.CHALLENGE
-          : SESSION_ERRORS.RELOAD_REQUIRED,
-        tabId,
-      ),
+    mapWaitError: (error, tabId, origin) =>
+      error instanceof ProtectionPageTimeoutError
+        ? siteChallengeError(
+            tabId,
+            origin,
+            error.observedOrigin,
+            SESSION_ERRORS.RELOAD_REQUIRED,
+          )
+        : new NewApiTokenSessionError(SESSION_ERRORS.RELOAD_REQUIRED, tabId),
   })
 }
 
@@ -208,13 +228,13 @@ export async function openNewApiAccessTokenCreation(
       mode === "new" ? undefined : await assertSiteTabOrigin(tabId, origin)
     const recovering = mode === "recover" || mode === "reconnect"
     let injected = false
-    const onWaitError = (error: unknown) => {
+    const onWaitError = async (error: unknown) => {
       // Keep both recovery actions bound to the selected tab even before
       // the first session exists. A reconnect must check that page again.
       if (error instanceof TabLoadTimeoutError)
         throw new NewApiTokenSessionError(SESSION_ERRORS.UNAVAILABLE, tabId)
       if (error instanceof ProtectionPageTimeoutError)
-        throw new NewApiTokenSessionError(SESSION_ERRORS.CHALLENGE, tabId)
+        throw await siteChallengeError(tabId, origin, error.observedOrigin)
       throw error
     }
     if (existingTab?.status === "loading") {

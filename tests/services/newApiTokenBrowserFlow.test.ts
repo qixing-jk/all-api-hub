@@ -306,6 +306,54 @@ it.each([tokenSite, "https://different.example"])(
   },
 )
 
+it("does not carry a foreign challenge back to a still-loading site at the deadline", async () => {
+  const tab = mockOwningSiteTab()
+  const foreign = "https://other.example/guard"
+  const loading = { ...tab, status: "loading" as const }
+  const observed = createDeferred<void>()
+  vi.mocked(browser.tabs.get)
+    .mockResolvedValueOnce(loading)
+    .mockResolvedValue({ ...tab, url: foreign })
+  const send = vi
+    .spyOn(browser.tabs, "sendMessage")
+    .mockImplementation(async (_id, message) => {
+      if (message.action === RuntimeActionIds.ContentGetDocumentState)
+        return { url: foreign, readyState: "complete", timeOrigin: 2 }
+      if (message.action === RuntimeActionIds.ContentCheckCloudflareGuard) {
+        observed.resolve()
+        return { success: true, passed: false }
+      }
+      return { success: true, passed: true }
+    })
+  vi.useFakeTimers()
+  try {
+    const settled = vi.fn()
+    const open = client
+      .openNewApiAccessTokenCreation(tokenSite, "42", {
+        preferredTabId: tab.id,
+      })
+      .then(settled, settled)
+    await observed.promise
+    await vi.advanceTimersByTimeAsync(1)
+    vi.mocked(browser.tabs.get).mockResolvedValue(loading)
+    send.mockResolvedValue({
+      url: tab.url,
+      readyState: "loading",
+      timeOrigin: 3,
+    })
+    await vi.advanceTimersByTimeAsync(22_999)
+    await open
+    expect(settled).toHaveBeenCalledWith(
+      expect.objectContaining({
+        code: "AUTH_SESSION_UNAVAILABLE",
+        tabId: tab.id,
+      }),
+    )
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it("keeps the original tab and security guidance when the protection page times out", async () => {
   const tab = mockOwningSiteTab()
   tab.status = "loading"
@@ -344,35 +392,57 @@ it("preserves unrelated tab loading failures without treating them as security c
   ).rejects.toBe(closed)
 })
 
+/** Start automatic recovery from an expired session, or a user-initiated connection. */
+async function setupChallengeAttempt(
+  mode: "recover" | "reconnect" | "new" | "reload",
+) {
+  const tab = mockOwningSiteTab()
+  const send = vi.spyOn(browser.tabs, "sendMessage").mockResolvedValue({
+    success: true,
+    data: {
+      token: "session",
+      sessionId: "sid",
+      expiresAt: Date.now() / 1000 + 900,
+      user: { id: 42 },
+    },
+  })
+  const session =
+    mode === "recover"
+      ? await client.openNewApiAccessTokenCreation(tokenSite, "42")
+      : undefined
+  if (session)
+    vi.spyOn(session.flow, "load").mockRejectedValueOnce(
+      new ApiError("expired", 401, "/api/user/self"),
+    )
+  send.mockClear()
+  const attempt = () =>
+    session
+      ? session.flow.create(
+          { name: "All API Hub", scopes: ["profile:read"], expires_at: 0 },
+          { method: "oauth", provider: "github" },
+        )
+      : mode === "reload"
+        ? client.reloadNewApiTokenTab(tokenSite, 10)
+        : client.openNewApiAccessTokenCreation(tokenSite, "42", {
+            preferredTabId: tab.id,
+          })
+  return { tab, send, attempt, session }
+}
+
 it.each([
-  ["recover", true],
-  ["recover", false],
-  ["reconnect", false],
+  ["recover", true, tokenSite],
+  ["recover", false, tokenSite],
+  ["reconnect", false, tokenSite],
+  ["recover", true, "https://other.example"],
+  ["reconnect", false, "https://other.example"],
 ] as const)(
-  "stops %s at a loaded challenge before preparing a session (receiver present: %s)",
-  async (mode, receiverPresent) => {
-    const tab = mockOwningSiteTab()
-    const send = vi.spyOn(browser.tabs, "sendMessage").mockResolvedValue({
-      success: true,
-      data: {
-        token: "session",
-        sessionId: "sid",
-        expiresAt: Date.now() / 1000 + 900,
-        user: { id: 42 },
-      },
-    })
-    const session =
-      mode === "recover"
-        ? await client.openNewApiAccessTokenCreation(tokenSite, "42")
-        : undefined
-    if (session)
-      vi.spyOn(session.flow, "load").mockRejectedValueOnce(
-        new ApiError("expired", 401, "/api/user/self"),
-      )
+  "stops %s before preparation and attributes challenges only to the site (receiver present: %s, destination: %s)",
+  async (mode, receiverPresent, destination) => {
+    const { tab, send, attempt, session } = await setupChallengeAttempt(mode)
     const inject = vi
       .spyOn(browser.scripting, "executeScript")
       .mockResolvedValue([{ result: true, frameId: 0 }])
-    send.mockClear().mockImplementation(async (_id, message) => {
+    send.mockImplementation(async (_id, message) => {
       if (!receiverPresent && !inject.mock.calls.length) {
         if (
           message.action === RuntimeActionIds.ContentNewApiDashboardSessionAuth
@@ -382,21 +452,16 @@ it.each([
           )
         return undefined
       }
-      return {
-        success: true,
-        passed: message.action !== RuntimeActionIds.ContentCheckCloudflareGuard,
-      }
+      const blocked =
+        message.action === RuntimeActionIds.ContentCheckCloudflareGuard
+      if (blocked) tab.url = destination + "/guard"
+      return { success: true, passed: !blocked }
     })
-    const attempt = session
-      ? session.flow.create(
-          { name: "All API Hub", scopes: ["profile:read"], expires_at: 0 },
-          { method: "oauth", provider: "github" },
-        )
-      : client.openNewApiAccessTokenCreation(tokenSite, "42", {
-          preferredTabId: tab.id,
-        })
-    await expect(attempt).rejects.toMatchObject({
-      code: "SITE_CHALLENGE",
+    await expect(attempt()).rejects.toMatchObject({
+      code:
+        destination === tokenSite
+          ? "SITE_CHALLENGE"
+          : "AUTH_SESSION_UNAVAILABLE",
       tabId: tab.id,
     })
     expect(inject).toHaveBeenCalledTimes(receiverPresent ? 0 : 1)
@@ -409,6 +474,36 @@ it.each([
     ).toBeGreaterThan(
       actions.lastIndexOf(RuntimeActionIds.ContentNewApiDashboardSessionAuth),
     )
+    session?.cancel()
+  },
+)
+
+it.each(["recover", "reconnect", "new", "reload"] as const)(
+  "does not attribute a protection timeout on another site to the original %s target",
+  async (mode) => {
+    const { tab, send, attempt, session } = await setupChallengeAttempt(mode)
+    tab.status = "loading"
+    const adapter =
+      await import("~/services/browsingContext/tempPage/browserAdapter")
+    const leaveSite = async () => {
+      tab.url = "https://other.example/guard"
+      throw new ProtectionPageTimeoutError()
+    }
+    if (mode === "new" || mode === "reload") {
+      vi.mocked(browser.tabs.query).mockResolvedValue([])
+      vi.spyOn(browser.tabs, "create").mockResolvedValue(tab)
+      vi.spyOn(adapter, "waitForTabComplete").mockImplementationOnce(leaveSite)
+    } else {
+      vi.spyOn(adapter, "waitForTabDocumentReady").mockImplementationOnce(
+        leaveSite,
+      )
+    }
+    await expect(attempt()).rejects.toMatchObject({
+      code:
+        mode === "reload" ? "TAB_RELOAD_REQUIRED" : "AUTH_SESSION_UNAVAILABLE",
+      tabId: tab.id,
+    })
+    expect(send).not.toHaveBeenCalled()
     session?.cancel()
   },
 )
