@@ -36,6 +36,7 @@ const scenarios = [
   "redirect-slow-image",
   "missing-receiver-slow-image",
   "missing-receiver-protection",
+  "blocked-parser",
   "initial-protection",
   "reload-protection",
   "cancel-loading",
@@ -378,6 +379,23 @@ for (const scenario of scenarios) {
         scenario === "initial-protection" ||
         scenario === "missing-receiver-protection"
       if (initialProtection) await pendingPage()
+      if (scenario === "blocked-parser") {
+        await expect(button("Create token in extension")).toBeVisible()
+        const blocked = createDeferred<void>()
+        await context.route(origin + "/blocking.js", async (route) => {
+          blocked.resolve()
+          await gates.checking.promise
+          await route.fulfill({ contentType: "text/javascript", body: "" })
+        })
+        await context.route(origin + "/loading", (route) =>
+          route.fulfill({
+            contentType: "text/html",
+            body: '<title>Dashboard</title><script src="/blocking.js"></script>',
+          }),
+        )
+        await site.goto(origin + "/loading", { waitUntil: "commit" })
+        await blocked.promise
+      }
       const slowImage = scenario.endsWith("slow-image")
       if (slowImage) await pendingPage(false)
       if (scenario.startsWith("missing-receiver-")) {
@@ -554,6 +572,25 @@ for (const scenario of scenarios) {
       if (initialProtection) {
         await expect(dialog.getByText("Still loading…")).toBeVisible()
         await checkProtection()
+        return
+      }
+      if (scenario === "blocked-parser") {
+        await expect(dialog.getByText("Still loading…")).toBeVisible()
+        await expect(button("Reconnect website session")).toBeVisible({
+          timeout: 26_000,
+        })
+        expect(await site.evaluate(() => document.readyState)).toBe("loading")
+        gates.checking.resolve()
+        await site.waitForLoadState("load")
+        await button("Reconnect website session").click()
+        await expect(name).toBeEnabled()
+        expect(counts).toEqual({
+          state: 0,
+          callback: 0,
+          issue: 0,
+          refresh: 0,
+          logout: 0,
+        })
         return
       }
       await name.fill("My draft")

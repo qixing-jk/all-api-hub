@@ -179,6 +179,66 @@ it.each(["empty cache", "no reply", "disconnected"] as const)(
   },
 )
 
+it.each(["probe", "injection", "document"] as const)(
+  "keeps one loading deadline when the receiver stalls during %s",
+  async (stage) => {
+    const tab = mockOwningSiteTab()
+    tab.status = "loading"
+    const started = createDeferred<void>()
+    const release = createDeferred<void>()
+    const inject = vi
+      .spyOn(browser.scripting, "executeScript")
+      .mockImplementation(async () => {
+        started.resolve()
+        await release.promise
+        return [{ result: true, frameId: 0 }]
+      })
+    const send = vi
+      .spyOn(browser.tabs, "sendMessage")
+      .mockImplementation(async (_id, message) => {
+        if (
+          message.action ===
+            RuntimeActionIds.ContentNewApiDashboardSessionAuth &&
+          stage === "probe"
+        ) {
+          started.resolve()
+          await release.promise
+        }
+        return undefined
+      })
+    vi.useFakeTimers()
+    try {
+      const settled = vi.fn()
+      const open = client
+        .openNewApiAccessTokenCreation(tokenSite, "42")
+        .then(settled, settled)
+      await started.promise
+      await vi.advanceTimersByTimeAsync(15_000)
+      if (stage === "document") release.resolve()
+      await vi.advanceTimersByTimeAsync(7_999)
+      expect(settled).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(settled).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: expect.stringContaining("pageLoadTimeout"),
+        }),
+      )
+      const messages = send.mock.calls.length
+      release.resolve()
+      await open
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(inject).toHaveBeenCalledTimes(stage === "probe" ? 0 : 1)
+      expect(send).toHaveBeenCalledTimes(messages)
+      expect(
+        send.mock.calls.map(([, message]) => message.action),
+      ).not.toContain(RuntimeActionIds.ContentPrepareNewApiTokenSession)
+    } finally {
+      release.resolve()
+      vi.useRealTimers()
+    }
+  },
+)
+
 it.each([tokenSite, "https://different.example"])(
   "rechecks origin after a loading dashboard redirects to %s",
   async (origin) => {

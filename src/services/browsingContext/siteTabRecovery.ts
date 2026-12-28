@@ -68,7 +68,8 @@ export async function assertSiteTabOrigin(
   const tab = await getTab(tabId)
   if (tryParseHttpUrl(tab.url)?.origin !== expectedOrigin)
     throw new Error("SITE_TAB_ORIGIN_CHANGED")
-  return tab
+  // tryParseHttpUrl accepts only strings, so a matching tab has a URL.
+  return tab as typeof tab & { url: string }
 }
 
 /** Open or focus the exact site so the user can restore its session. */
@@ -85,13 +86,17 @@ export async function waitForSiteTabReady(
   tabId: number,
   origin: string,
   signal?: AbortSignal,
-  interactiveUrl?: string,
+  interactive?: {
+    url: string
+    prepareForProbe: (signal: AbortSignal) => Promise<void>
+  },
 ) {
   const adapter = await import("./tempPage/browserAdapter")
-  if (interactiveUrl)
-    await adapter.waitForTabDocumentReady(tabId, interactiveUrl, {
+  if (interactive)
+    await adapter.waitForTabDocumentReady(tabId, interactive.url, {
       origin,
       signal,
+      prepareForProbe: interactive.prepareForProbe,
       probeInteractiveImmediately: true,
       allowLoadedRedirect: true,
     })

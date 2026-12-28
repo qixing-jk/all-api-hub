@@ -493,6 +493,8 @@ type ProtectedTabWaitOptions = {
   requestId?: string
   origin?: string
   signal?: AbortSignal
+  /** Restore the receiver once, inside the same deadline as the document probes. */
+  prepareForProbe?: (signal: AbortSignal) => Promise<void>
   /** Tracks the current document read, protection check and stability check. */
   onProbeActive?: (active: boolean) => void
   /** Report challenges immediately, but only clear them after stable readiness. */
@@ -584,6 +586,7 @@ function waitForProtectedTab(
   return new Promise((resolve, reject) => {
     let settled = false
     let verificationRequired = false
+    let preparation: AbortController | undefined
     let retry: ReturnType<typeof setTimeout> | undefined
     const finish = (error?: unknown) => {
       if (settled) return
@@ -591,8 +594,10 @@ function waitForProtectedTab(
       clearTimeout(timeout)
       clearTimeout(retry)
       meta?.signal?.removeEventListener("abort", cancel)
-      if (error) reject(error)
-      else {
+      if (error) {
+        preparation?.abort()
+        reject(error)
+      } else {
         resolve()
         meta?.onVerification?.(false)
       }
@@ -644,6 +649,11 @@ function waitForProtectedTab(
     const checkStatus = async () => {
       if (settled) return
       try {
+        if (!attempts && meta?.prepareForProbe) {
+          preparation = new AbortController()
+          await meta.prepareForProbe(preparation.signal)
+          if (settled) return
+        }
         meta?.onProbeActive?.(true)
         const tab: browser.tabs.Tab & { pendingUrl?: string } =
           await getTab(tabId)
@@ -796,6 +806,7 @@ function waitForProtectedTab(
           scheduleRecheck(100)
         }
       } catch (error) {
+        if (settled) return
         clearTimeout(timeout)
         logTempWindow("waitForTabCompleteError", {
           tabId,

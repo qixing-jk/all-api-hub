@@ -197,22 +197,32 @@ export async function openNewApiAccessTokenCreation(
   ) => {
     const existingTab =
       mode === "new" ? undefined : await assertSiteTabOrigin(tabId, origin)
-    const waitForPage = (url?: string) =>
-      waitForSiteTabReady(tabId, origin, signal, url).catch((error) =>
-        handleTabWaitError(error, tabId),
+    let injected = false
+    const onWaitError = (error: unknown) => handleTabWaitError(error, tabId)
+    if (existingTab?.status === "loading") {
+      // Injection can itself wait for document_idle while a script blocks parsing.
+      await waitForSiteTabReady(tabId, origin, signal, {
+        url: existingTab.url,
+        prepareForProbe: async (waitSignal) => {
+          injected = await ensureSessionReceiver(
+            tabId,
+            origin,
+            false,
+            waitSignal,
+          )
+        },
+      }).catch(onWaitError)
+    } else {
+      if (!existingTab)
+        await waitForSiteTabReady(tabId, origin, signal).catch(onWaitError)
+      signal?.throwIfAborted()
+      injected = await ensureSessionReceiver(
+        tabId,
+        origin,
+        mode === "recover" || mode === "reconnect",
+        signal,
       )
-    // A new tab must commit first. An existing document needs its receiver
-    // even to report that it is interactive while subresources are loading.
-    if (!existingTab) await waitForPage()
-    signal?.throwIfAborted()
-    const loading = existingTab?.status === "loading"
-    const injected = await ensureSessionReceiver(
-      tabId,
-      origin,
-      !loading && (mode === "recover" || mode === "reconnect"),
-      signal,
-    )
-    if (loading) await waitForPage(existingTab.url)
+    }
     return prepareSession(
       tabId,
       origin,
