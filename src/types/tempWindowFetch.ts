@@ -132,6 +132,15 @@ export interface TempWindowTurnstileMeta {
   hasTurnstile: boolean
 }
 
+export const TURNSTILE_TOKEN_PLACEMENTS = {
+  Query: "query",
+  JsonBody: "json-body",
+  Header: "header",
+} as const
+
+export type TurnstileTokenPlacement =
+  (typeof TURNSTILE_TOKEN_PLACEMENTS)[keyof typeof TURNSTILE_TOKEN_PLACEMENTS]
+
 export interface TempWindowTurnstileFetchParams extends TempWindowFetchParams {
   /** False keeps the automatic attempt but stops before prompting the user. */
   allowManualVerification?: boolean
@@ -153,10 +162,13 @@ export interface TempWindowTurnstileFetchParams extends TempWindowFetchParams {
   allowSignInCap?: boolean
   /** A regular-context Turnstile attempt following a tokenless incognito Cap. */
   afterSignInCap?: boolean
-  /** Token field name (default: `turnstile`); applies to the chosen placement. */
+  /**
+   * Token field name (default: `turnstile`); applies to the chosen placement.
+   * Header placement requires an explicit valid header name.
+   */
   turnstileParamName?: string
-  /** Defaults to query for existing callers; JSON APIs can opt into body attachment. */
-  turnstileTokenPlacement?: "query" | "json-body"
+  /** Defaults to query; JSON APIs and header-authenticated APIs can opt in. */
+  turnstileTokenPlacement?: TurnstileTokenPlacement
   /** Optional pre-trigger used to render the Turnstile widget (best-effort). */
   turnstilePreTrigger?: TurnstilePreTrigger
 }

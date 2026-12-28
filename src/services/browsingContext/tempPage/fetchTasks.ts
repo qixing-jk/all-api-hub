@@ -1,5 +1,4 @@
 import { RuntimeActionIds } from "~/constants/runtimeActions"
-import { TURNSTILE_DEFAULT_QUERY_PARAM_NAME } from "~/constants/turnstile"
 import { createRepairAdmission } from "~/services/accounts/accountKeyAutoProvisioning/repairGuard"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { savedReadFingerprint } from "~/services/accounts/identity/accountIdentity"
@@ -42,7 +41,6 @@ import {
 import { resolveAuthTypeEnum } from "~/utils/core/authType"
 import { safeRandomUUID } from "~/utils/core/identifier"
 import { sanitizeUrlForLog } from "~/utils/core/sanitizeUrlForLog"
-import { appendQueryParam } from "~/utils/core/url"
 import { t } from "~/utils/i18n/core"
 
 import { dispatchBoundCheckIn } from "./boundCheckIn"
@@ -64,6 +62,7 @@ import {
 } from "./failures"
 import { releaseFetchContext } from "./releaseFetchContext"
 import { tempWindowBackgroundRuntime } from "./runtime"
+import { applyTurnstileTokenToRequest } from "./turnstileReplay"
 
 const undispatchedLifecycle = () => ({
   upstreamRequestDispatched: false,
@@ -640,28 +639,14 @@ export async function executeTempWindowTurnstileFetch(
     }
 
     // Never log the token value. `sanitizeUrlForLog` strips the query string.
-    const paramName =
-      typeof turnstileParamName === "string" && turnstileParamName.trim()
-        ? turnstileParamName.trim()
-        : TURNSTILE_DEFAULT_QUERY_PARAM_NAME
-    let fetchUrlWithToken = fetchUrl
-    let tokenFetchOptions = rawOptions
-    if (turnstileTokenPlacement === "json-body") {
-      const body =
-        rawOptions.body === undefined ? {} : JSON.parse(String(rawOptions.body))
-      if (!body || typeof body !== "object" || Array.isArray(body)) {
-        throw new Error("Turnstile JSON body must be an object")
-      }
-      const headers = new Headers(rawOptions.headers)
-      headers.set("Content-Type", "application/json")
-      tokenFetchOptions = {
-        ...rawOptions,
-        headers: Object.fromEntries(headers.entries()),
-        body: JSON.stringify({ ...body, [paramName]: token }),
-      }
-    } else {
-      fetchUrlWithToken = appendQueryParam(fetchUrl, paramName, token)
-    }
+    const { fetchUrl: fetchUrlWithToken, fetchOptions: tokenFetchOptions } =
+      applyTurnstileTokenToRequest({
+        fetchUrl,
+        fetchOptions: rawOptions,
+        token,
+        placement: turnstileTokenPlacement,
+        paramName: turnstileParamName,
+      })
 
     const prepared = await tempWindowBackgroundRuntime.prepareFetchOptions({
       tabId,
