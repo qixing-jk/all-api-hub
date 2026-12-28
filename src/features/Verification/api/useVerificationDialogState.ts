@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import {
+  beginCatalogRecovery,
+  invalidateCatalogRecovery,
   trackCatalogClear,
   usePendingCatalogClear,
 } from "~/features/Verification/api/catalogHistoryClears"
@@ -24,6 +26,22 @@ import {
 import { createLogger } from "~/utils/core/logger"
 
 const logger = createLogger("VerificationDialogState")
+
+/** Keep current work and the key's inventory when rolling back a failed clear. */
+function restoreMissingRows(
+  rows: ProbeItemState[],
+  previous: ProbeItemState[],
+) {
+  return rows.map((row) => {
+    if (row.result || row.isRunning || !row.definition.requiresModelId)
+      return row
+    const old = previous.find(
+      (item) => item.definition.id === row.definition.id,
+    )
+    return old?.result ? old : row
+  })
+}
+
 type LoadVerificationHistoryParams = {
   apiType: ApiVerificationApiType
   isCancelled?: () => boolean
@@ -56,6 +74,8 @@ export function useVerificationDialogState(
   modalityRef.current = modelModality
   // Key inventory can change while a model history operation is awaiting storage.
   const separateInventory = context?.separateInventory
+  const currentTarget = useRef(historyTarget)
+  currentTarget.current = historyTarget
   const pendingClear = usePendingCatalogClear(
     separateInventory ? historyTarget : null,
   )
@@ -145,9 +165,11 @@ export function useVerificationDialogState(
 
       const requestToken = ++loadTokenRef.current
       let rows = nextProbes
+      if (separateInventory) invalidateCatalogRecovery(nextHistoryTarget)
       if (pendingClear && !(await pendingClear)) {
         // The store replaces all verdicts for a target. Only do that once we
         // know which untouched rows survived the failed deletion.
+        const finishRecovery = beginCatalogRecovery(nextHistoryTarget)
         let saved: ApiVerificationHistorySummary | null
         try {
           saved =
@@ -155,29 +177,18 @@ export function useVerificationDialogState(
               nextHistoryTarget,
             )
         } catch (error) {
+          finishRecovery()
           logger.error("Failed to read history after deletion failed", {
             error,
           })
           return null
         }
+        if (!finishRecovery()) return null
         if (saved?.apiType === nextApiType) {
           const restored = buildProbeState(nextApiType, saved, modelModality)
-          const restoreMissing = (items: ProbeItemState[]) =>
-            items.map((row) => {
-              if (
-                row.result ||
-                row.isRunning ||
-                !row.definition.requiresModelId
-              )
-                return row
-              const previous = restored.find(
-                (item) => item.definition.id === row.definition.id,
-              )
-              return previous?.result ? previous : row
-            })
-          rows = restoreMissing(nextProbes)
+          rows = restoreMissingRows(nextProbes, restored)
           if (loadTokenRef.current === requestToken) {
-            applyProbes(restoreMissing(probesRef.current), false)
+            applyProbes(restoreMissingRows(probesRef.current, restored), false)
           }
         }
       }
@@ -212,6 +223,7 @@ export function useVerificationDialogState(
       applyProbes,
       historyTarget,
       modelModality,
+      separateInventory,
       pendingClear,
     ],
   )
@@ -246,14 +258,20 @@ export function useVerificationDialogState(
             )
           }
         } catch (error) {
-          if (requestToken === loadTokenRef.current) {
+          if (currentTarget.current === target) {
+            const currentApi = previousContextRef.current.apiType ?? apiType
             applyPersistedSummary(previousSummary, false)
-            applyProbes(
-              previousProbes.map((probe) =>
-                probe === inventory ? (currentInventory() ?? probe) : probe,
-              ),
-              false,
-            )
+            const previous =
+              currentApi === apiType
+                ? previousProbes
+                : buildProbeState(
+                    currentApi,
+                    previousSummary?.apiType === currentApi
+                      ? previousSummary
+                      : null,
+                    modalityRef.current,
+                  )
+            applyProbes(restoreMissingRows(probesRef.current, previous), false)
           }
           throw error
         }

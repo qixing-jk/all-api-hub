@@ -8,6 +8,7 @@ import {
 // The model list unmounts a closed dialog. Keep only in-flight clears in this
 // page so a replacement dialog can order its reads and writes after deletion.
 const pending = new Map<string, Promise<boolean>>()
+const recoveryReads = new Map<string, symbol>()
 const listeners = new Set<() => void>()
 
 /** Notify mounted dialogs when a clear starts or settles. */
@@ -19,6 +20,25 @@ function subscribe(listener: () => void) {
 /** True means the deletion committed, even when the store was already empty. */
 export function pendingCatalogClear(target: ApiVerificationHistoryTarget) {
   return pending.get(serializeVerificationHistoryTarget(target))
+}
+
+/** A later save or clear of this model owns the next write, even after remount. */
+export function invalidateCatalogRecovery(
+  target: ApiVerificationHistoryTarget,
+) {
+  recoveryReads.delete(serializeVerificationHistoryTarget(target))
+}
+
+/** Check and release the recovery read before committing its result. */
+export function beginCatalogRecovery(target: ApiVerificationHistoryTarget) {
+  const key = serializeVerificationHistoryTarget(target)
+  const read = Symbol()
+  recoveryReads.set(key, read)
+  return () => {
+    if (recoveryReads.get(key) !== read) return false
+    recoveryReads.delete(key)
+    return true
+  }
 }
 
 /** Observe only the operation belonging to this account and model. */
@@ -36,6 +56,7 @@ export async function trackCatalogClear(
   operation: Promise<boolean>,
 ) {
   const key = serializeVerificationHistoryTarget(target)
+  invalidateCatalogRecovery(target)
   const outcome = operation.then(
     () => true,
     () => false,

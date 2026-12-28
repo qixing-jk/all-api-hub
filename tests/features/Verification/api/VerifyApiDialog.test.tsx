@@ -1531,11 +1531,101 @@ describe("VerifyApiDialog", () => {
         }
         expect(saved?.probes.map((p) => p.id)).toEqual(expected[scenario])
         expect(probe(PROBE.TextGeneration)?.result?.status).toBe(
-          scenario === "same protocol" ? STATUS.Fail : undefined,
+          scenario === "new protocol" ? undefined : STATUS.Fail,
         )
         expect(probe(PROBE.ToolCalling)?.result?.status).toBe(STATUS.Pass)
       },
     )
+
+    it.each(["another model", "newer save", "newer clear"])(
+      "isolates delayed APIONE recovery from %s",
+      async (action) => {
+        const { result, run, probe } = await openDialog()
+        await run(PROBE.TextGeneration, STATUS.Fail)
+        const original = requireHistoryTarget(result.current.historyTarget)
+        const { gate, pending } = delayClear(result.current.clearHistory)
+        const recovery = createDeferred<void>()
+        const read = storage.getLatestSummary.bind(storage)
+        const delayed = vi
+          .spyOn(storage, "getLatestSummary")
+          .mockImplementationOnce(async (target) => {
+            const snapshot = await read(target)
+            await recovery.promise
+            return snapshot
+          })
+        mockRunApiVerificationProbe.mockResolvedValueOnce({
+          id: PROBE.ToolCalling,
+          status: STATUS.Pass,
+          latencyMs: 2,
+          summary: "New test",
+        })
+        act(() => result.current.runSingleProbe(PROBE.ToolCalling))
+        await waitFor(() =>
+          expect(probe(PROBE.ToolCalling)?.result?.status).toBe(STATUS.Pass),
+        )
+        await act(async () => {
+          gate.reject(new Error("storage offline"))
+          await expect(pending).rejects.toThrow("storage offline")
+        })
+        await waitFor(() => expect(delayed).toHaveBeenCalledWith(original))
+        if (action === "another model") {
+          act(() => result.current.setModelId(second))
+          await run(PROBE.ToolCalling, STATUS.Pass)
+        } else if (action === "newer save") {
+          await run(PROBE.TextGeneration, STATUS.Pass)
+        } else {
+          await act(async () => result.current.clearHistory())
+        }
+        await act(async () => recovery.resolve())
+        const stored = await read(original)
+        if (action === "newer clear") {
+          expect(stored).toBeNull()
+          expect(result.current.persistedSummary).toBeNull()
+          return
+        }
+        expect(stored?.probes.map((row) => row.id)).toEqual([
+          PROBE.TextGeneration,
+          PROBE.ToolCalling,
+        ])
+        if (action === "another model") {
+          expect(probe(PROBE.TextGeneration)?.result).toBeNull()
+          expect(stored?.status).toBe(STATUS.Fail)
+        } else {
+          expect(stored?.status).toBe(STATUS.Pass)
+          expect(probe(PROBE.TextGeneration)?.result?.status).toBe(STATUS.Pass)
+        }
+        expect(probe(PROBE.ToolCalling)?.result?.status).toBe(STATUS.Pass)
+        expect(result.current.persistedSummary?.target).toEqual(
+          result.current.historyTarget,
+        )
+      },
+    )
+
+    it("restores APIONE history only for its own protocol after a failed clear", async () => {
+      const { result, run, probe } = await openDialog()
+      await run(PROBE.TextGeneration, STATUS.Fail)
+      const { gate, pending } = delayClear(result.current.clearHistory)
+      act(() => result.current.setApiType(API_TYPES.ANTHROPIC))
+      await act(async () => {
+        gate.reject(new Error("storage offline"))
+        await expect(pending).rejects.toThrow("storage offline")
+      })
+      expect(result.current.persistedSummary).toBeNull()
+      expect(probe(PROBE.TextGeneration)?.result).toBeNull()
+      act(() => result.current.setApiType(API_TYPES.OPENAI_COMPATIBLE))
+      expect(result.current.persistedSummary?.status).toBe(STATUS.Fail)
+      expect(probe(PROBE.TextGeneration)?.result?.status).toBe(STATUS.Fail)
+      // Repeat in the opposite direction, with matching history hidden at start.
+      act(() => result.current.setApiType(API_TYPES.ANTHROPIC))
+      const again = delayClear(result.current.clearHistory)
+      act(() => result.current.setApiType(API_TYPES.OPENAI_COMPATIBLE))
+      await act(async () => {
+        again.gate.reject(new Error("storage offline"))
+        await expect(again.pending).rejects.toThrow("storage offline")
+      })
+      expect(result.current.persistedSummary?.status).toBe(STATUS.Fail)
+      expect(probe(PROBE.TextGeneration)?.result?.status).toBe(STATUS.Fail)
+    })
 
     it("keeps the new APIONE model's verdict if an earlier deletion fails", async () => {
       const { result, run, probe } = await openDialog()
