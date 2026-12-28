@@ -876,6 +876,7 @@
       "confirming": "Prüfe Freigabe…",
       "connecting": "Verbinde mit Website…",
       "focus": "Zur Freigabe",
+      "focusFailed": "Wechsle manuell zum Autorisierungs-Tab von {{provider}}. Lass den ursprünglichen Website-Tab geöffnet.",
       "issuing": "Erstelle Token…",
       "restart": "Freigabe konnte nicht bestätigt werden. Starte eine neue Überprüfung."
     },

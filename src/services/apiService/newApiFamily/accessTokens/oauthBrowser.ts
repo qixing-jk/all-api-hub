@@ -187,15 +187,18 @@ export async function verifyNewApiTokenOAuth(
         request.abortSignal?.addEventListener("abort", onAbort, { once: true })
         if (request.abortSignal?.aborted) onAbort()
         else {
-          oauth?.report?.({
-            stage: STAGES.AUTHORIZING,
-            focus: async () => {
-              if (!settled)
-                await focusTab(tab).catch(() =>
-                  finish(new Error(VERIFICATION_ERRORS.OAUTH_TAB_UNAVAILABLE)),
-                )
-            },
-          })
+          const focus = async () => {
+            if (settled) return
+            // Activation can fail while the tab is still usable. Its removal
+            // listener owns cancellation, and a late result must not rewind progress.
+            const focusFailed = await focusTab(tab).then(
+              () => false,
+              () => true,
+            )
+            if (!settled)
+              oauth?.report?.({ stage: STAGES.AUTHORIZING, focus, focusFailed })
+          }
+          oauth?.report?.({ stage: STAGES.AUTHORIZING, focus })
           void updateTab(ownedTabId, { url: authorizationUrl }).catch(() =>
             finish(new Error(VERIFICATION_ERRORS.OAUTH_NAVIGATION_FAILED)),
           )

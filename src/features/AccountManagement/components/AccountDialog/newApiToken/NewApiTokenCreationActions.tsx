@@ -44,9 +44,9 @@ export function NewApiTokenCreationActions({
           role="status"
           className="basis-full text-sm wrap-anywhere text-muted-foreground sm:min-w-40 sm:flex-1"
         >
-          {t("tokenCreation.oauth.authorizing", {
-            provider,
-          })}
+          {authorizing.focusFailed
+            ? t("tokenCreation.oauth.focusFailed", { provider })
+            : t("tokenCreation.oauth.authorizing", { provider })}
         </p>
       )}
       {canCancel && (

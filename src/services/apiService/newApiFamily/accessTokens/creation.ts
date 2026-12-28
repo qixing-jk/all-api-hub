@@ -139,7 +139,11 @@ export interface NewApiCreatedToken {
 type TokenOAuthStage = (typeof STAGES)[keyof typeof STAGES]
 export type TokenOAuthProgress =
   | { stage: Exclude<TokenOAuthStage, typeof STAGES.AUTHORIZING> }
-  | { stage: typeof STAGES.AUTHORIZING; focus: () => Promise<void> }
+  | {
+      stage: typeof STAGES.AUTHORIZING
+      focus: () => Promise<void>
+      focusFailed?: boolean
+    }
 export type ReportTokenOAuthProgress = (progress: TokenOAuthProgress) => void
 
 export interface TokenOAuthContext {

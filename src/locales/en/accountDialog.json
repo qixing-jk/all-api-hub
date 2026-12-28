@@ -876,6 +876,7 @@
       "confirming": "Confirming authorization…",
       "connecting": "Connecting to site…",
       "focus": "Go to authorization",
+      "focusFailed": "Switch to the {{provider}} authorization tab manually. Keep the original site tab open.",
       "issuing": "Creating token…",
       "restart": "Authorization could not be confirmed. Start a new verification."
     },

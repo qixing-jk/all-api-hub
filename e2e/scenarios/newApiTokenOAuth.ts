@@ -33,6 +33,7 @@ const rejected = {
 const scenarios = {
   Authorization: [
     "progress",
+    "focus-failed",
     "switched",
     "closed",
     "timeout",
@@ -594,7 +595,7 @@ function registerOAuthScenario(scenario: OAuthScenario) {
               await expect(dialog.getByRole("alert")).toBeFocused()
               await expect(button("Reconnect website session")).toBeVisible()
             }
-            if (id === "authorizing") {
+            if (id === "authorizing" || id === "focus-failed") {
               const cancel = await button("Cancel").boundingBox()
               const go = await button("Go to authorization").boundingBox()
               expect(go?.y).toBe(cancel?.y)
@@ -604,6 +605,7 @@ function registerOAuthScenario(scenario: OAuthScenario) {
             { id: "desktop", width: 1249, height: 900, theme: "light" },
             ...([
               "authorizing",
+              "focus-failed",
               "HTML",
               "initial-protection",
               "reload-protection",
@@ -1101,6 +1103,32 @@ function registerOAuthScenario(scenario: OAuthScenario) {
           .poll(() => auth.evaluate(() => document.visibilityState))
           .toBe("visible")
         await site.reload()
+      }
+      if (scenario === "focus-failed") {
+        await page.bringToFront()
+        await page.evaluate(() => {
+          chrome.tabs.update = new Proxy(chrome.tabs.update, {
+            apply(update, receiver, args) {
+              if (args[1]?.active) {
+                chrome.tabs.update = update
+                throw new Error("Tab activation temporarily unavailable")
+              }
+              return Reflect.apply(update, receiver, args)
+            },
+          })
+        })
+        await button("Go to authorization").click()
+        await capture(
+          scenario,
+          dialog.getByText(
+            "Switch to the Example ID authorization tab manually. Keep the original site tab open.",
+          ),
+        )
+        await expect(button("Cancel")).toBeEnabled()
+        await expect(button("Go to authorization")).toBeEnabled()
+        await expect(name).toHaveValue("My draft")
+        expect(auth.isClosed()).toBe(false)
+        await auth.bringToFront()
       }
       if (scenario === "timeout") await page.clock.fastForward(301000)
       if (scenario === "closed") await auth.close()

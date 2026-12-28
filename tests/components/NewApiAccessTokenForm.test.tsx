@@ -548,6 +548,13 @@ it("guides OAuth through the owned tab and the single issuance", async () => {
     screen.getByRole("button", { name: "tokenCreation.oauth.focus" }),
   )
   expect(focus).toHaveBeenCalledOnce()
+  act(() => progress({ stage: STAGES.AUTHORIZING, focus, focusFailed: true }))
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "tokenCreation.oauth.focusFailed",
+  )
+  expect(
+    screen.getByRole("button", { name: "tokenCreation.oauth.focus" }),
+  ).toBeEnabled()
   for (const stage of [STAGES.CONFIRMING, STAGES.ISSUING, STAGES.CHECKING]) {
     act(() => progress({ stage }))
     expect(screen.getByText("tokenCreation.oauth." + stage)).toBeVisible()

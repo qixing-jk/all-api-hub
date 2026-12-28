@@ -875,6 +875,7 @@
       "confirming": "正在确认授权…",
       "connecting": "正在连接站点…",
       "focus": "前往授权页",
+      "focusFailed": "请手动切到 {{provider}} 授权页，保留原站点页。",
       "issuing": "正在创建令牌…",
       "restart": "未能确认授权，请重新发起验证。"
     },

@@ -877,6 +877,7 @@
       "confirming": "Confirmando autorização…",
       "connecting": "Conectando ao site…",
       "focus": "Ir para autorização",
+      "focusFailed": "Vá manualmente para a aba de autorização de {{provider}}. Mantenha a aba original do site aberta.",
       "issuing": "Criando token…",
       "restart": "Não foi possível confirmar a autorização. Inicie uma nova verificação."
     },

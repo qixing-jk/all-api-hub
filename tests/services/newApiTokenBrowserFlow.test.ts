@@ -215,6 +215,7 @@ it.each(["probe", "injection", "document"] as const)(
     tab.status = "loading"
     const started = createDeferred<void>()
     const release = createDeferred<void>()
+    const documentRelease = createDeferred<void>()
     const inject = vi
       .spyOn(browser.scripting, "executeScript")
       .mockImplementation(async () => {
@@ -233,6 +234,11 @@ it.each(["probe", "injection", "document"] as const)(
           started.resolve()
           await release.promise
         }
+        if (
+          stage === "document" &&
+          message.action === RuntimeActionIds.ContentGetDocumentState
+        )
+          await documentRelease.promise
         return undefined
       })
     vi.useFakeTimers()
@@ -246,6 +252,14 @@ it.each(["probe", "injection", "document"] as const)(
       if (stage === "document") release.resolve()
       await vi.advanceTimersByTimeAsync(7_999)
       expect(settled).not.toHaveBeenCalled()
+      if (stage === "document") {
+        const reads = send.mock.calls.flatMap(([, message], index) =>
+          message.action === RuntimeActionIds.ContentGetDocumentState
+            ? [send.mock.settledResults[index]?.type]
+            : [],
+        )
+        expect(reads).toEqual(["incomplete"])
+      }
       await vi.advanceTimersByTimeAsync(1)
       expect(settled).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -255,6 +269,7 @@ it.each(["probe", "injection", "document"] as const)(
       )
       const messages = send.mock.calls.length
       release.resolve()
+      documentRelease.resolve()
       await open
       await vi.advanceTimersByTimeAsync(1_000)
       expect(inject).toHaveBeenCalledTimes(stage === "probe" ? 0 : 1)
@@ -264,6 +279,7 @@ it.each(["probe", "injection", "document"] as const)(
       ).not.toContain(RuntimeActionIds.ContentPrepareNewApiTokenSession)
     } finally {
       release.resolve()
+      documentRelease.resolve()
       vi.useRealTimers()
     }
   },
@@ -1022,7 +1038,7 @@ it.each([
     await import("~/services/apiService/newApiFamily/accessTokens/oauthBrowser")
   const origin = "https://oauth-token.example"
   let statusReads = 0
-  let exchanged = false
+  let exchanged = 0
   const acknowledge = vi.fn()
   let marker: { requestId: string } | undefined
   let installs = 0
@@ -1059,6 +1075,9 @@ it.each([
   vi.spyOn(browser.tabs, "remove").mockResolvedValue()
   const abort = new AbortController()
   const navigated = createDeferred<void>()
+  const approve = createDeferred<void>()
+  const lateActivation = createDeferred<void>()
+  let activations = 0
   let tabRemoved:
     ((id: number, info: browser.tabs._OnRemovedRemoveInfo) => void) | undefined
   vi.spyOn(browser.tabs.onRemoved, "addListener").mockImplementation(
@@ -1085,14 +1104,20 @@ it.each([
     },
   )
   vi.spyOn(browser.tabs, "update").mockImplementation(async (id, change) => {
-    if (outcome === "focus-failed" && id === owned.id && change.active)
-      throw new Error("Tab closed")
+    if (id === owned.id && change.active) {
+      activations++
+      if (outcome === "success") await lateActivation.promise
+      if (activations === 1)
+        throw new Error("Tab activation temporarily unavailable")
+    }
     if (id === 10 && change.url?.startsWith("https://github.com")) {
       if (outcome === "navigation-failed")
         throw new Error("The verification tab became unavailable")
       navigated.resolve()
-      queueMicrotask(() => {
-        if (outcome === "response-timeout" || outcome === "focus-failed") return
+      queueMicrotask(async () => {
+        if (outcome === "response-timeout") return
+        if (outcome === "focus-failed" || outcome === "success")
+          await approve.promise
         if (outcome === "closed-tab") {
           tabRemoved?.(10, { windowId: 2, isWindowClosing: false })
           return
@@ -1157,7 +1182,7 @@ it.each([
       })
     }),
     http.get(`${origin}/api/oauth/github`, ({ request }) => {
-      exchanged = true
+      exchanged++
       expect(request.headers.get("Authorization")).toBe(
         "Bearer original-session",
       )
@@ -1187,6 +1212,7 @@ it.each([
       ? await createNewApiTokenInteraction(9, origin).prepareOAuth!(request)
       : undefined
   let focus: (() => Promise<void>) | undefined
+  const focusFailures: boolean[] = []
   const result = verifyNewApiTokenOAuth(
     9,
     origin,
@@ -1199,15 +1225,38 @@ it.each([
     {
       status,
       report(progress) {
-        if (progress.stage === STAGES.AUTHORIZING) focus = progress.focus
+        if (progress.stage === STAGES.AUTHORIZING) {
+          focus = progress.focus
+          focusFailures.push(Boolean(progress.focusFailed))
+        }
       },
     },
   )
-  const succeeds = outcome === "success" || outcome === "marker-retry"
+  const succeeds =
+    outcome === "success" ||
+    outcome === "marker-retry" ||
+    outcome === "focus-failed"
   try {
-    if (succeeds)
+    if (succeeds) {
+      await navigated.promise
+      const pendingFocus = outcome === "success" ? focus!() : undefined
+      if (outcome === "focus-failed") {
+        await focus!()
+        expect(browser.tabs.remove).not.toHaveBeenCalled()
+        expect(focusFailures).toEqual([false, true])
+        await focus!()
+        expect(activations).toBe(2)
+        expect(focusFailures).toEqual([false, true, false])
+      }
+      approve.resolve()
       await expect(result).resolves.toMatchObject({ method: "oauth" })
-    else {
+      if (pendingFocus) {
+        lateActivation.resolve()
+        await pendingFocus
+        expect(activations).toBe(1)
+        expect(focusFailures).toEqual([false])
+      }
+    } else {
       const rejection = expect(result).rejects.toThrow(
         {
           expired: VERIFICATION_ERRORS.OAUTH_TIMEOUT,
@@ -1219,7 +1268,6 @@ it.each([
           "closed-tab": VERIFICATION_ERRORS.OAUTH_CANCELLED,
           "navigation-failed": VERIFICATION_ERRORS.OAUTH_NAVIGATION_FAILED,
           "marker-timeout": VERIFICATION_ERRORS.OAUTH_CALLBACK_UNAVAILABLE,
-          "focus-failed": VERIFICATION_ERRORS.OAUTH_TAB_UNAVAILABLE,
           aborted: VERIFICATION_ERRORS.OAUTH_CANCELLED,
           "response-timeout": VERIFICATION_ERRORS.OAUTH_TIMEOUT,
         }[outcome],
@@ -1227,10 +1275,6 @@ it.each([
       if (outcome === "response-timeout") {
         await navigated.promise
         await vi.advanceTimersByTimeAsync(300_000)
-      }
-      if (outcome === "focus-failed") {
-        await navigated.promise
-        await focus!()
       }
       await rejection
     }
@@ -1242,7 +1286,7 @@ it.each([
   if (succeeds || ["cancelled", "expired", "invalid"].includes(outcome))
     expect(acknowledge).toHaveBeenCalledExactlyOnceWith(true)
   else expect(acknowledge).not.toHaveBeenCalled()
-  expect(exchanged).toBe(succeeds)
+  expect(exchanged).toBe(succeeds ? 1 : 0)
   expect(statusReads).toBe(1)
   if (outcome === "success") {
     vi.mocked(browser.tabs.update).mockClear()

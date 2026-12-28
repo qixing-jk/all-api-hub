@@ -875,6 +875,7 @@
       "confirming": "正在確認授權…",
       "connecting": "正在連線至網站…",
       "focus": "前往授權頁面",
+      "focusFailed": "請手動切換到 {{provider}} 授權分頁，並保留原網站分頁。",
       "issuing": "正在建立權杖…",
       "restart": "無法確認授權，請重新開始驗證。"
     },

@@ -875,6 +875,7 @@
       "confirming": "Đang xác nhận quyền…",
       "connecting": "Đang kết nối với trang web…",
       "focus": "Đến trang cấp quyền",
+      "focusFailed": "Hãy tự chuyển sang thẻ cấp quyền của {{provider}} và giữ nguyên thẻ trang web ban đầu.",
       "issuing": "Đang tạo mã truy cập…",
       "restart": "Không thể xác nhận việc cấp quyền. Hãy bắt đầu xác minh lại."
     },
