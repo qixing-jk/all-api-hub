@@ -16,6 +16,8 @@ import type {
   ApiServiceRequest,
   ApiTransportResponse,
 } from "~/services/apiTransport/type"
+import { applyTurnstileTokenToRequest } from "~/services/browsingContext/tempPage/turnstileReplay"
+import { TURNSTILE_TOKEN_PLACEMENTS } from "~/types/tempWindowFetch"
 
 export { LUNA_AI_CHECK_IN_ENDPOINT, LUNA_AI_POINTS_ENDPOINT }
 
@@ -87,9 +89,16 @@ export function postLunaAiCheckIn(
   token: string,
   beforeDispatch?: () => Promise<void>,
 ) {
+  const { fetchOptions } = applyTurnstileTokenToRequest({
+    fetchUrl: LUNA_AI_CHECK_IN_ENDPOINT,
+    fetchOptions: { method: "POST", body: "{}" },
+    token,
+    placement: TURNSTILE_TOKEN_PLACEMENTS.JsonBody,
+    paramName: "turnstile_token",
+  })
   return postSub2ApiCheckIn(request, LUNA_AI_CHECK_IN_ENDPOINT, {
     beforeDispatch,
-    body: JSON.stringify({ turnstile_token: token }),
+    body: String(fetchOptions.body),
   })
 }
 
