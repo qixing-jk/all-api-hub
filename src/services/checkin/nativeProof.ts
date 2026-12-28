@@ -121,18 +121,8 @@ export function isSignInCapWidget(element: Element): boolean {
   }
 }
 
-/**
- * Flowbee and ALTCHA-enabled New API deployments mount `<altcha-widget>` in
- * the password sign-in form; completing it populates the proof without
- * triggering a check-in or login submission.
- */
-export function isSignInAltchaWidget(element: Element): boolean {
-  if (
-    element.localName !== altchaWidget.selector ||
-    location.pathname !== NEW_API_SIGN_IN_PATH ||
-    !element.closest("form")?.querySelector('input[type="password"]')
-  )
-    return false
+/** Check that an `<altcha-widget>` points to a non-root same-origin challenge endpoint. */
+function hasSameOriginAltchaChallenge(element: Element): boolean {
   const endpoint = altchaWidget.challengeAttributes
     .map((attribute) => element.getAttribute(attribute)?.trim())
     .find(Boolean)
@@ -143,6 +133,32 @@ export function isSignInAltchaWidget(element: Element): boolean {
   } catch {
     return false
   }
+}
+
+/**
+ * Flowbee and ALTCHA-enabled New API deployments mount `<altcha-widget>` in
+ * the password sign-in form; completing it populates the proof without
+ * triggering a check-in or login submission.
+ */
+export function isSignInAltchaWidget(element: Element): boolean {
+  return (
+    element.localName === altchaWidget.selector &&
+    location.pathname === NEW_API_SIGN_IN_PATH &&
+    Boolean(element.closest("form")?.querySelector('input[type="password"]')) &&
+    hasSameOriginAltchaChallenge(element)
+  )
+}
+
+/**
+ * Match a same-origin `<altcha-widget>` mounted inside a check-in dialog
+ * (for example Flowbee's `/invite` "Security Check" modal).
+ */
+export function isDialogAltchaWidget(element: Element): boolean {
+  return (
+    element.localName === altchaWidget.selector &&
+    Boolean(element.closest('dialog, [role="dialog"]')) &&
+    hasSameOriginAltchaChallenge(element)
+  )
 }
 
 /** Read a verified ALTCHA proof from open shadow DOM or light DOM hidden input. */

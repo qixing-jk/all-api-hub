@@ -177,6 +177,8 @@ export type TurnstileTokenWaitStatus =
 export type TurnstileTokenWaitResult = {
   /** The same page supplied Turnstile proof after a tokenless sign-in proof. */
   afterSignInCap?: boolean
+  /** True when a native dialog verification completed without extension interception. */
+  nativeSubmitted?: boolean
   /** New API uses the same request field for Cap, ALTCHA and Turnstile. */
   provider?: SignInProofProvider
   status: TurnstileTokenWaitStatus

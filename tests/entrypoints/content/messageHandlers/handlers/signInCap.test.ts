@@ -1,13 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { RuntimeActionIds } from "~/constants/runtimeActions"
+import { SITE_TYPES } from "~/constants/siteType"
 import { handleWaitForTurnstileToken } from "~/entrypoints/content/messageHandlers/handlers/turnstileGuard"
+import { verifyAccountBrowserIdentity } from "~/services/accountBrowserSession/identityVerification"
 import { TURNSTILE_PRE_TRIGGER_KINDS } from "~/types/turnstile"
 import { sendRuntimeMessage } from "~/utils/browser/runtimeMessages"
 
 vi.mock("~/utils/browser/runtimeMessages", () => ({
   sendRuntimeMessage: vi.fn(async () => ({ presented: false })),
   onRuntimeMessage: vi.fn(() => vi.fn()),
+}))
+
+vi.mock("~/services/accountBrowserSession/identityVerification", () => ({
+  verifyAccountBrowserIdentity: vi.fn(),
 }))
 
 vi.mock(
@@ -724,5 +730,308 @@ describe("New API sign-in ALTCHA verification", () => {
     )
     expect(start).not.toHaveBeenCalled()
     expect(replacement).not.toHaveBeenCalled()
+  })
+})
+
+describe("Flowbee check-in dialog ALTCHA proof capture", () => {
+  const initialUrl = location.href
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.mocked(sendRuntimeMessage).mockReset()
+    vi.mocked(verifyAccountBrowserIdentity).mockReset()
+    vi.mocked(verifyAccountBrowserIdentity).mockResolvedValue("1109")
+    history.replaceState(null, "", "/invite")
+    document.body.innerHTML =
+      '<section><h3>Daily Check-in</h3><button type="button" id="checkin-btn">Check in now</button></section>'
+  })
+
+  afterEach(() => {
+    history.replaceState(null, "", initialUrl)
+    vi.useRealTimers()
+  })
+
+  function installFlowbeeCheckInDialog(options?: {
+    order?: "dom-before-event" | "event-before-dom" | "silent-dom-only"
+    errorFirst?: boolean
+    simulateIsolatedWorldDetail?: boolean
+    mountDelayMs?: number
+    closeDialogOnNativeVerify?: boolean
+  }) {
+    const order = options?.order ?? "dom-before-event"
+    const nativeOnVerify = vi.fn()
+    const nativeOnExpire = vi.fn()
+    const checkboxClicked = vi.fn()
+    let retryAction: (() => void) | null = null
+    let openCount = 0
+
+    document.getElementById("checkin-btn")!.addEventListener("click", () => {
+      openCount += 1
+      setTimeout(() => {
+        const dialog = document.createElement("div")
+        dialog.setAttribute("role", "dialog")
+        const container = document.createElement("div")
+        dialog.append(container)
+        document.body.append(dialog)
+
+        // Matches Flowbee 67910/59253: attach statechange listener BEFORE mounting into DOM.
+        const widget = document.createElement("altcha-widget")
+        widget.setAttribute("challenge", "/api/captcha/altcha")
+        widget.setAttribute("name", "altcha")
+        widget.innerHTML =
+          '<div class="altcha" data-state="unverified"><label><input type="checkbox">I am not a robot</label><input type="hidden" name="altcha"></div>'
+        const panel = widget.querySelector<HTMLElement>(".altcha")!
+        const checkbox = widget.querySelector<HTMLInputElement>(
+          'input[type="checkbox"]',
+        )!
+        const hidden = widget.querySelector<HTMLInputElement>(
+          'input[type="hidden"][name="altcha"]',
+        )!
+
+        widget.addEventListener("statechange", (event) => {
+          const detail = (
+            event as CustomEvent<{ state?: string; payload?: string }>
+          ).detail
+          if (
+            (detail?.state === "verified" && detail.payload) ||
+            (options?.simulateIsolatedWorldDetail &&
+              panel.dataset.state === "verified")
+          ) {
+            nativeOnVerify(detail?.payload ?? hidden.value)
+            if (options?.closeDialogOnNativeVerify) dialog.remove()
+          } else if (detail?.state === "error" || detail?.state === "expired") {
+            nativeOnExpire()
+          }
+        })
+
+        const completeVerification = (payload: string) => {
+          const emitStateChange = () => {
+            widget.dispatchEvent(
+              new CustomEvent("statechange", {
+                detail: options?.simulateIsolatedWorldDetail
+                  ? null
+                  : { state: "verified", payload },
+              }),
+            )
+            widget.dispatchEvent(
+              new CustomEvent("verified", {
+                detail: options?.simulateIsolatedWorldDetail
+                  ? null
+                  : { payload },
+              }),
+            )
+          }
+          if (order === "dom-before-event") {
+            hidden.value = payload
+            panel.dataset.state = "verified"
+            emitStateChange()
+          } else if (order === "event-before-dom") {
+            panel.dataset.state = "verified"
+            emitStateChange()
+            hidden.value = payload
+          } else {
+            hidden.value = payload
+            panel.dataset.state = "verified"
+          }
+        }
+
+        let failedOnce = false
+        const runVerify = (payload: string) => {
+          panel.dataset.state = "verifying"
+          setTimeout(() => {
+            if (options?.errorFirst && !failedOnce) {
+              failedOnce = true
+              panel.dataset.state = "error"
+              widget.dispatchEvent(
+                new CustomEvent("statechange", {
+                  detail: { state: "error" },
+                }),
+              )
+              return
+            }
+            completeVerification(payload)
+          }, 200)
+        }
+
+        checkbox.addEventListener("click", () => {
+          checkboxClicked()
+          runVerify("flowbee-dialog-proof")
+        })
+        retryAction = () => runVerify("flowbee-dialog-retry-proof")
+        container.replaceChildren(widget)
+      }, options?.mountDelayMs ?? 150)
+    })
+
+    return {
+      nativeOnVerify,
+      nativeOnExpire,
+      checkboxClicked,
+      getOpenCount: () => openCount,
+      triggerRetry: () => retryAction?.(),
+    }
+  }
+
+  function waitForDialogProof(overrides?: {
+    allowManualVerification?: boolean
+    expectedUserId?: string
+    requestId?: string
+  }) {
+    const response = vi.fn()
+    handleWaitForTurnstileToken(
+      {
+        requestId: overrides?.requestId ?? "flowbee-dialog-test",
+        signInCapOrigin: location.origin,
+        allowDialogAltcha: true,
+        expectedUserId: overrides?.expectedUserId ?? "1109",
+        siteType: SITE_TYPES.NEW_API,
+        url: location.href,
+        allowManualVerification: overrides?.allowManualVerification ?? false,
+        preTrigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton },
+      },
+      response,
+    )
+    return response
+  }
+
+  it("captures proof before Flowbee native onVerify fires when DOM updates before statechange (even with null isolated-world detail)", async () => {
+    const fixture = installFlowbeeCheckInDialog({
+      order: "dom-before-event",
+      simulateIsolatedWorldDetail: true,
+    })
+    const response = waitForDialogProof()
+    await vi.advanceTimersByTimeAsync(1_500)
+
+    expect(fixture.getOpenCount()).toBe(1)
+    expect(fixture.checkboxClicked).toHaveBeenCalledOnce()
+    expect(fixture.nativeOnVerify).not.toHaveBeenCalled()
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: true,
+        provider: "altcha",
+        status: "token_obtained",
+        token: "flowbee-dialog-proof",
+      }),
+    )
+  })
+
+  it("forbids replay and flags nativeSubmitted when statechange fires before hidden input is populated (even when dialog closes on native submit)", async () => {
+    const fixture = installFlowbeeCheckInDialog({
+      order: "event-before-dom",
+      closeDialogOnNativeVerify: true,
+    })
+    const response = waitForDialogProof()
+    await vi.advanceTimersByTimeAsync(1_500)
+
+    expect(fixture.getOpenCount()).toBe(1)
+    expect(fixture.nativeOnVerify).toHaveBeenCalledOnce()
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: true,
+        provider: "altcha",
+        status: "timeout",
+        token: null,
+        nativeSubmitted: true,
+      }),
+    )
+  })
+
+  it("forbids replay and flags nativeSubmitted when dialog widget verifies silently without an intercepted statechange", async () => {
+    const fixture = installFlowbeeCheckInDialog({
+      order: "silent-dom-only",
+    })
+    const response = waitForDialogProof()
+    await vi.advanceTimersByTimeAsync(1_500)
+
+    expect(fixture.getOpenCount()).toBe(1)
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: true,
+        provider: "altcha",
+        status: "timeout",
+        token: null,
+        nativeSubmitted: true,
+      }),
+    )
+  })
+
+  it("does not swallow error state and captures retried proof when manual verification is enabled", async () => {
+    vi.mocked(sendRuntimeMessage).mockImplementation(async (message) => {
+      if (
+        (message as { action?: string }).action ===
+        RuntimeActionIds.TurnstileRequestUserAssist
+      ) {
+        return { presented: true }
+      }
+      return { success: true, token: null }
+    })
+    const fixture = installFlowbeeCheckInDialog({
+      order: "dom-before-event",
+      errorFirst: true,
+    })
+    const response = waitForDialogProof({ allowManualVerification: true })
+    await vi.advanceTimersByTimeAsync(1_000)
+
+    expect(fixture.nativeOnExpire).toHaveBeenCalledOnce()
+    expect(fixture.nativeOnVerify).not.toHaveBeenCalled()
+    expect(sendRuntimeMessage).toHaveBeenCalledWith({
+      action: RuntimeActionIds.TurnstileRequestUserAssist,
+      requestId: "flowbee-dialog-test",
+    })
+
+    fixture.triggerRetry()
+    await vi.advanceTimersByTimeAsync(500)
+
+    expect(fixture.nativeOnVerify).not.toHaveBeenCalled()
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: true,
+        provider: "altcha",
+        status: "token_obtained",
+        token: "flowbee-dialog-retry-proof",
+      }),
+    )
+  })
+
+  it("refuses to click Check in now when browser identity mismatches expectedUserId", async () => {
+    vi.mocked(verifyAccountBrowserIdentity).mockResolvedValue("9999")
+    const fixture = installFlowbeeCheckInDialog()
+    const response = waitForDialogProof({ expectedUserId: "1109" })
+    await vi.advanceTimersByTimeAsync(3_000)
+
+    expect(fixture.getOpenCount()).toBe(0)
+    expect(fixture.checkboxClicked).not.toHaveBeenCalled()
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: true,
+        status: "not_present",
+        token: null,
+      }),
+    )
+  })
+
+  it("uses the sign-in form ALTCHA widget without clicking Check in now when redirected to /sign-in", async () => {
+    history.replaceState(null, "", "/sign-in?redirect=%2Finvite")
+    document.body.innerHTML =
+      '<form><input type="password"><button>Sign in</button></form>'
+    const { panel, field, widget, start } = mountAltchaWidget()
+    const response = waitForDialogProof()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(start).toHaveBeenCalledOnce()
+    field!.value = "sign-in-altcha-token"
+    panel.dataset.state = "verified"
+    widget.dispatchEvent(
+      new CustomEvent("statechange", {
+        detail: { state: "verified", payload: "sign-in-altcha-token" },
+      }),
+    )
+    await vi.advanceTimersByTimeAsync(300)
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: true,
+        provider: "altcha",
+        status: "token_obtained",
+        token: "sign-in-altcha-token",
+      }),
+    )
   })
 })

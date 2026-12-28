@@ -1543,6 +1543,7 @@ describe("newApiProvider", () => {
     const result = await checkInForTest({
       ...mockAccount,
       site_url: "https://flowbee.top",
+      ...(mode === "native-readback" ? { authType: AuthTypeEnum.Cookie } : {}),
       ...(mode === "already-checked"
         ? {
             login: {
@@ -5689,7 +5690,7 @@ describe("newApiProvider", () => {
       expect(tempWindowTurnstileFetch).not.toHaveBeenCalled()
     })
 
-    it("replays Flowbee sign-in ALTCHA proof on /api/user/checkin and confirms points readback", async () => {
+    it("replays Flowbee ALTCHA proof via shared borrowing and confirms points readback without native click fallback", async () => {
       const today = formatLocalDayKey()
       const flowbeeAccount = {
         ...mockAccount,
@@ -5699,10 +5700,6 @@ describe("newApiProvider", () => {
         success: false,
         message: "ALTCHA verification failed",
         data: null,
-      })
-      vi.mocked(tempWindowTriggerCheckinPageAction).mockResolvedValueOnce({
-        success: false,
-        reason: TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMissing,
       })
       vi.mocked(newApiFamilyRequests.data)
         .mockResolvedValueOnce({
@@ -5743,9 +5740,16 @@ describe("newApiProvider", () => {
         },
       )
       const result = await checkInForTest(flowbeeAccount)
+      expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
       expect(tempWindowTurnstileFetch).toHaveBeenCalledWith(
         expect.objectContaining({
           allowSignInCap: true,
+          allowDialogAltcha: true,
+          discoverCheckInPage: true,
+          expectedUserId: String(flowbeeAccount.account_info.id),
+          turnstilePreTrigger: {
+            kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton,
+          },
           fetchUrl: "https://flowbee.top/api/user/checkin",
           fetchOptions: expect.objectContaining({ credentials: "omit" }),
         }),
@@ -5760,6 +5764,60 @@ describe("newApiProvider", () => {
               value: "197",
               source: { inputs: ["stats.records[].points_awarded"] },
             },
+            event: { id: today },
+          },
+        ],
+        confirmation: { kind: "observed" },
+      })
+    })
+
+    it("reconciles Flowbee nativeSubmitted status readback without dispatching a second fallback attempt", async () => {
+      const today = formatLocalDayKey()
+      const flowbeeAccount = {
+        ...mockAccount,
+        site_url: "https://flowbee.top",
+      }
+      vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
+        success: false,
+        message: "ALTCHA verification failed",
+        data: null,
+      })
+      vi.mocked(newApiFamilyRequests.data)
+        .mockResolvedValueOnce({
+          enabled: true,
+          stats: { checked_in_today: false, records: [] },
+        })
+        .mockResolvedValueOnce({
+          enabled: true,
+          stats: {
+            checked_in_today: true,
+            records: [
+              {
+                checkin_date: today,
+                quota_awarded: 0,
+                points_awarded: 150,
+              },
+            ],
+          },
+        })
+      vi.mocked(tempWindowTurnstileFetch).mockResolvedValueOnce({
+        success: false,
+        error: "Turnstile token unavailable",
+        turnstile: {
+          provider: PAGE_VERIFICATION_PROVIDERS.Altcha,
+          status: TEMP_WINDOW_TURNSTILE_STATUSES.Timeout,
+          hasTurnstile: false,
+          nativeSubmitted: true,
+        },
+      })
+      const result = await checkInForTest(flowbeeAccount)
+      expect(tempWindowTurnstileFetch).toHaveBeenCalledOnce()
+      expect(result).toMatchObject({
+        status: "success",
+        awards: [
+          {
+            asset: { kind: "quota", id: "flowbee:daily-points" },
+            amount: { value: "150" },
             event: { id: today },
           },
         ],

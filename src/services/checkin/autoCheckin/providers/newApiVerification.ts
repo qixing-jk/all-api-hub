@@ -1,6 +1,9 @@
 import { SITE_TYPES } from "~/constants/siteType"
 import { TURNSTILE_DEFAULT_WAIT_TIMEOUT_MS } from "~/constants/turnstile"
+import { accountCheckInState } from "~/services/accounts/accountStorage/accountCheckInState"
+import { normalizeAccountIdentity } from "~/services/accounts/identity/accountIdentity"
 import { isStellaisleDeployment } from "~/services/accountSiteDefinitions/deployments"
+import { isFlowbeeDeployment } from "~/services/apiService/newApiFamily/variants/flowbeeCheckInProtocol"
 import { XMIAOM_REWARD_REFUSALS } from "~/services/apiService/newApiFamily/variants/xmiaomCheckInProtocol"
 import type { XmiaomRewardResponse } from "~/services/apiService/newApiFamily/variants/xmiaomRewardRequests"
 import { buildCompatUserIdHeaders } from "~/services/apiTransport/compatHeaders"
@@ -9,6 +12,7 @@ import {
   getSiteCooldown,
   SiteRequestDeferred,
 } from "~/services/apiTransport/siteRequestLimiter"
+import { readNativeCheckInPageHint } from "~/services/checkin/autoCheckin/configuration/nativePagePath"
 import type { AutoCheckinProviderContext } from "~/services/checkin/autoCheckin/providers/contracts"
 import { resolveNativePageCheckinResult } from "~/services/checkin/autoCheckin/providers/newApiNativePage"
 import {
@@ -105,6 +109,11 @@ function supportsSignInCap(account: SiteAccount): boolean {
   )
 }
 
+/** Flowbee mounts ALTCHA in `/invite`'s Check in now modal and `/sign-in`; reuse shared borrowing. */
+function usesFlowbeeAltchaBorrowing(account: SiteAccount): boolean {
+  return isFlowbeeDeployment(account.site_url) && supportsSignInCap(account)
+}
+
 /** New API also localizes verification refusals without naming the widget. */
 export function isVerificationRequiredMessage(
   account: SiteAccount,
@@ -177,6 +186,8 @@ function buildAssistedParams(
 ) {
   const fetchUrl = joinUrl(account.site_url, resolveCheckInEndpoint(account))
   const isStellaisle = isStellaisleDeployment(account.site_url)
+  const isFlowbeeBorrowing = usesFlowbeeAltchaBorrowing(account)
+  const expectedUserId = normalizeAccountIdentity(account.account_info?.id)
 
   return {
     originUrl: account.site_url,
@@ -188,6 +199,15 @@ function buildAssistedParams(
     authType: getCheckInAuthType(account),
     cookieAuthSessionCookie: account.cookieAuth?.sessionCookie,
     ...(supportsSignInCap(account) ? { allowSignInCap: true } : {}),
+    ...(isFlowbeeBorrowing
+      ? {
+          siteType: account.site_type,
+          discoverCheckInPage: true,
+          learnedPagePath: readNativeCheckInPageHint(account),
+          ...(expectedUserId ? { expectedUserId } : {}),
+          allowDialogAltcha: true,
+        }
+      : {}),
     ...(isStellaisle
       ? {
           turnstileTokenPlacement: TURNSTILE_TOKEN_PLACEMENTS.Header,
@@ -195,8 +215,11 @@ function buildAssistedParams(
         }
       : {}),
     turnstileTimeoutMs: TURNSTILE_DEFAULT_WAIT_TIMEOUT_MS,
-    // Native submissions own their proof; token capture never clicks a grant control.
-    turnstilePreTrigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.None },
+    // Native submissions own their proof; token capture never clicks a grant
+    // control except Flowbee's guarded dialog ALTCHA capture path.
+    turnstilePreTrigger: isFlowbeeBorrowing
+      ? resolveTurnstilePreTrigger(account)
+      : { kind: TURNSTILE_PRE_TRIGGER_KINDS.None },
     tempWindowRequestSource,
     protectionBypassExecution,
   } as const
@@ -312,7 +335,11 @@ async function runAssistedAttempt(input: {
   const request = {
     ...input.assistedParams,
     ...(input.afterSignInCap
-      ? { allowSignInCap: false, afterSignInCap: true }
+      ? {
+          allowSignInCap: false,
+          allowDialogAltcha: false,
+          afterSignInCap: true,
+        }
       : {}),
     // Each context owns its reminder. Detaching the old request dismisses it.
     allowManualVerification: await resolveVerificationContinuation(
@@ -423,11 +450,30 @@ async function runAssistedAttempt(input: {
     return { response, result }
 
   // The page may have submitted its own claim before our replay consumed a token.
-  const readback = await readClaimStatus(
-    input.account,
-    input.assistedParams.tempWindowRequestSource,
-    input.assistedParams.protectionBypassExecution,
-  ).catch(() => undefined)
+  const readback = response.turnstile?.nativeSubmitted
+    ? await (async () => {
+        const deadline = Date.now() + 8_000
+        let last: Awaited<ReturnType<typeof readClaimStatus>>
+        while (Date.now() <= deadline) {
+          last = await readClaimStatus(
+            input.account,
+            input.assistedParams.tempWindowRequestSource,
+            input.assistedParams.protectionBypassExecution,
+          ).catch(() => undefined)
+          if (last?.checkedInToday === true) return last
+          const remainingMs = deadline - Date.now()
+          if (remainingMs <= 0) break
+          await new Promise((resolve) =>
+            setTimeout(resolve, Math.min(1_000, remainingMs)),
+          )
+        }
+        return last
+      })()
+    : await readClaimStatus(
+        input.account,
+        input.assistedParams.tempWindowRequestSource,
+        input.assistedParams.protectionBypassExecution,
+      ).catch(() => undefined)
   const completedAt =
     result.confirmation?.kind === CHECK_IN_CONFIRMATION_KINDS.Response
       ? result.confirmation.completedAt
@@ -449,6 +495,11 @@ async function runAssistedAttempt(input: {
       )
     : undefined
   if (accepted) {
+    if (response.pageUrl && isFlowbeeDeployment(input.account.site_url)) {
+      await accountCheckInState
+        .rememberNativeCheckInPage(input.account, response.pageUrl)
+        .catch(() => undefined)
+    }
     // Keep a dated grant bound to its own day, even if the calendar lags.
     if (completedAt !== undefined) {
       const day = formatLocalDayKey(new Date(completedAt))
@@ -466,6 +517,21 @@ async function runAssistedAttempt(input: {
     return {
       response,
       result: withNewApiStatusConfirmation(input.account, outcome, observation),
+    }
+  }
+  if (response.turnstile?.nativeSubmitted) {
+    const confirmed = resolveNewApiCheckInReadback(observation, {
+      account: input.account,
+      status: CHECKIN_RESULT_STATUS.SUCCESS,
+      data: result.data,
+    })
+    if (confirmed) {
+      if (response.pageUrl && isFlowbeeDeployment(input.account.site_url)) {
+        await accountCheckInState
+          .rememberNativeCheckInPage(input.account, response.pageUrl)
+          .catch(() => undefined)
+      }
+      return { response, result: confirmed }
     }
   }
   // The dashboard calendar can prove completion despite a rejected replay.
@@ -505,6 +571,7 @@ function hasDecisiveAssistedResult(attempt: AssistedAttempt): boolean {
   )
     return true
   const verification = response?.turnstile
+  if (verification?.nativeSubmitted) return true
   if (isSignInProofProvider(verification?.provider)) {
     // Automatic verification in another context can still work with reminders
     // disabled. Both outcomes require proof of non-dispatch.
@@ -553,11 +620,13 @@ export async function resolveAssistedCheckinResult(params: {
       rawMessage: params.responseMessage,
     }
   let nativeFailure: CheckinResult | undefined
-  // Stellaisle renders its widget on /start and accepts the token only in the
-  // X-Turnstile-Token header, so token replay replaces its native click flow.
-  const usesHeaderReplay = isStellaisleDeployment(params.account.site_url)
+  // Stellaisle renders its widget on /start (header replay) and Flowbee mounts
+  // ALTCHA in `/invite`'s Check in now modal or `/sign-in` (shared borrowing).
+  const usesBorrowedReplayOnly =
+    isStellaisleDeployment(params.account.site_url) ||
+    usesFlowbeeAltchaBorrowing(params.account)
   if (
-    !usesHeaderReplay &&
+    !usesBorrowedReplayOnly &&
     resolveTurnstilePreTrigger(params.account).kind !==
       TURNSTILE_PRE_TRIGGER_KINDS.None
   ) {

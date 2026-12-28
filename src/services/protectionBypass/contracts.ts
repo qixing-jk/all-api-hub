@@ -894,8 +894,12 @@ export function isTempContextTask(value: unknown): value is TempContextTask {
         hasValidSharedFetchParams(params) &&
         isHttpUrl(params.pageUrl) &&
         isOptionalBoolean(params.discoverCheckInPage) &&
+        (params.learnedPagePath === undefined ||
+          Boolean(normalizeCheckInPagePath(params.learnedPagePath))) &&
+        isOptionalString(params.expectedUserId) &&
         isOptionalBoolean(params.allowManualVerification) &&
         isOptionalBoolean(params.allowSignInCap) &&
+        isOptionalBoolean(params.allowDialogAltcha) &&
         isOptionalBoolean(params.afterSignInCap) &&
         isOptionalPositiveNumber(params.turnstileTimeoutMs) &&
         isOptionalString(params.turnstileParamName) &&

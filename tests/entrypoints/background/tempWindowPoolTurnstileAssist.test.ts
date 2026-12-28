@@ -526,6 +526,65 @@ describe("tempWindowPool Turnstile assist turns", () => {
     )
   })
 
+  it("forwards dialog ALTCHA capture fields in regular context and omits undispatchedLifecycle when nativeSubmitted", async () => {
+    const respond = vi.fn()
+    const pending = fetchFromPool(
+      {
+        originUrl: "https://flowbee.top",
+        pageUrl: "https://flowbee.top/invite",
+        fetchUrl: "https://flowbee.top/api/user/checkin",
+        authType: AuthTypeEnum.AccessToken,
+        siteType: SITE_TYPES.NEW_API,
+        expectedUserId: "1109",
+        allowSignInCap: true,
+        allowDialogAltcha: true,
+        turnstilePreTrigger: {
+          kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton,
+        },
+        requestId: "flowbee-dialog-bg",
+      },
+      respond,
+    )
+    await settleTempContextReadiness()
+    const { tabId } = createdContexts[0]!
+    expect(sendMessageMock).toHaveBeenCalledWith(
+      tabId,
+      expect.objectContaining({
+        action: RuntimeActionIds.ContentWaitForTurnstileToken,
+        signInCapOrigin: "https://flowbee.top",
+        allowDialogAltcha: true,
+        expectedUserId: "1109",
+        siteType: SITE_TYPES.NEW_API,
+      }),
+    )
+    contentWaits.get(tabId)!.resolve({
+      success: true,
+      provider: PAGE_VERIFICATION_PROVIDERS.Altcha,
+      status: TEMP_WINDOW_TURNSTILE_STATUSES.Timeout,
+      token: null,
+      nativeSubmitted: true,
+      detection: { hasTurnstile: false, reasons: [], score: 0 },
+    })
+    await pending
+    expect(
+      sendMessageMock.mock.calls.some(
+        ([, message]) =>
+          message.action === RuntimeActionIds.ContentPerformTempWindowFetch,
+      ),
+    ).toBe(false)
+    expect(respond).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: false,
+        turnstile: expect.objectContaining({
+          provider: "altcha",
+          status: "timeout",
+          nativeSubmitted: true,
+        }),
+      }),
+    )
+    expect(respond.mock.calls[0]?.[0]).not.toHaveProperty("transportLifecycle")
+  })
+
   it.each(["same tab", "regular tab"] as const)(
     "retains dispatch time for a lost Turnstile reply after Cap in the %s",
     async (fallback) => {

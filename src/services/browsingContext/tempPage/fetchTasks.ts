@@ -1,4 +1,5 @@
 import { RuntimeActionIds } from "~/constants/runtimeActions"
+import { isAccountSiteType } from "~/constants/siteType"
 import { createRepairAdmission } from "~/services/accounts/accountKeyAutoProvisioning/repairGuard"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { savedReadFingerprint } from "~/services/accounts/identity/accountIdentity"
@@ -11,6 +12,7 @@ import {
   discoverNativeCheckInPage,
   type NativeCheckInPageProbe,
 } from "~/services/checkin/discovery/nativePageDiscovery"
+import { scanNativeCheckInPageSources } from "~/services/checkin/discovery/nativePageScan"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
   PRODUCT_ANALYTICS_ERROR_CATEGORIES,
@@ -529,8 +531,12 @@ export async function executeTempWindowTurnstileFetch(
       request.discoverCheckInPage &&
       turnstilePreTrigger?.kind !== TURNSTILE_PRE_TRIGGER_KINDS.None
     ) {
+      const accountSiteType = isAccountSiteType(request.siteType)
+        ? request.siteType
+        : undefined
       const discovered = await discoverNativeCheckInPage({
         pageUrl,
+        learnedPath: request.learnedPagePath,
         navigate: (url) =>
           context.navigate(url, {
             requestId: tempRequestId,
@@ -542,6 +548,18 @@ export async function executeTempWindowTurnstileFetch(
             trigger: turnstilePreTrigger,
             acceptVerificationWidget: true,
           }),
+        ...(accountSiteType
+          ? {
+              scan: () =>
+                scanNativeCheckInPageSources({
+                  originUrl: normalizeOrigin(originUrl),
+                  siteType: accountSiteType,
+                  requestId: tempRequestId,
+                  send: (action, details) =>
+                    sendTabMessageWithRetry(tabId, { action, ...details }),
+                }),
+            }
+          : {}),
       })
       if (!discovered) {
         turnstile.status = TEMP_WINDOW_TURNSTILE_STATUSES.NotPresent
@@ -561,12 +579,26 @@ export async function executeTempWindowTurnstileFetch(
       resolvedAuthType === AuthTypeEnum.AccessToken &&
       normalizeOrigin(pageUrl) === origin &&
       normalizeOrigin(fetchUrl) === origin
+    const allowDialogAltcha =
+      allowSignInCap && request.allowDialogAltcha === true && !useIncognito
     const turnstileResponse = await sendTabMessageWithRetry(tabId, {
       action: RuntimeActionIds.ContentWaitForTurnstileToken,
       requestId: tempRequestId,
       timeoutMs: turnstileTimeoutMs,
       preTrigger: turnstilePreTrigger,
       ...(allowSignInCap ? { signInCapOrigin: origin } : {}),
+      ...(allowDialogAltcha
+        ? {
+            allowDialogAltcha: true,
+            ...(request.expectedUserId
+              ? { expectedUserId: request.expectedUserId }
+              : {}),
+            ...(isAccountSiteType(request.siteType)
+              ? { siteType: request.siteType }
+              : {}),
+            url: resolvedPageUrl,
+          }
+        : {}),
       allowManualVerification: request.allowManualVerification,
     })
 
@@ -592,6 +624,8 @@ export async function executeTempWindowTurnstileFetch(
         : TEMP_WINDOW_TURNSTILE_STATUSES.Error
     if (isSignInProofProvider(turnstileResponse?.provider))
       turnstile.provider = turnstileResponse.provider
+    if (turnstileResponse?.nativeSubmitted === true)
+      turnstile.nativeSubmitted = true
     turnstile.hasTurnstile = Boolean(turnstileResponse?.detection?.hasTurnstile)
 
     if (!token) {
@@ -599,7 +633,8 @@ export async function executeTempWindowTurnstileFetch(
         success: false,
         error: TURNSTILE_TOKEN_UNAVAILABLE_ERROR,
         turnstile,
-        ...(isSignInProofProvider(turnstile.provider)
+        ...(isSignInProofProvider(turnstile.provider) &&
+        !turnstile.nativeSubmitted
           ? {
               transportLifecycle: undispatchedLifecycle(),
             }
