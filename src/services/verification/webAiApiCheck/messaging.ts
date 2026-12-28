@@ -8,6 +8,7 @@ import type { NeedleSelection } from "~/services/verification/modelQuality/needl
 import type { NeedleResult } from "~/services/verification/modelQuality/needleRun"
 import type { ContextHistoryRequest } from "~/services/verification/verificationResultHistory/contextCapacityHistory"
 import type {
+  ApiVerificationHistorySummary,
   ApiVerificationHistoryTarget,
   NeedleSummary,
 } from "~/services/verification/verificationResultHistory/types"
@@ -79,6 +80,7 @@ export const WebAiApiCheckMessageTypes = {
   RunPelican: "webAiApiCheck:runPelican",
   CancelRunProbe: "webAiApiCheck:cancelRunProbe",
   SaveProfile: "webAiApiCheck:saveProfile",
+  SaveProfileHistory: "webAiApiCheck:saveProfileHistory",
 } as const
 
 /**
@@ -184,6 +186,10 @@ interface WebAiApiCheckProtocolMap {
   [WebAiApiCheckMessageTypes.SaveProfile](
     data: ApiCheckSaveProfileRequest,
   ): ApiCheckSaveProfileResponse
+  [WebAiApiCheckMessageTypes.SaveProfileHistory](data: {
+    summary: ApiVerificationHistorySummary
+    credential: Pick<ApiCheckSaveProfileRequest, "baseUrl" | "apiKey">
+  }): { success: boolean }
 }
 
 export const {
@@ -192,3 +198,15 @@ export const {
 } = defineExtensionMessaging<WebAiApiCheckProtocolMap>({
   logger: createWebAiApiCheckMessagingLogger(),
 })
+
+/** Commit in the extension's lock scope, independent of the source page origin. */
+export async function saveApiCheckProfileHistory(
+  summary: ApiVerificationHistorySummary,
+  credential: Pick<ApiCheckSaveProfileRequest, "baseUrl" | "apiKey">,
+) {
+  const response = await sendWebAiApiCheckMessage(
+    WebAiApiCheckMessageTypes.SaveProfileHistory,
+    { summary, credential },
+  )
+  return response.success
+}

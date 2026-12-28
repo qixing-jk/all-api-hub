@@ -47,6 +47,7 @@ export const setupApiCheckModalHostTest = () => {
       vi.mocked(window.getComputedStyle).mockRestore()
     mockVerificationWorkspaceLayout()
     vi.mocked(toast.success).mockReset()
+    vi.mocked(toast.info).mockReset()
     vi.mocked(toast.error).mockReset()
     vi.mocked(toast.dismiss).mockReset()
     startProductAnalyticsActionMock.mockReset()
@@ -58,9 +59,7 @@ export const setupApiCheckModalHostTest = () => {
     updateWebAiApiCheckMock.mockReset()
     updateWebAiApiCheckMock.mockResolvedValue(true)
     upsertVerificationHistorySummaryMock.mockReset()
-    upsertVerificationHistorySummaryMock.mockImplementation(
-      async (summary) => summary,
-    )
+    upsertVerificationHistorySummaryMock.mockResolvedValue(true)
     vi.mocked(sendRuntimeMessage).mockReset()
     vi.mocked(sendRuntimeMessage).mockResolvedValue({ success: false })
     vi.mocked(sendWebAiApiCheckMessage).mockImplementation(

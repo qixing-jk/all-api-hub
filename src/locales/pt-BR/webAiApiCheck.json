@@ -55,6 +55,7 @@
       "trigger": "Escolher no histórico de URLs base"
     },
     "messages": {
+      "existingProfileDetails": "A credencial já existe. As alterações não salvas continuam neste rascunho. Edite a entrada na biblioteca.",
       "savedToProfiles": "{{name}} salvo na biblioteca de credenciais API.",
       "stoppingTest": "Interrompendo o teste. A solicitação atual será interrompida o mais rápido possível.",
       "testStopped": "Teste interrompido. Os resultados concluídos foram mantidos e os itens que não foram iniciados não continuarão."
@@ -73,7 +74,18 @@
       "description": "Cole o texto da página para detectar a URL base e a chave de API ou preencha-as diretamente. Os testes aparecem quando ambas estiverem disponíveis.",
       "title": "Comece pela conexão da API"
     },
-    "privacyHint": "As chaves de API são tratadas como informações confidenciais: ficam ocultas por padrão e nada é armazenado, a menos que você opte por salvar na biblioteca de credenciais de API.",
+    "privacyHint": "Os rascunhos não salvos ficam na memória desta página. As chaves de API só são salvas se você as adicionar à biblioteca de credenciais de API.",
+    "session": {
+      "conflict": "Nova seleção detectada. Se você usá-la, o rascunho e os resultados do teste atuais serão substituídos.",
+      "continue": "Continuar teste",
+      "minimize": "Minimizar",
+      "reextract": "Extrair novamente",
+      "replace": "Usar nova seleção",
+      "replaceHint": "Aguarde o fim do teste ou interrompa-o para usar a nova seleção.",
+      "restore": "Voltar ao teste da API",
+      "restored": "O rascunho não salvo foi recuperado da memória desta página.",
+      "stop": "Parar"
+    },
     "sourceText": {
       "placeholder": "Cole uma URL base e uma chave de API aqui ou use o menu de contexto para preencher os campos com o texto selecionado."
     },

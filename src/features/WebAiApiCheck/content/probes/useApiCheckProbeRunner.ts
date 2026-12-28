@@ -126,7 +126,12 @@ export function useApiCheckProbeRunner({
   const concurrency = useVerificationConcurrency(
     VERIFICATION_CONCURRENCY_KINDS.Routine,
   )
-  const [isRunningAll, setIsRunningAll] = useState(false)
+  const [batchCompleted, setBatchCompleted] = useState(0)
+  const [batchTotal, setBatchTotal] = useState(0)
+  const isRunningAll = batchTotal > 0
+  const [runningProbeIds, setRunningProbeIds] = useState<
+    ApiVerificationProbeId[]
+  >([])
   const probeContextKey = useCallback(
     (probe: ProbeItemState) =>
       getApiCheckProbeContextKey({
@@ -140,12 +145,7 @@ export function useApiCheckProbeRunner({
   const [probeStates, setProbes] = useState<ScopedProbe[]>(() =>
     buildProbeState(apiType, resolveModelTestModality({ modelId })),
   )
-  const probes = useMemo(
-    () =>
-      probeStates.map((probe) => visibleProbe(probe, probeContextKey(probe))),
-    [probeStates, probeContextKey],
-  )
-  const isAnyProbeRunning = probes.some((probe) => probe.isRunning)
+  const isAnyProbeRunning = runningProbeIds.length > 0
   const metadataLookup = useModelMetadataLookup(
     !isRunningAll && !isAnyProbeRunning,
   )
@@ -159,27 +159,24 @@ export function useApiCheckProbeRunner({
     [apiType, modelModality],
   )
 
+  // Keep one row per probe for this session, including results for other modalities.
+  // Only active definitions participate in rendering and batch execution.
   useEffect(() => {
     setProbes((prev) => {
-      const existingById = new Map(prev.map((p) => [p.id, p]))
-      return probeDefinitions.map((def): ScopedProbe => {
-        const existing = existingById.get(def.id)
-        if (existing) {
-          return {
-            ...existing,
-            requiresModelId: def.requiresModelId,
-          }
-        }
-        return {
-          id: def.id,
-          requiresModelId: def.requiresModelId,
-          isRunning: false,
-          attempts: 0,
-          result: null,
-        }
-      })
+      const rows = new Map(prev.map((probe) => [probe.id, probe]))
+      for (const probe of buildProbeState(apiType, modelModality)) {
+        if (!rows.has(probe.id)) rows.set(probe.id, probe)
+      }
+      return Array.from(rows.values())
     })
-  }, [probeDefinitions])
+  }, [apiType, modelModality])
+  const probes = useMemo(() => {
+    const rows = new Map(probeStates.map((probe) => [probe.id, probe]))
+    return probeDefinitions.flatMap(({ id }) => {
+      const probe = rows.get(id)
+      return probe ? [visibleProbe(probe, probeContextKey(probe))] : []
+    })
+  }, [probeDefinitions, probeStates, probeContextKey])
   const [isStoppingRunAll, setIsStoppingRunAll] = useState(false)
   const [testStopPhase, setTestStopPhase] =
     useState<ApiCheckTestStopPhase | null>(null)
@@ -191,6 +188,7 @@ export function useApiCheckProbeRunner({
         : null
   const [session] = useState(() =>
     createApiCheckProbeSession({
+      onRunningChange: setRunningProbeIds,
       cancelRun: (runId) =>
         sendWebAiApiCheckMessage(WebAiApiCheckMessageTypes.CancelRunProbe, {
           runId,
@@ -212,7 +210,7 @@ export function useApiCheckProbeRunner({
       session.reset()
       setProbes(buildProbeState(nextApiType, modelModalityRef.current))
       setTestStopPhase(null)
-      setIsRunningAll(false)
+      setBatchTotal(0)
       setIsStoppingRunAll(false)
     },
     [session],
@@ -248,8 +246,7 @@ export function useApiCheckProbeRunner({
       acceptResult: (result: ApiVerificationProbeResult) => boolean,
     ) => {
       if (!acceptResult(result)) return false
-      // A modality change can recreate this row while the request is pending.
-      // Use the request's inputs even if the new row has no attempt state.
+      // Use the request's inputs even if the user has switched models.
       setProbes((prev) =>
         prev.map((probe) =>
           probe.id === probeId
@@ -518,14 +515,16 @@ export function useApiCheckProbeRunner({
         verificationMode,
         session,
         recordMissingModel: startAttempt,
+        onProgress: setBatchCompleted,
         onStart: () => {
+          setBatchCompleted(0)
           setIsStoppingRunAll(false)
           setTestStopPhase(null)
-          setIsRunningAll(true)
+          setBatchTotal(probeDefinitions.length)
         },
         onStopped: () => setTestStopPhase(API_CHECK_TEST_STOP_PHASES.Stopped),
         onFinish: () => {
-          setIsRunningAll(false)
+          setBatchTotal(0)
           setIsStoppingRunAll(false)
         },
       }),
@@ -550,11 +549,18 @@ export function useApiCheckProbeRunner({
     concurrency,
     modelModality,
     probes,
+    // Closing considers hidden rows too. Rendering and history remain target-scoped.
+    draftProbes: probeStates,
     isRunningAll,
+    batchCompleted,
+    batchTotal,
     isStoppingRunAll,
     testStoppedMessage,
     hasAnyResult,
-    hasSessionResult: probeStates.some((probe) => probe.result !== null),
+    // Local validation and stopped results exist only in the row state.
+    hasSessionResult:
+      session.hasAcceptedResult() ||
+      probeStates.some((probe) => probe.result !== null),
     isAnyProbeRunning,
     getCurrentVerificationResultsSnapshot,
     resetProbeState,
@@ -562,6 +568,7 @@ export function useApiCheckProbeRunner({
       void runProbe(probeId)
     },
     stopProbe,
+    stopRunningProbes: () => runningProbeIds.forEach(stopProbe),
     runAll: () => {
       void runAll()
     },

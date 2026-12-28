@@ -55,6 +55,7 @@
       "trigger": "Choose from Base URL history"
     },
     "messages": {
+      "existingProfileDetails": "This credential already exists. Unsaved changes are still in this draft. Edit the entry in the library.",
       "savedToProfiles": "Saved {{name}} to API credential library.",
       "stoppingTest": "Stopping the test. The current request will be interrupted as soon as possible.",
       "testStopped": "Test stopped. Completed results were kept, and items that had not started will not continue."
@@ -73,7 +74,18 @@
       "description": "Paste the webpage text to detect the Base URL and API key, or fill them in directly. Tests appear once both are available.",
       "title": "Start with the API connection"
     },
-    "privacyHint": "API Keys will be considered sensitive information: hidden by default, and nothing is stored unless you choose to save to API credential library.",
+    "privacyHint": "Unsaved drafts stay in this page’s memory. API keys are stored only when you save them to the API credential library.",
+    "session": {
+      "conflict": "Use the new selection? This replaces the current draft and test results.",
+      "continue": "Continue original test",
+      "minimize": "Minimize",
+      "reextract": "Extract again",
+      "replace": "Use new selection",
+      "replaceHint": "Wait for the test to finish or stop it before using the new selection.",
+      "restore": "Return to API testing",
+      "restored": "Restored the unsaved draft from this page’s memory.",
+      "stop": "Stop"
+    },
     "sourceText": {
       "placeholder": "Paste a base URL and API key here, or use the context menu to prefill from selection."
     },

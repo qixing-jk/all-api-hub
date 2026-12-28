@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react"
+import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { parseDatePickerTimestamp } from "~/components/ui/datePickerValue"
@@ -28,12 +28,16 @@ import {
   createProfileModelVerificationHistoryTarget,
   createProfileVerificationHistoryTarget,
   createVerificationHistorySummary,
-  verificationResultHistoryStorage,
 } from "~/services/verification/verificationResultHistory"
 import {
+  saveApiCheckProfileHistory,
   sendWebAiApiCheckMessage,
   WebAiApiCheckMessageTypes,
 } from "~/services/verification/webAiApiCheck/messaging"
+import type {
+  ApiCheckProfileField,
+  ApiCheckSaveProfileRequest,
+} from "~/services/verification/webAiApiCheck/types"
 import { sendRuntimeMessage } from "~/utils/browser/runtimeMessages"
 import { createLogger } from "~/utils/core/logger"
 
@@ -64,6 +68,48 @@ type SaveOptions = {
     typeof useApiCheckProbeRunner
   >["getCurrentVerificationResultsSnapshot"]
 }
+
+/** Both complete and partial saves offer the same library destination. */
+export function openApiProfiles() {
+  void sendRuntimeMessage({
+    action: RuntimeActionIds.OpenSettingsApiCredentialProfiles,
+  }).catch(() => {})
+}
+
+/** Link only the probe results that belonged to the profile when Save was clicked. */
+async function persistPreSaveVerificationHistory(
+  profileId: string,
+  baseUrl: string,
+  snapshot: ReturnType<SaveOptions["getCurrentVerificationResultsSnapshot"]>,
+) {
+  if (!snapshot) return true
+
+  const target = snapshot.modelId
+    ? createProfileModelVerificationHistoryTarget(profileId, snapshot.modelId)
+    : createProfileVerificationHistoryTarget(profileId)
+  if (!target) return false
+
+  const summary = createVerificationHistorySummary({
+    target,
+    apiType: snapshot.apiType,
+    results: snapshot.results,
+    preferredModelId: snapshot.modelId,
+  })
+  if (!summary) return false
+
+  try {
+    return await saveApiCheckProfileHistory(summary, {
+      baseUrl,
+      apiKey: snapshot.apiKey,
+    })
+  } catch (error) {
+    logger.error("Failed to persist pre-save verification history", {
+      error,
+    })
+    return false
+  }
+}
+
 /** Saves a profile and links its pre-save verification history before success feedback. */
 export function useApiCheckProfileSaveWorkflow({
   draft,
@@ -86,39 +132,10 @@ export function useApiCheckProfileSaveWorkflow({
   const [isSavingProfile, setIsSavingProfile] = useState(false)
   const canSaveProfile = !!baseUrl.trim() && !!apiKey.trim() && !isSavingProfile
 
-  const persistPreSaveVerificationHistory = useCallback(
-    async (profileId: string) => {
-      const snapshot = getCurrentVerificationResultsSnapshot()
-      if (!snapshot) return
-
-      const target = snapshot.modelId
-        ? createProfileModelVerificationHistoryTarget(
-            profileId,
-            snapshot.modelId,
-          )
-        : createProfileVerificationHistoryTarget(profileId)
-      if (!target) return
-
-      const summary = createVerificationHistorySummary({
-        target,
-        apiType: snapshot.apiType,
-        results: snapshot.results,
-        preferredModelId: snapshot.modelId,
-      })
-      if (!summary) return
-
-      try {
-        await verificationResultHistoryStorage.upsertLatestSummary(summary)
-      } catch (error) {
-        logger.error("Failed to persist pre-save verification history", {
-          error,
-        })
-      }
-    },
-    [getCurrentVerificationResultsSnapshot],
-  )
-
-  const handleSaveProfile = async () => {
+  const successToast = useRef<string | undefined>(undefined)
+  const handleSaveProfile = async (
+    previous?: ReadonlySet<ApiCheckProfileField>,
+  ) => {
     const tracker = startProductAnalyticsAction({
       ...contentApiCheckAnalyticsScope,
       actionId: PRODUCT_ANALYTICS_ACTION_IDS.CreateApiCredentialProfile,
@@ -143,8 +160,20 @@ export function useApiCheckProfileSaveWorkflow({
     const normalizedSourceUrl = normalizeApiCheckSourceUrl(sourceUrl)
     const expiresAt = parseDateInputValue(expiresAtInput)
 
+    // Blank fields start unspecified. Once submitted for this credential, an
+    // explicit clear must keep participating until it is acknowledged.
+    const metadata: Pick<ApiCheckSaveProfileRequest, ApiCheckProfileField> = {}
+    if (selectedTagIds.length || previous?.has("tagIds"))
+      metadata.tagIds = selectedTagIds
+    if (trimmedNotes || previous?.has("notes")) metadata.notes = trimmedNotes
+    if (normalizedSourceUrl || previous?.has("sourceUrl"))
+      metadata.sourceUrl = normalizedSourceUrl ?? ""
+    if (expiresAt !== null || previous?.has("expiresAt"))
+      metadata.expiresAt = expiresAt
+
     setIsSavingProfile(true)
     try {
+      const snapshot = getCurrentVerificationResultsSnapshot()
       const response = await sendWebAiApiCheckMessage(
         WebAiApiCheckMessageTypes.SaveProfile,
         {
@@ -152,46 +181,56 @@ export function useApiCheckProfileSaveWorkflow({
           baseUrl: trimmedBaseUrl,
           apiKey: trimmedApiKey,
           pageUrl: pageUrl || window.location.href,
-          ...(selectedTagIds.length > 0 ? { tagIds: selectedTagIds } : {}),
-          ...(trimmedNotes ? { notes: trimmedNotes } : {}),
-          ...(normalizedSourceUrl ? { sourceUrl: normalizedSourceUrl } : {}),
-          ...(expiresAt !== null ? { expiresAt } : {}),
+          ...metadata,
         },
       )
 
       if (response?.success) {
-        await persistPreSaveVerificationHistory(response.profileId)
-
-        toast.success(
-          (toastInstance) => (
-            <div className="flex min-w-0 items-center gap-x-2 gap-y-density-2">
-              <span className="min-w-0 flex-1 truncate">
-                {t("webAiApiCheck:modal.messages.savedToProfiles", {
-                  name: typeof response.name === "string" ? response.name : "",
-                })}
-              </span>
-              <button
-                type="button"
-                data-testid={
-                  WEB_AI_API_CHECK_TEST_IDS.openApiProfilesToastButton
-                }
-                className="min-h-(--density-control-xs) shrink-0 rounded-md bg-primary px-2 py-density-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-                onClick={() => {
-                  void sendRuntimeMessage({
-                    action: RuntimeActionIds.OpenSettingsApiCredentialProfiles,
-                  }).catch(() => {})
-                  toast.dismiss(toastInstance.id)
-                }}
-              >
-                {t("webAiApiCheck:modal.actions.openApiProfiles")}
-              </button>
-            </div>
-          ),
-          { duration: 8000 },
+        const unappliedFields = response.unappliedFields ?? []
+        const historyComplete = await persistPreSaveVerificationHistory(
+          response.profileId,
+          response.baseUrl,
+          snapshot,
         )
+
+        if (successToast.current) toast.dismiss(successToast.current)
+        if (!unappliedFields.length) {
+          successToast.current = toast.success(
+            (toastInstance) => (
+              <div className="flex min-w-0 items-center gap-x-2 gap-y-density-2">
+                <span className="min-w-0 flex-1 truncate">
+                  {t("webAiApiCheck:modal.messages.savedToProfiles", {
+                    name:
+                      typeof response.name === "string" ? response.name : "",
+                  })}
+                </span>
+                <button
+                  type="button"
+                  data-testid={
+                    WEB_AI_API_CHECK_TEST_IDS.openApiProfilesToastButton
+                  }
+                  className="min-h-(--density-control-xs) shrink-0 rounded-md bg-primary px-2 py-density-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                  onClick={() => {
+                    openApiProfiles()
+                    toast.dismiss(toastInstance.id)
+                  }}
+                >
+                  {t("webAiApiCheck:modal.actions.openApiProfiles")}
+                </button>
+              </div>
+            ),
+            { duration: 8000 },
+          )
+        }
         tracker.complete(PRODUCT_ANALYTICS_RESULTS.Success, {
           insights: buildApiCheckAnalyticsInsights(apiType, trigger),
         })
+        return {
+          submitted: new Set(Object.keys(metadata) as ApiCheckProfileField[]),
+          unappliedFields,
+          historyComplete,
+          historyResults: snapshot?.results ?? [],
+        }
       } else {
         toast.error(
           response?.error ||

@@ -53,6 +53,7 @@ type ApiCheckProbeBatchOptions = {
     id: ApiVerificationProbeId,
     result: ApiCheckProbeResultWithAnalyticsCategory,
   ) => void
+  onProgress: (completed: number) => void
   onStart: () => void
   onStopped: () => void
   onFinish: () => void
@@ -73,6 +74,7 @@ export async function runApiCheckProbeBatch({
   setValidationError,
   recordBaseUrlHistory,
   recordMissingModel,
+  onProgress,
   onStart,
   onStopped,
   onFinish,
@@ -103,6 +105,10 @@ export async function runApiCheckProbeBatch({
   const batch = session.beginBatch()
   onStart()
   const results: ApiCheckProbeResultWithAnalyticsCategory[] = []
+  const recordResult = (result: ApiCheckProbeResultWithAnalyticsCategory) => {
+    results.push(result)
+    onProgress(results.length)
+  }
   try {
     await mapWithConcurrency(probeDefinitions, concurrency, async (def) => {
       if (batch.isStopped()) return
@@ -115,7 +121,7 @@ export async function runApiCheckProbeBatch({
         )
         setValidationError(API_CHECK_VALIDATION_ERRORS.MissingModel)
         recordMissingModel(def.id, fallback)
-        results.push(fallback)
+        recordResult(fallback)
         return
       }
       const runId = safeRandomUUID(`web-ai-api-check-${def.id}`)
@@ -126,8 +132,7 @@ export async function runApiCheckProbeBatch({
         runId,
         shouldIgnoreResult: () => batch.isStopped(),
       })
-      if (!batch.isStopped() && result) results.push(result)
-      if (batch.isStopped()) return
+      if (!batch.isStopped() && result) recordResult(result)
     })
 
     const successCount = results.filter(

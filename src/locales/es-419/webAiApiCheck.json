@@ -55,6 +55,7 @@
       "trigger": "Elegir del historial de Base URL"
     },
     "messages": {
+      "existingProfileDetails": "La credencial ya existe. Los cambios sin guardar siguen en este borrador. Edita la entrada en la biblioteca.",
       "savedToProfiles": "{{name}} se guardó en la biblioteca de credenciales API.",
       "stoppingTest": "Deteniendo la prueba. La solicitud actual se interrumpirá tan pronto como sea posible.",
       "testStopped": "Prueba detenida. Se conservaron los resultados completados y los elementos no iniciados no continuarán."
@@ -73,7 +74,18 @@
       "description": "Pega el texto de la página para detectar la URL base y la clave API, o ingrésalas directamente. Las pruebas aparecen cuando ambas están disponibles.",
       "title": "Primero, configura la conexión API"
     },
-    "privacyHint": "Las claves de API se considerarán información sensible: se ocultan de forma predeterminada y no se almacena nada a menos que elijas guardar en la biblioteca de credenciales API.",
+    "privacyHint": "Los borradores sin guardar permanecen en la memoria de esta página. Las claves API solo se guardan si las agregas a la biblioteca de credenciales API.",
+    "session": {
+      "conflict": "Se detectó una nueva selección. Si la usas, se reemplazarán el borrador y los resultados de prueba actuales.",
+      "continue": "Continuar prueba",
+      "minimize": "Minimizar",
+      "reextract": "Volver a extraer",
+      "replace": "Usar nueva selección",
+      "replaceHint": "Espera a que termine la prueba o detenla para usar la nueva selección.",
+      "restore": "Volver a la prueba de API",
+      "restored": "Se recuperó el borrador sin guardar de la memoria de esta página.",
+      "stop": "Detener"
+    },
     "sourceText": {
       "placeholder": "Pega aquí una Base URL y API key, o usa el menú contextual para rellenar desde la selección."
     },

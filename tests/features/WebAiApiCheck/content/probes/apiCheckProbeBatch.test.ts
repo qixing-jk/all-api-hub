@@ -50,6 +50,7 @@ function options() {
     recordBaseUrlHistory: vi.fn(),
     recordMissingModel: vi.fn(),
     onStart: vi.fn(),
+    onProgress: vi.fn(),
     onStopped: vi.fn(),
     onFinish: vi.fn(),
   }
@@ -99,6 +100,7 @@ it("records missing-model failures while still running model discovery and savin
       }),
     }),
   )
+  expect(input.onProgress.mock.calls).toEqual([[1], [2]])
   expect(input.onFinish).toHaveBeenCalledOnce()
 })
 
@@ -117,6 +119,7 @@ it("keeps late completion from a reset batch from clearing a newer batch's state
   })
   await run
   expect(input.runProbe).toHaveBeenCalledOnce()
+  expect(input.onProgress).not.toHaveBeenCalled()
   expect(input.onStopped).not.toHaveBeenCalled()
   expect(input.onFinish).not.toHaveBeenCalled()
   expect(newer.isCurrent()).toBe(true)

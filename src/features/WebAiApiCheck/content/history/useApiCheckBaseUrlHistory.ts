@@ -25,7 +25,6 @@ type UseApiCheckBaseUrlHistoryOptions = {
 
 type LoadBaseUrlHistorySuggestionsOptions = {
   pageUrl: string
-  apiKey: string
   onPrefill: (baseUrl: string) => void
 }
 
@@ -68,6 +67,7 @@ export function useApiCheckBaseUrlHistory({
   )
 
   const resetBaseUrlHistorySuggestions = useCallback(() => {
+    historySuggestionsRequestIdRef.current += 1
     setBaseUrlHistorySuggestions([])
   }, [])
 
@@ -114,7 +114,6 @@ export function useApiCheckBaseUrlHistory({
   const loadBaseUrlHistorySuggestions = useCallback(
     ({
       pageUrl: requestPageUrl,
-      apiKey,
       onPrefill,
     }: LoadBaseUrlHistorySuggestionsOptions) => {
       const historyRequestId = ++historySuggestionsRequestIdRef.current
@@ -135,9 +134,7 @@ export function useApiCheckBaseUrlHistory({
           if (!getCurrentBaseUrl().trim() && suggestions[0]?.baseUrl) {
             const historyBaseUrl = suggestions[0].baseUrl
             updateBaseUrl(historyBaseUrl)
-            if (apiKey.trim()) {
-              onPrefill(historyBaseUrl)
-            }
+            onPrefill(historyBaseUrl)
             trackBaseUrlHistoryAction(
               PRODUCT_ANALYTICS_ACTION_IDS.PrefillApiCredentialBaseUrlFromHistory,
             )

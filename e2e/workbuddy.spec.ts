@@ -61,7 +61,10 @@ test("WorkBuddy personal Cookie onboarding, credits and recovery", async ({
   page,
   extensionId,
   extensionDir,
-}) => {
+}, testInfo) => {
+  // Keep onboarding through feedback in one session. Four sequential toast
+  // dismissals alone took 15s on CI. Keep each action's own deadline intact.
+  if (testInfo.timeout > 0) testInfo.setTimeout(testInfo.timeout + 30_000)
   const worker = await getServiceWorker(context)
   await stubLlmMetadataIndex(context)
   await seedUserPreferences(worker, {
