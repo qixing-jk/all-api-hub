@@ -1122,6 +1122,50 @@ describe("VerifyApiDialog", () => {
     },
   )
 
+  it.each(["manual", "inventory"])(
+    "limits unlisted APIONE video to inventory (%s)",
+    async (source) => {
+      const { account } = setupApione()
+      const { result } = renderHook(useVerifyApiDialogViewModel, {
+        initialProps: {
+          isOpen: true,
+          account,
+          initialModelId: "deepseek-v4-flash",
+          modelCatalog: apioneModels,
+        },
+      })
+      await waitFor(() =>
+        expect(result.current.selectedRuntimeKey).toBeTruthy(),
+      )
+      const video = "veo-3-unlisted"
+      mockRunApiVerificationProbe.mockResolvedValue({
+        id: PROBE.Models,
+        status: STATUS.Pass,
+        latencyMs: 2,
+        summary: "Inventory",
+        output: { modelIdsPreview: [video] },
+      })
+      if (source === "inventory") {
+        act(() => result.current.setModelId(""))
+        act(() => result.current.runSingleProbe(PROBE.Models))
+        await waitFor(() => expect(result.current.modelId).toBe(video))
+      } else act(() => result.current.setModelId(video))
+      expect
+        .soft(result.current.probes.map((p) => p.definition.id))
+        .toEqual([PROBE.Models])
+      expect.soft(result.current.historyTarget).toBeNull()
+      expect(result.current.canChangeRequestProfile).toBe(false)
+      mockRunApiVerificationProbe.mockClear()
+      act(() => result.current.runSingleProbe(PROBE.VideoGeneration))
+      await act(async () => result.current.runAll())
+      expect(
+        mockRunApiVerificationProbe.mock.calls.map(
+          ([request]) => request.probeId,
+        ),
+      ).toEqual([PROBE.Models])
+    },
+  )
+
   it("uses the image protocol for a manually entered APIONE image outside the catalog", async () => {
     const { account } = setupApione()
     const { result } = renderHook(useVerifyApiDialogViewModel, {
@@ -1400,6 +1444,18 @@ describe("VerifyApiDialog", () => {
       return { gate, pending }
     }
 
+    it("keeps the shared APIONE inventory after switching models during deletion", async () => {
+      const { result, run, probe, key } = await openDialog()
+      await run(PROBE.Models, STATUS.Pass)
+      const { gate, pending } = delayClear(result.current.clearHistory)
+      await act(async () => result.current.setModelId(second))
+      await act(async () => {
+        gate.resolve()
+        await pending
+      })
+      expect(probe(PROBE.Models)?.result?.summary).toBe(key.id)
+    })
+
     it("does not restore the deleted APIONE verdict after returning to the original model", async () => {
       const { result, run, probe } = await openDialog()
       await run(PROBE.TextGeneration, STATUS.Fail)
@@ -1554,25 +1610,27 @@ describe("VerifyApiDialog", () => {
 
     async function startBatch(
       account: ReturnType<typeof setupApione>["account"],
+      models = [first],
     ) {
       const batch = renderHook(useBatchVerificationHistory)
-      await batch.result.current.persistResult(
-        {
-          key: first,
-          modelId: first,
-          enableGroups: null,
-          source: createAccountSource(account),
-        },
-        API_TYPES.OPENAI_COMPATIBLE,
-        [
+      for (const modelId of models)
+        await batch.result.current.persistResult(
           {
-            id: PROBE.TextGeneration,
-            status: STATUS.Pass,
-            latencyMs: 2,
-            summary: "New batch",
+            key: modelId,
+            modelId,
+            enableGroups: null,
+            source: createAccountSource(account),
           },
-        ],
-      )
+          API_TYPES.OPENAI_COMPATIBLE,
+          [
+            {
+              id: PROBE.TextGeneration,
+              status: STATUS.Pass,
+              latencyMs: 2,
+              summary: "New batch",
+            },
+          ],
+        )
       return batch.result.current.flushPendingResults
     }
 
@@ -1638,6 +1696,9 @@ describe("VerifyApiDialog", () => {
       "failed cleanup",
       "failed retry",
       "reopen during recovery",
+      "protocol switch during recovery",
+      "retry after reopening",
+      "mixed batch",
       "batch after late probe",
     ])("isolates delayed APIONE recovery from %s", async (action) => {
       const { result, run, probe, account, unmount } = await openDialog()
@@ -1675,10 +1736,58 @@ describe("VerifyApiDialog", () => {
       })
       if (waitForClear) await act(async () => late.resolve(completed))
       await waitFor(() => expect(delayed).toHaveBeenCalledWith(original))
-      if (action === "reopen during recovery") {
+      if (action === "mixed batch") {
+        unmount()
+        const flush = await startBatch(account, [first, second])
+        const batch = flush()
+        const other = requireHistoryTarget(
+          createAccountModelVerificationHistoryTarget(account.id, second),
+        )
+        try {
+          await waitFor(async () =>
+            expect((await read(other))?.status).toBe(STATUS.Pass),
+          )
+        } finally {
+          recovery.resolve()
+          await batch
+        }
+        expect((await read(original))?.status).toBe(STATUS.Pass)
+        return
+      }
+      if (
+        action === "reopen during recovery" ||
+        action === "protocol switch during recovery" ||
+        action === "retry after reopening"
+      ) {
         unmount()
         const reopened = await openDialog()
+        const view = reopened.result
+        if (action === "protocol switch during recovery")
+          act(() => view.current.setApiType(API_TYPES.ANTHROPIC))
+        if (action === "retry after reopening") {
+          expect.soft(view.current.isClearingHistory).toBe(true)
+          expect.soft(view.current.canClose).toBe(true)
+          act(() => {
+            void view.current.clearHistory()
+          })
+        }
         await act(async () => recovery.resolve())
+        if (action === "protocol switch during recovery") {
+          expect(reopened.probe(PROBE.ToolCalling)?.result).toBeNull()
+          act(() => view.current.setApiType(API_TYPES.OPENAI_COMPATIBLE))
+        }
+        if (action === "retry after reopening") {
+          expect(storage.clearTarget).toHaveBeenCalledOnce()
+          expect(view.current.isClearingHistory).toBe(false)
+          const retry = delayClear(view.current.clearHistory)
+          await act(async () => {
+            retry.gate.reject(new Error("retry failed"))
+            await expect(retry.pending).rejects.toThrow("retry failed")
+          })
+          expect(
+            view.current.persistedSummary?.probes.map((p) => p.id),
+          ).toEqual([PROBE.TextGeneration, PROBE.ToolCalling])
+        }
         await waitFor(() =>
           expect(reopened.probe(PROBE.ToolCalling)?.result?.status).toBe(
             STATUS.Pass,
@@ -1724,6 +1833,9 @@ describe("VerifyApiDialog", () => {
         }
         nextWrite = flush()
       } else {
+        expect.soft(result.current.isClearingHistory).toBe(true)
+        await act(async () => recovery.resolve())
+        expect(result.current.isClearingHistory).toBe(false)
         if (action === "failed retry")
           vi.mocked(storage.clearTarget).mockRejectedValueOnce(
             new Error("retry failed"),

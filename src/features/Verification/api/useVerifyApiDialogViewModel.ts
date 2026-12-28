@@ -231,7 +231,7 @@ export function useVerifyApiDialogViewModel({
       (initialModelsOnly && isInitialModel)
     )
       return MODELS_ONLY
-    return resolveModelTestModality(
+    const modality = resolveModelTestModality(
       {
         modelId: activeModelId,
         supportedEndpointTypes:
@@ -240,7 +240,13 @@ export function useVerifyApiDialogViewModel({
       },
       metadataLookup,
     )
+    // The APIONE catalog's video endpoint has no compatible generation probe,
+    // including when the key advertises an ID absent from the public square.
+    return hasCatalog && modality === MODEL_TEST_MODALITIES.Video
+      ? MODELS_ONLY
+      : modality
   }, [
+    hasCatalog,
     activeModelId,
     activeModel,
     isInitialModel,
@@ -269,6 +275,7 @@ export function useVerifyApiDialogViewModel({
   }, [account.id, historyModelId])
   const {
     isClearingHistory,
+    isRecoveringHistory,
     currentInventory,
     probes,
     setProbes: replaceProbes,
@@ -570,7 +577,7 @@ export function useVerifyApiDialogViewModel({
   }
 
   const clearHistory = async () => {
-    if (!historyTarget || isClearingHistory) return
+    if (!historyTarget || isClearingHistory || isRecoveringHistory) return
     await clearVerificationHistory(apiType)
     const latest = currentTools.current
     if (
@@ -757,6 +764,12 @@ export function useVerifyApiDialogViewModel({
 
   const runSingleProbe = (probeId: ApiVerificationProbeId) => {
     if (
+      hasCatalog &&
+      modelModality === MODELS_ONLY &&
+      probeId !== API_VERIFICATION_PROBE_IDS.Models
+    )
+      return
+    if (
       !hasProbeModel &&
       probes.some(
         ({ definition }) =>
@@ -828,7 +841,7 @@ export function useVerifyApiDialogViewModel({
     runtimeKeyCompatibilityHint,
     tokenModelHint,
     canClose,
-    isClearingHistory,
+    isClearingHistory: isClearingHistory || isRecoveringHistory,
     hasAnyResult,
     clearHistory,
     canRunAll,

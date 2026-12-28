@@ -5,6 +5,7 @@ import {
   pendingCatalogWrite,
   trackCatalogClear,
   usePendingCatalogClear,
+  usePendingCatalogWrite,
 } from "~/features/Verification/api/catalogHistoryClears"
 import {
   buildProbeState,
@@ -81,6 +82,11 @@ export function useVerificationDialogState(
   const pendingClear = usePendingCatalogClear(
     separateInventory ? historyTarget : null,
   )
+  const pendingWrite = usePendingCatalogWrite(
+    separateInventory ? historyTarget : null,
+  )
+  const [restoringTarget, setRestoringTarget] =
+    useState<ApiVerificationHistoryTarget | null>(null)
   const currentInventory = useCallback(
     () =>
       separateInventory
@@ -227,7 +233,7 @@ export function useVerificationDialogState(
       }
       return separateInventory
         ? orderCatalogHistoryWrite(
-            [serializeVerificationHistoryTarget(nextHistoryTarget)],
+            serializeVerificationHistoryTarget(nextHistoryTarget),
             save,
             Boolean(pendingClear),
           )
@@ -248,16 +254,19 @@ export function useVerificationDialogState(
       apiType: ApiVerificationApiType,
       target: ApiVerificationHistoryTarget | null = historyTarget,
     ) => {
-      if (!target || pendingClear) return
+      if (
+        !target ||
+        pendingClear ||
+        (separateInventory && pendingCatalogWrite(target))
+      )
+        return
       const requestToken = ++loadTokenRef.current
-      const clear = () => verificationResultHistoryStorage.clearTarget(target)
-      const clearing = separateInventory
-        ? orderCatalogHistoryWrite(
-            [serializeVerificationHistoryTarget(target)],
-            clear,
-          )
-        : clear()
+      const clearing = verificationResultHistoryStorage.clearTarget(target)
       if (separateInventory) {
+        const isCurrentTarget = () =>
+          currentTarget.current &&
+          serializeVerificationHistoryTarget(currentTarget.current) ===
+            serializeVerificationHistoryTarget(target)
         // Start new probes with a clean slate so they cannot re-save old verdicts.
         const previousSummary = persistedSummaryRef.current
         const previousProbes = probesRef.current
@@ -269,8 +278,12 @@ export function useVerificationDialogState(
         )
         try {
           await trackCatalogClear(target, clearing)
-          // A newer key or request owns a different inventory row.
-          if (inventory && inventory === currentInventory()) {
+          // Another model can still be displaying the same key's inventory.
+          if (
+            isCurrentTarget() &&
+            inventory &&
+            inventory === currentInventory()
+          ) {
             applyProbes(
               probesRef.current.map((probe) =>
                 probe === inventory ? createIdleProbe(probe.definition) : probe,
@@ -279,11 +292,7 @@ export function useVerificationDialogState(
             )
           }
         } catch (error) {
-          if (
-            currentTarget.current &&
-            serializeVerificationHistoryTarget(currentTarget.current) ===
-              serializeVerificationHistoryTarget(target)
-          ) {
+          if (isCurrentTarget()) {
             const currentApi = previousContextRef.current.apiType ?? apiType
             applyPersistedSummary(previousSummary, false)
             const previous =
@@ -327,26 +336,30 @@ export function useVerificationDialogState(
       if (!historyTarget) return null
 
       const requestToken = ++loadTokenRef.current
+      const recovering =
+        pendingClear ||
+        (separateInventory && pendingCatalogWrite(historyTarget))
 
       try {
-        if (pendingClear) {
+        if (recovering) {
           waitingReadToken.current = requestToken
-          await pendingClear
+          setRestoringTarget(historyTarget)
+          if (pendingClear) await pendingClear
+          const writing = pendingCatalogWrite(historyTarget)
+          if (writing) await writing
         }
-        const writing = separateInventory && pendingCatalogWrite(historyTarget)
-        if (writing) await writing
         const summary =
           await verificationResultHistoryStorage.getLatestSummary(historyTarget)
         if (isCancelled?.() || loadTokenRef.current !== requestToken) {
           return summary
         }
 
-        const currentApi = pendingClear
+        const currentApi = recovering
           ? (previousContextRef.current.apiType ?? apiType)
           : apiType
         const shouldApplySummary =
           summary &&
-          (pendingClear
+          (recovering
             ? summary.apiType === currentApi
             : (shouldApplySummaryToProbes?.(summary) ?? true))
 
@@ -369,7 +382,7 @@ export function useVerificationDialogState(
       } catch {
         // A failed re-read must not erase the in-memory rollback.
         if (
-          pendingClear ||
+          recovering ||
           isCancelled?.() ||
           loadTokenRef.current !== requestToken
         )
@@ -387,8 +400,10 @@ export function useVerificationDialogState(
         )
         return null
       } finally {
-        if (waitingReadToken.current === requestToken)
+        if (waitingReadToken.current === requestToken) {
           waitingReadToken.current = null
+          setRestoringTarget(null)
+        }
       }
     },
     [
@@ -403,6 +418,9 @@ export function useVerificationDialogState(
 
   return {
     isClearingHistory: Boolean(pendingClear),
+    isRecoveringHistory: Boolean(
+      pendingWrite || (historyTarget && restoringTarget === historyTarget),
+    ),
     currentInventory,
     probes,
     setProbes: applyProbes,
