@@ -557,6 +557,8 @@ export function useVerifyApiDialogViewModel({
             ? nextProbes.filter((p) => p.definition.requiresModelId)
             : nextProbes,
           selected,
+          historyTarget,
+          result.id,
         )
       },
       failure: {

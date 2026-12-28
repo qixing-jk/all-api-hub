@@ -263,19 +263,37 @@ class VerificationResultHistoryStorageService {
   async upsertLatestSummaries(
     summaries: ApiVerificationHistorySummary[],
   ): Promise<ApiVerificationHistorySummary[]> {
-    return this.storeSummaries(summaries)
+    return (await this.storeSummaries(summaries)).stored
+  }
+
+  /**
+   * Commit a failed-clear recovery only if its input is still current.
+   * A concurrent deletion or replacement wins, including same-millisecond
+   * writes. Return the actual stored value so the dialog can refresh its rows.
+   */
+  async recoverLatestSummary(
+    summary: ApiVerificationHistorySummary,
+    expected: ApiVerificationHistorySummary | null,
+  ) {
+    const { stored, committed } = await this.storeSummaries(
+      [summary],
+      undefined,
+      expected,
+    )
+    return { summary: stored[0] ?? null, committed }
   }
 
   private async storeSummaries(
     summaries: ApiVerificationHistorySummary[],
     validateOwner?: () => Promise<void>,
+    expected?: ApiVerificationHistorySummary | null,
   ) {
     const incoming = summaries
       .map((summary) => coerceHistorySummary(summary))
       .filter(
         (summary): summary is ApiVerificationHistorySummary => summary !== null,
       )
-    if (incoming.length === 0) return []
+    if (incoming.length === 0) return { stored: [], committed: false }
 
     const now = Date.now()
     // Within one batch the last entry wins, matching sequential upserts.
@@ -288,33 +306,56 @@ class VerificationResultHistoryStorageService {
       batchNewestFirst.push(summary)
     }
 
-    const { sweepDue } = await this.mutateConfig((config) => {
-      const merged = [
-        ...batchNewestFirst,
-        ...config.summaries.filter(
-          (summary) => !batchKeys.has(summary.targetKey),
-        ),
-      ]
-      const retention = applyVerificationRetention(merged, { now })
+    const { sweepDue, stored, committed } = await this.mutateConfig(
+      (config) => {
+        if (expected !== undefined) {
+          const current = selectLatestVerificationSummary(
+            config.summaries,
+            batchNewestFirst[0]!.targetKey,
+          )
+          if (JSON.stringify(current) !== JSON.stringify(expected)) {
+            return {
+              result: {
+                sweepDue: false,
+                stored: current ? [current] : [],
+                committed: false,
+              },
+              next: config,
+              changed: false,
+            }
+          }
+        }
+        const merged = [
+          ...batchNewestFirst,
+          ...config.summaries.filter(
+            (summary) => !batchKeys.has(summary.targetKey),
+          ),
+        ]
+        const retention = applyVerificationRetention(merged, { now })
 
-      return {
-        result: {
-          sweepDue: now - config.lastOrphanSweepAt >= ORPHAN_SWEEP_INTERVAL_MS,
-        },
-        next: {
-          ...config,
-          summaries: retention.summaries,
-          lastUpdated: now,
-        },
-        changed: true,
-      }
-    }, validateOwner)
+        return {
+          result: {
+            stored: batchNewestFirst,
+            committed: true,
+            sweepDue:
+              now - config.lastOrphanSweepAt >= ORPHAN_SWEEP_INTERVAL_MS,
+          },
+          next: {
+            ...config,
+            summaries: retention.summaries,
+            lastUpdated: now,
+          },
+          changed: true,
+        }
+      },
+      validateOwner,
+    )
 
     if (sweepDue) {
       await this.sweepOrphansInternal(now)
     }
 
-    return batchNewestFirst
+    return { stored, committed }
   }
 
   async upsertLatestSummary(

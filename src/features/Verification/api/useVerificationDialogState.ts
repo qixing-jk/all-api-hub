@@ -16,6 +16,7 @@ import type { ProbeItemState } from "~/features/Verification/api/types"
 import {
   API_VERIFICATION_PROBE_IDS,
   type ApiVerificationApiType,
+  type ApiVerificationProbeId,
   type ModelProbeScope,
 } from "~/services/verification/aiApiVerification"
 import {
@@ -73,6 +74,7 @@ export function useVerificationDialogState(
   const persistedSummaryRef = useRef<ApiVerificationHistorySummary | null>(null)
   const loadTokenRef = useRef(0)
   const waitingReadToken = useRef<number | null>(null)
+  const rolledBackTarget = useRef<ApiVerificationHistoryTarget | null>(null)
   const modalityRef = useRef(modelModality)
   modalityRef.current = modelModality
   // Key inventory can change while a model history operation is awaiting storage.
@@ -171,39 +173,59 @@ export function useVerificationDialogState(
       nextProbes: ProbeItemState[],
       preferredModelId?: string,
       nextHistoryTarget: ApiVerificationHistoryTarget | null = historyTarget,
+      completedProbe?: ApiVerificationProbeId,
     ) => {
       if (!nextHistoryTarget) return null
 
       const requestToken = ++loadTokenRef.current
+      const reconcile = Boolean(
+        separateInventory &&
+        (pendingWrite ||
+          restoringTarget === nextHistoryTarget ||
+          rolledBackTarget.current === nextHistoryTarget ||
+          pendingCatalogWrite(nextHistoryTarget)),
+      )
       const save = async () => {
         let rows = nextProbes
-        if (pendingClear) {
-          // The store replaces all verdicts for a target. Only do that once we
-          // know which untouched rows survived the failed deletion.
+        let saved: ApiVerificationHistorySummary | null | undefined
+        // Only the just-completed row belongs to this save. A rolled-back
+        // screen or a still-loading replacement dialog is not a store snapshot.
+        const mergeRows = (
+          current: ProbeItemState[],
+          summary: ApiVerificationHistorySummary | null,
+        ) => {
+          const restored = buildProbeState(
+            nextApiType,
+            summary?.apiType === nextApiType ? summary : null,
+            modelModality,
+          )
+          return current.map((row) => {
+            if (
+              !row.definition.requiresModelId ||
+              row.definition.id === completedProbe
+            )
+              return row
+            return (
+              restored.find(
+                (item) => item.definition.id === row.definition.id,
+              ) ?? row
+            )
+          })
+        }
+        const failedClear = pendingClear && !(await pendingClear)
+        if (failedClear || reconcile) {
           const readSaved = () =>
             verificationResultHistoryStorage.getLatestSummary(nextHistoryTarget)
-          let saved: ApiVerificationHistorySummary | null
           try {
             // Retry only the local read, never the model request.
-            saved = (await pendingClear)
-              ? null
-              : await readSaved().catch(readSaved)
+            saved = await readSaved().catch(readSaved)
           } catch (error) {
             logger.error("Failed to read history after deletion failed", {
               error,
             })
             return null
           }
-          if (saved?.apiType === nextApiType) {
-            const restored = buildProbeState(nextApiType, saved, modelModality)
-            rows = restoreMissingRows(nextProbes, restored)
-            if (loadTokenRef.current === requestToken) {
-              applyProbes(
-                restoreMissingRows(probesRef.current, restored),
-                false,
-              )
-            }
-          }
+          rows = mergeRows(nextProbes, saved)
         }
         const nextSummary = createVerificationHistorySummary({
           target: nextHistoryTarget,
@@ -213,12 +235,23 @@ export function useVerificationDialogState(
         })
         if (!nextSummary) return null
 
-        let persisted: ApiVerificationHistorySummary
+        let persisted: ApiVerificationHistorySummary | null
+        let committed = true
         try {
-          persisted =
-            await verificationResultHistoryStorage.upsertLatestSummary(
-              nextSummary,
-            )
+          if (saved === undefined) {
+            persisted =
+              await verificationResultHistoryStorage.upsertLatestSummary(
+                nextSummary,
+              )
+          } else {
+            const recovery =
+              await verificationResultHistoryStorage.recoverLatestSummary(
+                nextSummary,
+                saved,
+              )
+            persisted = recovery.summary
+            committed = recovery.committed
+          }
         } catch (error) {
           // History is optional; a storage failure must not replace live probe results.
           logger.error("Failed to persist verification history", { error })
@@ -228,6 +261,19 @@ export function useVerificationDialogState(
           return persisted
         }
 
+        if (saved !== undefined) {
+          const current = probesRef.current
+          const refreshed = mergeRows(current, persisted)
+          applyProbes(
+            refreshed.map((row, index) =>
+              current[index]!.isRunning ? current[index]! : row,
+            ),
+            false,
+          )
+          // A skipped write leaves the new probe visible only in this view.
+          // A later probe must not save that superseded row again.
+          rolledBackTarget.current = committed ? null : nextHistoryTarget
+        }
         applyPersistedSummary(persisted, false)
         return persisted
       }
@@ -235,7 +281,7 @@ export function useVerificationDialogState(
         ? orderCatalogHistoryWrite(
             serializeVerificationHistoryTarget(nextHistoryTarget),
             save,
-            Boolean(pendingClear),
+            Boolean(pendingClear || reconcile),
           )
         : save()
     },
@@ -246,6 +292,8 @@ export function useVerificationDialogState(
       modelModality,
       separateInventory,
       pendingClear,
+      pendingWrite,
+      restoringTarget,
     ],
   )
 
@@ -263,6 +311,7 @@ export function useVerificationDialogState(
       const requestToken = ++loadTokenRef.current
       const clearing = verificationResultHistoryStorage.clearTarget(target)
       if (separateInventory) {
+        rolledBackTarget.current = null
         const isCurrentTarget = () =>
           currentTarget.current &&
           serializeVerificationHistoryTarget(currentTarget.current) ===
@@ -293,6 +342,7 @@ export function useVerificationDialogState(
           }
         } catch (error) {
           if (isCurrentTarget()) {
+            rolledBackTarget.current = currentTarget.current
             const currentApi = previousContextRef.current.apiType ?? apiType
             applyPersistedSummary(previousSummary, false)
             const previous =

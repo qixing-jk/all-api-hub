@@ -1634,6 +1634,27 @@ describe("VerifyApiDialog", () => {
       return batch.result.current.flushPendingResults
     }
 
+    it("preserves a newer APIONE batch verdict on the next probe after a failed clear", async () => {
+      const { result, run, probe, account } = await openDialog()
+      await run(PROBE.TextGeneration, STATUS.Fail)
+      const { gate, pending } = delayClear(result.current.clearHistory)
+      await act(async () => {
+        gate.reject(new Error("storage offline"))
+        await expect(pending).rejects.toThrow("storage offline")
+      })
+      const flush = await startBatch(account)
+      await flush()
+      await run(PROBE.ToolCalling, STATUS.Pass)
+      expect(
+        (
+          await storage.getLatestSummary(
+            requireHistoryTarget(result.current.historyTarget),
+          )
+        )?.status,
+      ).toBe(STATUS.Pass)
+      expect(probe(PROBE.TextGeneration)?.result?.summary).toBe("New batch")
+    })
+
     it.each(["commit", "reject"] as const)(
       "orders an APIONE batch started before deletion settles (%s)",
       async (outcome) => {
@@ -1698,6 +1719,9 @@ describe("VerifyApiDialog", () => {
       "reopen during recovery",
       "protocol switch during recovery",
       "retry after reopening",
+      "second tab clear",
+      "second tab batch",
+      "fresh probe after reopening",
       "mixed batch",
       "batch after late probe",
     ])("isolates delayed APIONE recovery from %s", async (action) => {
@@ -1736,6 +1760,63 @@ describe("VerifyApiDialog", () => {
       })
       if (waitForClear) await act(async () => late.resolve(completed))
       await waitFor(() => expect(delayed).toHaveBeenCalledWith(original))
+      if (action === "second tab clear" || action === "second tab batch") {
+        // An independent writer uses the same store without this page's queue.
+        if (action === "second tab clear") await storage.clearTarget(original)
+        else {
+          const current = await read(original)
+          if (!current) throw new Error("Expected existing history")
+          await storage.upsertLatestSummaries([
+            {
+              ...current,
+              status: STATUS.Pass,
+              probes: current.probes.map((row) => ({
+                ...row,
+                status: STATUS.Pass,
+                summary: "Other tab",
+              })),
+            },
+          ])
+        }
+        const updated = await read(original)
+        await act(async () => recovery.resolve())
+        expect(await read(original)).toEqual(updated)
+        expect(result.current.persistedSummary).toEqual(updated)
+        expect(probe(PROBE.TextGeneration)?.result?.summary).toBe(
+          updated?.probes[0]?.summary,
+        )
+        expect(probe(PROBE.ToolCalling)?.result?.summary).toBe("New test")
+        await run(PROBE.TextGeneration, STATUS.Pass)
+        expect((await read(original))?.probes.map((p) => p.id)).toEqual([
+          PROBE.TextGeneration,
+        ])
+        return
+      }
+      if (action === "fresh probe after reopening") {
+        unmount()
+        const reopened = await openDialog()
+        mockRunApiVerificationProbe.mockResolvedValueOnce({
+          ...completed,
+          summary: "Fresh tool",
+        })
+        act(() => reopened.result.current.runSingleProbe(PROBE.ToolCalling))
+        await waitFor(() =>
+          expect(reopened.probe(PROBE.ToolCalling)?.result?.summary).toBe(
+            "Fresh tool",
+          ),
+        )
+        await act(async () => recovery.resolve())
+        const stored = await read(original)
+        expect(stored?.probes.map((p) => p.id)).toEqual([
+          PROBE.TextGeneration,
+          PROBE.ToolCalling,
+        ])
+        expect(stored?.probes[1]?.summary).toBe("Fresh tool")
+        expect(reopened.probe(PROBE.TextGeneration)?.result?.status).toBe(
+          STATUS.Fail,
+        )
+        return
+      }
       if (action === "mixed batch") {
         unmount()
         const flush = await startBatch(account, [first, second])
