@@ -85,23 +85,35 @@ const scenarios = {
 
 type OAuthScenario = (typeof scenarios)[keyof typeof scenarios][number]
 
+/** Keep tabs in the dialog's window even when detection has opened another window. */
+async function createDialogWindowTab(
+  page: Page,
+  role: "user" | "internal" = "user",
+) {
+  const [tab, id] = await Promise.all([
+    page.context().waitForEvent("page"),
+    page.evaluate(
+      async (prefix) => {
+        const current = await chrome.tabs.getCurrent()
+        if (!current) throw new Error("Missing account dialog tab")
+        const tab = await chrome.tabs.create({
+          windowId: current.windowId,
+          ...(prefix ? { index: 0, active: false } : { active: true }),
+          url: "about:blank",
+        })
+        if (tab.id == null) throw new Error("Missing new tab ID")
+        if (prefix) await chrome.storage.local.set({ [prefix + tab.id]: true })
+        return tab.id
+      },
+      role === "internal" ? INTERNAL_TAB_STORAGE_KEY_PREFIX : undefined,
+    ),
+  ])
+  return { tab, id }
+}
+
 /** Model a persisted internal tab without racing the detection pool's cleanup timer. */
 async function prependInternalTab(page: Page, replacementUrl: string) {
-  const [internal, id] = await Promise.all([
-    page.context().waitForEvent("page"),
-    page.evaluate(async (prefix) => {
-      const current = await chrome.tabs.getCurrent()
-      const tab = await chrome.tabs.create({
-        windowId: current?.windowId,
-        index: 0,
-        active: false,
-        url: "about:blank",
-      })
-      if (tab.id == null) throw new Error("Missing temporary tab ID")
-      await chrome.storage.local.set({ [prefix + tab.id]: true })
-      return tab.id
-    }, INTERNAL_TAB_STORAGE_KEY_PREFIX),
-  ])
+  const { tab: internal, id } = await createDialogWindowTab(page, "internal")
   await internal.goto(origin + "/#internal")
   const { tabs, ownership } = await page.evaluate(
     async ({ action, id, url }) => ({
@@ -659,6 +671,7 @@ function registerOAuthScenario(scenario: OAuthScenario) {
         if (previous) {
           await previous.goto(origin + "/other")
           await previous.bringToFront()
+          await expect.poll(() => activeTabUrl(page)).toBe(previous.url())
         }
         await button("Open site page").click()
         await expect
@@ -716,7 +729,7 @@ function registerOAuthScenario(scenario: OAuthScenario) {
         await expect(refresh).toBeVisible()
         const previous = site
         await previous.goto("about:blank")
-        site = await context.newPage()
+        site = (await createDialogWindowTab(page)).tab
         const withInternalTab =
           scenario === "missing-receiver-replacement-error-temp-tab"
         await site.goto(withInternalTab ? origin + "/#replacement" : origin)
@@ -760,7 +773,7 @@ function registerOAuthScenario(scenario: OAuthScenario) {
         await expect(refresh).toBeVisible()
         const previous = site
         await previous.goto("about:blank")
-        site = await context.newPage()
+        site = (await createDialogWindowTab(page)).tab
         await pendingPage()
         const reloaded = site.waitForEvent("domcontentloaded")
         tracking.active = true
@@ -775,9 +788,11 @@ function registerOAuthScenario(scenario: OAuthScenario) {
         return
       }
       const reconnectFromOtherTab = async () => {
-        const other = await context.newPage()
+        const other = (await createDialogWindowTab(page)).tab
         await other.goto(origin + "/other")
+        await expect.poll(() => activeTabUrl(page)).toBe(other.url())
         await button("Open site page").click()
+        await expect.poll(() => activeTabUrl(page)).toBe(site.url())
         await expect
           .poll(() => site.evaluate(() => document.visibilityState))
           .toBe("visible")
@@ -843,7 +858,7 @@ function registerOAuthScenario(scenario: OAuthScenario) {
       const readCache =
         late401 || lateIdentity ? await observeRecovery(page) : undefined
       if (scenario === "reconnect-replacement") {
-        const replacement = await context.newPage()
+        const replacement = (await createDialogWindowTab(page)).tab
         await replacement.goto(origin)
         const ready = await page.evaluate(
           async ({ url, action }) => {
@@ -937,7 +952,7 @@ function registerOAuthScenario(scenario: OAuthScenario) {
             logout: 0,
           })
           // Offer a matching tab in this window even if auto-detection left one elsewhere.
-          const originalSite = await context.newPage()
+          const originalSite = (await createDialogWindowTab(page)).tab
           await originalSite.goto(origin + "/other")
           await site.bringToFront()
           await expect.poll(() => activeTabUrl(page)).toBe(site.url())
