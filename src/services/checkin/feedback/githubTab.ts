@@ -97,41 +97,52 @@ export async function openCheckInFeedbackIssueTab(
   const tab = await createTab("about:blank", false)
   if (typeof tab?.id !== "number")
     throw new Error("Feedback tab was not created")
-  const key = keyForTab(tab.id)
-  replays.delete(tab.id)
+  const tabId = tab.id
+  const key = keyForTab(tabId)
+  replays.delete(tabId)
   const expiresAt = Date.now() + CHECKIN_FEEDBACK_ISSUE_LIMITS.hintLifetimeMs
   let armed = false
   if (hasAlarmsAPI()) {
     // An interrupted worker may leave an empty alarm, never an unscheduled report.
-    replays.set(tab.id, {
+    const replay = {
       controller: new AbortController(),
       composerKey,
       initialBlank: true,
-    })
+    }
+    replays.set(tabId, replay)
+    const current = () =>
+      replays.get(tabId) === replay && !replay.controller.signal.aborted
     try {
       await createAlarm(key, { when: expiresAt })
-      armed = await setSessionStorageValues({
-        [key]: {
-          hint: { report: hint.report, feedback: hint.feedback },
-          expiresAt,
-          composerKey,
-        },
-      })
+      armed =
+        current() &&
+        (await setSessionStorageValues({
+          [key]: {
+            hint: { report: hint.report, feedback: hint.feedback },
+            expiresAt,
+            composerKey,
+          },
+        }))
     } catch {
       // Opening the page for manual paste remains available.
     }
+    // The user may have closed or left the tab during either asynchronous step.
+    if (!current()) {
+      await removeStoredHint(tabId).catch(() => {})
+      throw new Error("Feedback tab opening cancelled")
+    }
     if (!armed) {
-      replays.delete(tab.id)
+      replays.delete(tabId)
       await clearAlarm(key).catch(() => {})
     }
   }
-  const delivery = armed ? waitForPresentation(tab.id) : Promise.resolve(false)
+  const delivery = armed ? waitForPresentation(tabId) : Promise.resolve(false)
   try {
-    await updateTab(tab.id, { url, active: true })
+    await updateTab(tabId, { url, active: true })
     return { delivery }
   } catch (error) {
-    acknowledgements.get(tab.id)?.(false)
-    await dismissCheckInFeedbackTabHint(tab.id).catch(() => {})
+    acknowledgements.get(tabId)?.(false)
+    await dismissCheckInFeedbackTabHint(tabId).catch(() => {})
     throw error
   }
 }
@@ -167,8 +178,6 @@ async function showHint(tabId: number, url: string, signal: AbortSignal) {
     return
   }
   const replay = replays.get(tabId)
-  if (replay?.initialBlank && page.href === "about:blank") return
-  if (replay) replay.initialBlank = false
   const composerKey = checkInFeedbackComposerKey(url)
   const login = isLoginPage(page)
   const leaving =
@@ -236,17 +245,25 @@ export function setupCheckInFeedbackTabHints() {
         replays.get(tabId)?.controller.abort()
         replays.delete(tabId)
         await removeSessionStorageValues(name)
+          .catch(() => removeSessionStorageValues(name))
+          .catch((error) =>
+            logger.debug("Could not expire feedback guidance", { error }),
+          )
       })
     : undefined
   const stopUpdates = onTabUpdated((tabId, change, tab) => {
-    if (change.status !== "complete" && !change.url) return
     const url = change.url ?? tab.url
     if (!url) return
+    const replay = replays.get(tabId)
+    if (replay?.initialBlank) {
+      if (url === "about:blank") return
+      replay.initialBlank = false
+    }
+    if (change.status !== "complete" && !change.url) return
     const previous = inFlight.get(tabId)
     previous?.controller.abort()
     if (tab.status === "loading") {
       const composerKey = checkInFeedbackComposerKey(url)
-      const replay = replays.get(tabId)
       if (
         composerKey &&
         (!replay?.composerKey || replay.composerKey === composerKey)

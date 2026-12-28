@@ -184,6 +184,68 @@ describe("GitHub feedback tab guidance", () => {
     expect(Object.keys(values)).toHaveLength(1)
   })
 
+  it.each(["alarm", "storage"])(
+    "does not revive a dismissed report during %s setup",
+    async (phase) => {
+      cleanup = setupCheckInFeedbackTabHints()
+      const gate = createDeferred<void>()
+      if (phase === "alarm") {
+        vi.stubGlobal("browser", {
+          ...browser,
+          alarms: { ...browser.alarms, create: vi.fn(() => gate.promise) },
+        })
+      } else {
+        vi.mocked(browser.storage.session.set).mockImplementationOnce(
+          async (next) => {
+            await gate.promise
+            Object.assign(values, next)
+          },
+        )
+      }
+      const opening = openCheckInFeedbackIssueTab(url, hint)
+      await vi.waitFor(() =>
+        expect(
+          phase === "alarm"
+            ? browser.alarms.create
+            : browser.storage.session.set,
+        ).toHaveBeenCalledOnce(),
+      )
+      if (phase === "alarm") await dismissCheckInFeedbackTabHint(73)
+      else removed(73)
+      gate.resolve()
+      await expect(opening).rejects.toThrow("cancelled")
+      expect(values).toEqual({})
+      if (phase === "alarm")
+        expect(browser.storage.session.set).not.toHaveBeenCalled()
+      expect(browser.tabs.update).not.toHaveBeenCalled()
+      expect(browser.alarms.clear).toHaveBeenCalled()
+    },
+  )
+
+  it.each([1, 2])(
+    "never replays an expired report after %i failed removals",
+    async (failures) => {
+      cleanup = setupCheckInFeedbackTabHints()
+      await openCheckInFeedbackIssueTab(url, hint)
+      const alarm = vi.mocked(browser.alarms.onAlarm.addListener).mock
+        .calls[0]![0]
+      vi.spyOn(Date, "now").mockReturnValue(
+        Date.now() + CHECKIN_FEEDBACK_ISSUE_LIMITS.hintLifetimeMs + 1,
+      )
+      for (let attempt = 0; attempt < failures; attempt++) {
+        vi.mocked(browser.storage.session.remove).mockRejectedValueOnce(
+          new Error("unavailable"),
+        )
+      }
+      await alarm({ name: Object.keys(values)[0]!, scheduledTime: Date.now() })
+      expect(browser.storage.session.remove).toHaveBeenCalledTimes(2)
+      if (failures === 1) expect(values).toEqual({})
+      updated(73, { status: "complete" }, { url })
+      await vi.waitFor(() => expect(values).toEqual({}))
+      expect(browser.tabs.sendMessage).not.toHaveBeenCalled()
+    },
+  )
+
   it("opens without storing the report if alarm creation fails", async () => {
     vi.mocked(browser.alarms.create).mockRejectedValueOnce(
       new Error("unavailable"),
@@ -228,11 +290,11 @@ describe("GitHub feedback tab guidance", () => {
   it("ignores incomplete and initial blank updates and accepts composer URL changes", async () => {
     cleanup = setupCheckInFeedbackTabHints()
     await openCheckInFeedbackIssueTab(url, hint)
+    updated(73, { url: "about:blank" }, {})
     updated(73, { status: "loading" }, { url })
     updated(73, { url }, { status: "loading" })
     updated(73, { status: "complete" }, {})
     updated(73, { url: "invalid" }, {})
-    updated(73, { url: "about:blank" }, {})
     await Promise.resolve()
     expect(browser.storage.session.get).not.toHaveBeenCalled()
     expect(browser.tabs.sendMessage).not.toHaveBeenCalled()
@@ -240,6 +302,15 @@ describe("GitHub feedback tab guidance", () => {
     await vi.waitFor(() =>
       expect(browser.tabs.sendMessage).toHaveBeenCalledOnce(),
     )
+  })
+
+  it("retires a draft if a loading composer is replaced by a blank page", async () => {
+    cleanup = setupCheckInFeedbackTabHints()
+    await openCheckInFeedbackIssueTab(url, hint)
+    updated(73, { url }, { status: "loading" })
+    updated(73, { url: "about:blank" }, { status: "loading" })
+    await vi.waitFor(() => expect(values).toEqual({}))
+    expect(browser.tabs.sendMessage).not.toHaveBeenCalled()
   })
 
   it("arms only the created tab before navigation and restores its hint after login", async () => {
