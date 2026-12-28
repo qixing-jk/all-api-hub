@@ -1,4 +1,5 @@
 import userEvent from "@testing-library/user-event"
+import { http, HttpResponse } from "msw"
 import type { ReactNode } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -37,6 +38,7 @@ import {
   API_CREDENTIAL_PROFILE_LINK_STATES,
   type ApiCredentialProfileLink,
 } from "~/types/apiCredentialProfiles"
+import { server } from "~~/tests/msw/server"
 import { requireHistoryTarget } from "~~/tests/test-utils/history"
 import {
   act,
@@ -88,13 +90,6 @@ const mockFetchOpenAICompatibleModelIds = vi.fn(
 
 const mockListProfiles = vi.fn(async () => store)
 const mockListProfileLinks = vi.fn(async () => profileLinks)
-const mockFetchApiCredentialModelIds = vi.fn(
-  async (
-    _params: Parameters<
-      typeof import("~/services/apiCredentialProfiles/modelCatalog").fetchApiCredentialModelIds
-    >[0],
-  ): Promise<string[]> => [],
-)
 const mockListTags = vi.fn(async (): Promise<Tag[]> => [])
 const mockCreateTag = vi.fn(async (name: string) => ({
   id: `t-${name}`,
@@ -322,21 +317,6 @@ vi.mock("~/features/AccountManagement/data/useAccountData", () => ({
   }),
 }))
 
-vi.mock("~/services/apiCredentialProfiles/modelCatalog", async () => {
-  const actual = await vi.importActual<
-    typeof import("~/services/apiCredentialProfiles/modelCatalog")
-  >("~/services/apiCredentialProfiles/modelCatalog")
-
-  return {
-    ...actual,
-    fetchApiCredentialModelIds: (
-      params: Parameters<
-        typeof import("~/services/apiCredentialProfiles/modelCatalog").fetchApiCredentialModelIds
-      >[0],
-    ) => mockFetchApiCredentialModelIds(params),
-  }
-})
-
 vi.mock("~/services/tags/tagStorage", () => ({
   tagStorage: {
     listTags: () => mockListTags(),
@@ -394,8 +374,6 @@ describe("ApiCredentialProfiles page", () => {
     mockListProfileLinks.mockImplementation(async () => profileLinks)
     mockFetchOpenAICompatibleModelIds.mockReset()
     mockFetchOpenAICompatibleModelIds.mockResolvedValue([])
-    mockFetchApiCredentialModelIds.mockReset()
-    mockFetchApiCredentialModelIds.mockResolvedValue([])
     mockCreateProfile.mockClear()
     mockUpdateProfile.mockClear()
     mockDeleteProfile.mockClear()
@@ -1524,7 +1502,11 @@ describe("ApiCredentialProfiles page", () => {
 
   it("opens shared CLI verification for a stored profile", async () => {
     const user = userEvent.setup()
-    mockFetchApiCredentialModelIds.mockResolvedValueOnce(["gpt-4o-mini"])
+    server.use(
+      http.get("https://example.com/v1/models", () =>
+        HttpResponse.json({ data: [{ id: "gpt-4o-mini" }], has_more: false }),
+      ),
+    )
 
     store = [
       {

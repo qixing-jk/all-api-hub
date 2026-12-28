@@ -23,6 +23,7 @@ import {
   API_VERIFICATION_PROBE_IDS as PROBE,
   API_VERIFICATION_PROBE_STATUSES as STATUS,
 } from "~/services/verification/aiApiVerification/types"
+import { buildStoppedProbeResult } from "~/services/verification/aiApiVerification/utils"
 import {
   FINGERPRINT_STATUSES as FINGERPRINT,
   IDENTITY_VERDICTS,
@@ -117,6 +118,35 @@ describe("page API check session", () => {
     expect(screen.queryByText("webAiApiCheck:modal.session.restore")).toBeNull()
   })
 
+  it("keeps the selected model across protocol changes and recall but clears switch shortcuts on close", async () => {
+    vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) =>
+      type === messages.FetchModels
+        ? { success: true, modelIds: ["default-model"] }
+        : { success: false },
+    )
+    const { result } = renderHook(useApiCheckModalViewModel)
+    await open()
+    await waitFor(() =>
+      expect(result.current.view.modelId).toBe("default-model"),
+    )
+    act(() => result.current.actions.setModelId("manual-model"))
+    act(() => result.current.actions.setApiType(API_TYPES.ANTHROPIC))
+    await waitFor(() =>
+      expect(result.current.view.modelIds).toEqual(["default-model"]),
+    )
+    expect(result.current.view.modelId).toBe("manual-model")
+    act(() => result.current.actions.setModelId("other-model"))
+    act(() => result.current.actions.setApiType(API_TYPES.OPENAI_COMPATIBLE))
+    expect(result.current.view.modelSwitch.remembered).toBe("manual-model")
+    act(() => result.current.actions.close())
+    await open("")
+    expect(result.current.view.restoredDraft).toBe(true)
+    expect(result.current.view.modelId).toBe("other-model")
+    expect(result.current.view.modelSwitch.remembered).toBeUndefined()
+    act(() => result.current.actions.setApiKey("sk-new-fixture"))
+    expect(result.current.view.modelId).toBe("")
+  })
+
   it.each(["default-model", "manual-model"])(
     "recalls a model chosen while discovery was still pending at close (first %s)",
     async (first) => {
@@ -138,7 +168,7 @@ describe("page API check session", () => {
       expect(result.current.view).toMatchObject({
         restoredDraft: true,
         modelId: "manual-model",
-        modelIdsOptions: [{ value: first, label: first }],
+        modelIds: [first],
       })
       expect(getApiCheckMessageCalls(messages.FetchModels)).toHaveLength(1)
     },
@@ -1307,6 +1337,39 @@ describe("page API check session", () => {
       expect(result.current.view.restoredDraft).toBe(false)
       expect(result.current.view.apiKey).toBe("")
       expect(modelsResult()).toBeFalsy()
+    },
+  )
+
+  it.each(["missing profile ID", "only stopped results"])(
+    "retains the draft when history cannot be created (%s)",
+    async (reason) => {
+      vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) => {
+        if (type === messages.RunProbe)
+          return {
+            success: true,
+            result:
+              reason === "only stopped results"
+                ? buildStoppedProbeResult(PROBE.Models)
+                : { id: PROBE.Models, status: STATUS.Pass, latencyMs: 1 },
+          }
+        if (type === messages.SaveProfile)
+          return reason === "missing profile ID"
+            ? { ...savedProfile, profileId: "" }
+            : savedProfile
+        return { success: false }
+      })
+      const { result } = renderHook(useApiCheckModalViewModel)
+      await open()
+      await act(async () => result.current.actions.runProbe(PROBE.Models))
+      await act(async () => result.current.actions.saveProfile())
+      expect(getApiCheckMessageCalls(messages.SaveProfile)).toHaveLength(1)
+      expect(upsertVerificationHistorySummaryMock).not.toHaveBeenCalled()
+      act(() => result.current.actions.close())
+      await open("")
+      expect(result.current.view).toMatchObject({
+        restoredDraft: true,
+        hasAnyResult: true,
+      })
     },
   )
 

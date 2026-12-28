@@ -145,8 +145,8 @@ vi.mock("~/services/productAnalytics/actions", () => ({
 }))
 
 const mockFetchOpenAICompatibleModelIds = vi.fn()
-const mockFetchAnthropicModelIds = vi.fn()
-const mockFetchGoogleModelIds = vi.fn()
+const mockFetchAnthropicModelCatalog = vi.fn()
+const mockFetchGoogleModelCatalog = vi.fn()
 
 vi.mock("~/services/aiApi/openaiCompatible", () => ({
   fetchOpenAICompatibleModelIds: (...args: unknown[]) =>
@@ -154,12 +154,13 @@ vi.mock("~/services/aiApi/openaiCompatible", () => ({
 }))
 
 vi.mock("~/services/aiApi/anthropic", () => ({
-  fetchAnthropicModelIds: (...args: unknown[]) =>
-    mockFetchAnthropicModelIds(...args),
+  fetchAnthropicModelCatalog: (...args: unknown[]) =>
+    mockFetchAnthropicModelCatalog(...args),
 }))
 
 vi.mock("~/services/aiApi/google", () => ({
-  fetchGoogleModelIds: (...args: unknown[]) => mockFetchGoogleModelIds(...args),
+  fetchGoogleModelCatalog: (...args: unknown[]) =>
+    mockFetchGoogleModelCatalog(...args),
 }))
 
 const { mockRunPelicanTest } = vi.hoisted(() => ({
@@ -296,12 +297,18 @@ describe("VerifyApiCredentialProfileDialog", () => {
       complete: mockCompleteProductAnalyticsAction,
     })
     mockFetchOpenAICompatibleModelIds.mockReset()
-    mockFetchAnthropicModelIds.mockReset()
-    mockFetchGoogleModelIds.mockReset()
+    mockFetchAnthropicModelCatalog.mockReset()
+    mockFetchGoogleModelCatalog.mockReset()
     mockRunPelicanTest.mockReset()
     mockFetchOpenAICompatibleModelIds.mockResolvedValue([])
-    mockFetchAnthropicModelIds.mockResolvedValue([])
-    mockFetchGoogleModelIds.mockResolvedValue([])
+    mockFetchAnthropicModelCatalog.mockResolvedValue({
+      ids: [],
+      incomplete: false,
+    })
+    mockFetchGoogleModelCatalog.mockResolvedValue({
+      ids: [],
+      incomplete: false,
+    })
     await verificationResultHistoryStorage.clearAllData()
   })
 
@@ -497,9 +504,140 @@ describe("VerifyApiCredentialProfileDialog", () => {
     })
   })
 
+  it("retries the current protocol and offers at most three aliases before other models", async () => {
+    const user = userEvent.setup()
+    const aliases = ["a/model", "b/model", "c/model", "d/model"]
+    mockFetchOpenAICompatibleModelIds.mockResolvedValue(["model"])
+    mockFetchAnthropicModelCatalog
+      .mockRejectedValueOnce(new Error("Offline"))
+      .mockResolvedValueOnce({ ids: ["other", ...aliases], incomplete: false })
+    render(<VerifyApiCredentialProfileDialog {...sessionProps} />)
+    await screen.findByTestId(API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId)
+    await selectApiTypeOption(user)
+    await user.click(
+      await screen.findByRole("button", { name: /modelCheck.retry/ }),
+    )
+    await user.click(
+      await screen.findByRole("button", { name: /modelCheck.browse/ }),
+    )
+    const list = within(await screen.findByRole("listbox"))
+    const options = list.getAllByRole("option")
+    expect(list.getAllByText(/modelCheck.related/)).toHaveLength(3)
+    expect(options[0]).toHaveTextContent("a/model")
+    expect(options[3]).toHaveTextContent("other")
+    await user.click(list.getByRole("option", { name: /c\/model/ }))
+    expect(
+      screen.getByTestId(API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId),
+    ).toHaveTextContent("c/model")
+    expect(mockFetchAnthropicModelCatalog).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([{ ids: [] }, { ids: ["other"] }])(
+    "offers a retry for incomplete profile discovery with $ids",
+    async ({ ids }) => {
+      const user = userEvent.setup()
+      mockFetchAnthropicModelCatalog.mockResolvedValueOnce({
+        ids,
+        incomplete: true,
+      })
+      render(
+        <VerifyApiCredentialProfileDialog
+          {...sessionProps}
+          initialModelId="kept"
+        />,
+      )
+      await screen.findByTestId(API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId)
+      await selectApiTypeOption(user)
+      expect(await screen.findByText(/modelsResult.truncated/)).toBeVisible()
+      expect(screen.queryByText(/modelCheck.missing/)).toBeNull()
+      expect(
+        screen.getByRole("button", { name: /modelCheck.retry/ }),
+      ).toBeEnabled()
+      expect(
+        screen.queryAllByRole("button", { name: /modelCheck.browse/ }),
+      ).toHaveLength(ids.length)
+    },
+  )
+
+  it("lets a blank model field retry an incomplete list with no usable IDs", async () => {
+    const user = userEvent.setup()
+    mockFetchAnthropicModelCatalog
+      .mockResolvedValueOnce({ ids: [], incomplete: true })
+      .mockResolvedValueOnce({ ids: ["retried"], incomplete: false })
+    render(
+      <VerifyApiCredentialProfileDialog
+        {...sessionProps}
+        initialModelId={undefined}
+        initialRequestProfile={API_VERIFICATION_REQUEST_PROFILES.Claude}
+      />,
+    )
+    const picker = await screen.findByTestId(
+      API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId,
+    )
+    expect(await screen.findByText(/modelsResult.truncated/)).toBeVisible()
+    expect(screen.queryByText(/modelCheck.empty/)).toBeNull()
+    await user.click(screen.getByRole("button", { name: /modelCheck.retry/ }))
+    await waitFor(() => expect(picker).toHaveTextContent("retried"))
+    expect(screen.queryByText(/modelsResult.truncated/)).toBeNull()
+  })
+
+  it("keeps a prefix-only model editable without treating other IDs as variants", async () => {
+    const catalog = createDeferred<string[]>()
+    mockFetchOpenAICompatibleModelIds.mockReturnValueOnce(catalog.promise)
+    render(
+      <VerifyApiCredentialProfileDialog
+        {...sessionProps}
+        initialModelId="vendor/"
+      />,
+    )
+    const picker = await screen.findByTestId(
+      API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId,
+    )
+    expect(picker).toHaveTextContent("vendor/")
+    await act(async () => catalog.resolve(["vendor/other"]))
+    expect(screen.getByText(/modelCheck.missing/)).toBeVisible()
+    expect(screen.queryByText(/modelCheck.variant/)).toBeNull()
+    expect(picker).toHaveTextContent("vendor/")
+  })
+
+  it("offers a related variant and restores the previous protocol model only on request", async () => {
+    const user = userEvent.setup()
+    const original = "claude-sonnet-4.5"
+    const variant = "vendor/claude-sonnet-4-5-20250929"
+    mockFetchOpenAICompatibleModelIds.mockResolvedValue(["other", original])
+    mockFetchAnthropicModelCatalog.mockResolvedValue({
+      ids: ["claude-sonnet-4-50", variant],
+      incomplete: false,
+    })
+    render(
+      <VerifyApiCredentialProfileDialog
+        {...sessionProps}
+        initialModelId={original}
+      />,
+    )
+    const picker = await screen.findByTestId(
+      API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId,
+    )
+    await selectApiTypeOption(user)
+    const change = await screen.findByRole("button", { name: /modelCheck.use/ })
+    expect(picker).toHaveTextContent(original)
+    await user.click(change)
+    expect(picker).toHaveTextContent(variant)
+    await selectOpenAICompatibleApiTypeOption(user)
+    expect(picker).toHaveTextContent(variant)
+    expect(await screen.findByText(/modelCheck.missing/)).toBeVisible()
+    expect(screen.queryByText(/modelCheck.variant/)).toBeNull()
+    expect(screen.queryByRole("button", { name: /modelCheck.use/ })).toBeNull()
+    await user.click(await screen.findByRole("button", { name: original }))
+    expect(picker).toHaveTextContent(original)
+  })
+
   it("refreshes model discovery when client simulation changes the protocol", async () => {
     mockFetchOpenAICompatibleModelIds.mockResolvedValue(["openai-model"])
-    mockFetchAnthropicModelIds.mockResolvedValue(["claude-model"])
+    mockFetchAnthropicModelCatalog.mockResolvedValue({
+      ids: ["claude-model"],
+      incomplete: false,
+    })
     const { result } = renderHook(useProfileVerification, {
       initialProps: sessionProps,
     })
@@ -511,19 +649,19 @@ describe("VerifyApiCredentialProfileDialog", () => {
         API_VERIFICATION_REQUEST_PROFILES.Claude,
       ),
     )
-    expect(result.current.modelId).toBe("")
+    expect(result.current.modelId).toBe("model")
     expect(result.current.modelOptions).toEqual([])
     await waitFor(() =>
       expect(result.current.modelOptions).toEqual(["claude-model"]),
     )
-    expect(result.current.modelId).toBe("claude-model")
+    expect(result.current.modelId).toBe("model")
     act(() =>
       result.current.setRequestProfile(
         API_VERIFICATION_REQUEST_PROFILES.Default,
       ),
     )
-    expect(result.current.modelId).toBe("claude-model")
-    expect(mockFetchAnthropicModelIds).toHaveBeenCalledTimes(1)
+    expect(result.current.modelId).toBe("model")
+    expect(mockFetchAnthropicModelCatalog).toHaveBeenCalledTimes(1)
   })
 
   it("keeps ordinary requests as default and lets a text test select a CLI request profile", async () => {
@@ -587,7 +725,10 @@ describe("VerifyApiCredentialProfileDialog", () => {
 
   it("sends enhanced simulation only after opting in", async () => {
     const user = userEvent.setup()
-    mockFetchAnthropicModelIds.mockResolvedValue(["model"])
+    mockFetchAnthropicModelCatalog.mockResolvedValue({
+      ids: ["model"],
+      incomplete: false,
+    })
     mockProbeDefinitions.mockReturnValue([
       { id: "text-generation", requiresModelId: true },
     ])
@@ -625,7 +766,10 @@ describe("VerifyApiCredentialProfileDialog", () => {
 
   it("resets enhanced simulation when returning to ordinary requests", async () => {
     const user = userEvent.setup()
-    mockFetchAnthropicModelIds.mockResolvedValue(["model"])
+    mockFetchAnthropicModelCatalog.mockResolvedValue({
+      ids: ["model"],
+      incomplete: false,
+    })
     mockProbeDefinitions.mockReturnValue([
       { id: "text-generation", requiresModelId: true },
     ])
@@ -1514,7 +1658,7 @@ describe("VerifyApiCredentialProfileDialog", () => {
 
     expect(receivedSignal?.aborted).toBe(true)
     await waitFor(() => {
-      expect(mockFetchAnthropicModelIds).toHaveBeenCalledWith(
+      expect(mockFetchAnthropicModelCatalog).toHaveBeenCalledWith(
         expect.objectContaining({ abortSignal: expect.any(AbortSignal) }),
       )
     })
@@ -1562,7 +1706,7 @@ describe("VerifyApiCredentialProfileDialog", () => {
 
     expect(receivedSignal?.aborted).toBe(true)
     await waitFor(() => {
-      expect(mockFetchAnthropicModelIds).toHaveBeenCalled()
+      expect(mockFetchAnthropicModelCatalog).toHaveBeenCalled()
     })
     expect(
       screen.queryByText("apiCredentialProfiles:verify.modelsFetchFailed"),
@@ -1843,6 +1987,567 @@ describe("VerifyApiCredentialProfileDialog", () => {
     )
   })
 
+  it.each([
+    { pagination: { truncated: true } },
+    { pagination: { partialError: true } },
+    { modelCount: 2 },
+  ])(
+    "keeps discovery running after an incomplete model probe (%j)",
+    async (metadata) => {
+      const pending = createDeferred<string[]>()
+      mockFetchOpenAICompatibleModelIds.mockReturnValueOnce(pending.promise)
+      mockRunApiVerificationProbe.mockResolvedValue({
+        id: "models",
+        status: "pass",
+        latencyMs: 1,
+        summary: "Partial list",
+        output: { modelIdsPreview: ["other"], ...metadata },
+      })
+      const { result } = renderHook(useProfileVerification, {
+        initialProps: sessionProps,
+      })
+      await waitFor(() => expect(result.current.isFetchingModels).toBe(true))
+      await act(async () => {
+        await result.current.runSingleProbe("models")
+      })
+      expect(result.current.isFetchingModels).toBe(true)
+      expect(result.current.fetchedModelCount).toBeNull()
+      expect(result.current.modelOptions).toEqual(["other"])
+      await act(async () => pending.resolve(["other", "model"]))
+      expect(result.current.modelOptions).toEqual(["other", "model"])
+      expect(result.current.modelId).toBe("model")
+      expect(result.current.fetchedModelCount).toBe(2)
+      await act(async () => {
+        await result.current.runSingleProbe("models")
+      })
+      expect(result.current.modelOptions).toEqual(["other", "model"])
+    },
+  )
+
+  it("keeps partial profile choices without reporting a completed count after an empty lookup", async () => {
+    const user = userEvent.setup()
+    const initialLookup = createDeferred<string[]>()
+    mockFetchOpenAICompatibleModelIds
+      .mockReturnValueOnce(initialLookup.promise)
+      .mockResolvedValueOnce(["model"])
+    mockRunApiVerificationProbe.mockResolvedValueOnce({
+      id: "models",
+      status: "pass",
+      latencyMs: 1,
+      summary: "Preview",
+      output: { modelCount: 2, modelIdsPreview: ["other"] },
+    })
+    render(<VerifyApiCredentialProfileDialog {...sessionProps} />)
+    await screen.findByTestId(API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId)
+    await act(async () => initialLookup.resolve([]))
+    expect(screen.getByText(/modelCheck.empty/)).toBeVisible()
+    const row = screen.getByTestId(
+      getApiCredentialProfileVerifyProbeTestId("models"),
+    )
+    await user.click(
+      within(row).getByRole("button", { name: /actions.runOne/ }),
+    )
+    expect(await screen.findByText(/modelsResult.truncated/)).toBeVisible()
+    expect(screen.queryByText(/modelCheck.missing/)).toBeNull()
+    await user.click(screen.getByRole("button", { name: /modelCheck.retry/ }))
+    await waitFor(() =>
+      expect(screen.queryByText(/modelsResult.truncated/)).toBeNull(),
+    )
+    expect(
+      screen.getByTestId(API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId),
+    ).toHaveTextContent("model")
+    expect(mockFetchOpenAICompatibleModelIds).toHaveBeenCalledTimes(2)
+  })
+
+  it("retries a truncated exact match inside the picker without a persistent notice", async () => {
+    const user = userEvent.setup()
+    mockFetchAnthropicModelCatalog
+      .mockResolvedValueOnce({ ids: ["model"], incomplete: true })
+      .mockResolvedValueOnce({ ids: ["model", "later"], incomplete: false })
+    render(
+      <VerifyApiCredentialProfileDialog
+        {...sessionProps}
+        initialRequestProfile={API_VERIFICATION_REQUEST_PROFILES.Claude}
+      />,
+    )
+    const picker = await screen.findByTestId(
+      API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId,
+    )
+    await user.click(picker)
+    expect(await screen.findByRole("option", { name: "model" })).toBeVisible()
+    expect(screen.getByText(/modelsResult.truncated/)).toBeVisible()
+    await user.keyboard("{Escape}")
+    expect(screen.queryByText(/modelsResult.truncated/)).toBeNull()
+    await user.click(picker)
+    await user.click(screen.getByRole("button", { name: /modelCheck.retry/ }))
+    expect(await screen.findByRole("option", { name: "later" })).toBeVisible()
+    expect(screen.queryByText(/modelsResult.truncated/)).toBeNull()
+    expect(picker).toHaveTextContent("model")
+  })
+
+  it("retains ordinary choices after a shorter partial probe", async () => {
+    mockFetchAnthropicModelCatalog.mockResolvedValueOnce({
+      ids: ["first", "second"],
+      incomplete: true,
+    })
+    mockRunApiVerificationProbe.mockResolvedValueOnce({
+      id: "models",
+      status: "pass",
+      latencyMs: 1,
+      summary: "Partial",
+      output: { modelIdsPreview: ["first"], pagination: { truncated: true } },
+    })
+    const { result } = renderHook(useProfileVerification, {
+      initialProps: {
+        ...sessionProps,
+        profile: { ...sessionProfile, apiType: API_TYPES.ANTHROPIC },
+      },
+    })
+    await waitFor(() => expect(result.current.incompleteCatalog).toBe(true))
+    await act(async () => {
+      await result.current.runSingleProbe("models")
+    })
+    expect(result.current.modelOptions).toEqual(["first", "second"])
+    expect(result.current.incompleteCatalog).toBe(true)
+    expect(result.current.fetchedModelCount).toBeNull()
+  })
+
+  it("keeps stale options alongside unique CLI choices after a failed refresh", async () => {
+    mockFetchAnthropicModelCatalog
+      .mockResolvedValueOnce({ ids: ["model", "old"], incomplete: true })
+      .mockRejectedValueOnce(new Error("Offline"))
+      .mockResolvedValueOnce({ ids: ["model", "fresh"], incomplete: false })
+    mockRunApiVerificationProbe.mockResolvedValueOnce({
+      id: "models",
+      status: "pass",
+      latencyMs: 1,
+      summary: "CLI",
+      output: { modelIdsPreview: ["model", "cli-only"] },
+    })
+    const { result } = renderHook(useProfileVerification, {
+      initialProps: {
+        ...sessionProps,
+        initialRequestProfile: API_VERIFICATION_REQUEST_PROFILES.Claude,
+      },
+    })
+    await waitFor(() => expect(result.current.incompleteCatalog).toBe(true))
+    await act(async () => {
+      await result.current.fetchModels(result.current.apiType)
+    })
+    await act(async () => {
+      await result.current.runSingleProbe("models")
+    })
+    expect(result.current.modelOptions).toEqual(["model", "old", "cli-only"])
+    expect(result.current.catalogIds).toEqual(["model", "old"])
+    expect(result.current.fetchModelsError).toBeTruthy()
+    expect(result.current.fetchedModelCount).toBeNull()
+    await act(async () => {
+      await result.current.fetchModels(result.current.apiType)
+    })
+    expect(result.current.modelOptions).toEqual(["model", "fresh"])
+    expect(result.current.modelId).toBe("model")
+    expect(result.current.fetchModelsError).toBeNull()
+  })
+
+  it("accepts a complete probe when the overlapping profile refresh fails first", async () => {
+    const refresh = createDeferred<string[]>()
+    const probe = createDeferred<ApiVerificationProbeResult>()
+    mockFetchOpenAICompatibleModelIds
+      .mockResolvedValueOnce(["model", "old"])
+      .mockReturnValueOnce(refresh.promise)
+    mockRunApiVerificationProbe.mockReturnValueOnce(probe.promise)
+    const { result } = renderHook(useProfileVerification, {
+      initialProps: sessionProps,
+    })
+    await waitFor(() => expect(result.current.fetchedModelCount).toBe(2))
+    let refreshing!: Promise<void>
+    let probing!: Promise<void>
+    act(() => {
+      refreshing = result.current.fetchModels(result.current.apiType)
+    })
+    act(() => {
+      probing = result.current.runSingleProbe("models")
+    })
+    await waitFor(() => expect(mockRunApiVerificationProbe).toHaveBeenCalled())
+    await act(async () => {
+      refresh.reject(new Error("Offline"))
+      await refreshing
+    })
+    expect(result.current.fetchModelsError).toBeTruthy()
+    await act(async () => {
+      probe.resolve({
+        id: "models",
+        status: "pass",
+        latencyMs: 1,
+        summary: "Recovered",
+        output: { modelIdsPreview: ["model", "new"] },
+      })
+      await probing
+    })
+    expect(result.current.modelOptions).toEqual(["model", "new"])
+    expect(result.current.fetchModelsError).toBeNull()
+  })
+
+  it("retains a complete profile catalog after a failed refresh and a partial probe", async () => {
+    mockFetchOpenAICompatibleModelIds
+      .mockResolvedValueOnce(["model", "other"])
+      .mockRejectedValueOnce(new Error("Offline"))
+    mockRunApiVerificationProbe.mockResolvedValueOnce({
+      id: "models",
+      status: "pass",
+      latencyMs: 1,
+      summary: "Preview",
+      output: { modelCount: 2, modelIdsPreview: ["other"] },
+    })
+    const { result } = renderHook(useProfileVerification, {
+      initialProps: sessionProps,
+    })
+    await waitFor(() => expect(result.current.fetchedModelCount).toBe(2))
+    await act(async () => {
+      await result.current.fetchModels(result.current.apiType)
+    })
+    await act(async () => {
+      await result.current.runSingleProbe("models")
+    })
+    expect(result.current.modelOptions).toEqual(["model", "other"])
+    expect(result.current.fetchModelsError).toBeTruthy()
+    expect(result.current.fetchedModelCount).toBeNull()
+    mockRunApiVerificationProbe.mockResolvedValueOnce({
+      id: "models",
+      status: "pass",
+      latencyMs: 1,
+      summary: "Recovered",
+      output: { modelIdsPreview: ["model", "new"] },
+    })
+    await act(async () => {
+      await result.current.runSingleProbe("models")
+    })
+    expect(result.current.modelOptions).toEqual(["model", "new"])
+    expect(result.current.fetchModelsError).toBeNull()
+  })
+
+  it.each([false, true])(
+    "keeps empty credential recovery alongside CLI suggestions (incomplete: %s)",
+    async (incomplete) => {
+      const user = userEvent.setup()
+      mockFetchAnthropicModelCatalog
+        .mockResolvedValueOnce({ ids: [], incomplete })
+        .mockResolvedValueOnce({ ids: ["model"], incomplete: false })
+      mockRunApiVerificationProbe.mockResolvedValueOnce({
+        id: "models",
+        status: "pass",
+        latencyMs: 1,
+        summary: "Simulated",
+        output: {
+          modelIdsPreview: [incomplete ? "model" : "model-latest", "cli-only"],
+        },
+      })
+      render(
+        <VerifyApiCredentialProfileDialog
+          {...sessionProps}
+          initialRequestProfile={API_VERIFICATION_REQUEST_PROFILES.Claude}
+        />,
+      )
+      const notice = incomplete ? /modelsResult.truncated/ : /modelCheck.empty/
+      await screen.findByText(notice)
+      const row = screen.getByTestId(
+        getApiCredentialProfileVerifyProbeTestId("models"),
+      )
+      await user.click(
+        within(row).getByRole("button", { name: /actions.runOne/ }),
+      )
+      const picker = screen.getByTestId(
+        API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId,
+      )
+      await user.click(picker)
+      expect(
+        await screen.findByRole("option", {
+          name: incomplete ? "model" : /model-latest/,
+        }),
+      ).toBeVisible()
+      if (!incomplete)
+        expect(screen.getByText(/modelCheck.related/)).toBeVisible()
+      expect(
+        await screen.findByRole("option", { name: "cli-only" }),
+      ).toBeVisible()
+      await user.keyboard("{Escape}")
+      expect(
+        within(picker).queryAllByTitle(/searchableSelect.fetchEmptyLabel/),
+      ).toHaveLength(incomplete ? 0 : 1)
+      expect(
+        within(picker).queryByTitle(/searchableSelect.fetchSuccess/),
+      ).toBeNull()
+      expect(screen.getByText(notice)).toBeVisible()
+      if (incomplete)
+        expect(screen.getByText(notice)).toHaveTextContent(
+          /requestProfiles.default/,
+        )
+      expect(screen.queryByText(/modelCheck.missing/)).toBeNull()
+      await user.click(screen.getByRole("button", { name: /modelCheck.retry/ }))
+      expect(
+        await within(picker).findByTitle(/searchableSelect.fetchSuccess/),
+      ).toBeVisible()
+      expect(picker).toHaveTextContent("model")
+      expect(screen.queryByText(notice)).toBeNull()
+    },
+  )
+
+  it.each(["failure", "truncated", "empty"])(
+    "keeps the credential lookup separate from a CLI result after %s",
+    async (outcome) => {
+      if (outcome === "failure") {
+        mockFetchAnthropicModelCatalog.mockRejectedValueOnce(
+          new Error("Offline"),
+        )
+      } else {
+        mockFetchAnthropicModelCatalog.mockResolvedValueOnce({
+          ids: outcome === "empty" ? [] : ["first-page"],
+          incomplete: outcome === "truncated",
+        })
+      }
+      const probe = {
+        id: "models",
+        status: "pass",
+        latencyMs: 1,
+        summary: "Models",
+      }
+      mockRunApiVerificationProbe
+        .mockResolvedValueOnce({
+          ...probe,
+          output: { modelIdsPreview: ["cli-only"] },
+        })
+        .mockResolvedValueOnce({
+          ...probe,
+          output: { modelIdsPreview: ["model", "default"] },
+        })
+      const { result } = renderHook(useProfileVerification, {
+        initialProps: {
+          ...sessionProps,
+          initialRequestProfile: API_VERIFICATION_REQUEST_PROFILES.Claude,
+        },
+      })
+      await waitFor(() => expect(result.current.isFetchingModels).toBe(false))
+      await act(async () => {
+        await result.current.runSingleProbe("models")
+      })
+      if (outcome === "failure")
+        expect(result.current.fetchModelsError).toBeTruthy()
+      if (outcome === "truncated") {
+        expect(result.current.incompleteCatalog).toBe(true)
+        expect(result.current.modelOptions).toEqual(["first-page"])
+      }
+      act(() =>
+        result.current.setRequestProfile(
+          API_VERIFICATION_REQUEST_PROFILES.Default,
+        ),
+      )
+      expect(result.current.modelId).toBe("model")
+      expect(result.current.modelOptions).not.toContain("cli-only")
+      if (outcome === "failure")
+        expect(result.current.fetchModelsError).toBeTruthy()
+      await act(async () => {
+        await result.current.runSingleProbe("models")
+      })
+      expect(result.current.modelOptions).toEqual(["model", "default"])
+      expect(result.current.fetchModelsError).toBeNull()
+      expect(result.current.fetchedModelCount).toBe(2)
+    },
+  )
+
+  it.each([true, false])(
+    "scopes a matching CLI fallback to its request settings (partial: %s)",
+    async (incomplete) => {
+      mockFetchAnthropicModelCatalog.mockRejectedValueOnce(new Error("Offline"))
+      mockRunApiVerificationProbe.mockResolvedValueOnce({
+        id: "models",
+        status: "pass",
+        latencyMs: 1,
+        summary: "CLI",
+        output: {
+          modelIdsPreview: ["model"],
+          pagination: { truncated: incomplete },
+        },
+      })
+      const { result } = renderHook(useProfileVerification, {
+        initialProps: {
+          ...sessionProps,
+          initialRequestProfile: API_VERIFICATION_REQUEST_PROFILES.Claude,
+        },
+      })
+      await waitFor(() => expect(result.current.fetchModelsError).toBeTruthy())
+      await act(async () => {
+        await result.current.runSingleProbe("models")
+      })
+      expect(result.current.modelOptions).toEqual(["model"])
+      expect(result.current.fetchedModelCount).toBeNull()
+      expect(result.current.fetchModelsError).toBeTruthy()
+      act(() => result.current.setRequestProfileEnhanced(true))
+      expect(result.current.modelOptions).toEqual([])
+      expect(result.current.fetchModelsError).toBeTruthy()
+      expect(result.current.modelId).toBe("model")
+    },
+  )
+
+  it("lets the stored-header catalog replace the CLI probe seed", async () => {
+    const pending = createDeferred<{ ids: string[]; incomplete: boolean }>()
+    mockFetchOpenAICompatibleModelIds.mockResolvedValueOnce(["model"])
+    mockFetchAnthropicModelCatalog.mockReturnValueOnce(pending.promise)
+    mockRunApiVerificationProbe.mockResolvedValueOnce({
+      id: "models",
+      status: "pass",
+      latencyMs: 1,
+      summary: "Simulated",
+      output: { modelIdsPreview: ["cli-only"] },
+    })
+    const { result } = renderHook(useProfileVerification, {
+      initialProps: sessionProps,
+    })
+    await waitFor(() => expect(result.current.fetchedModelCount).toBe(1))
+    act(() =>
+      result.current.setRequestProfile(
+        API_VERIFICATION_REQUEST_PROFILES.Claude,
+      ),
+    )
+    await act(async () => {
+      await result.current.runSingleProbe("models")
+    })
+    expect(result.current.modelOptions).toEqual(["cli-only"])
+    expect(result.current.isFetchingModels).toBe(true)
+    expect(mockFetchAnthropicModelCatalog).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        abortSignal: expect.objectContaining({ aborted: false }),
+      }),
+    )
+    await act(async () =>
+      pending.resolve({ ids: ["model", "other"], incomplete: false }),
+    )
+    expect(result.current.modelOptions).toEqual(["model", "other"])
+    expect(result.current.modelId).toBe("model")
+    expect(result.current.fetchedModelCount).toBe(2)
+  })
+
+  it("keeps an explicit refresh running when a probe does not replace the catalog", async () => {
+    const pending = createDeferred<string[]>()
+    mockFetchOpenAICompatibleModelIds
+      .mockResolvedValueOnce(["model", "old"])
+      .mockReturnValueOnce(pending.promise)
+    mockRunApiVerificationProbe.mockResolvedValueOnce({
+      id: "models",
+      status: "pass",
+      latencyMs: 1,
+      summary: "Probe",
+      output: { modelIdsPreview: ["other"] },
+    })
+    const { result } = renderHook(useProfileVerification, {
+      initialProps: sessionProps,
+    })
+    await waitFor(() => expect(result.current.fetchedModelCount).toBe(2))
+    act(() => {
+      void result.current.fetchModels(result.current.apiType)
+    })
+    await act(async () => {
+      await result.current.runSingleProbe("models")
+    })
+    expect(result.current.modelOptions).toEqual(["model", "old"])
+    expect(result.current.isFetchingModels).toBe(true)
+    await act(async () => pending.resolve(["model", "new"]))
+    expect(result.current.modelOptions).toEqual(["model", "new"])
+  })
+
+  it("replaces a partial probe catalog with the complete probe before discovery settles", async () => {
+    const pending = createDeferred<string[]>()
+    mockFetchOpenAICompatibleModelIds.mockReturnValueOnce(pending.promise)
+    const probe = {
+      id: "models",
+      status: "pass",
+      latencyMs: 1,
+      summary: "Models",
+    }
+    mockRunApiVerificationProbe
+      .mockResolvedValueOnce({
+        ...probe,
+        output: { modelCount: 2, modelIdsPreview: ["other"] },
+      })
+      .mockResolvedValueOnce({
+        ...probe,
+        output: { modelIdsPreview: ["other", "model"] },
+      })
+    const { result } = renderHook(useProfileVerification, {
+      initialProps: sessionProps,
+    })
+    await waitFor(() => expect(result.current.isFetchingModels).toBe(true))
+    await act(async () => {
+      await result.current.runSingleProbe("models")
+    })
+    expect(result.current.modelOptions).toEqual(["other"])
+    await act(async () => {
+      await result.current.runSingleProbe("models")
+    })
+    expect(result.current.modelOptions).toEqual(["other", "model"])
+    expect(result.current.fetchedModelCount).toBe(2)
+    await act(async () => pending.resolve(["stale"]))
+    expect(result.current.modelOptions).toEqual(["other", "model"])
+  })
+
+  it("keeps a successful models probe when an earlier discovery fails late", async () => {
+    const pending = createDeferred<string[]>()
+    mockFetchOpenAICompatibleModelIds.mockReturnValueOnce(pending.promise)
+    mockRunApiVerificationProbe.mockResolvedValueOnce({
+      id: "models",
+      status: "pass",
+      latencyMs: 1,
+      summary: "Fetched models",
+      output: { modelIdsPreview: ["model"] },
+    })
+    const { result } = renderHook(useProfileVerification, {
+      initialProps: sessionProps,
+    })
+    await waitFor(() => expect(result.current.isFetchingModels).toBe(true))
+    await act(async () => {
+      await result.current.runSingleProbe("models")
+    })
+    await act(async () => pending.reject(new Error("Offline")))
+    await waitFor(() => expect(result.current.isFetchingModels).toBe(false))
+    expect(result.current.fetchModelsError).toBeNull()
+    expect(result.current.fetchedModelCount).toBe(1)
+    expect(result.current.modelOptions).toEqual(["model"])
+  })
+
+  it("silently keeps an exact match when the current protocol's models probe recovers", async () => {
+    const user = userEvent.setup()
+    mockFetchAnthropicModelCatalog.mockRejectedValueOnce(new Error("Offline"))
+    mockRunApiVerificationProbe.mockResolvedValueOnce({
+      id: "models",
+      status: "pass",
+      latencyMs: 12,
+      summary: "Fetched models",
+      output: { modelCount: 2, modelIdsPreview: ["other", "model"] },
+    })
+    render(<VerifyApiCredentialProfileDialog {...sessionProps} />)
+    await screen.findByTestId(API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId)
+    await selectApiTypeOption(user)
+    expect(await screen.findByText(/modelCheck.failed/)).toBeVisible()
+    const row = screen.getByTestId(
+      getApiCredentialProfileVerifyProbeTestId("models"),
+    )
+    await user.click(
+      within(row).getByRole("button", { name: /actions.runOne/ }),
+    )
+    const picker = screen.getByTestId(
+      API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId,
+    )
+    expect(
+      await within(picker).findByTitle(/searchableSelect.fetchSuccess/),
+    ).toBeVisible()
+    expect(picker).toHaveTextContent("model")
+    expect(screen.queryByText(/modelCheck.found/)).toBeNull()
+    expect(screen.queryByText(/modelCheck.failed/)).toBeNull()
+    await user.click(picker)
+    expect(await screen.findByRole("option", { name: "other" })).toBeVisible()
+    expect(screen.queryByText(/searchableSelect.fetchFailed/)).toBeNull()
+  })
+
   it("auto-fills model id from the models probe output", async () => {
     const user = userEvent.setup()
 
@@ -1928,14 +2633,17 @@ describe("VerifyApiCredentialProfileDialog", () => {
     expect(within(modelSelect).getByText("claude-3-5-sonnet")).toBeVisible()
     expect(modelSelect).toHaveTextContent("claude-3-5-sonnet")
     expect(getApiTypeSelect()).toHaveValue(API_TYPES.OPENAI_COMPATIBLE)
-    expect(mockFetchAnthropicModelIds).not.toHaveBeenCalled()
+    expect(mockFetchAnthropicModelCatalog).not.toHaveBeenCalled()
   })
 
   it("allows temporarily switching apiType for profile verification", async () => {
     const user = userEvent.setup()
 
     mockFetchOpenAICompatibleModelIds.mockResolvedValueOnce(["gpt-4o-mini"])
-    mockFetchAnthropicModelIds.mockResolvedValueOnce(["claude-3-5-sonnet"])
+    mockFetchAnthropicModelCatalog.mockResolvedValueOnce({
+      ids: ["claude-3-5-sonnet"],
+      incomplete: false,
+    })
     mockRunApiVerificationProbe.mockResolvedValueOnce({
       id: "models",
       status: "pass",
@@ -1992,7 +2700,7 @@ describe("VerifyApiCredentialProfileDialog", () => {
     ).not.toBeInTheDocument()
 
     await waitFor(() =>
-      expect(mockFetchAnthropicModelIds).toHaveBeenCalledWith(
+      expect(mockFetchAnthropicModelCatalog).toHaveBeenCalledWith(
         expect.objectContaining({
           baseUrl: "https://example.com",
           apiKey: "sk-test",
@@ -2548,7 +3256,10 @@ describe("VerifyApiCredentialProfileDialog", () => {
       const user = userEvent.setup()
 
       mockFetchOpenAICompatibleModelIds.mockResolvedValue(["m0", "m1"])
-      mockFetchAnthropicModelIds.mockResolvedValue(["claude-3-5-sonnet"])
+      mockFetchAnthropicModelCatalog.mockResolvedValue({
+        ids: ["claude-3-5-sonnet"],
+        incomplete: false,
+      })
 
       const initialTarget = requireHistoryTarget(
         createProfileModelVerificationHistoryTarget("p-1", "m0"),

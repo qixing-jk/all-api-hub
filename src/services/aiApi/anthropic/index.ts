@@ -189,13 +189,21 @@ export async function discoverAnthropicModels(
   }
 }
 
-/** Fetches Anthropic model IDs for existing consumers. */
-export async function fetchAnthropicModelIds(
-  params: AnthropicAuthParams,
-): Promise<string[]> {
+/** Fetches Anthropic model IDs with pagination status. */
+export async function fetchAnthropicModelCatalog(params: AnthropicAuthParams) {
   const discovery = await discoverAnthropicModels(params)
   if (discovery.partialError) {
     throw new Error("Failed to fetch the complete Anthropic model list")
   }
-  return discovery.models.map(({ id }) => id)
+  return {
+    ids: discovery.models.map(({ id }) => id),
+    incomplete: discovery.truncated,
+  }
+}
+
+/** Fetches Anthropic model IDs for existing consumers. */
+export async function fetchAnthropicModelIds(
+  params: AnthropicAuthParams,
+): Promise<string[]> {
+  return (await fetchAnthropicModelCatalog(params)).ids
 }

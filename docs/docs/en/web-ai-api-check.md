@@ -36,6 +36,8 @@ Perform the following operations without leaving the current webpage:
 
 The dialog splits the credentials into `Base URL`, `API key`, `API type`, `Model ID`, `Test mode`, and `Client simulation`. Each probe on the right runs independently and shows its latency once it passes; when one fails, expand **"Execution result"** to read the raw request and response.
 
+Changing the API type or simulated client keeps the current model ID. If it isn’t listed, test it directly or choose a suggestion. You can retry both failed and empty lists. When you return to an API type, click its previous model name to restore it. Changing the URL or key clears the selection. Closing the panel clears the shortcuts.
+
 To **check the webpage**, select **Minimize** (—) in the title bar. You can scroll, expand instructions, or copy text. Use **Return to API testing** in the lower right to pick up where you left off. Tests keep running and you can stop them there. Opening a different selection lets you **Continue original test** or **Use new selection**. The latter replaces your draft and results once you stop the tests or they finish.
 
 **Closing** with ×, the backdrop, or Esc leaves no return button. The dialog draft stays in memory on this page only. The extension separately stores context capacity test summaries in local verification history even if you never save the credentials. Reopen with no selection or select the original `Base URL` and `API Key` to resume. Choose **Extract again** to discard the draft and start from the original selection. Using different credentials, closing after a successful save without further changes, reloading, or leaving the page clears the draft.

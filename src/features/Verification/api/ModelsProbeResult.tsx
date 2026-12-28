@@ -438,7 +438,7 @@ export function ModelsProbeResult({
             />
           </div>
         ) : null}
-        {modelContext?.modelId ? (
+        {modelContext?.modelId && (selectedIncluded || !output.incomplete) ? (
           <div className="flex flex-wrap items-center gap-2 text-xs break-all text-muted-foreground">
             {selectedIncluded
               ? t("modelsResult.currentIncluded", {
@@ -458,7 +458,7 @@ export function ModelsProbeResult({
               </Button>
             ) : null}
           </div>
-        ) : suggestedModelId ? (
+        ) : !modelContext?.modelId && suggestedModelId ? (
           <p className="flex flex-wrap items-center gap-2 text-xs">
             {t("modelsResult.suggested", { model: suggestedModelId })}
             <Button

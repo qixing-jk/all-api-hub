@@ -212,6 +212,25 @@
       "quotaCost": "Tính theo lượt",
       "video": "Tạo video và đợi tối đa hai phút để phát. Dừng chỉ kết thúc việc chờ tại máy; tác vụ trên máy chủ có thể tiếp tục và phát sinh phí."
     },
+    "modelCheck": {
+      "browse": "Chọn từ danh sách",
+      "check": "Kiểm tra danh sách mô hình",
+      "empty": "{{protocol}} không trả về mô hình nào. Bạn vẫn có thể thử trực tiếp {{model}}.",
+      "enhancementReset": "Việc đổi ứng dụng khách đã tắt mô phỏng CLI nâng cao.",
+      "failed": "Không tải được danh sách mô hình {{protocol}}. Bạn vẫn có thể thử trực tiếp {{model}}.",
+      "lastUsed": "Dùng lần trước",
+      "loading": "Đã giữ {{model}}. Đang kiểm tra danh sách {{protocol}}…",
+      "missing": "Không tìm thấy {{model}} trong danh sách {{protocol}}. Bạn vẫn có thể thử trực tiếp.",
+      "notSuggested": "{{model}} không nằm trong các gợi ý của khóa này.",
+      "previous": "Mô hình dùng lần trước với {{protocol}}",
+      "related": "Cùng dòng",
+      "resultsReset": "Việc đổi cấu hình đã đặt lại kết quả kiểm tra trước đó.",
+      "retry": "Tải lại danh sách",
+      "suggested": "{{model}} được đề xuất cho khóa này.",
+      "unchecked": "Đã giữ {{model}}. Chưa kiểm tra danh sách {{protocol}}.",
+      "use": "Dùng {{model}}",
+      "variant": "Không tìm thấy {{model}} trong danh sách {{protocol}}. Chọn mô hình cùng dòng hoặc thử trực tiếp ID này."
+    },
     "modelSelector": {
       "discoveredModels": "Mô hình đã phát hiện",
       "suggestedModels": "Mô hình gợi ý"

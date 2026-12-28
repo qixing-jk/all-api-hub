@@ -208,7 +208,7 @@ export function resolveModelTestModality(
 
 /** Preserve upstream order among text-capable candidates; non-text-only lists keep their first model. */
 export function pickDefaultVerificationModelId(
-  modelIds: string[],
+  modelIds: readonly string[],
 ): string | undefined {
   return (
     modelIds.find(
