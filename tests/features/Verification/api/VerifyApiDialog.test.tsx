@@ -2384,6 +2384,59 @@ describe("VerifyApiDialog", () => {
     expect(result.current.persistedSummary).toBeNull()
   })
 
+  it.each(["missing", "empty", "failed"])(
+    "avoids direct test advice for APIONE inventory-only models (%s)",
+    async (scenario) => {
+      const { account } = setupApione()
+      mockRunApiVerificationProbe.mockResolvedValue({
+        id: PROBE.Models,
+        status: scenario === "failed" ? STATUS.Fail : STATUS.Pass,
+        latencyMs: 1,
+        summary: "Inventory",
+        output: {
+          modelIdsPreview: scenario === "missing" ? ["deepseek-v4-flash"] : [],
+        },
+      })
+      render(
+        <VerifyApiDialog
+          isOpen
+          onClose={vi.fn()}
+          account={account}
+          initialModelId="veo-3-unlisted"
+          modelCatalog={apioneModels}
+        />,
+      )
+      const row = await screen.findByTestId("verify-probe-models")
+      const run = within(row).getByRole("button", { name: /actions.runOne/ })
+      await waitFor(() => expect(run).toBeEnabled())
+      await userEvent.setup().click(run)
+      await screen.findByText(/actions.retry/)
+      expect(
+        screen.queryAllByText(
+          /modelsResult.currentMissing|modelCheck\.(missing|empty|failed|variant)/,
+        ),
+      ).toHaveLength(0)
+      if (scenario === "missing") {
+        expect(
+          screen.getAllByText(/modelsResult.inventoryMissing/),
+        ).toHaveLength(2)
+        fireEvent.change(screen.getByRole("textbox", { name: /meta.model$/ }), {
+          target: { value: "unlisted-text" },
+        })
+        expect(screen.getByText(/modelsResult.currentMissing/)).toBeVisible()
+      } else {
+        expect(
+          screen.getByText(
+            scenario === "failed"
+              ? /modelCheck.inventoryFailed/
+              : /summaries.noModelsReturned/,
+          ),
+        ).toBeVisible()
+        expect(screen.getByText(/modelCheck.retry/)).toBeVisible()
+      }
+    },
+  )
+
   it("checks only the key inventory without marking an unsupported generation model as tested", async () => {
     const { account, key } = setupApione()
     const modelId = "gemini-3.1-flash-tts-preview"

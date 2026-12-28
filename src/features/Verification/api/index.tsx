@@ -253,6 +253,7 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
           running={isRunning}
           model={{
             modelId,
+            modelsOnly: controller.modelModality === MODELS_ONLY,
             onModelChange: setModelId,
             options: suggestedModelOptions,
             disabled: !canClose || isLoadingRuntimeKeys,

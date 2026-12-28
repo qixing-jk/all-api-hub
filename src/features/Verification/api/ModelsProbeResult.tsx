@@ -444,9 +444,14 @@ export function ModelsProbeResult({
               ? t("modelsResult.currentIncluded", {
                   model: modelContext.modelId,
                 })
-              : t("modelsResult.currentMissing", {
-                  model: modelContext.modelId,
-                })}
+              : t(
+                  modelContext.modelsOnly
+                    ? "modelsResult.inventoryMissing"
+                    : "modelsResult.currentMissing",
+                  {
+                    model: modelContext.modelId,
+                  },
+                )}
             {selectedIncluded ? (
               <Button
                 size="sm"
