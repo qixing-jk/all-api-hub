@@ -18,7 +18,14 @@ export function createNewApiTokenInteraction(
   origin: string,
 ): NewApiTokenInteraction {
   return {
-    async verify(input, operation, request) {
+    async prepareOAuth(request) {
+      await assertSiteTabOrigin(tabId, origin)
+      return tokenSessionRequest<Record<string, unknown>>(request, {
+        endpoint: ENDPOINTS.STATUS,
+        operationSemantics: API_OPERATION_SEMANTICS.Read,
+      })
+    },
+    async verify(input, operation, request, oauth) {
       await assertSiteTabOrigin(tabId, origin)
       if (input.method === METHODS.OAUTH) {
         const { verifyNewApiTokenOAuth } = await import("./oauthBrowser")
@@ -28,6 +35,7 @@ export function createNewApiTokenInteraction(
           input.provider,
           operation,
           request,
+          oauth,
         )
       }
       const challenge = await tokenSessionRequest<{

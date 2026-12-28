@@ -2,7 +2,10 @@ import { z } from "zod"
 
 import { encryptNewApiPassword } from "~/services/apiService/newApiFamily/passwordEncryption"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
-import { composeAbortSignals } from "~/services/apiTransport/abortableTask"
+import {
+  composeAbortSignals,
+  runAbortableTask,
+} from "~/services/apiTransport/abortableTask"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import {
   API_DIRECT_REQUEST_REASONS,
@@ -22,8 +25,10 @@ import {
   NEW_API_TOKEN_VERIFICATION_METHODS as METHODS,
   NEW_API_TOKEN_NAME_MAX_LENGTH,
   NEW_API_TOKEN_OPERATION_SCOPES as OPERATION_SCOPES,
+  NEW_API_TOKEN_OAUTH_STAGES as STAGES,
   NEW_API_TOKEN_VERIFICATION_ERRORS as VERIFICATION_ERRORS,
 } from "./protocol"
+import { isTokenSessionRejected, isTokenTabDisconnected } from "./sessionError"
 import {
   tokenSessionRequest,
   type NewApiTokenSessionRequest,
@@ -130,7 +135,25 @@ export interface NewApiCreatedToken {
   id: number
   verified: boolean
 }
+
+type TokenOAuthStage = (typeof STAGES)[keyof typeof STAGES]
+export type TokenOAuthProgress =
+  | { stage: Exclude<TokenOAuthStage, typeof STAGES.AUTHORIZING> }
+  | {
+      stage: typeof STAGES.AUTHORIZING
+      focus: () => Promise<void>
+      focusFailed?: boolean
+    }
+export type ReportTokenOAuthProgress = (progress: TokenOAuthProgress) => void
+
+export interface TokenOAuthContext {
+  status?: Record<string, unknown>
+  report?: ReportTokenOAuthProgress
+}
+
 export interface NewApiTokenInteraction {
+  recover?(signal?: AbortSignal): Promise<{ token: string; sessionId: string }>
+  prepareOAuth?(request: ApiServiceRequest): Promise<Record<string, unknown>>
   verify(
     input: Extract<
       NewApiTokenVerification,
@@ -148,6 +171,7 @@ export interface NewApiTokenInteraction {
           context: { token_id: number }
         },
     request: ApiServiceRequest,
+    oauth?: TokenOAuthContext,
   ): Promise<NewApiTokenProof>
 }
 
@@ -200,13 +224,20 @@ export class NewApiAccessTokenCreation {
   }
 
   /** Uses the provider transport without credential recovery or ambient Cookie fallback. */
-  private read<T>(endpoint: string, options?: RequestInit): Promise<T> {
-    return tokenSessionRequest<T>(this.request, { endpoint, options })
+  private read<T>(
+    endpoint: string,
+    { signal, ...options }: RequestInit = {},
+  ): Promise<T> {
+    return tokenSessionRequest<T>(
+      { ...this.request, abortSignal: signal ?? this.request.abortSignal },
+      { endpoint, options },
+    )
   }
 
   /** Confirm the remote identity before exposing account-specific grant choices. */
-  async load(): Promise<NewApiTokenCapabilities> {
-    const user = await this.read<{ id: unknown }>(ENDPOINTS.SELF)
+  async load(signal?: AbortSignal): Promise<NewApiTokenCapabilities> {
+    const user = await this.read<{ id: unknown }>(ENDPOINTS.SELF, { signal })
+    signal?.throwIfAborted()
     if (!this.expectedUserId || String(user?.id) !== this.expectedUserId) {
       throw new ApiError(
         "Account identity changed",
@@ -216,12 +247,13 @@ export class NewApiAccessTokenCreation {
       )
     }
     const [catalog, verification] = await Promise.all([
-      this.read(ENDPOINTS.CATALOG),
+      this.read(ENDPOINTS.CATALOG, { signal }),
       this.read(
         `${ENDPOINTS.VERIFICATION_METHODS}?scope=${OPERATION_SCOPES.GENERATE}`,
+        { signal },
       ),
     ])
-    await this.observeUncertainIssuance()
+    await this.observeUncertainIssuance(signal)
     return {
       catalog: catalogSchema.parse(catalog),
       verification: verificationSchema
@@ -303,6 +335,7 @@ export class NewApiAccessTokenCreation {
     verification: NewApiTokenCapabilities["verification"],
     operation: Parameters<NewApiTokenInteraction["verify"]>[1],
     operationRequest: ApiServiceRequest,
+    oauth?: TokenOAuthContext,
   ) {
     if (
       !verification.methods.some(
@@ -324,6 +357,7 @@ export class NewApiAccessTokenCreation {
         input,
         operation,
         operationRequest,
+        oauth,
       )
     } else {
       const fields =
@@ -440,16 +474,56 @@ export class NewApiAccessTokenCreation {
     })
   }
 
+  /** Retry only read-only setup. State allocation and everything after it are single-use. */
+  private async prepareCreation(
+    input: NewApiTokenVerification,
+    signal?: AbortSignal,
+  ) {
+    const oauth = input.method === METHODS.OAUTH
+    const read = async () => {
+      signal?.throwIfAborted()
+      const capabilities = await this.load(oauth ? signal : undefined)
+      signal?.throwIfAborted()
+      const status = oauth
+        ? await this.interaction?.prepareOAuth?.({
+            ...this.request,
+            abortSignal: signal,
+          })
+        : undefined
+      return { capabilities, status }
+    }
+    try {
+      return await read()
+    } catch (error) {
+      signal?.throwIfAborted()
+      if (
+        !oauth ||
+        !this.interaction?.recover ||
+        !(isTokenSessionRejected(error) || isTokenTabDisconnected(error))
+      )
+        throw error
+      const session = await this.interaction.recover(signal)
+      signal?.throwIfAborted()
+      this.request = {
+        ...this.request,
+        auth: { ...this.request.auth, accessToken: session.token },
+        newApiSessionId: session.sessionId,
+      }
+      return read()
+    }
+  }
+
   /** Verify the final operation and dispatch issuance exactly once for this session. */
   async create(
     rawDraft: NewApiTokenDraft,
     input: NewApiTokenVerification,
+    report?: ReportTokenOAuthProgress,
   ): Promise<NewApiCreatedToken> {
     if (this.inFlight) throw new Error(CREATION_ERRORS.BUSY)
     if (this.uncertain) throw new NewApiTokenCreationUncertainError()
     if (this.created) return this.verifyCreated()
     return this.runOperation(async (signal) => {
-      const operationRequest = { ...this.request, abortSignal: signal }
+      report?.({ stage: STAGES.CONNECTING })
       const draft = draftSchema.parse(rawDraft)
       if (!draft.scopes.includes(ACCESS_SCOPES.PROFILE_READ))
         throw new Error(CREATION_ERRORS.PROFILE_REQUIRED)
@@ -460,7 +534,13 @@ export class NewApiAccessTokenCreation {
           Math.floor(Date.now() / 1000) + MIN_TOKEN_EXPIRY_SECONDS
       )
         throw new Error(CREATION_ERRORS.EXPIRY_INVALID)
-      const capabilities = await this.load()
+      // Race only read-only OAuth setup. Once verification starts, let the
+      // normal proof and issuance logic account for any dispatched operation.
+      const { capabilities, status } = await runAbortableTask(
+        () => this.prepareCreation(input, signal),
+        { signals: input.method === METHODS.OAUTH ? [signal] : [] },
+      )
+      const operationRequest = { ...this.request, abortSignal: signal }
       signal?.throwIfAborted()
       if (this.uncertain) throw new NewApiTokenCreationUncertainError()
       const allowed = new Set(
@@ -478,12 +558,15 @@ export class NewApiAccessTokenCreation {
           context: { scopes: draft.scopes, expires_at: draft.expires_at },
         },
         operationRequest,
+        { status, report },
       )
+      report?.({ stage: STAGES.ISSUING })
       const issue = () => this.issueWithProof(draft, proof, operationRequest)
       const created = await (this.journal
         ? this.journal.whileIssuing(issue)
         : issue())
       try {
+        report?.({ stage: STAGES.CHECKING })
         return await this.checkCreatedToken(signal)
       } catch {
         return { ...created }
@@ -556,8 +639,10 @@ export class NewApiAccessTokenCreation {
     return created
   }
 
-  private async observeUncertainIssuance() {
-    if (await this.journal?.pending()) this.uncertain = true
+  private async observeUncertainIssuance(signal?: AbortSignal) {
+    const pending = await this.journal?.pending()
+    signal?.throwIfAborted()
+    if (pending) this.uncertain = true
   }
 
   /** Preserve the journal marker when the server may have accepted issuance. */

@@ -22,6 +22,7 @@ import { synchronizeDahlWebsiteKeyNames } from "~/services/apiService/dahl/keyNa
 import {
   isTokenSessionContentErrorCode,
   NewApiTokenSessionError,
+  NEW_API_TOKEN_SESSION_ERRORS as SESSION_ERRORS,
 } from "~/services/apiService/newApiFamily/accessTokens/sessionError"
 import {
   handleClearNewApiOAuthEvidence,
@@ -47,6 +48,7 @@ import {
   handlePrepareSub2ApiOAuth,
 } from "~/services/apiService/sub2api/oauth/content"
 import { showAccessTokenCue } from "~/services/browsingContext/newApiAccessTokenPage/cue"
+import { detectAliyunWafChallenge } from "~/services/protectionBypass/aliyunWaf"
 import { onRuntimeMessage } from "~/utils/browser/runtimeMessages"
 
 import { handleCheckAliyunGuard } from "./handlers/aliyunGuard"
@@ -55,6 +57,22 @@ import {
   handleSub2ApiBrowserSession,
   isSub2ApiSessionSender,
 } from "./handlers/sub2apiBrowserSession"
+import { detectCapChallengePage } from "./utils/capGuard"
+import { detectCloudflareChallengePage } from "./utils/cloudflareGuard"
+
+/** Navigation can replace the page after the tab checks. Only report the site's own challenges. */
+function checkTokenRecoveryPage(expectedOrigin: unknown) {
+  if (expectedOrigin !== location.origin)
+    throw new NewApiTokenSessionError(SESSION_ERRORS.UNAVAILABLE)
+  if (
+    detectCapChallengePage().isChallenge ||
+    detectCloudflareChallengePage().isChallenge ||
+    detectAliyunWafChallenge(document).isChallenge
+  )
+    throw new NewApiTokenSessionError(SESSION_ERRORS.CHALLENGE)
+  if (document.readyState === "loading")
+    throw new NewApiTokenSessionError(SESSION_ERRORS.UNAVAILABLE)
+}
 
 /**
  * Registers content-script message handlers for fetching storage data,
@@ -66,26 +84,39 @@ export function setupContentMessageHandlers() {
   return onRuntimeMessage((request, sender, sendResponse) => {
     if (
       request.action === RuntimeActionIds.ContentPrepareNewApiTokenSession ||
+      request.action === RuntimeActionIds.ContentCancelNewApiTokenSession ||
       request.action === RuntimeActionIds.ContentNewApiTokenPasskey ||
       request.action === RuntimeActionIds.ContentCancelNewApiTokenPasskey
     ) {
       void import("~/services/apiService/newApiFamily/accessTokens/content")
         .then(async (module) => {
           if (
-            request.action === RuntimeActionIds.ContentCancelNewApiTokenPasskey
+            request.action ===
+              RuntimeActionIds.ContentCancelNewApiTokenPasskey ||
+            request.action === RuntimeActionIds.ContentCancelNewApiTokenSession
           ) {
-            module.cancelNewApiTokenPasskey(
-              request.expectedOrigin,
-              request.requestId,
-            )
+            const cancel =
+              request.action ===
+              RuntimeActionIds.ContentCancelNewApiTokenSession
+                ? module.cancelNewApiTokenSession
+                : module.cancelNewApiTokenPasskey
+            cancel(request.expectedOrigin, request.requestId)
             sendResponse({ success: true })
             return
           }
+          if (
+            request.action ===
+              RuntimeActionIds.ContentPrepareNewApiTokenSession &&
+            request.checkPage === true
+          )
+            checkTokenRecoveryPage(request.expectedOrigin)
           const data =
             request.action === RuntimeActionIds.ContentPrepareNewApiTokenSession
               ? await module.prepareNewApiTokenSession(
                   request.expectedOrigin,
                   request.expectedIdentity,
+                  request.requestId,
+                  request.reconnect === true,
                 )
               : await module.requestNewApiTokenPasskey(
                   request.expectedOrigin,
@@ -231,15 +262,24 @@ export function setupContentMessageHandlers() {
       return false
     }
 
-    if (request.action === RuntimeActionIds.ContentCheckCapGuard) {
-      return handleCheckCapGuard(request, sendResponse)
-    }
-
-    if (request.action === RuntimeActionIds.ContentCheckCloudflareGuard) {
-      return handleCheckCloudflareGuard(request, sendResponse)
-    }
-    if (request.action === RuntimeActionIds.ContentCheckAliyunGuard) {
-      return handleCheckAliyunGuard(sendResponse)
+    if (
+      request.action === RuntimeActionIds.ContentCheckCapGuard ||
+      request.action === RuntimeActionIds.ContentCheckCloudflareGuard ||
+      request.action === RuntimeActionIds.ContentCheckAliyunGuard
+    ) {
+      // A retry can reach a different document than the one the tab API reported.
+      const reply =
+        request.includeOrigin === true
+          ? (result: unknown) =>
+              sendResponse(
+                Object.assign({}, result, { origin: location.origin }),
+              )
+          : sendResponse
+      if (request.action === RuntimeActionIds.ContentCheckCapGuard)
+        return handleCheckCapGuard(request, reply)
+      if (request.action === RuntimeActionIds.ContentCheckCloudflareGuard)
+        return handleCheckCloudflareGuard(request, reply)
+      return handleCheckAliyunGuard(reply)
     }
 
     if (request.action === RuntimeActionIds.ContentWaitForTurnstileToken) {

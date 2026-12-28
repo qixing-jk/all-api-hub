@@ -1,7 +1,11 @@
 import { expect, it, vi } from "vitest"
 
 import * as content from "~/services/apiService/newApiFamily/accessTokens/content"
-import { rememberVerifiedNewApiDashboardSession } from "~/services/apiService/newApiFamily/passwordUi"
+import {
+  readNewApiDashboardSessionAuth,
+  rememberVerifiedNewApiDashboardSession,
+} from "~/services/apiService/newApiFamily/passwordUi"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 
 it.each([
   ["wrong origin", "https://other.test", "42"],
@@ -85,6 +89,148 @@ it.each([
   },
 )
 
+it.each([
+  ["<html>Gateway</html>", {}, "AUTH_SESSION_UNAVAILABLE"],
+  [
+    JSON.stringify({
+      success: false,
+      message: "Verification",
+      code: "ROBOT_CHALLENGE",
+    }),
+    {},
+    "SITE_CHALLENGE",
+  ],
+  ["<html>Challenge</html>", { "cf-mitigated": "challenge" }, "SITE_CHALLENGE"],
+  [JSON.stringify({ notice: "proxy" }), {}, "AUTH_SESSION_UNAVAILABLE"],
+  [JSON.stringify({ message: "Unauthorized" }), {}, "AUTH_SESSION_UNAVAILABLE"],
+  [JSON.stringify({ code: 401 }), {}, "AUTH_SESSION_UNAVAILABLE"],
+  [
+    JSON.stringify({ code: 401, message: "Unauthorized" }),
+    {},
+    "AUTH_SESSION_UNAVAILABLE",
+  ],
+  [
+    JSON.stringify({ code: "401", message: "Gateway error" }),
+    {},
+    "AUTH_SESSION_UNAVAILABLE",
+  ],
+  [
+    JSON.stringify({ success: false, code: "401" }),
+    {},
+    "AUTH_SESSION_UNAVAILABLE",
+  ],
+] as const)(
+  "does not refresh a cached identity on an unattributed 401 (%s)",
+  async (body, headers, code) => {
+    rememberVerifiedNewApiDashboardSession({
+      token: "old",
+      sessionId: "old-session",
+      user: { id: 43 },
+      expiresAt: Date.now() / 1000 + 300,
+    })
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(body, { status: 401, headers }))
+    vi.stubGlobal("fetch", fetch)
+    await expect(
+      content.prepareNewApiTokenSession(location.origin, "43"),
+    ).rejects.toThrow(code)
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/api/user/self"])
+  },
+)
+
+it.each([
+  [401, { "cf-mitigated": "challenge" }, "SITE_CHALLENGE"],
+  [502, {}, "AUTH_SESSION_UNAVAILABLE"],
+] as const)(
+  "does not use a manual reconnect to refresh past a %s protection or gateway error",
+  async (status, headers, code) => {
+    rememberVerifiedNewApiDashboardSession({
+      token: "old",
+      sessionId: "old-session",
+      user: { id: 43 },
+      expiresAt: Date.now() / 1000 + 300,
+    })
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response("<html>Proxy</html>", { status, headers }),
+      )
+    vi.stubGlobal("fetch", fetch)
+    await expect(
+      content.prepareNewApiTokenSession(location.origin, "43", undefined, true),
+    ).rejects.toThrow(code)
+    expect(fetch).toHaveBeenCalledOnce()
+  },
+)
+
+it.each([
+  { success: false, code: "ACCOUNT_IDENTITY_MISMATCH", message: "Wrong user" },
+  { success: false, code: "REQUEST_PROOF_INVALID", message: "Invalid proof" },
+  { success: false, code: "ACCOUNT_IDENTITY_MISMATCH" },
+  { error: { type: "new_api_error", code: "REQUEST_PROOF_INVALID" } },
+  { code: 40101 },
+  { success: false, code: "401_INVALID_PROOF" },
+])(
+  "does not refresh on manual reconnect after a specific 401 rejection %j",
+  async (body) => {
+    rememberVerifiedNewApiDashboardSession({
+      token: "old",
+      sessionId: "old-session",
+      user: { id: 43 },
+      expiresAt: Date.now() / 1000 + 300,
+    })
+    const fetch = vi
+      .fn()
+      .mockImplementation(async () => Response.json(body, { status: 401 }))
+    vi.stubGlobal("fetch", fetch)
+    await expect(
+      content.prepareNewApiTokenSession(location.origin, "43", undefined, true),
+    ).rejects.toThrow("AUTH_SESSION_UNAVAILABLE")
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/api/user/self"])
+    expect(
+      readNewApiDashboardSessionAuth(location.origin)?.data.session.sid,
+    ).toBe("old-session")
+  },
+)
+
+it.each([
+  [401, "SITE_LOGIN_REQUIRED"],
+  [405, "SCOPED_TOKEN_UNSUPPORTED"],
+] as const)(
+  "reports the actual refresh rejection (%s) after an unattributed 401",
+  async (status, code) => {
+    rememberVerifiedNewApiDashboardSession({
+      token: "old",
+      sessionId: "old-session",
+      user: { id: 43 },
+      expiresAt: Date.now() / 1000 + 300,
+    })
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response("<html>Gateway</html>", { status: 401 }),
+      )
+      .mockResolvedValueOnce(
+        Response.json(
+          { success: false, message: "Session expired" },
+          { status },
+        ),
+      )
+    vi.stubGlobal("fetch", fetch)
+    await expect(
+      content.prepareNewApiTokenSession(location.origin, "43", undefined, true),
+    ).rejects.toThrow(code)
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      "/api/user/self",
+      "/api/user/auth/refresh",
+    ])
+    expect(
+      readNewApiDashboardSessionAuth(location.origin)?.data.session.sid,
+    ).toBe("old-session")
+  },
+)
+
 it("distinguishes a self response without a valid session from a different account", async () => {
   const fetch = vi
     .fn()
@@ -107,35 +253,150 @@ it("distinguishes a self response without a valid session from a different accou
   ).rejects.toThrow("AUTH_SESSION_UNAVAILABLE")
 })
 
-it("reacquires and checks the same identity when the cached session is rejected", async () => {
+it("does not refresh after a cancelled cached identity read returns a late 401", async () => {
   rememberVerifiedNewApiDashboardSession({
-    token: "old",
+    token: "cached",
+    sessionId: "cached-session",
+    user: { id: 51 },
     expiresAt: Date.now() / 1000 + 300,
-    sessionId: "old-session",
-    user: { id: 42 },
   })
-  const fetch = vi
-    .fn()
-    .mockResolvedValueOnce(new Response("{}", { status: 401 }))
-    .mockResolvedValueOnce(
+  const late = createDeferred<Response>()
+  const fetch = vi.fn().mockReturnValueOnce(late.promise)
+  vi.stubGlobal("fetch", fetch)
+  const pending = content.prepareNewApiTokenSession(
+    location.origin,
+    "51",
+    "old",
+  )
+  content.cancelNewApiTokenSession(location.origin, "old")
+  late.resolve(
+    Response.json({ success: false, message: "Expired" }, { status: 401 }),
+  )
+  await expect(pending).rejects.toMatchObject({ name: "AbortError" })
+  expect(fetch).toHaveBeenCalledExactlyOnceWith(
+    "/api/user/self",
+    expect.objectContaining({
+      signal: expect.objectContaining({ aborted: true }),
+    }),
+  )
+  expect(
+    readNewApiDashboardSessionAuth(location.origin)?.data.session.sid,
+  ).toBe("cached-session")
+})
+
+it.each(["refresh", "identity"])(
+  "keeps the retry's verified session when the cancelled %s returns late",
+  async (stage) => {
+    const id = stage === "refresh" ? 52 : 53
+    const session = (token: string) =>
       Response.json({
         success: true,
         data: {
-          access_token: "renewed",
+          access_token: token,
           token_type: "Bearer",
           access_expires_at: Date.now() / 1000 + 300,
-          session: { sid: "new-session", current: true },
-          user: { id: 42 },
+          session: { sid: token, current: true },
+          user: { id },
         },
+      })
+    const identity = () => Response.json({ success: true, data: { id } })
+    const started = createDeferred<void>()
+    const late = createDeferred<Response>()
+    const fetch = vi.fn()
+    if (stage === "identity") fetch.mockResolvedValueOnce(session("B"))
+    fetch
+      .mockImplementationOnce(() => {
+        started.resolve()
+        return late.promise
+      })
+      .mockResolvedValueOnce(session("C"))
+      .mockResolvedValueOnce(identity())
+    vi.stubGlobal("fetch", fetch)
+
+    const prepare = (requestId: string) =>
+      content.prepareNewApiTokenSession(location.origin, String(id), requestId)
+    const old = prepare("old")
+    await started.promise
+    content.cancelNewApiTokenSession(location.origin, "old")
+    const retry = prepare("retry")
+    content.cancelNewApiTokenSession(location.origin, "old")
+    content.cancelNewApiTokenSession("https://other.test", "retry")
+    await expect(retry).resolves.toMatchObject({ token: "C" })
+    late.resolve(stage === "refresh" ? session("B") : identity())
+    await expect(old).rejects.toMatchObject({ name: "AbortError" })
+    expect(fetch).toHaveBeenCalledTimes(stage === "refresh" ? 3 : 4)
+    expect(
+      readNewApiDashboardSessionAuth(location.origin)?.data.session.sid,
+    ).toBe("C")
+  },
+)
+
+it.each([
+  ["expired", { success: false, message: "Expired" }, 42],
+  ["manual reconnect after gateway 401", "<html>Gateway</html>", 42],
+  ["standalone message", { message: "Unauthorized" }, 42],
+  ["numeric status", { code: 401 }, 42],
+  ["status with message", { code: "401", message: "Unauthorized" }, 42],
+  ["string status", { success: false, code: "401" }, 42],
+  ["numeric status then account switch", { code: 401 }, 7],
+  ["string status then account switch", { success: false, code: "401" }, 7],
+] as const)(
+  "rechecks the renewed bearer before replacing the cached session (%s)",
+  async (scenario, rejection, selfId) => {
+    rememberVerifiedNewApiDashboardSession({
+      token: "old",
+      expiresAt: Date.now() / 1000 + 300,
+      sessionId: "old-session",
+      user: { id: 42 },
+    })
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        typeof rejection === "string"
+          ? new Response(rejection, { status: 401 })
+          : Response.json(rejection, { status: 401 }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          success: true,
+          data: {
+            access_token: "renewed",
+            token_type: "Bearer",
+            access_expires_at: Date.now() / 1000 + 300,
+            session: { sid: "new-session", current: true },
+            user: { id: 42 },
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({ success: true, data: { id: selfId } }),
+      )
+    vi.stubGlobal("fetch", fetch)
+    const open = content.prepareNewApiTokenSession(
+      location.origin,
+      "42",
+      undefined,
+      scenario !== "expired",
+    )
+    if (selfId === 42)
+      await expect(open).resolves.toMatchObject({ token: "renewed" })
+    else await expect(open).rejects.toThrow("ACCOUNT_IDENTITY_MISMATCH")
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      "/api/user/self",
+      "/api/user/auth/refresh",
+      "/api/user/self",
+    ])
+    expect(fetch).toHaveBeenLastCalledWith(
+      "/api/user/self",
+      expect.objectContaining({
+        headers: { Authorization: "Bearer renewed" },
       }),
     )
-    .mockResolvedValueOnce(Response.json({ success: true, data: { id: 42 } }))
-  vi.stubGlobal("fetch", fetch)
-  expect(
-    (await content.prepareNewApiTokenSession(location.origin, "42")).token,
-  ).toBe("renewed")
-  expect(fetch).toHaveBeenCalledTimes(3)
-})
+    expect(
+      readNewApiDashboardSessionAuth(location.origin)?.data.session.sid,
+    ).toBe(selfId === 42 ? "new-session" : "old-session")
+  },
+)
 
 it.each([42, 7])(
   "refreshes a cached session for a different account and checks the returned identity (%s)",

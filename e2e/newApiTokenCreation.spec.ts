@@ -380,7 +380,10 @@ test("the New API connection error offers recovery in the dialog footer", async 
   })
   await context.route(`${origin}/api/user/auth/refresh`, (route) =>
     refreshError
-      ? route.fulfill({ status: refreshError, json: { success: false } })
+      ? route.fulfill({
+          status: refreshError,
+          json: { success: false, message: "Sign in required" },
+        })
       : route.fallback(),
   )
   await context.route(`${origin}/api/user/access_tokens**`, (route) => {
@@ -433,7 +436,9 @@ test("the New API connection error offers recovery in the dialog footer", async 
     const dialog = await autoDetectAccountFromAddDialog(page, origin)
     const footer = dialog.dialog.locator('[data-slot="modal-footer"]')
     const openSite = footer.getByRole("button", { name: "Open site page" })
-    const retry = footer.getByRole("button", { name: "Retry", exact: true })
+    const retry = footer.getByRole("button", {
+      name: /^(Retry|Reconnect website session)$/,
+    })
     const back = dialog.dialog.getByRole("button", { name: "Back to account" })
     const createInExtension = footer.getByRole("button", {
       name: "Create token in extension",
@@ -442,7 +447,8 @@ test("the New API connection error offers recovery in the dialog footer", async 
     refreshError = 401
     await createInExtension.click()
     const sessionError = dialog.dialog.getByRole("alert").filter({
-      hasText: "Could not connect to your site session.",
+      hasText:
+        "Sign in to token-connection-error.example.invalid with account ID 1",
     })
     await expect(sessionError).toHaveAttribute("data-slot", "inline-message")
     await expect(sessionError).toHaveAttribute("data-tone", "warning")
@@ -463,6 +469,13 @@ test("the New API connection error offers recovery in the dialog footer", async 
       id: "token-creation-session-failed",
       extensionDir,
       views: tokenSetupViews,
+      assertView: async () => {
+        if ((page.viewportSize()?.width ?? 0) !== 340) return
+        const openBox = await openSite.boundingBox()
+        const retryBox = await retry.boundingBox()
+        expect(openBox?.width).toBe(retryBox?.width)
+        expect(openBox?.x).toBe(retryBox?.x)
+      },
     })
     await openSite.click()
     await expect

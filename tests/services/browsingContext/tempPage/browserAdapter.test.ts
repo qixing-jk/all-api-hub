@@ -163,6 +163,41 @@ describe("browserAdapter", () => {
       await waiting
     })
 
+    it("rechecks a redirected interactive site document until its URL and time origin are stable", async () => {
+      vi.useFakeTimers()
+      const redirected = url + "?dashboard"
+      const getTab = vi.spyOn(browserApi_tabs, "getTab").mockResolvedValue({
+        ...loading,
+        url: "https://other.example/account",
+      })
+      const document = {
+        url: redirected,
+        readyState: "interactive",
+        timeOrigin: 2,
+      }
+      const read = vi
+        .spyOn(browserApi_runtimeMessages, "sendTabMessageWithRetry")
+        .mockResolvedValueOnce({ ...document, timeOrigin: 1 })
+        .mockResolvedValue(document)
+      const ready = vi.fn()
+      const waiting = waitForTabDocumentReady(1, url, {
+        probeInteractiveImmediately: true,
+        allowLoadedRedirect: true,
+      }).then(ready)
+      await vi.advanceTimersByTimeAsync(100)
+      const pending = { ...loading, url: redirected, pendingUrl: redirected }
+      getTab.mockResolvedValue(pending)
+      await vi.advanceTimersByTimeAsync(100)
+      expect(read).not.toHaveBeenCalled()
+      getTab.mockResolvedValue({ ...loading, url: redirected })
+      await vi.advanceTimersByTimeAsync(700)
+      expect(ready).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(500)
+      expect(ready).toHaveBeenCalledOnce()
+      expect(checkTempContextProtectionGuards).toHaveBeenCalledTimes(2)
+      await waiting
+    })
+
     it("keeps verification active through a same-URL replacement until the new document is stable", async () => {
       vi.useFakeTimers()
       const tab = vi.spyOn(browserApi_tabs, "getTab").mockResolvedValue({

@@ -9,6 +9,40 @@ vi.mock("~/utils/browser/runtimeMessages", () => ({
 }))
 beforeEach(() => vi.resetAllMocks())
 
+it.each(["blocked", "clear", "unknown"] as const)(
+  "attributes only blocking replies to their own origin when the site is %s",
+  async (site) => {
+    const expectedOrigin = "https://site.example"
+    vi.mocked(sendTabMessageWithRetry).mockImplementation(
+      async (_id, message) => {
+        const { action, includeOrigin } = message as {
+          action: string
+          includeOrigin?: boolean
+        }
+        if (action === RuntimeActionIds.ContentCheckCapGuard)
+          return {
+            success: true,
+            passed: false,
+            origin: includeOrigin ? "https://other.example" : undefined,
+          }
+        return {
+          success: true,
+          passed: site === "clear",
+          origin:
+            includeOrigin && site !== "unknown" ? expectedOrigin : undefined,
+        }
+      },
+    )
+    await expect(
+      checkTempContextProtectionGuards({ tabId: 1, expectedOrigin }),
+    ).resolves.toMatchObject({
+      passed: false,
+      verificationRequired: true,
+      verificationMatchesOrigin: site === "blocked",
+    })
+  },
+)
+
 it("waits for an Aliyun challenge to clear even when other guards pass", async () => {
   let blocked = true
   vi.mocked(sendTabMessageWithRetry).mockImplementation(

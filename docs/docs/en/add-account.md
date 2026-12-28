@@ -126,6 +126,10 @@ If auto detection identifies a New API account and asks for an access token, cho
 1. Choose the token permissions and expiration. Click **Verify and create token** and follow the verification steps offered by the site.
 2. The extension verifies the token and fills it into the account form. Review the account details and click **Save Account**.
 
+For third-party verification, leave the original site tab open and authorize in the new tab. In the extension, choose **Go to authorization** to return to that tab, or cancel. After you authorize, the extension confirms the authorization, creates the token and checks it.
+
+Before authorization starts, the extension can try once to reconnect to the same account in the original tab. If it cannot confirm your sign-in, your entries are kept. Open the site, complete any security check or sign in to the indicated account as prompted, then reconnect. If the authorization tab closes, times out or returns no confirmation, start a new verification. If a token may already have been created, review the existing tokens first to avoid duplicates.
+
 ![Confirming the account after the extension verifies and fills in the token](../static/image/en/new-api-token-ready-to-save.png)
 
 While the token is valid and has the required permissions, the extension can refresh the account after you sign out of the site. You can also paste a complete token you already have, or choose **Get from site** to copy or create one there and paste it back.

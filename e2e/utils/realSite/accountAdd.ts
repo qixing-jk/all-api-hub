@@ -20,7 +20,7 @@ type ServiceWorker = Awaited<ReturnType<typeof getServiceWorker>>
 
 export type AccountAddDialog = ReturnType<typeof getAccountAddDialog>
 
-function getAccountAddDialog(page: Page) {
+export function getAccountAddDialog(page: Page) {
   const dialog = page.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.accountDialog)
 
   return {

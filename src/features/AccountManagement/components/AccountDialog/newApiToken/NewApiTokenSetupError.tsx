@@ -20,7 +20,7 @@ export function NewApiTokenSetupError({
   children?: ReactNode
 }) {
   const buttons = actions && (
-    <div className="flex flex-wrap items-center justify-end gap-2">
+    <div className="flex flex-wrap items-center justify-end gap-2 max-sm:[&>button:not(:only-child)]:w-full">
       {actions}
     </div>
   )

@@ -12,6 +12,7 @@ import { HTTP_METHODS } from "~/services/apiTransport/httpMethods"
 import {
   checkTempContextProtectionGuards,
   ProtectionPageTimeoutError,
+  TabLoadTimeoutError,
 } from "~/services/browsingContext/tempPage/tempContextProtectionGuards"
 import { createDeploymentProbeMemory } from "~/services/core/deploymentProbeMemory"
 import {
@@ -493,6 +494,8 @@ type ProtectedTabWaitOptions = {
   requestId?: string
   origin?: string
   signal?: AbortSignal
+  /** Restore the receiver once, inside the same deadline as the document probes. */
+  prepareForProbe?: (signal: AbortSignal) => Promise<void>
   /** Tracks the current document read, protection check and stability check. */
   onProbeActive?: (active: boolean) => void
   /** Report challenges immediately, but only clear them after stable readiness. */
@@ -520,7 +523,7 @@ export function waitForTabDocumentReady(
   url: string,
   meta?: ProtectedTabWaitOptions & {
     allowLoadedRedirect?: boolean
-    /** Allow an interactive document at this exact URL before subresources finish. */
+    /** Probe before subresources finish. With redirects enabled, follow same-origin changes only. */
     probeInteractiveImmediately?: boolean
     timeoutMs?: number
   },
@@ -584,6 +587,8 @@ function waitForProtectedTab(
   return new Promise((resolve, reject) => {
     let settled = false
     let verificationRequired = false
+    let verificationMatchesOrigin: boolean | undefined
+    let preparation: AbortController | undefined
     let retry: ReturnType<typeof setTimeout> | undefined
     const finish = (error?: unknown) => {
       if (settled) return
@@ -591,8 +596,10 @@ function waitForProtectedTab(
       clearTimeout(timeout)
       clearTimeout(retry)
       meta?.signal?.removeEventListener("abort", cancel)
-      if (error) reject(error)
-      else {
+      if (error) {
+        preparation?.abort()
+        reject(error)
+      } else {
         resolve()
         meta?.onVerification?.(false)
       }
@@ -610,8 +617,9 @@ function waitForProtectedTab(
           verificationRequired
             ? new ProtectionPageTimeoutError(
                 t("messages:background.pageLoadTimeout"),
+                verificationMatchesOrigin,
               )
-            : new Error(t("messages:background.pageLoadTimeout")),
+            : new TabLoadTimeoutError(t("messages:background.pageLoadTimeout")),
         )
       },
       loadTimeout + (document ? DOCUMENT_FALLBACK_BUDGET_MS : 0),
@@ -644,6 +652,11 @@ function waitForProtectedTab(
     const checkStatus = async () => {
       if (settled) return
       try {
+        if (!attempts && meta?.prepareForProbe) {
+          preparation = new AbortController()
+          await meta.prepareForProbe(preparation.signal)
+          if (settled) return
+        }
         meta?.onProbeActive?.(true)
         const tab: browser.tabs.Tab & { pendingUrl?: string } =
           await getTab(tabId)
@@ -666,16 +679,20 @@ function waitForProtectedTab(
           tab.status === "complete" &&
           (!document ||
             (!tab.pendingUrl &&
-              (document.probeInteractiveImmediately
-                ? current?.href === document.target.href
-                : document.allowLoadedRedirect ||
-                  (current?.origin === document.target.origin &&
+              (document.allowLoadedRedirect ||
+                (document.probeInteractiveImmediately
+                  ? current?.href === document.target.href
+                  : current?.origin === document.target.origin &&
                     current.pathname === document.target.pathname))))
         const canProbeInteractive =
           document &&
           tab.status === "loading" &&
           !tab.pendingUrl &&
-          current?.href === document.target.href &&
+          current &&
+          (current.href === document.target.href ||
+            (document.probeInteractiveImmediately &&
+              document.allowLoadedRedirect &&
+              current.origin === document.target.origin)) &&
           (Date.now() >= fallbackAt || cached?.url === current.href)
         const readyState =
           loaded && current
@@ -711,12 +728,14 @@ function waitForProtectedTab(
             const result = await checkTempContextProtectionGuards({
               tabId,
               requestId: meta?.requestId,
+              expectedOrigin: meta?.origin,
             })
             capPassed = result.capPassed
             cloudflarePassed = result.cloudflarePassed
             aliyunPassed = result.aliyunPassed
             passed = result.passed
             verificationRequired = result.verificationRequired
+            verificationMatchesOrigin = result.verificationMatchesOrigin
             if (!settled && verificationRequired) meta?.onVerification?.(true)
           } catch (error) {
             logger.warn("Guard checks via content script failed", error)
@@ -792,6 +811,7 @@ function waitForProtectedTab(
           scheduleRecheck(100)
         }
       } catch (error) {
+        if (settled) return
         clearTimeout(timeout)
         logTempWindow("waitForTabCompleteError", {
           tabId,

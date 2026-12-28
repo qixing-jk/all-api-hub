@@ -7,6 +7,7 @@ import { onRuntimeMessage } from "~/utils/browser/runtimeMessages"
 import { executeIsolatedFunction } from "~/utils/browser/scripting"
 import {
   createTab,
+  focusTab,
   onTabRemoved,
   removeTab,
   updateTab,
@@ -19,7 +20,11 @@ import {
   NEW_API_TOKEN_OAUTH_MARKER,
   type NewApiTokenOAuthMarker,
 } from "./callback"
-import type { NewApiTokenInteraction, NewApiTokenProof } from "./creation"
+import type {
+  NewApiTokenInteraction,
+  NewApiTokenProof,
+  TokenOAuthContext,
+} from "./creation"
 import {
   buildTokenVerificationAuthorizationUrl,
   newApiTokenOAuthCallbackPath,
@@ -27,6 +32,7 @@ import {
 } from "./oauth"
 import {
   NEW_API_TOKEN_ENDPOINTS as ENDPOINTS,
+  NEW_API_TOKEN_OAUTH_STAGES as STAGES,
   NEW_API_TOKEN_VERIFICATION_ERRORS as VERIFICATION_ERRORS,
 } from "./protocol"
 import { tokenSessionRequest } from "./sessionRequest"
@@ -42,13 +48,16 @@ export async function verifyNewApiTokenOAuth(
   provider: string,
   operation: Parameters<NewApiTokenInteraction["verify"]>[1],
   request: ApiServiceRequest,
+  oauth?: TokenOAuthContext,
 ): Promise<NewApiTokenProof> {
   const source = await assertSiteTabOrigin(tabId, origin)
-  const status = await tokenSessionRequest<Record<string, unknown>>(request, {
-    endpoint: ENDPOINTS.STATUS,
-    operationSemantics: API_OPERATION_SEMANTICS.Read,
-    options: { method: "GET" },
-  })
+  const status =
+    oauth?.status ??
+    (await tokenSessionRequest<Record<string, unknown>>(request, {
+      endpoint: ENDPOINTS.STATUS,
+      operationSemantics: API_OPERATION_SEMANTICS.Read,
+      options: { method: "GET" },
+    }))
   const state = await tokenSessionRequest<{
     flow_token: string
     expires_at: number
@@ -78,7 +87,8 @@ export async function verifyNewApiTokenOAuth(
     windowId: source.windowId,
     ...(source.cookieStoreId ? { cookieStoreId: source.cookieStoreId } : {}),
   })
-  if (tab?.id == null) throw new Error("OAUTH_TAB_UNAVAILABLE")
+  if (tab?.id == null)
+    throw new Error(VERIFICATION_ERRORS.OAUTH_TAB_UNAVAILABLE)
   const ownedTabId = tab.id
   const requestId = crypto.randomUUID()
   try {
@@ -109,7 +119,8 @@ export async function verifyNewApiTokenOAuth(
       ).catch(() => false)
       if (!installed) await sleep(MARKER_INSTALL_RETRY_MS)
     }
-    if (installed !== true) throw new Error("OAUTH_CALLBACK_UNAVAILABLE")
+    if (installed !== true)
+      throw new Error(VERIFICATION_ERRORS.OAUTH_CALLBACK_UNAVAILABLE)
     const callback = await new Promise<NewApiTokenOAuthCallback>(
       (resolve, reject) => {
         let settled = false
@@ -161,7 +172,7 @@ export async function verifyNewApiTokenOAuth(
             typeof value.code !== "string" ||
             !value.code
           )
-            finish(new Error("OAUTH_CALLBACK_INVALID"))
+            finish(new Error(VERIFICATION_ERRORS.OAUTH_CALLBACK_INVALID))
           else finish({ state: value.state, code: value.code })
         }
         const timer = setTimeout(
@@ -175,12 +186,26 @@ export async function verifyNewApiTokenOAuth(
         const removeTabListener = onTabRemoved(onRemoved)
         request.abortSignal?.addEventListener("abort", onAbort, { once: true })
         if (request.abortSignal?.aborted) onAbort()
-        else
+        else {
+          const focus = async () => {
+            if (settled) return
+            // Activation can fail while the tab is still usable. Its removal
+            // listener owns cancellation, and a late result must not rewind progress.
+            const focusFailed = await focusTab(tab).then(
+              () => false,
+              () => true,
+            )
+            if (!settled)
+              oauth?.report?.({ stage: STAGES.AUTHORIZING, focus, focusFailed })
+          }
+          oauth?.report?.({ stage: STAGES.AUTHORIZING, focus })
           void updateTab(ownedTabId, { url: authorizationUrl }).catch(() =>
-            finish(new Error("OAUTH_NAVIGATION_FAILED")),
+            finish(new Error(VERIFICATION_ERRORS.OAUTH_NAVIGATION_FAILED)),
           )
+        }
       },
     )
+    oauth?.report?.({ stage: STAGES.CONFIRMING })
     await assertSiteTabOrigin(tabId, origin)
     if (Date.now() >= state.expires_at * 1000)
       throw new Error(VERIFICATION_ERRORS.OAUTH_TIMEOUT)
