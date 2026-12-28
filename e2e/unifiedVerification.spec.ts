@@ -39,9 +39,11 @@ test("API and CLI shortcuts share the workspace with CLI presets only", async ({
     for await (const chunk of request) chunks.push(chunk)
     const body = JSON.parse(Buffer.concat(chunks).toString())
     captures.push({ path: request.url!, headers: request.headers, body })
-    // A successful Codex tool call and failures from the other protocols
+    // Native Responses calls and failures from the other protocols
     // exercise partial compatibility without contacting a paid provider.
     if (request.url === "/v1/responses" && body.tools?.[0]?.name) {
+      const text =
+        body.text?.format?.type === "json_schema" ? '{"ok":true}' : "OK"
       response.end(
         JSON.stringify({
           id: "resp-test",
@@ -49,16 +51,27 @@ test("API and CLI shortcuts share the workspace with CLI presets only", async ({
           created_at: 0,
           model: "gpt-quality",
           status: "completed",
-          output: [
-            {
-              type: "function_call",
-              id: "fc-test",
-              call_id: "call-test",
-              name: body.tools[0].name,
-              arguments: JSON.stringify({ location: "Paris" }),
-              status: "completed",
-            },
-          ],
+          output:
+            body.tool_choice === "auto"
+              ? [
+                  {
+                    type: "message",
+                    id: "msg-test",
+                    role: "assistant",
+                    status: "completed",
+                    content: [{ type: "output_text", text, annotations: [] }],
+                  },
+                ]
+              : [
+                  {
+                    type: "function_call",
+                    id: "fc-test",
+                    call_id: "call-test",
+                    name: body.tools[0].name,
+                    arguments: "{}",
+                    status: "completed",
+                  },
+                ],
           usage: { input_tokens: 10, output_tokens: 10, total_tokens: 20 },
         }),
       )
@@ -172,6 +185,23 @@ test("API and CLI shortcuts share the workspace with CLI presets only", async ({
     await expect(tool).toContainText("Pass")
     expect(captures).toHaveLength(2)
     expect(captures[1]!.path).toBe("/v1/responses")
+    expect(captures[1]!.body.tool_choice).toBe("required")
+    const structured = page.getByTestId(
+      getApiCredentialProfileVerifyProbeTestId("structured-output"),
+    )
+    for (const row of [ordinaryTest, structured]) {
+      await row.getByTestId(IDS.verifyProbeRunButton).click()
+      await expect(row).toContainText("Pass")
+    }
+    expect(captures.slice(2)).toMatchObject(
+      [ordinaryTest, structured].map(() => ({
+        path: "/v1/responses",
+        body: { tools: [{ name: "verify_tool" }], tool_choice: "auto" },
+      })),
+    )
+    expect(captures[3]!.body.text).toMatchObject({
+      format: { type: "json_schema" },
+    })
     await page.getByRole("switch", { name: "Enhanced CLI simulation" }).click()
     await page.getByRole("combobox", { name: "API type", exact: true }).click()
     await page
@@ -191,13 +221,13 @@ test("API and CLI shortcuts share the workspace with CLI presets only", async ({
     await expect(page.getByTestId("verification-config")).toContainText(
       "compatibility may be limited",
     )
-    expect(captures).toHaveLength(2)
+    expect(captures).toHaveLength(4)
     await tool.getByTestId(IDS.verifyProbeRunButton).click()
     await expect(tool).toContainText("Fail")
-    expect(captures).toHaveLength(3)
-    expect(captures[2]!.path).toBe("/v1/chat/completions")
-    expect(captures[2]!.headers["originator"]).toBe("codex_cli_rs")
-    expect(captures[2]!.headers["x-fixture"]).toBe("unified")
+    expect(captures).toHaveLength(5)
+    expect(captures[4]!.path).toBe("/v1/chat/completions")
+    expect(captures[4]!.headers["originator"]).toBe("codex_cli_rs")
+    expect(captures[4]!.headers["x-fixture"]).toBe("unified")
     await client.click()
     await page
       .getByRole("option", { name: "Ordinary API", exact: true })
@@ -212,7 +242,7 @@ test("API and CLI shortcuts share the workspace with CLI presets only", async ({
       .getByRole("button", { name: "Run routine tests", exact: true })
       .click()
     await expect(page.getByTestId(IDS.verifyDialogCloseButton)).toBeEnabled()
-    expect(captures.length).toBeGreaterThan(3)
+    expect(captures.length).toBeGreaterThan(5)
     for (const capture of captures) {
       expect(JSON.stringify(capture.body)).not.toContain(
         "Read the following reference text.",

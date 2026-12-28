@@ -3,6 +3,12 @@ import { describe, expect, it, vi } from "vitest"
 
 import { runApiVerificationProbe } from "~/services/verification/aiApiVerification/apiVerificationService"
 import { translateApiVerificationSummary } from "~/services/verification/aiApiVerification/i18n"
+import {
+  API_TYPES,
+  API_VERIFICATION_MODES as MODES,
+  API_VERIFICATION_PROBE_IDS as PROBES,
+  API_VERIFICATION_PROBE_STATUSES as STATUS,
+} from "~/services/verification/aiApiVerification/types"
 import { server } from "~~/tests/msw/server"
 
 function anthropicEventStream(events: unknown[]) {
@@ -13,7 +19,42 @@ function anthropicEventStream(events: unknown[]) {
 }
 
 describe("AI API verification HTTP routing", () => {
-  it.each(["streaming", "non-streaming"] as const)(
+  it.each(Object.values(MODES))(
+    "reports the last HTTP status after SDK retries for %s",
+    async (mode) => {
+      let attempts = 0
+      const baseUrl = "https://retry-status.example.invalid"
+      const message = "This endpoint only allows Claude Code clients"
+      server.use(
+        http.post(baseUrl + "/v1/chat/completions", () => {
+          attempts++
+          return HttpResponse.json(
+            { error: { message } },
+            {
+              status: attempts === 1 ? 502 : 503,
+              headers: { "retry-after-ms": "1" },
+            },
+          )
+        }),
+      )
+      const result = await runApiVerificationProbe({
+        baseUrl,
+        apiKey: "synthetic",
+        apiType: API_TYPES.OPENAI_COMPATIBLE,
+        modelId: "test",
+        probeId: PROBES.TextGeneration,
+        mode,
+      })
+      expect(attempts).toBe(3)
+      expect(result).toMatchObject({
+        status: STATUS.Fail,
+        summary: expect.stringContaining(message),
+        output: { inferredHttpStatus: 503 },
+      })
+    },
+  )
+
+  it.each(Object.values(MODES))(
     "preserves Vercel credit-card recovery details in the displayed %s failure",
     async (mode) => {
       const message =
@@ -33,13 +74,13 @@ describe("AI API verification HTTP routing", () => {
       const result = await runApiVerificationProbe({
         baseUrl: "https://vercel-gateway.example.invalid",
         apiKey: "sk-synthetic",
-        apiType: "openai-compatible",
+        apiType: API_TYPES.OPENAI_COMPATIBLE,
         modelId: "openai/gpt-test",
-        probeId: "text-generation",
+        probeId: PROBES.TextGeneration,
         mode,
       })
       expect(result).toMatchObject({
-        status: "fail",
+        status: STATUS.Fail,
         summary: safeMessage,
         summaryKey: "verifyDialog.summaries.forbidden",
         output: { inferredHttpStatus: 403 },
@@ -65,8 +106,8 @@ describe("AI API verification HTTP routing", () => {
     const result = await runApiVerificationProbe({
       baseUrl: "https://model-order.example.com",
       apiKey: "test",
-      apiType: "openai-compatible",
-      probeId: "models",
+      apiType: API_TYPES.OPENAI_COMPATIBLE,
+      probeId: PROBES.Models,
     })
     expect(result).toMatchObject({
       status: "pass",
@@ -92,12 +133,12 @@ describe("AI API verification HTTP routing", () => {
     const result = await runApiVerificationProbe({
       baseUrl,
       apiKey: "test",
-      apiType: "openai-compatible",
-      probeId: "models",
+      apiType: API_TYPES.OPENAI_COMPATIBLE,
+      probeId: PROBES.Models,
     })
 
     expect(result).toMatchObject({
-      status: "fail",
+      status: STATUS.Fail,
       summary: message,
       output: { failureKind: "upstream" },
     })
@@ -152,9 +193,9 @@ describe("AI API verification HTTP routing", () => {
     const result = await runApiVerificationProbe({
       baseUrl: "https://chat-stream.example.invalid",
       apiKey: "sk-synthetic",
-      apiType: "openai-compatible",
+      apiType: API_TYPES.OPENAI_COMPATIBLE,
       modelId: "chat-model",
-      probeId: "text-generation",
+      probeId: PROBES.TextGeneration,
     })
 
     expect(result, result.summary).toMatchObject({
@@ -200,11 +241,11 @@ describe("AI API verification HTTP routing", () => {
     await expect(
       runApiVerificationProbe({
         baseUrl: "https://volcengine-coding-plan.example.invalid/api/coding/v3",
-        mode: "non-streaming",
+        mode: MODES.NonStreaming,
         apiKey: "sk-synthetic",
-        apiType: "openai-compatible",
+        apiType: API_TYPES.OPENAI_COMPATIBLE,
         modelId: "coding-model",
-        probeId: "text-generation",
+        probeId: PROBES.TextGeneration,
       }),
     ).resolves.toMatchObject({
       id: "text-generation",
@@ -243,17 +284,17 @@ describe("AI API verification HTTP routing", () => {
     await runApiVerificationProbe({
       baseUrl: "https://ark.cn-beijing.volces.com/api/compatible",
       apiKey: "sk-synthetic",
-      apiType: "anthropic",
+      apiType: API_TYPES.ANTHROPIC,
       modelId: "claude-test",
-      probeId: "text-generation",
+      probeId: PROBES.TextGeneration,
     })
 
     await runApiVerificationProbe({
       baseUrl: "https://ark.cn-beijing.volces.com/api/compatible",
       apiKey: "sk-synthetic",
-      apiType: "anthropic",
+      apiType: API_TYPES.ANTHROPIC,
       modelId: "claude-test",
-      probeId: "text-generation",
+      probeId: PROBES.TextGeneration,
     })
 
     expect(authHeaders).toEqual([
@@ -287,9 +328,9 @@ describe("AI API verification HTTP routing", () => {
     await runApiVerificationProbe({
       baseUrl: "https://anthropic-compatible.example.invalid",
       apiKey: "sk-synthetic",
-      apiType: "anthropic",
+      apiType: API_TYPES.ANTHROPIC,
       modelId: "claude-test",
-      probeId: "text-generation",
+      probeId: PROBES.TextGeneration,
     })
 
     expect(authHeaders).toEqual([
@@ -358,9 +399,9 @@ describe("AI API verification HTTP routing", () => {
       runApiVerificationProbe({
         baseUrl: "https://anthropic-stream.example.invalid",
         apiKey: "sk-synthetic",
-        apiType: "anthropic",
+        apiType: API_TYPES.ANTHROPIC,
         modelId: "deepseek-test",
-        probeId: "text-generation",
+        probeId: PROBES.TextGeneration,
       }),
     ).resolves.toMatchObject({
       id: "text-generation",
@@ -431,9 +472,9 @@ describe("AI API verification HTTP routing", () => {
       runApiVerificationProbe({
         baseUrl: "https://anthropic-tool-stream.example.invalid",
         apiKey: "sk-synthetic",
-        apiType: "anthropic",
+        apiType: API_TYPES.ANTHROPIC,
         modelId: "deepseek-test",
-        probeId: "tool-calling",
+        probeId: PROBES.ToolCalling,
       }),
     ).resolves.toMatchObject({
       id: "tool-calling",

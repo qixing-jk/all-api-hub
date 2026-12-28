@@ -1,7 +1,3 @@
-import { jsonSchema, tool } from "ai"
-
-import type { VerificationProgressCallback } from "~/services/verification/aiApiVerification/generationProgress"
-
 import { nowMs, okLatency } from "../probeTiming"
 import { createModel } from "../providers"
 import {
@@ -9,41 +5,23 @@ import {
   API_VERIFICATION_PROBE_IDS,
   API_VERIFICATION_PROBE_STATUSES,
 } from "../types"
-import type {
-  ApiVerificationApiType,
-  ApiVerificationMode,
-  ApiVerificationProbePromptOverrides,
-  ApiVerificationProbeResult,
-  ApiVerificationRequestProfile,
-} from "../types"
+import type { ApiVerificationProbeResult } from "../types"
+import { getProbeFailureDetails, getProbeSecrets, isAbortError } from "../utils"
+import { verificationTools } from "../verificationTool"
 import {
-  buildSafeProbeFailureDiagnostics,
-  isAbortError,
-  toSanitizedErrorSummary,
-} from "../utils"
+  VERIFICATION_TOOL_CHOICES,
+  VERIFY_TOOL_DESCRIPTION,
+  VERIFY_TOOL_INPUT_SCHEMA,
+  VERIFY_TOOL_NAME,
+} from "../verificationToolSchema"
 import { runProbeGeneration } from "./probeGeneration"
 import { resolveProbePrompt } from "./probePrompts"
+import {
+  getGenerationConnection,
+  type GenerationProbeParams,
+} from "./probeTransport"
 
-type RunToolCallingProbeParams = {
-  baseUrl: string
-  apiKey: string
-  requestHeaders?: Record<string, string>
-  requestProfile?: ApiVerificationRequestProfile
-  requestProfileEnhanced?: boolean
-  apiType: ApiVerificationApiType
-  modelId: string
-  mode?: ApiVerificationMode
-  probePromptOverrides?: ApiVerificationProbePromptOverrides
-  onProgress?: VerificationProgressCallback
-  abortSignal?: AbortSignal
-}
-
-const VERIFY_TOOL_NAME = "verify_tool"
-const VERIFY_TOOL_DESCRIPTION = "Return a timestamp string."
-const VERIFY_TOOL_INPUT_SCHEMA = {
-  type: "object",
-  properties: {},
-} as const
+const TOOL_PREVIEW_LIMIT = 20
 
 /**
  * Check whether the verification tool was called in the AI SDK result.
@@ -66,101 +44,64 @@ function toolCalled(result: {
  * Tool/function calling probe.
  */
 export async function runToolCallingProbe(
-  params: RunToolCallingProbeParams,
+  params: GenerationProbeParams,
 ): Promise<ApiVerificationProbeResult> {
   const startedAt = nowMs()
   const mode = params.mode ?? API_VERIFICATION_MODES.Streaming
-  const secretsToRedact = [
-    params.apiKey,
-    ...Object.values(params.requestHeaders ?? {}),
-  ]
+  const secretsToRedact = getProbeSecrets(params)
   const prompt = resolveProbePrompt(
     API_VERIFICATION_PROBE_IDS.ToolCalling,
     params.probePromptOverrides,
   )!
 
-  try {
-    const model = createModel({
-      baseUrl: params.baseUrl,
-      apiKey: params.apiKey,
-      ...(params.requestHeaders
-        ? { requestHeaders: params.requestHeaders }
-        : {}),
-      apiType: params.apiType,
-      requestProfile: params.requestProfile,
-      requestProfileEnhanced: params.requestProfileEnhanced,
-      modelId: params.modelId,
-    })
-
-    const verifyTool = tool({
+  const input = {
+    apiType: params.apiType,
+    baseUrl: params.baseUrl,
+    modelId: params.modelId,
+    prompt,
+    tool: {
+      name: VERIFY_TOOL_NAME,
       description: VERIFY_TOOL_DESCRIPTION,
-      inputSchema: jsonSchema<Record<string, never>>(VERIFY_TOOL_INPUT_SCHEMA),
-      execute: async () => ({ now: new Date().toISOString() }),
-    })
+      inputSchema: VERIFY_TOOL_INPUT_SCHEMA,
+    },
+    toolChoice: VERIFICATION_TOOL_CHOICES.Required,
+  }
+
+  try {
+    const model = createModel(getGenerationConnection(params))
 
     const result = await runProbeGeneration(
       {
         model,
         prompt,
-        tools: { [VERIFY_TOOL_NAME]: verifyTool },
-        toolChoice: "required",
+        tools: verificationTools,
+        toolChoice: input.toolChoice,
         onProgress: params.onProgress,
         abortSignal: params.abortSignal,
       },
       mode,
+      secretsToRedact,
     )
 
-    if (!toolCalled(result)) {
-      return {
-        id: API_VERIFICATION_PROBE_IDS.ToolCalling,
-        mode,
-        status: API_VERIFICATION_PROBE_STATUSES.Fail,
-        latencyMs: okLatency(startedAt),
-        summary: "No tool call detected (model may not support tools)",
-        summaryKey: "verifyDialog.summaries.noToolCallDetected",
-        input: {
-          apiType: params.apiType,
-          baseUrl: params.baseUrl,
-          modelId: params.modelId,
-          prompt,
-          tool: {
-            name: VERIFY_TOOL_NAME,
-            description: VERIFY_TOOL_DESCRIPTION,
-            inputSchema: VERIFY_TOOL_INPUT_SCHEMA,
-          },
-          toolChoice: "required",
-        },
-        output: {
-          text: (result as any).text ?? null,
-          toolCalls: (result.toolCalls ?? []).slice(0, 20),
-          toolResults: (result.toolResults ?? []).slice(0, 20),
-        },
-      }
-    }
-
+    const called = toolCalled(result)
     return {
       id: API_VERIFICATION_PROBE_IDS.ToolCalling,
       mode,
-      status: API_VERIFICATION_PROBE_STATUSES.Pass,
+      status: called
+        ? API_VERIFICATION_PROBE_STATUSES.Pass
+        : API_VERIFICATION_PROBE_STATUSES.Fail,
       latencyMs: okLatency(startedAt),
-      summary: "Tool call succeeded",
-      summaryKey: "verifyDialog.summaries.toolCallSucceeded",
-      input: {
-        apiType: params.apiType,
-        baseUrl: params.baseUrl,
-        modelId: params.modelId,
-        prompt,
-        tool: {
-          name: VERIFY_TOOL_NAME,
-          description: VERIFY_TOOL_DESCRIPTION,
-          inputSchema: VERIFY_TOOL_INPUT_SCHEMA,
-        },
-        toolChoice: "required",
-      },
+      summary: called
+        ? "Tool call succeeded"
+        : "No tool call detected (model may not support tools)",
+      summaryKey: called
+        ? "verifyDialog.summaries.toolCallSucceeded"
+        : "verifyDialog.summaries.noToolCallDetected",
+      input,
       output: {
-        text: (result as any).text ?? null,
-        toolCalls: (result.toolCalls ?? []).slice(0, 20),
-        toolResults: (result.toolResults ?? []).slice(0, 20),
+        text: result.text ?? null,
+        toolCalls: (result.toolCalls ?? []).slice(0, TOOL_PREVIEW_LIMIT),
+        toolResults: (result.toolResults ?? []).slice(0, TOOL_PREVIEW_LIMIT),
       },
     }
   } catch (error) {
@@ -168,29 +109,19 @@ export async function runToolCallingProbe(
       throw error
     }
 
-    const summary = toSanitizedErrorSummary(error, secretsToRedact)
-    const diagnostics = buildSafeProbeFailureDiagnostics(error, summary)
+    const { output, ...failure } = getProbeFailureDetails(
+      error,
+      secretsToRedact,
+    )
     return {
       id: API_VERIFICATION_PROBE_IDS.ToolCalling,
       mode,
       status: API_VERIFICATION_PROBE_STATUSES.Fail,
       latencyMs: okLatency(startedAt),
-      summary: summary || "Request failed",
-      summaryKey: diagnostics.summaryKey,
-      summaryParams: diagnostics.summaryParams,
-      input: {
-        apiType: params.apiType,
-        baseUrl: params.baseUrl,
-        modelId: params.modelId,
-        prompt,
-        tool: {
-          name: VERIFY_TOOL_NAME,
-          description: VERIFY_TOOL_DESCRIPTION,
-          inputSchema: VERIFY_TOOL_INPUT_SCHEMA,
-        },
-        toolChoice: "required",
-      },
-      output: diagnostics.output,
+      ...failure,
+      summary: failure.summary || "Request failed",
+      input,
+      output,
     }
   }
 }

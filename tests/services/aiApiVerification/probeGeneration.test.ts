@@ -40,8 +40,6 @@ describe("runProbeGeneration", () => {
   })
 
   it("retains and redacts failed tool evidence and the stream error after partial output", async () => {
-    const { createSafeGenerationProgressCallback } =
-      await import("~/services/verification/aiApiVerification/generationProgress")
     const onProgress = vi.fn()
     mocks.streamText.mockImplementationOnce((options) => ({
       text: Promise.resolve().then(async () => {
@@ -49,7 +47,7 @@ describe("runProbeGeneration", () => {
           chunk: {
             type: SDK_GENERATION_CHUNK_TYPES.TextDelta,
             id: "text",
-            text: "Partial secret-key",
+            text: "Partial secret-key A",
           },
         })
         await options.onChunk({
@@ -65,10 +63,10 @@ describe("runProbeGeneration", () => {
             type: SDK_GENERATION_CHUNK_TYPES.ToolError,
             toolCallId: "a",
             toolName: "secret-key",
-            error: new Error("tool failed secret-key"),
+            error: new Error("tool failed Bearer demo1private A"),
           },
         })
-        options.onError({ error: new Error("transport failed secret-key") })
+        options.onError({ error: new Error("transport failed secret-key A") })
         return "Partial secret-key"
       }),
       finishReason: Promise.resolve("error"),
@@ -76,25 +74,25 @@ describe("runProbeGeneration", () => {
     const { runProbeGeneration } =
       await import("~/services/verification/aiApiVerification/probes/probeGeneration")
     await expect(
-      runProbeGeneration({
-        model: {} as never,
-        prompt: "test",
-        onProgress: createSafeGenerationProgressCallback(onProgress, [
-          "secret-key",
-        ]),
-      }),
+      runProbeGeneration(
+        { model: {} as never, prompt: "test", onProgress },
+        "streaming",
+        ["secret-key", "1", "Bearer demo1private", "A"],
+      ),
     ).rejects.toThrow("transport failed")
     const progress = onProgress.mock.calls.at(-1)![0]
     expect(progress.parts).toMatchObject([
-      { type: "text" },
+      { type: "text", text: "Partial [REDACTED] [REDACTED]" },
       {
         type: "tool",
         state: "output-error",
-        output: expect.stringContaining("tool failed"),
+        output: "tool failed [REDACTED] [REDACTED]",
       },
-      { type: "error", text: expect.stringContaining("transport failed") },
+      { type: "error", text: "transport failed [REDACTED] [REDACTED]" },
     ])
-    expect(JSON.stringify(onProgress.mock.calls)).not.toContain("secret-key")
+    expect(JSON.stringify(onProgress.mock.calls)).not.toMatch(
+      /secret-key|demo|private|\[RED\[REDACTED\]/,
+    )
   })
 
   it("publishes ordered non-streaming steps including reasoning and tool results", async () => {

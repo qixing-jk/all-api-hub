@@ -237,6 +237,32 @@ test("ordinary probes can opt into actual CLI headers and return to ordinary req
     for await (const chunk of request) chunks.push(chunk)
     const body = JSON.parse(Buffer.concat(chunks).toString())
     captures.push({ path: request.url!, headers: request.headers, body })
+    if (
+      request.url?.startsWith(
+        "/v1beta/models/gemini-2.5-flash-lite:streamGenerateContent",
+      )
+    ) {
+      const candidate = {
+        content: { role: "model", parts: [{ text: '{"ok":true}' }] },
+        finishReason: "STOP",
+      }
+      response.writeHead(200, { "Content-Type": "text/event-stream" })
+      response.end(`data: ${JSON.stringify({ candidates: [candidate] })}\n\n`)
+      return
+    }
+    if (request.url?.startsWith("/v1beta/models/")) {
+      response.writeHead(400, { "Content-Type": "application/json" })
+      response.end(
+        JSON.stringify({
+          error: {
+            code: 400,
+            status: "INVALID_ARGUMENT",
+            message: "Gemini request received",
+          },
+        }),
+      )
+      return
+    }
     if (request.url?.startsWith("/v1/messages")) {
       const bearer = request.headers.authorization
       response.writeHead(bearer ? 400 : 401, {
@@ -249,7 +275,11 @@ test("ordinary probes can opt into actual CLI headers and return to ordinary req
       )
       return
     }
-    if (request.headers.originator !== "codex_cli_rs") {
+    if (
+      request.headers.originator !== "codex_cli_rs" ||
+      body.tools?.[0]?.name !== "verify_tool" ||
+      body.tool_choice !== "auto"
+    ) {
       response.writeHead(403, { "Content-Type": "application/json" })
       response.end(
         JSON.stringify({ error: { message: "CLI client required" } }),
@@ -350,6 +380,8 @@ test("ordinary probes can opt into actual CLI headers and return to ordinary req
       body: {
         store: false,
         stream: true,
+        tools: [{ name: "verify_tool", type: "function" }],
+        tool_choice: "auto",
         include: ["reasoning.encrypted_content"],
       },
     })
@@ -374,6 +406,7 @@ test("ordinary probes can opt into actual CLI headers and return to ordinary req
     await expect(probe).toContainText("CLI client required")
     expect(captures[2]!.headers["user-agent"]).not.toContain("codex_cli_rs")
     expect(captures[2]!.body).not.toHaveProperty("client_metadata")
+    expect(captures[2]!.body).not.toHaveProperty("tools")
     await selector.click()
     await page.getByRole("option", { name: "Claude Code", exact: true }).click()
     await expect(enhanced).not.toBeChecked()
@@ -390,8 +423,14 @@ test("ordinary probes can opt into actual CLI headers and return to ordinary req
       { apiKey: "synthetic-key", bearer: undefined },
       { apiKey: undefined, bearer: "Bearer synthetic-key" },
     ])
+    for (const capture of captures.slice(3)) {
+      expect(capture.body).toMatchObject({
+        model: "gpt-test",
+        tools: [{ name: "verify_tool" }],
+        tool_choice: { type: "auto" },
+      })
+    }
     expect(captures[4]).toMatchObject({
-      body: { model: "gpt-test" },
       path: "/v1/messages?beta=true",
       headers: {
         "user-agent": "claude-cli/2.1.306 (external, cli)",
@@ -402,6 +441,45 @@ test("ordinary probes can opt into actual CLI headers and return to ordinary req
     expect(
       (captures[4]!.body.system as Array<{ text: string }>)[0]!.text,
     ).toContain("x-anthropic-billing-header:")
+    await selector.click()
+    await page.getByRole("option", { name: "Gemini CLI", exact: true }).click()
+    await expect(enhanced).not.toBeChecked()
+    await run.click()
+    await expect(probe).toContainText("Gemini request received")
+    expect(captures.slice(5)).toMatchObject([
+      {
+        path: expect.stringContaining(
+          "/v1beta/models/gpt-test:streamGenerateContent",
+        ),
+        body: {
+          tools: [{ functionDeclarations: [{ name: "verify_tool" }] }],
+          toolConfig: { functionCallingConfig: { mode: "AUTO" } },
+        },
+      },
+    ])
+    await page.getByTestId(IDS.verifyModelId).click()
+    await page.locator("[cmdk-input]").fill("gemini-2.5-flash-lite")
+    await page
+      .getByRole("option")
+      .filter({ hasText: "gemini-2.5-flash-lite" })
+      .first()
+      .click()
+    const structured = page.getByTestId(
+      getApiCredentialProfileVerifyProbeTestId("structured-output"),
+    )
+    await structured.getByTestId(IDS.verifyProbeRunButton).click()
+    await expect(structured).toContainText("Pass")
+    expect(captures.slice(6)).toMatchObject([
+      {
+        body: {
+          generationConfig: {
+            responseMimeType: "application/json",
+            responseJsonSchema: { required: ["ok"] },
+          },
+        },
+      },
+    ])
+    expect(captures[6]!.body).not.toHaveProperty("tools")
     const rules = await worker.evaluate(async () =>
       (globalThis as any).chrome.declarativeNetRequest.getSessionRules(),
     )

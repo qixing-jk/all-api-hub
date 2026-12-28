@@ -23,6 +23,7 @@ import {
 } from "~/services/verification/lazyRunners"
 import { PELICAN_EXECUTION_MODES } from "~/services/verification/modelQuality/constants"
 import { IDENTITY_MODES } from "~/services/verification/modelQuality/identityConstants"
+import { QuestionAnswerGenerationError } from "~/services/verification/modelQuality/qualityRequest"
 import { normalizeProbeBaseUrl } from "~/services/verification/webAiApiCheck/credentialExtraction/baseUrlCandidates"
 
 import { probeRuns } from "./backgroundRunState"
@@ -151,10 +152,13 @@ export async function resolveWebAiApiCheckQuestionAnswerMessage(
   } catch (error) {
     return {
       success: false,
-      error: toSanitizedErrorSummary(error, [
-        request.apiKey,
-        ...Object.values(request.requestHeaders ?? {}),
-      ]),
+      error:
+        error instanceof QuestionAnswerGenerationError
+          ? error.message
+          : toSanitizedErrorSummary(error, [
+              request.apiKey,
+              ...Object.values(request.requestHeaders ?? {}),
+            ]),
     }
   }
 }

@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it, onTestFinished, vi } from "vitest"
 
 import {
   API_TYPES,
@@ -706,11 +706,68 @@ it("pairs each interrupted request with its actual profile body and no invented 
     expect(sent).toContainEqual(failure.input.body)
     expect(failure.input.body).toMatchObject({
       client_metadata: { session_id: "private-session" },
+      tools: [{ name: "verify_tool", type: "function" }],
+      tool_choice: "auto",
     })
     expect(failure.output).toEqual({ error: expect.stringMatching(/fetch/i) })
     expect(failure.message).toBe(failure.output.error)
   }
 })
+
+it.each([
+  {
+    apiType: API_TYPES.ANTHROPIC,
+    requestProfile: API_VERIFICATION_REQUEST_PROFILES.Claude,
+    modelId: "claude-opus-4-7",
+    path: "/v1/messages",
+    expected: {
+      tools: [{ name: "verify_tool", input_schema: { type: "object" } }],
+      tool_choice: { type: "auto" },
+      stream: true,
+    },
+  },
+  {
+    apiType: API_TYPES.GOOGLE,
+    requestProfile: API_VERIFICATION_REQUEST_PROFILES.Gemini,
+    modelId: "gemini-2.5-pro",
+    path: "/v1beta/models/gemini-2.5-pro:streamGenerateContent",
+    expected: {
+      tools: [
+        {
+          functionDeclarations: [
+            { name: "verify_tool", parametersJsonSchema: { type: "object" } },
+          ],
+        },
+      ],
+      toolConfig: { functionCallingConfig: { mode: "AUTO" } },
+    },
+  },
+] as const)(
+  "offers the clock on raw $requestProfile challenges without extra attempts",
+  async ({ apiType, requestProfile, modelId, path, expected }) => {
+    serveFingerprintDownloads()
+    vi.stubEnv("BROWSER", "firefox")
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
+    const sent: unknown[] = []
+    server.use(
+      http.post(target.baseUrl + path, async ({ request }) => {
+        sent.push(await request.json())
+        return HttpResponse.error()
+      }),
+    )
+    const result = await runIdentityProbe({
+      ...target,
+      apiType,
+      requestProfile,
+      modelId,
+    })
+    expect(result.valid).toBe(0)
+    expect(sent).toHaveLength(3)
+    for (const body of sent) expect(body).toMatchObject(expected)
+  },
+)
 
 it("handles an empty ranking and incomplete output", async () => {
   serveFingerprintDownloads()
