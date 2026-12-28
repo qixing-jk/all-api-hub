@@ -1,0 +1,53 @@
+import { useSyncExternalStore } from "react"
+
+import {
+  serializeVerificationHistoryTarget,
+  type ApiVerificationHistoryTarget,
+} from "~/services/verification/verificationResultHistory"
+
+// The model list unmounts a closed dialog. Keep only in-flight clears in this
+// page so a replacement dialog can order its reads and writes after deletion.
+const pending = new Map<string, Promise<boolean>>()
+const listeners = new Set<() => void>()
+
+/** Notify mounted dialogs when a clear starts or settles. */
+function subscribe(listener: () => void) {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+/** True means the deletion committed, even when the store was already empty. */
+export function pendingCatalogClear(target: ApiVerificationHistoryTarget) {
+  return pending.get(serializeVerificationHistoryTarget(target))
+}
+
+/** Observe only the operation belonging to this account and model. */
+export function usePendingCatalogClear(
+  target: ApiVerificationHistoryTarget | null,
+) {
+  return useSyncExternalStore(subscribe, () =>
+    target ? pendingCatalogClear(target) : undefined,
+  )
+}
+
+/** Keep the original rejection for the caller, and expose its outcome to readers. */
+export async function trackCatalogClear(
+  target: ApiVerificationHistoryTarget,
+  operation: Promise<boolean>,
+) {
+  const key = serializeVerificationHistoryTarget(target)
+  const outcome = operation.then(
+    () => true,
+    () => false,
+  )
+  pending.set(key, outcome)
+  for (const listener of listeners) listener()
+  try {
+    await operation
+  } finally {
+    if (pending.get(key) === outcome) {
+      pending.delete(key)
+      for (const listener of listeners) listener()
+    }
+  }
+}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
+import { pendingCatalogClear } from "~/features/Verification/api/catalogHistoryClears"
 import { executeDialogProbe } from "~/features/Verification/api/probeExecution"
 import {
   buildProbeState,
@@ -375,6 +376,8 @@ export function useVerifyApiDialogViewModel({
     // History may use an already available secret; opening the dialog must not
     // fetch a hidden credential just to restore a capacity observation.
     resolveContextHistoryRequest: async () => {
+      const clearing = historyTarget && pendingCatalogClear(historyTarget)
+      if (clearing) await clearing
       if (
         !selectedRuntimeKey ||
         !selectedRuntimeKeyIsCompatible ||
@@ -418,14 +421,36 @@ export function useVerifyApiDialogViewModel({
   // Catalog target changes rebuild the probe list, including any in-flight row.
   const targetLocked = hasCatalog && !canClose
 
+  const resetMediaProfile = useCallback(() => {
+    setApiType(API_TYPES.OPENAI_COMPATIBLE)
+    setRequestProfile(API_VERIFICATION_REQUEST_PROFILES.Default)
+    setRequestProfileEnhanced(false)
+    setShowRequestProfileHint(false)
+  }, [])
+
+  // A key hint can become the effective model without changing the input.
+  useEffect(() => {
+    if (
+      hasCatalog &&
+      !requestedModelId &&
+      activeModelId &&
+      !supportsRequestProfile
+    ) {
+      resetMediaProfile()
+    }
+  }, [
+    hasCatalog,
+    requestedModelId,
+    activeModelId,
+    supportsRequestProfile,
+    resetMediaProfile,
+  ])
+
   /** Apply the same media protocol to manual choices and discovered defaults. */
   function selectModel(value: string) {
     const nextId = value.trim()
     if (nextId !== requestedModelId && requiresDefaultProfile(nextId)) {
-      setApiType(API_TYPES.OPENAI_COMPATIBLE)
-      setRequestProfile(API_VERIFICATION_REQUEST_PROFILES.Default)
-      setRequestProfileEnhanced(false)
-      setShowRequestProfileHint(false)
+      resetMediaProfile()
     }
     setModelId(value)
   }

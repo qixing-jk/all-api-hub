@@ -23,6 +23,7 @@ import {
 } from "~/services/verification/verificationResultHistory"
 import { API_VERIFICATION_HISTORY_TARGET_KINDS } from "~/services/verification/verificationResultHistory/types"
 
+import { pendingCatalogClear } from "./catalogHistoryClears"
 import {
   VERIFICATION_TOOL_STATUSES,
   type VerificationToolStatus,
@@ -119,9 +120,11 @@ export function usePelicanTest({
     setPelicanErrorMessage(null)
     setPelicanStatus(VERIFICATION_TOOL_STATUSES.Idle)
     const target = historyTargetRef.current
-    if (target)
-      void verificationResultHistoryStorage
-        .getDrawingSummary(target)
+    if (target) {
+      const clearing = pendingCatalogClear(target)
+      const read = () =>
+        verificationResultHistoryStorage.getDrawingSummary(target)
+      void (clearing ? clearing.then(read) : read())
         .then((summary) => {
           if (
             !cancelled &&
@@ -137,6 +140,7 @@ export function usePelicanTest({
           if (!cancelled)
             setPelicanErrorMessage(toSanitizedErrorSummary(error, []))
         })
+    }
     return () => {
       cancelled = true
     }
