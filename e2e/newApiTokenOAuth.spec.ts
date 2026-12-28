@@ -637,8 +637,12 @@ for (const scenario of scenarios) {
       }
       if (scenario === "progress")
         await phase("connecting", "Connecting to site…")
-      // Session recovery and callback setup precede navigation to the provider.
-      await expect(button("Go to authorization")).toBeVisible()
+      await expect.poll(() => counts.state).toBe(1)
+      // OAuth allows 20s to install the callback marker in a new tab before
+      // provider navigation. Keep the normal timeout for each surrounding step.
+      await expect(button("Go to authorization")).toBeVisible({
+        timeout: 20_000,
+      })
       const findProvider = () =>
         context.pages().find((tab) => tab.url().startsWith(provider))
       await expect.poll(() => Boolean(findProvider())).toBe(true)
