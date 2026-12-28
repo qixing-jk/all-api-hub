@@ -340,7 +340,9 @@ class VerificationResultHistoryStorageService {
               profile.id === target.profileId &&
               profile.apiType === apiType &&
               profile.apiKey === expectedProfile.apiKey &&
-              profile.baseUrl === expectedProfile.baseUrl,
+              profile.baseUrl === expectedProfile.baseUrl &&
+              // Page probes run without the library's credential-level overrides.
+              Object.keys(profile.requestHeaders ?? {}).length === 0,
           )
         )
           throw new Error("Credential changed")

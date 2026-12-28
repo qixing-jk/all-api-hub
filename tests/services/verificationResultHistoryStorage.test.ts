@@ -195,6 +195,8 @@ describe("verificationResultHistoryStorage", () => {
     { baseUrl: "https://new.example" },
     { apiType: API_TYPES.OPENAI },
     { id: "other-profile" },
+    { requestHeaders: { Authorization: "Bearer other" } },
+    { requestHeaders: { "x-organization": "other" } },
   ])(
     "rejects a delayed result if its profile changed before the history lock (%j)",
     async (change) => {
@@ -264,6 +266,53 @@ describe("verificationResultHistoryStorage", () => {
       ).toBeNull()
     },
   )
+
+  it("keeps library history when the page did not test its custom headers", async () => {
+    const target = createProfileVerificationHistoryTarget("live")!
+    const expected = { apiKey: "test-original", baseUrl: "https://old.example" }
+    const profile = {
+      id: "live",
+      apiType: API_TYPES.OPENAI_COMPATIBLE,
+      ...expected,
+    }
+    const read = vi
+      .spyOn(profileConfigReader, "readApiCredentialProfilesConfig")
+      .mockResolvedValue(
+        coerceApiCredentialProfilesConfig({
+          profiles: [
+            { ...profile, requestHeaders: { Authorization: "Bearer other" } },
+          ],
+        }),
+      )
+    const summary = (status: "pass" | "fail") =>
+      createVerificationHistorySummary({
+        target,
+        apiType: profile.apiType,
+        results: [{ id: "models", status, latencyMs: 2, summary: status }],
+      })!
+    await verificationResultHistoryStorage.upsertLatestSummary(summary("fail"))
+    await expect(
+      verificationResultHistoryStorage.upsertLatestSummary(
+        summary("pass"),
+        expected,
+      ),
+    ).rejects.toThrow("Credential changed")
+    expect(
+      await verificationResultHistoryStorage.getLatestSummary(target),
+    ).toMatchObject({ status: "fail" })
+    read.mockResolvedValue(
+      coerceApiCredentialProfilesConfig({
+        profiles: [{ ...profile, requestHeaders: {}, notes: "Edited" }],
+      }),
+    )
+    await verificationResultHistoryStorage.upsertLatestSummary(
+      summary("pass"),
+      expected,
+    )
+    expect(
+      await verificationResultHistoryStorage.getLatestSummary(target),
+    ).toMatchObject({ status: "pass" })
+  })
 
   it("stores a drawing summary separately from API compatibility and clears both for the target", async () => {
     const target = createProfileModelVerificationHistoryTarget(

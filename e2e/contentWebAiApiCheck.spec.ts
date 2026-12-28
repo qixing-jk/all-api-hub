@@ -3748,101 +3748,148 @@ test("keeps draft edits that a reused credential profile did not save", async ({
   }
 })
 
-test("only archives the tested credential when a library edit overtakes a pending history write", async ({
-  context,
-  page,
-}) => {
-  const worker = await getServiceWorker(context)
-  await seedAutoDetectApiCheckPreferences(worker)
-  const existing = createStoredApiCredentialProfile({
-    baseUrl: API_BASE_URL,
-    apiKey: API_KEY,
-  })
-  await seedApiCredentialProfiles(worker, [existing])
-  const { modal, contentHost } =
-    await openApiCheckModalFromCopiedCredentials(page)
-  await waitForDiscoveredModel(modal)
-  const models = modal.getByTestId(getWebAiApiCheckProbeTestId("models"))
-  await models
-    .locator("[data-verification-summary]")
-    .getByRole("button", { name: "Run", exact: true })
-    .click()
-  await expect(modal.getByTestId("verification-active-test")).toContainText(
-    "Fetched 1 model.",
-  )
-
-  // Hold the same extension lock used by history reconciliation until the
-  // profile save has returned and its delayed history write is queued.
-  const lock = STORAGE_LOCKS.API_VERIFICATION_HISTORY
-  const release = await worker.evaluateHandle(
-    (name) =>
-      new Promise<() => void>((acquired) => {
-        void navigator.locks.request(
-          name,
-          () => new Promise<void>((resolve) => acquired(resolve)),
-        )
-      }),
-    lock,
-  )
-  const save = modal.getByTestId(WEB_AI_API_CHECK_TEST_IDS.saveToProfilesButton)
-  try {
-    await save.click()
-    await expect
-      .poll(() =>
-        worker.evaluate(
-          async (name) =>
-            (await navigator.locks.query()).pending?.some(
-              (entry) => entry.name === name,
-            ),
-          lock,
-        ),
-      )
-      .toBe(true)
-    await seedApiCredentialProfiles(worker, [
-      { ...existing, apiKey: "sk-e2e-replacement" },
-    ])
-  } finally {
-    await release.evaluate((unlock) => unlock())
-    await release.dispose()
-  }
-  const saved = contentHost.getByTestId(
-    WEB_AI_API_CHECK_TEST_IDS.openApiProfilesToastButton,
-  )
-  await expect(saved).toBeVisible()
-  const history = async () => {
-    const raw = await getPlasmoStorageRawValue<string>(
-      worker,
-      STORAGE_KEYS.VERIFICATION_RESULT_HISTORY,
+for (const scenario of [
+  "key replacement",
+  "existing headers",
+  "queued headers",
+] as const) {
+  test(`only archives the tested credential with ${scenario}`, async ({
+    context,
+    page,
+    extensionDir,
+  }) => {
+    const worker = await getServiceWorker(context)
+    await seedAutoDetectApiCheckPreferences(worker)
+    const headers = { authorization: "Bearer e2e-other" }
+    const existing = createStoredApiCredentialProfile({
+      baseUrl: API_BASE_URL,
+      apiKey: API_KEY,
+      ...(scenario === "existing headers" ? { requestHeaders: headers } : {}),
+    })
+    await seedApiCredentialProfiles(worker, [existing])
+    const { modal, contentHost } =
+      await openApiCheckModalFromCopiedCredentials(page)
+    await waitForDiscoveredModel(modal)
+    const models = modal.getByTestId(getWebAiApiCheckProbeTestId("models"))
+    await models
+      .locator("[data-verification-summary]")
+      .getByRole("button", { name: "Run", exact: true })
+      .click()
+    await expect(modal.getByTestId("verification-active-test")).toContainText(
+      "Fetched 1 model.",
     )
-    return raw ? JSON.parse(raw).summaries : []
-  }
-  expect(await history()).toEqual([])
-  await modal.getByTestId(WEB_AI_API_CHECK_TEST_IDS.closeButton).click()
-  await expect(modal).toHaveCount(0)
-  await sendApiCheckContextMenuTrigger(worker, {
-    pageUrl: TEST_PAGE_URL,
-    selectionText: "",
+
+    const save = modal.getByTestId(
+      WEB_AI_API_CHECK_TEST_IDS.saveToProfilesButton,
+    )
+    if (scenario === "existing headers") {
+      await save.click()
+    } else {
+      // Hold the same extension lock used by history reconciliation until the
+      // profile save has returned and its delayed history write is queued.
+      const lock = STORAGE_LOCKS.API_VERIFICATION_HISTORY
+      const release = await worker.evaluateHandle(
+        (name) =>
+          new Promise<() => void>((acquired) => {
+            void navigator.locks.request(
+              name,
+              () => new Promise<void>((resolve) => acquired(resolve)),
+            )
+          }),
+        lock,
+      )
+      try {
+        await save.click()
+        await expect
+          .poll(() =>
+            worker.evaluate(
+              async (name) =>
+                (await navigator.locks.query()).pending?.some(
+                  (entry) => entry.name === name,
+                ),
+              lock,
+            ),
+          )
+          .toBe(true)
+        await seedApiCredentialProfiles(worker, [
+          scenario === "key replacement"
+            ? { ...existing, apiKey: "sk-e2e-replacement" }
+            : { ...existing, requestHeaders: headers },
+        ])
+      } finally {
+        await release.evaluate((unlock) => unlock())
+        await release.dispose()
+      }
+    }
+    const saved = contentHost.getByTestId(
+      WEB_AI_API_CHECK_TEST_IDS.openApiProfilesToastButton,
+    )
+    await expect(saved).toBeVisible()
+    const history = async () => {
+      const raw = await getPlasmoStorageRawValue<string>(
+        worker,
+        STORAGE_KEYS.VERIFICATION_RESULT_HISTORY,
+      )
+      return raw ? JSON.parse(raw).summaries : []
+    }
+    const readProfiles = async () =>
+      JSON.parse(
+        await getPlasmoStorageRawValue<string>(
+          worker,
+          STORAGE_KEYS.API_CREDENTIAL_PROFILES,
+        ),
+      ).profiles
+    if (scenario !== "key replacement") {
+      expect(await readProfiles()).toEqual([
+        expect.objectContaining({
+          id: existing.id,
+          apiKey: API_KEY,
+          requestHeaders: headers,
+        }),
+      ])
+    }
+    const firstHistory = await history()
+    await modal.getByTestId(WEB_AI_API_CHECK_TEST_IDS.closeButton).click()
+    await expect(modal).toHaveCount(0)
+    await sendApiCheckContextMenuTrigger(worker, {
+      pageUrl: TEST_PAGE_URL,
+      selectionText: "",
+    })
+    await expect(modal).toBeVisible()
+    await captureVisualViews({
+      page,
+      ready: modal,
+      id: `history-reopen-${scenario.replace(" ", "-")}`,
+      extensionDir,
+      useConfiguredViews: false,
+    })
+    expect.soft(firstHistory).toEqual([])
+    await expect(
+      modal.getByRole("button", { name: enApiCheck.modal.session.reextract }),
+    ).toBeVisible()
+    await expect(modal.getByPlaceholder("sk-...")).toHaveValue(API_KEY)
+    if (scenario !== "key replacement") {
+      await seedApiCredentialProfiles(worker, [
+        { ...existing, requestHeaders: {} },
+      ])
+    }
+    await save.click()
+    await expect.poll(history).toHaveLength(1)
+    const profiles = await readProfiles()
+    const tested = profiles.find(
+      (profile: { apiKey: string }) => profile.apiKey === API_KEY,
+    )
+    if (scenario === "key replacement") expect(tested.id).not.toBe(existing.id)
+    else expect(tested.id).toBe(existing.id)
+    const summaries = await history()
+    expect(summaries[0]).toMatchObject({
+      target: { profileId: tested.id },
+      probes: [expect.objectContaining({ id: "models", status: "pass" })],
+    })
+    expect(JSON.stringify(summaries)).not.toContain(API_KEY)
+    expect(JSON.stringify(summaries)).not.toContain(headers.authorization)
   })
-  await expect(
-    modal.getByRole("button", { name: enApiCheck.modal.session.reextract }),
-  ).toBeVisible()
-  await expect(modal.getByPlaceholder("sk-...")).toHaveValue(API_KEY)
-  await save.click()
-  await expect.poll(history).toHaveLength(1)
-  const profiles = JSON.parse(
-    await getPlasmoStorageRawValue<string>(
-      worker,
-      STORAGE_KEYS.API_CREDENTIAL_PROFILES,
-    ),
-  ).profiles
-  const tested = profiles.find(
-    (profile: { apiKey: string }) => profile.apiKey === API_KEY,
-  )
-  expect(tested.id).not.toBe(existing.id)
-  const summaries = await history()
-  expect(summaries[0].target.profileId).toBe(tested.id)
-  expect(JSON.stringify(summaries)).not.toContain(API_KEY)
-})
+}
 
 test("keeps a cleared note after saving another credential and returning", async ({
   context,
