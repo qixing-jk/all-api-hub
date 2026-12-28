@@ -40,6 +40,12 @@ import {
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
 import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
+import {
+  expectSimilarModels,
+  PRIVATE_ROUTE,
+  SIMILAR_MODEL_SCENARIOS as SIMILAR,
+  similarModelTest,
+} from "~~/e2e/utils/similarModels"
 import { createDrawingServer } from "~~/e2e/utils/verificationDrawingServer"
 import { expectVerificationResultContract } from "~~/e2e/utils/verificationResultContract"
 import {
@@ -115,56 +121,85 @@ for (const { language, copy, questionStart } of [
   })
 }
 
-for (const source of ["profile", "account"] as const) {
-  test(
-    "verification result contract for " + source,
-    async ({ context, page, extensionId }) => {
-      const baseUrl = "https://result.example.test"
-      await stubLlmMetadataIndex(context)
-      await forceExtensionLanguage(page, "en")
-      const worker = await getServiceWorker(context)
-      if (source === "profile") {
-        await seedApiCredentialProfiles(worker, [
-          createStoredApiCredentialProfile({
+const RESULT_CONTRACT = "contract"
+for (const source of [SIMILAR.Profile, SIMILAR.Account] as const) {
+  // The original result contract runs against a covered model in each workspace.
+  for (const scenario of source === SIMILAR.Account
+    ? ([RESULT_CONTRACT, SIMILAR.Account] as const)
+    : ([
+        RESULT_CONTRACT,
+        SIMILAR.Profile,
+        SIMILAR.Single,
+        SIMILAR.Offline,
+      ] as const)) {
+    const scenarioTest = scenario === RESULT_CONTRACT ? test : similarModelTest
+    scenarioTest(
+      scenario === RESULT_CONTRACT
+        ? "verification result contract for " + source
+        : "similar models for " + scenario,
+      async ({ context, page, extensionId, extensionDir }) => {
+        const id = scenario === RESULT_CONTRACT ? "gpt-5.4" : PRIVATE_ROUTE
+        const baseUrl = "https://result.example.test"
+        await stubLlmMetadataIndex(context)
+        await forceExtensionLanguage(
+          page,
+          scenario !== RESULT_CONTRACT && source === SIMILAR.Profile
+            ? "zh-CN"
+            : "en",
+        )
+        const worker = await getServiceWorker(context)
+        if (source === SIMILAR.Profile) {
+          await seedApiCredentialProfiles(worker, [
+            createStoredApiCredentialProfile({
+              baseUrl,
+              apiKey: "synthetic-key",
+              apiType: "openai-compatible",
+            }),
+          ])
+          await context.route(baseUrl + "/v1/models", (r) =>
+            r.fulfill({ json: { data: [{ id }] } }),
+          )
+        } else {
+          await stubNewApiSiteRoutes(context, {
             baseUrl,
-            apiKey: "synthetic-key",
-            apiType: "openai-compatible",
-          }),
-        ])
-        await context.route(baseUrl + "/v1/models", (r) =>
-          r.fulfill({ json: { data: [{ id: "gpt-5.4" }] } }),
+            models: [id],
+            initialTokens: [buildNewApiToken({ key: "synthetic-key" })],
+          })
+          await seedStoredAccounts(worker, [
+            createStoredAccount({ site_url: baseUrl }),
+          ])
+        }
+        await page.setViewportSize(
+          scenario === RESULT_CONTRACT
+            ? { width: 1440, height: 1000 }
+            : { width: 1280, height: 960 },
         )
-      } else {
-        await stubNewApiSiteRoutes(context, {
-          baseUrl,
-          models: ["gpt-5.4"],
-          initialTokens: [buildNewApiToken({ key: "synthetic-key" })],
-        })
-        await seedStoredAccounts(worker, [
-          createStoredAccount({ site_url: baseUrl }),
-        ])
-      }
-      await page.setViewportSize({ width: 1440, height: 1000 })
-      const target =
-        source === "profile"
-          ? "#" + MENU_ITEM_IDS.API_CREDENTIAL_PROFILES
-          : "?accountId=e2e-account-1#" + MENU_ITEM_IDS.MODELS
-      await page.goto(
-        "chrome-extension://" + extensionId + "/" + OPTIONS_PAGE_PATH + target,
-      )
-      await waitForExtensionRoot(page)
-      await page
-        .getByTestId(
-          source === "profile"
-            ? IDS.verifyButton
-            : MODEL_LIST_TEST_IDS.verifyApiButton,
+        const target =
+          source === SIMILAR.Profile
+            ? "#" + MENU_ITEM_IDS.API_CREDENTIAL_PROFILES
+            : "?accountId=e2e-account-1#" + MENU_ITEM_IDS.MODELS
+        await page.goto(
+          "chrome-extension://" +
+            extensionId +
+            "/" +
+            OPTIONS_PAGE_PATH +
+            target,
         )
-        .first()
-        .click()
-      await expectVerificationResultContract(page, baseUrl, source)
-    },
-  )
-
+        await waitForExtensionRoot(page)
+        await page
+          .getByTestId(
+            source === SIMILAR.Profile
+              ? IDS.verifyButton
+              : MODEL_LIST_TEST_IDS.verifyApiButton,
+          )
+          .first()
+          .click()
+        if (scenario === RESULT_CONTRACT)
+          await expectVerificationResultContract(page, baseUrl, source)
+        else await expectSimilarModels(page, extensionDir, baseUrl, scenario)
+      },
+    )
+  }
   test(`mobile ${source} toolbar titles and composer fit without wasted space`, async ({
     context,
     extensionId,

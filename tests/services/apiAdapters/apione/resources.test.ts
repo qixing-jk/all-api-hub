@@ -15,6 +15,7 @@ import {
   ACCOUNT_KEY_RESOURCE_STATUSES as statuses,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
+import { hasAssociatedProfileKeyMismatch } from "~/services/apiCredentialProfiles/accountImport/accountRuntimeKeyEvidence"
 import { apiCredentialProfilesStorage } from "~/services/apiCredentialProfiles/storage/profiles"
 import { listKeys } from "~/services/apiService/apione/keys"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
@@ -136,6 +137,22 @@ afterEach(() => {
   vi.unstubAllGlobals()
   localStorage.clear()
 })
+
+it.each(["test_example", "test_example..."])(
+  "compares the visible APIONE key edges for prefix %s",
+  async (prefix) => {
+    listed = { prefix }
+    const keys = await (await open()).openCollection("account")
+    const item = (await keys.list()).items[0]!
+    const locator = { source: "account_key_resource", ref: item.ref } as const
+    const differs = (key: string) =>
+      hasAssociatedProfileKeyMismatch(locator, item, key)
+
+    expect(differs("test_example_hidden_abcd")).toBe(false)
+    expect(differs("test_changed_hidden_abcd")).toBe(true)
+    expect(differs("test_example_hidden_wxyz")).toBe(true)
+  },
+)
 
 it("lists masks, hands off the creation secret and only patches changed fields before deletion", async () => {
   const session = await open()

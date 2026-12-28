@@ -24,6 +24,26 @@ function evidence(
   >
 }
 describe("model list group access summary", () => {
+  it.each([false, true])(
+    "preserves APIONE filters when public candidates disappear (account contexts: %s)",
+    (usesAccountContexts) => {
+      const source = createAccountSource(
+        buildModelListAccountFixture(SITE_TYPES.APIONE),
+      )
+      const summary = summarizeModelListGroupAccess({
+        usesAccountContexts,
+        selectedAccountId: source.account.id,
+        sources: [
+          { source, canRepairGroupSelection: true, groupRatios: { "4": 0.45 } },
+        ],
+      })
+      expect(summary.canRepairGroupSelection).toBe(false)
+      expect(summary.singleSourceGroupRatios).toEqual({ "4": 0.45 })
+      expect(summary.canRepairGroupSelectionByAccountId).toEqual(
+        usesAccountContexts ? { [source.account.id]: false } : {},
+      )
+    },
+  )
   it("requires every context for the selected account to allow selection repair, including empty ones", () => {
     const result = summarizeModelListGroupAccess({
       usesAccountContexts: true,

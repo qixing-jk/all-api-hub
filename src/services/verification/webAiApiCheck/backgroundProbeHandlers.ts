@@ -22,6 +22,7 @@ import {
   runQuestionAnswerTest,
 } from "~/services/verification/lazyRunners"
 import { PELICAN_EXECUTION_MODES } from "~/services/verification/modelQuality/constants"
+import { IDENTITY_MODES } from "~/services/verification/modelQuality/identityConstants"
 import { normalizeProbeBaseUrl } from "~/services/verification/webAiApiCheck/credentialExtraction/baseUrlCandidates"
 
 import { probeRuns } from "./backgroundRunState"
@@ -59,6 +60,8 @@ export async function resolveIdentityProbe(
     requestProfileEnhanced,
   } = request
   if (
+    (request.mode !== undefined &&
+      !Object.values(IDENTITY_MODES).includes(request.mode)) ||
     "probe" in request ||
     "prompt" in request ||
     !Object.values(API_TYPES).includes(apiType) ||
@@ -83,6 +86,7 @@ export async function resolveIdentityProbe(
             apiKey,
             apiType,
             modelId,
+            mode: request.mode,
             requestHeaders,
             requestProfile,
             requestProfileEnhanced,

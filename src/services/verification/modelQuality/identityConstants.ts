@@ -1,15 +1,22 @@
 export const IDENTITY_TEST_ID = "model-authenticity"
 export const IDENTITY_SAMPLE_COUNT = 3
 
+// Omitting mode runs the standard check, which requires a covered model.
+export const IDENTITY_MODES = {
+  Explore: "explore",
+  Coverage: "coverage",
+} as const
+
 export const IDENTITY_VERDICTS = {
   Pass: "pass",
   Suspect: "suspect",
   Unknown: "unknown",
 } as const
 
-// Each scorer can abstain independently. Only the combined report can
-// identify conflicting rankings or a group that cannot be resolved.
-const abstentions = {
+// Each library reports coverage or abstains independently. Only the combined
+// report can identify conflicting rankings or an unresolved group.
+const referenceStates = {
+  Covered: "covered",
   Close: "close",
   Rejected: "rejected",
   Unavailable: "unavailable",
@@ -18,11 +25,11 @@ const abstentions = {
   Partial: "partial",
 } as const
 export const FINGERPRINT_STATUSES = {
-  ...abstentions,
+  ...referenceStates,
   Ranked: "ranked",
 } as const
 export const IDENTITY_REASONS = {
-  ...abstentions,
+  ...referenceStates,
   Conflict: "conflict",
   Group: "group",
 } as const

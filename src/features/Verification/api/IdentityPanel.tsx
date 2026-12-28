@@ -1,12 +1,14 @@
+import { Compass } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
-import { Heading6, InlineMessage, Progress } from "~/components/ui"
+import { Button, Heading6, InlineMessage, Progress } from "~/components/ui"
 import {
   IDENTITY_TEST_ID,
+  IDENTITY_MODES as MODE,
   IDENTITY_SAMPLE_COUNT as TOTAL,
 } from "~/services/verification/modelQuality/identityConstants"
 
-import { IdentityEvidenceRows } from "./IdentityEvidenceRows"
+import { FingerprintRows, IdentityEvidenceRows } from "./IdentityEvidenceRows"
 import { getIdentityPresentation } from "./identityPresentation"
 import { IdentityRequestRows } from "./IdentityRequestRows"
 import type { IdentityController } from "./useIdentityCheck"
@@ -17,7 +19,7 @@ import { VerificationRunAction } from "./VerificationRunAction"
 import { VerificationStatusBadge } from "./VerificationStatusBadge"
 import { VerificationTestLabel } from "./VerificationTestLabel"
 
-/** One action and one result. The technical comparison is local to the completed run. */
+/** Keep zero-generation coverage checks separate from each paid batch. */
 export function IdentityPanel({
   controller,
 }: {
@@ -28,9 +30,14 @@ export function IdentityPanel({
     controller
   const title = t("verifyDialog.tools.identity.title")
   const {
+    exploring,
+    coverageOnly,
+    showExploration,
+    canExplore,
+    single,
+    covered,
     idle,
     failure,
-    unsupported,
     suspect,
     status,
     statusVariant,
@@ -38,6 +45,7 @@ export function IdentityPanel({
     tone,
     summary,
     blocked,
+    recheck,
     showCost,
     hasEvidence,
   } = getIdentityPresentation(controller, t)
@@ -50,10 +58,18 @@ export function IdentityPanel({
   const cost = blocked
     ? t("verifyDialog.tools.identity.conditionalCost")
     : t("verifyDialog.tools.identity.cost")
-  const runLabel = idle
-    ? t("verifyDialog.tools.identity.run")
-    : t("verifyDialog.tools.identity.rerun")
-  const action = { running, canRun, onRun: run, onStop: stop, runLabel }
+  const runLabel = recheck
+    ? t("verifyDialog.tools.identity.recheck")
+    : idle || covered
+      ? t("verifyDialog.tools.identity.run")
+      : t("verifyDialog.tools.identity.rerun")
+  const action = {
+    running,
+    canRun,
+    onRun: () => run(recheck ? MODE.Coverage : undefined),
+    onStop: stop,
+    runLabel,
+  }
   return (
     <section aria-label={title}>
       <VerificationProbeDetails
@@ -81,7 +97,7 @@ export function IdentityPanel({
             <VerificationProbeIntroduction
               probeId={IDENTITY_TEST_ID}
               title={title}
-              onRun={run}
+              onRun={action.onRun}
               disabled={!canRun}
               note={
                 <>
@@ -96,20 +112,29 @@ export function IdentityPanel({
         action={
           <VerificationRunAction
             {...action}
-            title={running ? t("verifyDialog.tools.stop") : cost}
+            title={
+              running ? t("verifyDialog.tools.stop") : recheck ? runLabel : cost
+            }
           />
         }
-        inlineDetailAction={blocked}
+        inlineDetailAction={blocked || showExploration}
         detailAction={
           !idle && !running ? (
             <div className="flex flex-wrap items-center gap-density-2">
               <VerificationRunAction
                 {...action}
-                variant={unsupported ? "outline" : "default"}
+                variant={recheck ? "outline" : "default"}
               >
                 {runLabel}
               </VerificationRunAction>
-              {showCost && (
+              {canExplore && (
+                <SimilarityAction
+                  controller={controller}
+                  exploring={exploring}
+                  single={single}
+                />
+              )}
+              {!recheck && showCost && (
                 <span className="text-xs text-muted-foreground">{cost}</span>
               )}
             </div>
@@ -119,7 +144,17 @@ export function IdentityPanel({
         detailsContent={
           !idle ? (
             <div className="min-w-0 space-y-density-3 text-sm leading-relaxed wrap-anywhere">
-              {(running || stopped) && (
+              {showExploration && (
+                <Heading6 className="text-xs text-muted-foreground">
+                  {t("verifyDialog.tools.identity.routine")}
+                </Heading6>
+              )}
+              {exploring && (
+                <Heading6 className="border-t border-border-subtle pt-density-2 text-sm">
+                  {t("verifyDialog.tools.identity.exploreTitle")}
+                </Heading6>
+              )}
+              {!coverageOnly && (running || stopped) && (
                 <p
                   role="status"
                   className="text-xs text-muted-foreground tabular-nums"
@@ -131,14 +166,29 @@ export function IdentityPanel({
                 </p>
               )}
               {running ? (
-                <Progress
-                  aria-label={title}
-                  className="h-1.5 bg-muted"
-                  max={TOTAL}
-                  value={completed}
-                />
+                coverageOnly ? (
+                  <p role="status">
+                    {t("verifyDialog.tools.identity.checkingCoverage")}
+                  </p>
+                ) : (
+                  <Progress
+                    aria-label={title}
+                    className="h-1.5 bg-muted"
+                    max={TOTAL}
+                    value={completed}
+                  />
+                )
               ) : (
                 <VerificationResultMessage tone={tone} message={summary}>
+                  {exploring && single && (
+                    <p>{t("verifyDialog.tools.identity.single")}</p>
+                  )}
+                  {stopped && controller.lastSingle && (
+                    <p>{t("verifyDialog.tools.identity.lastSingle")}</p>
+                  )}
+                  {exploring && report?.errorCategory && (
+                    <p>{t("verifyDialog.tools.identity.unknown")}</p>
+                  )}
                   {requests && report && (
                     <p className="mt-1 tabular-nums">
                       {t("verifyDialog.tools.identity.samples")} {report.valid}{" "}
@@ -148,8 +198,15 @@ export function IdentityPanel({
                   {suspect && <p>{t("verifyDialog.tools.identity.limit")}</p>}
                 </VerificationResultMessage>
               )}
+              {report && (exploring || blocked || covered) && (
+                <FingerprintRows report={report} inline />
+              )}
               {hasEvidence && report && (
-                <IdentityEvidenceRows report={report} modelId={modelId} />
+                <IdentityEvidenceRows
+                  report={report}
+                  modelId={modelId}
+                  exploring={exploring}
+                />
               )}
               {!running && requests && (
                 <IdentityRequestRows requests={requests} />
@@ -167,5 +224,51 @@ export function IdentityPanel({
         )}
       </VerificationProbeDetails>
     </section>
+  )
+}
+
+/** Show the cost and single-library limitation before opting in. */
+function SimilarityAction({
+  controller,
+  exploring,
+  single,
+}: {
+  controller: Pick<IdentityController, "canRun" | "run">
+  exploring: boolean
+  single: boolean
+}) {
+  const { t } = useTranslation("aiApiVerification")
+  return (
+    <>
+      {!exploring && (
+        <div className="w-full space-y-density-2 border-t border-border-subtle pt-density-3 text-sm leading-relaxed">
+          <Heading6 className="text-sm">
+            {t("verifyDialog.tools.identity.exploreTitle")}
+          </Heading6>
+          <p>{t("verifyDialog.tools.identity.exploreHint")}</p>
+          {single && (
+            <InlineMessage role="note">
+              {t("verifyDialog.tools.identity.single")}
+            </InlineMessage>
+          )}
+        </div>
+      )}
+      <Button
+        type="button"
+        size="sm"
+        leftIcon={
+          <Compass
+            aria-hidden="true"
+            className={
+              exploring ? "[@container(min-width:52rem)]:hidden" : undefined
+            }
+          />
+        }
+        disabled={!controller.canRun}
+        onClick={() => controller.run(MODE.Explore)}
+      >
+        {t("verifyDialog.tools.identity.explore")}
+      </Button>
+    </>
   )
 }

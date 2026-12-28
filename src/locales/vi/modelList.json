@@ -434,7 +434,7 @@
     "discount": "Giảm {{percent}}%",
     "excessInputImage": "Ảnh đầu vào vượt mức {{price}} / ảnh",
     "freeInputImages_other": "Ảnh đầu vào miễn phí: {{count}}",
-    "groupRates": "Đơn giá bên dưới đã bao gồm hệ số nhóm {{multiplier}}×",
+    "groupRates": "Đơn giá của nhóm này đã bao gồm hệ số nhóm {{multiplier}}×",
     "lockedRoute": "Đã khóa · {{group}}",
     "lowest": "Thấp nhất",
     "lowestAll": "Thấp nhất mọi mục",

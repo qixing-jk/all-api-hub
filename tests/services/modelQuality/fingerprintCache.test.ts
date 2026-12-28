@@ -183,10 +183,12 @@ it("reports a scorer failure without a candidate or an invented abstention ranki
     await import("~/services/verification/modelQuality/fingerprintBanks")
   const result = await compareFingerprints(
     {
+      available: true,
       covered: true,
       model: "gpt-5.4",
       dubias: undefined,
       modelTrace: {
+        covered: true,
         version: "v1",
         score() {
           throw new Error("invalid coefficients")

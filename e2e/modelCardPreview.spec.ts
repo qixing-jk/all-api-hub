@@ -954,7 +954,7 @@ test("checks pricing shapes and isolates mock management actions", async ({
       // The alternative uses published rates. After selection the calculation
       // shows the effective rates, even when the site table was unadjusted.
       const source = "Site rates below exclude the 2× group multiplier"
-      const applied = "Rates below include the 2× group multiplier"
+      const applied = "Rates for this group include the 2× group multiplier"
       for (const [site, total, tier, rate, basis, effective] of [
         [
           "apiyi",
