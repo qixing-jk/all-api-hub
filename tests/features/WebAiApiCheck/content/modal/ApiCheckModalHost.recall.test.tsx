@@ -1373,6 +1373,77 @@ describe("page API check session", () => {
     },
   )
 
+  it.each([null, PROBE.Models, PROBE.TextGeneration])(
+    "protects a failed history write until its result is saved or replaced (B runs %s)",
+    async (secondProbe) => {
+      vi.mocked(sendWebAiApiCheckMessage).mockImplementation(
+        async (type, data) => {
+          if (type === messages.FetchModels)
+            return { success: true, modelIds: ["model-a", "model-b"] }
+          if (type === messages.SaveProfile) return savedProfile
+          if (type === messages.RunProbe && data && "probeId" in data)
+            return {
+              success: true,
+              result: {
+                id: data.probeId,
+                status: STATUS.Pass,
+                latencyMs: 1,
+                summary: data.modelId ?? "",
+              },
+            }
+          return { success: false }
+        },
+      )
+      const { result } = renderHook(useApiCheckModalViewModel)
+      const generation = () =>
+        result.current.view.probes.find((p) => p.id === PROBE.TextGeneration)
+          ?.result
+      await open()
+      await waitFor(() => expect(result.current.view.modelId).toBe("model-a"))
+      await act(async () =>
+        result.current.actions.runProbe(PROBE.TextGeneration),
+      )
+      expect(generation()?.summary).toBe("model-a")
+      upsertVerificationHistorySummaryMock.mockRejectedValueOnce(
+        new Error("write failed"),
+      )
+      await act(async () => result.current.actions.saveProfile())
+      act(() => result.current.actions.setModelId("model-b"))
+      if (secondProbe)
+        await act(async () => result.current.actions.runProbe(secondProbe))
+      if (secondProbe === PROBE.TextGeneration) {
+        expect(generation()?.summary).toBe("model-b")
+        act(() => result.current.actions.setModelId("model-a"))
+        expect(generation()).toBeNull()
+        act(() => result.current.actions.setModelId("model-b"))
+        expect(generation()?.summary).toBe("model-b")
+      }
+      await act(async () => result.current.actions.saveProfile())
+      expect(upsertVerificationHistorySummaryMock).toHaveBeenCalledTimes(
+        secondProbe ? 2 : 1,
+      )
+      act(() => result.current.actions.close())
+      await open("")
+      if (secondProbe === PROBE.TextGeneration) {
+        expect(result.current.view.restoredDraft).toBe(false)
+        return
+      }
+      expect(result.current.view.restoredDraft).toBe(true)
+      act(() => result.current.actions.setModelId("model-a"))
+      expect(generation()?.summary).toBe("model-a")
+      await act(async () => result.current.actions.saveProfile())
+      expect(upsertVerificationHistorySummaryMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          targetKey: "profile:p:model:model-a",
+          probes: [expect.objectContaining({ id: PROBE.TextGeneration })],
+        }),
+      )
+      act(() => result.current.actions.close())
+      await open("")
+      expect(result.current.view.restoredDraft).toBe(false)
+    },
+  )
+
   it("keeps unsaved history for a second profile after an earlier successful save", async () => {
     let saves = 0
     vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) => {

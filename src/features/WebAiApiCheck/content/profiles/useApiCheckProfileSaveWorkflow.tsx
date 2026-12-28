@@ -196,7 +196,7 @@ export function useApiCheckProfileSaveWorkflow({
         tracker.complete(PRODUCT_ANALYTICS_RESULTS.Success, {
           insights: buildApiCheckAnalyticsInsights(apiType, trigger),
         })
-        return { historyComplete }
+        return { historyComplete, historyResults: snapshot?.results ?? [] }
       } else {
         toast.error(
           response?.error ||

@@ -3,6 +3,7 @@ import {
   API_TYPES,
   API_VERIFICATION_MODES,
   API_VERIFICATION_REQUEST_PROFILES,
+  type ApiVerificationProbeResult,
 } from "~/services/verification/aiApiVerification"
 import { normalizeProbeBaseUrl } from "~/services/verification/webAiApiCheck/credentialExtraction/baseUrlCandidates"
 import { extractApiCheckCredentialsFromText } from "~/services/verification/webAiApiCheck/extractCredentials"
@@ -163,7 +164,8 @@ export interface ApiCheckSession {
   chosenBaseUrl?: string
   chosenApiKey?: string
   editedBaseUrls?: ApiCheckSelection["extraction"]["candidates"]["baseUrls"]
-  historyIncomplete?: boolean
+  /** Only protect failed writes while their result rows still belong to this draft. */
+  unsavedHistory: WeakSet<ApiVerificationProbeResult>
   saved: ReturnType<typeof draftSnapshot> | null
 }
 
@@ -202,7 +204,12 @@ export function draftSnapshot(view: DraftView) {
 
 /** A successful save supersedes the original baseline, including any test results. */
 export function hasDraftChanges(view: DraftView, session: ApiCheckSession) {
-  if (session.historyIncomplete) return true
+  if (
+    view.probes.some(
+      ({ result }) => result && session.unsavedHistory.has(result),
+    )
+  )
+    return true
   const { origin, initialBaseUrl, saved } = session
   const baseline: ReturnType<typeof draftSnapshot> = saved ?? {
     sourceText: origin.sourceText,

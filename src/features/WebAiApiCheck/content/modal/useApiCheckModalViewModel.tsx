@@ -346,7 +346,12 @@ export function useApiCheckModalViewModel() {
       const nextBaseUrl = detail?.baseUrl ?? ""
       const nextApiKey = detail?.apiKey ?? ""
       const current = detail
-        ? { origin: detail, initialBaseUrl: nextBaseUrl, saved: null }
+        ? {
+            origin: detail,
+            initialBaseUrl: nextBaseUrl,
+            unsavedHistory: new WeakSet<ApiVerificationProbeResult>(),
+            saved: null,
+          }
         : null
       session.current = current
       const nextApiType = API_CHECK_DEFAULTS.apiType
@@ -767,7 +772,11 @@ export function useApiCheckModalViewModel() {
         const snapshot = draftSnapshot(draftView)
         void handleSaveProfile().then((saved) => {
           if (!saved || !current || session.current !== current) return
-          current.historyIncomplete = !saved.historyComplete
+          // Saving another model cannot acknowledge a failed write for a hidden row.
+          for (const result of saved.historyResults) {
+            if (saved.historyComplete) current.unsavedHistory.delete(result)
+            else current.unsavedHistory.add(result)
+          }
           if (saved.historyComplete) {
             current.saved = snapshot
             setRestoredDraft(false)

@@ -46,7 +46,9 @@ If the original selection listed several gateways, reopening with the gateway yo
 
 Verification history includes only routine test summaries that match the credentials, API type and model selected when you click Save. Earlier results may still be visible after you switch models, but they are never saved under the new model. The model authenticity report belongs to the current test target. Saving credentials does not archive it. Minimize to keep the report while you read the page. Changing models clears it, so you will need to run the check again if you switch back. Closing after a successful save without further edits clears the draft and these results.
 
-If the credentials are saved but the verification history write fails, reopen on the same page to see the results without saving the credentials again.
+Each routine test keeps its latest result. Running the same test on another model replaces the previous result.
+
+If the credentials are saved but the verification history write fails, reopen on the same page and switch back to the original model to see the result without saving the credentials again. Saving another model keeps that result as long as it remains in the draft.
 
 ### 4. Pelican drawing test
 
