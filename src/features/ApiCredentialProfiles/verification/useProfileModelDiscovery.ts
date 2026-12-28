@@ -48,6 +48,13 @@ export function useProfileModelDiscovery({
   // A CLI response can offer choices but cannot settle the ordinary lookup.
   const { catalog, diagnostic } = discovery
   const catalogIds = catalog?.ids ?? []
+  // Keep the last usable choices on a failed refresh, including distinct CLI suggestions.
+  const modelOptions =
+    diagnostic !== null
+      ? normalizeApiCredentialModelIds([...catalogIds, ...simulatedIds])
+      : catalogIds.length
+        ? catalogIds
+        : simulatedIds
   // Probe completion and request cancellation must use the same snapshot, even between renders.
   const discoveryRef = useRef(initialDiscovery)
   const updateDiscovery = useCallback((next: ModelDiscovery) => {
@@ -151,7 +158,7 @@ export function useProfileModelDiscovery({
   }, [updateDiscovery])
   return {
     catalogIds,
-    modelOptions: catalogIds.length ? catalogIds : simulatedIds,
+    modelOptions,
     incompleteCatalog: catalog?.incomplete,
     clearSimulatedCatalog: () => setSimulatedIds([]),
     acceptProbeModels: (
@@ -165,10 +172,11 @@ export function useProfileModelDiscovery({
         return
       }
       const current = discoveryRef.current
+      // A partial probe may seed an empty picker, never replace existing choices.
       if (
         current.catalog?.ids.length &&
-        !current.catalog.incomplete &&
-        (incomplete || current.diagnostic === null)
+        (incomplete ||
+          (!current.catalog.incomplete && current.diagnostic === null))
       ) {
         return
       }

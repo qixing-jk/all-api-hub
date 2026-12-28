@@ -2059,6 +2059,96 @@ describe("VerifyApiCredentialProfileDialog", () => {
     expect(mockFetchOpenAICompatibleModelIds).toHaveBeenCalledTimes(2)
   })
 
+  it("retries a truncated exact match inside the picker without a persistent notice", async () => {
+    const user = userEvent.setup()
+    mockFetchAnthropicModelCatalog
+      .mockResolvedValueOnce({ ids: ["model"], incomplete: true })
+      .mockResolvedValueOnce({ ids: ["model", "later"], incomplete: false })
+    render(
+      <VerifyApiCredentialProfileDialog
+        {...sessionProps}
+        initialRequestProfile={API_VERIFICATION_REQUEST_PROFILES.Claude}
+      />,
+    )
+    const picker = await screen.findByTestId(
+      API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId,
+    )
+    await user.click(picker)
+    expect(await screen.findByRole("option", { name: "model" })).toBeVisible()
+    expect(screen.getByText(/modelsResult.truncated/)).toBeVisible()
+    await user.keyboard("{Escape}")
+    expect(screen.queryByText(/modelsResult.truncated/)).toBeNull()
+    await user.click(picker)
+    await user.click(screen.getByRole("button", { name: /modelCheck.retry/ }))
+    expect(await screen.findByRole("option", { name: "later" })).toBeVisible()
+    expect(screen.queryByText(/modelsResult.truncated/)).toBeNull()
+    expect(picker).toHaveTextContent("model")
+  })
+
+  it("retains ordinary choices after a shorter partial probe", async () => {
+    mockFetchAnthropicModelCatalog.mockResolvedValueOnce({
+      ids: ["first", "second"],
+      incomplete: true,
+    })
+    mockRunApiVerificationProbe.mockResolvedValueOnce({
+      id: "models",
+      status: "pass",
+      latencyMs: 1,
+      summary: "Partial",
+      output: { modelIdsPreview: ["first"], pagination: { truncated: true } },
+    })
+    const { result } = renderHook(useProfileVerification, {
+      initialProps: {
+        ...sessionProps,
+        profile: { ...sessionProfile, apiType: API_TYPES.ANTHROPIC },
+      },
+    })
+    await waitFor(() => expect(result.current.incompleteCatalog).toBe(true))
+    await act(async () => {
+      await result.current.runSingleProbe("models")
+    })
+    expect(result.current.modelOptions).toEqual(["first", "second"])
+    expect(result.current.incompleteCatalog).toBe(true)
+    expect(result.current.fetchedModelCount).toBeNull()
+  })
+
+  it("keeps stale options alongside unique CLI choices after a failed refresh", async () => {
+    mockFetchAnthropicModelCatalog
+      .mockResolvedValueOnce({ ids: ["model", "old"], incomplete: true })
+      .mockRejectedValueOnce(new Error("Offline"))
+      .mockResolvedValueOnce({ ids: ["model", "fresh"], incomplete: false })
+    mockRunApiVerificationProbe.mockResolvedValueOnce({
+      id: "models",
+      status: "pass",
+      latencyMs: 1,
+      summary: "CLI",
+      output: { modelIdsPreview: ["model", "cli-only"] },
+    })
+    const { result } = renderHook(useProfileVerification, {
+      initialProps: {
+        ...sessionProps,
+        initialRequestProfile: API_VERIFICATION_REQUEST_PROFILES.Claude,
+      },
+    })
+    await waitFor(() => expect(result.current.incompleteCatalog).toBe(true))
+    await act(async () => {
+      await result.current.fetchModels(result.current.apiType)
+    })
+    await act(async () => {
+      await result.current.runSingleProbe("models")
+    })
+    expect(result.current.modelOptions).toEqual(["model", "old", "cli-only"])
+    expect(result.current.catalogIds).toEqual(["model", "old"])
+    expect(result.current.fetchModelsError).toBeTruthy()
+    expect(result.current.fetchedModelCount).toBeNull()
+    await act(async () => {
+      await result.current.fetchModels(result.current.apiType)
+    })
+    expect(result.current.modelOptions).toEqual(["model", "fresh"])
+    expect(result.current.modelId).toBe("model")
+    expect(result.current.fetchModelsError).toBeNull()
+  })
+
   it("accepts a complete probe when the overlapping profile refresh fails first", async () => {
     const refresh = createDeferred<string[]>()
     const probe = createDeferred<ApiVerificationProbeResult>()

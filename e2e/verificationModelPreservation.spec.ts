@@ -510,6 +510,44 @@ for (const source of ["profile", "account", "profile-vi"] as const) {
       await expect(config).toContainText("在 0 个模型后未完整获取")
       await expect(picker).toContainText("gpt-5")
       await capture("truncated-with-cli")
+      await context.route(
+        baseUrl + "/v1/models**",
+        (route) =>
+          route.fulfill({
+            json: { data: [{ id: "gpt-5" }, { id: "old" }], has_more: true },
+          }),
+        { times: 1 },
+      )
+      await config.getByRole("button", { name: "重新获取列表" }).click()
+      await expect(config).not.toContainText("未完整获取")
+      await picker.click()
+      const menu = page.locator('[data-slot="popover-content"]').filter({
+        has: page.getByRole("option", { name: "old" }),
+      })
+      await expect(menu).toContainText("在 2 个模型后未完整获取")
+      await captureVisualViews({
+        page,
+        ready: menu,
+        captureTarget: menu,
+        id: "profile-partial-retry",
+        extensionDir,
+      })
+      // Keep the failure active across any transport retries until the user retries.
+      let refreshFails = true
+      await context.route(baseUrl + "/v1/models**", (route) =>
+        refreshFails
+          ? route.fulfill({
+              status: 401,
+              json: { error: { message: "Unauthorized" } },
+            })
+          : route.fallback(),
+      )
+      await menu.getByRole("button", { name: "重新获取列表" }).click()
+      await expect(menu.getByRole("option", { name: "cli-only" })).toBeVisible()
+      await expect(menu.getByRole("option", { name: "gpt-5" })).toHaveCount(1)
+      await page.keyboard.press("Escape")
+      await expect(config.getByRole("alert")).toContainText("列表获取失败")
+      refreshFails = false
       await config.getByRole("button", { name: "重新获取列表" }).click()
       await expectSilentMatch("gpt-5", "已获取 2 个模型。")
     },

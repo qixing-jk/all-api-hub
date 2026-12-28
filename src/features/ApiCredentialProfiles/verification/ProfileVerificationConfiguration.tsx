@@ -1,7 +1,7 @@
 import { useId } from "react"
 import { useTranslation } from "react-i18next"
 
-import { SearchableSelect } from "~/components/ui"
+import { NoticeActionButton, SearchableSelect } from "~/components/ui"
 import { getSelectFetchResult } from "~/components/ui/SelectFetchFeedback"
 import { API_CREDENTIAL_PROFILES_TEST_IDS } from "~/features/ApiCredentialProfiles/testIds"
 import { type useProfileVerification } from "~/features/ApiCredentialProfiles/verification/useProfileVerification"
@@ -98,6 +98,13 @@ export function ProfileVerificationConfiguration({
     setModelId(value)
     setPersistedSummary(null)
   }
+  const retryModels = () => void fetchModels(apiType)
+  // A confirmed ID needs no inline warning. Let users looking for other IDs retry in the menu.
+  const retryInPicker =
+    incompleteCatalog &&
+    !isFetchingModels &&
+    !fetchModelsError &&
+    catalogIds.includes(modelId.trim())
   const { picker, feedback } = useVerificationModelPicker({
     apiType,
     modelId,
@@ -112,7 +119,7 @@ export function ProfileVerificationConfiguration({
       requestProfile !== API_VERIFICATION_REQUEST_PROFILES.Default,
     disabled: !canClose,
     onChange: onModelChange,
-    onRetry: () => void fetchModels(apiType),
+    onRetry: retryModels,
   })
   const overrideHintId = useId()
   return (
@@ -185,8 +192,23 @@ export function ProfileVerificationConfiguration({
                 "apiCredentialProfiles:verify.modelPickerPlaceholder",
               )}
               loading={isFetchingModels}
-              onRetryFetch={() => void fetchModels(apiType)}
+              onRetryFetch={retryModels}
               retryFetchDisabled={!canClose}
+              footer={
+                retryInPicker && (
+                  <div className="text-xs text-muted-foreground">
+                    {t("aiApiVerification:modelsResult.truncated", {
+                      total: catalogIds.length,
+                    })}{" "}
+                    <NoticeActionButton
+                      disabled={!canClose}
+                      onClick={retryModels}
+                    >
+                      {t("aiApiVerification:verifyDialog.modelCheck.retry")}
+                    </NoticeActionButton>
+                  </div>
+                )
+              }
               fetchResult={getSelectFetchResult(
                 fetchModelsError,
                 fetchedModelCount,
