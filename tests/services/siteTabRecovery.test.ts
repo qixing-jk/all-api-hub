@@ -49,10 +49,61 @@ function tab(id: number, properties: Partial<browser.tabs.Tab> = {}) {
 }
 
 beforeEach(() => {
+  vi.spyOn(browser.runtime, "sendMessage").mockResolvedValue({
+    success: true,
+    tabIds: [],
+  })
   vi.mocked(getCurrentTab).mockResolvedValue(tab(100))
   vi.mocked(queryTabs).mockResolvedValue([])
   vi.mocked(reloadTab).mockResolvedValue()
   vi.mocked(waitForTabComplete).mockResolvedValue()
+})
+
+it.each([undefined, 5, 8])(
+  "ignores a temporary detection tab when selecting or focusing a user page (preferred %s)",
+  async (preferred) => {
+    vi.mocked(queryTabs).mockResolvedValue([tab(5, { active: true }), tab(8)])
+    vi.mocked(browser.runtime.sendMessage).mockResolvedValue({
+      success: true,
+      tabIds: [5],
+    })
+    vi.mocked(getTab).mockImplementation(async (id) => tab(id))
+    await expect(resolveOrCreateSiteTab(siteUrl, preferred)).resolves.toEqual({
+      tabId: 8,
+      existing: true,
+      origin,
+    })
+    await focusSiteTab(siteUrl, preferred)
+    expect(focusTab).toHaveBeenCalledExactlyOnceWith(tab(8))
+    expect(createTab).not.toHaveBeenCalled()
+  },
+)
+
+it("opens a user page when the only matching tab is temporary", async () => {
+  vi.mocked(queryTabs).mockResolvedValue([tab(5)])
+  vi.mocked(browser.runtime.sendMessage).mockResolvedValue({
+    success: true,
+    tabIds: [5],
+  })
+  vi.mocked(createTab).mockResolvedValue(tab(9))
+  await expect(resolveOrCreateSiteTab(siteUrl)).resolves.toEqual({
+    tabId: 9,
+    existing: false,
+    origin,
+  })
+  expect(createTab).toHaveBeenCalledExactlyOnceWith(origin, true, {
+    windowId: 4,
+    cookieStoreId: "container-a",
+  })
+})
+
+it("leaves candidate tabs alone when ownership cannot be confirmed", async () => {
+  vi.mocked(queryTabs).mockResolvedValue([tab(5)])
+  vi.mocked(browser.runtime.sendMessage).mockResolvedValue({ success: false })
+  await expect(resolveOrCreateSiteTab(siteUrl)).rejects.toThrow()
+  expect(createTab).not.toHaveBeenCalled()
+  expect(reloadTab).not.toHaveBeenCalled()
+  expect(focusTab).not.toHaveBeenCalled()
 })
 
 it.each([
@@ -148,6 +199,7 @@ it("waits for the matching tab to start reloading before probing readiness and r
   vi.mocked(onTabUpdated).mockReturnValue(detach)
   const reloading = reloadSiteTabAndWait({ siteUrl })
   await vi.waitFor(() => expect(reloadTab).toHaveBeenCalledExactlyOnceWith(9))
+  expect(browser.runtime.sendMessage).not.toHaveBeenCalled()
   const update = vi.mocked(onTabUpdated).mock.lastCall![0]
   update(9, { status: "complete" }, tab(9))
   update(15, { status: "loading" }, tab(15))

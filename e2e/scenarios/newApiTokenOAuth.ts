@@ -2,6 +2,7 @@ import type { BrowserContext, Locator, Page, Route } from "@playwright/test"
 
 import { OPTIONS_PAGE_PATH, POPUP_PAGE_PATH } from "~/constants/extensionPages"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
+import { TEMP_CONTEXT_MODES } from "~/constants/tempContextMode"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import {
   E2E_NEW_API_RC22_AUTH,
@@ -48,6 +49,7 @@ const scenarios = {
     "missing-receiver-protection",
     "missing-receiver-replacement-protection",
     "missing-receiver-replacement-error",
+    "missing-receiver-replacement-error-temp-tab",
     "blocked-parser",
     "blocked-parser-protection",
     "reload-blocked-parser",
@@ -412,6 +414,12 @@ function registerOAuthScenario(scenario: OAuthScenario) {
       await seedUserPreferences(worker, {
         autoFillCurrentSiteUrlOnAccountAdd: false,
         openChangelogOnUpdate: false,
+        ...(scenario === "missing-receiver-replacement-error-temp-tab" && {
+          tempWindowFallback: {
+            enabled: true,
+            tempContextMode: TEMP_CONTEXT_MODES.Tab,
+          },
+        }),
       })
       if (scenario === "popup") {
         await page.goto(
@@ -667,13 +675,17 @@ function registerOAuthScenario(scenario: OAuthScenario) {
           logout: 0,
         })
       }
-      if (scenario === "missing-receiver-replacement-error") {
+      if (scenario.startsWith("missing-receiver-replacement-error")) {
         const refresh = button("Refresh site page & retry")
         await expect(refresh).toBeVisible()
         const previous = site
         await previous.goto("about:blank")
         site = await context.newPage()
         await site.goto(origin)
+        // An auto-detection tab can still be open ahead of the user page.
+        await page.bringToFront()
+        let reloads = 0
+        site.on("domcontentloaded", () => reloads++)
         await page.evaluate((read) => {
           chrome.tabs.sendMessage = new Proxy(chrome.tabs.sendMessage, {
             apply(send, target, args) {
@@ -688,6 +700,7 @@ function registerOAuthScenario(scenario: OAuthScenario) {
         await expect(dialog.getByRole("alert")).toContainText(
           "We can’t confirm",
         )
+        expect(reloads).toBe(1)
         await openSelectedSite(previous)
         await previous.bringToFront()
         tracking.reconnecting = true

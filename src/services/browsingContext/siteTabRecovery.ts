@@ -1,4 +1,5 @@
 import { runAbortableTask } from "~/services/apiTransport/abortableTask"
+import { excludeInternalTabs } from "~/services/browsingContext/internalTabs"
 import {
   createTab,
   focusTab,
@@ -21,19 +22,23 @@ const RELOAD_START_TIMEOUT_MS = 5000
 export async function findMatchingSiteTab(
   siteUrl: string,
   preferredTabId?: number,
+  scope: "all" | "user" = "all",
 ) {
   const site = tryParseHttpUrl(siteUrl)
   if (!site) throw new Error("INVALID_SITE_TAB_URL")
   const { origin, protocol, hostname } = site
   const current = (await getCurrentTab()) ?? (await getActiveTab())
   const tabs = await queryTabs({ url: `${protocol}//${hostname}/*` })
-  const matching = tabs.filter(
+  const candidates = tabs.filter(
     (tab) =>
       tab.id != null &&
       tryParseHttpUrl(tab.url)?.origin === origin &&
       tab.incognito === (current?.incognito ?? false) &&
       (!current?.cookieStoreId || tab.cookieStoreId === current.cookieStoreId),
   )
+  // A detection tab can outlive its request and close during the user's retry.
+  const matching =
+    scope === "user" ? await excludeInternalTabs(candidates) : candidates
   const tab =
     matching.find((tab) => tab.id === preferredTabId) ??
     matching.find((tab) => tab.active && tab.windowId === current?.windowId) ??
@@ -50,6 +55,7 @@ export async function resolveOrCreateSiteTab(
   const { origin, current, tab } = await findMatchingSiteTab(
     siteUrl,
     preferredTabId,
+    "user",
   )
   if (tab?.id != null) return { tabId: tab.id, origin, existing: true }
   const created = await createTab(origin, true, {

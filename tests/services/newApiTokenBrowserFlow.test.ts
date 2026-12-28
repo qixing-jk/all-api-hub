@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw"
-import { expect, it, vi } from "vitest"
+import { beforeEach, expect, it, vi } from "vitest"
 
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { createNewApiTokenInteraction } from "~/services/apiService/newApiFamily/accessTokens/browser"
@@ -21,6 +21,13 @@ import { server } from "~~/tests/msw/server"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 
 const tokenSite = "https://session-token.example"
+
+beforeEach(() => {
+  vi.spyOn(browser.runtime, "sendMessage").mockResolvedValue({
+    success: true,
+    tabIds: [],
+  })
+})
 
 function mockOwningSiteTab() {
   const tokenTab = {
