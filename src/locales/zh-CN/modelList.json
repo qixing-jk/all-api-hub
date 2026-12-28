@@ -433,7 +433,7 @@
     "discount": "{{percent}}% 折扣",
     "excessInputImage": "超出输入图片 {{price}} / 张",
     "freeInputImages": "免费输入图片：{{count}} 张",
-    "groupRates": "下表费率已含 {{multiplier}}× 分组倍率",
+    "groupRates": "本组费率已含 {{multiplier}}× 分组倍率",
     "lockedRoute": "已锁定 · {{group}}",
     "lowest": "最低",
     "lowestAll": "全项最低",

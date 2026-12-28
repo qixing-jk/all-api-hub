@@ -447,7 +447,7 @@
     "excessInputImage": "Zusätzliches Eingabebild {{price}} / Bild",
     "freeInputImages_one": "Kostenloses Eingabebild: {{count}}",
     "freeInputImages_other": "Kostenlose Eingabebilder: {{count}}",
-    "groupRates": "Die folgenden Preise enthalten den Gruppenfaktor {{multiplier}}×",
+    "groupRates": "Die Preise dieser Gruppe enthalten den Gruppenfaktor {{multiplier}}×",
     "lockedRoute": "Fixiert · {{group}}",
     "lowest": "Günstigste",
     "lowestAll": "Überall am günstigsten",

@@ -56,7 +56,39 @@ export function parseSquare(payload: unknown) {
       owner: typeof item.ownedBy === "string" ? item.ownedBy : undefined,
       available:
         typeof item.available === "boolean" ? item.available : undefined,
+      groups: parseGroups(item.groups),
       price: isRecord(item.price) ? item.price : undefined,
     }
   })
+}
+
+/** Eligible suppliers determine the public offers, independently of probe health. */
+function parseGroups(value: unknown) {
+  if (!Array.isArray(value)) return []
+  return value
+    .flatMap((group: unknown) => {
+      if (
+        !isRecord(group) ||
+        typeof group.groupId !== "number" ||
+        !Number.isSafeInteger(group.groupId) ||
+        typeof group.eligibleProviderCount !== "number" ||
+        !(group.eligibleProviderCount > 0) ||
+        typeof group.multiplier !== "number" ||
+        !Number.isSafeInteger(group.multiplier) ||
+        group.multiplier <= 0
+      )
+        return []
+      const id = String(group.groupId)
+      return [
+        {
+          id,
+          label:
+            typeof group.groupName === "string" && group.groupName.trim()
+              ? group.groupName.trim()
+              : id,
+          ratio: group.multiplier / 10_000,
+        },
+      ]
+    })
+    .sort((a, b) => a.ratio - b.ratio)
 }
