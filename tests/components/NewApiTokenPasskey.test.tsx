@@ -102,6 +102,12 @@ it.each([
   ],
   ["<html>Challenge</html>", { "cf-mitigated": "challenge" }, "SITE_CHALLENGE"],
   [JSON.stringify({ notice: "proxy" }), {}, "AUTH_SESSION_UNAVAILABLE"],
+  [JSON.stringify({ code: 401 }), {}, "AUTH_SESSION_UNAVAILABLE"],
+  [
+    JSON.stringify({ success: false, code: "401" }),
+    {},
+    "AUTH_SESSION_UNAVAILABLE",
+  ],
 ] as const)(
   "does not refresh a cached identity on an unattributed 401 (%s)",
   async (body, headers, code) => {
@@ -118,7 +124,7 @@ it.each([
     await expect(
       content.prepareNewApiTokenSession(location.origin, "43"),
     ).rejects.toThrow(code)
-    expect(fetch).toHaveBeenCalledOnce()
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/api/user/self"])
   },
 )
 
@@ -152,6 +158,8 @@ it.each([
   { success: false, code: "REQUEST_PROOF_INVALID", message: "Invalid proof" },
   { success: false, code: "ACCOUNT_IDENTITY_MISMATCH" },
   { error: { type: "new_api_error", code: "REQUEST_PROOF_INVALID" } },
+  { code: 40101 },
+  { success: false, code: "401_INVALID_PROOF" },
 ])(
   "does not refresh on manual reconnect after a specific 401 rejection %j",
   async (body) => {
@@ -168,7 +176,7 @@ it.each([
     await expect(
       content.prepareNewApiTokenSession(location.origin, "43", undefined, true),
     ).rejects.toThrow("AUTH_SESSION_UNAVAILABLE")
-    expect(fetch).toHaveBeenCalledOnce()
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/api/user/self"])
     expect(
       readNewApiDashboardSessionAuth(location.origin)?.data.session.sid,
     ).toBe("old-session")
@@ -312,9 +320,16 @@ it.each(["refresh", "identity"])(
   },
 )
 
-it.each(["expired", "manual reconnect after gateway 401"])(
-  "reacquires and checks the same identity when the cached session is rejected (%s)",
-  async (scenario) => {
+it.each([
+  ["expired", { success: false, message: "Expired" }, 42],
+  ["manual reconnect after gateway 401", "<html>Gateway</html>", 42],
+  ["numeric status", { code: 401 }, 42],
+  ["string status", { success: false, code: "401" }, 42],
+  ["numeric status then account switch", { code: 401 }, 7],
+  ["string status then account switch", { success: false, code: "401" }, 7],
+] as const)(
+  "rechecks the renewed bearer before replacing the cached session (%s)",
+  async (scenario, rejection, selfId) => {
     rememberVerifiedNewApiDashboardSession({
       token: "old",
       expiresAt: Date.now() / 1000 + 300,
@@ -324,12 +339,9 @@ it.each(["expired", "manual reconnect after gateway 401"])(
     const fetch = vi
       .fn()
       .mockResolvedValueOnce(
-        scenario === "expired"
-          ? Response.json(
-              { success: false, message: "Expired" },
-              { status: 401 },
-            )
-          : new Response("<html>Gateway</html>", { status: 401 }),
+        typeof rejection === "string"
+          ? new Response(rejection, { status: 401 })
+          : Response.json(rejection, { status: 401 }),
       )
       .mockResolvedValueOnce(
         Response.json({
@@ -343,19 +355,33 @@ it.each(["expired", "manual reconnect after gateway 401"])(
           },
         }),
       )
-      .mockResolvedValueOnce(Response.json({ success: true, data: { id: 42 } }))
+      .mockResolvedValueOnce(
+        Response.json({ success: true, data: { id: selfId } }),
+      )
     vi.stubGlobal("fetch", fetch)
+    const open = content.prepareNewApiTokenSession(
+      location.origin,
+      "42",
+      undefined,
+      scenario !== "expired",
+    )
+    if (selfId === 42)
+      await expect(open).resolves.toMatchObject({ token: "renewed" })
+    else await expect(open).rejects.toThrow("ACCOUNT_IDENTITY_MISMATCH")
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      "/api/user/self",
+      "/api/user/auth/refresh",
+      "/api/user/self",
+    ])
+    expect(fetch).toHaveBeenLastCalledWith(
+      "/api/user/self",
+      expect.objectContaining({
+        headers: { Authorization: "Bearer renewed" },
+      }),
+    )
     expect(
-      (
-        await content.prepareNewApiTokenSession(
-          location.origin,
-          "42",
-          undefined,
-          scenario !== "expired",
-        )
-      ).token,
-    ).toBe("renewed")
-    expect(fetch).toHaveBeenCalledTimes(3)
+      readNewApiDashboardSessionAuth(location.origin)?.data.session.sid,
+    ).toBe(selfId === 42 ? "new-session" : "old-session")
   },
 )
 

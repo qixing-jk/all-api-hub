@@ -43,6 +43,7 @@ const scenarios = [
   "cancel-late-identity",
   "expired",
   "HTML",
+  "status-401",
   "challenge",
   "switched",
   "closed",
@@ -189,6 +190,13 @@ async function setupOAuthRoutes(
         scenario === "login"
       )
         return route.fulfill(rejected)
+      if (scenario === "status-401")
+        return route.fulfill({
+          status: 401,
+          json: tracking.reconnecting
+            ? { success: false, code: "401" }
+            : { code: 401 },
+        })
       if (scenario === "HTML" || scenario === "challenge")
         return route.fulfill({
           status: 401,
@@ -588,8 +596,9 @@ for (const scenario of scenarios) {
         await site.reload()
         gates.connecting.resolve()
       }
+      const unconfirmed = scenario === "HTML" || scenario === "status-401"
       if (
-        scenario === "HTML" ||
+        unconfirmed ||
         scenario === "challenge" ||
         scenario === "switched" ||
         scenario === "disconnected" ||
@@ -597,6 +606,7 @@ for (const scenario of scenarios) {
       ) {
         const expected = {
           HTML: "We can’t confirm",
+          "status-401": "We can’t confirm",
           challenge: "Complete the security check",
           switched: "does not match",
           disconnected: "site tab disconnected",
@@ -607,8 +617,8 @@ for (const scenario of scenarios) {
           dialog.getByRole("alert").filter({ hasText: expected }),
         )
         await expect(name).toHaveValue("My draft")
-        if (scenario === "HTML") {
-          await checkOpenFailure("open-failed")
+        if (unconfirmed) {
+          if (scenario === "HTML") await checkOpenFailure("open-failed")
           const other = await context.newPage()
           await other.goto(origin + "/other")
           await button("Open site page").click()
@@ -616,7 +626,7 @@ for (const scenario of scenarios) {
             .poll(() => site.evaluate(() => document.visibilityState))
             .toBe("visible")
           await other.bringToFront()
-          // The old bearer still gets HTML 401. Only manual reconnect can
+          // The old bearer still gets an inconclusive 401. Only manual reconnect can
           // obtain a fresh session without reloading this document.
           expect(counts.refresh).toBe(0)
           tracking.reconnecting = true
@@ -629,10 +639,13 @@ for (const scenario of scenarios) {
           state: 0,
           callback: 0,
           issue: 0,
-          refresh: ["HTML", "switched", "login"].includes(scenario) ? 1 : 0,
+          refresh:
+            unconfirmed || scenario === "switched" || scenario === "login"
+              ? 1
+              : 0,
           logout: 0,
         })
-        if (scenario !== "HTML") return
+        if (!unconfirmed) return
         await button("Verify and create token").click()
       }
       if (scenario === "progress")
@@ -741,7 +754,8 @@ for (const scenario of scenarios) {
           scenario === "callback" || scenario === "callback-rejected" ? 0 : 1,
         refresh: lateIdentity
           ? 2
-          : ["expired", "reload", "cancel-recovery", "HTML"].includes(scenario)
+          : unconfirmed ||
+              ["expired", "reload", "cancel-recovery"].includes(scenario)
             ? 1
             : 0,
         logout: 0,

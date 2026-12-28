@@ -168,13 +168,13 @@ async function acquireSession(
       isTokenSessionChallenge(error)
     )
       throw error
-    // A gateway 401 is inconclusive. Only an explicit reconnect may try the
-    // site's cookie session once, without discarding the previous identity.
+    // A missing code or a verbatim echo of the HTTP status adds no reason
+    // for the rejection. Only manual reconnect may refresh on that evidence.
     const retryUnconfirmed =
       reconnect &&
       error.statusCode === 401 &&
       hasUnattributedMessage(error) &&
-      !error.upstreamCode
+      (!error.upstreamCode || error.upstreamCode === String(error.statusCode))
     if (!isTokenSessionRejected(error) && !retryUnconfirmed) throw error
     session = readBundle(await refresh())
     self = await readIdentity(session.token)
