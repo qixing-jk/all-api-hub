@@ -27,6 +27,7 @@ import {
   getServiceWorker,
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { closeSelectAndWaitForFocus } from "~~/e2e/utils/selectFocus"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 test.use({
@@ -921,7 +922,9 @@ test.describe("Infistar site day", () => {
     await expect(
       page.getByRole("option", { name: /Reward unavailable/ }),
     ).toHaveAttribute("data-count", "1")
-    await page.keyboard.press("Escape")
+    await closeSelectAndWaitForFocus(filter, () =>
+      page.keyboard.press("Escape"),
+    )
     await page.clock.setFixedTime(observedAt + 1000)
     await page.evaluate(() => window.dispatchEvent(new Event("focus")))
     await expect.soft(status).toHaveAccessibleName(/Click to refresh/)
@@ -929,7 +932,7 @@ test.describe("Infistar site day", () => {
     await status.hover()
     await expect(
       page.getByRole("tooltip").filter({
-        hasText: /monthly rewards pool|Check-in status needs updating/,
+        hasText: /Check-in status needs updating.*Click to refresh/,
       }),
     ).toBeVisible()
     await captureVisualViews({

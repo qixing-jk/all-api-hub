@@ -66,7 +66,7 @@ vi.mock("~/services/checkin/feedback/pageScan", () => ({
 vi.mock("~/entrypoints/content/shared/uiRoot", () => ({
   ensureRedemptionToastUi: mocks.ensureRedemptionToastUi,
 }))
-vi.mock("~/services/checkin/feedback/githubHint", () => ({
+vi.mock("~/features/CheckInFeedback/GitHubFeedbackNotice", () => ({
   showGitHubFeedbackHint: mocks.showGitHubFeedbackHint,
 }))
 vi.mock("~/services/checkin/turnstile/assistPageNotice", () => ({
@@ -214,7 +214,11 @@ describe("feedback content routing", () => {
     setupContentMessageHandlers()
     const request = {
       action: RuntimeActionIds.ContentCheckInFeedbackHint,
-      hint: { title: "Report copied" },
+      hint: {
+        report: "Site and details",
+        feedback: "details",
+        expiresAt: Date.now() + 60000,
+      },
     }
     const reply = vi.fn()
     expect(atIndex(mocks.register.mock.calls, 0)[0](request, {}, reply)).toBe(
@@ -228,13 +232,36 @@ describe("feedback content routing", () => {
     await vi.waitFor(() =>
       expect(reply).toHaveBeenCalledWith({ presented: true }),
     )
-    expect(mocks.showGitHubFeedbackHint).toHaveBeenCalledWith(
-      request.hint,
-      expect.objectContaining({
-        info: expect.any(Function),
-        dismiss: expect.any(Function),
+    expect(mocks.showGitHubFeedbackHint).toHaveBeenCalledWith(request.hint)
+  })
+
+  it("invalidates a presentation withdrawn during UI setup", async () => {
+    let finish!: () => void
+    mocks.ensureRedemptionToastUi.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finish = resolve
       }),
     )
+    mocks.showGitHubFeedbackHint.mockReturnValue(true)
+    setupContentMessageHandlers()
+    const listener = atIndex(mocks.register.mock.calls, 0)[0]
+    const action = RuntimeActionIds.ContentCheckInFeedbackHint
+    const shown = vi.fn()
+    const withdrawn = vi.fn()
+    listener({ action, hint: { feedback: "old" } }, {}, shown)
+    await vi.waitFor(() =>
+      expect(mocks.ensureRedemptionToastUi).toHaveBeenCalledOnce(),
+    )
+    listener({ action, hint: { withdraw: true } }, {}, withdrawn)
+    await vi.waitFor(() =>
+      expect(withdrawn).toHaveBeenCalledWith({ presented: true }),
+    )
+    finish()
+    await vi.waitFor(() => expect(shown).toHaveBeenCalledOnce())
+    expect(shown).toHaveBeenCalledWith({ presented: false })
+    expect(mocks.showGitHubFeedbackHint).toHaveBeenCalledExactlyOnceWith({
+      withdraw: true,
+    })
   })
 
   it("withdraws feedback without mounting UI and reports mount failure", async () => {

@@ -472,7 +472,8 @@ test("WorkBuddy personal Cookie onboarding, credits and recovery", async ({
     .locator("details")
     .filter({ hasText: "workbuddy:daily-checkin" })
   await diagnostics.locator("summary").click()
-  const selected = diagnostics.getByText(/selected.*workbuddy:daily-checkin/)
+  const selection = "selectionStatus: selected (workbuddy:daily-checkin)"
+  const selected = diagnostics.locator("code").filter({ hasText: selection })
   await expect(selected).toBeVisible()
   await expect(preview).not.toContainText("fixture-only")
   for (const views of [undefined, [narrow]]) {
@@ -484,8 +485,33 @@ test("WorkBuddy personal Cookie onboarding, credits and recovery", async ({
       id: views ? "feedback-focused" : "feedback",
       views,
       assertView: async () => {
-        await selected.evaluate((el) => el.scrollIntoView({ block: "center" }))
-        await expect(selected).toBeInViewport({ ratio: 1 })
+        // The code block can exceed the dialog. Check both ends of every
+        // wrapped line of the selected method, including on narrow screens.
+        await selected.evaluate((el) => el.scrollIntoView({ block: "start" }))
+        await expect
+          .poll(() =>
+            selected.evaluate((el, text) => {
+              const node = el.firstChild
+              if (!(node instanceof Text)) return false
+              const start = node.data.indexOf(text)
+              if (start < 0) return false
+              const range = document.createRange()
+              range.setStart(node, start)
+              range.setEnd(node, start + text.length)
+              const rects = Array.from(range.getClientRects())
+              return (
+                rects.length > 0 &&
+                rects.every(
+                  ({ left, top, right, bottom }) =>
+                    el.contains(document.elementFromPoint(left + 1, top + 1)) &&
+                    el.contains(
+                      document.elementFromPoint(right - 1, bottom - 1),
+                    ),
+                )
+              )
+            }, selection),
+          )
+          .toBe(true)
       },
     })
   }

@@ -253,9 +253,7 @@ for (const scenario of cases) {
     await dialog.getByLabel(copy.notes).fill(`诊断对照：${scenario.id}`)
     await dialog.getByText(copy.preview, { exact: true }).click()
     const report = await dialog.getByLabel(copy.fullReport).inputValue()
-    const execution = /<th scope="row">execution<\/th><td>([^<]+)<\/td>/.exec(
-      report,
-    )?.[1]
+    const execution = /^execution: (.+)$/m.exec(report)?.[1]
     expect(execution).toBe(scenario.expected)
     const recordState =
       fault === "storage"
@@ -265,10 +263,10 @@ for (const scenario of cases) {
             ? "available"
             : "invalid_record"
           : "no_history"
-    expect(report).toContain(`execution record</th><td>${recordState}</td>`)
-    expect(report).toContain("execution source</th><td>saved_history</td>")
-    expect(report).not.toContain("command outcome</th>")
-    expect(report).not.toContain("command stage</th>")
+    expect(report).toContain(`executionRecord: ${recordState}`)
+    expect(report).toContain("executionSource: saved_history")
+    expect(report).not.toContain("commandOutcome:")
+    expect(report).not.toContain("commandStage:")
     if (recordState === "no_history") {
       await expect(
         dialog.getByRole("button", { name: copy.retryExecution }),
@@ -406,9 +404,9 @@ for (const scenario of cases) {
       await page.keyboard.press("Enter")
       await expect
         .poll(() => dialog.getByLabel(copy.fullReport).inputValue())
-        .toContain("execution record</th><td>available</td>")
+        .toContain("executionRecord: available")
       const reloaded = await dialog.getByLabel(copy.fullReport).inputValue()
-      expect(reloaded).toContain("execution</th><td>failed</td>")
+      expect(reloaded).toContain("execution: failed")
       expect(reloaded).toContain(`诊断对照：${scenario.id}`)
       expect(reloaded).toContain("Keep my manually edited clue")
       expect(reloaded).not.toContain("read_failed")
