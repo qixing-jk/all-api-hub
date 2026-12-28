@@ -37,6 +37,8 @@ const scenarios = [
   "missing-receiver-slow-image",
   "missing-receiver-protection",
   "blocked-parser",
+  "blocked-parser-protection",
+  "reload-blocked-parser",
   "initial-protection",
   "reload-protection",
   "cancel-loading",
@@ -181,6 +183,7 @@ async function setupOAuthRoutes(
         [
           "reload",
           "reload-protection",
+          "reload-blocked-parser",
           "cancel-read",
           "cancel-loading",
         ].includes(scenario)
@@ -379,8 +382,7 @@ for (const scenario of scenarios) {
         scenario === "initial-protection" ||
         scenario === "missing-receiver-protection"
       if (initialProtection) await pendingPage()
-      if (scenario === "blocked-parser") {
-        await expect(button("Create token in extension")).toBeVisible()
+      const blockParser = async () => {
         const blocked = createDeferred<void>()
         await context.route(origin + "/blocking.js", async (route) => {
           blocked.resolve()
@@ -390,11 +392,22 @@ for (const scenario of scenarios) {
         await context.route(origin + "/loading", (route) =>
           route.fulfill({
             contentType: "text/html",
-            body: '<title>Dashboard</title><script src="/blocking.js"></script>',
+            body:
+              '<script src="/blocking.js"></script>' +
+              (scenario === "blocked-parser-protection"
+                ? '<title>Just a moment</title><div id="cf-wrapper">Security check</div>'
+                : "<title>Dashboard</title>"),
           }),
         )
         await site.goto(origin + "/loading", { waitUntil: "commit" })
         await blocked.promise
+      }
+      const initialTimeout =
+        scenario === "blocked-parser" ||
+        scenario === "blocked-parser-protection"
+      if (initialTimeout) {
+        await expect(button("Create token in extension")).toBeVisible()
+        await blockParser()
       }
       const slowImage = scenario.endsWith("slow-image")
       if (slowImage) await pendingPage(false)
@@ -540,7 +553,11 @@ for (const scenario of scenarios) {
       const checkProtection = async () => {
         gates.checking.resolve()
         const warning = dialog.getByRole("alert")
-        await expect(warning).toBeVisible({ timeout: 30_000 })
+        await expect(warning).toContainText("Complete the security check", {
+          timeout: 30_000,
+        })
+        if (scenario === "blocked-parser-protection")
+          expect(tracking.reconnectTab).toBeUndefined()
         if (scenario === "reload-protection") {
           await expect(warning).toBeFocused()
           await expect(warning).toBeInViewport({ ratio: 1 })
@@ -550,7 +567,6 @@ for (const scenario of scenarios) {
           await expect(button("Open site page")).toBeInViewport({ ratio: 1 })
         }
         await capture(scenario, warning)
-        await expect(warning).toContainText("Complete the security check")
         await button("Open site page").click()
         await expect
           .poll(() => site.evaluate(() => document.visibilityState))
@@ -574,7 +590,21 @@ for (const scenario of scenarios) {
         await checkProtection()
         return
       }
-      if (scenario === "blocked-parser") {
+      const reconnectFromOtherTab = async () => {
+        const other = await context.newPage()
+        await other.goto(origin + "/other")
+        await button("Open site page").click()
+        await expect
+          .poll(() => site.evaluate(() => document.visibilityState))
+          .toBe("visible")
+        await other.bringToFront()
+        expect(counts.refresh).toBe(0)
+        tracking.reconnecting = true
+        await button("Reconnect website session").click()
+        await expect.poll(() => tracking.reconnectTab).toBe(site.url())
+        await expect(dialog.getByRole("alert")).toHaveCount(0)
+      }
+      if (initialTimeout) {
         await expect(dialog.getByText("Still loading…")).toBeVisible()
         await expect(button("Reconnect website session")).toBeVisible({
           timeout: 26_000,
@@ -582,7 +612,14 @@ for (const scenario of scenarios) {
         expect(await site.evaluate(() => document.readyState)).toBe("loading")
         gates.checking.resolve()
         await site.waitForLoadState("load")
-        await button("Reconnect website session").click()
+        if (scenario === "blocked-parser-protection") {
+          tracking.active = true
+          tracking.reconnecting = true
+          await button("Reconnect website session").click()
+          await checkProtection()
+          return
+        }
+        await reconnectFromOtherTab()
         await expect(name).toBeEnabled()
         expect(counts).toEqual({
           state: 0,
@@ -623,6 +660,28 @@ for (const scenario of scenarios) {
         late401 || lateIdentity ? await observeRecovery(page) : undefined
       tracking.active = true
       await button("Verify and create token").click()
+      if (scenario === "reload-blocked-parser") {
+        await interruptedRead.promise
+        await blockParser()
+        gates.connecting.resolve()
+        await expect(dialog.getByRole("alert")).toContainText(
+          "We can’t confirm",
+          { timeout: 30_000 },
+        )
+        await expect(name).toHaveValue("My draft")
+        expect(counts).toEqual({
+          state: 0,
+          callback: 0,
+          issue: 0,
+          refresh: 0,
+          logout: 0,
+        })
+        gates.checking.resolve()
+        await site.waitForLoadState("load")
+        await reconnectFromOtherTab()
+        await expect(name).toHaveValue("My draft")
+        await button("Verify and create token").click()
+      }
       if (scenario === "reload-protection") {
         await interruptedRead.promise
         await pendingPage()
@@ -692,20 +751,9 @@ for (const scenario of scenarios) {
         await expect(name).toHaveValue("My draft")
         if (unconfirmed) {
           if (scenario === "HTML") await checkOpenFailure("open-failed")
-          const other = await context.newPage()
-          await other.goto(origin + "/other")
-          await button("Open site page").click()
-          await expect
-            .poll(() => site.evaluate(() => document.visibilityState))
-            .toBe("visible")
-          await other.bringToFront()
           // The old bearer still gets an inconclusive 401. Only manual reconnect can
           // obtain a fresh session without reloading this document.
-          expect(counts.refresh).toBe(0)
-          tracking.reconnecting = true
-          await button("Reconnect website session").click()
-          await expect.poll(() => tracking.reconnectTab).toBe(site.url())
-          await expect(dialog.getByRole("alert")).toHaveCount(0)
+          await reconnectFromOtherTab()
           await expect(name).toHaveValue("My draft")
         }
         expect(counts).toEqual({
@@ -828,7 +876,12 @@ for (const scenario of scenarios) {
         refresh: lateIdentity
           ? 2
           : unconfirmed ||
-              ["expired", "reload", "cancel-recovery"].includes(scenario)
+              [
+                "expired",
+                "reload",
+                "reload-blocked-parser",
+                "cancel-recovery",
+              ].includes(scenario)
             ? 1
             : 0,
         logout: 0,

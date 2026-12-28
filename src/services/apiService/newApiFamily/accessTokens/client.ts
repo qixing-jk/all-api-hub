@@ -17,6 +17,7 @@ import {
 import {
   checkTempContextProtectionGuards,
   ProtectionPageTimeoutError,
+  TabLoadTimeoutError,
 } from "~/services/browsingContext/tempPage/tempContextProtectionGuards"
 import { AuthTypeEnum } from "~/types"
 import { sendTabMessageWithRetry } from "~/utils/browser/runtimeMessages"
@@ -198,7 +199,13 @@ export async function openNewApiAccessTokenCreation(
     const existingTab =
       mode === "new" ? undefined : await assertSiteTabOrigin(tabId, origin)
     let injected = false
-    const onWaitError = (error: unknown) => handleTabWaitError(error, tabId)
+    const onWaitError = (error: unknown) => {
+      // Keep both recovery actions bound to the selected tab even before
+      // the first session exists. A reconnect must check that page again.
+      if (error instanceof TabLoadTimeoutError)
+        throw new NewApiTokenSessionError(SESSION_ERRORS.UNAVAILABLE, tabId)
+      return handleTabWaitError(error, tabId)
+    }
     if (existingTab?.status === "loading") {
       // Injection can itself wait for document_idle while a script blocks parsing.
       await waitForSiteTabReady(tabId, origin, signal, {

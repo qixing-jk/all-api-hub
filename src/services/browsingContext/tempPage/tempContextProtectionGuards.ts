@@ -1,6 +1,9 @@
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { sendTabMessageWithRetry } from "~/utils/browser/runtimeMessages"
 
+/** The page did not become ready and no protection page was confirmed. */
+export class TabLoadTimeoutError extends Error {}
+
 /** A loaded protection page remained blocked throughout the bounded wait. */
 export class ProtectionPageTimeoutError extends Error {
   constructor(message = "Protection page did not clear") {

@@ -12,6 +12,7 @@ import { HTTP_METHODS } from "~/services/apiTransport/httpMethods"
 import {
   checkTempContextProtectionGuards,
   ProtectionPageTimeoutError,
+  TabLoadTimeoutError,
 } from "~/services/browsingContext/tempPage/tempContextProtectionGuards"
 import { createDeploymentProbeMemory } from "~/services/core/deploymentProbeMemory"
 import {
@@ -616,7 +617,7 @@ function waitForProtectedTab(
             ? new ProtectionPageTimeoutError(
                 t("messages:background.pageLoadTimeout"),
               )
-            : new Error(t("messages:background.pageLoadTimeout")),
+            : new TabLoadTimeoutError(t("messages:background.pageLoadTimeout")),
         )
       },
       loadTimeout + (document ? DOCUMENT_FALLBACK_BUDGET_MS : 0),

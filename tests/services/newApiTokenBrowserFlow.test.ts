@@ -220,7 +220,8 @@ it.each(["probe", "injection", "document"] as const)(
       await vi.advanceTimersByTimeAsync(1)
       expect(settled).toHaveBeenCalledWith(
         expect.objectContaining({
-          message: expect.stringContaining("pageLoadTimeout"),
+          code: "AUTH_SESSION_UNAVAILABLE",
+          tabId: tab.id,
         }),
       )
       const messages = send.mock.calls.length
