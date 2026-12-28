@@ -38,6 +38,7 @@ export function createApiCheckProbeSession({
     {
       runId: string
       tracker: Tracker | null
+      cancellationDetails?: CancellationDetails
       cancelled: boolean
       generation: number
     }
@@ -66,6 +67,13 @@ export function createApiCheckProbeSession({
       runId: string,
       tracker: Tracker | null,
       context: ProbeContext,
+      {
+        comparison = false,
+        cancellationDetails,
+      }: {
+        comparison?: boolean
+        cancellationDetails?: CancellationDetails
+      } = {},
     ) {
       const previous = active.get(probeId)
       if (previous) {
@@ -75,8 +83,15 @@ export function createApiCheckProbeSession({
         previous.tracker = null
       }
       const resultContext = getApiCheckProbeContextKey(context)
-      results.delete(probeId)
-      const run = { runId, tracker, cancelled: false, generation }
+      // A one-off CLI comparison never supersedes the result saved for this configuration.
+      if (!comparison) results.delete(probeId)
+      const run = {
+        runId,
+        tracker,
+        cancellationDetails,
+        cancelled: false,
+        generation,
+      }
       active.set(probeId, run)
       notifyRunning()
       return {
@@ -93,7 +108,8 @@ export function createApiCheckProbeSession({
             run.generation !== generation
           )
             return false
-          results.set(probeId, { context: resultContext, result })
+          if (!comparison)
+            results.set(probeId, { context: resultContext, result })
           return true
         },
         finish() {
@@ -116,13 +132,16 @@ export function createApiCheckProbeSession({
         )
         .map((entry) => entry.result)
     },
-    stopProbe(probeId: ApiVerificationProbeId, details: CancellationDetails) {
+    stopProbe(probeId: ApiVerificationProbeId) {
       const run = active.get(probeId)
       if (!run) return false
       requestCancellation(run.runId)
       run.cancelled = true
       notifyRunning()
-      run.tracker?.complete(PRODUCT_ANALYTICS_RESULTS.Cancelled, details)
+      run.tracker?.complete(
+        PRODUCT_ANALYTICS_RESULTS.Cancelled,
+        run.cancellationDetails,
+      )
       run.tracker = null
       return true
     },

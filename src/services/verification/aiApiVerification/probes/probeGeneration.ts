@@ -12,6 +12,7 @@ import {
   type VerificationGenerationMetrics,
 } from "../generationMetrics"
 import {
+  createSafeGenerationProgressCallback,
   VERIFICATION_FINISH_REASONS,
   type VerificationProgressCallback,
 } from "../generationProgress"
@@ -54,9 +55,12 @@ export async function runProbeGeneration<
 >(
   options: ProbeGenerationOptions<TOOLS, OUTPUT>,
   mode: ApiVerificationMode = API_VERIFICATION_MODES.Streaming,
+  secrets: string[] = [],
 ): Promise<ProbeGenerationResult<TOOLS, OUTPUT>> {
   options.abortSignal?.throwIfAborted()
-  const { onProgress, ...rest } = options
+  const { onProgress: callback, ...rest } = options
+  // Sanitize the original trace once, before publishing any SDK content.
+  const onProgress = createSafeGenerationProgressCallback(callback, secrets)
   // Rest destructuring cannot retain the SDK's conditional tool-context type.
   const generationOptions = rest as typeof options
   return mode === API_VERIFICATION_MODES.NonStreaming

@@ -1,9 +1,8 @@
-import type { VerificationProgressCallback } from "~/services/verification/aiApiVerification/generationProgress"
-
 import { runDecisionProbe } from "./probes/decisionProbe"
 import { runEmbeddingProbe } from "./probes/embeddingProbe"
 import { runImageGenerationProbe } from "./probes/imageGenerationProbe"
 import { runModelsProbe } from "./probes/modelsProbe"
+import type { GenerationProbeParams } from "./probes/probeTransport"
 import { runRerankProbe } from "./probes/rerankProbe"
 import { runStructuredOutputProbe } from "./probes/structuredOutputProbe"
 import { runTextGenerationProbe } from "./probes/textGenerationProbe"
@@ -12,29 +11,15 @@ import { runVideoGenerationProbe } from "./probes/videoGenerationProbe"
 import { runWebSearchProbe } from "./probes/webSearchProbe"
 import {
   API_VERIFICATION_PROBE_IDS,
-  type ApiVerificationApiType,
-  type ApiVerificationMode,
   type ApiVerificationProbeId,
-  type ApiVerificationProbePromptOverrides,
   type ApiVerificationProbeResult,
-  type ApiVerificationRequestProfile,
 } from "./types"
 
 /**
  * Input passed into a probe runner from the registry.
  */
-type ProbeRunnerParams = {
-  baseUrl: string
-  apiKey: string
-  requestHeaders?: Record<string, string>
-  requestProfile?: ApiVerificationRequestProfile
-  requestProfileEnhanced?: boolean
-  apiType: ApiVerificationApiType
-  mode?: ApiVerificationMode
+type ProbeRunnerParams = Omit<GenerationProbeParams, "modelId"> & {
   modelId?: string
-  probePromptOverrides?: ApiVerificationProbePromptOverrides
-  onProgress?: VerificationProgressCallback
-  abortSignal?: AbortSignal
 }
 
 /**
@@ -48,7 +33,7 @@ type ProbeRegistryEntry =
   | {
       requiresModelId: true
       run: (
-        params: ProbeRunnerParams & { modelId: string },
+        params: GenerationProbeParams,
       ) => Promise<ApiVerificationProbeResult>
     }
 
@@ -66,6 +51,7 @@ export const apiVerificationProbeRegistry: Record<
         await runModelsProbe({
           baseUrl: params.baseUrl,
           apiKey: params.apiKey,
+          sensitiveHeaderValues: params.sensitiveHeaderValues,
           ...(params.requestHeaders
             ? { requestHeaders: params.requestHeaders }
             : {}),

@@ -26,10 +26,11 @@ import {
   API_VERIFICATION_PROBE_STATUSES,
 } from "../types"
 import {
-  buildSafeProbeFailureDiagnostics,
+  getProbeFailureDetails,
+  getProbeSecrets,
   isAbortError,
   isRequestTimeoutError,
-  toSanitizedErrorSummary,
+  type ProbeCredentials,
 } from "../utils"
 
 export type {
@@ -37,10 +38,8 @@ export type {
   ModelsProbeOutput,
 } from "../modelsProbeOutput"
 
-type RunModelsProbeParams = {
+type RunModelsProbeParams = ProbeCredentials & {
   baseUrl: string
-  apiKey: string
-  requestHeaders?: Record<string, string>
   apiType: ApiVerificationApiType
   abortSignal?: AbortSignal
 }
@@ -206,19 +205,16 @@ export async function runModelsProbe(
       throw error
     }
 
-    const summary = toSanitizedErrorSummary(error, [
-      params.apiKey,
-      ...Object.values(params.requestHeaders ?? {}),
-    ])
-    const diagnostics = buildSafeProbeFailureDiagnostics(error, summary)
+    const { output, ...failure } = getProbeFailureDetails(
+      error,
+      getProbeSecrets(params),
+    )
     return {
       result: {
         id: API_VERIFICATION_PROBE_IDS.Models,
         status: API_VERIFICATION_PROBE_STATUSES.Fail,
         latencyMs: okLatency(startedAt),
-        summary,
-        summaryKey: diagnostics.summaryKey,
-        summaryParams: diagnostics.summaryParams,
+        ...failure,
         input: {
           endpoint: "models",
           baseUrl: sanitizeSensitiveErrorText(
@@ -228,10 +224,10 @@ export async function runModelsProbe(
           apiType: params.apiType,
         },
         output: {
-          ...diagnostics.output,
+          ...output,
           failureKind: classifyModelsProbeFailure(
             error,
-            diagnostics.output?.inferredHttpStatus,
+            output?.inferredHttpStatus,
           ),
         },
       },

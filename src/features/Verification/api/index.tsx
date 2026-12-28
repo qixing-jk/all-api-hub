@@ -292,6 +292,10 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
                 data-testid={`verify-probe-${probe.definition.id}`}
               >
                 <VerificationProbeRow
+                  cliRetry={probe.cliRetry}
+                  onCliRetry={(retry) =>
+                    runSingleProbe(probe.definition.id, retry)
+                  }
                   protocol={{
                     apiType: controller.apiType,
                     matchesTarget: () =>

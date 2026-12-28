@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
+import { useCliEnhancement } from "~/features/Verification/api/useCliEnhancement"
 import { useVerificationModelSwitch } from "~/features/Verification/api/useVerificationModelSwitch"
 import { useVerificationTools } from "~/features/Verification/api/useVerificationTools"
 import { type VerificationToolRequestParams } from "~/features/Verification/api/verificationToolRequestTypes"
@@ -40,7 +41,6 @@ import {
   MODEL_TEST_MODALITIES,
   type ApiVerificationApiType,
   type ApiVerificationMode,
-  type ApiVerificationProbeId,
   type ApiVerificationProbePromptOverrides,
   type ApiVerificationProbeResult,
   type ApiVerificationRequestProfile,
@@ -131,11 +131,10 @@ export function useApiCheckModalViewModel() {
   const [verificationMode, setVerificationMode] = useState<ApiVerificationMode>(
     API_CHECK_DEFAULTS.mode,
   )
-  const [requestProfileEnhanced, setRequestProfileEnhanced] = useState<boolean>(
-    API_CHECK_DEFAULTS.enhanced,
-  )
   const [requestProfile, setRequestProfile] =
     useState<ApiVerificationRequestProfile>(API_CHECK_DEFAULTS.profile)
+  const { requestProfileEnhanced, setRequestProfileEnhanced } =
+    useCliEnhancement(requestProfile)
   const { tags, loadTags, createTag, renameTag } = useApiCheckTags()
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([])
   const [notes, setNotes] = useState("")
@@ -389,7 +388,7 @@ export function useApiCheckModalViewModel() {
       updateBaseUrl(nextBaseUrl)
       setApiKey(nextApiKey)
       setVerificationMode(API_CHECK_DEFAULTS.mode)
-      setRequestProfileEnhanced(API_CHECK_DEFAULTS.enhanced)
+      setRequestProfileEnhanced(undefined)
       setRequestProfile(API_CHECK_DEFAULTS.profile)
       setSelectedTagIds([])
       setNotes("")
@@ -433,6 +432,7 @@ export function useApiCheckModalViewModel() {
     },
     [
       setApiType,
+      setRequestProfileEnhanced,
       setIsOpen,
       setPendingSelection,
       setIsBaseUrlHistoryPickerOpen,
@@ -767,10 +767,9 @@ export function useApiCheckModalViewModel() {
         if (!canClose) return
         const nextApiType =
           getVerificationRequestProfileApiType(next) ?? selectedApiType
-        recordSwitch(nextApiType, true)
+        recordSwitch(nextApiType, next)
         prevApiTypeRef.current = nextApiType
         setApiType(nextApiType)
-        setRequestProfileEnhanced(false)
         setRequestProfile(next)
         resetProbeState(nextApiType)
       },
@@ -784,9 +783,7 @@ export function useApiCheckModalViewModel() {
       createTag,
       renameTag,
       fetchModels: fetchModelsManually,
-      runProbe: (probeId: ApiVerificationProbeId) => {
-        void runProbe(probeId)
-      },
+      runProbe,
       stopProbe,
       runAll: () => {
         void runAll()

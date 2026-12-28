@@ -54,9 +54,8 @@ describe("aiApiVerification utils", () => {
   ])(
     "uses structured timeout evidence for readable failures: $error",
     async ({ error, timeout }) => {
-      const { buildSafeProbeFailureDiagnostics } = await import(
-        "~/services/verification/aiApiVerification/utils"
-      )
+      const { buildSafeProbeFailureDiagnostics } =
+        await import("~/services/verification/aiApiVerification/utils")
       const diagnostic = buildSafeProbeFailureDiagnostics(
         error,
         "safe diagnostic",
@@ -73,10 +72,28 @@ describe("aiApiVerification utils", () => {
     vi.clearAllMocks()
   })
 
+  it.each([
+    ["Bearer demo1private", ["1", "Bearer demo1private"], "[REDACTED]"],
+    ["Bearer demo1private", ["Bearer demo1private", "1"], "[REDACTED]"],
+    ["Bearer demo1private", ["B"], "[REDACTED]earer [REDACTED]"],
+    ["token=demo1private", ["1"], "token=[REDACTED]"],
+    ["Authorization: Bearer demo1private", ["1"], "Authorization: [REDACTED]"],
+    ["abcdefg", ["abc", "cde", "efg"], "[REDACTED]"],
+    ["ababa", ["aba"], "[REDACTED]"],
+    ["A D", ["A", "D", "A", ""], "[REDACTED] [REDACTED]"],
+    ["12", ["1", "2"], "[REDACTED][REDACTED]"],
+  ] as const)(
+    "covers overlapping original values in %s (%j)",
+    async (text, secrets, expected) => {
+      const { toSanitizedErrorSummary } =
+        await import("~/services/verification/aiApiVerification/utils")
+      expect(toSanitizedErrorSummary(text, [...secrets])).toBe(expected)
+    },
+  )
+
   it("redacts known secrets from user-visible error summaries", async () => {
-    const { toSanitizedErrorSummary } = await import(
-      "~/services/verification/aiApiVerification/utils"
-    )
+    const { toSanitizedErrorSummary } =
+      await import("~/services/verification/aiApiVerification/utils")
 
     expect(
       toSanitizedErrorSummary(
@@ -87,9 +104,8 @@ describe("aiApiVerification utils", () => {
   })
 
   it("redacts generic credential shapes while retaining provider diagnostics", async () => {
-    const { toSanitizedErrorSummary } = await import(
-      "~/services/verification/aiApiVerification/utils"
-    )
+    const { toSanitizedErrorSummary } =
+      await import("~/services/verification/aiApiVerification/utils")
 
     expect(
       toSanitizedErrorSummary(
@@ -100,9 +116,8 @@ describe("aiApiVerification utils", () => {
   })
 
   it("maps stable HTTP status codes to summary keys", async () => {
-    const { summaryKeyFromHttpStatus } = await import(
-      "~/services/verification/aiApiVerification/utils"
-    )
+    const { summaryKeyFromHttpStatus } =
+      await import("~/services/verification/aiApiVerification/utils")
 
     expect(summaryKeyFromHttpStatus(401)).toBe(
       "verifyDialog.summaries.unauthorized",
@@ -123,9 +138,8 @@ describe("aiApiVerification utils", () => {
   })
 
   it("infers HTTP status codes from nested error shapes and fallback messages", async () => {
-    const { inferHttpStatus } = await import(
-      "~/services/verification/aiApiVerification/utils"
-    )
+    const { inferHttpStatus } =
+      await import("~/services/verification/aiApiVerification/utils")
 
     expect(inferHttpStatus({ status: 401 }, "")).toBe(401)
     expect(inferHttpStatus({ statusCode: "403" }, "")).toBe(403)
@@ -143,9 +157,8 @@ describe("aiApiVerification utils", () => {
   })
 
   it("infers analytics HTTP status only from structured error fields", async () => {
-    const { inferHttpStatus, inferStructuredHttpStatus } = await import(
-      "~/services/verification/aiApiVerification/utils"
-    )
+    const { inferHttpStatus, inferStructuredHttpStatus } =
+      await import("~/services/verification/aiApiVerification/utils")
 
     expect(inferStructuredHttpStatus({ status: 401 })).toBe(401)
     expect(inferStructuredHttpStatus({ statusCode: "403" })).toBe(403)
@@ -167,10 +180,22 @@ describe("aiApiVerification utils", () => {
     expect(inferStructuredHttpStatus({ statusCode: 401.5 })).toBeUndefined()
   })
 
+  it("does not attribute an earlier HTTP failure to a final network error", async () => {
+    const { inferStructuredHttpStatus } =
+      await import("~/services/verification/aiApiVerification/utils")
+    const lastError = new Error("Connection closed")
+    expect(
+      inferStructuredHttpStatus({
+        name: "AI_RetryError",
+        errors: [{ statusCode: 503 }, lastError],
+        lastError,
+      }),
+    ).toBeUndefined()
+  })
+
   it("normalizes verification base URLs to a versioned protocol mount", async () => {
-    const { toVersionedProtocolMount } = await import(
-      "~/services/aiApi/protocolAddress"
-    )
+    const { toVersionedProtocolMount } =
+      await import("~/services/aiApi/protocolAddress")
 
     expect(
       toVersionedProtocolMount(
@@ -215,9 +240,8 @@ describe("apiVerificationProbeRegistry", () => {
   })
 
   it("marks only the models probe as model-id optional", async () => {
-    const { apiVerificationProbeRegistry } = await import(
-      "~/services/verification/aiApiVerification/probeRegistry"
-    )
+    const { apiVerificationProbeRegistry } =
+      await import("~/services/verification/aiApiVerification/probeRegistry")
 
     expect(apiVerificationProbeRegistry.models.requiresModelId).toBe(false)
     expect(
@@ -255,9 +279,8 @@ describe("apiVerificationProbeRegistry", () => {
       status: "pass",
     })
 
-    const { apiVerificationProbeRegistry } = await import(
-      "~/services/verification/aiApiVerification/probeRegistry"
-    )
+    const { apiVerificationProbeRegistry } =
+      await import("~/services/verification/aiApiVerification/probeRegistry")
 
     const baseParams = {
       baseUrl: "https://proxy.example.com",

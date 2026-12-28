@@ -1,65 +1,19 @@
 import { http, HttpResponse } from "msw"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, onTestFinished, vi } from "vitest"
 
 import { runApiVerificationProbe } from "~/services/verification/aiApiVerification/apiVerificationService"
+import {
+  API_TYPES,
+  API_VERIFICATION_MODES as MODES,
+  API_VERIFICATION_PROBE_IDS as PROBES,
+  API_VERIFICATION_REQUEST_PROFILES as PROFILES,
+} from "~/services/verification/aiApiVerification/types"
 import { server } from "~~/tests/msw/server"
-import { atIndex } from "~~/tests/test-utils/indexedAccess"
-
-function textResponse(text: string) {
-  return {
-    id: "resp-test",
-    object: "response",
-    created_at: 0,
-    model: "gpt-test",
-    status: "completed",
-    output: [
-      {
-        id: "msg-test",
-        type: "message",
-        role: "assistant",
-        status: "completed",
-        content: [{ type: "output_text", text, annotations: [] }],
-      },
-    ],
-    usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
-  }
-}
-
-function textResponseEvents(text: string) {
-  const response = textResponse(text)
-  const message = atIndex(response.output, 0)
-  return [
-    {
-      type: "response.created",
-      response: { ...response, status: "in_progress", output: [], usage: null },
-    },
-    {
-      type: "response.output_item.added",
-      output_index: 0,
-      item: { ...message, status: "in_progress", content: [] },
-    },
-    {
-      type: "response.output_text.delta",
-      item_id: message.id,
-      output_index: 0,
-      content_index: 0,
-      delta: text,
-    },
-    {
-      type: "response.output_item.done",
-      output_index: 0,
-      item: message,
-    },
-    { type: "response.completed", response },
-  ]
-}
-
-function responsesEventStream(events: unknown[]) {
-  return new HttpResponse(
-    events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
-    { headers: { "Content-Type": "text/event-stream" } },
-  )
-}
+import {
+  eventStream,
+  textResponse,
+  textResponseEvents,
+} from "~~/tests/test-utils/responsesApi"
 
 function requireStreamingResponses(events: unknown[]) {
   const requestBodies: Record<string, unknown>[] = []
@@ -75,7 +29,7 @@ function requireStreamingResponses(events: unknown[]) {
             { status: 400 },
           )
         }
-        return responsesEventStream(events)
+        return eventStream(events)
       },
     ),
   )
@@ -105,10 +59,10 @@ describe("OpenAI Responses verification HTTP behavior", () => {
     const result = await runApiVerificationProbe({
       baseUrl: "https://responses-stream.example.invalid",
       apiKey: "sk-synthetic",
-      apiType: "openai",
+      apiType: API_TYPES.OPENAI,
       modelId: "gpt-test",
-      probeId: "text-generation",
-      mode: "non-streaming",
+      probeId: PROBES.TextGeneration,
+      mode: MODES.NonStreaming,
     })
 
     expect(result, result.summary).toMatchObject({
@@ -119,40 +73,59 @@ describe("OpenAI Responses verification HTTP behavior", () => {
     expect(requestBodies[0]).not.toHaveProperty("stream", true)
   })
 
-  it.each([
-    {
-      probeId: "text-generation",
-      text: "OK",
-      output: { text: "OK" },
-    },
-    {
-      probeId: "structured-output",
-      text: '{"ok":true}',
-      output: { output: { ok: true } },
-    },
-  ] as const)(
-    "verifies streamed $probeId output directly",
-    async ({ probeId, text, output }) => {
-      const requestBodies = requireStreamingResponses(textResponseEvents(text))
+  describe.each([undefined, PROFILES.Codex] as const)(
+    "profile %s",
+    (requestProfile) => {
+      it.each([
+        {
+          probeId: PROBES.TextGeneration,
+          text: "OK",
+          output: { text: "OK" },
+        },
+        {
+          probeId: PROBES.StructuredOutput,
+          text: '{"ok":true}',
+          output: { output: { ok: true } },
+        },
+      ] as const)(
+        "verifies streamed $probeId output directly",
+        async ({ probeId, text, output }) => {
+          vi.stubEnv("BROWSER", "firefox")
+          onTestFinished(() => {
+            vi.unstubAllEnvs()
+          })
+          const requestBodies = requireStreamingResponses(
+            textResponseEvents(text),
+          )
 
-      const result = await runApiVerificationProbe({
-        baseUrl: "https://responses-stream.example.invalid",
-        apiKey: "sk-synthetic",
-        apiType: "openai",
-        modelId: "gpt-test",
-        probeId,
-      })
+          const result = await runApiVerificationProbe({
+            baseUrl: "https://responses-stream.example.invalid",
+            apiKey: "sk-synthetic",
+            apiType: API_TYPES.OPENAI,
+            modelId: "gpt-test",
+            probeId,
+            requestProfile,
+          })
 
-      expect(result, result.summary).toMatchObject({
-        id: probeId,
-        status: "pass",
-        output,
-      })
-      expect(requestBodies).toHaveLength(1)
-      expect(requestBodies[0]).toHaveProperty("stream", true)
+          expect(result, result.summary).toMatchObject({
+            id: probeId,
+            status: "pass",
+            output,
+          })
+          expect(requestBodies).toHaveLength(1)
+          if (!requestProfile) {
+            expect(requestBodies[0]).not.toHaveProperty("tools")
+            expect(requestBodies[0]).toHaveProperty("stream", true)
+          } else
+            expect(requestBodies[0]).toMatchObject({
+              stream: true,
+              tools: [{ name: "verify_tool" }],
+              tool_choice: "auto",
+            })
+        },
+      )
     },
   )
-
   it("executes tool calls returned by a streaming test", async () => {
     const toolCall = {
       type: "function_call",
@@ -191,9 +164,9 @@ describe("OpenAI Responses verification HTTP behavior", () => {
     const result = await runApiVerificationProbe({
       baseUrl: "https://responses-stream.example.invalid",
       apiKey: "sk-synthetic",
-      apiType: "openai",
+      apiType: API_TYPES.OPENAI,
       modelId: "gpt-test",
-      probeId: "tool-calling",
+      probeId: PROBES.ToolCalling,
     })
 
     expect(result, result.summary).toMatchObject({
@@ -238,9 +211,9 @@ describe("OpenAI Responses verification HTTP behavior", () => {
       const result = await runApiVerificationProbe({
         baseUrl: "https://responses-stream.example.invalid",
         apiKey: "sk-synthetic",
-        apiType: "openai",
+        apiType: API_TYPES.OPENAI,
         modelId: "gpt-test",
-        probeId: "text-generation",
+        probeId: PROBES.TextGeneration,
       })
 
       expect(result.status).toBe("fail")
@@ -294,9 +267,9 @@ describe("OpenAI Responses verification HTTP behavior", () => {
     const result = await runApiVerificationProbe({
       baseUrl: "https://responses-stream.example.invalid",
       apiKey: "sk-synthetic",
-      apiType: "openai",
+      apiType: API_TYPES.OPENAI,
       modelId: "gpt-test",
-      probeId: "web-search",
+      probeId: PROBES.WebSearch,
     })
 
     expect(result, result.summary).toMatchObject({
@@ -341,9 +314,9 @@ describe("OpenAI Responses verification HTTP behavior", () => {
     const result = await runApiVerificationProbe({
       baseUrl: "https://responses-stream.example.invalid",
       apiKey: "sk-synthetic",
-      apiType: "openai",
+      apiType: API_TYPES.OPENAI,
       modelId: "gpt-test",
-      probeId: "text-generation",
+      probeId: PROBES.TextGeneration,
     })
 
     expect(result).toMatchObject({
@@ -373,9 +346,9 @@ describe("OpenAI Responses verification HTTP behavior", () => {
     const result = await runApiVerificationProbe({
       baseUrl: "https://responses-stream.example.invalid",
       apiKey: "sk-synthetic",
-      apiType: "openai",
+      apiType: API_TYPES.OPENAI,
       modelId: "gpt-test",
-      probeId: "text-generation",
+      probeId: PROBES.TextGeneration,
     })
 
     expect(result.status).toBe("fail")

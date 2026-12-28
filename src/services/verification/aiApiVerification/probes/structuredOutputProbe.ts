@@ -1,77 +1,68 @@
+import { getGoogleLanguageModelEntry } from "@ai-sdk/google/internal"
 import { Output } from "ai"
 import { z } from "zod"
-
-import type { VerificationProgressCallback } from "~/services/verification/aiApiVerification/generationProgress"
 
 import { nowMs, okLatency } from "../probeTiming"
 import { createModel } from "../providers"
 import {
+  API_TYPES,
   API_VERIFICATION_MODES,
   API_VERIFICATION_PROBE_IDS,
   API_VERIFICATION_PROBE_STATUSES,
 } from "../types"
-import type {
-  ApiVerificationApiType,
-  ApiVerificationMode,
-  ApiVerificationProbePromptOverrides,
-  ApiVerificationProbeResult,
-  ApiVerificationRequestProfile,
-} from "../types"
-import {
-  buildSafeProbeFailureDiagnostics,
-  isAbortError,
-  toSanitizedErrorSummary,
-} from "../utils"
+import type { ApiVerificationProbeResult } from "../types"
+import { getProbeFailureDetails, getProbeSecrets, isAbortError } from "../utils"
+import { optionalCliTools } from "../verificationTool"
 import { runProbeGeneration } from "./probeGeneration"
 import { resolveProbePrompt } from "./probePrompts"
+import {
+  getGenerationConnection,
+  type GenerationProbeParams,
+} from "./probeTransport"
 
-type RunStructuredOutputProbeParams = {
-  baseUrl: string
-  apiKey: string
-  requestHeaders?: Record<string, string>
-  requestProfile?: ApiVerificationRequestProfile
-  requestProfileEnhanced?: boolean
-  apiType: ApiVerificationApiType
-  modelId: string
-  mode?: ApiVerificationMode
-  probePromptOverrides?: ApiVerificationProbePromptOverrides
-  onProgress?: VerificationProgressCallback
-  abortSignal?: AbortSignal
+/** Keep native JSON when registering a function would force the SDK's json tool. */
+function structuredOutputTools(params: GenerationProbeParams) {
+  const options = optionalCliTools(params)
+  if (!options.tools || params.apiType !== API_TYPES.GOOGLE) return options
+
+  const entry = getGoogleLanguageModelEntry(params.modelId)
+  if (
+    entry.requestConfig.language.jsonResponseTool &&
+    !entry.capabilities.language.structuredOutput.withFunctionTools
+  ) {
+    return {}
+  }
+  return options
 }
 
 /**
  * Structured output probe.
  */
 export async function runStructuredOutputProbe(
-  params: RunStructuredOutputProbeParams,
+  params: GenerationProbeParams,
 ): Promise<ApiVerificationProbeResult> {
   const startedAt = nowMs()
   const mode = params.mode ?? API_VERIFICATION_MODES.Streaming
-  const secretsToRedact = [
-    params.apiKey,
-    ...Object.values(params.requestHeaders ?? {}),
-  ]
+
+  const prompt = resolveProbePrompt(
+    API_VERIFICATION_PROBE_IDS.StructuredOutput,
+    params.probePromptOverrides,
+  )!
+  const input = {
+    apiType: params.apiType,
+    baseUrl: params.baseUrl,
+    modelId: params.modelId,
+    prompt,
+    schema: { ok: true },
+  }
 
   try {
-    const model = createModel({
-      baseUrl: params.baseUrl,
-      apiKey: params.apiKey,
-      ...(params.requestHeaders
-        ? { requestHeaders: params.requestHeaders }
-        : {}),
-      apiType: params.apiType,
-      requestProfile: params.requestProfile,
-      requestProfileEnhanced: params.requestProfileEnhanced,
-      modelId: params.modelId,
-    })
+    const model = createModel(getGenerationConnection(params))
 
-    const prompt = resolveProbePrompt(
-      API_VERIFICATION_PROBE_IDS.StructuredOutput,
-      params.probePromptOverrides,
-    )!
     const { output } = await runProbeGeneration(
       {
         model,
+        ...structuredOutputTools(params),
         prompt,
         output: Output.object({
           schema: z.object({
@@ -82,29 +73,22 @@ export async function runStructuredOutputProbe(
         abortSignal: params.abortSignal,
       },
       mode,
+      getProbeSecrets(params),
     )
 
+    const valid = output?.ok === true
     return {
       id: API_VERIFICATION_PROBE_IDS.StructuredOutput,
       mode,
-      status:
-        output?.ok === true
-          ? API_VERIFICATION_PROBE_STATUSES.Pass
-          : API_VERIFICATION_PROBE_STATUSES.Fail,
+      status: valid
+        ? API_VERIFICATION_PROBE_STATUSES.Pass
+        : API_VERIFICATION_PROBE_STATUSES.Fail,
       latencyMs: okLatency(startedAt),
-      summary:
-        output?.ok === true ? "Structured output succeeded" : "Invalid output",
-      summaryKey:
-        output?.ok === true
-          ? "verifyDialog.summaries.structuredOutputSucceeded"
-          : "verifyDialog.summaries.structuredOutputInvalid",
-      input: {
-        apiType: params.apiType,
-        baseUrl: params.baseUrl,
-        modelId: params.modelId,
-        prompt,
-        schema: { ok: true },
-      },
+      summary: valid ? "Structured output succeeded" : "Invalid output",
+      summaryKey: valid
+        ? "verifyDialog.summaries.structuredOutputSucceeded"
+        : "verifyDialog.summaries.structuredOutputInvalid",
+      input,
       output: {
         output: output ?? null,
       },
@@ -114,27 +98,18 @@ export async function runStructuredOutputProbe(
       throw error
     }
 
-    const summary = toSanitizedErrorSummary(error, secretsToRedact)
-    const diagnostics = buildSafeProbeFailureDiagnostics(error, summary)
+    const { output, ...failure } = getProbeFailureDetails(
+      error,
+      getProbeSecrets(params),
+    )
     return {
       id: API_VERIFICATION_PROBE_IDS.StructuredOutput,
       mode,
       status: API_VERIFICATION_PROBE_STATUSES.Fail,
       latencyMs: okLatency(startedAt),
-      summary,
-      summaryKey: diagnostics.summaryKey,
-      summaryParams: diagnostics.summaryParams,
-      input: {
-        apiType: params.apiType,
-        baseUrl: params.baseUrl,
-        modelId: params.modelId,
-        prompt: resolveProbePrompt(
-          API_VERIFICATION_PROBE_IDS.StructuredOutput,
-          params.probePromptOverrides,
-        ),
-        schema: { ok: true },
-      },
-      output: diagnostics.output,
+      ...failure,
+      input,
+      output,
     }
   }
 }

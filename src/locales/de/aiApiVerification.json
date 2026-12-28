@@ -100,6 +100,15 @@
       "openaiCompatible": "OpenAI-kompatibel"
     },
     "associatedCredentialHint": "Diese Website kann den vollständigen Schlüssel nicht erneut ausgeben. Tests verwenden den vollständigen Schlüssel aus der API-Zugangsdatenbibliothek, der mit dem ausgewählten Schlüssel verknüpft ist. Fehlt die Verknüpfung, speichere oder verknüpfe den Schlüssel zuerst in der Schlüsselverwaltung.",
+    "cliRetry": {
+      "comparison": "Erweiterter Versuch · {{client}} · {{protocol}}. Einstellungen und Verlauf behalten die ursprüngliche Konfiguration bei.",
+      "cost": "Zusätzlicher Clientkontext kann die Eingabekosten erhöhen.",
+      "from": "Aktuell {{protocol}} · Einstellungen und Verlauf bleiben unverändert",
+      "original": "Ursprüngliche Anfrage · {{client}} · {{protocol}}",
+      "same": "Protokoll, Einstellungen und Verlauf bleiben unverändert",
+      "single": "Mit erweiterter Simulation wiederholen · {{mode}}",
+      "title": "Diesen Test mit erweiterter Simulation wiederholen · {{mode}}"
+    },
     "composer": {
       "autoSave": "Automatisch speichern",
       "keyboardHint": "Enter startet · Shift+Enter fügt einen Zeilenumbruch ein",

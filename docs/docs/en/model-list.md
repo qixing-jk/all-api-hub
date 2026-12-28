@@ -139,6 +139,14 @@ Click **`View details`** to see the number of valid replies, candidate rankings,
 
 Changing API types or simulated clients keeps the model ID. Key suggestions are a guide. Use **Check model list** to query the selected protocol with the current key. You can still test an unlisted ID with a compatible key. Return to a previous API type and click its last model name to restore it while the dialog is open.
 
+Ordinary API tests, new webpage tests and batch tests start without simulation. A CLI shortcut or a manual CLI selection turns on **Enhanced CLI simulation** by default. The extra client context can increase input costs. You can turn it off before testing. The current panel and restored webpage draft keep your choice. Select **Ordinary API** to stop simulation.
+
+If a generation error explicitly requires a client or tools, choose a client beside the error to retry with enhanced simulation using the protocol shown. Only a click resends that test, keeping its model, prompt and streaming mode. Compare the original error with the new result. This retry leaves the settings and original history unchanged. Success on a different protocol does not establish support for the original one.
+
+With **Codex CLI** and **OpenAI** (Responses API), **Claude Code** and **Anthropic**, or **Gemini CLI** and **Google/Gemini**, text generation offers an optional local clock tool (`verify_tool`) even when enhanced simulation is off. Structured output also offers the clock when the original JSON schema can be preserved. For models such as `gemini-2.5-flash-lite`, the test keeps native structured output and omits the clock. Tests that already use a dedicated tool keep it. For example, some Claude models use the `json` tool for structured output. The text must still include **OK**, and structured output must match the requested JSON schema. Calling the clock alone cannot pass either test. The separate tool calling test checks for the requested tool call in a single round.
+
+On Safari, CLI simulation needs to override the `User-Agent` header. If the extension reports missing network rule permission, it has not sent that model request. In the extension, open **Settings → Permissions**, allow **Network request rules**, and retry the same test.
+
 > - An individual test runs the selected probe; routine tests for a text model run multiple model probes. Results do not prove long-term availability or permanent failure.
 > - CLI compatibility testing **does not launch a real external CLI**. It performs a protocol-level simulation only.
 

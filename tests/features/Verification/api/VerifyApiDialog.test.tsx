@@ -9,6 +9,7 @@ import { SITE_TYPES } from "~/constants/siteType"
 import { createAccountSource } from "~/features/ModelList/catalog/modelManagementSources"
 import { useBatchVerificationHistory } from "~/features/ModelList/verification/useBatchVerificationHistory"
 import { VerifyApiDialog } from "~/features/Verification/api"
+import { getCliRetries } from "~/features/Verification/api/cliRetry"
 import { useAccountVerificationRuntimeKeys } from "~/features/Verification/api/useAccountVerificationRuntimeKeys"
 import { useVerifyApiDialogViewModel } from "~/features/Verification/api/useVerifyApiDialogViewModel"
 import enVerification from "~/locales/en/aiApiVerification.json"
@@ -1643,6 +1644,83 @@ describe("VerifyApiDialog", () => {
       return batch.result.current.flushPendingResults
     }
 
+    it.each(["retry first", "tool first", "newer batch"] as const)(
+      "reconciles an APIONE CLI comparison after a failed clear (%s)",
+      async (order) => {
+        const { result, run, probe, account } = await openDialog()
+        const text = PROBE.TextGeneration
+        const original: ApiVerificationProbeResult = {
+          id: text,
+          mode: MODE.Streaming,
+          status: STATUS.Fail,
+          latencyMs: 13,
+          summary: "Codex CLI required",
+          input: {
+            apiType: API_TYPES.OPENAI_COMPATIBLE,
+            modelId: first,
+            prompt: "Reply with exactly: OK",
+          },
+          output: { inferredHttpStatus: 400 },
+        }
+        mockRunApiVerificationProbe.mockResolvedValueOnce(original)
+        act(() => result.current.runSingleProbe(text))
+        await waitFor(() =>
+          expect(result.current.persistedSummary?.status).toBe(STATUS.Fail),
+        )
+        const target = requireHistoryTarget(result.current.historyTarget)
+        const initial = await storage.getLatestSummary(target)
+        const { gate, pending } = delayClear(result.current.clearHistory)
+        await act(async () => {
+          gate.reject(new Error("storage offline"))
+          await expect(pending).rejects.toThrow("storage offline")
+        })
+
+        if (order === "tool first") await run(PROBE.ToolCalling, STATUS.Pass)
+        expect(probe(text)?.result).toEqual(original)
+        const [retry] = getCliRetries(original)
+        expect(retry?.request.requestProfile).toBe(
+          API_VERIFICATION_REQUEST_PROFILES.Codex,
+        )
+        const success: ApiVerificationProbeResult = {
+          id: text,
+          mode: MODE.Streaming,
+          status: STATUS.Pass,
+          latencyMs: 7,
+          summary: "OK",
+          requestProfile: API_VERIFICATION_REQUEST_PROFILES.Codex,
+          requestProfileEnhanced: true,
+        }
+        mockRunApiVerificationProbe.mockResolvedValueOnce(success)
+        act(() => result.current.runSingleProbe(text, retry))
+        await waitFor(() => expect(probe(text)?.result).toEqual(success))
+        if (order === "newer batch") {
+          const flush = await startBatch(account)
+          await flush()
+        }
+        if (order !== "tool first") await run(PROBE.ToolCalling, STATUS.Pass)
+
+        const saved = await storage.getLatestSummary(target)
+        expect(saved?.probes).toContainEqual(
+          expect.objectContaining({
+            id: PROBE.ToolCalling,
+            status: STATUS.Pass,
+          }),
+        )
+        const savedText = saved?.probes.find((row) => row.id === text)
+        if (order === "newer batch") {
+          expect(savedText?.summary).toBe("New batch")
+          expect(probe(text)?.result?.summary).toBe("New batch")
+          expect(probe(text)?.cliRetry).toBeUndefined()
+        } else {
+          expect(savedText).toEqual(
+            initial?.probes.find((row) => row.id === text),
+          )
+          expect(probe(text)?.result).toEqual(success)
+          expect(probe(text)?.cliRetry?.original).toEqual(original)
+        }
+      },
+    )
+
     it("preserves a newer APIONE batch verdict on the next probe after a failed clear", async () => {
       const { result, run, probe, account } = await openDialog()
       await run(PROBE.TextGeneration, STATUS.Fail)
@@ -2484,6 +2562,41 @@ describe("VerifyApiDialog", () => {
     ).toEqual([PROBE.ToolCalling])
   })
 
+  it.each([true, false])(
+    "keeps the CLI enhancement choice (%s) across an APIONE media model",
+    async (enhanced) => {
+      const { account } = setupApione()
+      const initialModelId = "deepseek-v4-flash"
+      const { result } = renderHook(useVerifyApiDialogViewModel, {
+        initialProps: {
+          isOpen: true,
+          account,
+          initialModelId,
+          modelCatalog: apioneModels,
+          initialRequestProfile: API_VERIFICATION_REQUEST_PROFILES.Claude,
+        },
+      })
+      await waitFor(() =>
+        expect(result.current.selectedRuntimeKey).toBeTruthy(),
+      )
+      expect(result.current.requestProfileEnhanced).toBe(true)
+      if (!enhanced) act(() => result.current.setRequestProfileEnhanced(false))
+
+      act(() => result.current.setModelId("MiniMax-H3"))
+      expect(result.current.requestProfileEnhanced).toBe(false)
+      expect(result.current.canChangeRequestProfile).toBe(false)
+
+      act(() => result.current.setModelId(initialModelId))
+      expect(result.current.requestProfileEnhanced).toBe(false)
+      act(() =>
+        result.current.setRequestProfile(
+          API_VERIFICATION_REQUEST_PROFILES.Codex,
+        ),
+      )
+      expect(result.current.requestProfileEnhanced).toBe(enhanced)
+    },
+  )
+
   it("preserves a failed APIONE model verdict when the CLI inventory passes and limits a media switch", async () => {
     const { account } = setupApione()
     const initialModelId = "deepseek-v4-flash"
@@ -2707,6 +2820,76 @@ describe("VerifyApiDialog", () => {
     ).toBeVisible()
   })
 
+  it("retries on the same account protocol without changing the explicit enhancement opt-out", async () => {
+    const user = userEvent.setup()
+    mockFetchAccountTokens.mockResolvedValue([
+      buildNewApiToken({ key: "synthetic-key" }),
+    ])
+    const original = {
+      id: PROBE.TextGeneration,
+      mode: MODE.Streaming,
+      requestProfile: API_VERIFICATION_REQUEST_PROFILES.Codex,
+      status: STATUS.Fail,
+      latencyMs: 1,
+      input: {
+        apiType: API_TYPES.OPENAI,
+        modelId: "gpt-test",
+        prompt: "Reply OK",
+      },
+      output: { inferredHttpStatus: 400 },
+      summary: "Tools required",
+    }
+    mockRunApiVerificationProbe
+      .mockResolvedValueOnce(original)
+      .mockResolvedValueOnce({
+        id: PROBE.TextGeneration,
+        status: STATUS.Pass,
+        latencyMs: 1,
+        summary: "OK",
+      })
+    render(
+      <VerifyApiDialog
+        isOpen
+        onClose={vi.fn()}
+        account={buildDisplaySiteData()}
+        initialModelId="gpt-test"
+        initialRequestProfile={API_VERIFICATION_REQUEST_PROFILES.Codex}
+      />,
+    )
+    const enhancement = await screen.findByRole("switch", {
+      name: /enhancedLabel/,
+    })
+    await user.click(enhancement)
+    const text = within(
+      screen.getByTestId(`verify-probe-${PROBE.TextGeneration}`),
+    )
+    const run = text.getByRole("button", { name: /actions.runOne/ })
+    await waitFor(() => expect(run).toBeEnabled())
+    await user.click(run)
+    await user.click(
+      text.getByRole("button", { name: /probes.text-generation/ }),
+    )
+    const retry = await screen.findByRole("region", { name: /cliRetry.single/ })
+    expect(retry).toHaveTextContent(/cliRetry.same/)
+    expect(mockRunApiVerificationProbe).toHaveBeenCalledOnce()
+    await user.click(
+      within(retry).getByRole("button", { name: /OpenAI Responses/ }),
+    )
+    await waitFor(() =>
+      expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(2),
+    )
+    expect(mockRunApiVerificationProbe).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        probeId: PROBE.TextGeneration,
+        apiType: API_TYPES.OPENAI,
+        requestProfile: API_VERIFICATION_REQUEST_PROFILES.Codex,
+        requestProfileEnhanced: true,
+        probePromptOverrides: { [PROBE.TextGeneration]: "Reply OK" },
+      }),
+    )
+    expect(enhancement).not.toBeChecked()
+  })
+
   it("opens a CLI shortcut with editable protocol and normal test order", async () => {
     const user = userEvent.setup()
     mockProbeDefinitions.mockReturnValue([
@@ -2760,6 +2943,7 @@ describe("VerifyApiDialog", () => {
         "aiApiVerification:verifyDialog.requestProfiles.shortcutHint",
       ),
     ).toBeVisible()
+    expect(screen.getByRole("switch", { name: /enhancedLabel/ })).toBeChecked()
     await user.click(screen.getByRole("switch", { name: /enhancedLabel/ }))
     await user.click(
       screen.getByRole("combobox", {
@@ -2776,7 +2960,9 @@ describe("VerifyApiDialog", () => {
         name: "aiApiVerification:verifyDialog.meta.requestProfile",
       }),
     ).toHaveTextContent("aiApiVerification:verifyDialog.requestProfiles.claude")
-    expect(screen.getByRole("switch", { name: /enhancedLabel/ })).toBeChecked()
+    expect(
+      screen.getByRole("switch", { name: /enhancedLabel/ }),
+    ).not.toBeChecked()
     expect(
       screen.queryByText(
         "aiApiVerification:verifyDialog.requestProfiles.shortcutHint",
@@ -3126,8 +3312,7 @@ describe("VerifyApiDialog", () => {
       result.current.setRequestProfile(API_VERIFICATION_REQUEST_PROFILES.Codex),
     )
     expect(result.current.apiType).toBe("openai")
-    expect(result.current.requestProfileEnhanced).toBe(false)
-    act(() => result.current.setRequestProfileEnhanced(true))
+    expect(result.current.requestProfileEnhanced).toBe(true)
     act(() => result.current.runSingleProbe("text-generation"))
     await waitFor(() =>
       expect(mockRunApiVerificationProbe).toHaveBeenCalledWith(

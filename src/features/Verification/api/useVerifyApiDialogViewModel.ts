@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { pendingCatalogClear } from "~/features/Verification/api/catalogHistoryClears"
+import type { CliRetry } from "~/features/Verification/api/cliRetry"
 import { executeDialogProbe } from "~/features/Verification/api/probeExecution"
 import {
   buildProbeState,
@@ -10,6 +11,7 @@ import {
 } from "~/features/Verification/api/probeState"
 import type { VerifyApiDialogProps } from "~/features/Verification/api/types"
 import { useAccountVerificationRuntimeKeys } from "~/features/Verification/api/useAccountVerificationRuntimeKeys"
+import { useCliEnhancement } from "~/features/Verification/api/useCliEnhancement"
 import { MASKED_CONTEXT_HISTORY_REQUEST } from "~/features/Verification/api/useContextCapacity"
 import { useVerificationDialogState } from "~/features/Verification/api/useVerificationDialogState"
 import { useVerificationModelSwitch } from "~/features/Verification/api/useVerificationModelSwitch"
@@ -172,7 +174,6 @@ export function useVerifyApiDialogViewModel({
   const [verificationMode, setVerificationMode] = useState<ApiVerificationMode>(
     API_VERIFICATION_MODES.Streaming,
   )
-  const [requestProfileEnhanced, setRequestProfileEnhanced] = useState(false)
   const [showRequestProfileHint, setShowRequestProfileHint] = useState(false)
   const [selectedRequestProfile, setRequestProfile] =
     useState<ApiVerificationRequestProfile>(
@@ -262,6 +263,8 @@ export function useVerifyApiDialogViewModel({
   const requestProfile = supportsRequestProfile
     ? selectedRequestProfile
     : API_VERIFICATION_REQUEST_PROFILES.Default
+  const { requestProfileEnhanced, setRequestProfileEnhanced } =
+    useCliEnhancement(requestProfile)
   const historyModelId =
     modelModality === MODELS_ONLY
       ? undefined
@@ -430,8 +433,8 @@ export function useVerifyApiDialogViewModel({
 
   const resetMediaProfile = useCallback(() => {
     setApiType(API_TYPES.OPENAI_COMPATIBLE)
+    // Ordinary requests already disable enhancement. Keep the user's CLI choice.
     setRequestProfile(API_VERIFICATION_REQUEST_PROFILES.Default)
-    setRequestProfileEnhanced(false)
     setShowRequestProfileHint(false)
   }, [])
 
@@ -479,6 +482,7 @@ export function useVerifyApiDialogViewModel({
   const runProbe = async (
     probeId: ApiVerificationProbeId,
     abortSignal?: AbortSignal,
+    cliRetry?: CliRetry,
   ) => {
     if (isStopped(abortSignal)) return null
     if (!selectedRuntimeKey || !selectedRuntimeKeyIsCompatible) return null
@@ -486,13 +490,15 @@ export function useVerifyApiDialogViewModel({
       setModelsProbeKeyId(selectedRuntimeKey.id)
     }
     let resolvedRuntimeKey = selectedRuntimeKey
+    const requestMode = cliRetry?.request.mode ?? verificationMode
     let executedMode: ApiVerificationMode | undefined
     const inventoryOnly =
       hasCatalog && probeId === API_VERIFICATION_PROBE_IDS.Models
     const { result } = await executeDialogProbe({
       probeId,
       targetKey: probeTargetKey,
-      mode: verificationMode,
+      cliRetry,
+      mode: requestMode,
       signal: abortSignal,
       isStopped: () => isStopped(abortSignal),
       isCurrent: () =>
@@ -511,7 +517,7 @@ export function useVerifyApiDialogViewModel({
         )
         if (isStopped(abortSignal))
           throw new DOMException("Aborted", "AbortError")
-        executedMode = verificationMode
+        executedMode = requestMode
         return runApiVerificationProbe({
           ...getVerificationRequestProfileOptions(
             requestProfile,
@@ -527,11 +533,13 @@ export function useVerifyApiDialogViewModel({
           ),
           probeId,
           probePromptOverrides: tools.promptDraft,
+          ...cliRetry?.request,
           onProgress,
           abortSignal,
         })
       },
       acceptResult: async (nextProbes, result) => {
+        if (cliRetry) return
         const current = activeSelection.current
         let selected = effectiveModelId
         if (
@@ -687,7 +695,7 @@ export function useVerifyApiDialogViewModel({
     resetRuntimeKeys()
     setModelId(openingModelId ?? "")
     setVerificationMode(API_VERIFICATION_MODES.Streaming)
-    setRequestProfileEnhanced(false)
+    setRequestProfileEnhanced(undefined)
     setRequestProfile(openingProfile)
     setShowRequestProfileHint(
       openingProfile !== API_VERIFICATION_REQUEST_PROFILES.Default,
@@ -764,7 +772,10 @@ export function useVerifyApiDialogViewModel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, historyTarget, hasCatalog])
 
-  const runSingleProbe = (probeId: ApiVerificationProbeId) => {
+  const runSingleProbe = (
+    probeId: ApiVerificationProbeId,
+    cliRetry?: CliRetry,
+  ) => {
     if (
       hasCatalog &&
       modelModality === MODELS_ONLY &&
@@ -779,7 +790,7 @@ export function useVerifyApiDialogViewModel({
       )
     )
       return
-    void runProbeTask(probeId, (signal) => runProbe(probeId, signal))
+    void runProbeTask(probeId, (signal) => runProbe(probeId, signal, cliRetry))
   }
 
   return {
@@ -817,9 +828,8 @@ export function useVerifyApiDialogViewModel({
       if (!canChangeRequestProfile) return
       setShowRequestProfileHint(false)
       const nextApiType = getVerificationRequestProfileApiType(next) ?? apiType
-      recordSwitch(nextApiType, true)
+      recordSwitch(nextApiType, next)
       setApiType(nextApiType)
-      setRequestProfileEnhanced(false)
       setRequestProfile(next)
       applyPersistedSummary(null)
       replaceProbes(buildProbeState(nextApiType, null, modelModality))

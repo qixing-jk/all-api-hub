@@ -30,6 +30,7 @@ import {
 } from "./needlePlan"
 import { prepareNeedlePrompt } from "./needlePrompt"
 import { prepareNeedleRun } from "./needleRunPreparation"
+import { prepareQualityRequest } from "./qualityRequest"
 
 export type NeedleCell = {
   targetTokens: number
@@ -285,13 +286,10 @@ export async function runNeedleTest(
           }
           current.dispatched = true
           progress()
-          const secrets = [
-            params.apiKey,
-            ...Object.values(params.requestHeaders ?? {}),
-          ]
+          const request = prepareQualityRequest(params)
           try {
             const generated = await runContextGeneration(
-              params,
+              request,
               {
                 prompt: fixture.prompt,
                 onProgress: (output) => {
@@ -316,7 +314,7 @@ export async function runNeedleTest(
             signal.throwIfAborted()
             cell.response = toSanitizedErrorSummary(
               generated.text,
-              secrets,
+              request.secrets,
             ).slice(0, 2048)
             cell.outcome =
               generated.finishReason !== "stop" || !generated.text.trim()
@@ -336,10 +334,10 @@ export async function runNeedleTest(
                 CONTEXT_ATTEMPT_OUTCOMES.ContextLimit
                   ? NEEDLE_OUTCOMES.ContextLimit
                   : NEEDLE_OUTCOMES.Error
-              cell.message = toSanitizedErrorSummary(error, secrets).slice(
-                0,
-                1024,
-              )
+              cell.message = toSanitizedErrorSummary(
+                error,
+                request.secrets,
+              ).slice(0, 1024)
               result.reason = NEEDLE_RUN_REASONS.Error
             }
           }

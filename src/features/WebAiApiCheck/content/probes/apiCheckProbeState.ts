@@ -1,3 +1,4 @@
+import type { CliRetry } from "~/features/Verification/api/cliRetry"
 import {
   PRODUCT_ANALYTICS_ERROR_CATEGORIES,
   type ProductAnalyticsErrorCategory,
@@ -57,7 +58,10 @@ export function markProbeStopped(
       ? {
           ...probe,
           isRunning: false,
-          result: buildStoppedProbeResult(probeId, mode),
+          result: buildStoppedProbeResult(
+            probeId,
+            probe.cliRetry?.request.mode ?? mode,
+          ),
         }
       : probe,
   )
@@ -111,6 +115,7 @@ export function buildFailedProbeResult(
 }
 
 export type ApiCheckRunProbeOptions = {
+  cliRetry?: CliRetry
   trackIndividual?: boolean
   recordHistory?: boolean
   runId?: string

@@ -4,13 +4,13 @@ import {
   VERIFICATION_GENERATION_PART_TYPES,
   VERIFICATION_GENERATION_TOOL_STATES,
 } from "~/services/verification/aiApiVerification/generationProgress"
+import { getErrorMessage } from "~/utils/core/error"
 
 import type {
   VerificationGenerationContent,
   VerificationGenerationPart,
   VerificationGenerationProgress,
 } from "./generationProgress"
-import { toSanitizedErrorSummary } from "./utils"
 
 /** Exact SDK stream discriminants; display part types remain a separate contract. */
 export const SDK_GENERATION_CHUNK_TYPES = {
@@ -24,7 +24,7 @@ export const SDK_GENERATION_CHUNK_TYPES = {
   ToolError: "tool-error",
 } as const
 
-/** Collect ordered display blocks while preserving the SDK's call identities. */
+/** Internal SDK content. runProbeGeneration cleans each snapshot before publishing. */
 export function createGenerationTrace() {
   const parts: VerificationGenerationPart[] = []
   let step = 1
@@ -83,7 +83,7 @@ export function createGenerationTrace() {
           ? VERIFICATION_GENERATION_TOOL_STATES.InputAvailable
           : VERIFICATION_GENERATION_TOOL_STATES.OutputAvailable
       } else if (chunk.type === SDK_GENERATION_CHUNK_TYPES.ToolError) {
-        part.output = toSanitizedErrorSummary(chunk.error, [])
+        part.output = getErrorMessage(chunk.error)
         part.state = VERIFICATION_GENERATION_TOOL_STATES.OutputError
       }
     }
@@ -111,7 +111,7 @@ export function createGenerationTrace() {
     fail: (error: unknown) =>
       append({
         type: VERIFICATION_GENERATION_PART_TYPES.Error,
-        text: toSanitizedErrorSummary(error, []),
+        text: getErrorMessage(error),
       }),
     snapshot: (): VerificationGenerationProgress => ({
       text: parts

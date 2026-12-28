@@ -298,7 +298,9 @@ for (const source of ["profile", "account", "profile-vi"] as const) {
       }
       await expectSilentMatch(original, "已获取 2 个模型。")
       await capture("exact")
-      await config.getByRole("switch", { name: "增强 CLI 模拟" }).click()
+      const enhanced = config.getByRole("switch", { name: "增强 CLI 模拟" })
+      await expect(enhanced).toBeChecked()
+      await enhanced.click()
       catalog = ["claude-haiku-4-5", variant]
       await context.route(
         baseUrl + "/v1/models**",
@@ -323,7 +325,8 @@ for (const source of ["profile", "account", "profile-vi"] as const) {
       await expect(picker).toContainText(original)
       await config.getByRole("button", { name: "重新获取列表" }).click()
       await expect(config).toContainText("有同族模型")
-      await expect(config).toContainText("已关闭增强 CLI 模拟")
+      await expect(enhanced).not.toBeChecked()
+      await expect(config).not.toContainText("已关闭增强 CLI 模拟")
       await expect(picker).toContainText(original)
       await capture("variant")
       await assertModelColor()

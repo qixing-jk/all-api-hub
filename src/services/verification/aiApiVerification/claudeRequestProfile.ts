@@ -1,6 +1,10 @@
+import { VERIFY_TOOL_NAME } from "./verificationToolSchema"
+
 export const CLAUDE_CLI_VERSION = "2.1.306"
 
-/** SDK-owned content passes through; this adapter changes only CLI identity fields. */
+const CLAUDE_SDK_JSON_TOOL = { name: "json", choice: "any" } as const
+
+/** Keep SDK-owned content and cache annotations intact. */
 type ClaudeContentPart = {
   type: string
   text?: string
@@ -11,12 +15,13 @@ type ClaudeContentPart = {
 type ClaudeRequestBody = {
   system?: string | ClaudeContentPart[]
   messages?: Array<{ role: string; content?: string | ClaudeContentPart[] }>
-  tools?: unknown
+  tools?: Array<{ name?: string }>
+  tool_choice?: { type?: string }
   metadata?: Record<string, unknown>
   [key: string]: unknown
 }
 
-/** Apply Claude identity and optional cache context without changing probe tools. */
+/** Apply Claude identity and cache context while preserving the original probe. */
 export async function prepareClaudeProfileRequest(
   request: Request,
   body: ClaudeRequestBody,
@@ -24,11 +29,19 @@ export async function prepareClaudeProfileRequest(
   enhanced: boolean,
 ) {
   const url = new URL(request.url)
+  // When the SDK implements structured output as a forced "json" call,
+  // offering the optional clock would let the model choose it instead.
+  if (
+    body.tool_choice?.type === CLAUDE_SDK_JSON_TOOL.choice &&
+    body.tools?.some((tool) => tool.name === CLAUDE_SDK_JSON_TOOL.name)
+  ) {
+    body.tools = body.tools.filter((tool) => tool.name !== VERIFY_TOOL_NAME)
+  }
   const identity = "You are Claude Code, Anthropic's official CLI for Claude."
   const existing =
     typeof body.system === "string"
       ? [{ type: "text", text: body.system }]
-      : body.system ?? []
+      : (body.system ?? [])
   body.system = [{ type: "text", text: identity }, ...existing]
   if (enhanced) {
     const content = body.messages?.find(

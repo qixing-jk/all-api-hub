@@ -1,5 +1,3 @@
-import type { VerificationProgressCallback } from "~/services/verification/aiApiVerification/generationProgress"
-
 import { nowMs, okLatency } from "../probeTiming"
 import { createModel } from "../providers"
 import {
@@ -7,77 +5,53 @@ import {
   API_VERIFICATION_PROBE_IDS,
   API_VERIFICATION_PROBE_STATUSES,
 } from "../types"
-import type {
-  ApiVerificationApiType,
-  ApiVerificationMode,
-  ApiVerificationProbePromptOverrides,
-  ApiVerificationProbeResult,
-  ApiVerificationRequestProfile,
-} from "../types"
-import {
-  buildSafeProbeFailureDiagnostics,
-  isAbortError,
-  toSanitizedErrorSummary,
-} from "../utils"
+import type { ApiVerificationProbeResult } from "../types"
+import { getProbeFailureDetails, getProbeSecrets, isAbortError } from "../utils"
+import { optionalCliTools } from "../verificationTool"
 import { runProbeGeneration } from "./probeGeneration"
 import { resolveProbePrompt } from "./probePrompts"
-
-type RunTextGenerationProbeParams = {
-  baseUrl: string
-  apiKey: string
-  requestHeaders?: Record<string, string>
-  requestProfile?: ApiVerificationRequestProfile
-  requestProfileEnhanced?: boolean
-  apiType: ApiVerificationApiType
-  modelId: string
-  mode?: ApiVerificationMode
-  probePromptOverrides?: ApiVerificationProbePromptOverrides
-  onProgress?: VerificationProgressCallback
-  abortSignal?: AbortSignal
-}
+import {
+  getGenerationConnection,
+  type GenerationProbeParams,
+} from "./probeTransport"
 
 /**
  * Baseline text generation probe for the selected API type.
  */
 export async function runTextGenerationProbe(
-  params: RunTextGenerationProbeParams,
+  params: GenerationProbeParams,
 ): Promise<ApiVerificationProbeResult> {
   const startedAt = nowMs()
   const mode = params.mode ?? API_VERIFICATION_MODES.Streaming
-  const secretsToRedact = [
-    params.apiKey,
-    ...Object.values(params.requestHeaders ?? {}),
-  ]
+
+  const prompt = resolveProbePrompt(
+    API_VERIFICATION_PROBE_IDS.TextGeneration,
+    params.probePromptOverrides,
+  )!
+  const input = {
+    apiType: params.apiType,
+    baseUrl: params.baseUrl,
+    modelId: params.modelId,
+    prompt,
+  }
 
   try {
-    const prompt = resolveProbePrompt(
-      API_VERIFICATION_PROBE_IDS.TextGeneration,
-      params.probePromptOverrides,
-    )!
-    const model = createModel({
-      baseUrl: params.baseUrl,
-      apiKey: params.apiKey,
-      ...(params.requestHeaders
-        ? { requestHeaders: params.requestHeaders }
-        : {}),
-      apiType: params.apiType,
-      requestProfile: params.requestProfile,
-      requestProfileEnhanced: params.requestProfileEnhanced,
-      modelId: params.modelId,
-    })
+    const model = createModel(getGenerationConnection(params))
 
     const result = await runProbeGeneration(
       {
         model,
+        ...optionalCliTools(params),
         prompt,
         onProgress: params.onProgress,
         abortSignal: params.abortSignal,
       },
       mode,
+      getProbeSecrets(params),
     )
 
     const text = (result.text ?? "").trim().toLowerCase()
-    const ok = text === "ok" || text.includes("ok")
+    const ok = text.includes("ok")
 
     return {
       id: API_VERIFICATION_PROBE_IDS.TextGeneration,
@@ -90,12 +64,7 @@ export async function runTextGenerationProbe(
       summaryKey: ok
         ? "verifyDialog.summaries.textGenerationSucceeded"
         : "verifyDialog.summaries.textGenerationUnexpectedResponse",
-      input: {
-        apiType: params.apiType,
-        baseUrl: params.baseUrl,
-        modelId: params.modelId,
-        prompt,
-      },
+      input,
       output: {
         text: result.text ?? null,
       },
@@ -108,27 +77,19 @@ export async function runTextGenerationProbe(
       throw error
     }
 
-    const summary = toSanitizedErrorSummary(error, secretsToRedact)
-    const diagnostics = buildSafeProbeFailureDiagnostics(error, summary)
+    const { output, ...failure } = getProbeFailureDetails(
+      error,
+      getProbeSecrets(params),
+    )
 
     return {
       id: API_VERIFICATION_PROBE_IDS.TextGeneration,
       mode,
       status: API_VERIFICATION_PROBE_STATUSES.Fail,
       latencyMs: okLatency(startedAt),
-      summary,
-      summaryKey: diagnostics.summaryKey,
-      summaryParams: diagnostics.summaryParams,
-      input: {
-        apiType: params.apiType,
-        baseUrl: params.baseUrl,
-        modelId: params.modelId,
-        prompt: resolveProbePrompt(
-          API_VERIFICATION_PROBE_IDS.TextGeneration,
-          params.probePromptOverrides,
-        ),
-      },
-      output: diagnostics.output,
+      ...failure,
+      input,
+      output,
     }
   }
 }

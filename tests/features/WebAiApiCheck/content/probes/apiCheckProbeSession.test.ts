@@ -71,7 +71,7 @@ describe("API check result admission", () => {
       const session = createApiCheckProbeSession({ cancelRun })
       const old = session.beginProbe(result.id, "old", null, context)
       expect(old.acceptResult(result)).toBe(true)
-      if (change === "cancelled") session.stopProbe(result.id, {})
+      if (change === "cancelled") session.stopProbe(result.id)
       if (change === "replaced") {
         session
           .beginProbe(result.id, "new", null, context)

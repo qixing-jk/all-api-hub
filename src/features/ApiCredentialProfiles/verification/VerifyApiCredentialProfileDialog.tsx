@@ -167,6 +167,10 @@ export function VerifyApiCredentialProfileDialog(
                   )}
                 >
                   <VerificationProbeRow
+                    cliRetry={probe.cliRetry}
+                    onCliRetry={(retry) =>
+                      runSingleProbe(probe.definition.id, retry)
+                    }
                     protocol={{
                       apiType: controller.apiType,
                       disabled: !canClose,

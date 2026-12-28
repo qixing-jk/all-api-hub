@@ -270,6 +270,89 @@ describe("ApiCheckModalHost", () => {
     ).toBeInTheDocument()
   })
 
+  it("reports the one-off CLI protocol when stopping a webpage retry", async () => {
+    const user = userEvent.setup()
+    const pending = createDeferred<ApiCheckRunProbeResponse>()
+    vi.mocked(sendWebAiApiCheckMessage).mockImplementation(
+      async (type, request) => {
+        if (type === WebAiApiCheckMessageTypes.FetchModels)
+          return { success: true, modelIds: ["gpt-test"] }
+        if (type === WebAiApiCheckMessageTypes.CancelRunProbe)
+          return { success: true, cancelled: true }
+        if (
+          type !== WebAiApiCheckMessageTypes.RunProbe ||
+          !request ||
+          !("probeId" in request)
+        )
+          return { success: false }
+        if (request.requestProfile === "codex") return pending.promise
+        return {
+          success: true,
+          result: {
+            id: request.probeId,
+            status: "fail",
+            mode: "streaming",
+            latencyMs: 1,
+            summary: "Codex CLI required",
+            input: {
+              apiType: request.apiType,
+              modelId: "gpt-test",
+              prompt: "Reply OK",
+            },
+            output: { inferredHttpStatus: 400 },
+          },
+        }
+      },
+    )
+    await openModal()
+    await pasteIntoField(
+      user,
+      screen.getByPlaceholderText("https://example.com/api"),
+      "https://proxy.example.com",
+    )
+    await pasteIntoField(
+      user,
+      screen.getByPlaceholderText("sk-..."),
+      "fixture-key",
+    )
+    await waitForSelectedModelId("gpt-test")
+    const row = within(
+      screen.getByTestId(getWebAiApiCheckProbeTestId("text-generation")),
+    )
+    await user.click(
+      row.getByRole("button", { name: /probes.text-generation/ }),
+    )
+    await user.click(row.getByLabelText(/actions.runOne/))
+    const retry = await screen.findByRole("region", { name: /cliRetry.single/ })
+    await user.click(
+      within(retry).getByRole("button", { name: /OpenAI Responses/ }),
+    )
+    const calls = getApiCheckMessageCalls(WebAiApiCheckMessageTypes.RunProbe)
+    expect(calls.map(([, message]) => message)).toMatchObject([
+      { apiType: "openai-compatible" },
+      {
+        apiType: "openai",
+        requestProfile: "codex",
+        requestProfileEnhanced: true,
+      },
+    ])
+    await user.click(
+      await row.findByRole("button", { name: /actions.stopTest/ }),
+    )
+    await act(async () => pending.resolve({ success: false, error: "Aborted" }))
+    expect(completeProductAnalyticsActionMock).toHaveBeenLastCalledWith(
+      PRODUCT_ANALYTICS_RESULTS.Cancelled,
+      {
+        insights: {
+          sourceKind: PRODUCT_ANALYTICS_SOURCE_KINDS.Manual,
+          apiType: "openai",
+          mode: PRODUCT_ANALYTICS_MODE_IDS.Single,
+          failureReason: PRODUCT_ANALYTICS_FAILURE_REASONS.CancelledByUser,
+        },
+      },
+    )
+  })
+
   it("keeps a retried probe running when the stopped run resolves late", async () => {
     const user = userEvent.setup()
     const firstProbeDeferred = createDeferred<ApiCheckRunProbeResponse>()

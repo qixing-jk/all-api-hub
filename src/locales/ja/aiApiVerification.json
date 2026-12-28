@@ -100,6 +100,15 @@
       "openaiCompatible": "OpenAI 互換"
     },
     "associatedCredentialHint": "このサイトから完全なキーを再取得することはできません。テストには API 認証情報ライブラリで選択したキーに関連付けた完全なキーを使用します。未関連付けの場合は、キー管理で保存または関連付けてください。",
+    "cliRetry": {
+      "comparison": "拡張モードで再試行 · {{client}} · {{protocol}}。設定と履歴には元の構成が残ります。",
+      "cost": "クライアントのコンテキストが追加され、入力料金が増える場合があります。",
+      "from": "現在は {{protocol}} · 設定と履歴は変更されません",
+      "original": "元のリクエスト · {{client}} · {{protocol}}",
+      "same": "現在のプロトコルを維持 · 設定と履歴は変更されません",
+      "single": "拡張シミュレーションで再試行 · {{mode}}",
+      "title": "拡張シミュレーションでこのテストを再試行 · {{mode}}"
+    },
     "composer": {
       "autoSave": "自動保存",
       "keyboardHint": "Enter で実行 · Shift+Enter で改行",

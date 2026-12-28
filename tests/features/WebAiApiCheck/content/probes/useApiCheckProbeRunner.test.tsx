@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react"
 import { http, HttpResponse } from "msw"
 import { describe, expect, it, vi } from "vitest"
 
+import { getCliRetries } from "~/features/Verification/api/cliRetry"
 import { useApiCheckProbeRunner } from "~/features/WebAiApiCheck/content/probes/useApiCheckProbeRunner"
 import { modelMetadataService } from "~/services/models/modelMetadata"
 import { MODEL_METADATA_URL } from "~/services/models/modelMetadata/constants"
@@ -53,6 +54,52 @@ function renderProbeRunner(
 }
 
 describe("API check probe session", () => {
+  it.each(["stop", "complete"])(
+    "keeps the original history through a CLI comparison (%s)",
+    async (end) => {
+      vi.mocked(sendWebAiApiCheckMessage).mockReset()
+      const original: ApiVerificationProbeResult = {
+        id: "text-generation",
+        mode: "non-streaming",
+        status: "fail",
+        latencyMs: 10,
+        summary: "Codex CLI required",
+        input: {
+          apiType: "openai-compatible",
+          modelId: "test-model",
+          prompt: "Original",
+        },
+        output: { inferredHttpStatus: 400 },
+      }
+      const pending = createDeferred<{ success: false; error: string }>()
+      vi.mocked(sendWebAiApiCheckMessage)
+        .mockResolvedValueOnce({ success: true, result: original })
+        .mockReturnValueOnce(pending.promise)
+        .mockResolvedValueOnce({ success: true })
+      const { result } = renderProbeRunner()
+      const snapshot = () =>
+        result.current.getCurrentVerificationResultsSnapshot()?.results
+      const row = () => result.current.probes.find((p) => p.id === original.id)
+      act(() => result.current.runProbe(original.id))
+      await waitFor(() => expect(snapshot()).toEqual([original]))
+      act(() =>
+        result.current.runProbe(original.id, getCliRetries(original)[0]!),
+      )
+      expect(snapshot()).toEqual([original])
+      if (end === "stop") act(() => result.current.stopProbe(original.id))
+      await act(async () =>
+        pending.resolve({ success: false, error: "second error" }),
+      )
+      expect(snapshot()).toEqual([original])
+      expect(row()?.cliRetry?.original).toEqual(original)
+      expect(row()?.result?.mode).toBe("non-streaming")
+      expect(row()?.result?.summary).toBe(
+        end === "stop" ? "Stopped" : "second error",
+      )
+      vi.mocked(sendWebAiApiCheckMessage).mockReset()
+    },
+  )
+
   it("keeps a model list result across model changes without saving it for the new target", async () => {
     vi.mocked(sendWebAiApiCheckMessage).mockResolvedValueOnce({
       success: false,

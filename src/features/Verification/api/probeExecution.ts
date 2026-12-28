@@ -1,3 +1,4 @@
+import type { CliRetry } from "~/features/Verification/api/cliRetry"
 import { withStoppedProbe } from "~/features/Verification/api/probeState"
 import type { ProbeItemState } from "~/features/Verification/api/types"
 import {
@@ -16,6 +17,7 @@ import {
 
 type ProbeExecution = {
   probeId: ApiVerificationProbeId
+  cliRetry?: CliRetry
   targetKey?: string
   mode: ApiVerificationMode
   signal?: AbortSignal
@@ -43,6 +45,7 @@ type ProbeExecution = {
 export async function executeDialogProbe({
   probeId,
   targetKey,
+  cliRetry,
   mode,
   signal,
   isStopped,
@@ -65,6 +68,8 @@ export async function executeDialogProbe({
         ? {
             ...probe,
             isRunning: true,
+            cliRetry,
+            historyResult: probe.cliRetry?.original ?? probe.historyResult,
             progress: undefined,
             startedAt: Date.now(),
             historical: false,
@@ -87,6 +92,7 @@ export async function executeDialogProbe({
         ? {
             ...probe,
             isRunning: false,
+            historyResult: undefined,
             result,
             targetKey,
             progress:

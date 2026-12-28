@@ -7,11 +7,7 @@ import {
   API_VERIFICATION_PROBE_STATUSES,
   type ApiVerificationProbeResult,
 } from "../types"
-import {
-  buildSafeProbeFailureDiagnostics,
-  isAbortError,
-  toSanitizedErrorSummary,
-} from "../utils"
+import { getProbeFailureDetails, getProbeSecrets, isAbortError } from "../utils"
 import {
   postProbeJson,
   PROBE_PATHS,
@@ -31,10 +27,6 @@ export async function runRerankProbe(
     startedAt,
   )
   if (unsupported) return unsupported
-  const secretsToRedact = [
-    params.apiKey,
-    ...Object.values(params.requestHeaders ?? {}),
-  ]
 
   try {
     const body = {
@@ -74,22 +66,22 @@ export async function runRerankProbe(
       throw error
     }
 
-    const summary = toSanitizedErrorSummary(error, secretsToRedact)
-    const diagnostics = buildSafeProbeFailureDiagnostics(error, summary)
+    const { output, ...failure } = getProbeFailureDetails(
+      error,
+      getProbeSecrets(params),
+    )
 
     return {
       id: API_VERIFICATION_PROBE_IDS.Rerank,
       status: API_VERIFICATION_PROBE_STATUSES.Fail,
       latencyMs: okLatency(startedAt),
-      summary,
-      summaryKey: diagnostics.summaryKey,
-      summaryParams: diagnostics.summaryParams,
+      ...failure,
       input: {
         apiType: params.apiType,
         baseUrl: params.baseUrl,
         modelId: params.modelId,
       },
-      output: diagnostics.output,
+      output,
     }
   }
 }

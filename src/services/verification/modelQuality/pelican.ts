@@ -14,7 +14,6 @@ import {
   type AgentTestTask,
 } from "~/services/verification/agentTest/instructions"
 import type { VerificationGenerationMetrics } from "~/services/verification/aiApiVerification/generationMetrics"
-import { createSafeGenerationProgressCallback } from "~/services/verification/aiApiVerification/generationProgress"
 import type { VerificationProgressCallback } from "~/services/verification/aiApiVerification/generationProgress"
 import { runProbeGeneration } from "~/services/verification/aiApiVerification/probes/probeGeneration"
 import { createModel } from "~/services/verification/aiApiVerification/providers"
@@ -29,12 +28,15 @@ import {
   isAbortError,
   toSanitizedErrorSummary,
 } from "~/services/verification/aiApiVerification/utils"
+import { optionalCliTools } from "~/services/verification/aiApiVerification/verificationTool"
 import {
   AGENT_TEST_OUTCOMES,
   PELICAN_EXECUTION_MODES,
   PELICAN_TEST_PROMPT,
   type PelicanExecutionMode,
 } from "~/services/verification/modelQuality/constants"
+
+import { prepareQualityRequest } from "./qualityRequest"
 
 const PELICAN_AGENT_TASK = {
   artifactPath: "pelican.svg",
@@ -174,28 +176,14 @@ export async function runPelicanTest(
   params: RunPelicanTestParams,
 ): Promise<PelicanTestResult> {
   const mode = params.mode ?? API_VERIFICATION_MODES.NonStreaming
-  const secretsToRedact = [
-    params.apiKey,
-    ...Object.values(params.requestHeaders ?? {}),
-  ]
-
   params.abortSignal?.throwIfAborted()
 
+  const { connection, secrets } = prepareQualityRequest(params)
   const startedAt = nowMs()
   const runAt = Date.now()
 
   try {
-    const model = createModel({
-      baseUrl: params.baseUrl,
-      apiKey: params.apiKey,
-      ...(params.requestHeaders
-        ? { requestHeaders: params.requestHeaders }
-        : {}),
-      apiType: params.apiType,
-      requestProfile: params.requestProfile,
-      requestProfileEnhanced: params.requestProfileEnhanced,
-      modelId: params.modelId,
-    })
+    const model = createModel(connection)
 
     const environment =
       params.executionMode === PELICAN_EXECUTION_MODES.Agent
@@ -218,15 +206,13 @@ export async function runPelicanTest(
                 steps++
               },
             }
-          : {}),
-        onProgress: createSafeGenerationProgressCallback(params.onProgress, [
-          params.apiKey,
-          ...Object.values(params.requestHeaders ?? {}),
-        ]),
+          : optionalCliTools(params)),
+        onProgress: params.onProgress,
         abortSignal: params.abortSignal,
         maxRetries: 0,
       },
       mode,
+      secrets,
     )
     const text = result.text ?? ""
     const files = environment?.snapshot()
@@ -265,7 +251,7 @@ export async function runPelicanTest(
 
     // Preserve actionable diagnostics for the caller while keeping secrets out.
     const status = inferStructuredHttpStatus(error)
-    const summary = toSanitizedErrorSummary(error, secretsToRedact)
+    const summary = toSanitizedErrorSummary(error, secrets)
     const wrapped = new Error(
       status ? `HTTP ${status}: ${summary}` : summary,
     ) as Error & { status?: number }

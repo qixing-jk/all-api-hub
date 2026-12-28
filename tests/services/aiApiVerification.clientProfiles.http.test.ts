@@ -2,32 +2,289 @@ import { http, HttpResponse } from "msw"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { runApiVerificationProbe } from "~/services/verification/aiApiVerification/apiVerificationService"
-import { API_VERIFICATION_REQUEST_PROFILES } from "~/services/verification/aiApiVerification/types"
+import {
+  API_TYPES,
+  API_VERIFICATION_MODES as MODES,
+  API_VERIFICATION_PROBE_IDS as PROBES,
+  API_VERIFICATION_REQUEST_PROFILES as PROFILES,
+} from "~/services/verification/aiApiVerification/types"
 import { server } from "~~/tests/msw/server"
+import { eventStream, textResponse } from "~~/tests/test-utils/responsesApi"
 
-const baseUrl = "https://cli-profile.example.invalid"
+const baseUrl = "https://profile.example.invalid"
 
-function textResponse() {
-  return {
-    id: "resp-profile",
-    object: "response",
-    created_at: 0,
-    model: "gpt-test",
-    status: "completed",
-    output: [
-      {
-        id: "msg-profile",
-        type: "message",
-        role: "assistant",
-        status: "completed",
-        content: [{ type: "output_text", text: "OK", annotations: [] }],
-      },
+const optionalClock = {
+  tools: [
+    {
+      type: "function",
+      name: "verify_tool",
+      parameters: { type: "object", properties: {} },
+    },
+  ],
+  tool_choice: "auto",
+}
+
+const claudeClock = {
+  tools: [
+    { name: "verify_tool", input_schema: { type: "object", properties: {} } },
+  ],
+  tool_choice: { type: "auto" },
+}
+
+const geminiClock = {
+  tools: [
+    {
+      functionDeclarations: [
+        {
+          name: "verify_tool",
+          parametersJsonSchema: { type: "object", properties: {} },
+        },
+      ],
+    },
+  ],
+  toolConfig: { functionCallingConfig: { mode: "AUTO" } },
+}
+
+function claudeReply(block: { type: string; [key: string]: unknown }) {
+  return HttpResponse.json({
+    id: "msg-test",
+    type: "message",
+    role: "assistant",
+    model: "claude-test",
+    content: [block],
+    stop_reason: block.type === "tool_use" ? "tool_use" : "end_turn",
+    stop_sequence: null,
+    usage: { input_tokens: 1, output_tokens: 1 },
+  })
+}
+
+function geminiReply(part: Record<string, unknown>, streaming = false) {
+  const response = {
+    candidates: [
+      { content: { role: "model", parts: [part] }, finishReason: "STOP" },
     ],
-    usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
   }
+  return streaming ? eventStream([response]) : HttpResponse.json(response)
 }
 
 describe("verification CLI request profiles", () => {
+  it("keeps an opaque Codex turn override private during model discovery", async () => {
+    const turn = "x-codex-turn-metadata"
+    const value = "opaque-turn"
+    let received: string | null = null
+    server.use(
+      http.get(baseUrl + "/v1/models", ({ request }) => {
+        received = request.headers.get(turn)
+        return HttpResponse.json(
+          { error: { message: `Rejected ${received}` } },
+          { status: 400 },
+        )
+      }),
+    )
+    const result = await runApiVerificationProbe({
+      baseUrl,
+      apiKey: "synthetic-key",
+      apiType: API_TYPES.OPENAI,
+      probeId: PROBES.Models,
+      requestProfile: PROFILES.Codex,
+      requestProfileEnhanced: true,
+      requestHeaders: { [turn]: value },
+    })
+    expect(received).toBe(value)
+    expect(result.summary).toContain("Rejected [REDACTED]")
+    expect(JSON.stringify(result)).not.toContain(value)
+  })
+
+  it("does not send a placeholder model in the Gemini CLI discovery header", async () => {
+    let agent: string | null = null
+    server.use(
+      http.get(baseUrl + "/v1beta/models", ({ request }) => {
+        agent = request.headers.get("user-agent")
+        return HttpResponse.json({ models: [{ name: "models/gemini-test" }] })
+      }),
+    )
+    const result = await runApiVerificationProbe({
+      baseUrl,
+      apiKey: "synthetic-key",
+      apiType: API_TYPES.GOOGLE,
+      probeId: PROBES.Models,
+      requestProfile: PROFILES.Gemini,
+    })
+    expect(result.status).toBe("pass")
+    expect(agent).toMatch(/^GeminiCLI\/[^/]+\/ \(/)
+  })
+
+  it.each([PROBES.Models, PROBES.StructuredOutput, PROBES.WebSearch] as const)(
+    "redacts overridden fingerprints and session IDs in %s diagnostics",
+    async (probeId) => {
+      const reason = "Agent clients are required (10020)"
+      server.use(
+        http.all(baseUrl + "/v1/*", ({ request }) => {
+          const sessionId = request.headers.get("x-claude-code-session-id")
+          const custom = request.headers.get("x-stainless-lang")
+          return HttpResponse.json(
+            {
+              type: "error",
+              error: {
+                type: "invalid_request_error",
+                message: `${reason} ${sessionId} ${custom}`,
+              },
+            },
+            { status: 400 },
+          )
+        }),
+      )
+      const result = await runApiVerificationProbe({
+        baseUrl,
+        apiKey: "synthetic-key",
+        requestHeaders: { "X-Stainless-Lang": "private-override" },
+        apiType:
+          probeId === PROBES.WebSearch ? API_TYPES.OPENAI : API_TYPES.ANTHROPIC,
+        modelId: "test-model",
+        probeId,
+        requestProfile: PROFILES.Claude,
+        requestProfileEnhanced: true,
+        mode: MODES.NonStreaming,
+      })
+      expect(result.summary).toContain(reason + " [REDACTED] [REDACTED]")
+      expect(JSON.stringify(result)).not.toContain("private-override")
+      if (probeId !== PROBES.Models)
+        expect(result.generation?.parts?.at(-1)).toMatchObject({
+          type: "error",
+          text: result.summary,
+        })
+    },
+  )
+
+  describe.each([PROBES.TextGeneration, PROBES.ToolCalling] as const)(
+    "Claude %s gateway failures",
+    (probeId) => {
+      describe.each([
+        ["X-App", "cli", "Agent [REDACTED]ents are required"],
+        ["X-Private", "Bearer private-value", "Agent clients are required"],
+        ["X-Group", "1", "Agent clients are required"],
+        ["X-Route", "A", "[REDACTED]gent clients are required"],
+      ] as const)("custom header %s", (header, value, display) => {
+        it.each([
+          [MODES.Streaming, false],
+          [MODES.NonStreaming, false],
+          [MODES.Streaming, true],
+          [MODES.NonStreaming, true],
+        ] as const)(
+          "keeps %s errors safe (enhanced %s)",
+          async (mode, requestProfileEnhanced) => {
+            const onProgress = vi.fn()
+            const headers: Record<string, string> = { [header]: value }
+            if (header === "X-Group")
+              headers["X-Private"] = "Bearer demo1private"
+            const echoed: Record<string, string | null> = {}
+            let session: string | null = null
+            server.use(
+              http.post(`${baseUrl}/v1/messages`, ({ request }) => {
+                for (const name of Object.keys(headers))
+                  echoed[name] = request.headers.get(name)
+                session = request.headers.get("x-claude-code-session-id")
+                const echo = echoed["X-Private"] ?? echoed[header]
+                return HttpResponse.json(
+                  {
+                    type: "error",
+                    error: {
+                      type: "invalid_request_error",
+                      message:
+                        header === "X-Route"
+                          ? "Agent clients are required"
+                          : `Agent clients are required: ${echo} ${session} synthetic-key token=unknown-token`,
+                    },
+                  },
+                  { status: 400 },
+                )
+              }),
+            )
+            const result = await runApiVerificationProbe({
+              baseUrl,
+              apiKey: "synthetic-key",
+              requestHeaders: headers,
+              apiType: API_TYPES.ANTHROPIC,
+              modelId: "claude-test",
+              probeId,
+              requestProfile: PROFILES.Claude,
+              requestProfileEnhanced,
+              mode,
+              onProgress,
+            })
+            expect(echoed).toEqual(headers)
+            expect(session).toBeTruthy()
+            const expected =
+              header === "X-Route"
+                ? display
+                : `${display}: [REDACTED] [REDACTED] [REDACTED] token=[REDACTED]`
+            expect.soft(result.summary).toBe(expected)
+            const error = { type: "error", text: expected }
+            expect.soft(result.generation?.parts).toMatchObject([error])
+            expect
+              .soft(onProgress.mock.calls.at(-1)?.[0].parts)
+              .toMatchObject([error])
+            for (const [progress] of onProgress.mock.calls)
+              if (progress.parts.length)
+                expect.soft(progress.parts).toMatchObject([error])
+            const published = JSON.stringify([result, onProgress.mock.calls])
+            if (value.length > 1) expect(published).not.toContain(value)
+            expect(published).not.toContain(session)
+            expect(published).not.toMatch(
+              /synthetic-key|Bearer demo1private|demo|private|unknown-token/,
+            )
+          },
+        )
+      })
+
+      it.each([
+        [MODES.Streaming, false, "Agent clients are required"],
+        [MODES.NonStreaming, false, "Agent clients are required"],
+        [MODES.Streaming, true, "Agent clients are required"],
+        [MODES.NonStreaming, true, "Agent clients are required"],
+        [MODES.Streaming, true, "需要 agents 客户端，编号 10020"],
+        [MODES.NonStreaming, true, "需要 agents 客户端，编号 10020"],
+      ] as const)(
+        "keeps %s diagnostics consistent (enhanced %s): %s",
+        async (mode, requestProfileEnhanced, reason) => {
+          server.use(
+            http.post(`${baseUrl}/v1/messages`, () =>
+              HttpResponse.json(
+                {
+                  type: "error",
+                  error: {
+                    type: "invalid_request_error",
+                    message: reason + " synthetic-key private-header",
+                  },
+                },
+                { status: 400 },
+              ),
+            ),
+          )
+          const result = await runApiVerificationProbe({
+            baseUrl,
+            apiKey: "synthetic-key",
+            requestHeaders: { "x-custom": "private-header" },
+            apiType: API_TYPES.ANTHROPIC,
+            modelId: "claude-test",
+            probeId,
+            requestProfile: PROFILES.Claude,
+            requestProfileEnhanced,
+            mode,
+          })
+          expect(result.summary).toBe(reason + " [REDACTED] [REDACTED]")
+          expect(result.generation?.parts?.at(-1)).toMatchObject({
+            type: "error",
+            text: result.summary,
+          })
+          expect(JSON.stringify(result)).not.toMatch(
+            /synthetic-key|private-header/,
+          )
+        },
+      )
+    },
+  )
+
   it("retains client identity on an enhanced model-list result", async () => {
     server.use(
       http.get(`${baseUrl}/v1/models`, () =>
@@ -35,17 +292,17 @@ describe("verification CLI request profiles", () => {
       ),
     )
     const result = await runApiVerificationProbe({
-      apiType: "openai",
+      apiType: API_TYPES.OPENAI,
       baseUrl,
       apiKey: "synthetic-key",
-      probeId: "models",
-      requestProfile: API_VERIFICATION_REQUEST_PROFILES.Codex,
+      probeId: PROBES.Models,
+      requestProfile: PROFILES.Codex,
       requestProfileEnhanced: true,
     })
     expect(result).toMatchObject({
-      id: "models",
+      id: PROBES.Models,
       status: "pass",
-      requestProfile: "codex",
+      requestProfile: PROFILES.Codex,
       requestProfileEnhanced: true,
     })
   })
@@ -57,17 +314,109 @@ describe("verification CLI request profiles", () => {
   })
   afterEach(() => vi.unstubAllEnvs())
 
+  describe.each([
+    { modelId: "gemini-2.5-flash-lite", clock: false },
+    { modelId: "gemini-3-flash-preview", clock: true },
+    // A gateway alias without the SDK's JSON tool fallback still accepts both.
+    { modelId: "gpt-test", clock: true },
+  ])("$modelId native structured output", ({ modelId, clock }) => {
+    it.each([
+      [MODES.Streaming, false],
+      [MODES.Streaming, true],
+      [MODES.NonStreaming, false],
+      [MODES.NonStreaming, true],
+    ] as const)(
+      "accepts JSON text in %s with enhanced simulation %s",
+      async (mode, requestProfileEnhanced) => {
+        const streaming = mode === MODES.Streaming
+        const method = streaming ? "streamGenerateContent" : "generateContent"
+        const bodies: unknown[] = []
+        server.use(
+          http.post(
+            `${baseUrl}/v1beta/models/${modelId}:${method}`,
+            async ({ request }) => {
+              bodies.push(await request.json())
+              return geminiReply({ text: '{"ok":true}' }, streaming)
+            },
+          ),
+        )
+        const result = await runApiVerificationProbe({
+          baseUrl,
+          apiKey: "synthetic-key",
+          apiType: API_TYPES.GOOGLE,
+          requestProfile: PROFILES.Gemini,
+          requestProfileEnhanced,
+          modelId,
+          probeId: PROBES.StructuredOutput,
+          mode,
+        })
+        expect(bodies).toMatchObject([
+          {
+            generationConfig: {
+              responseMimeType: "application/json",
+              responseJsonSchema: { required: ["ok"] },
+            },
+            ...(clock ? geminiClock : {}),
+          },
+        ])
+        if (!clock) {
+          expect(bodies[0]).not.toHaveProperty("tools")
+          expect(bodies[0]).not.toHaveProperty("toolConfig")
+        }
+        expect(result).toMatchObject({
+          id: PROBES.StructuredOutput,
+          status: "pass",
+          output: { output: { ok: true } },
+        })
+      },
+    )
+  })
+
+  it("leaves the SDK's required JSON tool as the only choice on legacy Claude models", async () => {
+    const bodies: unknown[] = []
+    server.use(
+      http.post(baseUrl + "/v1/messages", async ({ request }) => {
+        bodies.push(await request.json())
+        return claudeReply({
+          type: "tool_use",
+          id: "tool-1",
+          name: "json",
+          input: { ok: true },
+        })
+      }),
+    )
+    const result = await runApiVerificationProbe({
+      baseUrl,
+      apiKey: "synthetic-key",
+      apiType: API_TYPES.ANTHROPIC,
+      requestProfile: PROFILES.Claude,
+      modelId: "claude-3-5-sonnet-20241022",
+      probeId: PROBES.StructuredOutput,
+      mode: MODES.NonStreaming,
+    })
+    expect(bodies).toMatchObject([
+      {
+        tools: [{ name: "json", input_schema: { required: ["ok"] } }],
+        tool_choice: { type: "any", disable_parallel_tool_use: true },
+      },
+    ])
+    expect(result).toMatchObject({
+      status: "pass",
+      output: { output: { ok: true } },
+    })
+  })
+
   it.each([
     {
-      apiType: "openai-compatible",
-      probeId: "text-generation",
-      requestProfile: API_VERIFICATION_REQUEST_PROFILES.Codex,
+      apiType: API_TYPES.OPENAI_COMPATIBLE,
+      probeId: PROBES.TextGeneration,
+      requestProfile: PROFILES.Codex,
       path: "/v1/chat/completions",
     },
     {
-      apiType: "anthropic",
-      probeId: "text-generation",
-      requestProfile: API_VERIFICATION_REQUEST_PROFILES.Gemini,
+      apiType: API_TYPES.ANTHROPIC,
+      probeId: PROBES.TextGeneration,
+      requestProfile: PROFILES.Gemini,
       path: "/v1/messages",
     },
   ] as const)(
@@ -75,8 +424,9 @@ describe("verification CLI request profiles", () => {
     async (selection) => {
       let requests = 0
       server.use(
-        http.all(baseUrl + "/*", ({ request }) => {
+        http.all(baseUrl + "/*", async ({ request }) => {
           requests++
+          expect(await request.json()).not.toHaveProperty("tools")
           expect(new URL(request.url).pathname).toBe(selection.path)
           expect(request.headers.get("x-user-config")).toBe("preserved")
           return HttpResponse.json(
@@ -90,7 +440,7 @@ describe("verification CLI request profiles", () => {
         baseUrl,
         apiKey: "sk-test",
         modelId: "test",
-        mode: "non-streaming",
+        mode: MODES.NonStreaming,
         requestProfileEnhanced: true,
         requestHeaders: { "x-user-config": "preserved" },
       })
@@ -104,11 +454,11 @@ describe("verification CLI request profiles", () => {
   )
 
   it.each([
-    ["embedding", "/v1/embeddings"],
-    ["rerank", "/v1/rerank"],
-    ["image-generation", "/v1/images/generations"],
-    ["video-generation", "/v1/video/generations"],
-    ["decision", "/v1/decisions"],
+    [PROBES.Embedding, "/v1/embeddings"],
+    [PROBES.Rerank, "/v1/rerank"],
+    [PROBES.ImageGeneration, "/v1/images/generations"],
+    [PROBES.VideoGeneration, "/v1/video/generations"],
+    [PROBES.Decision, "/v1/decisions"],
   ] as const)(
     "dispatches %s with the selected client configuration and reports an upstream failure",
     async (probeId, path) => {
@@ -126,11 +476,11 @@ describe("verification CLI request profiles", () => {
         }),
       )
       const result = await runApiVerificationProbe({
-        apiType: "openai",
+        apiType: API_TYPES.OPENAI,
         probeId,
-        requestProfile: "codex",
+        requestProfile: PROFILES.Codex,
         requestProfileEnhanced: true,
-        mode: "non-streaming",
+        mode: MODES.NonStreaming,
         baseUrl,
         apiKey: "synthetic-key",
         modelId: "test-model",
@@ -138,7 +488,7 @@ describe("verification CLI request profiles", () => {
       expect(received).toEqual([{ path, originator: "codex_cli_rs" }])
       expect(result).toMatchObject({
         status: "fail",
-        requestProfile: "codex",
+        requestProfile: PROFILES.Codex,
         requestProfileEnhanced: true,
       })
     },
@@ -156,27 +506,155 @@ describe("verification CLI request profiles", () => {
     const params = {
       baseUrl,
       apiKey: "synthetic-key",
-      probeId: "embedding" as const,
+      probeId: PROBES.Embedding,
       modelId: "embedding-model",
-      mode: "non-streaming" as const,
+      mode: MODES.NonStreaming,
     }
     const accepted = await runApiVerificationProbe({
       ...params,
-      apiType: "openai",
-      requestProfile: "codex",
+      apiType: API_TYPES.OPENAI,
+      requestProfile: PROFILES.Codex,
     })
-    expect(accepted).toMatchObject({ status: "pass", requestProfile: "codex" })
+    expect(accepted).toMatchObject({
+      status: "pass",
+      requestProfile: PROFILES.Codex,
+    })
     expect(requests).toBe(1)
     const unsupported = await runApiVerificationProbe({
       ...params,
-      apiType: "anthropic",
-      requestProfile: "claude",
+      apiType: API_TYPES.ANTHROPIC,
+      requestProfile: PROFILES.Claude,
     })
     expect(unsupported).toMatchObject({
       status: "unsupported",
       summaryKey: "verifyDialog.summaries.embeddingUnsupportedAnthropic",
     })
     expect(requests).toBe(1)
+  })
+
+  describe.each([
+    {
+      requestProfile: PROFILES.Codex,
+      apiType: API_TYPES.OPENAI,
+      modelId: "gpt-test",
+      path: "/v1/responses",
+      clock: optionalClock,
+      required: { tool_choice: "required" },
+      prompt: (text: string) => ({
+        input: [{ role: "user", content: [{ text }] }],
+      }),
+      schema: {
+        text: { format: { type: "json_schema", schema: { required: ["ok"] } } },
+      },
+      reply: (text: string) => HttpResponse.json(textResponse(text)),
+      call: () =>
+        HttpResponse.json({
+          ...textResponse(""),
+          output: [
+            {
+              type: "function_call",
+              id: "fc-test",
+              call_id: "call-test",
+              name: "verify_tool",
+              arguments: "{}",
+              status: "completed",
+            },
+          ],
+        }),
+    },
+    {
+      requestProfile: PROFILES.Claude,
+      apiType: API_TYPES.ANTHROPIC,
+      modelId: "claude-sonnet-4-5",
+      path: "/v1/messages",
+      clock: claudeClock,
+      required: { tool_choice: { type: "any" } },
+      prompt: (text: string) => ({
+        messages: [{ role: "user", content: [{ text }] }],
+      }),
+      schema: {
+        output_config: {
+          format: { type: "json_schema", schema: { required: ["ok"] } },
+        },
+      },
+      reply: (text: string) => claudeReply({ type: "text", text }),
+      call: () =>
+        claudeReply({
+          type: "tool_use",
+          id: "tool-1",
+          name: "verify_tool",
+          input: {},
+        }),
+    },
+    {
+      requestProfile: PROFILES.Gemini,
+      apiType: API_TYPES.GOOGLE,
+      modelId: "gemini-test",
+      path: "/v1beta/models/gemini-test:generateContent",
+      clock: geminiClock,
+      required: { toolConfig: { functionCallingConfig: { mode: "ANY" } } },
+      prompt: (text: string) => ({
+        contents: [{ role: "user", parts: [{ text }] }],
+      }),
+      schema: {
+        generationConfig: {
+          responseMimeType: "application/json",
+          responseJsonSchema: { required: ["ok"] },
+        },
+      },
+      reply: (text: string) => geminiReply({ text }),
+      call: () =>
+        geminiReply({ functionCall: { name: "verify_tool", args: {} } }),
+    },
+  ] as const)("$requestProfile single-turn checks", (client) => {
+    it.each([
+      [PROBES.TextGeneration, "OK", "pass"],
+      [PROBES.TextGeneration, "Unexpected", "fail"],
+      [PROBES.StructuredOutput, '{"ok":true}', "pass"],
+      [PROBES.StructuredOutput, '{"ok":false}', "fail"],
+      [PROBES.ToolCalling, "OK", "fail"],
+      [PROBES.TextGeneration, null, "fail"],
+      [PROBES.StructuredOutput, null, "fail"],
+      [PROBES.ToolCalling, null, "pass"],
+    ] as const)(
+      "%s with text %s (null means only a clock call) should %s",
+      async (probeId, text, status) => {
+        const bodies: unknown[] = []
+        server.use(
+          http.post(baseUrl + client.path, async ({ request }) => {
+            bodies.push(await request.json())
+            return text === null ? client.call() : client.reply(text)
+          }),
+        )
+        const result = await runApiVerificationProbe({
+          baseUrl,
+          apiKey: "synthetic-key",
+          apiType: client.apiType,
+          requestProfile: client.requestProfile,
+          probeId,
+          modelId: client.modelId,
+          mode: MODES.NonStreaming,
+          probePromptOverrides: { [probeId]: "Custom prompt" },
+        })
+        expect(bodies).toMatchObject([
+          {
+            ...client.clock,
+            ...(probeId === PROBES.ToolCalling ? client.required : {}),
+            ...(probeId === PROBES.StructuredOutput ? client.schema : {}),
+            ...client.prompt("Custom prompt"),
+          },
+        ])
+        expect(result, result.summary).toMatchObject({ id: probeId, status })
+        if (text === null)
+          expect(result.generation?.parts).toContainEqual(
+            expect.objectContaining({
+              type: "tool",
+              name: "verify_tool",
+              output: expect.stringContaining('"now"'),
+            }),
+          )
+      },
+    )
   })
 
   it("lets ordinary text tests opt into a Codex request while leaving the default ordinary", async () => {
@@ -192,16 +670,16 @@ describe("verification CLI request profiles", () => {
             { status: 403 },
           )
         }
-        return HttpResponse.json(textResponse())
+        return HttpResponse.json(textResponse("OK"))
       }),
     )
     const params = {
       baseUrl,
       apiKey: "sk-profile-test",
-      apiType: "openai",
+      apiType: API_TYPES.OPENAI,
       modelId: "gpt-test",
-      probeId: "text-generation",
-      mode: "non-streaming",
+      probeId: PROBES.TextGeneration,
+      mode: MODES.NonStreaming,
     } as const
     expect(
       await runApiVerificationProbe({
@@ -213,18 +691,20 @@ describe("verification CLI request profiles", () => {
     })
     const result = await runApiVerificationProbe({
       ...params,
-      requestProfile: API_VERIFICATION_REQUEST_PROFILES.Codex,
+      requestProfile: PROFILES.Codex,
     })
     expect(result, result.summary).toMatchObject({
       status: "pass",
       output: { text: "OK" },
-      requestProfile: API_VERIFICATION_REQUEST_PROFILES.Codex,
+      requestProfile: PROFILES.Codex,
     })
     expect(requests).toHaveLength(2)
     const ordinary = requests[0]!
     expect(ordinary.headers.get("originator")).toBeNull()
     expect(ordinary.body).not.toHaveProperty("client_metadata")
+    expect(ordinary.body).not.toHaveProperty("tools")
     const simulated = requests[1]!
+    expect(simulated.body).toMatchObject(optionalClock)
     expect(simulated.headers.get("user-agent")).toMatch(
       /^codex_cli_rs\/0\.164\.0 /,
     )
@@ -273,31 +753,22 @@ describe("verification CLI request profiles", () => {
             { status: 403 },
           )
         }
-        return HttpResponse.json({
-          id: "msg-claude",
-          type: "message",
-          role: "assistant",
-          model: "claude-test",
-          content: [{ type: "text", text: "OK" }],
-          stop_reason: "end_turn",
-          stop_sequence: null,
-          usage: { input_tokens: 1, output_tokens: 1 },
-        })
+        return claudeReply({ type: "text", text: "OK" })
       }),
     )
     const result = await runApiVerificationProbe({
       baseUrl,
       apiKey: "sk-claude-test",
-      apiType: "anthropic",
+      apiType: API_TYPES.ANTHROPIC,
       modelId: "claude-test",
-      probeId: "text-generation",
-      mode: "non-streaming",
-      requestProfile: API_VERIFICATION_REQUEST_PROFILES.Claude,
+      probeId: PROBES.TextGeneration,
+      mode: MODES.NonStreaming,
+      requestProfile: PROFILES.Claude,
       requestHeaders: { "X-Custom": "retained" },
     })
     expect(result, result.summary).toMatchObject({
       status: "pass",
-      requestProfile: API_VERIFICATION_REQUEST_PROFILES.Claude,
+      requestProfile: PROFILES.Claude,
       output: { text: "OK" },
     })
     expect(capture!.headers.get("user-agent")).toBe(
@@ -319,6 +790,7 @@ describe("verification CLI request profiles", () => {
     expect(user.session_id).toBe(
       capture!.headers.get("x-claude-code-session-id"),
     )
+    expect(capture!.body).toMatchObject(claudeClock)
     expect(capture!.body.messages).toEqual([
       {
         role: "user",
@@ -356,15 +828,15 @@ describe("verification CLI request profiles", () => {
     const result = await runApiVerificationProbe({
       baseUrl,
       apiKey: "gemini-secret",
-      apiType: "google",
+      apiType: API_TYPES.GOOGLE,
       modelId: "gemini-test",
-      probeId: "text-generation",
-      mode: "non-streaming",
-      requestProfile: API_VERIFICATION_REQUEST_PROFILES.Gemini,
+      probeId: PROBES.TextGeneration,
+      mode: MODES.NonStreaming,
+      requestProfile: PROFILES.Gemini,
     })
     expect(result, result.summary).toMatchObject({
       status: "pass",
-      requestProfile: API_VERIFICATION_REQUEST_PROFILES.Gemini,
+      requestProfile: PROFILES.Gemini,
     })
     expect(headers!.get("user-agent")).toBe(
       "GeminiCLI/0.65.0/gemini-test (win32; x64; cli)",
@@ -372,16 +844,25 @@ describe("verification CLI request profiles", () => {
     expect(headers!.get("x-goog-api-key")).toBe("gemini-secret")
     expect(headers!.get("originator")).toBeNull()
     expect(body).toMatchObject({
+      ...geminiClock,
       contents: [{ role: "user", parts: [{ text: "Reply with exactly: OK" }] }],
     })
   })
 
   it.each(
     [
-      { toolId: "codex", path: "/v1/responses", ua: "codex_cli_rs/0.164.0" },
-      { toolId: "claude", path: "/v1/messages", ua: "claude-cli/2.1.306" },
       {
-        toolId: "gemini",
+        toolId: PROFILES.Codex,
+        path: "/v1/responses",
+        ua: "codex_cli_rs/0.164.0",
+      },
+      {
+        toolId: PROFILES.Claude,
+        path: "/v1/messages",
+        ua: "claude-cli/2.1.306",
+      },
+      {
+        toolId: PROFILES.Gemini,
         path: "/v1beta/models/test-model:generateContent",
         ua: "GeminiCLI/0.65.0/test-model",
       },
@@ -416,23 +897,23 @@ describe("verification CLI request profiles", () => {
         }),
       )
       const result = await runApiVerificationProbe({
-        probeId: "tool-calling",
-        requestProfile: toolId as "codex" | "claude" | "gemini",
+        probeId: PROBES.ToolCalling,
+        requestProfile: toolId,
         apiType:
-          toolId === "claude"
-            ? "anthropic"
-            : toolId === "codex"
-              ? "openai"
-              : "google",
+          toolId === PROFILES.Claude
+            ? API_TYPES.ANTHROPIC
+            : toolId === PROFILES.Codex
+              ? API_TYPES.OPENAI
+              : API_TYPES.GOOGLE,
         requestProfileEnhanced,
         baseUrl,
         apiKey: "sk-cli-test",
         modelId: "test-model",
-        mode: "non-streaming",
+        mode: MODES.NonStreaming,
       })
       expect(capture?.headers.get("user-agent")).toContain(ua)
       expect(result).toMatchObject({
-        id: "tool-calling",
+        id: PROBES.ToolCalling,
         requestProfile: toolId,
         status: "fail",
       })
@@ -440,17 +921,17 @@ describe("verification CLI request profiles", () => {
         expect(result).toMatchObject({ requestProfileEnhanced: true })
       else expect(result).not.toHaveProperty("requestProfileEnhanced")
       const tools =
-        toolId === "gemini"
+        toolId === PROFILES.Gemini
           ? capture!.body.tools[0].functionDeclarations
           : capture!.body.tools
       expect(tools).toHaveLength(1)
       expect(tools[0].name).toBe("verify_tool")
-      if (toolId === "codex")
+      if (toolId === PROFILES.Codex)
         expect(capture!.body).toMatchObject({
           store: false,
           client_metadata: { session_id: expect.any(String) },
         })
-      if (toolId === "claude")
+      if (toolId === PROFILES.Claude)
         expect(capture!.body.system).toContainEqual(
           expect.objectContaining({
             type: "text",
@@ -468,17 +949,17 @@ describe("verification CLI request profiles", () => {
           headers: request.headers,
           body: (await request.json()) as Record<string, any>,
         }
-        return HttpResponse.json(textResponse())
+        return HttpResponse.json(textResponse("OK"))
       }),
     )
     const result = await runApiVerificationProbe({
       baseUrl,
       apiKey: "sk-test",
-      apiType: "openai",
+      apiType: API_TYPES.OPENAI,
       modelId: "gpt-test",
-      probeId: "text-generation",
-      mode: "non-streaming",
-      requestProfile: API_VERIFICATION_REQUEST_PROFILES.Codex,
+      probeId: PROBES.TextGeneration,
+      mode: MODES.NonStreaming,
+      requestProfile: PROFILES.Codex,
       requestProfileEnhanced: true,
     })
     expect(result).toMatchObject({
@@ -511,7 +992,7 @@ describe("verification CLI request profiles", () => {
     })
     expect(body.prompt_cache_key).toBe(headers.get("session-id"))
     expect(headers.get("x-client-request-id")).toBe(headers.get("thread-id"))
-    expect(body).not.toHaveProperty("tools")
+    expect(body).toMatchObject(optionalClock)
   })
 
   it("enhances Gemini system instructions without changing native contents", async () => {
@@ -535,11 +1016,11 @@ describe("verification CLI request profiles", () => {
     const result = await runApiVerificationProbe({
       baseUrl,
       apiKey: "sk-test",
-      apiType: "google",
+      apiType: API_TYPES.GOOGLE,
       modelId: "gemini-test",
-      probeId: "text-generation",
-      mode: "non-streaming",
-      requestProfile: API_VERIFICATION_REQUEST_PROFILES.Gemini,
+      probeId: PROBES.TextGeneration,
+      mode: MODES.NonStreaming,
+      requestProfile: PROFILES.Gemini,
       requestProfileEnhanced: true,
     })
     expect(result).toMatchObject({
@@ -550,7 +1031,7 @@ describe("verification CLI request profiles", () => {
     expect(body!.contents).toEqual([
       { role: "user", parts: [{ text: "Reply with exactly: OK" }] },
     ])
-    expect(body).not.toHaveProperty("tools")
+    expect(body).toMatchObject(geminiClock)
   })
 
   it("keeps Gemini enhancements when running the separate grounding provider", async () => {
@@ -576,17 +1057,15 @@ describe("verification CLI request profiles", () => {
     await runApiVerificationProbe({
       baseUrl,
       apiKey: "sk-test",
-      apiType: "google",
+      apiType: API_TYPES.GOOGLE,
       modelId: "gemini-test",
-      probeId: "web-search",
-      mode: "non-streaming",
-      requestProfile: API_VERIFICATION_REQUEST_PROFILES.Gemini,
+      probeId: PROBES.WebSearch,
+      mode: MODES.NonStreaming,
+      requestProfile: PROFILES.Gemini,
       requestProfileEnhanced: true,
     })
     expect(body!.systemInstruction?.parts[0].text).toContain("Gemini CLI")
-    expect(body!.tools).toEqual(
-      expect.arrayContaining([expect.objectContaining({ googleSearch: {} })]),
-    )
+    expect(body!.tools).toEqual([{ googleSearch: {} }])
   })
 
   it("optionally adds Claude prompt, cache and SDK fingerprints while preserving the text probe", async () => {
@@ -600,26 +1079,17 @@ describe("verification CLI request profiles", () => {
             { error: { message: "Enhanced client features required" } },
             { status: 403 },
           )
-        return HttpResponse.json({
-          id: "msg-enhanced",
-          type: "message",
-          role: "assistant",
-          model: "claude-test",
-          content: [{ type: "text", text: "OK" }],
-          stop_reason: "end_turn",
-          stop_sequence: null,
-          usage: { input_tokens: 1, output_tokens: 1 },
-        })
+        return claudeReply({ type: "text", text: "OK" })
       }),
     )
     const params = {
       baseUrl,
       apiKey: "enhanced-secret",
-      apiType: "anthropic",
-      probeId: "text-generation",
+      apiType: API_TYPES.ANTHROPIC,
+      probeId: PROBES.TextGeneration,
       modelId: "claude-test",
-      mode: "non-streaming",
-      requestProfile: API_VERIFICATION_REQUEST_PROFILES.Claude,
+      mode: MODES.NonStreaming,
+      requestProfile: PROFILES.Claude,
     } as const
     const basic = await runApiVerificationProbe(params)
     const enhanced = await runApiVerificationProbe({
@@ -658,7 +1128,7 @@ describe("verification CLI request profiles", () => {
         },
       ],
     })
-    expect(capture.body).not.toHaveProperty("tools")
+    expect(capture.body).toMatchObject(claudeClock)
     expect(JSON.stringify(enhanced)).not.toContain("enhanced-secret")
   })
 
@@ -676,17 +1146,17 @@ describe("verification CLI request profiles", () => {
     await runApiVerificationProbe({
       baseUrl,
       apiKey: "sk-test",
-      apiType: "anthropic",
-      probeId: "tool-calling",
+      apiType: API_TYPES.ANTHROPIC,
+      probeId: PROBES.ToolCalling,
       modelId: "claude-test",
-      mode: "non-streaming",
-      requestProfile: API_VERIFICATION_REQUEST_PROFILES.Claude,
+      mode: MODES.NonStreaming,
+      requestProfile: PROFILES.Claude,
     })
     expect(betas).toContain("claude-code-20250219")
     expect(betas).toContain("structured-outputs-2025-11-13")
   })
 
-  it.each(["structured-output", "web-search"] as const)(
+  it.each([PROBES.StructuredOutput, PROBES.WebSearch] as const)(
     "keeps the Codex profile for ordinary %s probes",
     async (probeId) => {
       let body: Record<string, unknown> | undefined
@@ -702,12 +1172,23 @@ describe("verification CLI request profiles", () => {
       await runApiVerificationProbe({
         baseUrl,
         apiKey: "sk-test",
-        apiType: "openai",
+        apiType: API_TYPES.OPENAI,
         probeId,
         modelId: "gpt-test",
-        mode: "non-streaming",
-        requestProfile: API_VERIFICATION_REQUEST_PROFILES.Codex,
+        mode: MODES.NonStreaming,
+        requestProfile: PROFILES.Codex,
       })
+      if (probeId === PROBES.StructuredOutput) {
+        expect(body).toMatchObject({
+          ...optionalClock,
+          text: { format: { type: "json_schema" } },
+        })
+      } else {
+        expect(body).toMatchObject({
+          tools: [{ type: "web_search" }],
+          tool_choice: { type: "web_search" },
+        })
+      }
       expect(body).toMatchObject({
         store: false,
         client_metadata: { session_id: expect.any(String) },

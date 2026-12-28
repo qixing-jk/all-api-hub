@@ -76,6 +76,7 @@ export function createSafeGenerationProgressCallback(
       reasoning: clean(progress.reasoning),
       tools: progress.tools.map((tool) => ({
         ...tool,
+        id: clean(tool.id),
         name: clean(tool.name),
         input: clean(tool.input),
       })),
@@ -85,6 +86,7 @@ export function createSafeGenerationProgressCallback(
               part.type === VERIFICATION_GENERATION_PART_TYPES.Tool
                 ? {
                     ...part,
+                    toolCallId: clean(part.toolCallId),
                     name: clean(part.name),
                     input: clean(part.input),
                     ...(part.output !== undefined

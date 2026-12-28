@@ -20,6 +20,8 @@ import {
   API_VERIFICATION_PROBE_STATUSES,
 } from "~/services/verification/aiApiVerification/types"
 
+import { getCliRetries, type CliRetry } from "./cliRetry"
+import { CliRetryActions, CliRetryComparison } from "./CliRetryActions"
 import { getVerificationProbeStatusLabel } from "./ProbeStatusBadge"
 import {
   useResponsesRecovery,
@@ -34,6 +36,8 @@ import { VerificationStatusBadge } from "./VerificationStatusBadge"
 export function VerificationProbeRow({
   controller,
   protocol,
+  cliRetry,
+  onCliRetry,
   probeId,
   result,
   summary,
@@ -45,6 +49,8 @@ export function VerificationProbeRow({
   onManageModelKey,
 }: {
   protocol?: VerificationProtocol
+  cliRetry?: CliRetry
+  onCliRetry?: (retry: CliRetry) => void
   controller?: VerificationToolsController
   probeId: ApiVerificationProbeId
   result: ApiVerificationProbeResult | null
@@ -59,12 +65,34 @@ export function VerificationProbeRow({
   onManageModelKey?: () => void
 }) {
   const { t } = useTranslation("aiApiVerification")
-  const { recovery, switched } = useResponsesRecovery({
-    result,
+  const { recovery: responsesRecovery, switched } = useResponsesRecovery({
+    result: cliRetry ? null : result,
     protocol,
     historical,
     isRunning,
   })
+  const options =
+    result &&
+    !historical &&
+    !isRunning &&
+    !cliRetry &&
+    protocol &&
+    (!protocol.matchesTarget || protocol.matchesTarget(result))
+      ? getCliRetries(result)
+      : []
+  const recovery =
+    responsesRecovery ??
+    (options.length && protocol && onCliRetry ? (
+      <CliRetryActions
+        options={options}
+        apiType={protocol.apiType}
+        disabled={
+          protocol.disabled ||
+          Boolean(runButtonProps.disabled || runButtonProps.loading)
+        }
+        onRetry={onCliRetry}
+      />
+    ) : null)
   const label = getApiVerificationProbeLabel(t, probeId)
   const input = !isRunning ? result?.input : undefined
   const recordedPrompt =
@@ -79,6 +107,7 @@ export function VerificationProbeRow({
     running: isRunning,
     startedAt,
     draft:
+      cliRetry?.request.probePromptOverrides[probeId] ||
       controller?.promptDraft[probeId]?.trim() ||
       controller?.getDefaultPrompt(probeId) ||
       undefined,
@@ -224,6 +253,9 @@ export function VerificationProbeRow({
         ) : null
       }
     >
+      {cliRetry && protocol && (
+        <CliRetryComparison retry={cliRetry} apiType={protocol.apiType} />
+      )}
       {switched && (
         <VerificationResultMessage
           tone="info"
