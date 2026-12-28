@@ -46,7 +46,6 @@ import {
   TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS,
   TEMP_WINDOW_REQUEST_SOURCES,
   TEMP_WINDOW_TURNSTILE_STATUSES,
-  type TempWindowCheckinPageAction,
   type TempWindowTurnstileFetch,
 } from "~/types/tempWindowFetch"
 import {
@@ -269,21 +268,16 @@ describe("newApiProvider", () => {
     }
 
     const eligible = { ...locked, recharged: true }
-    const clickedAction = (): TempWindowCheckinPageAction => ({
+    const successfulReplay = (): TempWindowTurnstileFetch => ({
       success: true,
-      reason: TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.Clicked,
-      trigger: {
-        status: "clicked",
-        clicked: true,
-        reason: "clicked",
-        detection: {
-          hasTurnstile: true,
-          score: 1,
-          reasons: ["turnstile-script"],
-          title: "",
-          url: null,
-        },
+      status: 200,
+      headers: { "content-type": "application/json" },
+      data: {
+        success: true,
+        message: "",
+        data: { month: { today: "2026-12-27" }, cents: 100, milestones: [] },
       },
+      turnstile: { status: "token_obtained", hasTurnstile: true },
     })
     const siteStart = "https://token.stellaisle.com/start"
     const runStellaisle = (
@@ -406,136 +400,151 @@ describe("newApiProvider", () => {
       expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
     })
 
-    it("keeps denied post-click calendar reads unknown even when public check-in is disabled", async () => {
+    it("keeps an unknown replay outcome when post-dispatch calendar reads are denied even when public check-in is disabled", async () => {
       vi.useFakeTimers()
       vi.mocked(newApiFamilyRequests.data)
         .mockResolvedValueOnce(eligible)
         .mockRejectedValue(new Error("denied"))
       mockFetchSupportCheckIn.mockResolvedValue(false)
       vi.mocked(resolveAccountSiteRouteUrl).mockResolvedValue(siteStart)
-      vi.mocked(tempWindowTriggerCheckinPageAction).mockResolvedValueOnce(
-        clickedAction(),
-      )
+      vi.mocked(tempWindowTurnstileFetch).mockResolvedValueOnce({
+        success: false,
+        status: 503,
+        error: "Replay response unavailable",
+        turnstile: {
+          status: "token_obtained",
+          hasTurnstile: true,
+          replayDispatchedAt: Date.now(),
+        },
+        transportLifecycle: {
+          upstreamRequestDispatched: true,
+          upstreamResponseReceived: false,
+        },
+      })
       const result = runStellaisle()
       await vi.advanceTimersByTimeAsync(9000)
       expect(await result).toMatchObject({
         kind: "executed",
-        result: { status: "failed" },
+        result: { status: "uncertain" },
         confirmation: { kind: "unavailable" },
       })
       expect(mockFetchSupportCheckIn).not.toHaveBeenCalled()
     })
 
-    it("lets the native page verify and submit, then confirms by status readback", async () => {
-      vi.mocked(newApiFamilyRequests.data)
-        .mockResolvedValueOnce(eligible)
-        .mockResolvedValueOnce({ ...eligible, checked_today: true })
+    it("replays the page-borrowed Turnstile token in the X-Turnstile-Token header", async () => {
+      vi.mocked(newApiFamilyRequests.data).mockResolvedValueOnce(eligible)
       vi.mocked(resolveAccountSiteRouteUrl).mockResolvedValue(siteStart)
-      vi.mocked(tempWindowTriggerCheckinPageAction).mockResolvedValueOnce(
-        clickedAction(),
+      vi.mocked(tempWindowTurnstileFetch).mockResolvedValueOnce(
+        successfulReplay(),
       )
       const result = await runStellaisle()
       expect(result).toMatchObject({
         kind: "executed",
         result: { status: "success" },
       })
-      expect(tempWindowTriggerCheckinPageAction).toHaveBeenCalledWith(
+      expect(tempWindowTurnstileFetch).toHaveBeenCalledWith(
         expect.objectContaining({
+          originUrl: STELLAISLE_ORIGIN,
           pageUrl: siteStart,
-          discoverCheckInPage: false,
-          waitForVerificationBeforeClick: true,
-          allowManualVerification: true,
-          expectedUserId: "123",
-          trigger: expect.objectContaining({
-            kind: "clickSelector",
-            selector: "#checkin header button",
-            targetWaitMs: 10_000,
-            throttle: { maxAttempts: 1 },
+          fetchUrl: `${STELLAISLE_ORIGIN}/api/user/checkin`,
+          fetchOptions: expect.objectContaining({
+            method: "POST",
+            body: "{}",
+            headers: expect.objectContaining({
+              Authorization: "Bearer test-token",
+            }),
           }),
+          turnstileTokenPlacement: "header",
+          turnstileParamName: "X-Turnstile-Token",
+          turnstilePreTrigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.None },
         }),
-        expect.objectContaining({
-          beforeNativePageAction: expect.any(Function),
-          waitForTargetBeforeGuard: true,
-        }),
+        expect.objectContaining({ withFetchDispatch: expect.any(Function) }),
       )
-      expect(newApiFamilyRequests.data).toHaveBeenCalledTimes(2)
+      expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
       expect(newApiFamilyRequests.envelope).not.toHaveBeenCalled()
-      expect(tempWindowTurnstileFetch).not.toHaveBeenCalled()
     })
 
     it.each([true, false])(
-      "keeps the native page path with configured login %s",
+      "keeps the replay path with configured login %s",
       async (configured) => {
         const site = configured ? { ...account, login: passwordLogin } : account
-        vi.mocked(newApiFamilyRequests.data)
-          .mockResolvedValueOnce(eligible)
-          .mockResolvedValueOnce({ ...eligible, checked_today: true })
+        vi.mocked(newApiFamilyRequests.data).mockResolvedValueOnce(eligible)
         vi.mocked(resolveAccountSiteRouteUrl).mockResolvedValue(siteStart)
-        vi.mocked(tempWindowTriggerCheckinPageAction).mockResolvedValueOnce(
-          clickedAction(),
+        vi.mocked(tempWindowTurnstileFetch).mockResolvedValueOnce(
+          successfulReplay(),
         )
         await expect(runStellaisle(site)).resolves.toMatchObject({
           kind: "executed",
           result: { status: "success" },
         })
+        expect(tempWindowTurnstileFetch).toHaveBeenCalledTimes(1)
         expect(newApiFamilyRequests.envelope).not.toHaveBeenCalled()
+        expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
         expect(login.loginAccount).not.toHaveBeenCalled()
       },
     )
 
-    it("keeps verification failure or expiry as a manual retry result", async () => {
-      vi.mocked(newApiFamilyRequests.data)
-        .mockResolvedValueOnce(eligible)
-        .mockResolvedValue({ ...eligible, checked_today: true })
-      vi.mocked(resolveAccountSiteRouteUrl).mockResolvedValue(siteStart)
-      vi.mocked(tempWindowTriggerCheckinPageAction).mockResolvedValueOnce({
-        success: false,
-        reason: TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.TriggerFailed,
-        trigger: {
-          status: "error",
-          clicked: false,
-          reason: "verificationRequired",
-          detection: {
-            hasTurnstile: true,
-            score: 1,
-            reasons: ["turnstile-script"],
-            title: "",
-            url: null,
+    it.each([
+      [
+        true,
+        "timeout",
+        "autoCheckin:providerFallback.nativePageVerificationRequired",
+      ],
+      [
+        false,
+        "manual_required",
+        "autoCheckin:providerFallback.verificationAssistanceDisabled",
+      ],
+    ] as const)(
+      "keeps verification failure or expiry as a manual retry result (continue=%s)",
+      async (continueWhenVerificationRequired, status, messageKey) => {
+        const site = {
+          ...account,
+          checkIn: {
+            ...account.checkIn,
+            continueWhenVerificationRequired,
           },
-          verification: { status: "required", provider: "turnstile" },
-        },
-      })
-      await expect(runStellaisle()).resolves.toMatchObject({
-        kind: "executed",
-        result: {
-          status: "failed",
-          reasonCode: "manual_verification_required",
-          messageKey:
-            "autoCheckin:providerFallback.nativePageVerificationRequired",
-          messageParams: { checkInUrl: siteStart },
-        },
-        confirmation: { kind: "not_required" },
-      })
-      expect(newApiFamilyRequests.data).toHaveBeenCalledTimes(1)
-      expect(newApiFamilyRequests.envelope).not.toHaveBeenCalled()
-    })
+        }
+        vi.mocked(newApiFamilyRequests.data).mockResolvedValue(eligible)
+        vi.mocked(resolveAccountSiteRouteUrl).mockResolvedValue(siteStart)
+        vi.mocked(tempWindowTurnstileFetch).mockResolvedValueOnce({
+          success: false,
+          error: "Turnstile token unavailable",
+          turnstile: { status, hasTurnstile: true },
+        })
+        await expect(runStellaisle(site)).resolves.toMatchObject({
+          kind: "executed",
+          result: {
+            status: "failed",
+            reasonCode: "manual_verification_required",
+            messageKey,
+            messageParams: { checkInUrl: siteStart },
+          },
+          confirmation: { kind: "observed" },
+        })
+        expect(tempWindowTurnstileFetch).toHaveBeenCalledWith(
+          expect.objectContaining({
+            allowManualVerification: continueWhenVerificationRequired,
+          }),
+          expect.anything(),
+        )
+        expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
+        expect(newApiFamilyRequests.envelope).not.toHaveBeenCalled()
+      },
+    )
 
-    it("blocks the native click when admission is revoked during the final identity read", async () => {
+    it("stops the verified replay when admission is revoked before dispatch", async () => {
       vi.mocked(newApiFamilyRequests.data).mockResolvedValueOnce(eligible)
       vi.mocked(resolveAccountSiteRouteUrl).mockResolvedValue(siteStart)
-      let admitted = true
-      const guard = vi.fn(async () => admitted)
-      const hookResults: unknown[] = []
-      vi.mocked(tempWindowTriggerCheckinPageAction).mockImplementationOnce(
+      const guard = vi.fn(async () => false)
+      const send = vi.fn()
+      vi.mocked(tempWindowTurnstileFetch).mockImplementationOnce(
         async (_params, hooks) => {
-          expect(hooks?.waitForTargetBeforeGuard).toBe(true)
-          hookResults.push(await hooks?.beforeNativePageAction?.())
-          // The final identity GET completes; the user then disables automatic
-          // check-in, removes the account, or changes the selected method.
-          admitted = false
-          const blocked = await hooks?.beforeNativePageAction?.()
-          hookResults.push(blocked)
-          return blocked ? { success: false, reason: blocked } : clickedAction()
+          await hooks!.withFetchDispatch!(async () => {
+            send()
+            throw new Error("Replay must not be sent")
+          })
+          throw new Error("Replay dispatch did not settle")
         },
       )
       await expect(
@@ -551,14 +560,13 @@ describe("newApiProvider", () => {
           status: "skipped",
           reasonCode: "account_unavailable",
         },
-        confirmation: { kind: "not_required" },
       })
-      expect(hookResults).toEqual([undefined, "account_unavailable"])
-      expect(guard).toHaveBeenCalledTimes(2)
+      expect(send).not.toHaveBeenCalled()
+      expect(guard).toHaveBeenCalled()
       expect(newApiFamilyRequests.envelope).not.toHaveBeenCalled()
     })
 
-    it("keeps an overridden status route while leaving submission to the native page", async () => {
+    it("keeps an overridden status route for the header replay request", async () => {
       const site = {
         ...account,
         checkIn: {
@@ -572,12 +580,10 @@ describe("newApiProvider", () => {
           },
         },
       }
-      vi.mocked(newApiFamilyRequests.data)
-        .mockResolvedValueOnce(eligible)
-        .mockResolvedValueOnce({ ...eligible, checked_today: true })
+      vi.mocked(newApiFamilyRequests.data).mockResolvedValueOnce(eligible)
       vi.mocked(resolveAccountSiteRouteUrl).mockResolvedValue(siteStart)
-      vi.mocked(tempWindowTriggerCheckinPageAction).mockResolvedValueOnce(
-        clickedAction(),
+      vi.mocked(tempWindowTurnstileFetch).mockResolvedValueOnce(
+        successfulReplay(),
       )
       await expect(runStellaisle(site)).resolves.toMatchObject({
         kind: "executed",
@@ -588,6 +594,14 @@ describe("newApiProvider", () => {
         expect.objectContaining({
           endpoint: expect.stringMatching(/^\/api\/user\/checkin\/\?month=/),
         }),
+      )
+      expect(tempWindowTurnstileFetch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          fetchUrl: `${STELLAISLE_ORIGIN}/api/user/checkin/`,
+          turnstileTokenPlacement: "header",
+          turnstileParamName: "X-Turnstile-Token",
+        }),
+        expect.anything(),
       )
       expect(newApiFamilyRequests.envelope).not.toHaveBeenCalled()
     })

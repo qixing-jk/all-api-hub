@@ -1,5 +1,6 @@
 import { SITE_TYPES } from "~/constants/siteType"
 import { TURNSTILE_DEFAULT_WAIT_TIMEOUT_MS } from "~/constants/turnstile"
+import { isStellaisleDeployment } from "~/services/accountSiteDefinitions/deployments"
 import { XMIAOM_REWARD_REFUSALS } from "~/services/apiService/newApiFamily/variants/xmiaomCheckInProtocol"
 import type { XmiaomRewardResponse } from "~/services/apiService/newApiFamily/variants/xmiaomRewardRequests"
 import { buildCompatUserIdHeaders } from "~/services/apiTransport/compatHeaders"
@@ -62,6 +63,7 @@ import {
   TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS,
   TEMP_WINDOW_RESPONSE_TYPES,
   TEMP_WINDOW_TURNSTILE_STATUSES,
+  TURNSTILE_TOKEN_PLACEMENTS,
   type TempWindowCheckinPageAction,
 } from "~/types/tempWindowFetch"
 import type {
@@ -89,10 +91,14 @@ import { reconcileDashboardReceipt } from "./xmiaom/receipt"
 
 type CheckinResult = AutoCheckinProviderOutcome
 
+/** Stellaisle's daily claim reads the page-borrowed Turnstile token from this header. */
+const STELLAISLE_TURNSTILE_TOKEN_HEADER = "X-Turnstile-Token"
+
 /** The sign-in form and the default daily endpoint share New API's turnstile field. */
 function supportsSignInCap(account: SiteAccount): boolean {
   return (
     account.site_type === SITE_TYPES.NEW_API &&
+    !isStellaisleDeployment(account.site_url) &&
     getCheckInAuthType(account) === AuthTypeEnum.AccessToken &&
     Boolean(account.account_info.access_token?.trim()) &&
     resolveCheckInEndpoint(account) === AUTO_CHECKIN_USER_CHECKIN_ENDPOINT
@@ -162,6 +168,7 @@ function buildAssistedParams(
   protectionBypassExecution: ProtectionBypassExecution,
 ) {
   const fetchUrl = joinUrl(account.site_url, resolveCheckInEndpoint(account))
+  const isStellaisle = isStellaisleDeployment(account.site_url)
 
   return {
     originUrl: account.site_url,
@@ -173,6 +180,12 @@ function buildAssistedParams(
     authType: getCheckInAuthType(account),
     cookieAuthSessionCookie: account.cookieAuth?.sessionCookie,
     ...(supportsSignInCap(account) ? { allowSignInCap: true } : {}),
+    ...(isStellaisle
+      ? {
+          turnstileTokenPlacement: TURNSTILE_TOKEN_PLACEMENTS.Header,
+          turnstileParamName: STELLAISLE_TURNSTILE_TOKEN_HEADER,
+        }
+      : {}),
     turnstileTimeoutMs: TURNSTILE_DEFAULT_WAIT_TIMEOUT_MS,
     // Native submissions own their proof; token capture never clicks a grant control.
     turnstilePreTrigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.None },
@@ -535,9 +548,13 @@ export async function resolveAssistedCheckinResult(params: {
       rawMessage: params.responseMessage,
     }
   let nativeFailure: CheckinResult | undefined
+  // Stellaisle renders its widget on /start and accepts the token only in the
+  // X-Turnstile-Token header, so token replay replaces its native click flow.
+  const usesHeaderReplay = isStellaisleDeployment(params.account.site_url)
   if (
+    !usesHeaderReplay &&
     resolveTurnstilePreTrigger(params.account).kind !==
-    TURNSTILE_PRE_TRIGGER_KINDS.None
+      TURNSTILE_PRE_TRIGGER_KINDS.None
   ) {
     const native = await resolveNativePageCheckinResult(params)
     const action = native.data as TempWindowCheckinPageAction | undefined

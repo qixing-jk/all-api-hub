@@ -439,9 +439,21 @@ async function checkinNewApi(
         status: CHECKIN_RESULT_STATUS.SKIPPED,
         reasonCode: AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE,
       }
-    // The /start page owns Turnstile and its own POST; the extension verifies
-    // the page identity, assists verification and clicks the native control.
-    return await nativeFallback("")
+    // The /start page renders the verification widget; its page-borrowed token
+    // is replayed in the site's X-Turnstile-Token header for this claim.
+    try {
+      return await resolveAssistedCheckinResult({
+        account,
+        beforeRecoveredMutation: context.beforeRecoveredMutation,
+        responseMessage: "",
+        tempWindowRequestSource,
+        protectionBypassExecution: context.protectionBypassExecution,
+      })
+    } catch (error: unknown) {
+      const stopped = verificationFailure(error)
+      if (stopped) return stopped
+      throw error
+    }
   }
 
   if (dashboard?.useLoginTab) return nativeFallback("")
