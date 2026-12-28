@@ -3,8 +3,10 @@ import userEvent from "@testing-library/user-event"
 import { Fragment } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { SITE_TYPES } from "~/constants/siteType"
 import {
   ALL_ACCOUNTS_SOURCE_VALUE,
+  createAccountSource,
   MODEL_LIST_GROUP_SEMANTICS,
   MODEL_MANAGEMENT_SOURCE_KINDS,
   type ModelManagementSourceCapabilities,
@@ -913,6 +915,27 @@ describe("ControlPanel", () => {
     })
     openView()
     expect(screen.queryByText("showUnavailableModels")).not.toBeInTheDocument()
+  })
+
+  it("keeps APIONE public group filters without an account access toggle or chip", async () => {
+    const user = userEvent.setup()
+    renderControlPanel({
+      selectedSource: createAccountSource({
+        ...ACCOUNT_SOURCE.account,
+        siteType: SITE_TYPES.APIONE,
+      }),
+      showUnavailableModels: true,
+      setShowUnavailableModels: vi.fn(),
+    })
+    openFilters()
+    expect(screen.getByRole("checkbox", { name: "vip (1x)" })).toBeChecked()
+    await user.keyboard("{Escape}")
+    openView()
+    expect(screen.getByText("endpointTypes")).toBeVisible()
+    expect(screen.queryByText("showUnavailableModels")).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: /clear.*showUnavailableModels/ }),
+    ).not.toBeInTheDocument()
   })
 
   beforeEach(() => {

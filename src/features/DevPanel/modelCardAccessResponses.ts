@@ -98,11 +98,21 @@ export const apione = {
   items: [
     {
       id: "square-chat",
+      groups: [
+        {
+          groupId: 5,
+          groupName: "Value",
+          multiplier: 2000,
+          eligibleProviderCount: 1,
+        },
+      ],
       available: true,
       price: {
-        inputPriceMicro: "300000",
-        outputPriceMicro: "1200000",
-        cacheReadPriceMicro: "75000",
+        inputPriceMicro: "1500000",
+        outputPriceMicro: "6000000",
+        cacheReadPriceMicro: "375000",
+        cache5mWritePriceMicro: "1875000",
+        cache1hWritePriceMicro: "3000000",
       },
     },
     {

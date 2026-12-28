@@ -1,3 +1,4 @@
+import type { VerificationModelSwitch } from "~/features/Verification/api/useVerificationModelSwitch"
 import type { VerificationToolsController } from "~/features/Verification/api/useVerificationTools"
 import { type ApiCheckOpenModalDetail } from "~/features/WebAiApiCheck/content/events"
 import type { useVerificationConcurrency } from "~/hooks/verification/useVerificationConcurrency"
@@ -46,7 +47,8 @@ export interface ApiCheckModalViewModel {
   requestProfile: ApiVerificationRequestProfile
   modelId: string
   modelModality: ModelTestModality
-  modelIdsOptions: Array<{ value: string; label: string }>
+  modelSwitch: VerificationModelSwitch
+  modelIds: string[]
   tags: Tag[]
   selectedTagIds: string[]
   notes: string

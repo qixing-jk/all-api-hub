@@ -1,13 +1,17 @@
 import { useId } from "react"
 import { useTranslation } from "react-i18next"
 
-import { SearchableSelect } from "~/components/ui"
+import { NoticeActionButton, SearchableSelect } from "~/components/ui"
 import { getSelectFetchResult } from "~/components/ui/SelectFetchFeedback"
 import { API_CREDENTIAL_PROFILES_TEST_IDS } from "~/features/ApiCredentialProfiles/testIds"
 import { type useProfileVerification } from "~/features/ApiCredentialProfiles/verification/useProfileVerification"
 import { buildProbeState } from "~/features/Verification/api/probeState"
 import { VerificationConfigSection } from "~/features/Verification/api/VerificationConfigSection"
 import { VerificationModeSelect } from "~/features/Verification/api/VerificationMode"
+import {
+  useVerificationModelPicker,
+  VerificationResetNote,
+} from "~/features/Verification/api/VerificationModelFeedback"
 import {
   VerificationRequestProfileEnhancement,
   VerificationRequestProfileHint,
@@ -30,6 +34,7 @@ export function ProfileVerificationConfiguration({
     | "isRunning"
     | "apiType"
     | "setApiType"
+    | "modelSwitch"
     | "modelId"
     | "setModelId"
     | "verificationMode"
@@ -39,10 +44,11 @@ export function ProfileVerificationConfiguration({
     | "setRequestProfile"
     | "requestProfileEnhanced"
     | "setRequestProfileEnhanced"
+    | "catalogIds"
     | "modelOptions"
-    | "setModelOptions"
+    | "incompleteCatalog"
+    | "resetModelDiscovery"
     | "isFetchingModels"
-    | "setFetchModelsDiagnostic"
     | "fetchModelsError"
     | "fetchedModelCount"
     | "replaceProbes"
@@ -61,6 +67,7 @@ export function ProfileVerificationConfiguration({
     isRunning,
     apiType,
     setApiType,
+    modelSwitch,
     modelId,
     setModelId,
     verificationMode,
@@ -70,10 +77,11 @@ export function ProfileVerificationConfiguration({
     setRequestProfile,
     requestProfileEnhanced,
     setRequestProfileEnhanced,
+    catalogIds,
     modelOptions,
-    setModelOptions,
+    incompleteCatalog,
+    resetModelDiscovery,
     isFetchingModels,
-    setFetchModelsDiagnostic,
     fetchModelsError,
     fetchedModelCount,
     replaceProbes,
@@ -86,6 +94,33 @@ export function ProfileVerificationConfiguration({
     modelModality,
     tools,
   } = controller
+  const onModelChange = (value: string) => {
+    setModelId(value)
+    setPersistedSummary(null)
+  }
+  const retryModels = () => void fetchModels(apiType)
+  // A confirmed ID needs no inline warning. Let users looking for other IDs retry in the menu.
+  const retryInPicker =
+    incompleteCatalog &&
+    !isFetchingModels &&
+    !fetchModelsError &&
+    catalogIds.includes(modelId.trim())
+  const { picker, feedback } = useVerificationModelPicker({
+    apiType,
+    modelId,
+    modelSwitch,
+    ids: catalogIds,
+    choices: modelOptions,
+    incomplete: incompleteCatalog,
+    loading: isFetchingModels,
+    failed: !!fetchModelsError,
+    fetched: fetchedModelCount !== null,
+    labelOrdinaryLookup:
+      requestProfile !== API_VERIFICATION_REQUEST_PROFILES.Default,
+    disabled: !canClose,
+    onChange: onModelChange,
+    onRetry: retryModels,
+  })
   const overrideHintId = useId()
   return (
     <div className="space-y-density-3">
@@ -120,8 +155,7 @@ export function ProfileVerificationConfiguration({
               onChange={(value) => {
                 const nextApiType = value as ApiVerificationApiType
                 setApiType(nextApiType)
-                setModelOptions([])
-                setFetchModelsDiagnostic(null)
+                resetModelDiscovery()
                 setPersistedSummary(null)
                 replaceProbes(buildProbeState(nextApiType, null, modelModality))
                 void fetchModels(nextApiType)
@@ -151,21 +185,30 @@ export function ProfileVerificationConfiguration({
             <SearchableSelect
               aria-label={t("aiApiVerification:verifyDialog.meta.model")}
               data-testid={API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId}
-              options={modelOptions.map((id) => ({
-                value: id,
-                label: id,
-              }))}
+              {...picker}
               value={modelId}
-              onChange={(value) => {
-                setModelId(value)
-                setPersistedSummary(null)
-              }}
+              onChange={onModelChange}
               placeholder={t(
                 "apiCredentialProfiles:verify.modelPickerPlaceholder",
               )}
               loading={isFetchingModels}
-              onRetryFetch={() => void fetchModels(apiType)}
+              onRetryFetch={retryModels}
               retryFetchDisabled={!canClose}
+              footer={
+                retryInPicker && (
+                  <div className="text-xs text-muted-foreground">
+                    {t("aiApiVerification:modelsResult.truncated", {
+                      total: catalogIds.length,
+                    })}{" "}
+                    <NoticeActionButton
+                      disabled={!canClose}
+                      onClick={retryModels}
+                    >
+                      {t("aiApiVerification:verifyDialog.modelCheck.retry")}
+                    </NoticeActionButton>
+                  </div>
+                )
+              }
               fetchResult={getSelectFetchResult(
                 fetchModelsError,
                 fetchedModelCount,
@@ -173,6 +216,7 @@ export function ProfileVerificationConfiguration({
               allowCustomValue
               disabled={!canClose}
             />
+            {feedback}
           </div>
 
           {modelModality === MODEL_TEST_MODALITIES.Text ? (
@@ -201,6 +245,7 @@ export function ProfileVerificationConfiguration({
             />
           </div>
         )}
+        <VerificationResetNote {...modelSwitch} />
       </VerificationConfigSection>
       {showRequestProfileHint && (
         <VerificationRequestProfileHint profile={requestProfile} />

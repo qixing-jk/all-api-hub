@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next"
 
 import type { ProbeItemState } from "~/features/Verification/api/types"
 import {
-  fetchApiCredentialModelIds,
+  fetchApiCredentialModelCatalog,
   normalizeApiCredentialModelIds,
 } from "~/services/apiCredentialProfiles/modelCatalog"
 import {
@@ -16,6 +16,15 @@ import type { ApiCredentialProfile } from "~/types/apiCredentialProfiles"
 import { createLogger } from "~/utils/core/logger"
 
 const logger = createLogger("VerifyApiCredentialProfileDialog")
+
+type ModelCatalog = { ids: string[]; incomplete: boolean }
+type ModelDiscovery = {
+  catalog: ModelCatalog | null
+  diagnostic: string | null
+}
+
+const initialDiscovery: ModelDiscovery = { catalog: null, diagnostic: null }
+
 /** Discover models within the active profile and API-type request, discarding cancelled results. */
 export function useProfileModelDiscovery({
   profile,
@@ -34,19 +43,29 @@ export function useProfileModelDiscovery({
   ) => void
 }) {
   const { t } = useTranslation(["aiApiVerification", "apiCredentialProfiles"])
-  const [modelOptions, setModelOptions] = useState<string[]>([])
-  const [fetchedModelCount, setFetchedModelCount] = useState<number | null>(
-    null,
-  )
+  const [discovery, setDiscovery] = useState(initialDiscovery)
+  const [simulatedIds, setSimulatedIds] = useState<string[]>([])
+  // A CLI response can offer choices but cannot settle the ordinary lookup.
+  const { catalog, diagnostic } = discovery
+  const catalogIds = catalog?.ids ?? []
+  // Keep the last usable choices on a failed refresh, including distinct CLI suggestions.
+  const modelOptions =
+    diagnostic !== null
+      ? normalizeApiCredentialModelIds([...catalogIds, ...simulatedIds])
+      : catalogIds.length
+        ? catalogIds
+        : simulatedIds
+  // Probe completion and request cancellation must use the same snapshot, even between renders.
+  const discoveryRef = useRef(initialDiscovery)
+  const updateDiscovery = useCallback((next: ModelDiscovery) => {
+    discoveryRef.current = next
+    setDiscovery(next)
+  }, [])
   const [isFetchingModels, setIsFetchingModels] = useState(false)
-  const [fetchModelsDiagnostic, setFetchModelsDiagnostic] = useState<
-    string | null
-  >(null)
   const fetchModelsError =
-    fetchModelsDiagnostic === null
+    diagnostic === null
       ? null
-      : fetchModelsDiagnostic ||
-        t("apiCredentialProfiles:verify.modelsFetchFailed")
+      : diagnostic || t("apiCredentialProfiles:verify.modelsFetchFailed")
   const fetchModelsRequestIdRef = useRef(0)
   const fetchModelsAbortControllerRef = useRef<AbortController | null>(null)
   const fetchModels = useCallback(
@@ -57,25 +76,25 @@ export function useProfileModelDiscovery({
       fetchModelsAbortControllerRef.current?.abort()
       const abortController = new AbortController()
       fetchModelsAbortControllerRef.current = abortController
-      setFetchModelsDiagnostic(null)
-      setFetchedModelCount(null)
+      updateDiscovery({ ...discoveryRef.current, diagnostic: null })
       setIsFetchingModels(true)
 
       try {
-        const normalized = normalizeApiCredentialModelIds(
-          await fetchApiCredentialModelIds({
-            apiType: nextApiType,
-            baseUrl: profile.baseUrl,
-            apiKey: profile.apiKey,
-            requestHeaders: profile.requestHeaders,
-            abortSignal: abortController.signal,
-          }),
-        )
+        const { ids, incomplete } = await fetchApiCredentialModelCatalog({
+          apiType: nextApiType,
+          baseUrl: profile.baseUrl,
+          apiKey: profile.apiKey,
+          requestHeaders: profile.requestHeaders,
+          abortSignal: abortController.signal,
+        })
 
         if (fetchModelsRequestIdRef.current !== requestId) return
+        const normalized = normalizeApiCredentialModelIds(ids)
 
-        setModelOptions(normalized)
-        setFetchedModelCount(normalized.length)
+        updateDiscovery({
+          catalog: { ids: normalized, incomplete },
+          diagnostic: null,
+        })
         const suggestedModelId = pickDefaultVerificationModelId(normalized)
         if (suggestedModelId) {
           setModelId((current) => {
@@ -109,7 +128,7 @@ export function useProfileModelDiscovery({
 
         if (fetchModelsRequestIdRef.current !== requestId) return
 
-        setFetchModelsDiagnostic(message)
+        updateDiscovery({ ...discoveryRef.current, diagnostic: message })
       } finally {
         if (fetchModelsAbortControllerRef.current === abortController) {
           fetchModelsAbortControllerRef.current = null
@@ -125,6 +144,7 @@ export function useProfileModelDiscovery({
       probesRef,
       apiTypeRef,
       setModelId,
+      updateDiscovery,
     ],
   )
 
@@ -133,17 +153,51 @@ export function useProfileModelDiscovery({
     fetchModelsAbortControllerRef.current = null
   }, [])
   const resetModelDiscovery = useCallback(() => {
-    setModelOptions([])
-    setFetchModelsDiagnostic(null)
-    setFetchedModelCount(null)
-  }, [])
+    updateDiscovery(initialDiscovery)
+    setSimulatedIds([])
+  }, [updateDiscovery])
   return {
+    catalogIds,
     modelOptions,
-    setModelOptions,
+    incompleteCatalog: catalog?.incomplete,
+    clearSimulatedCatalog: () => setSimulatedIds([]),
+    acceptProbeModels: (
+      ids: string[],
+      incomplete: boolean,
+      simulated: boolean,
+    ) => {
+      if (!ids.length) return
+      if (simulated) {
+        setSimulatedIds(ids)
+        return
+      }
+      const current = discoveryRef.current
+      // A partial probe may seed an empty picker, never replace existing choices.
+      if (
+        current.catalog?.ids.length &&
+        (incomplete ||
+          (!current.catalog.incomplete && current.diagnostic === null))
+      ) {
+        return
+      }
+      updateDiscovery({
+        catalog: { ids, incomplete },
+        diagnostic: incomplete ? current.diagnostic : null,
+      })
+      if (incomplete) return
+      if (fetchModelsAbortControllerRef.current) {
+        // The probe has already supplied a usable list. Ignore late discovery failures.
+        fetchModelsRequestIdRef.current += 1
+        cancelModelDiscovery()
+        setIsFetchingModels(false)
+      }
+    },
     isFetchingModels,
-    setFetchModelsDiagnostic,
     fetchModelsError,
-    fetchedModelCount,
+    fetchedModelCount:
+      isFetchingModels || fetchModelsError || catalog?.incomplete
+        ? null
+        : (catalog?.ids.length ?? null),
     fetchModels,
     cancelModelDiscovery,
     resetModelDiscovery,

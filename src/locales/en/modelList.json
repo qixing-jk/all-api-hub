@@ -447,7 +447,7 @@
     "excessInputImage": "Excess input image {{price}} / image",
     "freeInputImages_one": "Free input image: {{count}}",
     "freeInputImages_other": "Free input images: {{count}}",
-    "groupRates": "Rates below include the {{multiplier}}× group multiplier",
+    "groupRates": "Rates for this group include the {{multiplier}}× group multiplier",
     "lockedRoute": "Locked · {{group}}",
     "lowest": "Lowest",
     "lowestAll": "Lowest on all meters",

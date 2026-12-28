@@ -135,6 +135,8 @@ Click **`View details`** to see the number of valid replies, candidate rankings,
 
 **`CLI compatibility test`** opens the same **`API Testing`** dialog with a client simulation preset. You can still choose the client, API type and **`Streaming`** (the default) or **`Non-streaming`** mode. Results show the selected mode, and failures do not trigger an automatic mode switch.
 
+Changing API types or simulated clients keeps the model ID. Key suggestions are a guide. Use **Check model list** to query the selected protocol with the current key. You can still test an unlisted ID with a compatible key. Return to a previous API type and click its last model name to restore it while the dialog is open.
+
 > - An individual test runs the selected probe; routine tests for a text model run multiple model probes. Results do not prove long-term availability or permanent failure.
 > - CLI compatibility testing **does not launch a real external CLI**. It performs a protocol-level simulation only.
 

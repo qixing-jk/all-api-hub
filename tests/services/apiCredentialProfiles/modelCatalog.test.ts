@@ -8,22 +8,23 @@ import {
 import { API_TYPES } from "~/services/verification/aiApiVerification"
 
 const {
-  fetchAnthropicModelIdsMock,
-  fetchGoogleModelIdsMock,
+  fetchAnthropicModelCatalogMock,
+  fetchGoogleModelCatalogMock,
   fetchOpenAICompatibleModelIdsMock,
 } = vi.hoisted(() => ({
-  fetchAnthropicModelIdsMock: vi.fn(),
-  fetchGoogleModelIdsMock: vi.fn(),
+  fetchAnthropicModelCatalogMock: vi.fn(),
+  fetchGoogleModelCatalogMock: vi.fn(),
   fetchOpenAICompatibleModelIdsMock: vi.fn(),
 }))
 
 vi.mock("~/services/aiApi/anthropic", () => ({
-  fetchAnthropicModelIds: (...args: unknown[]) =>
-    fetchAnthropicModelIdsMock(...args),
+  fetchAnthropicModelCatalog: (...args: unknown[]) =>
+    fetchAnthropicModelCatalogMock(...args),
 }))
 
 vi.mock("~/services/aiApi/google", () => ({
-  fetchGoogleModelIds: (...args: unknown[]) => fetchGoogleModelIdsMock(...args),
+  fetchGoogleModelCatalog: (...args: unknown[]) =>
+    fetchGoogleModelCatalogMock(...args),
 }))
 
 vi.mock("~/services/aiApi/openaiCompatible", () => ({
@@ -44,9 +45,9 @@ describe("modelCatalog", () => {
       })
       const fetcher =
         apiType === API_TYPES.ANTHROPIC
-          ? fetchAnthropicModelIdsMock
+          ? fetchAnthropicModelCatalogMock
           : apiType === API_TYPES.GOOGLE
-            ? fetchGoogleModelIdsMock
+            ? fetchGoogleModelCatalogMock
             : fetchOpenAICompatibleModelIdsMock
       expect(fetcher).toHaveBeenCalledWith(
         expect.objectContaining({ requestHeaders }),
@@ -54,16 +55,26 @@ describe("modelCatalog", () => {
     },
   )
   beforeEach(() => {
-    fetchAnthropicModelIdsMock.mockReset()
-    fetchGoogleModelIdsMock.mockReset()
+    fetchAnthropicModelCatalogMock
+      .mockReset()
+      .mockResolvedValue({ ids: [], incomplete: false })
+    fetchGoogleModelCatalogMock
+      .mockReset()
+      .mockResolvedValue({ ids: [], incomplete: false })
     fetchOpenAICompatibleModelIdsMock.mockReset()
   })
 
   it("routes profile model-id lookups to the provider-specific fetcher", async () => {
     fetchOpenAICompatibleModelIdsMock.mockResolvedValueOnce(["gpt-4.1"])
     fetchOpenAICompatibleModelIdsMock.mockResolvedValueOnce(["gpt-4o"])
-    fetchAnthropicModelIdsMock.mockResolvedValueOnce(["claude-3-7-sonnet"])
-    fetchGoogleModelIdsMock.mockResolvedValueOnce(["gemini-2.5-pro"])
+    fetchAnthropicModelCatalogMock.mockResolvedValueOnce({
+      ids: ["claude-3-7-sonnet"],
+      incomplete: false,
+    })
+    fetchGoogleModelCatalogMock.mockResolvedValueOnce({
+      ids: ["gemini-2.5-pro"],
+      incomplete: false,
+    })
 
     await expect(
       fetchApiCredentialModelIds({
@@ -98,8 +109,14 @@ describe("modelCatalog", () => {
   it("passes abort signals to provider-specific model-id fetchers", async () => {
     const abortController = new AbortController()
     fetchOpenAICompatibleModelIdsMock.mockResolvedValueOnce(["gpt-4o"])
-    fetchAnthropicModelIdsMock.mockResolvedValueOnce(["claude-3-7-sonnet"])
-    fetchGoogleModelIdsMock.mockResolvedValueOnce(["gemini-2.5-pro"])
+    fetchAnthropicModelCatalogMock.mockResolvedValueOnce({
+      ids: ["claude-3-7-sonnet"],
+      incomplete: false,
+    })
+    fetchGoogleModelCatalogMock.mockResolvedValueOnce({
+      ids: ["gemini-2.5-pro"],
+      incomplete: false,
+    })
 
     await fetchApiCredentialModelIds({
       apiType: API_TYPES.OPENAI_COMPATIBLE,
@@ -123,10 +140,10 @@ describe("modelCatalog", () => {
     expect(fetchOpenAICompatibleModelIdsMock).toHaveBeenCalledWith(
       expect.objectContaining({ abortSignal: abortController.signal }),
     )
-    expect(fetchAnthropicModelIdsMock).toHaveBeenCalledWith(
+    expect(fetchAnthropicModelCatalogMock).toHaveBeenCalledWith(
       expect.objectContaining({ abortSignal: abortController.signal }),
     )
-    expect(fetchGoogleModelIdsMock).toHaveBeenCalledWith(
+    expect(fetchGoogleModelCatalogMock).toHaveBeenCalledWith(
       expect.objectContaining({ abortSignal: abortController.signal }),
     )
   })
