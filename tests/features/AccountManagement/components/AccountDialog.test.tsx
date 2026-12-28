@@ -1132,11 +1132,15 @@ describe("AccountDialog", () => {
           "accountDialog:checkInFeedback.fullReport",
         ) as HTMLTextAreaElement
       ).value
-      expect(report).toContain(
-        scenario === "same"
-          ? `<th scope="row">execution</th><td>failed</td>`
-          : `<th scope="row">execution record</th><td>not_linked</td>`,
-      )
+      const lines = report.split("\n")
+      if (scenario === "same") {
+        expect(lines).toContain("execution: failed")
+        expect(lines).toContain("executionReason: permission_denied")
+      } else {
+        expect(lines).toContain("executionRecord: not_linked")
+        expect(lines).not.toContain("execution: failed")
+        expect(lines).not.toContain("executionReason: permission_denied")
+      }
     },
   )
 

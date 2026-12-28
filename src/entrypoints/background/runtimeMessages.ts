@@ -512,7 +512,9 @@ export function setupRuntimeMessageListeners() {
           return true
         }
         void openCheckInFeedbackIssueTab(request.url, request.hint)
-          .then(() => sendResponse({ success: true }))
+          .then(async (result) =>
+            sendResponse({ success: true, presented: await result.delivery }),
+          )
           .catch(() => sendResponse({ success: false }))
         return true
       }

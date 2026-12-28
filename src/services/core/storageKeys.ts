@@ -385,5 +385,5 @@ export const STORAGE_KEYS = {
   UNINSTALL_SURVEY_STATE: UNINSTALL_SURVEY_STORAGE_KEYS.STATE,
 } as const
 
-/** Per-tab, background-owned session keys; no account data or report text. */
+/** Tab ID only in the key. The temporary value holds the pending public report. */
 export const CHECKIN_FEEDBACK_TAB_HINT_PREFIX = "checkinFeedbackTabHint:"

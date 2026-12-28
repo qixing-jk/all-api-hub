@@ -48,7 +48,6 @@ import {
   handlePrepareSub2ApiOAuth,
 } from "~/services/apiService/sub2api/oauth/content"
 import { showAccessTokenCue } from "~/services/browsingContext/newApiAccessTokenPage/cue"
-import { showGitHubFeedbackHint } from "~/services/checkin/feedback/githubHint"
 import { detectAliyunWafChallenge } from "~/services/protectionBypass/aliyunWaf"
 import { onRuntimeMessage } from "~/utils/browser/runtimeMessages"
 
@@ -81,6 +80,7 @@ function checkTokenRecoveryPage(expectedOrigin: unknown) {
  * Each branch replies via sendResponse so browser.runtime ports stay alive.
  */
 export function setupContentMessageHandlers() {
+  let feedbackGeneration = 0
   return onRuntimeMessage((request, sender, sendResponse) => {
     if (
       request.action === RuntimeActionIds.ContentPrepareNewApiTokenSession ||
@@ -154,14 +154,18 @@ export function setupContentMessageHandlers() {
     if (request.action === RuntimeActionIds.ContentClearSub2ApiPasswordLogin)
       return handleClearSub2ApiPasswordLogin(request, sendResponse)
     if (request.action === RuntimeActionIds.ContentCheckInFeedbackHint) {
+      if (request.hint?.withdraw) feedbackGeneration++
+      const generation = feedbackGeneration
       void Promise.all([
         import("~/entrypoints/content/shared/uiRoot"),
-        import("~/lib/notify/content"),
+        import("~/features/CheckInFeedback/GitHubFeedbackNotice"),
       ])
-        .then(async ([ui, { default: notify }]) => {
+        .then(async ([ui, { showGitHubFeedbackHint }]) => {
           if (!request.hint?.withdraw) await ui.ensureRedemptionToastUi()
           sendResponse({
-            presented: showGitHubFeedbackHint(request.hint, notify),
+            presented:
+              generation === feedbackGeneration &&
+              (await showGitHubFeedbackHint(request.hint)),
           })
         })
         .catch(() => sendResponse({ presented: false }))

@@ -20,7 +20,10 @@ export function FeedbackFormFooter({
 }) {
   const { t } = useTranslation("accountDialog")
   const { feedback, opening, manualCopy, copy, open } = submission
-  const copyBeforeOpening = needsCopy && !manualCopy
+  const offerRetry =
+    feedback === SUBMISSION_FEEDBACK.UNAVAILABLE ||
+    feedback === SUBMISSION_FEEDBACK.UNCONFIRMED
+  const copyBeforeOpening = needsCopy && !manualCopy && !offerRetry
   const failed =
     feedback === SUBMISSION_FEEDBACK.COPY_FAILED ||
     feedback === SUBMISSION_FEEDBACK.OPEN_FAILED
@@ -29,13 +32,15 @@ export function FeedbackFormFooter({
     [SUBMISSION_FEEDBACK.COPY_FAILED]: t("checkInFeedback.copyFailed"),
     [SUBMISSION_FEEDBACK.OPEN_FAILED]: t("checkInFeedback.openFailed"),
     [SUBMISSION_FEEDBACK.OPENED]: t("checkInFeedback.opened"),
+    [SUBMISSION_FEEDBACK.UNAVAILABLE]: t("checkInFeedback.githubHint"),
+    [SUBMISSION_FEEDBACK.UNCONFIRMED]: t("checkInFeedback.paste"),
     [SUBMISSION_FEEDBACK.PASTE]: t("checkInFeedback.paste"),
   }
   return (
     <div className="space-y-density-3">
       {feedback && (
         <InlineMessage
-          tone={failed ? "destructive" : "success"}
+          tone={failed ? "destructive" : offerRetry ? "warning" : "success"}
           role={failed ? "alert" : "status"}
           size="sm"
         >
@@ -45,7 +50,7 @@ export function FeedbackFormFooter({
       <p className="text-xs leading-5 text-muted-foreground">
         {t("checkInFeedback.disclosure")}
       </p>
-      {needsCopy && (
+      {needsCopy && !offerRetry && (
         <InlineMessage tone="warning" size="sm" role="status">
           {t("checkInFeedback.longReport")}
         </InlineMessage>
@@ -66,7 +71,9 @@ export function FeedbackFormFooter({
             onClick={() => void copy()}
             leftIcon={<Copy className="h-4 w-4" />}
           >
-            {t("checkInFeedback.copy")}
+            {offerRetry
+              ? t("checkInFeedback.githubRecopy")
+              : t("checkInFeedback.copy")}
           </Button>
         )}
         <Button
@@ -79,11 +86,13 @@ export function FeedbackFormFooter({
           loading={opening}
           leftIcon={<WorkflowTransitionIcon className="h-4 w-4" />}
         >
-          {manualCopy
-            ? t("checkInFeedback.manualCopied")
-            : needsCopy
-              ? t("checkInFeedback.copyAndOpen")
-              : t("checkInFeedback.open")}
+          {offerRetry
+            ? t("checkInFeedback.githubRetry")
+            : manualCopy
+              ? t("checkInFeedback.manualCopied")
+              : needsCopy
+                ? t("checkInFeedback.copyAndOpen")
+                : t("checkInFeedback.open")}
         </Button>
       </div>
     </div>

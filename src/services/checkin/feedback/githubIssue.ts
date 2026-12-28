@@ -9,7 +9,12 @@ export const CHECKIN_FEEDBACK_ISSUE_LIMITS = {
   versionLength: 100,
   browserInfoLength: 200,
   summaryLength: 300,
-  hintTextLength: 2000,
+  presentationTimeoutMs: 8000,
+  editorWaitMs: 3000,
+  editorPollMs: 100,
+  editorReadbackMs: 100,
+  editorSignalTimeoutMs: 2000,
+  navigationPollMs: 500,
   hintLifetimeMs: 30 * 60 * 1000,
 } as const
 
@@ -25,13 +30,46 @@ export const CHECKIN_FEEDBACK_ISSUE_FIELDS = {
 } as const
 
 export interface GitHubFeedbackHint {
-  title: string
-  description: string
-  dismiss: string
+  /** Same public Markdown as the copy action, never the account snapshot. */
+  report: string
+  /** Omit sections already carried in full by native form fields. */
+  feedback: string
 }
 
-export type GitHubFeedbackHintPresentation = GitHubFeedbackHint & {
-  targetUrl: string
-  expiresAt: number
-  withdraw?: boolean
+export type GitHubFeedbackHintPresentation =
+  | (GitHubFeedbackHint & {
+      expiresAt: number
+      composerKey: string
+      withdraw?: false
+    })
+  | { withdraw: true }
+
+/** Compare decoded issue fields, ignoring query order, anchors and login metadata. */
+export function checkInFeedbackComposerKey(url: string) {
+  try {
+    const candidate = new URL(url)
+    const target = new URL(CHECKIN_FEEDBACK_ISSUE_URL)
+    const templates = candidate.searchParams.getAll(
+      CHECKIN_FEEDBACK_ISSUE_FIELDS.TEMPLATE,
+    )
+    if (
+      candidate.origin !== target.origin ||
+      candidate.pathname !== target.pathname ||
+      templates.length !== 1 ||
+      templates[0] !== CHECKIN_FEEDBACK_ISSUE_TEMPLATE
+    )
+      return null
+    return JSON.stringify(
+      Object.values(CHECKIN_FEEDBACK_ISSUE_FIELDS).map((field) =>
+        candidate.searchParams.getAll(field),
+      ),
+    )
+  } catch {
+    return null
+  }
+}
+
+/** Require exactly one check-in template, including after a login redirect. */
+export function isCheckInFeedbackComposer(url: string): boolean {
+  return checkInFeedbackComposerKey(url) !== null
 }

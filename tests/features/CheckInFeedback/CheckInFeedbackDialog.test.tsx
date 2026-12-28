@@ -289,7 +289,7 @@ describe("check-in feedback workflow", () => {
           "Full submission (select to copy)",
         ) as HTMLTextAreaElement
       ).value,
-    ).toContain("execution record</th><td>not_linked</td>")
+    ).toContain("executionRecord: not_linked")
     expect(autoCheckinStorage.getStatus).toHaveBeenCalledTimes(1)
   })
 
@@ -313,7 +313,7 @@ describe("check-in feedback workflow", () => {
       "Full submission (select to copy)",
     ) as HTMLTextAreaElement
     await waitFor(() =>
-      expect(report.value).toContain("browser</th><td>Firefox 132.0.2</td>"),
+      expect(report.value).toContain("browser: Firefox 132.0.2"),
     )
     await user.click(
       screen.getByRole("button", {
@@ -350,7 +350,7 @@ describe("check-in feedback workflow", () => {
       const report = screen.getByLabelText(
         "Full submission (select to copy)",
       ) as HTMLTextAreaElement
-      expect(report.value).toContain("browser</th><td>unavailable</td>")
+      expect(report.value).toContain("browser: unavailable")
       const open = screen.getByRole("button", {
         name: accountDialogLocale.checkInFeedback.open,
       })
@@ -472,7 +472,7 @@ describe("check-in feedback workflow", () => {
         "Full submission (select to copy)",
       ) as HTMLTextAreaElement
       expect(report.value).toContain(
-        `execution record</th><td>${sourceKind === "saved" ? "no_history" : "not_linked"}</td>`,
+        `executionRecord: ${sourceKind === "saved" ? "no_history" : "not_linked"}`,
       )
     },
   )
@@ -524,7 +524,7 @@ describe("check-in feedback workflow", () => {
           "Full submission (select to copy)",
         ) as HTMLTextAreaElement
       ).value,
-    ).toContain("execution record</th><td>no_history</td>")
+    ).toContain("executionRecord: no_history")
     view.unmount()
 
     vi.mocked(autoCheckinStorage.getStatus).mockRejectedValueOnce(
@@ -546,7 +546,7 @@ describe("check-in feedback workflow", () => {
           "Full submission (select to copy)",
         ) as HTMLTextAreaElement
       ).value,
-    ).toContain("execution record</th><td>read_failed</td>")
+    ).toContain("executionRecord: read_failed")
   })
 
   it.each([
@@ -639,7 +639,7 @@ describe("check-in feedback workflow", () => {
     const report = screen.getByLabelText(
       "Full submission (select to copy)",
     ) as HTMLTextAreaElement
-    expect(report.value).toContain("execution</th><td>failed</td>")
+    expect(report.value).toContain("execution: failed")
     expect(report.value).toContain("Keep my description")
     expect(report.value).not.toContain("read_failed")
     expect(
@@ -695,11 +695,9 @@ describe("check-in feedback workflow", () => {
       const report = screen.getByLabelText(
         "Full submission (select to copy)",
       ) as HTMLTextAreaElement
-      expect(report.value).toContain("execution record</th><td>not_linked</td>")
-      expect(report.value).toContain(
-        "execution source</th><td>unlinked_draft</td>",
-      )
-      expect(report.value).not.toContain("execution</th><td>success</td>")
+      expect(report.value).toContain("executionRecord: not_linked")
+      expect(report.value).toContain("executionSource: unlinked_draft")
+      expect(report.value).not.toContain("execution: success")
       expect(autoCheckinStorage.getStatus).not.toHaveBeenCalled()
     },
   )
@@ -758,8 +756,8 @@ describe("check-in feedback workflow", () => {
       const report = screen.getByLabelText(
         "Full submission (select to copy)",
       ) as HTMLTextAreaElement
-      expect(report.value).toContain("execution record</th><td>not_linked</td>")
-      expect(report.value).not.toContain("execution</th><td>success</td>")
+      expect(report.value).toContain("executionRecord: not_linked")
+      expect(report.value).not.toContain("execution: success")
       expect(report.value).toContain("Original account")
       expect(autoCheckinStorage.getStatus).toHaveBeenCalledTimes(1)
     },
@@ -1222,8 +1220,8 @@ describe("check-in feedback workflow", () => {
         "Full submission (select to copy)",
       ) as HTMLTextAreaElement
     ).value
-    expect(report).toContain("scan notes</th><td>timeout")
-    expect(report).toContain("resources</th><td>7/11")
+    expect(report).toContain("scan_notes: timeout")
+    expect(report).toContain("resources: 7/11")
   })
 
   it.each([
@@ -1286,7 +1284,7 @@ describe("check-in feedback workflow", () => {
             "Full submission (select to copy)",
           ) as HTMLTextAreaElement
         ).value,
-      ).toContain(`<td>${message}</td>`)
+      ).toContain(`executionMessage: ${message}`)
     },
   )
 
@@ -1376,9 +1374,9 @@ describe("check-in feedback workflow", () => {
         "Full submission (select to copy)",
       ) as HTMLTextAreaElement
     ).value
-    expect(report).toContain("execution</th><td>failed</td>")
-    expect(report).toContain("execution reason</th><td>permission_denied</td>")
-    expect(report).toContain("automatic execution enabled</th><td>false</td>")
+    expect(report).toContain("execution: failed")
+    expect(report).toContain("executionReason: permission_denied")
+    expect(report).toContain("automaticExecutionEnabled: false")
     expect(accountQueries.getAccountById).toHaveBeenCalledWith("edited")
   })
   it("opens the result row's account and includes its controlled execution reason", async () => {
@@ -1419,7 +1417,7 @@ describe("check-in feedback workflow", () => {
     ).value
     expect(accountQueries.getAccountById).toHaveBeenCalledWith("failed-account")
     expect(report).toContain("## Site\n\nhttps://failed.example")
-    expect(report).toContain("execution reason</th><td>permission_denied</td>")
+    expect(report).toContain("executionReason: permission_denied")
     expect(report).not.toMatch(/Private name|secret raw response/)
   })
 
@@ -1486,10 +1484,10 @@ describe("check-in feedback workflow", () => {
         "Full submission (select to copy)",
       ) as HTMLTextAreaElement
     ).value
-    expect(report).toContain("execution</th><td>failed</td>")
-    expect(report).toContain("execution reason</th><td>permission_denied</td>")
+    expect(report).toContain("execution: failed")
+    expect(report).toContain("executionReason: permission_denied")
     expect(report).not.toMatch(
-      /Private account name|private backend payload|Other account|execution<\/th><td>success/,
+      /Private account name|private backend payload|Other account|execution: success/,
     )
   })
 
@@ -1544,7 +1542,7 @@ describe("check-in feedback workflow", () => {
         "Full submission (select to copy)",
       ) as HTMLTextAreaElement
       expect(preview.value).toContain("## What happened\n\nWebsite works")
-      expect(preview.value).toContain('<td colspan="2">My edited details</td>')
+      expect(preview.value).toContain("My edited details")
       expect(preview.value).not.toContain("https://example.com")
       await user.click(screen.getByRole("button", { name: "Copy content" }))
       expect(await navigator.clipboard.readText()).toBe(preview.value)
@@ -1562,9 +1560,7 @@ describe("check-in feedback workflow", () => {
           : "[Check-in] Website works",
       )
       expect(issueParams.get("summary")).toBe("Website works")
-      expect(issueParams.get("feedback")).toContain(
-        '<td colspan="2">My edited details</td>',
-      )
+      expect(issueParams.get("feedback")).toContain("My edited details")
       expect(issueParams.get("feedback")).not.toContain("Website works")
       expect(issueParams.has("site-url")).toBe(false)
       expect(screen.getByLabelText("What happened? (optional)")).toHaveValue(
@@ -1729,7 +1725,7 @@ describe("check-in feedback workflow", () => {
       screen.queryByRole("button", { name: "Copy content" }),
     ).not.toBeInTheDocument()
     const button = screen.getByRole("button", {
-      name: "Copy report and open GitHub",
+      name: "Open GitHub and fill in report",
     })
     await user.click(button)
     expect(sendRuntimeActionMessage).not.toHaveBeenCalled()
@@ -1743,8 +1739,14 @@ describe("check-in feedback workflow", () => {
       atIndex(vi.mocked(sendRuntimeActionMessage).mock.calls, 0)[0]
         .url as string,
     )
-    expect(url.searchParams.has("site-url")).toBe(false)
-    expect(url.searchParams.has("summary")).toBe(false)
+    expect(url.searchParams.get("site-url")).toBe("https://example.com")
+    expect(url.searchParams.get("summary")).toHaveLength(300)
+    expect(vi.mocked(sendRuntimeActionMessage).mock.calls[0]?.[0].hint).toEqual(
+      {
+        report: await navigator.clipboard.readText(),
+        feedback: await navigator.clipboard.readText(),
+      },
+    )
     expect(url.searchParams.get("template")).toBe("checkin_adaptation.yml")
     expect(url.searchParams.has("feedback")).toBe(false)
     expect(
@@ -1752,13 +1754,104 @@ describe("check-in feedback workflow", () => {
     ).not.toBeInTheDocument()
     await user.type(notes, " revised")
     await user.click(
-      screen.getByRole("button", { name: "Copy report and open GitHub" }),
+      screen.getByRole("button", { name: "Open GitHub and fill in report" }),
     )
     expect(sendRuntimeActionMessage).toHaveBeenCalledTimes(2)
     expect(await navigator.clipboard.readText()).toContain("revised")
     write.mockRestore()
   })
 
+  it("does not suggest reopening GitHub after the page confirms delivery", async () => {
+    const user = userEvent.setup()
+    render(
+      wrap(<CheckInFeedbackDialog source={{ snapshot }} onClose={vi.fn()} />),
+    )
+    await user.click(await screen.findByLabelText("What happened? (optional)"))
+    await user.paste("extra ".repeat(1200))
+    vi.mocked(sendRuntimeActionMessage).mockResolvedValueOnce({
+      success: true,
+      presented: true,
+    })
+    const copy = accountDialogLocale.checkInFeedback
+    await user.click(screen.getByRole("button", { name: copy.copyAndOpen }))
+    expect(await screen.findByText(copy.paste)).toBeVisible()
+    expect(
+      screen.queryByRole("button", { name: copy.githubRetry }),
+    ).not.toBeInTheDocument()
+  })
+
+  it("discards a late delivery failure after the report changes", async () => {
+    const user = userEvent.setup()
+    render(
+      wrap(<CheckInFeedbackDialog source={{ snapshot }} onClose={vi.fn()} />),
+    )
+    const notes = await screen.findByLabelText("What happened? (optional)")
+    await user.click(notes)
+    await user.paste("extra ".repeat(1200))
+    let fail!: () => void
+    vi.mocked(sendRuntimeActionMessage).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          fail = () => resolve({ success: true, presented: false })
+        }),
+    )
+    const copy = accountDialogLocale.checkInFeedback
+    await user.click(screen.getByRole("button", { name: copy.copyAndOpen }))
+    await user.type(notes, "new")
+    expect(notes).toHaveValue("extra ".repeat(1200) + "new")
+    await act(async () => fail())
+    expect(screen.queryByText(copy.githubHint)).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: copy.copyAndOpen })).toBeEnabled()
+  })
+
+  it("offers another copy with conditional instructions if delivery is unconfirmed", async () => {
+    const user = userEvent.setup()
+    render(
+      wrap(<CheckInFeedbackDialog source={{ snapshot }} onClose={vi.fn()} />),
+    )
+    await user.click(await screen.findByLabelText("What happened? (optional)"))
+    await user.paste("extra ".repeat(1200))
+    const copy = accountDialogLocale.checkInFeedback
+    await user.click(screen.getByRole("button", { name: copy.copyAndOpen }))
+    expect(await screen.findByText(copy.paste)).toBeVisible()
+    expect(screen.queryByText(copy.githubHint)).not.toBeInTheDocument()
+    await navigator.clipboard.writeText("unrelated")
+    await user.click(screen.getByRole("button", { name: copy.githubRecopy }))
+    expect(await navigator.clipboard.readText()).toContain(
+      "extra ".repeat(1200),
+    )
+    expect(sendRuntimeActionMessage).toHaveBeenCalledOnce()
+  })
+
+  it("offers another copy without reopening GitHub when injection is unavailable", async () => {
+    const user = userEvent.setup()
+    render(
+      wrap(<CheckInFeedbackDialog source={{ snapshot }} onClose={vi.fn()} />),
+    )
+    await user.click(await screen.findByLabelText("What happened? (optional)"))
+    await user.paste("extra ".repeat(1200))
+    vi.mocked(sendRuntimeActionMessage).mockResolvedValueOnce({
+      success: true,
+      presented: false,
+    })
+    await user.click(
+      screen.getByRole("button", { name: "Open GitHub and fill in report" }),
+    )
+    expect(
+      await screen.findByText(
+        "Copied, but not filled in. Paste the report before submitting.",
+      ),
+    ).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: "Try again in a new GitHub tab" }),
+    ).toBeEnabled()
+    await navigator.clipboard.writeText("unrelated")
+    await user.click(screen.getByRole("button", { name: "Copy report again" }))
+    expect(await navigator.clipboard.readText()).toContain(
+      "extra ".repeat(1200),
+    )
+    expect(sendRuntimeActionMessage).toHaveBeenCalledOnce()
+  })
   it("keeps the report available after a failed background open and recopies on retry", async () => {
     const user = userEvent.setup()
     render(
@@ -1771,14 +1864,14 @@ describe("check-in feedback workflow", () => {
       success: false,
     })
     await user.click(
-      screen.getByRole("button", { name: "Copy report and open GitHub" }),
+      screen.getByRole("button", { name: "Open GitHub and fill in report" }),
     )
     expect(screen.getByRole("alert")).toHaveTextContent("Could not open GitHub")
     await navigator.clipboard.writeText(
       "Other content copied since the failure",
     )
     await user.click(
-      screen.getByRole("button", { name: "Copy report and open GitHub" }),
+      screen.getByRole("button", { name: "Open GitHub and fill in report" }),
     )
     expect(await navigator.clipboard.readText()).toContain(
       "Long report ".repeat(800),
@@ -1804,13 +1897,13 @@ describe("check-in feedback workflow", () => {
           }),
       )
     await user.click(
-      screen.getByRole("button", { name: "Copy report and open GitHub" }),
+      screen.getByRole("button", { name: "Open GitHub and fill in report" }),
     )
     await user.type(notes, " revised")
     await act(async () => finishCopy())
     expect(sendRuntimeActionMessage).not.toHaveBeenCalled()
     expect(
-      screen.getByRole("button", { name: "Copy report and open GitHub" }),
+      screen.getByRole("button", { name: "Open GitHub and fill in report" }),
     ).toBeEnabled()
     write.mockRestore()
   })
@@ -1831,7 +1924,7 @@ describe("check-in feedback workflow", () => {
       .spyOn(navigator.clipboard, "writeText")
       .mockRejectedValue(new Error("denied"))
     await user.click(
-      screen.getByRole("button", { name: "Copy report and open GitHub" }),
+      screen.getByRole("button", { name: "Open GitHub and fill in report" }),
     )
     expect(sendRuntimeActionMessage).not.toHaveBeenCalled()
     expect(
@@ -1851,7 +1944,7 @@ describe("check-in feedback workflow", () => {
         .url as string,
     )
     expect(url.searchParams.get("title")).toBe("[Check-in] example.com")
-    expect(url.searchParams.has("site-url")).toBe(false)
+    expect(url.searchParams.get("site-url")).toBe("https://example.com")
     expect(url.searchParams.has("feedback")).toBe(false)
     write.mockRestore()
   })
@@ -1874,7 +1967,7 @@ describe("check-in feedback workflow", () => {
           }),
       )
     await user.click(
-      screen.getByRole("button", { name: "Copy report and open GitHub" }),
+      screen.getByRole("button", { name: "Open GitHub and fill in report" }),
     )
     unmount()
     await act(async () => rejectCopy(new Error("denied")))
