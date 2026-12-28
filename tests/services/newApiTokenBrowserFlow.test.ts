@@ -116,45 +116,68 @@ it.each(["probe", "prepare"] as const)(
   },
 )
 
-it("uses an interactive dashboard while its subresources are still loading", async () => {
-  const tab = mockOwningSiteTab()
-  tab.status = "loading"
-  const send = vi
-    .spyOn(browser.tabs, "sendMessage")
-    .mockImplementation(async (_tabId, message) => {
-      if (message.action === RuntimeActionIds.ContentGetDocumentState)
-        return { url: tab.url, readyState: "interactive", timeOrigin: 1 }
-      return {
-        success: true,
-        passed: true,
-        data: {
-          token: "session",
-          sessionId: "sid",
-          expiresAt: Date.now() / 1000 + 900,
-          user: { id: 42 },
-        },
-      }
-    })
-  const session = await client.openNewApiAccessTokenCreation(
-    tokenSite,
-    "42",
-    tab.id,
-  )
-  expect(send).toHaveBeenCalledWith(
-    tab.id,
-    expect.objectContaining({ action: RuntimeActionIds.ContentCheckCapGuard }),
-  )
-  expect(session.tabId).toBe(tab.id)
-  expect(send).toHaveBeenCalledWith(
-    tab.id,
-    expect.objectContaining({
-      action: RuntimeActionIds.ContentPrepareNewApiTokenSession,
-      reconnect: true,
-    }),
-    { frameId: 0 },
-  )
-  session.cancel()
-})
+it.each(["empty cache", "no reply", "disconnected"] as const)(
+  "uses an interactive dashboard while its subresources are still loading (%s)",
+  async (receiver) => {
+    const tab = mockOwningSiteTab()
+    tab.status = "loading"
+    const inject = vi
+      .spyOn(browser.scripting, "executeScript")
+      .mockResolvedValue([{ result: true, frameId: 0 }])
+    const send = vi
+      .spyOn(browser.tabs, "sendMessage")
+      .mockImplementation(async (_tabId, message) => {
+        if (receiver === "no reply" && !inject.mock.calls.length)
+          return undefined
+        if (receiver === "disconnected" && !inject.mock.calls.length)
+          throw new Error(
+            "Could not establish connection. Receiving end does not exist.",
+          )
+        if (
+          message.action === RuntimeActionIds.ContentNewApiDashboardSessionAuth
+        )
+          return null
+        if (message.action === RuntimeActionIds.ContentGetDocumentState)
+          return { url: tab.url, readyState: "interactive", timeOrigin: 1 }
+        return {
+          success: true,
+          passed: true,
+          data: {
+            token: "session",
+            sessionId: "sid",
+            expiresAt: Date.now() / 1000 + 900,
+            user: { id: 42 },
+          },
+        }
+      })
+    const session = await client.openNewApiAccessTokenCreation(
+      tokenSite,
+      "42",
+      tab.id,
+    )
+    expect(send).toHaveBeenCalledWith(
+      tab.id,
+      expect.objectContaining({
+        action: RuntimeActionIds.ContentCheckCapGuard,
+      }),
+    )
+    expect(session.tabId).toBe(tab.id)
+    expect(inject).toHaveBeenCalledTimes(receiver === "empty cache" ? 0 : 1)
+    const actions = send.mock.calls.map(([, message]) => message.action)
+    expect(
+      actions.indexOf(RuntimeActionIds.ContentPrepareNewApiTokenSession),
+    ).toBeGreaterThan(actions.indexOf(RuntimeActionIds.ContentCheckCapGuard))
+    expect(send).toHaveBeenCalledWith(
+      tab.id,
+      expect.objectContaining({
+        action: RuntimeActionIds.ContentPrepareNewApiTokenSession,
+        reconnect: true,
+      }),
+      { frameId: 0 },
+    )
+    session.cancel()
+  },
+)
 
 it.each([tokenSite, "https://different.example"])(
   "rechecks origin after a loading dashboard redirects to %s",

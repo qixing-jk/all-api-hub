@@ -104,6 +104,16 @@ it.each([
   [JSON.stringify({ notice: "proxy" }), {}, "AUTH_SESSION_UNAVAILABLE"],
   [JSON.stringify({ code: 401 }), {}, "AUTH_SESSION_UNAVAILABLE"],
   [
+    JSON.stringify({ code: 401, message: "Unauthorized" }),
+    {},
+    "AUTH_SESSION_UNAVAILABLE",
+  ],
+  [
+    JSON.stringify({ code: "401", message: "Gateway error" }),
+    {},
+    "AUTH_SESSION_UNAVAILABLE",
+  ],
+  [
     JSON.stringify({ success: false, code: "401" }),
     {},
     "AUTH_SESSION_UNAVAILABLE",
@@ -324,6 +334,7 @@ it.each([
   ["expired", { success: false, message: "Expired" }, 42],
   ["manual reconnect after gateway 401", "<html>Gateway</html>", 42],
   ["numeric status", { code: 401 }, 42],
+  ["status with message", { code: "401", message: "Unauthorized" }, 42],
   ["string status", { success: false, code: "401" }, 42],
   ["numeric status then account switch", { code: 401 }, 7],
   ["string status then account switch", { success: false, code: "401" }, 7],

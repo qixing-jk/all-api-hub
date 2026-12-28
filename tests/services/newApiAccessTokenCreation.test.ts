@@ -90,6 +90,7 @@ describe("New API management token creation", () => {
     "renewed",
     "still rejected",
     "HTML",
+    "status echo",
     "changed user",
     "state rejected",
   ] as const)(
@@ -101,6 +102,11 @@ describe("New API management token creation", () => {
           probes++
           if (scenario === "HTML")
             return HttpResponse.html("<html>Gateway</html>", { status: 401 })
+          if (scenario === "status echo")
+            return HttpResponse.json(
+              { code: 401, message: "Unauthorized" },
+              { status: 401 },
+            )
           if (
             scenario === "state rejected" ||
             (request.headers.get("authorization") === "Bearer renewed" &&
@@ -140,7 +146,9 @@ describe("New API management token creation", () => {
       await expect(
         flow.create(draft, { method: "oauth", provider: "github" }),
       ).rejects.toThrow()
-      const renewed = scenario !== "HTML" && scenario !== "state rejected"
+      const renewed = !["HTML", "status echo", "state rejected"].includes(
+        scenario,
+      )
       expect(recover).toHaveBeenCalledTimes(renewed ? 1 : 0)
       expect(probes).toBe(renewed ? 2 : 1)
       expect(verify).toHaveBeenCalledTimes(

@@ -10,10 +10,7 @@ import {
 import { decodeNewApiResponseError } from "~/services/apiService/newApiFamily/responseError"
 import { composeAbortSignals } from "~/services/apiTransport/abortableTask"
 import { mapCompatibilityResponse } from "~/services/apiTransport/compatibilityResponse"
-import {
-  ApiError,
-  hasUnattributedMessage,
-} from "~/services/apiTransport/errors"
+import { ApiError } from "~/services/apiTransport/errors"
 import { isRecord } from "~/utils/core/object"
 
 import {
@@ -21,6 +18,7 @@ import {
   NEW_API_TOKEN_VERIFICATION_ERRORS as VERIFICATION_ERRORS,
 } from "./protocol"
 import {
+  classifyTokenSessionFailure,
   isTokenSessionChallenge,
   isTokenSessionRejected,
   NewApiTokenSessionError,
@@ -168,14 +166,9 @@ async function acquireSession(
       isTokenSessionChallenge(error)
     )
       throw error
-    // A missing code or a verbatim echo of the HTTP status adds no reason
-    // for the rejection. Only manual reconnect may refresh on that evidence.
-    const retryUnconfirmed =
-      reconnect &&
-      error.statusCode === 401 &&
-      hasUnattributedMessage(error) &&
-      (!error.upstreamCode || error.upstreamCode === String(error.statusCode))
-    if (!isTokenSessionRejected(error) && !retryUnconfirmed) throw error
+    const failure = classifyTokenSessionFailure(error)
+    if (failure !== "rejected" && !(reconnect && failure === "unconfirmed"))
+      throw error
     session = readBundle(await refresh())
     self = await readIdentity(session.token)
   }

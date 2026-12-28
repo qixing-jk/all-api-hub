@@ -33,45 +33,46 @@ import {
   NEW_API_TOKEN_SESSION_ERRORS as SESSION_ERRORS,
 } from "./sessionError"
 
-/** Restore a missing receiver before checking a loaded page for challenges. */
+/** Restore a missing receiver before document or protection checks depend on it. */
 async function ensureSessionReceiver(
   tabId: number,
   origin: string,
   checkProtection: boolean,
   abortSignal?: AbortSignal,
 ) {
-  let injected = false
-  const probe = (retry: boolean) =>
-    sendTabMessageWithRetry(
+  const probe = async (retry: boolean) => {
+    try {
+      const response = await sendTabMessageWithRetry(
+        tabId,
+        {
+          action: RuntimeActionIds.ContentNewApiDashboardSessionAuth,
+          expectedOrigin: origin,
+        },
+        {
+          ...(retry ? SITE_TAB_REINJECT_RETRY_OPTIONS : { maxAttempts: 1 }),
+          frameId: 0,
+          abortSignal,
+        },
+      )
+      // A receiver with no cached session explicitly replies null. Chromium
+      // can resolve without a reply when the listener has been removed.
+      return response !== undefined
+    } catch (error) {
+      if (!isTokenTabDisconnected(error)) throw error
+      return false
+    }
+  }
+  const missing = !(await probe(false))
+  if (missing) {
+    const injected = await injectContentScript(
       tabId,
-      {
-        action: RuntimeActionIds.ContentNewApiDashboardSessionAuth,
-        expectedOrigin: origin,
-      },
-      {
-        ...(retry ? SITE_TAB_REINJECT_RETRY_OPTIONS : { maxAttempts: 1 }),
-        frameId: 0,
-        abortSignal,
-      },
+      origin,
+      () => !abortSignal?.aborted,
     )
-  try {
-    // Preserve the existing document's verified session and avoid duplicate listeners.
-    await probe(false)
-  } catch (error) {
-    if (!isTokenTabDisconnected(error)) throw error
-    injected = await injectContentScript(tabId, origin)
-    if (!injected)
+    if (!injected || (checkProtection && !(await probe(true))))
       throw new NewApiTokenSessionError(SESSION_ERRORS.RELOAD_REQUIRED, tabId)
   }
   if (checkProtection) {
-    if (injected) {
-      try {
-        await probe(true)
-      } catch (error) {
-        if (!isTokenTabDisconnected(error)) throw error
-        throw new NewApiTokenSessionError(SESSION_ERRORS.RELOAD_REQUIRED, tabId)
-      }
-    }
     abortSignal?.throwIfAborted()
     const { verificationRequired } = await checkTempContextProtectionGuards({
       tabId,
@@ -79,7 +80,7 @@ async function ensureSessionReceiver(
     if (verificationRequired)
       throw new NewApiTokenSessionError(SESSION_ERRORS.CHALLENGE, tabId)
   }
-  return injected
+  return missing
 }
 
 /** Reacquire within the selected tab only. Never rediscover a different tab automatically. */
@@ -87,18 +88,9 @@ async function prepareSession(
   tabId: number,
   origin: string,
   userId: string,
-  {
-    reconnect,
-    checkProtection,
-  }: { reconnect: boolean; checkProtection: boolean },
+  { reconnect, injected }: { reconnect: boolean; injected: boolean },
   abortSignal?: AbortSignal,
 ) {
-  const injected = await ensureSessionReceiver(
-    tabId,
-    origin,
-    checkProtection,
-    abortSignal,
-  )
   abortSignal?.throwIfAborted()
   let response:
     | { success: boolean; data?: NewApiDashboardAuthBundle; code?: unknown }
@@ -205,20 +197,29 @@ export async function openNewApiAccessTokenCreation(
   ) => {
     const existingTab =
       mode === "new" ? undefined : await assertSiteTabOrigin(tabId, origin)
-    const waitForPage = !existingTab || existingTab.status === "loading"
-    if (waitForPage)
-      await waitForSiteTabReady(tabId, origin, signal, existingTab?.url).catch(
-        (error) => handleTabWaitError(error, tabId),
+    const waitForPage = (url?: string) =>
+      waitForSiteTabReady(tabId, origin, signal, url).catch((error) =>
+        handleTabWaitError(error, tabId),
       )
+    // A new tab must commit first. An existing document needs its receiver
+    // even to report that it is interactive while subresources are loading.
+    if (!existingTab) await waitForPage()
     signal?.throwIfAborted()
+    const loading = existingTab?.status === "loading"
+    const injected = await ensureSessionReceiver(
+      tabId,
+      origin,
+      !loading && (mode === "recover" || mode === "reconnect"),
+      signal,
+    )
+    if (loading) await waitForPage(existingTab.url)
     return prepareSession(
       tabId,
       origin,
       userId,
       {
         reconnect: mode === "reconnect",
-        checkProtection:
-          !waitForPage && (mode === "recover" || mode === "reconnect"),
+        injected,
       },
       signal,
     )

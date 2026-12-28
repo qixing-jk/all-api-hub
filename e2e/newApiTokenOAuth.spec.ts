@@ -22,6 +22,7 @@ import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 
 parallelizeShardableSpec()
+test.use({ isolatedProfile: true })
 const origin = "https://oauth-flow.example.invalid"
 const provider = "https://provider.example.invalid"
 const token = "nap_oauth-fixture"
@@ -33,6 +34,8 @@ const scenarios = [
   "progress",
   "slow-image",
   "redirect-slow-image",
+  "missing-receiver-slow-image",
+  "missing-receiver-protection",
   "initial-protection",
   "reload-protection",
   "cancel-loading",
@@ -44,6 +47,7 @@ const scenarios = [
   "expired",
   "HTML",
   "status-401",
+  "status-401-message",
   "challenge",
   "switched",
   "closed",
@@ -196,6 +200,14 @@ async function setupOAuthRoutes(
           json: tracking.reconnecting
             ? { success: false, code: "401" }
             : { code: 401 },
+        })
+      if (scenario === "status-401-message")
+        return route.fulfill({
+          status: 401,
+          json: {
+            code: tracking.reconnecting ? "401" : 401,
+            message: "Unauthorized",
+          },
         })
       if (scenario === "HTML" || scenario === "challenge")
         return route.fulfill({
@@ -362,10 +374,30 @@ for (const scenario of scenarios) {
         })
         await site.goto(origin + "/guard", { waitUntil: "domcontentloaded" })
       }
-      if (scenario === "initial-protection") await pendingPage()
-      const slowImage =
-        scenario === "slow-image" || scenario === "redirect-slow-image"
+      const initialProtection =
+        scenario === "initial-protection" ||
+        scenario === "missing-receiver-protection"
+      if (initialProtection) await pendingPage()
+      const slowImage = scenario.endsWith("slow-image")
       if (slowImage) await pendingPage(false)
+      if (scenario.startsWith("missing-receiver-")) {
+        // Remove just this test document's listeners, as after an extension reload.
+        const removeReceiver = () =>
+          page.evaluate(async (url) => {
+            const [tab] = await chrome.tabs.query({ url })
+            if (tab?.id == null) return false
+            const [result] = await chrome.scripting.executeScript({
+              target: { tabId: tab.id },
+              func: () => {
+                const cleanup = globalThis.__aahCleanupContentMessageHandlers
+                cleanup?.()
+                return Boolean(cleanup)
+              },
+            })
+            return result?.result
+          }, site.url())
+        await expect.poll(removeReceiver).toBe(true)
+      }
       if (scenario === "redirect-slow-image") {
         // Change the actual SPA route after the tab snapshot, while the image is pending.
         await page.exposeFunction("changeDashboardRoute", () =>
@@ -519,7 +551,7 @@ for (const scenario of scenarios) {
           logout: 0,
         })
       }
-      if (scenario === "initial-protection") {
+      if (initialProtection) {
         await expect(dialog.getByText("Still loading…")).toBeVisible()
         await checkProtection()
         return
@@ -596,7 +628,10 @@ for (const scenario of scenarios) {
         await site.reload()
         gates.connecting.resolve()
       }
-      const unconfirmed = scenario === "HTML" || scenario === "status-401"
+      const unconfirmed =
+        scenario === "HTML" ||
+        scenario === "status-401" ||
+        scenario === "status-401-message"
       if (
         unconfirmed ||
         scenario === "challenge" ||
@@ -607,6 +642,7 @@ for (const scenario of scenarios) {
         const expected = {
           HTML: "We can’t confirm",
           "status-401": "We can’t confirm",
+          "status-401-message": "We can’t confirm",
           challenge: "Complete the security check",
           switched: "does not match",
           disconnected: "site tab disconnected",

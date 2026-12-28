@@ -1,6 +1,7 @@
 import {
   API_ERROR_CODES,
   ApiError,
+  hasUnattributedMessage,
   isAuthenticationRequiredError,
 } from "~/services/apiTransport/errors"
 import { isMessageReceiverUnavailableError } from "~/utils/browser/runtimeMessages"
@@ -20,19 +21,37 @@ export function isTokenSessionChallenge(error: unknown) {
   )
 }
 
-/** A specific rejection takes precedence over a generic session expiry. */
-export function isTokenSessionRejected(error: unknown) {
-  return (
-    isAuthenticationRequiredError(error) &&
-    ![
-      API_ERROR_CODES.ACCOUNT_IDENTITY_MISMATCH,
-      API_ERROR_CODES.ROBOT_CHALLENGE,
-      API_ERROR_CODES.REQUEST_PROOF_INVALID,
-      NEW_API_TOKEN_CREATION_ERRORS.LIMIT,
-      NEW_API_TOKEN_VERIFICATION_ERRORS.LOCKED,
-      NEW_API_TOKEN_VERIFICATION_ERRORS.OAUTH_ACCOUNT_MISMATCH,
-    ].some((code) => code === error.upstreamCode || code === error.code)
+/** These errors require a different user action even when the HTTP status is 401. */
+function hasSpecificRejection(error: ApiError) {
+  return [
+    API_ERROR_CODES.ACCOUNT_IDENTITY_MISMATCH,
+    API_ERROR_CODES.ROBOT_CHALLENGE,
+    API_ERROR_CODES.REQUEST_PROOF_INVALID,
+    NEW_API_TOKEN_CREATION_ERRORS.LIMIT,
+    NEW_API_TOKEN_VERIFICATION_ERRORS.LOCKED,
+    NEW_API_TOKEN_VERIFICATION_ERRORS.OAUTH_ACCOUNT_MISMATCH,
+  ].some((code) => code === error.upstreamCode || code === error.code)
+}
+
+/** Keep status echoes with gateway failures even when the JSON includes a message. */
+export function classifyTokenSessionFailure(error: unknown) {
+  if (
+    !(error instanceof ApiError) ||
+    error.statusCode !== 401 ||
+    hasSpecificRejection(error)
   )
+    return
+  if (
+    error.upstreamCode === String(error.statusCode) ||
+    (!error.upstreamCode && hasUnattributedMessage(error))
+  )
+    return "unconfirmed"
+  if (isAuthenticationRequiredError(error)) return "rejected"
+}
+
+/** Only an attributable rejection of the session permits automatic recovery. */
+export function isTokenSessionRejected(error: unknown) {
+  return classifyTokenSessionFailure(error) === "rejected"
 }
 
 /** A tab reload can remove the receiver or close a pending response channel. */
