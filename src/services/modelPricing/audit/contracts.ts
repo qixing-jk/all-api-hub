@@ -49,6 +49,8 @@ const config = "data[].billing_config"
 const tier = config + ".token_based_tier_configs.*"
 const tokenFields =
   "input_price output_price cache_read_price cache_write_price cache_write_1h_price cache_write_12h_price per_request_price"
+const apioneTokens =
+  "inputPriceMicro outputPriceMicro cacheReadPriceMicro cache5mWritePriceMicro cache1hWritePriceMicro imageInputPriceMicro imageOutputPriceMicro"
 const krillRates =
   "input_token_price output_token_price cache_read_input_token_price cache_creation_token_price cache_creation_5m_token_price cache_creation_1h_token_price"
 const krill = {
@@ -96,8 +98,16 @@ const native: Partial<Record<SiteType, Record<string, Fields>>> = {
   },
   [S.APIONE]: {
     catalog: {
+      // Anonymous square responses leave both unset. Flag any new rates inside.
+      "items[].memberPrice": "",
+      "items[].webPrice": "",
+      "items[].groups[]": "multiplier",
       "items[].price":
-        "inputPriceMicro outputPriceMicro cacheReadPriceMicro billingMode",
+        apioneTokens +
+        " billingMode perImageNanoUsd perSecondNanoUsd has1mContext context1mThreshold inputPremiumNum inputPremiumDenom outputPremiumNum outputPremiumDenom context1mInputPriceMicro context1mOutputPriceMicro context1mCacheReadPriceMicro context1mCache5mWritePriceMicro context1mCache1hWritePriceMicro context1mImageInputPriceMicro context1mImageOutputPriceMicro",
+      "items[].price.contextTiers[]": apioneTokens + " threshold",
+      "items[].price.videoRates[]":
+        "resolution inputVideo audioOutput generationMode inputPriceMicro outputPriceMicro perImageNanoUsd freeImages perSecondNanoUsd",
     },
   },
   [S.DAYA]: {

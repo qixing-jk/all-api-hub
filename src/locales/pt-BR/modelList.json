@@ -460,7 +460,7 @@
     "freeInputImages_one": "Imagem de entrada grátis: {{count}}",
     "freeInputImages_many": "Imagens de entrada grátis: {{count}}",
     "freeInputImages_other": "Imagens de entrada grátis: {{count}}",
-    "groupRates": "As tarifas abaixo incluem o multiplicador de grupo de {{multiplier}}×",
+    "groupRates": "As tarifas deste grupo incluem o multiplicador de {{multiplier}}×",
     "lockedRoute": "Fixada · {{group}}",
     "lowest": "Menor preço",
     "lowestAll": "Menor em todos os itens",

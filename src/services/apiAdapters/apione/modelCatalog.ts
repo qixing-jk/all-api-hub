@@ -5,18 +5,32 @@ import {
 } from "~/services/accountSiteDefinitions/identifiers"
 import type { ModelPricingCapability } from "~/services/apiAdapters/contracts/modelPricing"
 import { fetchSquare } from "~/services/apiService/apione/catalog"
-import type { ModelCatalogSnapshot } from "~/services/modelCatalog/snapshot"
-import { MODEL_GROUP_ACCESS_EVIDENCE_KINDS } from "~/services/modelCatalog/snapshot"
+import {
+  MODEL_GROUP_ACCESS_EVIDENCE_KINDS as access,
+  type ModelCatalogModel,
+  type ModelCatalogSnapshot,
+} from "~/services/modelCatalog/snapshot"
+import {
+  MODEL_PRICING_BILLING_TYPES as billing,
+  MODEL_CATALOG_SCOPES,
+  MODEL_LIST_SOURCE_KINDS,
+  MODEL_PRICE_SOURCE_KINDS,
+  MODEL_PRICE_PRECISION_KINDS as precision,
+  PUBLISHED_MODEL_OFFER_SCOPE_KINDS,
+  MODEL_UNAVAILABLE_PRICE_REASONS as unavailable,
+  type PublishedModelOffer,
+} from "~/services/modelList/pricingModel"
+import {
+  PRICING_USAGE_MODES as mode,
+  PRICING_GROUP_MULTIPLIERS,
+} from "~/services/modelPricing/pricingConstants"
+import type { PricingPlan } from "~/services/modelPricing/pricingPlan"
+import { scalePricingRates } from "~/services/modelPricing/pricingRates"
 import { createModelDisplayLabel as label } from "~/services/models/modelDisplayFacts"
 
-/** Convert the square's integer microdollars to USD. */
-function fromMicro(value: unknown) {
-  return typeof value === "string" && /^\d+$/.test(value)
-    ? Number(value) / 1_000_000
-    : undefined
-}
+import { squarePlan } from "./pricing"
 
-/** Square rates are reference USD per million tokens before API group discounts. */
+/** Public offers do not establish which group a personal key can use. */
 export const apioneModelPricing: ModelPricingCapability = {
   runtimeKeyFallback: "account-pricing",
   async fetchPricing(request) {
@@ -24,76 +38,127 @@ export const apioneModelPricing: ModelPricingCapability = {
   },
 }
 
+type Square = Awaited<ReturnType<typeof fetchSquare>>
+
+/** Explicit token cards show base rates. Their API dialog quotes are read-only references. */
+function referenceOffers(
+  plan: PricingPlan,
+  groups: Square[number]["groups"],
+): PublishedModelOffer[] {
+  return groups.map(({ id, label, ratio }) => ({
+    scope: { kind: PUBLISHED_MODEL_OFFER_SCOPE_KINDS.REFERENCE, id, label },
+    billingType: billing.TOKEN,
+    pricingPlan: {
+      ...plan,
+      groupMultiplier: PRICING_GROUP_MULTIPLIERS.INCLUDED,
+      rates: scalePricingRates(plan.rates, ratio),
+      rules: plan.rules.map((rule) => ({
+        ...rule,
+        rates: scalePricingRates(rule.rates, ratio),
+      })),
+    },
+  }))
+}
+
+/** The square lists group minima for ordinary tokens and unadjusted media rates. */
+function projectModel({
+  id,
+  name,
+  owner,
+  available,
+  price,
+  groups,
+}: Square[number]): ModelCatalogModel {
+  const url = APIONE_ORIGIN + APIONE_MODELS_PATH + "/" + encodeURIComponent(id)
+  const plan = squarePlan(price, url)
+  const tokens = plan?.usageMode === mode.TOKENS
+  const offers = tokens && !price?.billingMode ? groups : []
+  const rates = plan?.rates
+  return {
+    model_name: id,
+    display_name: name,
+    owner_by: owner,
+    ...(available === undefined ? {} : { availability: { available } }),
+    quota_type:
+      !plan || tokens || plan.usageMode === mode.VIDEO
+        ? billing.TOKEN
+        : billing.PER_CALL,
+    model_ratio: 0,
+    completion_ratio: 1,
+    model_price: 0,
+    enable_groups: offers.map((group) => group.id),
+    ...(offers.length
+      ? {
+          groupDisplayNames: Object.fromEntries(
+            offers.map((group) => [group.id, group.label]),
+          ),
+        }
+      : { groupAccess: { kind: access.NOT_APPLICABLE } }),
+    supported_endpoint_types: [],
+    presentation: {
+      summaryFacts: [
+        {
+          type: "text",
+          label: label("displayFacts.catalogScope", "Catalog scope"),
+          value: label(
+            "displayFacts.providerReferenceCatalog",
+            "Full site catalogue",
+          ),
+        },
+      ],
+    },
+    pricingPlan: plan,
+    ...(tokens && price?.billingMode && groups.length
+      ? { publishedOffers: referenceOffers(plan, groups) }
+      : {}),
+    ...(tokens && rates
+      ? {
+          token_price_usd_per_million: {
+            input: rates.input?.amount,
+            output: rates.output?.amount,
+            cache_read: rates.cacheRead?.amount,
+            cache_write: rates.cacheWrite?.amount,
+            cache_write_1h: rates.cacheWrite1h?.amount,
+          },
+        }
+      : {}),
+    price_metadata: {
+      source: MODEL_PRICE_SOURCE_KINDS.PROVIDER_CATALOG,
+      source_url: url,
+      ...(plan
+        ? { precision: precision.EXACT }
+        : {
+            precision: precision.UNAVAILABLE,
+            unavailable_reason: price?.billingMode
+              ? unavailable.UNSUPPORTED_RULE
+              : unavailable.OFFICIAL_PRICE_MISSING,
+            billing_mode_known: false,
+          }),
+    },
+  }
+}
+
 /** Project the public square into the same snapshot for live and replayed data. */
-export function buildApioneCatalog(
-  models: Awaited<ReturnType<typeof fetchSquare>>,
-): ModelCatalogSnapshot {
+export function buildApioneCatalog(models: Square): ModelCatalogSnapshot {
+  const groupRatios = Object.fromEntries(
+    models.flatMap(({ groups }) => groups.map(({ id, ratio }) => [id, ratio])),
+  )
   return {
     success: true,
-    groupAccess: { kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.NOT_APPLICABLE },
-    groupRatios: {},
-    data: models.map(({ id, name, owner, available, price }) => {
-      const input = fromMicro(price?.inputPriceMicro)
-      const output = fromMicro(price?.outputPriceMicro)
-      const cache = fromMicro(price?.cacheReadPriceMicro)
-      const priced =
-        !price?.billingMode &&
-        input !== undefined &&
-        output !== undefined &&
-        (input > 0 || output > 0)
-      return {
-        model_name: id,
-        display_name: name,
-        owner_by: owner,
-        ...(available === undefined ? {} : { availability: { available } }),
-        quota_type: 0,
-        model_ratio: 0,
-        completion_ratio: 1,
-        model_price: 0,
-        enable_groups: [],
-        supported_endpoint_types: [],
-        presentation: {
-          summaryFacts: [
-            {
-              type: "text",
-              label: label("displayFacts.catalogScope", "Catalog scope"),
-              value: label(
-                "displayFacts.providerReferenceCatalog",
-                "Full site catalogue",
-              ),
-            },
-          ],
-        },
-        ...(priced
-          ? {
-              token_price_usd_per_million: {
-                input,
-                output,
-                ...(cache !== undefined ? { cache_read: cache } : {}),
-              },
-            }
-          : {}),
-        price_metadata: {
-          source: "provider-catalog",
-          source_url: APIONE_ORIGIN + APIONE_MODELS_PATH,
-          ...(priced
-            ? { precision: "exact" as const }
-            : {
-                precision: "unavailable" as const,
-                unavailable_reason: "official-price-missing" as const,
-                billing_mode_known: false,
-              }),
-        },
-      }
-    }),
+    groupAccess: {
+      kind: access.COMPATIBLE_PRICED_FALLBACK,
+      candidateGroups: Object.keys(groupRatios),
+    },
+    groupRatios,
+    data: models.map(projectModel),
     model_list_source: {
-      kind: "provider-catalog",
+      kind: MODEL_LIST_SOURCE_KINDS.PROVIDER_CATALOG,
       provider: SITE_TYPES.APIONE,
-      catalogScope: "provider",
+      catalogScope: MODEL_CATALOG_SCOPES.PROVIDER,
       supportsPricing: true,
       supportsRuntimeModelList: false,
       actionPolicy: {
-        supportsGroupFiltering: false,
+        supportsGroupFiltering: true,
         supportsAccountSummary: false,
         supportsTokenCompatibility: false,
         supportsCredentialVerification: false,

@@ -473,7 +473,7 @@
     "freeInputImages_few": "Бесплатные входные изображения: {{count}}",
     "freeInputImages_many": "Бесплатные входные изображения: {{count}}",
     "freeInputImages_other": "Бесплатные входные изображения: {{count}}",
-    "groupRates": "Тарифы ниже учитывают коэффициент группы {{multiplier}}×",
+    "groupRates": "Тарифы этой группы учитывают коэффициент {{multiplier}}×",
     "lockedRoute": "Закреплено · {{group}}",
     "lowest": "Минимум",
     "lowestAll": "Минимум по всем статьям",
