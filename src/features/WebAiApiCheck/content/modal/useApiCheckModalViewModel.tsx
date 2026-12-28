@@ -63,6 +63,7 @@ import {
   draftSnapshot,
   hasDraftChanges,
   profileSnapshot,
+  recordSavedSource,
   resolveApiCheckSelection,
   resumesActiveSelection,
   sameProfile,
@@ -793,8 +794,10 @@ export function useApiCheckModalViewModel() {
         const current = session.current
         const snapshot = draftSnapshot(draftView)
         const previous = current?.saved
+        const savedSource = current?.savedSource
         void handleSaveProfile(
           previous && sameProfile(previous, snapshot) ? previous : null,
+          !!savedSource && sameProfile(savedSource, snapshot),
         ).then((saved) => {
           if (!saved || !current || session.current !== current) return
           // Saving another model cannot acknowledge a failed write for a hidden row.
@@ -804,7 +807,10 @@ export function useApiCheckModalViewModel() {
           }
           setIncompleteProfile(saved.metadataIncomplete ? profile : null)
           // Profile and history writes acknowledge separate parts of this draft.
-          if (!saved.metadataIncomplete) {
+          if (saved.metadataIncomplete) {
+            recordSavedSource(current, profile)
+          } else {
+            current.savedSource = undefined
             current.saved = snapshot
             if (saved.historyComplete) setRestoredDraft(false)
           }

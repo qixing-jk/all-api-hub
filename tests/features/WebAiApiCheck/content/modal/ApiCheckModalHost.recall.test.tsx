@@ -1260,6 +1260,77 @@ describe("page API check session", () => {
       expect(calls()).not.toHaveProperty(key)
   })
 
+  it.each([
+    { initialSave: true, revert: true },
+    { initialSave: true, revert: false },
+    { initialSave: false, revert: true },
+    { initialSave: false, revert: false },
+  ])(
+    "compares source edits against the last source written by a partial save (initial save $initialSave, restore earlier URL $revert)",
+    async ({ initialSave, revert }) => {
+      const { result } = renderHook(useApiCheckModalViewModel)
+      await open()
+      let saves = initialSave ? 0 : 1
+      vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) =>
+        type === messages.SaveProfile
+          ? { ...savedProfile, metadataIncomplete: ++saves > 1 }
+          : { success: false },
+      )
+      const first = initialSave ? "https://first.example.com" : pageUrl
+      const second = "https://second.example.com"
+      if (initialSave) {
+        act(() => {
+          result.current.actions.setNotes("Original")
+          result.current.actions.setSourceUrl(first)
+        })
+        await act(async () => result.current.actions.saveProfile())
+      }
+      act(() => {
+        result.current.actions.setNotes("Edited")
+        result.current.actions.setSourceUrl(second)
+      })
+      await act(async () => result.current.actions.saveProfile())
+      act(() => {
+        result.current.actions.setNotes(initialSave ? "Original" : "")
+        if (revert) result.current.actions.setSourceUrl(first)
+      })
+      act(() => result.current.actions.close())
+      await open("")
+      expect(result.current.view.restoredDraft).toBe(revert)
+      expect(result.current.view.sourceUrl).toBe(revert ? first : pageUrl)
+    },
+  )
+
+  it("remembers a URL written without the other fields across repeated clears, scoped to the credential", async () => {
+    const { result } = renderHook(useApiCheckModalViewModel)
+    await open()
+    vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) =>
+      type === messages.SaveProfile
+        ? { ...savedProfile, metadataIncomplete: true }
+        : { success: false },
+    )
+    act(() => {
+      result.current.actions.setNotes("Edited")
+      result.current.actions.setSourceUrl("https://second.example.com")
+    })
+    await act(async () => result.current.actions.saveProfile())
+    act(() => {
+      result.current.actions.setNotes("")
+      result.current.actions.setSourceUrl("")
+    })
+    for (let i = 0; i < 2; i++) {
+      await act(async () => result.current.actions.saveProfile())
+      expect(
+        getApiCheckMessageCalls(messages.SaveProfile).at(-1)?.[1],
+      ).toHaveProperty("sourceUrl", "")
+    }
+    act(() => result.current.actions.setApiKey("sk-different-fixture"))
+    await act(async () => result.current.actions.saveProfile())
+    expect(
+      getApiCheckMessageCalls(messages.SaveProfile).at(-1)?.[1],
+    ).not.toHaveProperty("sourceUrl")
+  })
+
   it("recognizes a return to the last confirmed values after a partial save", async () => {
     const { result } = renderHook(useApiCheckModalViewModel)
     await open()

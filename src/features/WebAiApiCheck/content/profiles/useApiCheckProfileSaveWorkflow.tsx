@@ -129,6 +129,7 @@ export function useApiCheckProfileSaveWorkflow({
   const successToast = useRef<string | undefined>(undefined)
   const handleSaveProfile = async (
     previous: ApiCheckSession["saved"] = null,
+    sourceSavedSeparately = false,
   ) => {
     const tracker = startProductAnalyticsAction({
       ...contentApiCheckAnalyticsScope,
@@ -172,6 +173,7 @@ export function useApiCheckProfileSaveWorkflow({
             ? { notes: trimmedNotes }
             : {}),
           ...(normalizedSourceUrl ||
+          sourceSavedSeparately ||
           normalizeApiCheckSourceUrl(previous?.sourceUrl)
             ? { sourceUrl: normalizedSourceUrl ?? "" }
             : {}),

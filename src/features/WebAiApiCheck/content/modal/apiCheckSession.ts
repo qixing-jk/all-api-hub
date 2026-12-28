@@ -167,6 +167,8 @@ export interface ApiCheckSession {
   /** Only protect failed writes while their result rows still belong to this draft. */
   unsavedHistory: WeakSet<ApiVerificationProbeResult>
   saved: ReturnType<typeof draftSnapshot> | null
+  /** Duplicate creation can write the source even when no full save succeeded. */
+  savedSource?: ProfileIdentity & { sourceUrl: string }
 }
 
 type DraftView = ApiCheckModalViewModel & { modelChosen: boolean }
@@ -191,6 +193,20 @@ export function sameProfile(a: ProfileIdentity, b: ProfileIdentity) {
     a.apiKey === b.apiKey &&
     normalizeProbeBaseUrl(a) === normalizeProbeBaseUrl(b)
   )
+}
+
+/** A valid source is the one field that creation updates on a reused profile. */
+export function recordSavedSource(
+  session: ApiCheckSession,
+  profile: ReturnType<typeof profileSnapshot>,
+) {
+  const { apiType, apiKey, baseUrl, sourceUrl } = profile
+  if (!normalizeApiCheckSourceUrl(sourceUrl)) return
+  if (session.saved && sameProfile(session.saved, profile)) {
+    session.saved.sourceUrl = sourceUrl
+  } else {
+    session.savedSource = { apiType, apiKey, baseUrl, sourceUrl }
+  }
 }
 
 /** Keep the save warning scoped to the submitted credential and metadata. */
@@ -241,7 +257,7 @@ export function hasDraftChanges(view: DraftView, session: ApiCheckSession) {
   )
     return true
   const { origin, initialBaseUrl, saved } = session
-  const baseline: ReturnType<typeof draftSnapshot> = saved ?? {
+  const confirmed: ReturnType<typeof draftSnapshot> = saved ?? {
     sourceText: origin.sourceText,
     baseUrl: initialBaseUrl,
     apiKey: origin.apiKey,
@@ -254,6 +270,11 @@ export function hasDraftChanges(view: DraftView, session: ApiCheckSession) {
     results: [],
   }
   const { results, ...fields } = draftSnapshot(view)
+  const { savedSource } = session
+  const baseline =
+    savedSource && sameProfile(savedSource, fields)
+      ? { ...confirmed, sourceUrl: savedSource.sourceUrl }
+      : confirmed
   return (
     results.length !== baseline.results.length ||
     results.some((result, index) => result !== baseline.results[index]) ||
