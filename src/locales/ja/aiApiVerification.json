@@ -212,6 +212,25 @@
       "quotaCost": "都度課金",
       "video": "動画を生成し、再生まで最大2分待機します。停止はローカルの待機のみを終了します。サーバーのタスクは継続し、料金が発生する場合があります。"
     },
+    "modelCheck": {
+      "browse": "一覧から選択",
+      "check": "モデル一覧を確認",
+      "empty": "{{protocol}} からモデルが返されませんでした。{{model}} はそのままテストできます。",
+      "enhancementReset": "クライアントの変更により拡張 CLI シミュレーションをオフにしました。",
+      "failed": "{{protocol}} のモデル一覧を取得できませんでした。{{model}} はそのままテストできます。",
+      "lastUsed": "前回使用",
+      "loading": "{{model}} を維持し、{{protocol}} のモデル一覧を確認中…",
+      "missing": "{{protocol}} の一覧に {{model}} が見つかりません。そのままテストできます。",
+      "notSuggested": "このキーの候補に {{model}} はありません。",
+      "previous": "前回 {{protocol}} で使用したモデル",
+      "related": "同系列",
+      "resultsReset": "設定の変更により前回のテスト結果をリセットしました。",
+      "retry": "一覧を再取得",
+      "suggested": "{{model}} はこのキーの候補です。",
+      "unchecked": "{{model}} を維持しました。{{protocol}} のモデル一覧は未確認です。",
+      "use": "{{model}} に変更",
+      "variant": "{{protocol}} の一覧に {{model}} が見つかりません。同系列のモデルを選ぶか、そのままテストできます。"
+    },
     "modelSelector": {
       "discoveredModels": "検出されたモデル",
       "suggestedModels": "推奨モデル"

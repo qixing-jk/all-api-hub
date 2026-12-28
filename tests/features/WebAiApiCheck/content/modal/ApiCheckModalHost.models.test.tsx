@@ -148,11 +148,14 @@ describe("ApiCheckModalHost", () => {
     },
   )
 
-  it("auto-fetches models and preselects the first model id", async () => {
+  it("auto-fetches models and preselects the first text model", async () => {
     const user = userEvent.setup()
     vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) => {
       if (type === WebAiApiCheckMessageTypes.FetchModels) {
-        return { success: true, modelIds: ["m1", "m2"] }
+        return {
+          success: true,
+          modelIds: ["text-embedding-3-small", "m1", "m2"],
+        }
       }
       return { success: false }
     })
@@ -670,9 +673,63 @@ describe("ApiCheckModalHost", () => {
     await waitFor(() => {
       expect(
         screen.getByTestId(WEB_AI_API_CHECK_TEST_IDS.modelId),
-      ).toHaveTextContent("claude-3-5-sonnet")
+      ).toHaveTextContent("gpt-4o-mini")
     })
     expect(screen.queryByText("OpenAI result")).not.toBeInTheDocument()
+    expect(await screen.findByText(/modelCheck.missing/)).toBeVisible()
+    expect(screen.getByText(/modelCheck.resultsReset/)).toBeVisible()
+    await user.click(screen.getByRole("button", { name: /modelCheck.use/ }))
+    expect(
+      screen.getByTestId(WEB_AI_API_CHECK_TEST_IDS.modelId),
+    ).toHaveTextContent("claude-3-5-sonnet")
+  })
+
+  it("allows direct testing and keeps an edit made while checking a new protocol", async () => {
+    const user = userEvent.setup()
+    const pending = createDeferred<ApiCheckFetchModelsResponse>()
+    vi.mocked(sendWebAiApiCheckMessage).mockImplementation(
+      async (type: any, message: any) => {
+        if (type !== WebAiApiCheckMessageTypes.FetchModels)
+          return { success: false }
+        return message.apiType === "anthropic"
+          ? pending.promise
+          : { success: true, modelIds: ["original"] }
+      },
+    )
+    await openModal({
+      sourceText:
+        "Base URL: https://proxy.example.com/api\nAPI Key: sk-test-secret-fixture",
+      pageUrl: "https://example.com",
+      trigger: "contextMenu",
+    })
+    const picker = await screen.findByTestId(WEB_AI_API_CHECK_TEST_IDS.modelId)
+    await waitFor(() => expect(picker).toHaveTextContent("original"))
+    await user.click(
+      screen.getByRole("combobox", {
+        name: "webAiApiCheck:modal.fields.apiType",
+      }),
+    )
+    await user.click(screen.getByRole("option", { name: "Anthropic" }))
+    expect(await screen.findByText(/modelCheck.loading/)).toBeVisible()
+    expect(picker).toHaveTextContent("original")
+    expect(
+      within(
+        screen.getByTestId(getWebAiApiCheckProbeTestId("text-generation")),
+      ).getByRole("button", {
+        name: "aiApiVerification:verifyDialog.actions.runOne",
+      }),
+    ).toBeEnabled()
+    await user.click(picker)
+    await user.type(
+      screen.getByPlaceholderText("ui:searchableSelect.searchPlaceholder"),
+      "manual",
+    )
+    await user.click(screen.getByRole("option", { name: /useValue/ }))
+    await act(async () =>
+      pending.resolve({ success: true, modelIds: ["other"] }),
+    )
+    expect(picker).toHaveTextContent("manual")
+    expect(await screen.findByText(/modelCheck.missing/)).toBeVisible()
   })
 
   it("clears the selected model when credentials change before the next model list loads", async () => {

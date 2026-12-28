@@ -10,6 +10,7 @@ import {
   withUnfinishedProbesStopped,
 } from "~/features/Verification/api/probeState"
 import type { ProbeItemState } from "~/features/Verification/api/types"
+import { useVerificationModelSwitch } from "~/features/Verification/api/useVerificationModelSwitch"
 import { useVerificationTools } from "~/features/Verification/api/useVerificationTools"
 import { type VerificationToolRequestParams } from "~/features/Verification/api/verificationToolRequestTypes"
 import { useModelMetadataLookup } from "~/hooks/verification/useModelMetadataLookup"
@@ -88,6 +89,7 @@ function extractModelsProbeOutput(result: ApiVerificationProbeResult) {
     return null
   const output = readModelsProbeOutput(result.output)
   return {
+    incomplete: output.incomplete,
     suggestedModelId: output.suggestedModelId?.trim() || undefined,
     modelIds: output.models.map(({ id }) => id.trim()).filter(Boolean),
     firstPreviewId: output.modelIdsPreview.map((id) => id.trim()).find(Boolean),
@@ -245,6 +247,14 @@ export function useProfileVerification({
     isBlocked: !profile || !requestedModelId.trim(),
   })
 
+  const hasAnyResult = probes.some((p) => p.result !== null)
+  const { modelSwitch, recordSwitch, resetModelSwitch } =
+    useVerificationModelSwitch(
+      apiType,
+      modelId,
+      hasAnyResult,
+      requestProfileEnhanced,
+    )
   const canClose =
     !isRunning && !isAnyProbeRunning && !isPersisting && !tools.isRunning
 
@@ -252,17 +262,18 @@ export function useProfileVerification({
     apiTypeRef.current = apiType
   }, [apiType])
 
-  const hasAnyResult = probes.some((p) => p.result !== null)
   const hasApiTypeOverride = Boolean(profile && apiType !== profile.apiType)
   const savedApiTypeLabel = profile
     ? getApiVerificationApiTypeLabel(t, profile.apiType)
     : ""
 
   const {
+    catalogIds,
     modelOptions,
-    setModelOptions,
+    incompleteCatalog,
+    acceptProbeModels,
+    clearSimulatedCatalog,
     isFetchingModels,
-    setFetchModelsDiagnostic,
     fetchModelsError,
     fetchedModelCount,
     fetchModels,
@@ -278,6 +289,7 @@ export function useProfileVerification({
 
   useEffect(() => {
     reset()
+    resetModelSwitch()
     setActiveProbeIds(new Set())
     persistenceLeases.current.clear()
     setIsPersisting(false)
@@ -321,6 +333,7 @@ export function useProfileVerification({
   }, [
     beginHistoryContext,
     resetHistoryContext,
+    resetModelSwitch,
     fetchModels,
     cancelModelDiscovery,
     resetModelDiscovery,
@@ -414,9 +427,11 @@ export function useProfileVerification({
         const modelsOutput = extractModelsProbeOutput(probeResult)
         if (modelsOutput) {
           const discoveredModels = modelsOutput.modelIds
-          if (discoveredModels.length) {
-            setModelOptions((current) =>
-              current.length > 0 ? current : discoveredModels,
+          if (probeResult.status === API_VERIFICATION_PROBE_STATUSES.Pass) {
+            acceptProbeModels(
+              discoveredModels,
+              modelsOutput.incomplete,
+              requestProfile !== API_VERIFICATION_REQUEST_PROFILES.Default,
             )
           }
           const suggested = modelsOutput.suggestedModelId ?? discoveredModels[0]
@@ -577,7 +592,9 @@ export function useProfileVerification({
     concurrency,
     isRunning,
     apiType,
+    modelSwitch,
     setApiType: (next: ApiVerificationApiType) => {
+      recordSwitch(next)
       setShowRequestProfileHint(false)
       setApiType(next)
     },
@@ -590,6 +607,7 @@ export function useProfileVerification({
         requestProfile === API_VERIFICATION_REQUEST_PROFILES.Default
       )
         return
+      clearSimulatedCatalog()
       setRequestProfileEnhanced(next)
       setPersistedSummary(null)
       replaceProbes(buildProbeState(apiType, null, modelModality))
@@ -598,8 +616,9 @@ export function useProfileVerification({
       if (!canClose) return
       setShowRequestProfileHint(false)
       const nextApiType = getVerificationRequestProfileApiType(next) ?? apiType
+      clearSimulatedCatalog()
+      recordSwitch(nextApiType, true)
       if (nextApiType !== apiType) {
-        setModelId("")
         resetModelDiscovery()
         void fetchModels(nextApiType)
       }
@@ -613,10 +632,11 @@ export function useProfileVerification({
     setModelId,
     verificationMode,
     setVerificationMode,
+    catalogIds,
     modelOptions,
-    setModelOptions,
+    incompleteCatalog,
+    resetModelDiscovery,
     isFetchingModels,
-    setFetchModelsDiagnostic,
     fetchModelsError,
     fetchedModelCount,
     isPersisting,

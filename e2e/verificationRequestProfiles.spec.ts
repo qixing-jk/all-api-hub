@@ -227,7 +227,10 @@ test("ordinary probes can opt into actual CLI headers and return to ordinary req
   const server = http.createServer(async (request, response) => {
     if (request.method !== "POST") {
       response.writeHead(200, { "Content-Type": "application/json" })
-      response.end(JSON.stringify({ data: [{ id: "gpt-test" }] }))
+      const id = request.headers["anthropic-version"]
+        ? "claude-other"
+        : "gpt-test"
+      response.end(JSON.stringify({ data: [{ id }] }))
       return
     }
     const chunks = []
@@ -388,6 +391,7 @@ test("ordinary probes can opt into actual CLI headers and return to ordinary req
       { apiKey: undefined, bearer: "Bearer synthetic-key" },
     ])
     expect(captures[4]).toMatchObject({
+      body: { model: "gpt-test" },
       path: "/v1/messages?beta=true",
       headers: {
         "user-agent": "claude-cli/2.1.306 (external, cli)",

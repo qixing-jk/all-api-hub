@@ -58,6 +58,12 @@ export function readModelsProbeOutput(output: unknown) {
       )
     : legacyIds.map((id) => ({ id }))
   return {
+    incomplete: Boolean(
+      record.pagination?.truncated ||
+      record.pagination?.partialError ||
+      (typeof record.modelCount === "number" &&
+        record.modelCount > models.length),
+    ),
     modelCount:
       typeof record.modelCount === "number" ? record.modelCount : models.length,
     suggestedModelId:

@@ -29,7 +29,7 @@ function renderProbe(result: ApiVerificationProbeResult | null) {
         },
       ]}
       isRunningAll={false}
-      isFetchingModels={false}
+      waitingForModel={false}
       onRunProbe={vi.fn()}
       onStopProbe={vi.fn()}
     />,

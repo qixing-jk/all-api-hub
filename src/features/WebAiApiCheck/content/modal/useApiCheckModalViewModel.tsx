@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
+import { useVerificationModelSwitch } from "~/features/Verification/api/useVerificationModelSwitch"
 import { useVerificationTools } from "~/features/Verification/api/useVerificationTools"
 import { type VerificationToolRequestParams } from "~/features/Verification/api/verificationToolRequestTypes"
 import {
@@ -169,7 +170,7 @@ export function useApiCheckModalViewModel() {
   const {
     modelId,
     setModelId,
-    modelIdsOptions,
+    modelIds,
     isFetchingModels,
     fetchModelsError,
     fetchedModelCount,
@@ -279,6 +280,18 @@ export function useApiCheckModalViewModel() {
     runPelicanRequest: runPelicanInBackground,
   })
 
+  const { modelSwitch, recordSwitch, resetModelSwitch } =
+    useVerificationModelSwitch(
+      apiType,
+      modelId,
+      hasAnyResult,
+      requestProfileEnhanced,
+    )
+  const trimmedBaseUrl = baseUrl.trim()
+  const trimmedApiKey = apiKey.trim()
+  useEffect(() => {
+    resetModelSwitch()
+  }, [trimmedBaseUrl, trimmedApiKey, isOpen, resetModelSwitch])
   const canClose =
     !isRunningAll && !isAnyProbeRunning && !verificationTools.isRunning
   const matchesProbeTarget = (result: ApiVerificationProbeResult) =>
@@ -289,7 +302,8 @@ export function useApiCheckModalViewModel() {
     !verificationTools.isRunning
   const isRunAllActionDisabled =
     isStoppingRunAll ||
-    (!isRunningAll && (isFetchingModels || isAnyProbeRunning))
+    (!isRunningAll &&
+      ((isFetchingModels && !modelId.trim()) || isAnyProbeRunning))
   const hasProfileMetadataInput =
     selectedTagIds.length > 0 ||
     !!notes.trim() ||
@@ -349,6 +363,7 @@ export function useApiCheckModalViewModel() {
       setIsProfileOptionsOpen(!nextBaseUrl || !nextApiKey)
 
       setApiKeyVisible(true)
+      resetModelSwitch()
       resetModelList({ clearSelection: true })
       setValidationError(null)
       resetProbeState(apiType)
@@ -401,6 +416,7 @@ export function useApiCheckModalViewModel() {
     resetAutoFetchMarker,
     resetBaseUrlHistorySuggestions,
     resetModelList,
+    resetModelSwitch,
     resetProbeState,
     setHistoryPrefilledFetchKey,
     updateBaseUrl,
@@ -512,7 +528,8 @@ export function useApiCheckModalViewModel() {
       requestProfileEnhanced,
       modelId,
       modelModality,
-      modelIdsOptions,
+      modelSwitch,
+      modelIds,
       tags,
       selectedTagIds,
       notes,
@@ -552,7 +569,7 @@ export function useApiCheckModalViewModel() {
       setApiKey,
       setApiKeyVisible,
       setApiType: (next: ApiVerificationApiType) => {
-        if (next !== selectedApiType) resetModelList({ clearSelection: true })
+        recordSwitch(next)
         setApiType(next)
       },
       matchesProbeTarget,
@@ -585,6 +602,7 @@ export function useApiCheckModalViewModel() {
         if (!canClose) return
         const nextApiType =
           getVerificationRequestProfileApiType(next) ?? selectedApiType
+        recordSwitch(nextApiType, true)
         prevApiTypeRef.current = nextApiType
         setApiType(nextApiType)
         setRequestProfileEnhanced(false)

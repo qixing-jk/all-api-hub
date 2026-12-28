@@ -194,6 +194,8 @@ This check does not launch Claude Code, Codex, Gemini CLI, or another program. I
 
 Selecting a client sets its default API type; you can then change the protocol manually and choose a test. Under **`Test mode`**, choose **`Streaming`** (the default) or **`Non-streaming`**. Results show the selected mode, and failures do not trigger an automatic mode switch. Opening the shortcut does not start a test.
 
+Switching API types or simulated clients keeps the current model ID. If it’s missing from the list, test the ID directly, try a related model or choose another from the list. Retry if the list is empty or fails to load. When you return to an API type, click the last model shown below the field to restore it. This shortcut lasts until the dialog closes.
+
 ### 3. Open in Model List
 
 After clicking **`Open in Model List`**, the model list page uses the current API credential as its data source. This lets you view the model catalog and verify model availability without first creating a site account.
