@@ -24,7 +24,6 @@ import {
   CHECKIN_FEEDBACK_ISSUE_LIMITS,
   CHECKIN_FEEDBACK_ISSUE_URL,
   checkInFeedbackComposerKey,
-  isCheckInFeedbackComposer,
   type GitHubFeedbackHint,
 } from "./githubIssue"
 
@@ -44,13 +43,18 @@ const acknowledgements = new Map<number, (presented?: boolean) => void>()
 
 // Cancel unsent retries and stale storage reads as soon as dismissal starts.
 // Keep the cancellation until tab closure even if session removal fails.
-const replays = new Map<number, AbortController>()
+type Replay = {
+  controller: AbortController
+  composerKey?: string
+  initialBlank?: boolean
+}
+const replays = new Map<number, Replay>()
 
 /** Share cancellation between tab updates and the content script's dismissal. */
 function replayForTab(tabId: number) {
   let replay = replays.get(tabId)
   if (!replay) {
-    replay = new AbortController()
+    replay = { controller: new AbortController() }
     replays.set(tabId, replay)
   }
   return replay
@@ -96,22 +100,29 @@ export async function openCheckInFeedbackIssueTab(
   const key = keyForTab(tab.id)
   replays.delete(tab.id)
   const expiresAt = Date.now() + CHECKIN_FEEDBACK_ISSUE_LIMITS.hintLifetimeMs
-  let armed =
-    hasAlarmsAPI() &&
-    (await setSessionStorageValues({
-      [key]: {
-        hint: { report: hint.report, feedback: hint.feedback },
-        expiresAt,
-        composerKey,
-      },
-    }))
-  if (armed) {
-    replayForTab(tab.id)
+  let armed = false
+  if (hasAlarmsAPI()) {
+    // An interrupted worker may leave an empty alarm, never an unscheduled report.
+    replays.set(tab.id, {
+      controller: new AbortController(),
+      composerKey,
+      initialBlank: true,
+    })
     try {
       await createAlarm(key, { when: expiresAt })
+      armed = await setSessionStorageValues({
+        [key]: {
+          hint: { report: hint.report, feedback: hint.feedback },
+          expiresAt,
+          composerKey,
+        },
+      })
     } catch {
-      await dismissCheckInFeedbackTabHint(tab.id).catch(() => {})
-      armed = false
+      // Opening the page for manual paste remains available.
+    }
+    if (!armed) {
+      replays.delete(tab.id)
+      await clearAlarm(key).catch(() => {})
     }
   }
   const delivery = armed ? waitForPresentation(tab.id) : Promise.resolve(false)
@@ -127,7 +138,9 @@ export async function openCheckInFeedbackIssueTab(
 
 /** Stop replay synchronously, including while the session write is pending. */
 export async function dismissCheckInFeedbackTabHint(tabId: number) {
-  replayForTab(tabId).abort()
+  const replay = replayForTab(tabId)
+  replay.controller.abort()
+  delete replay.composerKey
   await removeStoredHint(tabId)
 }
 
@@ -153,15 +166,19 @@ async function showHint(tabId: number, url: string, signal: AbortSignal) {
   } catch {
     return
   }
-  // The tab is initially created blank, before the worker starts navigation.
-  if (page.href === "about:blank") return
+  const replay = replays.get(tabId)
+  if (replay?.initialBlank && page.href === "about:blank") return
+  if (replay) replay.initialBlank = false
   const composerKey = checkInFeedbackComposerKey(url)
   const login = isLoginPage(page)
-  const leaving = !composerKey && !login
+  const leaving =
+    !login &&
+    (!composerKey ||
+      (replay?.composerKey !== undefined && composerKey !== replay.composerKey))
   // Known tabs can be retired by key immediately. After a worker restart,
   // avoid writing to storage for every unrelated navigation in the browser.
   let pending: PendingHint | undefined
-  if (!leaving || !replays.has(tabId)) {
+  if (!leaving || !replay?.composerKey) {
     const key = keyForTab(tabId)
     const values = await getSessionStorageValues(key).catch(async (error) => {
       if (leaving) await removeStoredHint(tabId)
@@ -169,6 +186,7 @@ async function showHint(tabId: number, url: string, signal: AbortSignal) {
     })
     pending = values[key] as PendingHint | undefined
     if (!pending) return
+    if (!replay) replayForTab(tabId).composerKey = pending.composerKey
   }
   if (!pending || !composerKey || pending.composerKey !== composerKey) {
     acknowledgements.get(tabId)?.()
@@ -190,7 +208,7 @@ async function showHint(tabId: number, url: string, signal: AbortSignal) {
     return
   }
   if (signal.aborted) return
-  const retrySignal = replayForTab(tabId).signal
+  const retrySignal = replayForTab(tabId).controller.signal
   if (retrySignal.aborted) return
   const result = await sendTabMessageWithRetry<{ presented: boolean }>(
     tabId,
@@ -212,6 +230,11 @@ export function setupCheckInFeedbackTabHints() {
   const stopExpiry = hasAlarmsAPI()
     ? onAlarm(async ({ name }) => {
         if (!name.startsWith(CHECKIN_FEEDBACK_TAB_HINT_PREFIX)) return
+        const tabId = Number(
+          name.slice(CHECKIN_FEEDBACK_TAB_HINT_PREFIX.length),
+        )
+        replays.get(tabId)?.controller.abort()
+        replays.delete(tabId)
         await removeSessionStorageValues(name)
       })
     : undefined
@@ -221,7 +244,15 @@ export function setupCheckInFeedbackTabHints() {
     if (!url) return
     const previous = inFlight.get(tabId)
     previous?.controller.abort()
-    if (tab.status === "loading" && isCheckInFeedbackComposer(url)) return
+    if (tab.status === "loading") {
+      const composerKey = checkInFeedbackComposerKey(url)
+      const replay = replays.get(tabId)
+      if (
+        composerKey &&
+        (!replay?.composerKey || replay.composerKey === composerKey)
+      )
+        return
+    }
     const controller = new AbortController()
     // Stop pending sends immediately, but let a previous navigation finish
     // clearing the session key before another composer can read it.

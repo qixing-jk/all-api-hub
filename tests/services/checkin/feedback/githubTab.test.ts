@@ -12,6 +12,7 @@ import {
   setupCheckInFeedbackTabHints,
 } from "~/services/checkin/feedback/githubTab"
 import { CHECKIN_FEEDBACK_TAB_HINT_PREFIX } from "~/services/core/storageKeys"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 
 const url = `${CHECKIN_FEEDBACK_ISSUE_URL}?template=${CHECKIN_FEEDBACK_ISSUE_TEMPLATE}`
 const hint = {
@@ -169,7 +170,21 @@ describe("GitHub feedback tab guidance", () => {
     removed(73)
     expect(browser.storage.session.remove).toHaveBeenCalledOnce()
   })
-  it("removes the report and opens the tab without guidance if alarm creation fails", async () => {
+  it("never stores the report before the expiry alarm is registered", async () => {
+    const alarm = createDeferred<void>()
+    vi.stubGlobal("browser", {
+      ...browser,
+      alarms: { ...browser.alarms, create: vi.fn(() => alarm.promise) },
+    })
+    const opening = openCheckInFeedbackIssueTab(url, hint)
+    await vi.waitFor(() => expect(browser.alarms.create).toHaveBeenCalledOnce())
+    expect(browser.storage.session.set).not.toHaveBeenCalled()
+    alarm.resolve()
+    await opening
+    expect(Object.keys(values)).toHaveLength(1)
+  })
+
+  it("opens without storing the report if alarm creation fails", async () => {
     vi.mocked(browser.alarms.create).mockRejectedValueOnce(
       new Error("unavailable"),
     )
@@ -179,6 +194,7 @@ describe("GitHub feedback tab guidance", () => {
     const { delivery } = await openCheckInFeedbackIssueTab(url, hint)
     await expect(delivery).resolves.toBe(false)
     expect(browser.tabs.update).toHaveBeenCalledWith(73, { url, active: true })
+    expect(browser.storage.session.set).not.toHaveBeenCalled()
     expect(values).toEqual({})
     expect(browser.alarms.clear).toHaveBeenCalledOnce()
   })
@@ -355,6 +371,42 @@ describe("GitHub feedback tab guidance", () => {
       ]),
     )
     expect(browser.tabs.sendMessage).not.toHaveBeenCalled()
+  })
+
+  it.each(["about:blank", url + "&site-url=another"])(
+    "retires a draft before any fallible read when leaving the original composer for %s",
+    async (destination) => {
+      cleanup = setupCheckInFeedbackTabHints()
+      const { delivery } = await openCheckInFeedbackIssueTab(url, hint)
+      updated(73, { status: "complete" }, { url })
+      await expect(delivery).resolves.toBe(true)
+      vi.mocked(browser.tabs.sendMessage).mockClear()
+      const read = vi.mocked(browser.storage.session.get)
+      read.mockClear().mockRejectedValueOnce(new Error("unavailable"))
+      updated(73, { url: destination }, { status: "loading" })
+      await vi.waitFor(() => expect(values).toEqual({}))
+      expect(read).not.toHaveBeenCalled()
+      updated(73, { status: "complete" }, { url })
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(
+        JSON.stringify(vi.mocked(browser.tabs.sendMessage).mock.calls),
+      ).not.toContain("diagnostics")
+    },
+  )
+
+  it("recovers the original form identity when a suspended worker resumes", async () => {
+    cleanup = setupCheckInFeedbackTabHints()
+    await openCheckInFeedbackIssueTab(url, hint)
+    const key = `${CHECKIN_FEEDBACK_TAB_HINT_PREFIX}94`
+    values[key] = values[`${CHECKIN_FEEDBACK_TAB_HINT_PREFIX}73`]
+    updated(94, { status: "complete" }, { url })
+    await vi.waitFor(() =>
+      expect(browser.tabs.sendMessage).toHaveBeenCalledOnce(),
+    )
+    vi.mocked(browser.storage.session.get).mockClear()
+    updated(94, { url: url + "&summary=different" }, {})
+    await vi.waitFor(() => expect(values[key]).toBeUndefined())
+    expect(browser.storage.session.get).not.toHaveBeenCalled()
   })
 
   it("allows reordered fields but retires a different prefilled report", async () => {
