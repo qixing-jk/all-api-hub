@@ -21,6 +21,7 @@ type UnauthorizedFallbackParams<TMode extends string, TResult> = {
 
 type UnauthorizedFallbackFetchParams<TMode extends string> = {
   requestHeaders?: Record<string, string>
+  retryUnauthorized?: boolean
   initialMode: TMode
   fallbackMode: TMode
   replaceCredential: (request: Request, mode: TMode) => Request
@@ -94,6 +95,7 @@ export function createUnauthorizedFallbackFetch<TMode extends string>(
     if (params.initialMode === params.fallbackMode) {
       return fetch(params.replaceCredential(request, params.fallbackMode))
     }
+    if (params.retryUnauthorized === false) return fetch(request)
 
     const response = await fetch(request.clone())
     if (response.status !== 401) return response

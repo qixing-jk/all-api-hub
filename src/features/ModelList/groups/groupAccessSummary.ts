@@ -1,4 +1,7 @@
-import { MODEL_MANAGEMENT_SOURCE_KINDS } from "~/features/ModelList/catalog/modelManagementSources"
+import {
+  MODEL_LIST_GROUP_SEMANTICS,
+  MODEL_MANAGEMENT_SOURCE_KINDS,
+} from "~/features/ModelList/catalog/modelManagementSources"
 import type { PreparedModelListSource } from "~/features/ModelList/catalog/sourcePreparation"
 
 /** Compares normalized ratio maps without relying on object identity. */
@@ -27,7 +30,11 @@ export function summarizeModelListGroupAccess(params: {
   let matchingContextCount = 0
   const repairByAccount = new Map<string, boolean>()
   for (const prepared of params.sources) {
-    const canRepair = prepared.canRepairGroupSelection
+    // A missing public quote cannot invalidate an inclusion or exclusion.
+    const canRepair =
+      prepared.canRepairGroupSelection &&
+      prepared.source.groupSemantics !==
+        MODEL_LIST_GROUP_SEMANTICS.PUBLIC_CANDIDATES
     if (
       !params.usesAccountContexts ||
       prepared.source.kind !== MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT

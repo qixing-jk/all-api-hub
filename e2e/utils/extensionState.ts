@@ -420,3 +420,40 @@ export async function holdExtensionWindowNavigation(
     )
   }
 }
+
+/** Let Playwright intercept the initial document of a tab opened by extension UI. */
+export async function holdExtensionTabNavigation(
+  context: BrowserContext,
+  targetUrl: string,
+) {
+  const openedTabs = new WeakMap<Page, Promise<Page>>()
+  await context.exposeBinding(
+    "__testTabNavigation",
+    async ({ page }, phase: "prepare" | "attached") => {
+      if (phase === "prepare") {
+        const opened = context.waitForEvent("page")
+        // Context teardown may reject this if tab creation itself fails.
+        void opened.catch(() => {})
+        openedTabs.set(page, opened)
+        return
+      }
+      const opened = openedTabs.get(page)
+      if (!opened) throw new Error("Extension tab navigation was not prepared")
+      await opened
+      openedTabs.delete(page)
+    },
+  )
+  await context.addInitScript((url) => {
+    const scope = globalThis as any
+    const tabs = scope.chrome?.tabs
+    if (!tabs?.create) return
+    const create = tabs.create.bind(tabs)
+    tabs.create = async (options: Record<string, unknown>) => {
+      if (options.url !== url) return create(options)
+      await scope.__testTabNavigation("prepare")
+      const opened = await create({ ...options, url: "about:blank" })
+      await scope.__testTabNavigation("attached")
+      return tabs.update(opened.id, { url: options.url })
+    }
+  }, targetUrl)
+}

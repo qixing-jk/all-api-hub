@@ -69,17 +69,17 @@ function SearchResultItem({
     <CommandItem
       value={item.id}
       onSelect={onSelect}
-      className="gap-y-density-3 items-start gap-x-3"
+      className="items-start gap-x-3 gap-y-density-3"
     >
-      <div className="text-muted-foreground pt-0.5">{getIconForItem(item)}</div>
+      <div className="pt-0.5 text-muted-foreground">{getIconForItem(item)}</div>
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-medium">{item.title}</div>
         {item.description ? (
-          <div className="text-muted-foreground truncate text-xs">
+          <div className="truncate text-xs text-muted-foreground">
             {item.description}
           </div>
         ) : null}
-        <div className="text-faint-foreground truncate text-xs">
+        <div className="truncate text-xs text-faint-foreground in-[.dark[data-theme-preset=default]]:text-secondary-foreground/75">
           {item.breadcrumbs.join(" / ")}
         </div>
       </div>
@@ -203,7 +203,7 @@ export function OptionsSearchDialog({
               ))}
             </CommandGroup>
           ) : (
-            <div className="gap-y-density-2 py-density-8 flex min-h-[280px] flex-col items-center justify-center gap-x-2 px-6 text-center">
+            <div className="flex min-h-[280px] flex-col items-center justify-center gap-x-2 gap-y-density-2 px-6 py-density-8 text-center">
               <SearchIcon className="h-5 w-5 opacity-50" />
               <div className="text-sm font-medium">
                 {t("optionsSearch.idleTitle")}
@@ -213,7 +213,7 @@ export function OptionsSearchDialog({
           )
         ) : (
           <CommandEmpty>
-            <div className="gap-y-density-2 py-density-8 flex flex-col items-center gap-x-2 px-6 text-center">
+            <div className="flex flex-col items-center gap-x-2 gap-y-density-2 px-6 py-density-8 text-center">
               <SearchIcon className="h-5 w-5 opacity-50" />
               <div className="text-sm font-medium">
                 {t("optionsSearch.emptyTitle")}

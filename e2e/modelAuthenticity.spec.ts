@@ -22,6 +22,9 @@ import { serveFingerprintBanks } from "~~/e2e/utils/verificationResultContract"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 import { digits } from "~~/tests/services/modelQuality/mockFingerprints"
 
+// Start with the fixture's language and empty banks, then exercise cache reuse on reload.
+test.use({ isolatedProfile: true })
+
 const DESKTOP = { width: 1440, height: 1000 }
 const identityDetail = (page: Page) =>
   page.locator("[data-verification-detail]:visible")
@@ -383,12 +386,14 @@ test("model authenticity is opt-in and ties findings to observed signals", async
     const before = generations
     await check.click()
     await expect(detail).toContainText("未发送生成请求")
-    await expect(header).toContainText("不支持")
+    await expect(header).toContainText("未收录")
     await expect(detail).not.toContainText("预计发送")
     await expect(details).toHaveCount(0)
     expect(bankReads).toEqual([])
     expect(generations).toBe(before)
-    await expectInlineRetry()
+    await expect(
+      detail.getByRole("button", { name: "重新检查覆盖（0 请求）" }),
+    ).toBeVisible()
     await checkRail(RAIL.Neutral)
     await capture("unsupported")
     // Both snapshots survive page reload. A failed refresh must not evict either.
