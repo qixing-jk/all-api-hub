@@ -3,6 +3,7 @@ import type { BrowserContext, Locator, Page, Route } from "@playwright/test"
 import { OPTIONS_PAGE_PATH, POPUP_PAGE_PATH } from "~/constants/extensionPages"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { TEMP_CONTEXT_MODES } from "~/constants/tempContextMode"
+import { INTERNAL_TAB_STORAGE_KEY_PREFIX } from "~/services/core/storageKeys"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import {
   E2E_NEW_API_RC22_AUTH,
@@ -82,6 +83,39 @@ const scenarios = {
 } as const
 
 type OAuthScenario = (typeof scenarios)[keyof typeof scenarios][number]
+
+/** Model a persisted internal tab without racing the detection pool's cleanup timer. */
+async function prependInternalTab(page: Page, replacementUrl: string) {
+  const [internal, id] = await Promise.all([
+    page.context().waitForEvent("page"),
+    page.evaluate(async (prefix) => {
+      const current = await chrome.tabs.getCurrent()
+      const tab = await chrome.tabs.create({
+        windowId: current?.windowId,
+        index: 0,
+        active: false,
+        url: "about:blank",
+      })
+      if (tab.id == null) throw new Error("Missing temporary tab ID")
+      await chrome.storage.local.set({ [prefix + tab.id]: true })
+      return tab.id
+    }, INTERNAL_TAB_STORAGE_KEY_PREFIX),
+  ])
+  await internal.goto(origin + "/#internal")
+  const { tabs, ownership } = await page.evaluate(
+    async ({ action, id, url }) => ({
+      tabs: await chrome.tabs.query({ currentWindow: true, url }),
+      ownership: await chrome.runtime.sendMessage({ action, tabIds: [id] }),
+    }),
+    { action: RuntimeActionIds.GetInternalTabIds, id, url: origin + "/*" },
+  )
+  expect(ownership).toEqual({ success: true, tabIds: [id] })
+  expect(tabs[0]).toMatchObject({ id, active: false })
+  expect(tabs.slice(1)).toContainEqual(
+    expect.objectContaining({ url: replacementUrl, active: false }),
+  )
+  return internal
+}
 
 /** Change the page just before delivering one selected top-frame message. */
 async function beforeNextTabMessage(
@@ -681,11 +715,16 @@ function registerOAuthScenario(scenario: OAuthScenario) {
         const previous = site
         await previous.goto("about:blank")
         site = await context.newPage()
-        await site.goto(origin)
-        // An auto-detection tab can still be open ahead of the user page.
+        const withInternalTab =
+          scenario === "missing-receiver-replacement-error-temp-tab"
+        await site.goto(withInternalTab ? origin + "/#replacement" : origin)
         await page.bringToFront()
-        let reloads = 0
-        site.on("domcontentloaded", () => reloads++)
+        const internal = withInternalTab
+          ? await prependInternalTab(page, site.url())
+          : undefined
+        const reloads = { user: 0, internal: 0 }
+        site.on("domcontentloaded", () => reloads.user++)
+        internal?.on("domcontentloaded", () => reloads.internal++)
         await page.evaluate((read) => {
           chrome.tabs.sendMessage = new Proxy(chrome.tabs.sendMessage, {
             apply(send, target, args) {
@@ -700,13 +739,18 @@ function registerOAuthScenario(scenario: OAuthScenario) {
         await expect(dialog.getByRole("alert")).toContainText(
           "We can’t confirm",
         )
-        expect(reloads).toBe(1)
+        expect(reloads).toEqual({ user: 1, internal: 0 })
         await openSelectedSite(previous)
         await previous.bringToFront()
         tracking.reconnecting = true
         await button("Reconnect website session").click()
         await expect(name).toBeEnabled()
         expect(tracking.reconnectTab).toBe(site.url())
+        if (internal) {
+          expect(internal.isClosed()).toBe(false)
+          expect(reloads.internal).toBe(0)
+          await internal.close()
+        }
         return
       }
       if (scenario === "missing-receiver-replacement-protection") {
