@@ -23,7 +23,10 @@ it("keeps hidden APIONE models available for API checks and key recovery", () =>
   const { result } = renderHook(() =>
     useModelListVerificationWorkflow({
       selectedSource: source,
-      sourceCapabilities: source.capabilities,
+      sourceCapabilities: {
+        ...source.capabilities,
+        supportsCurrencyPricing: source.capabilities.supportsCurrencyPricing,
+      },
       displayedModels: [],
       pricingContexts: [],
       pricingData: pricing,
@@ -47,7 +50,11 @@ it("uses only the CLI row's own APIONE catalog in the all-account view", () => {
     (includeAccount) =>
       useModelListVerificationWorkflow({
         selectedSource,
-        sourceCapabilities: selectedSource.capabilities,
+        sourceCapabilities: {
+          ...selectedSource.capabilities,
+          supportsCurrencyPricing:
+            selectedSource.capabilities.supportsCurrencyPricing,
+        },
         displayedModels: [],
         pricingContexts: includeAccount
           ? [other, { account, pricing }]
