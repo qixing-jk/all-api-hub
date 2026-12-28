@@ -39,6 +39,7 @@ const scenarios = [
   "missing-receiver-replacement-protection",
   "missing-receiver-replacement-error",
   "navigation-protection",
+  "foreign-navigation-protection",
   "blocked-parser",
   "blocked-parser-protection",
   "reload-blocked-parser",
@@ -69,6 +70,40 @@ const scenarios = [
   "login",
   "callback-rejected",
 ] as const
+
+/** Change the page just before delivering one selected top-frame message. */
+async function beforeNextTabMessage(
+  page: Page,
+  action: string,
+  before: () => Promise<void>,
+) {
+  await page.exposeFunction("beforeTabMessage", before)
+  await page.evaluate((action) => {
+    chrome.tabs.sendMessage = new Proxy(chrome.tabs.sendMessage, {
+      apply(send, target, args) {
+        if (args[1]?.action !== action) return Reflect.apply(send, target, args)
+        chrome.tabs.sendMessage = send
+        return (
+          globalThis as typeof globalThis & {
+            beforeTabMessage(): Promise<void>
+          }
+        )
+          .beforeTabMessage()
+          .then(() => Reflect.apply(send, target, args))
+      },
+    })
+  }, action)
+}
+
+async function activeTabUrl(page: Page) {
+  return page.evaluate(async () => {
+    const [active] = await chrome.tabs.query({
+      active: true,
+      currentWindow: true,
+    })
+    return active?.url
+  })
+}
 
 /** Observe the first recovery's real completion even when the UI stops waiting for it. */
 async function observeRecovery(page: Page) {
@@ -198,7 +233,7 @@ async function setupOAuthRoutes(
       }
       if (
         scenario === "cancel-recovery" ||
-        scenario === "navigation-protection" ||
+        scenario.endsWith("navigation-protection") ||
         scenario === "expired" ||
         scenario === "switched" ||
         scenario === "login"
@@ -451,27 +486,14 @@ for (const scenario of scenarios) {
       }
       if (scenario === "redirect-slow-image") {
         // Change the actual SPA route after the tab snapshot, while the image is pending.
-        await page.exposeFunction("changeDashboardRoute", () =>
-          site.evaluate(() =>
-            history.replaceState(null, "", "/dashboard?account=1"),
-          ),
+        await beforeNextTabMessage(
+          page,
+          RuntimeActionIds.ContentGetDocumentState,
+          () =>
+            site.evaluate(() =>
+              history.replaceState(null, "", "/dashboard?account=1"),
+            ),
         )
-        await page.evaluate((read) => {
-          chrome.tabs.sendMessage = new Proxy(chrome.tabs.sendMessage, {
-            apply(send, target, args) {
-              if (args[1]?.action !== read)
-                return Reflect.apply(send, target, args)
-              chrome.tabs.sendMessage = send
-              return (
-                globalThis as typeof globalThis & {
-                  changeDashboardRoute(): Promise<void>
-                }
-              )
-                .changeDashboardRoute()
-                .then(() => Reflect.apply(send, target, args))
-            },
-          })
-        }, RuntimeActionIds.ContentGetDocumentState)
       }
       let blockOptions = scenario === "options-open-failed"
       if (blockOptions)
@@ -580,17 +602,7 @@ for (const scenario of scenarios) {
           .poll(() => site.evaluate(() => document.visibilityState))
           .toBe("visible")
         if (previous)
-          await expect
-            .poll(() =>
-              page.evaluate(async () => {
-                const [active] = await chrome.tabs.query({
-                  active: true,
-                  currentWindow: true,
-                })
-                return active?.url
-              }),
-            )
-            .toBe(site.url())
+          await expect.poll(() => activeTabUrl(page)).toBe(site.url())
       }
       const checkProtection = async (previous?: Page) => {
         gates.checking.resolve()
@@ -769,33 +781,35 @@ for (const scenario of scenarios) {
         )
         expect(ready).toBe(true)
       }
-      if (scenario === "navigation-protection") {
+      const foreign = "https://other-oauth-flow.example.invalid"
+      const foreignRequests: string[] = []
+      if (scenario.endsWith("navigation-protection")) {
         // Commit a new document after the old one passed the page checks.
-        await page.exposeFunction("navigateBeforePreparation", async () => {
-          gates.checking.resolve()
-          await pendingPage()
-          await site.waitForLoadState("load")
-        })
-        await page.evaluate((prepare) => {
-          chrome.tabs.sendMessage = new Proxy(chrome.tabs.sendMessage, {
-            apply(send, target, args) {
-              if (args[1]?.action !== prepare)
-                return Reflect.apply(send, target, args)
-              chrome.tabs.sendMessage = send
-              return (
-                globalThis as typeof globalThis & {
-                  navigateBeforePreparation(): Promise<void>
-                }
-              )
-                .navigateBeforePreparation()
-                .then(() => Reflect.apply(send, target, args))
-            },
-          })
-        }, RuntimeActionIds.ContentPrepareNewApiTokenSession)
+        await beforeNextTabMessage(
+          page,
+          RuntimeActionIds.ContentPrepareNewApiTokenSession,
+          async () => {
+            gates.checking.resolve()
+            if (scenario === "foreign-navigation-protection") {
+              await context.route(foreign + "/**", (route) => {
+                const path = new URL(route.request().url()).pathname
+                if (path.startsWith("/api/")) foreignRequests.push(path)
+                return route.fulfill({
+                  contentType: "text/html",
+                  body: '<form id="challenge-form"></form>',
+                })
+              })
+              await site.goto(foreign + "/guard")
+              return
+            }
+            await pendingPage()
+            await site.waitForLoadState("load")
+          },
+        )
       }
       tracking.active = true
       await button("Verify and create token").click()
-      if (scenario === "navigation-protection") {
+      if (scenario.endsWith("navigation-protection")) {
         await expect
           .poll(
             async () =>
@@ -805,7 +819,27 @@ for (const scenario of scenarios) {
           .toBe(true)
         expect(counts.refresh).toBe(0)
         await expect(name).toHaveValue("My draft")
-        await checkProtection()
+        if (scenario === "foreign-navigation-protection") {
+          await expect(site).toHaveURL(foreign + "/guard")
+          await expect(dialog.getByRole("alert")).toContainText(
+            "We can’t confirm",
+          )
+          expect(foreignRequests).toEqual([])
+          expect(counts).toEqual({
+            state: 0,
+            callback: 0,
+            issue: 0,
+            refresh: 0,
+            logout: 0,
+          })
+          // Offer a matching tab in this window even if auto-detection left one elsewhere.
+          const originalSite = await context.newPage()
+          await originalSite.goto(origin + "/other")
+          await site.bringToFront()
+          await expect.poll(() => activeTabUrl(page)).toBe(site.url())
+          await button("Open site page").click()
+          await expect.poll(() => activeTabUrl(page)).toBe(originalSite.url())
+        } else await checkProtection()
         return
       }
       if (scenario === "reload-blocked-parser") {

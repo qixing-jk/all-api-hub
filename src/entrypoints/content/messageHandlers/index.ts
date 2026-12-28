@@ -61,8 +61,10 @@ import {
 import { detectCapChallengePage } from "./utils/capGuard"
 import { detectCloudflareChallengePage } from "./utils/cloudflareGuard"
 
-/** A same-origin navigation can replace the document after the tab checks. */
-function checkTokenRecoveryPage() {
+/** Navigation can replace the page after the tab checks. Only report the site's own challenges. */
+function checkTokenRecoveryPage(expectedOrigin: unknown) {
+  if (expectedOrigin !== location.origin)
+    throw new NewApiTokenSessionError(SESSION_ERRORS.UNAVAILABLE)
   if (
     detectCapChallengePage().isChallenge ||
     detectCloudflareChallengePage().isChallenge ||
@@ -107,7 +109,7 @@ export function setupContentMessageHandlers() {
               RuntimeActionIds.ContentPrepareNewApiTokenSession &&
             request.checkPage === true
           )
-            checkTokenRecoveryPage()
+            checkTokenRecoveryPage(request.expectedOrigin)
           const data =
             request.action === RuntimeActionIds.ContentPrepareNewApiTokenSession
               ? await module.prepareNewApiTokenSession(

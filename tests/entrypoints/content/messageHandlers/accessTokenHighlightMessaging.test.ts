@@ -80,7 +80,7 @@ it.each(["success", "identity-mismatch", "unexpected"] as const)(
       receive(
         {
           action: RuntimeActionIds.ContentPrepareNewApiTokenSession,
-          expectedOrigin: "https://api.example.com",
+          expectedOrigin: location.origin,
           expectedIdentity: "42",
           requestId: "session-request",
           checkPage: true,
@@ -100,7 +100,7 @@ it.each(["success", "identity-mismatch", "unexpected"] as const)(
       ),
     )
     expect(prepare).toHaveBeenCalledWith(
-      "https://api.example.com",
+      location.origin,
       "42",
       "session-request",
       outcome === "success",
@@ -128,19 +128,30 @@ it.each([
     try {
       setupContentMessageHandlers()
       const receive = vi.mocked(onRuntimeMessage).mock.lastCall![0]
-      const reply = vi.fn()
-      receive(
-        {
-          action: RuntimeActionIds.ContentPrepareNewApiTokenSession,
-          expectedOrigin: location.origin,
-          expectedIdentity: "42",
-          checkPage: true,
-        },
-        {},
-        reply,
-      )
-      await vi.waitFor(() => expect(reply).toHaveBeenCalledOnce())
-      expect(reply).toHaveBeenCalledWith({ success: false, code })
+      for (const expectedOrigin of [
+        location.origin,
+        "https://other.example.invalid",
+      ]) {
+        const reply = vi.fn()
+        receive(
+          {
+            action: RuntimeActionIds.ContentPrepareNewApiTokenSession,
+            expectedOrigin,
+            expectedIdentity: "42",
+            checkPage: true,
+          },
+          {},
+          reply,
+        )
+        await vi.waitFor(() => expect(reply).toHaveBeenCalledOnce())
+        expect(reply).toHaveBeenCalledWith({
+          success: false,
+          code:
+            expectedOrigin === location.origin
+              ? code
+              : "AUTH_SESSION_UNAVAILABLE",
+        })
+      }
       expect(tokenContent.prepareNewApiTokenSession).not.toHaveBeenCalled()
     } finally {
       if (loading) loading.mockRestore()
