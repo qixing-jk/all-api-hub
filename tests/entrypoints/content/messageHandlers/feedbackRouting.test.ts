@@ -235,6 +235,35 @@ describe("feedback content routing", () => {
     expect(mocks.showGitHubFeedbackHint).toHaveBeenCalledWith(request.hint)
   })
 
+  it("invalidates a presentation withdrawn during UI setup", async () => {
+    let finish!: () => void
+    mocks.ensureRedemptionToastUi.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finish = resolve
+      }),
+    )
+    mocks.showGitHubFeedbackHint.mockReturnValue(true)
+    setupContentMessageHandlers()
+    const listener = atIndex(mocks.register.mock.calls, 0)[0]
+    const action = RuntimeActionIds.ContentCheckInFeedbackHint
+    const shown = vi.fn()
+    const withdrawn = vi.fn()
+    listener({ action, hint: { feedback: "old" } }, {}, shown)
+    await vi.waitFor(() =>
+      expect(mocks.ensureRedemptionToastUi).toHaveBeenCalledOnce(),
+    )
+    listener({ action, hint: { withdraw: true } }, {}, withdrawn)
+    await vi.waitFor(() =>
+      expect(withdrawn).toHaveBeenCalledWith({ presented: true }),
+    )
+    finish()
+    await vi.waitFor(() => expect(shown).toHaveBeenCalledOnce())
+    expect(shown).toHaveBeenCalledWith({ presented: false })
+    expect(mocks.showGitHubFeedbackHint).toHaveBeenCalledExactlyOnceWith({
+      withdraw: true,
+    })
+  })
+
   it("withdraws feedback without mounting UI and reports mount failure", async () => {
     setupContentMessageHandlers()
     const listener = atIndex(mocks.register.mock.calls, 0)[0]

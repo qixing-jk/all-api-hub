@@ -10,6 +10,7 @@ import common from "~/locales/en/common.json"
 import {
   CHECKIN_FEEDBACK_ISSUE_TEMPLATE,
   CHECKIN_FEEDBACK_ISSUE_URL,
+  checkInFeedbackComposerKey,
 } from "~/services/checkin/feedback/githubIssue"
 import { sendRuntimeActionMessage } from "~/utils/browser/runtimeMessages"
 import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
@@ -47,6 +48,9 @@ afterEach(async () => {
   vi.clearAllMocks()
 })
 const hint = {
+  composerKey: checkInFeedbackComposerKey(
+    CHECKIN_FEEDBACK_ISSUE_URL + "?template=" + CHECKIN_FEEDBACK_ISSUE_TEMPLATE,
+  )!,
   feedback: "details",
   report: "Site and details",
   expiresAt: Date.now() + 60_000,
@@ -105,6 +109,7 @@ async function presentMirroredReport(offset: number) {
   const presented = vi.fn()
   await act(async () => {
     void showGitHubFeedbackHint({
+      composerKey: hint.composerKey,
       feedback: longReport,
       report: longReport,
       expiresAt: hint.expiresAt + offset,
@@ -519,6 +524,16 @@ it("fills once, clears the pending report and keeps undo from touching user edit
   expect(screen.queryByText("Undo insertion")).not.toBeInTheDocument()
 })
 
+it("stops before insertion if a new report replaces the initial composer", async () => {
+  vi.useFakeTimers()
+  const editor = setup()
+  const pending = showGitHubFeedbackHint(hint)
+  vi.stubGlobal("location", new URL(location.href + "&summary=other"))
+  await advance(5000)
+  expect(editor).toHaveValue("")
+  expect(await pending).toBe(false)
+})
+
 it("refuses expired, empty and misdirected guidance", async () => {
   const editor = setup()
   expect(await showGitHubFeedbackHint({ ...hint, expiresAt: Date.now() })).toBe(
@@ -592,17 +607,34 @@ it("recognizes textarea line endings on insertion and undo", async () => {
   expect(editor).toHaveValue("")
 })
 
+it("stops delayed dismissal attempts once the report expires", async () => {
+  vi.useFakeTimers()
+  setup("draft")
+  await act(async () => {
+    await showGitHubFeedbackHint({ ...hint, expiresAt: Date.now() + 500 })
+  })
+  vi.mocked(sendRuntimeActionMessage)
+    .mockResolvedValueOnce({ success: false })
+    .mockResolvedValueOnce({ success: false })
+  fireEvent.click(screen.getByRole("button", { name: common.actions.close }))
+  await advance(1500)
+  expect(sendRuntimeActionMessage).toHaveBeenCalledTimes(2)
+})
+
 it("allows undo to retry cleanup after messaging and storage both failed", async () => {
   const { editor } = await presentMirroredReport(122)
   vi.mocked(sendRuntimeActionMessage)
     .mockRejectedValueOnce(new Error("worker disconnected"))
     .mockResolvedValueOnce({ success: false })
+    .mockResolvedValueOnce({ success: false })
   await advance(2500)
   expect(sendRuntimeActionMessage).toHaveBeenCalledTimes(2)
+  await advance(1000)
+  expect(sendRuntimeActionMessage).toHaveBeenCalledTimes(3)
   fireEvent.click(screen.getByText("Undo insertion"))
   await advance(150)
   expect(editor).toHaveValue("")
-  expect(sendRuntimeActionMessage).toHaveBeenCalledTimes(3)
+  expect(sendRuntimeActionMessage).toHaveBeenCalledTimes(4)
 })
 
 it("retries a rejected dismissal without replaying a cleared report", async () => {

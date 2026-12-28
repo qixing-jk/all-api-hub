@@ -11,6 +11,7 @@ import {
   openCheckInFeedbackIssueTab,
   setupCheckInFeedbackTabHints,
 } from "~/services/checkin/feedback/githubTab"
+import { CHECKIN_FEEDBACK_TAB_HINT_PREFIX } from "~/services/core/storageKeys"
 
 const url = `${CHECKIN_FEEDBACK_ISSUE_URL}?template=${CHECKIN_FEEDBACK_ISSUE_TEMPLATE}`
 const hint = {
@@ -328,6 +329,51 @@ describe("GitHub feedback tab guidance", () => {
     expect(Object.keys(values)).toHaveLength(0)
   })
 
+  it("retires pending guidance even when storage cannot be read on navigation away", async () => {
+    cleanup = setupCheckInFeedbackTabHints()
+    await openCheckInFeedbackIssueTab(url, hint)
+    vi.mocked(browser.storage.session.get).mockRejectedValueOnce(
+      new Error("unavailable"),
+    )
+    updated(73, { url: "https://example.org/" }, {})
+    await vi.waitFor(() => expect(values).toEqual({}))
+    expect(browser.storage.session.get).not.toHaveBeenCalled()
+    expect(browser.tabs.sendMessage).not.toHaveBeenCalled()
+  })
+
+  it("removes the exact tab key on a failed navigation-away read after worker restart", async () => {
+    cleanup = setupCheckInFeedbackTabHints()
+    values[`${CHECKIN_FEEDBACK_TAB_HINT_PREFIX}91`] = { hint }
+    values[`${CHECKIN_FEEDBACK_TAB_HINT_PREFIX}92`] = { hint }
+    vi.mocked(browser.storage.session.get).mockRejectedValueOnce(
+      new Error("unavailable"),
+    )
+    updated(91, { url: "https://example.org/" }, {})
+    await vi.waitFor(() =>
+      expect(Object.keys(values)).toEqual([
+        `${CHECKIN_FEEDBACK_TAB_HINT_PREFIX}92`,
+      ]),
+    )
+    expect(browser.tabs.sendMessage).not.toHaveBeenCalled()
+  })
+
+  it("allows reordered fields but retires a different prefilled report", async () => {
+    cleanup = setupCheckInFeedbackTabHints()
+    const original = url + "&site-url=first&summary=one+two"
+    const { delivery } = await openCheckInFeedbackIssueTab(original, hint)
+    updated(73, { url: url + "&summary=one%20two&site-url=first#form" }, {})
+    await expect(delivery).resolves.toBe(true)
+    vi.mocked(browser.tabs.sendMessage).mockClear()
+    updated(73, { url: url + "&summary=one%20two&site-url=second" }, {})
+    updated(73, { url: original }, {})
+    await vi.waitFor(() => expect(values).toEqual({}))
+    expect(browser.tabs.sendMessage).toHaveBeenCalledExactlyOnceWith(
+      73,
+      expect.objectContaining({ hint: { withdraw: true } }),
+      { frameId: 0 },
+    )
+  })
+
   it("does not restore a draft when a new form opens before removal finishes", async () => {
     cleanup = setupCheckInFeedbackTabHints()
     await openCheckInFeedbackIssueTab(url, hint)
@@ -410,7 +456,7 @@ describe("GitHub feedback tab guidance", () => {
       )
       updated(73, { status: "complete" }, { url })
       await vi.waitFor(() =>
-        expect(browser.storage.session.get).toHaveBeenCalledTimes(3),
+        expect(browser.storage.session.get).toHaveBeenCalledTimes(2),
       )
       expect(browser.tabs.sendMessage).toHaveBeenCalledTimes(2)
     },

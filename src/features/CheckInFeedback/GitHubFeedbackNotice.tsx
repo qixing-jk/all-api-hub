@@ -16,7 +16,7 @@ import {
   type FeedbackResult,
 } from "~/services/checkin/feedback/githubHint"
 import {
-  isCheckInFeedbackComposer,
+  checkInFeedbackComposerKey,
   CHECKIN_FEEDBACK_ISSUE_LIMITS as limits,
   type GitHubFeedbackHintPresentation,
 } from "~/services/checkin/feedback/githubIssue"
@@ -37,7 +37,7 @@ export async function showGitHubFeedbackHint(
     return true
   }
   if (
-    !isCheckInFeedbackComposer(location.href) ||
+    checkInFeedbackComposerKey(location.href) !== hint.composerKey ||
     hint.expiresAt <= Date.now() ||
     !hint.feedback
   )
@@ -63,7 +63,7 @@ function startDelivery(hint: Presentation) {
   const current = () =>
     active === delivery &&
     Date.now() < hint.expiresAt &&
-    isCheckInFeedbackComposer(location.href)
+    checkInFeedbackComposerKey(location.href) === hint.composerKey
   const timer = setInterval(() => {
     if (!current()) dispose()
   }, limits.navigationPollMs)
@@ -82,12 +82,16 @@ function startDelivery(hint: Presentation) {
   async function retire() {
     if (!pending || retiring) return
     retiring = true
-    for (let attempt = 0; attempt < 2 && pending; attempt++) {
+    // Give a restarting worker time to recover after two immediate attempts.
+    for (const delay of [0, 0, 1000]) {
+      if (delay) await new Promise((resolve) => setTimeout(resolve, delay))
+      if (Date.now() >= hint.expiresAt) break
       const result = await sendRuntimeActionMessage<{ success: boolean }>(
         { action: RuntimeActionIds.DismissCheckInFeedbackHint },
         { maxAttempts: 1 },
       ).catch(() => undefined)
       pending = !result?.success
+      if (!pending) break
     }
     retiring = false
   }

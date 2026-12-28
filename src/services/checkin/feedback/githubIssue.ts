@@ -37,24 +37,39 @@ export interface GitHubFeedbackHint {
 }
 
 export type GitHubFeedbackHintPresentation =
-  | (GitHubFeedbackHint & { expiresAt: number; withdraw?: false })
+  | (GitHubFeedbackHint & {
+      expiresAt: number
+      composerKey: string
+      withdraw?: false
+    })
   | { withdraw: true }
 
-/** Require exactly one check-in template, including after a login redirect. */
-export function isCheckInFeedbackComposer(url: string): boolean {
+/** Compare decoded issue fields, ignoring query order, anchors and login metadata. */
+export function checkInFeedbackComposerKey(url: string) {
   try {
     const candidate = new URL(url)
     const target = new URL(CHECKIN_FEEDBACK_ISSUE_URL)
     const templates = candidate.searchParams.getAll(
       CHECKIN_FEEDBACK_ISSUE_FIELDS.TEMPLATE,
     )
-    return (
-      candidate.origin === target.origin &&
-      candidate.pathname === target.pathname &&
-      templates.length === 1 &&
-      templates[0] === CHECKIN_FEEDBACK_ISSUE_TEMPLATE
+    if (
+      candidate.origin !== target.origin ||
+      candidate.pathname !== target.pathname ||
+      templates.length !== 1 ||
+      templates[0] !== CHECKIN_FEEDBACK_ISSUE_TEMPLATE
+    )
+      return null
+    return JSON.stringify(
+      Object.values(CHECKIN_FEEDBACK_ISSUE_FIELDS).map((field) =>
+        candidate.searchParams.getAll(field),
+      ),
     )
   } catch {
-    return false
+    return null
   }
+}
+
+/** Require exactly one check-in template, including after a login redirect. */
+export function isCheckInFeedbackComposer(url: string): boolean {
+  return checkInFeedbackComposerKey(url) !== null
 }

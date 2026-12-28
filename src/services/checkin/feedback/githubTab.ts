@@ -23,13 +23,18 @@ import { createLogger } from "~/utils/core/logger"
 import {
   CHECKIN_FEEDBACK_ISSUE_LIMITS,
   CHECKIN_FEEDBACK_ISSUE_URL,
+  checkInFeedbackComposerKey,
   isCheckInFeedbackComposer,
   type GitHubFeedbackHint,
 } from "./githubIssue"
 
 const logger = createLogger("CheckInFeedbackTab")
 const target = new URL(CHECKIN_FEEDBACK_ISSUE_URL)
-type PendingHint = { hint: GitHubFeedbackHint; expiresAt: number }
+type PendingHint = {
+  hint: GitHubFeedbackHint
+  expiresAt: number
+  composerKey: string
+}
 const keyForTab = (tabId: number) =>
   `${CHECKIN_FEEDBACK_TAB_HINT_PREFIX}${tabId}`
 
@@ -74,8 +79,9 @@ export async function openCheckInFeedbackIssueTab(
   url: string,
   hint: GitHubFeedbackHint,
 ) {
+  const composerKey = checkInFeedbackComposerKey(url)
   if (
-    !isCheckInFeedbackComposer(url) ||
+    !composerKey ||
     url.length > CHECKIN_FEEDBACK_ISSUE_LIMITS.urlLength ||
     !hint ||
     ![hint.report, hint.feedback].every(
@@ -96,9 +102,11 @@ export async function openCheckInFeedbackIssueTab(
       [key]: {
         hint: { report: hint.report, feedback: hint.feedback },
         expiresAt,
+        composerKey,
       },
     }))
   if (armed) {
+    replayForTab(tab.id)
     try {
       await createAlarm(key, { when: expiresAt })
     } catch {
@@ -147,15 +155,24 @@ async function showHint(tabId: number, url: string, signal: AbortSignal) {
   }
   // The tab is initially created blank, before the worker starts navigation.
   if (page.href === "about:blank") return
-  const key = keyForTab(tabId)
-  const values = await getSessionStorageValues(key)
-  const pending = values[key] as PendingHint | undefined
-  if (!pending) return
-  if (!isCheckInFeedbackComposer(url)) {
+  const composerKey = checkInFeedbackComposerKey(url)
+  const login = isLoginPage(page)
+  const leaving = !composerKey && !login
+  // Known tabs can be retired by key immediately. After a worker restart,
+  // avoid writing to storage for every unrelated navigation in the browser.
+  let pending: PendingHint | undefined
+  if (!leaving || !replays.has(tabId)) {
+    const key = keyForTab(tabId)
+    const values = await getSessionStorageValues(key).catch(async (error) => {
+      if (leaving) await removeStoredHint(tabId)
+      throw error
+    })
+    pending = values[key] as PendingHint | undefined
+    if (!pending) return
+  }
+  if (!pending || !composerKey || pending.composerKey !== composerKey) {
     acknowledgements.get(tabId)?.()
-    if (!isLoginPage(page)) {
-      await dismissCheckInFeedbackTabHint(tabId)
-    }
+    if (!login) await dismissCheckInFeedbackTabHint(tabId).catch(() => {})
     if (page.origin !== target.origin) return
     // SPA navigation preserves the content runtime; withdraw its existing toast.
     await sendTabMessageWithRetry(
@@ -179,7 +196,7 @@ async function showHint(tabId: number, url: string, signal: AbortSignal) {
     tabId,
     {
       action: RuntimeActionIds.ContentCheckInFeedbackHint,
-      hint: { ...pending.hint, expiresAt: pending.expiresAt },
+      hint: { ...pending.hint, expiresAt: pending.expiresAt, composerKey },
     },
     { frameId: 0, maxAttempts: 3, abortSignal: signal, retrySignal },
   ).catch(() => undefined)

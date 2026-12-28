@@ -30,6 +30,7 @@ import {
   getServiceWorker,
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 import {
   readVisualThemeRoleColor,
   setVisualDarkMode,
@@ -64,6 +65,7 @@ for (const { width, language } of [
     context,
     page,
     extensionId,
+    extensionDir,
   }, testInfo) => {
     await page.setViewportSize({ width, height: 850 })
     installExtensionPageGuards(page)
@@ -443,9 +445,11 @@ for (const { width, language } of [
           .locator("all-api-hub-redemption-toast")
           .getByText(copy.githubUndo),
       ).toBeVisible()
-      await github.screenshot({
-        path: testInfo.outputPath(`github-recovered-${width}.png`),
-        animations: "disabled",
+      await captureVisualViews({
+        page: github,
+        ready: github.locator("textarea#feedback"),
+        extensionDir,
+        id: `github-recovered-${width}`,
       })
       await expect(feedback.getByText(copy.paste)).toBeVisible()
       await expect(
@@ -470,9 +474,11 @@ for (const { width, language } of [
         "yes",
       )
       await expect(late.locator("textarea#feedback")).toHaveValue(copied!)
-      await page.screenshot({
-        path: testInfo.outputPath(`feedback-timeout-${width}.png`),
-        animations: "disabled",
+      await captureVisualViews({
+        page,
+        ready: feedback,
+        extensionDir,
+        id: `feedback-timeout-${width}`,
       })
       await expect(feedback.getByText(copy.paste)).toBeVisible()
       await expect(feedback.getByText(copy.githubHint)).toHaveCount(0)
@@ -571,7 +577,8 @@ test.describe("GitHub check-in composer", () => {
     context,
     page,
     extensionId,
-  }, testInfo) => {
+    extensionDir,
+  }) => {
     installExtensionPageGuards(page)
     await forceExtensionLanguage(page, "zh-CN")
     await stubLlmMetadataIndex(context)
@@ -680,9 +687,11 @@ test.describe("GitHub check-in composer", () => {
       await expect.soft
         .poll(() => pendingReports(worker), { timeout: 1500 })
         .toBe(0)
-      await tab.screenshot({
-        path: testInfo.outputPath(`lifecycle-${action}.png`),
-        animations: "disabled",
+      await captureVisualViews({
+        page: tab,
+        ready: editor,
+        extensionDir,
+        id: `lifecycle-${action}`,
       })
       await tab.reload()
       await expect(editor).toBeVisible()
@@ -700,7 +709,8 @@ test.describe("GitHub check-in composer", () => {
       context,
       page,
       extensionId,
-    }, testInfo) => {
+      extensionDir,
+    }) => {
       const composer =
         CHECKIN_FEEDBACK_ISSUE_URL +
         "?template=" +
@@ -793,6 +803,7 @@ test.describe("GitHub check-in composer", () => {
       for (const mode of [
         "draft-list",
         "draft-template",
+        "draft-other-site",
         "draft",
         "ambiguous",
         "reject",
@@ -827,10 +838,11 @@ test.describe("GitHub check-in composer", () => {
         const editor = github.locator("textarea[aria-labelledby]").first()
         const capture = async (name: string) => {
           await expect(hint.locator("section")).toBeVisible()
-          await github.evaluate(() => document.fonts.ready)
-          await github.screenshot({
-            path: testInfo.outputPath(`github-${name}-${width}.png`),
-            animations: "disabled",
+          await captureVisualViews({
+            page: github,
+            ready: hint.locator("section"),
+            extensionDir,
+            id: `github-${name}-${width}`,
           })
         }
         if (mode === "login") {
@@ -893,6 +905,14 @@ test.describe("GitHub check-in composer", () => {
             await github.evaluate(() =>
               history.pushState({}, "", "/qixing-jk/all-api-hub/issues"),
             )
+          } else if (mode === "draft-other-site") {
+            await github.evaluate(() =>
+              history.pushState(
+                {},
+                "",
+                location.href + "&site-url=other.example",
+              ),
+            )
           } else {
             await github.goto(
               composer.replace(CHECKIN_FEEDBACK_ISSUE_TEMPLATE, "other.yml"),
@@ -902,12 +922,14 @@ test.describe("GitHub check-in composer", () => {
           await expect.poll(pending).toBe(0)
           await github.goto(composer)
           await expect.poll(pending).toBe(0)
-          await github.screenshot({
-            path: testInfo.outputPath(`github-${mode}-${width}.png`),
-            animations: "disabled",
-          })
           await expect(editor).toHaveValue("")
           await expect(hint.locator("section")).toHaveCount(0)
+          await captureVisualViews({
+            page: github,
+            ready: editor,
+            extensionDir,
+            id: `github-${mode}-${width}`,
+          })
         } else if (mode === "draft") {
           await expect(hint.getByText(copy.githubDraft)).toBeVisible()
           await expect(github.locator("body").first()).not.toHaveAttribute(
@@ -942,9 +964,13 @@ test.describe("GitHub check-in composer", () => {
               await expect(notice).toBeVisible()
               const actions = notice.locator("footer button")
               await expect(actions).toHaveCount(3)
-              await notice.screenshot({
-                animations: "disabled",
-                path: testInfo.outputPath(`github-actions-${language}-360.png`),
+              await captureVisualViews({
+                page: github,
+                ready: notice,
+                captureTarget: notice,
+                extensionDir,
+                id: `github-actions-${language}-360`,
+                useConfiguredViews: false,
               })
               const layout = await actions.evaluateAll((buttons) =>
                 buttons.map((button) => ({

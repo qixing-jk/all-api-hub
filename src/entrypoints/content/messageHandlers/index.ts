@@ -62,6 +62,7 @@ import {
  * Each branch replies via sendResponse so browser.runtime ports stay alive.
  */
 export function setupContentMessageHandlers() {
+  let feedbackGeneration = 0
   return onRuntimeMessage((request, sender, sendResponse) => {
     if (
       request.action === RuntimeActionIds.ContentPrepareNewApiTokenSession ||
@@ -122,6 +123,8 @@ export function setupContentMessageHandlers() {
     if (request.action === RuntimeActionIds.ContentClearSub2ApiPasswordLogin)
       return handleClearSub2ApiPasswordLogin(request, sendResponse)
     if (request.action === RuntimeActionIds.ContentCheckInFeedbackHint) {
+      if (request.hint?.withdraw) feedbackGeneration++
+      const generation = feedbackGeneration
       void Promise.all([
         import("~/entrypoints/content/shared/uiRoot"),
         import("~/features/CheckInFeedback/GitHubFeedbackNotice"),
@@ -129,7 +132,9 @@ export function setupContentMessageHandlers() {
         .then(async ([ui, { showGitHubFeedbackHint }]) => {
           if (!request.hint?.withdraw) await ui.ensureRedemptionToastUi()
           sendResponse({
-            presented: await showGitHubFeedbackHint(request.hint),
+            presented:
+              generation === feedbackGeneration &&
+              (await showGitHubFeedbackHint(request.hint)),
           })
         })
         .catch(() => sendResponse({ presented: false }))
