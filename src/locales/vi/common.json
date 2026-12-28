@@ -1,4 +1,12 @@
 {
+  "accountViews": {
+    "keys": "Khóa",
+    "keysHint": "Khóa API của các tài khoản đã chọn",
+    "label": "Chế độ xem tài khoản",
+    "models": "Mô hình",
+    "modelsHint": "Mô hình và giá từ nguồn này",
+    "profileHint": "Chọn một tài khoản trang web để quản lý khóa."
+  },
   "actions": {
     "add": "Thêm",
     "cancel": "Hủy",

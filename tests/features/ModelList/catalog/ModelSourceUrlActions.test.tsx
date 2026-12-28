@@ -2,6 +2,8 @@ import { act, fireEvent } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { AccountScopeBar } from "~/components/AccountScopeBar"
+import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { SITE_TYPES } from "~/constants/siteType"
 import { ProductAnalyticsScope } from "~/contexts/ProductAnalyticsScopeContext"
 import {
@@ -59,6 +61,25 @@ const renderOptions = {
 
 function advanceHoverCloseDelay() {
   act(() => vi.advanceTimersByTime(120))
+}
+
+function renderAccountPicker(source: ReturnType<typeof createAccountSource>) {
+  return render(
+    <AccountScopeBar
+      view={MENU_ITEM_IDS.MODELS}
+      label="Source"
+      selector={{
+        "data-testid": "picker",
+        value: source.value,
+        options: [{ value: source.value, label: source.account.name }],
+        onChange: vi.fn(),
+      }}
+      siteUrl={source.account.baseUrl}
+      switchTestId="keys"
+      onSwitchView={vi.fn()}
+    />,
+    renderOptions,
+  )
 }
 
 describe("ModelSourceUrlActions", () => {
@@ -372,7 +393,7 @@ describe("ModelSourceUrlActions", () => {
       ...buildModelListAccountFixture(SITE_TYPES.NEW_API),
       baseUrl: "  http://account.example.invalid  ",
     })
-    render(<ModelSourceUrlActions source={source} inSelector />, renderOptions)
+    renderAccountPicker(source)
 
     await user.click(
       screen.getByRole("button", { name: "modelList:actions.copySiteUrl" }),
@@ -398,7 +419,7 @@ describe("ModelSourceUrlActions", () => {
     const source = createAccountSource(
       buildModelListAccountFixture(SITE_TYPES.NEW_API),
     )
-    render(<ModelSourceUrlActions source={source} inSelector />, renderOptions)
+    renderAccountPicker(source)
     const copy = screen.getByRole("button", {
       name: "modelList:actions.copySiteUrl",
     })
@@ -417,10 +438,7 @@ describe("ModelSourceUrlActions", () => {
     "uses equal-size ghost icons for both %s account selector actions",
     (siteType) => {
       const source = createAccountSource(buildModelListAccountFixture(siteType))
-      render(
-        <ModelSourceUrlActions source={source} inSelector />,
-        renderOptions,
-      )
+      renderAccountPicker(source)
 
       for (const name of [
         "modelList:actions.copySiteUrl",
@@ -444,10 +462,7 @@ describe("ModelSourceUrlActions", () => {
         ...buildModelListAccountFixture(SITE_TYPES.NEW_API),
         baseUrl,
       })
-      render(
-        <ModelSourceUrlActions source={source} inSelector />,
-        renderOptions,
-      )
+      renderAccountPicker(source)
       expect(
         screen.queryByRole("button", { name: "modelList:actions.openSite" }),
       ).not.toBeInTheDocument()

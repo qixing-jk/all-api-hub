@@ -1,17 +1,10 @@
-import { Cpu, KeyRound, RefreshCw, TrendingDown } from "lucide-react"
+import { Cpu, RefreshCw, TrendingDown } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef } from "react"
 import { useTranslation } from "react-i18next"
 
 import { PageHeader } from "~/components/PageHeader"
 import Tooltip from "~/components/Tooltip"
-import {
-  Alert,
-  Badge,
-  Button,
-  EmptyState,
-  IconButton,
-  TabsContent,
-} from "~/components/ui"
+import { Alert, Badge, Button, EmptyState, TabsContent } from "~/components/ui"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { ProductAnalyticsScope } from "~/contexts/ProductAnalyticsScopeContext"
 import { VerifyApiCredentialProfileDialog } from "~/features/ApiCredentialProfiles/verification/VerifyApiCredentialProfileDialog"
@@ -20,10 +13,10 @@ import { AccountSelector } from "~/features/ModelList/catalog/AccountSelector"
 import { AccountSummaryBar } from "~/features/ModelList/catalog/AccountSummaryBar"
 import { hasUnresolvedKeyGroup } from "~/features/ModelList/catalog/catalogModelCounts"
 import {
+  ALL_ACCOUNTS_SOURCE_VALUE,
   MODEL_MANAGEMENT_SOURCE_KINDS,
   supportsModelCurrencyPricing,
 } from "~/features/ModelList/catalog/modelManagementSources"
-import { ModelSourceUrlActions } from "~/features/ModelList/catalog/ModelSourceUrlActions"
 import { PersonalizedCatalogFallbackNotice } from "~/features/ModelList/catalog/PersonalizedCatalogFallbackNotice"
 import { ProviderTabs } from "~/features/ModelList/catalog/ProviderTabs"
 import { useModelListData } from "~/features/ModelList/catalog/useModelListData"
@@ -53,7 +46,6 @@ import { useModelListVerificationWorkflow } from "~/features/ModelList/verificat
 import { DEFAULT_MODEL_LIST_VERIFICATION_RESULT_FILTERS } from "~/features/ModelList/verification/verificationResultFilters"
 import { VerifyApiDialog } from "~/features/Verification/api"
 import { VerifyCliSupportDialog } from "~/features/Verification/cli"
-import { cn } from "~/lib/utils"
 import { isAccountVisiblePlazaModelList } from "~/services/accounts/accountSiteProfile/modelList"
 import { MODEL_VENDOR_FILTER_VALUES } from "~/services/models/modelVendor"
 import {
@@ -285,10 +277,6 @@ export default function ModelList(props: {
 
   const handleOpenApiCredentialProfiles = useCallback(() => {
     pushWithinOptionsPage(`#${MENU_ITEM_IDS.API_CREDENTIAL_PROFILES}`)
-  }, [])
-
-  const handleOpenSelectedAccountKeys = useCallback((accountId: string) => {
-    void openKeysPage(accountId)
   }, [])
 
   const handleConfigurePricing = useCallback(() => {
@@ -564,6 +552,9 @@ export default function ModelList(props: {
     ) : (
       accountSummary
     )
+  const keyAccountId = isAllAccountsScope
+    ? ALL_ACCOUNTS_SOURCE_VALUE
+    : currentAccount?.id
   const page = (
     <div
       className="px-4 py-density-2 sm:px-6 sm:py-density-3"
@@ -585,11 +576,7 @@ export default function ModelList(props: {
         }
         titleActionsTestId={MODEL_LIST_TEST_IDS.titleActions}
         spacing="none"
-        className={cn(
-          !hasModelData && "mb-2",
-          shouldShowSourceSelectionEmptyState && "gap-y-3",
-        )}
-        actionsBeforeChildren={shouldShowSourceSelectionEmptyState}
+        className="mb-density-2"
         actions={
           shouldShowSourceSetupEmptyState ? (
             <>
@@ -684,60 +671,30 @@ export default function ModelList(props: {
             </ProductAnalyticsScope>
           ) : undefined
         }
-      >
-        {!shouldShowSourceSetupEmptyState && (
-          <AccountSelector
-            showLabel={shouldShowSourceSelectionEmptyState}
-            selectedSourceValue={selectedSourceValue}
-            sourceActions={
-              selectedSource?.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT ? (
-                <ProductAnalyticsScope
-                  entrypoint={PRODUCT_ANALYTICS_ENTRYPOINTS.Options}
-                  featureId={PRODUCT_ANALYTICS_FEATURE_IDS.ModelList}
-                  surfaceId={PRODUCT_ANALYTICS_SURFACE_IDS.OptionsModelListPage}
-                >
-                  <Tooltip content={t("actions.openSelectedAccountKeys")}>
-                    <IconButton
-                      type="button"
-                      onClick={() =>
-                        handleOpenSelectedAccountKeys(selectedSource.account.id)
-                      }
-                      size="sm"
-                      variant="outline"
-                      aria-label={t("actions.openSelectedAccountKeys")}
-                      data-testid={
-                        MODEL_LIST_TEST_IDS.openSelectedAccountKeysButton
-                      }
-                      analyticsAction={
-                        PRODUCT_ANALYTICS_ACTION_IDS.OpenAccountKeyManagementFromModel
-                      }
-                    >
-                      <KeyRound className="h-4 w-4" />
-                    </IconButton>
-                  </Tooltip>
-                  <ModelSourceUrlActions source={selectedSource} inSelector />
-                </ProductAnalyticsScope>
-              ) : undefined
-            }
-            setSelectedSourceValue={handleSelectedSourceValueChange}
-            accounts={sortedAccounts}
-            profiles={profiles}
-            showAllAccountsGroupFilter={isAllAccountsScope}
-            availableAccountGroupsByAccountId={
-              availableAccountGroupsByAccountId
-            }
-            availableAccountGroupOptionsByAccountId={
-              availableAccountGroupOptionsByAccountId
-            }
-            allAccountsExcludedGroupsByAccountId={
-              allAccountsExcludedGroupsByAccountId
-            }
-            setAllAccountsExcludedGroupsByAccountId={
-              setAllAccountsExcludedGroupsByAccountId
-            }
-          />
-        )}
-      </PageHeader>
+      />
+      {!shouldShowSourceSetupEmptyState && (
+        <AccountSelector
+          selectedSourceValue={selectedSourceValue}
+          onOpenKeys={
+            keyAccountId ? () => void openKeysPage(keyAccountId) : undefined
+          }
+          siteUrl={currentAccount?.baseUrl}
+          setSelectedSourceValue={handleSelectedSourceValueChange}
+          accounts={sortedAccounts}
+          profiles={profiles}
+          showAllAccountsGroupFilter={isAllAccountsScope}
+          availableAccountGroupsByAccountId={availableAccountGroupsByAccountId}
+          availableAccountGroupOptionsByAccountId={
+            availableAccountGroupOptionsByAccountId
+          }
+          allAccountsExcludedGroupsByAccountId={
+            allAccountsExcludedGroupsByAccountId
+          }
+          setAllAccountsExcludedGroupsByAccountId={
+            setAllAccountsExcludedGroupsByAccountId
+          }
+        />
+      )}
       {!hasModelData && accountSummary}
       {(import.meta.env.MODE === "development" ||
         import.meta.env.MODE === "test") && <LivePricingFieldAudit />}

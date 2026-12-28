@@ -1,4 +1,12 @@
 {
+  "accountViews": {
+    "keys": "金鑰",
+    "keysHint": "所選帳號的 API 金鑰",
+    "label": "帳號檢視",
+    "models": "模型",
+    "modelsHint": "目前來源的模型與價格",
+    "profileHint": "請選擇站點帳號來管理金鑰。"
+  },
   "actions": {
     "add": "新增",
     "cancel": "取消",

@@ -1,4 +1,12 @@
 {
+  "accountViews": {
+    "keys": "Claves",
+    "keysHint": "Claves de API de las cuentas seleccionadas",
+    "label": "Vistas de cuenta",
+    "models": "Modelos",
+    "modelsHint": "Modelos y precios de esta fuente",
+    "profileHint": "Selecciona una cuenta de sitio para administrar sus claves."
+  },
   "actions": {
     "add": "Agregar",
     "cancel": "Cancelar",
