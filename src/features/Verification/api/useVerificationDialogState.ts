@@ -19,6 +19,7 @@ import {
 } from "~/services/verification/aiApiVerification"
 import {
   createVerificationHistorySummary,
+  serializeVerificationHistoryTarget,
   verificationResultHistoryStorage,
   type ApiVerificationHistorySummary,
   type ApiVerificationHistoryTarget,
@@ -70,6 +71,7 @@ export function useVerificationDialogState(
   const probesRef = useRef<ProbeItemState[]>([])
   const persistedSummaryRef = useRef<ApiVerificationHistorySummary | null>(null)
   const loadTokenRef = useRef(0)
+  const waitingReadToken = useRef<number | null>(null)
   const modalityRef = useRef(modelModality)
   modalityRef.current = modelModality
   // Key inventory can change while a model history operation is awaiting storage.
@@ -151,6 +153,9 @@ export function useVerificationDialogState(
           : undefined
         return retained ? { ...retained, definition: probe.definition } : probe
       }),
+      // A replacement dialog awaiting a clear must still restore the saved
+      // summary on failure. It will match against the protocol at read time.
+      waitingReadToken.current !== loadTokenRef.current,
     )
   }, [contextApiType, isOpen, modelModality, applyProbes])
 
@@ -170,12 +175,12 @@ export function useVerificationDialogState(
         // The store replaces all verdicts for a target. Only do that once we
         // know which untouched rows survived the failed deletion.
         const finishRecovery = beginCatalogRecovery(nextHistoryTarget)
+        const readSaved = () =>
+          verificationResultHistoryStorage.getLatestSummary(nextHistoryTarget)
         let saved: ApiVerificationHistorySummary | null
         try {
-          saved =
-            await verificationResultHistoryStorage.getLatestSummary(
-              nextHistoryTarget,
-            )
+          // Retry only the local read, never the model request.
+          saved = await readSaved().catch(readSaved)
         } catch (error) {
           finishRecovery()
           logger.error("Failed to read history after deletion failed", {
@@ -258,7 +263,11 @@ export function useVerificationDialogState(
             )
           }
         } catch (error) {
-          if (currentTarget.current === target) {
+          if (
+            currentTarget.current &&
+            serializeVerificationHistoryTarget(currentTarget.current) ===
+              serializeVerificationHistoryTarget(target)
+          ) {
             const currentApi = previousContextRef.current.apiType ?? apiType
             applyPersistedSummary(previousSummary, false)
             const previous =
@@ -304,20 +313,29 @@ export function useVerificationDialogState(
       const requestToken = ++loadTokenRef.current
 
       try {
-        if (pendingClear) await pendingClear
+        if (pendingClear) {
+          waitingReadToken.current = requestToken
+          await pendingClear
+        }
         const summary =
           await verificationResultHistoryStorage.getLatestSummary(historyTarget)
         if (isCancelled?.() || loadTokenRef.current !== requestToken) {
           return summary
         }
 
+        const currentApi = pendingClear
+          ? (previousContextRef.current.apiType ?? apiType)
+          : apiType
         const shouldApplySummary =
-          summary && (shouldApplySummaryToProbes?.(summary) ?? true)
+          summary &&
+          (pendingClear
+            ? summary.apiType === currentApi
+            : (shouldApplySummaryToProbes?.(summary) ?? true))
 
         applyPersistedSummary(summary, false)
         applyProbes(
           buildProbeState(
-            apiType,
+            currentApi,
             shouldApplySummary ? summary : null,
             modalityRef.current,
             currentInventory(),
@@ -331,7 +349,12 @@ export function useVerificationDialogState(
 
         return summary
       } catch {
-        if (isCancelled?.() || loadTokenRef.current !== requestToken)
+        // A failed re-read must not erase the in-memory rollback.
+        if (
+          pendingClear ||
+          isCancelled?.() ||
+          loadTokenRef.current !== requestToken
+        )
           return null
 
         applyPersistedSummary(null, false)
@@ -345,6 +368,9 @@ export function useVerificationDialogState(
           false,
         )
         return null
+      } finally {
+        if (waitingReadToken.current === requestToken)
+          waitingReadToken.current = null
       }
     },
     [

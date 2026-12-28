@@ -1495,7 +1495,12 @@ describe("VerifyApiDialog", () => {
       expect(probe(PROBE.TextGeneration)?.result).toBeNull()
     })
 
-    it.each(["same protocol", "new protocol", "read failure"] as const)(
+    it.each([
+      "same protocol",
+      "new protocol",
+      "transient read failure",
+      "read failure",
+    ] as const)(
       "preserves APIONE history boundaries if a clear fails during a fresh probe (%s)",
       async (scenario) => {
         const { result, probe, run } = await openDialog()
@@ -1513,10 +1518,16 @@ describe("VerifyApiDialog", () => {
         await waitFor(() =>
           expect(probe(PROBE.ToolCalling)?.result?.status).toBe(STATUS.Pass),
         )
-        if (scenario === "read failure")
-          vi.spyOn(storage, "getLatestSummary").mockRejectedValueOnce(
-            new Error("storage unavailable"),
-          )
+        if (
+          scenario === "read failure" ||
+          scenario === "transient read failure"
+        ) {
+          const error = new Error("storage unavailable")
+          const read = vi
+            .spyOn(storage, "getLatestSummary")
+            .mockRejectedValueOnce(error)
+          if (scenario === "read failure") read.mockRejectedValueOnce(error)
+        }
         await act(async () => {
           gate.reject(new Error("storage offline"))
           await expect(pending).rejects.toThrow("storage offline")
@@ -1526,6 +1537,7 @@ describe("VerifyApiDialog", () => {
         )
         const expected = {
           "same protocol": [PROBE.TextGeneration, PROBE.ToolCalling],
+          "transient read failure": [PROBE.TextGeneration, PROBE.ToolCalling],
           "new protocol": [PROBE.ToolCalling],
           "read failure": [PROBE.TextGeneration],
         }
@@ -1534,6 +1546,7 @@ describe("VerifyApiDialog", () => {
           scenario === "new protocol" ? undefined : STATUS.Fail,
         )
         expect(probe(PROBE.ToolCalling)?.result?.status).toBe(STATUS.Pass)
+        expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(2)
       },
     )
 
@@ -1601,31 +1614,53 @@ describe("VerifyApiDialog", () => {
       },
     )
 
-    it("restores APIONE history only for its own protocol after a failed clear", async () => {
-      const { result, run, probe } = await openDialog()
-      await run(PROBE.TextGeneration, STATUS.Fail)
-      const { gate, pending } = delayClear(result.current.clearHistory)
-      act(() => result.current.setApiType(API_TYPES.ANTHROPIC))
-      await act(async () => {
-        gate.reject(new Error("storage offline"))
-        await expect(pending).rejects.toThrow("storage offline")
-      })
-      expect(result.current.persistedSummary).toBeNull()
-      expect(probe(PROBE.TextGeneration)?.result).toBeNull()
-      act(() => result.current.setApiType(API_TYPES.OPENAI_COMPATIBLE))
-      expect(result.current.persistedSummary?.status).toBe(STATUS.Fail)
-      expect(probe(PROBE.TextGeneration)?.result?.status).toBe(STATUS.Fail)
-      // Repeat in the opposite direction, with matching history hidden at start.
-      act(() => result.current.setApiType(API_TYPES.ANTHROPIC))
-      const again = delayClear(result.current.clearHistory)
-      act(() => result.current.setApiType(API_TYPES.OPENAI_COMPATIBLE))
-      await act(async () => {
-        again.gate.reject(new Error("storage offline"))
-        await expect(again.pending).rejects.toThrow("storage offline")
-      })
-      expect(result.current.persistedSummary?.status).toBe(STATUS.Fail)
-      expect(probe(PROBE.TextGeneration)?.result?.status).toBe(STATUS.Fail)
-    })
+    it.each([
+      "unchanged",
+      "revisited",
+      "revisited without storage",
+      "remounted",
+    ])(
+      "restores APIONE history only for its own protocol after a failed clear (%s)",
+      async (scenario) => {
+        const original = await openDialog()
+        await original.run(PROBE.TextGeneration, STATUS.Fail)
+        const { gate, pending } = delayClear(
+          original.result.current.clearHistory,
+        )
+        if (scenario === "remounted") original.unmount()
+        const { result, probe } =
+          scenario === "remounted" ? await openDialog() : original
+        if (scenario.startsWith("revisited")) {
+          act(() => result.current.setModelId(second))
+          act(() => result.current.setModelId(first))
+        }
+        if (scenario === "revisited without storage") {
+          vi.spyOn(storage, "getLatestSummary").mockRejectedValue(
+            new Error("storage unavailable"),
+          )
+        }
+        act(() => result.current.setApiType(API_TYPES.ANTHROPIC))
+        await act(async () => {
+          gate.reject(new Error("storage offline"))
+          await expect(pending).rejects.toThrow("storage offline")
+        })
+        expect(result.current.persistedSummary).toBeNull()
+        expect(probe(PROBE.TextGeneration)?.result).toBeNull()
+        act(() => result.current.setApiType(API_TYPES.OPENAI_COMPATIBLE))
+        expect(result.current.persistedSummary?.status).toBe(STATUS.Fail)
+        expect(probe(PROBE.TextGeneration)?.result?.status).toBe(STATUS.Fail)
+        // Repeat in the opposite direction, with matching history hidden at start.
+        act(() => result.current.setApiType(API_TYPES.ANTHROPIC))
+        const again = delayClear(result.current.clearHistory)
+        act(() => result.current.setApiType(API_TYPES.OPENAI_COMPATIBLE))
+        await act(async () => {
+          again.gate.reject(new Error("storage offline"))
+          await expect(again.pending).rejects.toThrow("storage offline")
+        })
+        expect(result.current.persistedSummary?.status).toBe(STATUS.Fail)
+        expect(probe(PROBE.TextGeneration)?.result?.status).toBe(STATUS.Fail)
+      },
+    )
 
     it("keeps the new APIONE model's verdict if an earlier deletion fails", async () => {
       const { result, run, probe } = await openDialog()
