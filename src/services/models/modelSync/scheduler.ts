@@ -50,7 +50,7 @@ import { t } from "~/utils/i18n/core"
 import { sanitizeChannelFiltersForStorage } from "../../managedSites/channelModelFilterRules"
 import { userPreferences } from "../../preferences/userPreferences"
 import { normalizeChannelProcessingTimeout } from "./channelProcessingTimeout"
-import { ModelSyncExecution } from "./execution"
+import { ModelSyncExecution, ModelSyncInventoryCancelled } from "./execution"
 import {
   onModelSyncMessage,
   type ModelSyncUpdateSettingsRequest,
@@ -238,6 +238,7 @@ class ModelSyncScheduler {
                   },
                 },
               )
+              const limited = result.statistics.limitedCount ?? 0
               await notifyTaskResult({
                 task: TASK_NOTIFICATION_TASKS.ManagedSiteModelSync,
                 status: getTaskNotificationStatusFromCounts({
@@ -249,11 +250,19 @@ class ModelSyncScheduler {
                     result.statistics.total +
                     (result.statistics.skippedCount ?? 0),
                   success: result.statistics.successCount,
-                  failed: result.statistics.failureCount,
+                  failed: result.statistics.failureCount - limited,
                   ...(result.statistics.skippedCount
                     ? { skipped: result.statistics.skippedCount }
                     : {}),
                 },
+                ...(limited
+                  ? {
+                      title: t(
+                        "settings:taskNotifications.tasks.managedSiteModelSync",
+                      ),
+                      message: `${t("common:siteWait.limited")} ${limited}`,
+                    }
+                  : {}),
                 ...(result.statistics.total === 0 &&
                 result.statistics.skippedCount
                   ? {
@@ -382,6 +391,9 @@ class ModelSyncScheduler {
     return this.execution.executeFailedOnly(...args)
   }
 
+  cancelWait(id: number) {
+    this.execution.cancelWait(id)
+  }
   getProgress(...args: Parameters<ModelSyncExecution["getProgress"]>) {
     return this.execution.getProgress(...args)
   }
@@ -628,6 +640,12 @@ export async function listModelSyncChannels() {
  * Convert model-sync listener errors into runtime responses.
  */
 function toModelSyncFailure(error: unknown) {
+  if (error instanceof ModelSyncInventoryCancelled)
+    return {
+      success: false as const,
+      cancelled: true as const,
+      error: error.message,
+    }
   logger.error("Message handling failed", error)
   return {
     success: false as const,
@@ -707,6 +725,10 @@ export function setupManagedSiteModelSyncMessagingListeners() {
       } catch (error) {
         return toModelSyncFailure(error)
       }
+    }),
+    onModelSyncMessage(ModelSyncMessageTypes.CancelWait, async ({ data }) => {
+      modelSyncScheduler.cancelWait(data.id)
+      return { success: true as const }
     }),
     onModelSyncMessage(ModelSyncMessageTypes.GetProgress, async () => {
       try {

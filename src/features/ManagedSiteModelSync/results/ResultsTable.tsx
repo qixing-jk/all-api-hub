@@ -2,6 +2,7 @@ import {
   CircleAlert,
   CircleCheck,
   CircleMinus,
+  Clock,
   Loader2,
   RefreshCw,
 } from "lucide-react"
@@ -9,6 +10,7 @@ import { useEffect, useId, useRef } from "react"
 import { useTranslation } from "react-i18next"
 
 import { DateTime } from "~/components/DateTime"
+import { useSiteWaitClock } from "~/components/SiteRequestFeedback"
 import { Badge, Button, Card } from "~/components/ui"
 import { Switch } from "~/components/ui/Switch"
 import type { useModelSyncExclusions } from "~/features/ManagedSiteModelSync/exclusions/useModelSyncExclusions"
@@ -23,6 +25,40 @@ import {
   MODEL_SYNC_ITEM_STATUSES,
   type ExecutionHistoryItemResult,
 } from "~/types/managedSiteModelSync"
+
+/** Keep the clock local to the failed row and preserve any upstream detail. */
+function FailureDetails({ item }: { item: ExecutionHistoryItemResult }) {
+  const { t } = useTranslation("managedSiteModelSync")
+  const { running } = useSiteWaitClock(item.retryAt)
+  // Deferred attempts have a deadline but no HTTP response.
+  const message =
+    item.retryAt && !item.httpStatus
+      ? running
+        ? t("common:siteWait.unsent")
+        : t("common:siteWait.unsentReady")
+      : item.message
+  return (
+    <div className={item.retryAt ? "min-w-36" : undefined}>
+      {item.retryAt ? (
+        <Badge variant="warning">
+          {running
+            ? t("common:siteWait.limited")
+            : t("common:siteWait.wasLimited")}
+        </Badge>
+      ) : (
+        <Badge variant="destructive">{t("execution.status.failed")}</Badge>
+      )}
+      {message && (
+        <p className="mt-density-1 text-xs text-muted-foreground">{message}</p>
+      )}
+      {item.httpStatus && (
+        <p className="mt-density-1 text-xs text-muted-foreground">
+          HTTP: {item.httpStatus}
+        </p>
+      )}
+    </div>
+  )
+}
 
 interface ResultsTableProps {
   items: ExecutionHistoryItemResult[]
@@ -98,7 +134,7 @@ export default function ResultsTable({
 
   return (
     <Card padding="none">
-      <div className="overflow-x-auto rounded-[var(--corner-inner-radius)]">
+      <div className="relative overflow-x-auto rounded-[var(--corner-inner-radius)]">
         <table className="w-full">
           <thead className="border-b border-border bg-surface-subtle dark:bg-card">
             <tr>
@@ -201,6 +237,8 @@ export default function ResultsTable({
                         <CircleMinus className="h-5 w-5 text-muted-foreground" />
                       ) : status === MODEL_SYNC_ITEM_STATUSES.Success ? (
                         <CircleCheck className="h-5 w-5 text-success-indicator" />
+                      ) : item.retryAt ? (
+                        <Clock className="size-5 text-warning-text" />
                       ) : (
                         <CircleAlert className="h-5 w-5 text-destructive-indicator" />
                       )}
@@ -246,21 +284,7 @@ export default function ResultsTable({
                           {t("execution.status.success")}
                         </Badge>
                       ) : (
-                        <div>
-                          <Badge variant="destructive">
-                            {t("execution.status.failed")}
-                          </Badge>
-                          {item.message && (
-                            <p className="mt-density-1 text-xs text-muted-foreground">
-                              {item.message}
-                            </p>
-                          )}
-                          {item.httpStatus && (
-                            <p className="mt-density-1 text-xs text-muted-foreground">
-                              HTTP: {item.httpStatus}
-                            </p>
-                          )}
-                        </div>
+                        <FailureDetails item={item} />
                       )}
                     </td>
                   )}

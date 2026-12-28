@@ -15,6 +15,10 @@ import type {
 } from "~/types/checkIn"
 
 export const CHECK_IN_RESULT_MESSAGE_KEYS = {
+  RateLimited: "common:siteWait.limited",
+  VerifyLater: "common:siteWait.verifyLater",
+  VerifyAgain: "common:siteWait.verifyAgain",
+  RequestUnsent: "common:siteWait.unsent",
   ManualRewardUnconfirmed: "autoCheckin:snapshot.manualRewardUnconfirmed",
   RulesConfirmation: "autoCheckin:providerFallback.checkinRulesConfirmation",
   SessionUnconfirmed: "autoCheckin:providerFallback.checkinSessionUnconfirmed",
@@ -262,6 +266,8 @@ interface CheckinAccountResultBase {
   executionReceiptId?: string
   /** Normalized site and user of an unresolved claim that cannot be repeated. */
   pendingClaimIdentity?: string
+  /** Origin that returned the cooldown, independent of later account edits. */
+  siteRetryOrigin?: string
   /** Local executions whose confirmed awards are retained in this result. */
   awardExecutionReceiptIds?: string[]
   message?: string
@@ -437,6 +443,8 @@ export interface AutoCheckinRunSummary {
   /** Successful outcomes that were already checked in before this run. */
   alreadyCheckedCount?: number
   failedCount: number
+  /** Subset of failures in the current manual response only, independent of merged history. */
+  limitedCount?: number
   skippedCount: number
   uncertainCount?: number
   needsRetry: boolean

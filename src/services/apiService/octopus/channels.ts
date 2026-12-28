@@ -43,7 +43,10 @@ export async function listChannels(
   config: OctopusConfig,
   options?: Pick<
     OctopusRequestInit,
-    "signal" | "protectionBypassExecution" | "resourceBinding"
+    | "signal"
+    | "protectionBypassExecution"
+    | "resourceBinding"
+    | "requestScheduling"
   >,
 ): Promise<OctopusChannel[]> {
   try {
@@ -243,7 +246,10 @@ export async function createChannel(
 export async function updateChannel(
   config: OctopusConfig,
   data: OctopusUpdateChannelInput,
-  options?: Pick<OctopusRequestInit, "signal" | "protectionBypassExecution">,
+  options?: Pick<
+    OctopusRequestInit,
+    "signal" | "protectionBypassExecution" | "requestScheduling"
+  >,
 ): Promise<OctopusApiResponse<OctopusChannel>> {
   try {
     const result = await fetchOctopusApi<OctopusChannel>(
@@ -251,6 +257,7 @@ export async function updateChannel(
       { kind: OCTOPUS_API_OPERATIONS.UpdateChannel, input: data },
       {
         signal: options?.signal,
+        requestScheduling: options?.requestScheduling,
         protectionBypassExecution: options?.protectionBypassExecution,
       },
       "mutation",

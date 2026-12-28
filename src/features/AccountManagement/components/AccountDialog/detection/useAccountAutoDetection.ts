@@ -49,6 +49,15 @@ import {
   requestyOnboardingDefaults,
 } from "~/services/apiAdapters/requesty/account/accountOnboarding"
 import { isNovitaConsoleCredential } from "~/services/apiService/novita/constants"
+import { publicProbeScheduling } from "~/services/apiTransport/publicProbe"
+import {
+  observeSiteRequestWait,
+  type SiteRequestWait,
+} from "~/services/apiTransport/requestScheduling"
+import {
+  getSiteCooldown,
+  subscribeSiteCooldown,
+} from "~/services/apiTransport/siteRequestLimiter"
 import {
   PRODUCT_ANALYTICS_FAILURE_STAGES,
   PRODUCT_ANALYTICS_RESULTS,
@@ -67,6 +76,7 @@ import {
   type AccountDetectionAnalyticsResult,
 } from "./analytics"
 
+const PROBE_ADMISSION_TIMEOUT_MS = 8_000
 const AUTO_DETECT_SLOW_HINT_DELAY_MS = 10_000
 const logger = createLogger("AccountDialogHook")
 type DetectedAccount = NonNullable<
@@ -157,7 +167,22 @@ export function useAccountAutoDetection({
   const detectSlowHintTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   )
+  const [siteWait, setSiteWait] = useState<SiteRequestWait>()
+  const [retryAt, setRetryAt] = useState<number>()
+  const pending = useRef<AbortController | undefined>(undefined)
+  const unsubscribe = useRef<(() => void) | undefined>(undefined)
+  const cancelWait = useCallback(() => {
+    attempts.invalidate()
+    pending.current?.abort()
+    pending.current = undefined
+    setSiteWait(undefined)
+    setIsDetecting(false)
+  }, [attempts])
   const invalidate = useCallback(() => {
+    pending.current?.abort()
+    unsubscribe.current?.()
+    setSiteWait(undefined)
+    setRetryAt(undefined)
     attempts.invalidate()
     setCredentialVerification(null)
     setNovitaCredentialOperation(undefined)
@@ -242,7 +267,17 @@ export function useAccountAutoDetection({
       startOpenRouterOnboarding?: OpenRouterOnboardingStart,
     ) => {
       const requestedUrl = url.trim()
-      const isCurrentAutoDetectRun = attempt.isCurrent
+      const controller = new AbortController()
+      const isCurrentAutoDetectRun = Object.assign(attempt.isCurrent, {
+        probeSignal: controller.signal,
+        probeScheduling: {
+          ...publicProbeScheduling,
+          deadlineAt: Date.now() + PROBE_ADMISSION_TIMEOUT_MS,
+          onWait: observeSiteRequestWait((wait) => {
+            if (attempt.isCurrent()) setSiteWait(wait)
+          }),
+        },
+      })
       const analyticsAction = attempt.beginDetection()
       const createAutoDetectAnalyticsInsights = (
         result?: AccountDetectionAnalyticsResult,
@@ -261,6 +296,25 @@ export function useAccountAutoDetection({
         return
       }
 
+      let receivedLimit = false
+      const updateCooldown = () => {
+        const until = getSiteCooldown(requestedUrl)
+        if (until && attempt.isCurrent()) {
+          receivedLimit = true
+          setRetryAt(until)
+        }
+      }
+      unsubscribe.current?.()
+      unsubscribe.current = subscribeSiteCooldown(updateCooldown)
+      if (getSiteCooldown(requestedUrl)) {
+        updateCooldown()
+        analyticsAction.complete(PRODUCT_ANALYTICS_RESULTS.Skipped, {
+          insights: createAutoDetectAnalyticsInsights(),
+        })
+        return
+      }
+      pending.current = controller
+      setRetryAt(undefined)
       if (!startOpenRouterOnboarding) {
         const { clearCreatedCredential } =
           abandonOpenRouterOnboardingForOtherAutoDetect()
@@ -491,6 +545,8 @@ export function useAccountAutoDetection({
               return
             }
             if (!result.success) {
+              // Applying a recovered site type can invalidate this very attempt.
+              const cooldown = getSiteCooldown(requestedUrl)
               const recoveryApplied = form.applyRecovery(
                 result.recoveryData,
                 result.autoDetectContext?.siteType,
@@ -498,6 +554,14 @@ export function useAccountAutoDetection({
                   AutoDetectErrorType.ACCESS_TOKEN_VERIFICATION_REQUIRED,
                 isCurrentAutoDetectRun,
               )
+              if (cooldown) {
+                receivedLimit = true
+                setRetryAt(cooldown)
+                analyticsAction.complete(PRODUCT_ANALYTICS_RESULTS.Failure, {
+                  insights: createAutoDetectAnalyticsInsights(result, false),
+                })
+                return
+              }
               if (
                 recoveryApplied &&
                 isAccessTokenRecoveryError(result.detailedError)
@@ -577,6 +641,13 @@ export function useAccountAutoDetection({
               })
               return
             }
+            if (getSiteCooldown(requestedUrl)) {
+              updateCooldown()
+              analyticsAction.complete(PRODUCT_ANALYTICS_RESULTS.Failure, {
+                insights: createAutoDetectAnalyticsInsights(),
+              })
+              return
+            }
             logger.error("Auto-detect failed", {
               error,
               url: url.trim(),
@@ -636,7 +707,14 @@ export function useAccountAutoDetection({
           if (startOpenRouterOnboarding) return
           throw error
         },
-        () => setIsDetecting(false),
+        () => {
+          if (pending.current === controller) {
+            if (!receivedLimit) unsubscribe.current?.()
+            pending.current = undefined
+            setSiteWait(undefined)
+            setIsDetecting(false)
+          }
+        },
       )
     }
 
@@ -661,11 +739,14 @@ export function useAccountAutoDetection({
     state: {
       isDetecting,
       isDetectingSlow,
+      siteWait,
+      retryAt,
       detectionError,
       credentialVerification,
       novitaCredentialOperation,
     },
     run,
+    cancelWait,
     invalidate,
     reset,
     clearAccessTokenRecovery,

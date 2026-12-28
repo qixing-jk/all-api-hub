@@ -79,6 +79,26 @@
     "weak": "弱い · 自動生成を推奨",
     "weakShort": "弱い"
   },
+  "siteWait": {
+    "cancel": "待機をキャンセル",
+    "cancelBatch": "このバッチの未送信リクエストをキャンセル",
+    "continueAt": "最短で {{time}} に再開可能（約 {{seconds}} 秒）",
+    "detectionLimited": "サイトの制限により情報を確認できません。",
+    "failedOrLimited": "失敗・制限",
+    "inventory": "チャネル一覧を取得中",
+    "limited": "制限で保留中",
+    "paused": "サイトの制限解除後に待機中のリクエストを自動再開します。",
+    "queued": "リクエストの空きを待っています。",
+    "ready": "再試行できます。",
+    "rejected": "サイトの制限に達しました。後でもう一度お試しください。",
+    "retryUnfinished": "失敗・制限された項目を再試行",
+    "syncSummary": "成功 {{success}} 件、制限中 {{limited}} 件、失敗 {{failed}} 件",
+    "unsent": "未送信です。制限解除後に再試行してください。",
+    "unsentReady": "未送信です。今すぐ再試行できます。",
+    "verifyAgain": "未送信です。再認証してお試しください。",
+    "verifyLater": "制限により未送信です。解除後に再認証してください。",
+    "wasLimited": "制限解除済み"
+  },
   "status": {
     "applying": "適用中...",
     "cancelled": "キャンセル済み",

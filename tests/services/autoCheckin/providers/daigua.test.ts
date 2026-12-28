@@ -549,9 +549,161 @@ describe("registered DaiGua daily check-in", () => {
             },
           }),
         }),
+        expect.objectContaining({ withFetchDispatch: expect.any(Function) }),
       )
     },
   )
+
+  it.each([
+    "eligible",
+    "checked",
+    "disabled",
+    "revoked",
+    "limited",
+    "day changed",
+    "unstable",
+  ] as const)(
+    "only dispatches verified DaiGua claims after fresh admission (%s)",
+    async (scenario) => {
+      const site = account()
+      const post = vi.fn()
+      let verified = false
+      vi.mocked(fetchApiResponse)
+        .mockResolvedValueOnce(response(statusData()))
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 400,
+          headers: {},
+          body: {
+            code: 400,
+            message: "turnstile verification failed",
+            reason: "TURNSTILE_VERIFICATION_FAILED",
+          },
+        })
+        .mockResolvedValueOnce(response(statusData()))
+        .mockResolvedValueOnce(
+          response({
+            ...statusData(scenario === "checked"),
+            enabled: scenario !== "disabled",
+          }),
+        )
+      vi.mocked(tempWindowTurnstileFetch).mockImplementationOnce(
+        async (_params, hooks) => {
+          verified = true
+          if (scenario === "unstable") {
+            let now = Date.now()
+            vi.spyOn(Date, "now").mockImplementation(() => now)
+            vi.mocked(fetchApiResponse)
+              .mockReset()
+              .mockImplementation(async () => {
+                now += 86400000
+                return response(statusData())
+              })
+          }
+          return hooks!.withFetchDispatch!(async (recheck, onReply) => {
+            await recheck()
+            post()
+            const reply = {
+              success: scenario !== "limited",
+              status: scenario === "limited" ? 429 : 200,
+              data: {
+                code: 0,
+                message: "success",
+                data: { reward_amount: 0.29, checkin_type: "normal" },
+              },
+              turnstile: {
+                status: "token_obtained" as const,
+                hasTurnstile: true,
+              },
+              transportLifecycle: {
+                upstreamRequestDispatched: true,
+                upstreamResponseReceived: true,
+              },
+            }
+            onReply(reply)
+            return reply
+          })
+        },
+      )
+      const outcome = await executeSelectedCheckIn({
+        account: site,
+        globalAutomaticExecutionEnabled: true,
+        context: {
+          tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
+          protectionBypassExecution: userCommandExecution(
+            PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
+          ),
+          beforeRecoveredMutation: async (check) => {
+            check?.(site)
+            if (verified && scenario === "day changed")
+              vi.spyOn(Date, "now").mockReturnValue(Date.now() + 86400000)
+            return !verified || scenario !== "revoked"
+          },
+        },
+      })
+      expect(verified).toBe(true)
+      expect(post).toHaveBeenCalledTimes(
+        ["eligible", "limited"].includes(scenario) ? 1 : 0,
+      )
+      expect(outcome).toMatchObject({
+        result:
+          scenario === "eligible"
+            ? { status: "success" }
+            : scenario === "checked"
+              ? { status: "already_checked" }
+              : {
+                  reasonCode:
+                    scenario === "limited"
+                      ? "upstream_rejected"
+                      : scenario === "revoked"
+                        ? "account_unavailable"
+                        : "status_unavailable",
+                },
+      })
+    },
+  )
+
+  it("preserves the cooldown if the eligibility read spans consecutive day changes", async () => {
+    const limiter = await import("~/services/apiTransport/siteRequestLimiter")
+    const retryAt = Date.now() + 3 * 86400000
+    let now = Date.now()
+    vi.spyOn(Date, "now").mockImplementation(() => now)
+    vi.mocked(fetchApiResponse).mockImplementation(async () => {
+      now += 86400000
+      vi.spyOn(limiter, "getSiteCooldown").mockReturnValue(retryAt)
+      return response(statusData())
+    })
+    await expect(run()).resolves.toMatchObject({ kind: "blocked", retryAt })
+    expect(tempWindowTurnstileFetch).not.toHaveBeenCalled()
+  })
+
+  it.each(["unavailable", "error"])(
+    "does not submit when a %s status read starts a cooldown",
+    async (scenario) => {
+      const limiter = await import("~/services/apiTransport/siteRequestLimiter")
+      const retryAt = Date.now() + 50000
+      vi.mocked(fetchApiResponse).mockImplementationOnce(async () => {
+        vi.spyOn(limiter, "getSiteCooldown").mockReturnValue(retryAt)
+        if (scenario === "error") throw new Error("throttled")
+        return response(null)
+      })
+      await expect(run()).resolves.toMatchObject({ kind: "blocked", retryAt })
+      expect(fetchApiResponse).toHaveBeenCalledOnce()
+    },
+  )
+
+  it("defers before reading status or opening verification when another account is cooling down", async () => {
+    const limiter = await import("~/services/apiTransport/siteRequestLimiter")
+    const retryAt = Date.now() + 60000
+    vi.spyOn(limiter, "getSiteCooldown").mockReturnValue(retryAt)
+    await expect(run()).resolves.toMatchObject({
+      kind: "blocked",
+      retryable: true,
+      retryAt,
+    })
+    expect(fetchApiResponse).not.toHaveBeenCalled()
+    expect(tempWindowTurnstileFetch).not.toHaveBeenCalled()
+  })
 
   it("preserves the USD award through registered execution", async () => {
     vi.mocked(fetchApiResponse)

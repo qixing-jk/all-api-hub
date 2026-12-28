@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { octopusAuthManager } from "~/services/apiService/octopus/auth"
 import { listChannels } from "~/services/apiService/octopus/channels"
+import * as limiter from "~/services/apiTransport/siteRequestLimiter"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
 const { mockTempWindowOctopusApiFetch } = vi.hoisted(() => ({
@@ -44,13 +45,26 @@ describe("Octopus cookie authentication", () => {
       },
     })
 
+    const admission = vi.spyOn(limiter, "withSiteApiRequestTask")
+    const requestScheduling = {
+      priority: "foreground" as const,
+      queueSignal: new AbortController().signal,
+    }
     await expect(
-      listChannels({
-        baseUrl: "https://octopus.example.invalid",
-        username: "admin",
-        password: "credential-placeholder",
-      }),
+      listChannels(
+        {
+          baseUrl: "https://octopus.example.invalid",
+          username: "admin",
+          password: "credential-placeholder",
+        },
+        { requestScheduling },
+      ),
     ).resolves.toEqual([])
+    expect(admission.mock.calls.map((call) => call[3])).toEqual([
+      requestScheduling,
+      requestScheduling,
+    ])
+    admission.mockRestore()
 
     expect(fetchMock).toHaveBeenCalledOnce()
     expect(fetchMock.mock.calls[0]).toMatchObject([

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 
 import {
   ACCOUNT_LOGIN_METHODS,
@@ -1691,6 +1691,118 @@ describe("newApiProvider", () => {
     },
   )
 
+  it("rechecks account admission after the verified status read when there is no custom dispatch guard", async () => {
+    const { resolveAssistedCheckinResult } =
+      await import("~/services/checkin/autoCheckin/providers/newApiVerification")
+    const post = vi.fn()
+    vi.mocked(tempWindowTurnstileFetch).mockImplementationOnce(
+      async (_params, hooks) => {
+        vi.mocked(newApiFamilyRequests.data).mockResolvedValueOnce({
+          enabled: true,
+          stats: { checked_in_today: false },
+        })
+        return hooks!.withFetchDispatch!(post)
+      },
+    )
+    const beforeRecoveredMutation = vi
+      .fn()
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false)
+    await expect(
+      resolveAssistedCheckinResult({
+        ...DEFAULT_PROVIDER_CONTEXT,
+        account: tokenAssistedAccount,
+        responseMessage: "Turnstile token invalid",
+        beforeRecoveredMutation,
+      }),
+    ).rejects.toMatchObject({
+      result: { status: "skipped", reasonCode: "account_unavailable" },
+    })
+    expect(post).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    "disabled",
+    "checked",
+    "unknown",
+    "rejected",
+    "day changed",
+    "guarded",
+  ] as const)(
+    "rechecks eligibility before verified delivery (%s)",
+    async (scenario) => {
+      vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
+        success: false,
+        message: "Turnstile token invalid",
+        data: null,
+      })
+      mockCheckInStatusSequence(false, false)
+      const post = vi.fn()
+      vi.mocked(tempWindowTurnstileFetch).mockImplementationOnce(
+        async (_params, hooks) => {
+          vi.mocked(newApiFamilyRequests.data)
+            .mockReset()
+            .mockResolvedValue(
+              scenario === "unknown"
+                ? undefined
+                : {
+                    enabled: scenario !== "disabled",
+                    stats: { checked_in_today: scenario === "checked" },
+                  },
+            )
+          return hooks!.withFetchDispatch!(async (recheck, onReply) => {
+            if (scenario === "day changed") {
+              const clock = vi
+                .spyOn(Date, "now")
+                .mockReturnValue(Date.now() + 86400000)
+              onTestFinished(() => clock.mockRestore())
+            }
+            await recheck()
+            post()
+            const reply = {
+              success: false,
+              status: 429,
+              turnstile: {
+                status: "token_obtained" as const,
+                hasTurnstile: true,
+              },
+              transportLifecycle: {
+                upstreamRequestDispatched: true,
+                upstreamResponseReceived: true,
+              },
+            }
+            onReply(reply)
+            return reply
+          })
+        },
+      )
+      const beforeRecoveredMutation = vi.fn(async () => true)
+      const result = await checkInForTest(
+        tokenAssistedAccount,
+        scenario === "guarded"
+          ? { ...DEFAULT_PROVIDER_CONTEXT, beforeRecoveredMutation }
+          : DEFAULT_PROVIDER_CONTEXT,
+      )
+      if (scenario === "guarded")
+        expect(beforeRecoveredMutation).toHaveBeenCalled()
+      expect(post).toHaveBeenCalledTimes(
+        scenario === "rejected" || scenario === "guarded" ? 1 : 0,
+      )
+      expect(result).toMatchObject(
+        scenario === "checked"
+          ? { status: "already_checked" }
+          : {
+              reasonCode:
+                scenario === "disabled"
+                  ? "method_disabled"
+                  : scenario === "rejected" || scenario === "guarded"
+                    ? "upstream_rejected"
+                    : "status_unavailable",
+            },
+      )
+    },
+  )
+
   it("allows automatic Turnstile but stops on interaction without a second context", async () => {
     vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
       success: false,
@@ -1721,6 +1833,7 @@ describe("newApiProvider", () => {
     })
     expect(tempWindowTurnstileFetch).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ allowManualVerification: false }),
+      expect.objectContaining({ withFetchDispatch: expect.any(Function) }),
     )
     expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
   })
@@ -5365,6 +5478,7 @@ describe("newApiProvider", () => {
             accountId: mockAccount.id,
             fetchOptions: expect.objectContaining({ credentials: "omit" }),
           }),
+          expect.objectContaining({ withFetchDispatch: expect.any(Function) }),
         )
         expect(outcome).toMatchObject({
           kind: "executed",
@@ -5490,7 +5604,7 @@ describe("newApiProvider", () => {
       const submit = vi.fn()
       vi.mocked(tempWindowTurnstileFetch).mockImplementationOnce(
         async (_params, hooks) => {
-          await hooks?.beforeFetchDispatch?.()
+          await hooks!.withFetchDispatch!(async () => undefined)
           submit()
           return {
             success: true,
@@ -5647,6 +5761,7 @@ describe("newApiProvider", () => {
         expect.objectContaining({
           turnstilePreTrigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.None },
         }),
+        expect.objectContaining({ withFetchDispatch: expect.any(Function) }),
       )
       expect(tempWindowTriggerCheckinPageAction).toHaveBeenCalledOnce()
     })
@@ -5694,6 +5809,7 @@ describe("newApiProvider", () => {
           turnstileTimeoutMs: 12000,
           turnstilePreTrigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.None },
         }),
+        expect.objectContaining({ withFetchDispatch: expect.any(Function) }),
       )
     })
 
@@ -5727,6 +5843,7 @@ describe("newApiProvider", () => {
         expect.objectContaining({
           pageUrl: "https://site.example.invalid/profile",
         }),
+        expect.objectContaining({ withFetchDispatch: expect.any(Function) }),
       )
     })
 
@@ -5755,6 +5872,7 @@ describe("newApiProvider", () => {
       expect(tempWindowTurnstileFetch).toHaveBeenCalledTimes(1)
       expect(tempWindowTurnstileFetch).toHaveBeenCalledWith(
         expect.not.objectContaining({ useIncognito: true }),
+        expect.objectContaining({ withFetchDispatch: expect.any(Function) }),
       )
     })
 
@@ -5860,6 +5978,7 @@ describe("newApiProvider", () => {
             credentials: "include",
           }),
         }),
+        expect.objectContaining({ withFetchDispatch: expect.any(Function) }),
       )
       expect(tempWindowTurnstileFetch).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -5869,6 +5988,7 @@ describe("newApiProvider", () => {
             }),
           }),
         }),
+        expect.objectContaining({ withFetchDispatch: expect.any(Function) }),
       )
     })
 
@@ -6409,12 +6529,14 @@ describe("newApiProvider", () => {
           useIncognito: true,
           tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Popup,
         }),
+        expect.objectContaining({ withFetchDispatch: expect.any(Function) }),
       )
       expect(tempWindowTurnstileFetch).toHaveBeenNthCalledWith(
         2,
         expect.objectContaining({
           tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Popup,
         }),
+        expect.objectContaining({ withFetchDispatch: expect.any(Function) }),
       )
       expect(
         vi.mocked(tempWindowTurnstileFetch).mock.calls[1]?.[0].useIncognito,

@@ -11,6 +11,7 @@ import {
   CHECK_IN_SELECTION_STATUSES,
 } from "~/constants/checkIn"
 import { ApiError } from "~/services/apiTransport/errors"
+import { getSiteCooldown } from "~/services/apiTransport/siteRequestLimiter"
 import {
   CHECK_IN_CONFIRMATION_KINDS,
   confirmCheckInAttempt,
@@ -143,6 +144,7 @@ type ExecuteSelectedCheckInResult =
       kind: typeof CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Blocked
       reason: CheckInExecutionSkipReason
       retryable: boolean
+      retryAt?: number
       /** Allows the batch write to finish releasing a known unsent claim. */
       executionReceiptId?: string
       completedAt?: number
@@ -386,16 +388,17 @@ const reconcileProviderResult = async (input: {
     startedAt: input.startedAt,
     mutationStartedAt: input.mutationStartedAt,
     admittedSiteDay: input.admittedSiteDay,
-    readStatus: input.getStatus
-      ? async () => {
-          const status = await input.getStatus!({
-            account: input.account,
-            observedAt: Date.now(),
-            dayBoundaryGuardOwner: CHECK_IN_STATUS_DAY_GUARD_OWNERS.Caller,
-          })
-          return status ? { status } : undefined
-        }
-      : undefined,
+    readStatus:
+      input.getStatus && !input.providerResult.messageParams?.siteRetryAt
+        ? async () => {
+            const status = await input.getStatus!({
+              account: input.account,
+              observedAt: Date.now(),
+              dayBoundaryGuardOwner: CHECK_IN_STATUS_DAY_GUARD_OWNERS.Caller,
+            })
+            return status ? { status } : undefined
+          }
+        : undefined,
   })
   return {
     result: withAutomaticRetry(execution.result, input.registration.id),
@@ -1041,6 +1044,27 @@ async function executeSelectedCheckInOnce(
         : {}),
     }
   }
+  const cooldown = () => {
+    if (
+      registration.id !== AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn &&
+      registration.id !== AUTO_CHECKIN_METHOD_IDS.DaiguaDailyCheckIn &&
+      registration.id !== AUTO_CHECKIN_METHOD_IDS.LunaAiDailyCheckIn
+    )
+      return
+    const retryAt = getSiteCooldown(account.site_url)
+    if (retryAt)
+      return {
+        kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Blocked,
+        reason: CHECK_IN_EXECUTION_SKIP_REASONS.StatusUnavailable,
+        // Status admission stopped before a mutation. Submitted claims keep their separate retry policy.
+        retryable: canRetryStatusConfirmationFailure(
+          CHECK_IN_EXECUTION_SKIP_REASONS.StatusUnavailable,
+        ),
+        retryAt,
+      } as const
+  }
+  const deferred = cooldown()
+  if (deferred) return deferred
   const requiresAuthoritativeStatus =
     input.requireStatusConfirmationBeforeMutation === true ||
     registration.provider.requiresAuthoritativeStatusBeforeMutation === true
@@ -1065,6 +1089,13 @@ async function executeSelectedCheckInOnce(
         getCheckInResetTimeZone(registration.id),
       )
       const status = stable?.observation
+      if (
+        !status ||
+        status.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Unknown
+      ) {
+        const paused = cooldown()
+        if (paused) return paused
+      }
       if (status) {
         if (status.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Unknown) {
           const reason = toUnknownStatusSkipReason(status.reason)
@@ -1095,6 +1126,8 @@ async function executeSelectedCheckInOnce(
         )
       }
     } catch (error) {
+      const paused = cooldown()
+      if (paused) return paused
       const reason = toStatusReadSkipReason(
         error,
         registration.provider.classifyStatusError,

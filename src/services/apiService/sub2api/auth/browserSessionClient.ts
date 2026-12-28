@@ -19,6 +19,7 @@ type Request = {
   expectedUserId?: string
   fetchContext?: ApiTransportFetchContext
   abortSignal?: AbortSignal
+  requestScheduling?: ApiServiceRequest["requestScheduling"]
 }
 
 type Reply = {
@@ -77,6 +78,7 @@ async function findBrowserSession(
             baseUrl: origin,
             siteType: SITE_TYPES.SUB2API,
             abortSignal: request.abortSignal,
+            requestScheduling: request.requestScheduling,
           },
           {
             url: new URL(SUB2API_AUTH_REFRESH_ENDPOINT, origin).href,
@@ -155,6 +157,7 @@ export async function resumeSub2ApiCheckInSession(request: ApiServiceRequest) {
       baseUrl: request.baseUrl,
       expectedUserId,
       fetchContext: context,
+      requestScheduling: request.requestScheduling,
       abortSignal: request.abortSignal ?? request.abortDeadline?.signal,
     },
     { checkInLeaseId: context.browserSession.id },

@@ -889,6 +889,8 @@ export function useAccountDialog({
       tokenRecoveryState,
       isDetecting,
       isDetectingSlow,
+      siteWait: autoDetection.state.siteWait,
+      siteRetryAt: autoDetection.state.retryAt,
       isRedetectingCheckInMethods,
       checkInRedetectionFeedback,
       siteName,
@@ -992,6 +994,7 @@ export function useAccountDialog({
       setGptGodBackupKey,
     },
     handlers: {
+      cancelSiteWait: autoDetection.cancelWait,
       handleVerifyNovitaCredential,
       handleAcquireNovitaConsole: () => {
         setEditedNovitaCredential(null)

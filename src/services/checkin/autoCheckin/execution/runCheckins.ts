@@ -677,7 +677,19 @@ export async function runCheckins(options: {
       successCount,
       failedCount,
     })
-    return { persisted, summary: currentRunSummary }
+    const limitedCount =
+      !isDailyRun &&
+      checkinOutcomes.filter(
+        ({ result }) =>
+          isFailedCheckinStatus(result.status) &&
+          Number.isFinite(result.messageParams?.siteRetryAt),
+      ).length
+    return {
+      persisted,
+      summary: limitedCount
+        ? { ...currentRunSummary, limitedCount }
+        : currentRunSummary,
+    }
   } catch (error) {
     logger.error("Execution failed", error)
     const { ok: persisted } = await autoCheckinStorage.updateStatus(

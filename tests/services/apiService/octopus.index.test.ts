@@ -27,8 +27,10 @@ import {
 } from "~/services/apiService/octopus/models"
 import { createOctopusRequestHeaders } from "~/services/apiService/octopus/requestContext"
 import { OctopusMutationApiError } from "~/services/apiService/octopus/responseProtocol"
+import * as limiter from "~/services/apiTransport/siteRequestLimiter"
 import { getManagedSiteChannelExactMatch } from "~/services/managedSites/matching/channelMatch"
 import { resolveManagedSiteChannelMatch } from "~/services/managedSites/matching/channelMatchResolver"
+import { RateLimiter } from "~/services/models/modelSync/rateLimiter"
 import {
   createAutomaticProtectionBypassExecution,
   PROTECTION_BYPASS_AUTOMATIC_TRIGGERS,
@@ -255,6 +257,229 @@ describe("Octopus API service", () => {
     })
     mockValidateConfig.mockResolvedValue({ success: true })
   })
+
+  it.each(["bearer", "cookie"])(
+    "preserves a scheduled %s inventory refusal without leaking queue controls",
+    async (mode) => {
+      const requestScheduling = { priority: "foreground" as const }
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValue(new Response("limited", { status: 429 }))
+      vi.stubGlobal("fetch", fetchMock)
+      if (mode === "cookie") {
+        mockGetValidSession.mockResolvedValue({
+          mode: OCTOPUS_AUTH_MODES.Cookie,
+          confirmed: true,
+        })
+        mockTempWindowOctopusApiFetch.mockResolvedValue({
+          success: false,
+          status: 429,
+        })
+      }
+      await expect(
+        listChannels(config, { requestScheduling }),
+      ).rejects.toMatchObject({ statusCode: 429 })
+      const options =
+        mode === "cookie"
+          ? mockTempWindowOctopusApiFetch.mock.calls[0]?.[0].fetchOptions
+          : fetchMock.mock.calls[0]?.[1]
+      expect(options).not.toHaveProperty("requestScheduling")
+    },
+  )
+
+  it.each([
+    "inventory",
+    "version",
+    "stats",
+    "relogin",
+    "detail",
+    "confirmation",
+  ])("preserves the 429 from a scheduled cookie %s request", async (stage) => {
+    const scheduled = { requestScheduling: { priority: "foreground" as const } }
+    const session =
+      stage === "inventory" || stage === "detail"
+        ? v013CookieSession()
+        : stage === "confirmation"
+          ? { ...currentCookieSession(), confirmed: false }
+          : { mode: OCTOPUS_AUTH_MODES.Cookie, confirmed: false }
+    mockGetValidSession.mockResolvedValue(session)
+    if (stage === "stats" || stage === "relogin")
+      mockTempWindowOctopusApiFetch.mockResolvedValueOnce({
+        success: false,
+        status: stage === "stats" ? 404 : 401,
+      })
+    mockTempWindowOctopusApiFetch.mockResolvedValueOnce({
+      success: false,
+      status: 429,
+      error: "limited",
+    })
+
+    if (stage === "detail" || stage === "confirmation") {
+      await expect(
+        updateChannel(config, { id: 1, name: "Updated" }, scheduled),
+      ).rejects.toMatchObject({
+        dispatch: "not-dispatched",
+        confirmedNonApplication: true,
+        responseReceived: false,
+        statusCode: 429,
+      })
+    } else if (stage === "inventory") {
+      await expect(listChannels(config, scheduled)).rejects.toMatchObject({
+        statusCode: 429,
+      })
+    } else {
+      await expect(
+        fetchRemoteModels(
+          config,
+          {
+            type: OctopusOutboundType.OpenAIChat,
+            baseUrl: "https://upstream.example",
+            key: "test",
+            proxy: false,
+          },
+          scheduled,
+        ),
+      ).rejects.toMatchObject({ statusCode: 429 })
+    }
+    expect(mockTempWindowOctopusApiFetch).toHaveBeenCalledTimes(
+      stage === "stats" || stage === "relogin" ? 2 : 1,
+    )
+  })
+
+  it("waits for batch capacity before reading a v0.13 full-replacement snapshot", async () => {
+    vi.useFakeTimers()
+    const budget = new RateLimiter(20, 2)
+    budget.tryAcquire()
+    const start = Date.now()
+    const admission = vi
+      .spyOn(limiter, "withSiteApiRequestTask")
+      .mockImplementation(async (_url, task, _signal, schedule) => {
+        const tokens = schedule!.budget!
+        vi.advanceTimersByTime(tokens.delayMs())
+        expect(tokens.tryAcquire()).toBe(true)
+        return task()
+      })
+    try {
+      mockGetValidSession.mockResolvedValue(v013CookieSession())
+      mockTempWindowOctopusApiFetch
+        .mockImplementationOnce(async () => ({
+          success: true,
+          status: 200,
+          data: {
+            code: 200,
+            data: v013ChannelDetailResponse({
+              name: Date.now() - start >= 3000 ? "admin edit" : "old name",
+            }),
+          },
+        }))
+        .mockResolvedValueOnce({
+          success: true,
+          status: 200,
+          data: { code: 200, data: null },
+        })
+      await updateChannel(
+        config,
+        { id: 7, model: "model-b" },
+        { requestScheduling: { priority: "foreground", budget } },
+      )
+      const sent = JSON.parse(
+        atIndex(mockTempWindowOctopusApiFetch.mock.calls, 1)[0].fetchOptions
+          .body,
+      )
+      expect(sent).toMatchObject({ name: "admin edit", models: ["model-b"] })
+      expect(Date.now() - start).toBe(3000)
+      expect(budget.tryAcquire()).toBe(false)
+    } finally {
+      admission.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
+  it("releases the write reservation when a timed-out detail read has not settled", async () => {
+    const controller = new AbortController()
+    const budget = new RateLimiter(20, 2)
+    const started = createDeferred<void>()
+    const finish = createDeferred<void>()
+    const admission = vi
+      .spyOn(limiter, "withSiteApiRequestTask")
+      .mockImplementation(async (_url, task, _signal, schedule) => {
+        expect(schedule!.budget!.tryAcquire()).toBe(true)
+        return task()
+      })
+    try {
+      mockGetValidSession.mockResolvedValue(v013CookieSession())
+      mockTempWindowOctopusApiFetch.mockImplementationOnce(async () => {
+        started.resolve()
+        await finish.promise
+        return {
+          success: true,
+          status: 200,
+          data: { code: 200, data: v013ChannelDetailResponse() },
+        }
+      })
+      const update = updateChannel(
+        config,
+        { id: 7, model: "model-b" },
+        {
+          signal: controller.signal,
+          requestScheduling: { priority: "foreground", budget },
+        },
+      )
+      await started.promise
+      controller.abort()
+      const available = budget.tryAcquire()
+      finish.resolve()
+      await expect(update).rejects.toThrow()
+      expect(mockTempWindowOctopusApiFetch).toHaveBeenCalledOnce()
+      expect(available).toBe(true)
+    } finally {
+      admission.mockRestore()
+    }
+  })
+
+  it.each(["login", "repeat"])(
+    "retains the dispatched 401 when the cookie %s is deferred",
+    async (phase) => {
+      mockGetValidSession.mockResolvedValue(currentCookieSession())
+      mockTempWindowOctopusApiFetch.mockResolvedValueOnce({
+        success: false,
+        status: 401,
+      })
+      const admission = vi
+        .spyOn(limiter, "withSiteApiRequestTask")
+        .mockImplementationOnce((_url, task) => task())
+      if (phase === "repeat") {
+        mockTempWindowOctopusApiFetch.mockResolvedValueOnce({
+          success: true,
+          status: 200,
+          data: { code: 200 },
+        })
+        admission.mockImplementationOnce((_url, task) => task())
+      }
+      const deferred = new limiter.SiteRequestDeferred(Date.now() + 45000)
+      admission.mockRejectedValueOnce(deferred)
+      try {
+        await expect(
+          updateChannel(
+            config,
+            { id: 7, model: "model-b" },
+            { requestScheduling: { priority: "foreground" } },
+          ),
+        ).rejects.toMatchObject({
+          dispatch: "dispatched",
+          responseReceived: true,
+          confirmedNonApplication: true,
+          statusCode: 401,
+          raw: deferred,
+        })
+        expect(mockTempWindowOctopusApiFetch).toHaveBeenCalledTimes(
+          phase === "repeat" ? 2 : 1,
+        )
+      } finally {
+        admission.mockRestore()
+      }
+    },
+  )
 
   it("lists channels with JWT auth headers", async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(

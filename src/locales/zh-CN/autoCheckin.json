@@ -183,6 +183,7 @@
       "quickWebsiteCheckIn": "请在官网签到。完成后进入「{{page}} → {{results}}」，在该账号行选择「{{more}} → {{verify}}」。",
       "runCompletedPendingConfirmation": "本轮有账号的签到结果待确认，请查看执行结果。",
       "runCompletedWithFailures": "本轮自动签到有失败账号，请查看执行结果。",
+      "runCompletedWithLimits": "本轮签到遇到站点限流，请在执行结果中查看重试时间。",
       "websiteCheckInPending": "尚未查到今天的签到记录。"
     }
   },

@@ -183,6 +183,7 @@
       "quickWebsiteCheckIn": "公式サイトでチェックインした後、「{{page}} → {{results}}」でこのアカウントの行から「{{more}} → {{verify}}」を選択してください。",
       "runCompletedPendingConfirmation": "確認待ちのチェックインがあります。実行結果を確認してください。",
       "runCompletedWithFailures": "自動チェックインに失敗したアカウントがあります。実行結果を確認してください。",
+      "runCompletedWithLimits": "一部のチェックインが制限されました。再試行できる時刻は実行結果で確認してください。",
       "websiteCheckInPending": "今日のチェックイン記録はまだありません。"
     }
   },

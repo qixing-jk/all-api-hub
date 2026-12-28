@@ -4,13 +4,19 @@ import { XMIAOM_REWARD_REFUSALS } from "~/services/apiService/newApiFamily/varia
 import type { XmiaomRewardResponse } from "~/services/apiService/newApiFamily/variants/xmiaomRewardRequests"
 import { buildCompatUserIdHeaders } from "~/services/apiTransport/compatHeaders"
 import { REQUEST_CONFIG } from "~/services/apiTransport/constant"
+import {
+  getSiteCooldown,
+  SiteRequestDeferred,
+} from "~/services/apiTransport/siteRequestLimiter"
 import type { AutoCheckinProviderContext } from "~/services/checkin/autoCheckin/providers/contracts"
 import { resolveNativePageCheckinResult } from "~/services/checkin/autoCheckin/providers/newApiNativePage"
 import {
   checkInPostOptions,
   createCheckInRequest,
+  fetchCheckedInTodayStatus,
   getCheckInAccessToken,
   getCheckInAuthType,
+  isCheckInAccountCurrent,
   NEW_API_AWARD_SOURCES,
   NEW_API_MESSAGE_KEYS,
   readClaimStatus,
@@ -21,6 +27,7 @@ import {
   resolveStandardCheckinResult,
   resolveTurnstilePreTrigger,
   toNewApiMethodStatus,
+  unavailableCheckInStatus,
   uncertainNewApiClaim,
   usesDashboardReward,
   usesDashboardTokenAccount,
@@ -72,6 +79,12 @@ import { joinUrl } from "~/utils/core/url"
 
 import { CHECK_IN_CONFIRMATION_KINDS } from "../confirmation"
 import { resolveVerificationContinuation } from "./verificationContinuationPreference"
+import {
+  assertVerificationFresh,
+  VerificationStopped,
+  verifiedDelivery,
+  verifiedRefusal,
+} from "./verifiedDelivery"
 import { reconcileDashboardReceipt } from "./xmiaom/receipt"
 
 type CheckinResult = AutoCheckinProviderOutcome
@@ -287,9 +300,10 @@ async function runAssistedAttempt(input: {
     ...(input.useIncognito ? { useIncognito: true } : {}),
   }
   // The account may have changed while the user was completing verification.
+  assertVerificationFresh(request.fetchUrl)
   const response = usesDashboardReward(input.account)
     ? await tempWindowTurnstileFetch(request, {
-        withFetchDispatch: (send) =>
+        withFetchDispatch: (send, receivedAt) =>
           deliverVerifiedReward(
             input.account,
             createCheckInRequest(
@@ -300,13 +314,67 @@ async function runAssistedAttempt(input: {
             input.beforeRecoveredMutation,
             request.fetchUrl,
             send,
+            receivedAt,
           ),
       })
-    : input.beforeFetchDispatch
-      ? await tempWindowTurnstileFetch(request, {
-          beforeFetchDispatch: input.beforeFetchDispatch,
-        })
-      : await tempWindowTurnstileFetch(request)
+    : await tempWindowTurnstileFetch(request, {
+        withFetchDispatch: verifiedDelivery(
+          request.fetchUrl,
+          async (requestScheduling) => {
+            if (
+              !(await isCheckInAccountCurrent(
+                input.account,
+                input.beforeRecoveredMutation,
+              ))
+            )
+              throw new VerificationStopped({
+                status: CHECKIN_RESULT_STATUS.SKIPPED,
+                reasonCode: AUTO_CHECKIN_SKIP_REASON.ACCOUNT_UNAVAILABLE,
+              })
+            const statusRequest = {
+              ...createCheckInRequest(input.account),
+              requestScheduling,
+            }
+            const status = await fetchCheckedInTodayStatus(
+              input.account,
+              undefined,
+              undefined,
+              false,
+              undefined,
+              false,
+              statusRequest,
+            )
+            const outcome = resolveNewApiCheckInReadback(status, {
+              account: input.account,
+            })
+            if (outcome) throw new VerificationStopped(outcome)
+            if (status?.enabled === false)
+              throw new VerificationStopped(unavailableCheckInStatus(false))
+            if (status?.checkedInToday !== false)
+              throw new SiteRequestDeferred(getSiteCooldown(request.fetchUrl))
+            return async () => {
+              if (!isCheckInObservationCurrent(status.observedAt))
+                throw new SiteRequestDeferred()
+              if (input.beforeFetchDispatch) await input.beforeFetchDispatch()
+              else if (
+                !(await isCheckInAccountCurrent(
+                  input.account,
+                  input.beforeRecoveredMutation,
+                ))
+              )
+                throw new VerificationStopped({
+                  status: CHECKIN_RESULT_STATUS.SKIPPED,
+                  reasonCode: AUTO_CHECKIN_SKIP_REASON.ACCOUNT_UNAVAILABLE,
+                })
+            }
+          },
+          input.account.site_type,
+        ),
+      })
+  const refused = verifiedRefusal(request.fetchUrl, response)
+  // The dashboard requires its existing identity-bound receipt readback.
+  if (refused && !usesDashboardReward(input.account))
+    return { response, result: refused }
   const result = resolveAssistedResponse(
     input.account,
     response,
@@ -445,6 +513,7 @@ export async function resolveAssistedCheckinResult(params: {
   tempWindowRequestSource: TempWindowRequestSource
   protectionBypassExecution: ProtectionBypassExecution
 }): Promise<CheckinResult> {
+  assertVerificationFresh(params.account.site_url)
   const dashboardReward = usesDashboardReward(params.account)
   // Avoid opening a verification page for an account disabled during readback.
   // Navigation and verification can still outlive this check.
@@ -506,9 +575,7 @@ export async function resolveAssistedCheckinResult(params: {
     account: params.account,
     assistedParams,
     beforeRecoveredMutation: params.beforeRecoveredMutation,
-    beforeFetchDispatch: assistedParams.allowSignInCap
-      ? params.beforeFetchDispatch
-      : undefined,
+    beforeFetchDispatch: params.beforeFetchDispatch,
     responseMessage: params.responseMessage,
   }
   const initial = await runAssistedAttempt({

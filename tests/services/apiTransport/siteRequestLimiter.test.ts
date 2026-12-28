@@ -4,9 +4,17 @@ import { SITE_TYPES } from "~/constants/siteType"
 import { getSiteRequestBudget } from "~/services/accountSiteDefinitions/requestLimits"
 import { createDeferredAbortDeadline } from "~/services/apiTransport/abortableTask"
 import {
+  observeSiteRequestWait,
+  REQUEST_SCHEDULING_PRIORITIES,
+  SITE_REQUEST_SOURCES,
+  SITE_REQUEST_WAIT_REASONS,
+  type RequestSchedulingPriority,
+} from "~/services/apiTransport/requestScheduling"
+import {
   createSiteRequestLeaseLimiter,
   withSiteApiRequestLease,
 } from "~/services/apiTransport/siteRequestLimiter"
+import { RateLimiter } from "~/services/models/modelSync/rateLimiter"
 import {
   createTaskLease,
   createTaskLimiter,
@@ -25,6 +33,129 @@ describe("createTaskLimiter", () => {
 
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it.each(["single", "pair"])(
+    "wakes queued %s work when a reserved write is released",
+    async (kind) => {
+      const budget = new RateLimiter(20, kind === "single" ? 2 : 3)
+      const first = budget.beginReadWrite()
+      expect(first.read.tryAcquire()).toBe(true)
+      const next = budget.beginReadWrite()
+      const limit = createTaskLimiter({
+        maxConcurrentPerSite: 2,
+        requestsPerMinute: 120,
+        burst: 4,
+      })
+      const send = vi.fn(async () => true)
+      const result = limit("site", send, undefined, {
+        priority: "foreground",
+        budget: kind === "single" ? budget : next.read,
+        deadlineAt: 1000,
+      }).catch(() => false)
+      await vi.advanceTimersByTimeAsync(100)
+      expect(send).not.toHaveBeenCalled()
+      first.release()
+      await vi.advanceTimersByTimeAsync(900)
+      expect(await result).toBe(true)
+      expect(send).toHaveBeenCalledOnce()
+      next.release()
+    },
+  )
+
+  it("expires a queued request independently of its sibling and unsubscribes cooldown listeners", async () => {
+    const limit = createSiteRequestLeaseLimiter({
+      maxConcurrentPerSite: 1,
+      requestsPerMinute: 60,
+      burst: 1,
+    })
+    const publish = vi.fn()
+    const observer = vi.fn()
+    const unsubscribe = limit.subscribe(observer)
+    const onWait = observeSiteRequestWait(publish)
+    const priority = REQUEST_SCHEDULING_PRIORITIES.Foreground
+    const budget = { delayMs: () => 2000, tryAcquire: vi.fn() }
+    const dispatch = vi.fn()
+    const first = limit("site", dispatch, undefined, {
+      priority,
+      budget,
+      onWait,
+      deadlineAt: 500,
+    }).catch((error) => error)
+    const second = limit("site", dispatch, undefined, {
+      priority,
+      budget,
+      onWait,
+      deadlineAt: 1500,
+    }).catch((error) => error)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(await first).toMatchObject({ dispatched: false, retryAt: undefined })
+    expect(publish).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 2, source: SITE_REQUEST_SOURCES.Request }),
+    )
+    limit.pause("site", "3")
+    expect(await second).toMatchObject({ retryAt: 3500 })
+    expect(publish).toHaveBeenLastCalledWith(undefined)
+    unsubscribe()
+    limit.pause("site", "5")
+    expect(observer).toHaveBeenCalledOnce()
+    expect(dispatch).not.toHaveBeenCalled()
+  })
+
+  it("rechecks the local budget if a ready token was claimed before dispatch", async () => {
+    const limit = createSiteRequestLeaseLimiter({
+      maxConcurrentPerSite: 1,
+      requestsPerMinute: 60,
+      burst: 1,
+    })
+    const dispatch = vi.fn(async () => "sent")
+    const budget = {
+      delayMs: vi.fn(() => 0),
+      tryAcquire: vi.fn().mockReturnValueOnce(false).mockReturnValue(true),
+    }
+    await expect(
+      limit("site", () => createTaskLease(dispatch), undefined, {
+        priority: "foreground",
+        budget,
+      }),
+    ).resolves.toBe("sent")
+    expect(budget.tryAcquire).toHaveBeenCalledTimes(2)
+    expect(dispatch).toHaveBeenCalledOnce()
+  })
+  it("reports queue changes and defers unsent work immediately when a later 429 exceeds its deadline", async () => {
+    const limit = createSiteRequestLeaseLimiter({
+      maxConcurrentPerSite: 1,
+      requestsPerMinute: 60,
+      burst: 1,
+    })
+    const dispatch = vi.fn()
+    const onWait = vi.fn()
+    limit.pause("site", "2")
+    const result = limit("site", dispatch, undefined, {
+      priority: REQUEST_SCHEDULING_PRIORITIES.Foreground,
+      source: SITE_REQUEST_SOURCES.Detection,
+      deadlineAt: 5000,
+      onWait,
+    })
+    expect(onWait).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reason: SITE_REQUEST_WAIT_REASONS.Cooldown,
+        earliestAt: 2000,
+        queuedAt: 0,
+        source: SITE_REQUEST_SOURCES.Detection,
+      }),
+      expect.any(Number),
+    )
+    limit.pause("site", "1")
+    expect(onWait).toHaveBeenCalledTimes(1)
+    limit.pause("site", "60")
+    await expect(result).rejects.toMatchObject({
+      retryAt: 60000,
+      dispatched: false,
+    })
+    expect(onWait).toHaveBeenLastCalledWith(undefined, expect.any(Number))
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(dispatch).not.toHaveBeenCalled()
   })
 
   it("uses site-specific budgets without giving sibling accounts separate buckets", async () => {
@@ -368,7 +499,7 @@ describe("createTaskLimiter", () => {
         events.push("automatic")
       },
       undefined,
-      { priority: "background" },
+      { priority: REQUEST_SCHEDULING_PRIORITIES.Background },
     )
     const exported = limiter("site", async () => {
       events.push("export")
@@ -391,7 +522,9 @@ describe("createTaskLimiter", () => {
     })
     await limiter("site", async () => {})
     const pending = Array.from({ length: 20 }, () =>
-      limiter("site", async () => {}, undefined, { priority: "background" }),
+      limiter("site", async () => {}, undefined, {
+        priority: REQUEST_SCHEDULING_PRIORITIES.Background,
+      }),
     )
     const start = Date.now()
     const dispatch = vi.fn(async () => Date.now() - start)
@@ -411,7 +544,9 @@ describe("createTaskLimiter", () => {
       burst: 1,
     })
     const events: string[] = []
-    const scheduling = { priority: "background" as "background" | "foreground" }
+    const scheduling: { priority: RequestSchedulingPriority } = {
+      priority: REQUEST_SCHEDULING_PRIORITIES.Background,
+    }
     const requests = [limiter("site", async () => {})]
     requests.push(
       limiter(
@@ -420,7 +555,7 @@ describe("createTaskLimiter", () => {
           events.push("background")
         },
         undefined,
-        { priority: "background" },
+        { priority: REQUEST_SCHEDULING_PRIORITIES.Background },
       ),
     )
     requests.push(
@@ -439,7 +574,7 @@ describe("createTaskLimiter", () => {
           events.push(`foreground-${i}`)
         }),
       )
-    scheduling.priority = "foreground"
+    scheduling.priority = REQUEST_SCHEDULING_PRIORITIES.Foreground
     await vi.advanceTimersByTimeAsync(1000)
     expect(events[0]).toBe("shared-export")
     await vi.advanceTimersByTimeAsync(10_000)
@@ -463,7 +598,9 @@ describe("createTaskLimiter", () => {
     }
 
     // Both slots are held by automatic work that outlives the user's request.
-    const background = { priority: "background" } as const
+    const background = {
+      priority: REQUEST_SCHEDULING_PRIORITIES.Background,
+    } as const
     const held = [
       limiter("site", hold("automatic-1"), undefined, background),
       limiter("site", hold("automatic-2"), undefined, background),
@@ -530,7 +667,7 @@ describe("createTaskLimiter", () => {
         })
       },
       undefined,
-      { priority: "background" },
+      { priority: REQUEST_SCHEDULING_PRIORITIES.Background },
     )
 
     await vi.advanceTimersByTimeAsync(60_000)

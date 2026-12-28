@@ -270,9 +270,17 @@ export async function executePreparedRequest<T>(
     }
   }
 
-  if (request.bypassSiteRequestLimit) return await startRequest().result
+  if (
+    typeof request.bypassSiteRequestLimit === "function" &&
+    request.bypassSiteRequestLimit() ===
+      resolveSiteRequestLimitKey(prepared.url)
+  )
+    return await startRequest().result
 
-  const admissionAbort = composeAbortSignals(signals)
+  const admissionAbort = composeAbortSignals([
+    ...signals,
+    request.requestScheduling?.queueSignal,
+  ])
   try {
     return await withSiteApiRequestLease(
       resolveSiteRequestLimitKey(prepared.url),

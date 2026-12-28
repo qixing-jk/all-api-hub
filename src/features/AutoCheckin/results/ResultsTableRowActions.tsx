@@ -45,6 +45,7 @@ import {
 } from "~/types/autoCheckin"
 
 interface ResultsTableRowActionsProps extends ResultsTableActionsProps {
+  cooling?: boolean
   hasNewerClaim?: boolean
   result: CheckinAccountResult
   requiresWebsiteCheckIn?: boolean
@@ -58,7 +59,14 @@ function DirectResultActionButton({
   ...props
 }: { layout?: "compact" | "prominent" | "labeled" } & Pick<
   ComponentProps<typeof Button>,
-  "children" | "type" | "variant" | "onClick" | "title" | "leftIcon" | "loading"
+  | "children"
+  | "disabled"
+  | "type"
+  | "variant"
+  | "onClick"
+  | "title"
+  | "leftIcon"
+  | "loading"
 >) {
   return (
     <Button
@@ -94,6 +102,7 @@ export default function ResultsTableRowActions({
   showDevActions,
   retryingAccountId,
   verifyingAccountId,
+  cooling,
   hasNewerClaim,
   pendingOpeningSiteAccountIds,
   openingManualAccountId,
@@ -265,6 +274,7 @@ export default function ResultsTableRowActions({
                   ? "prominent"
                   : "compact"
               }
+              disabled={cooling}
               loading={retryingAccountId === accountId}
               onClick={() => onRetryAccount(accountId)}
               title={
@@ -356,7 +366,7 @@ export default function ResultsTableRowActions({
             >
               {showRetryAction && onRetryAccount ? (
                 <DropdownMenuItem
-                  disabled={retryingAccountId === accountId}
+                  disabled={cooling || retryingAccountId === accountId}
                   onClick={() => onRetryAccount(accountId)}
                 >
                   <RefreshCw className="h-4 w-4" />

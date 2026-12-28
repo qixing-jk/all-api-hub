@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
+import { REQUEST_SCHEDULING_PRIORITIES } from "~/services/apiTransport/requestScheduling"
 import { applyModelMappingToChannel } from "~/services/models/modelRedirect/mappingMutation"
 import { modelSyncScheduler } from "~/services/models/modelSync/scheduler"
 import { userPreferences } from "~/services/preferences/userPreferences"
@@ -240,7 +241,13 @@ describe("modelSyncScheduler.executeSync - model redirect pruning", () => {
 
     await modelSyncScheduler.executeSync([modelResourceRef(1)])
 
-    expect(mockListChannels).toHaveBeenCalledWith()
+    expect(mockListChannels).toHaveBeenCalledWith(
+      expect.objectContaining({
+        priority: REQUEST_SCHEDULING_PRIORITIES.Background,
+        onWait: expect.any(Function),
+        queueSignal: expect.any(AbortSignal),
+      }),
+    )
     expect(mockedApplyModelMapping).toHaveBeenCalledWith(
       channel,
       {},

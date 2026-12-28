@@ -1,3 +1,6 @@
+import PQueue from "p-queue"
+
+import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { logger } from "~/services/checkin/autoCheckin/diagnostics"
 import {
   computeNextDailyTriggerPlan,
@@ -5,11 +8,15 @@ import {
   DAILY_RUN_PERSIST_FAILURE_GUARD_MS,
   type AutoCheckinDailyTriggerPlan,
 } from "~/services/checkin/autoCheckin/scheduling/dailyPlanning"
-import { pruneExhaustedPending } from "~/services/checkin/autoCheckin/scheduling/retryQueue"
+import {
+  pruneExhaustedPending,
+  siteRetryDeadline,
+} from "~/services/checkin/autoCheckin/scheduling/retryQueue"
 import { autoCheckinStorage } from "~/services/checkin/autoCheckin/storage"
 import { AUTO_CHECKIN_SESSION_STORAGE_KEYS } from "~/services/core/storageKeys"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import { userPreferences } from "~/services/preferences/userPreferences"
+import type { AccountStorageConfig } from "~/types"
 import {
   AUTO_CHECKIN_SCHEDULE_MODE,
   type AutoCheckinPreferences,
@@ -29,8 +36,17 @@ export const AUTO_CHECKIN_ALARM_NAMES = {
   Retry: "autoCheckinRetry",
 } as const
 
+type RetryScheduleOptions = {
+  preserveExisting?: boolean
+  suppressRetryRearm?: boolean
+}
+
 /** Reconciles browser alarms with durable daily and retry schedule facts. */
 class AutoCheckinAlarmSchedule {
+  // Browser alarm changes and status writes form one operation in this worker.
+  private readonly retryUpdates = new PQueue({ concurrency: 1 })
+  private stoppedRetryDay?: string
+
   private async syncDailyScheduleStatus(
     scheduledTime: Date,
     targetDay = formatLocalDayKey(scheduledTime),
@@ -149,11 +165,81 @@ class AutoCheckinAlarmSchedule {
     return new Date(scheduledWhen)
   }
 
+  private async persistenceGuardUntil() {
+    let cooldownUntil = 0
+    try {
+      const values = await getSessionStorageValues(
+        AUTO_CHECKIN_SESSION_STORAGE_KEYS.DAILY_RUN_PERSIST_FAILED_AT,
+      )
+      const failedAt =
+        values[AUTO_CHECKIN_SESSION_STORAGE_KEYS.DAILY_RUN_PERSIST_FAILED_AT]
+      if (typeof failedAt === "number" && Number.isFinite(failedAt)) {
+        cooldownUntil = failedAt + DAILY_RUN_PERSIST_FAILURE_GUARD_MS
+      }
+    } catch (error) {
+      // Unknown cooldown state must not restore an immediate daily/retry run.
+      cooldownUntil = Date.now() + DAILY_RUN_PERSIST_FAILURE_GUARD_MS
+      logger.warn(
+        "Cannot read persistence guard; deferring alarm restoration",
+        error,
+      )
+    }
+    return cooldownUntil
+  }
+
+  /** A same-day ledger can have no alarm when all sites were cooling past midnight. */
+  async restoreRetryAfterSiteChange(previous: unknown, current: unknown) {
+    await this.retryUpdates.add(() => this.restoreSiteRetry(previous, current))
+  }
+
+  private async restoreSiteRetry(previous: unknown, current: unknown) {
+    // Saving an account cannot revive the uncommitted attempts of a stopped run.
+    if (this.stoppedRetryDay === formatLocalDayKey()) return
+    const status = await autoCheckinStorage.getStatus()
+    const now = new Date()
+    if (status?.retryState?.day !== formatLocalDayKey(now)) return
+    const cooling = status.retryState.pendingAccountIds.filter(
+      (id) => status.perAccount?.[id]?.messageParams?.siteRetryAt > +now,
+    )
+    if (!cooling.length) return
+
+    const sites = (value: unknown) => {
+      const snapshot: AccountStorageConfig =
+        typeof value === "string"
+          ? JSON.parse(value)
+          : (value as AccountStorageConfig)
+      return new Map(
+        snapshot.accounts.map((account) => [account.id, account.site_url]),
+      )
+    }
+    const oldSites = sites(previous)
+    const newSites = sites(current)
+    if (
+      !cooling.some(
+        (id) =>
+          newSites.has(id) &&
+          siteRetryDeadline(status.perAccount?.[id], oldSites.get(id)) !==
+            siteRetryDeadline(status.perAccount?.[id], newSites.get(id)),
+      )
+    )
+      return
+
+    const prefs = await userPreferences.getPreferences()
+    const config = prefs.autoCheckin ?? DEFAULT_PREFERENCES.autoCheckin!
+    if (
+      !config.globalEnabled ||
+      !config.retryStrategy?.enabled ||
+      (await this.persistenceGuardUntil()) > Date.now()
+    )
+      return
+    await this.reconcileRetryAlarm(config, { preserveExisting: true })
+  }
+
   /**
    * Restore/schedule daily + retry alarms.
    *
    * When `preserveExisting` is true we reuse any surviving alarms to avoid
-   * re-randomizing on background restarts, only recreating missing alarms.
+   * re-randomizing on background restarts. Earlier retry work can advance a wake.
    */
   async scheduleNextRun(options?: {
     preserveExisting?: boolean
@@ -174,42 +260,27 @@ class AutoCheckinAlarmSchedule {
 
     if (!config.globalEnabled) {
       await clearAlarm(AUTO_CHECKIN_ALARM_NAMES.Daily)
-      await clearAlarm(AUTO_CHECKIN_ALARM_NAMES.Retry)
-      logger.info("Auto check-in disabled; alarms cleared")
-      await autoCheckinStorage.updateStatus((current) => ({
-        patch: current
-          ? {
-              nextDailyScheduledAt: undefined,
-              dailyAlarmTargetDay: undefined,
-              nextRetryScheduledAt: undefined,
-              retryAlarmTargetDay: undefined,
-              retryState: undefined,
-              pendingRetry: false,
-              nextScheduledAt: undefined,
-            }
-          : null,
-      }))
+      await this.retryUpdates.add(async () => {
+        await clearAlarm(AUTO_CHECKIN_ALARM_NAMES.Retry)
+        logger.info("Auto check-in disabled; alarms cleared")
+        await autoCheckinStorage.updateStatus((current) => ({
+          patch: current
+            ? {
+                nextDailyScheduledAt: undefined,
+                dailyAlarmTargetDay: undefined,
+                nextRetryScheduledAt: undefined,
+                retryAlarmTargetDay: undefined,
+                retryState: undefined,
+                pendingRetry: false,
+                nextScheduledAt: undefined,
+              }
+            : null,
+        }))
+      })
       return
     }
 
-    let cooldownUntil = 0
-    try {
-      const values = await getSessionStorageValues(
-        AUTO_CHECKIN_SESSION_STORAGE_KEYS.DAILY_RUN_PERSIST_FAILED_AT,
-      )
-      const failedAt =
-        values[AUTO_CHECKIN_SESSION_STORAGE_KEYS.DAILY_RUN_PERSIST_FAILED_AT]
-      if (typeof failedAt === "number" && Number.isFinite(failedAt)) {
-        cooldownUntil = failedAt + DAILY_RUN_PERSIST_FAILURE_GUARD_MS
-      }
-    } catch (error) {
-      // Unknown cooldown state must not restore an immediate daily/retry run.
-      cooldownUntil = Date.now() + DAILY_RUN_PERSIST_FAILURE_GUARD_MS
-      logger.warn(
-        "Cannot read persistence guard; deferring alarm restoration",
-        error,
-      )
-    }
+    const cooldownUntil = await this.persistenceGuardUntil()
     const schedulingOptions =
       cooldownUntil > Date.now()
         ? {
@@ -339,6 +410,18 @@ class AutoCheckinAlarmSchedule {
    * accounts all ran out of budget stops looking like pending work.
    */
   async clearRetryAlarm(maxAttempts?: number) {
+    await this.retryUpdates.add(() => this.removeRetryAlarm(maxAttempts))
+  }
+
+  /** Block account-save restoration until normal scheduling takes over again. */
+  async stopAfterRetryPersistenceFailure() {
+    await this.retryUpdates.add(async () => {
+      this.stoppedRetryDay = formatLocalDayKey()
+      await this.removeRetryAlarm()
+    })
+  }
+
+  private async removeRetryAlarm(maxAttempts?: number) {
     await clearAlarm(AUTO_CHECKIN_ALARM_NAMES.Retry)
     const today = formatLocalDayKey()
 
@@ -369,6 +452,10 @@ class AutoCheckinAlarmSchedule {
    * is `clearRetryAlarm` instead, because the day's spent attempts stay spent.
    */
   async clearRetryAlarmAndState() {
+    await this.retryUpdates.add(() => this.removeRetryAlarmAndState())
+  }
+
+  private async removeRetryAlarmAndState() {
     await clearAlarm(AUTO_CHECKIN_ALARM_NAMES.Retry)
 
     await autoCheckinStorage.updateStatus((current) => ({
@@ -445,27 +532,39 @@ class AutoCheckinAlarmSchedule {
    */
   async scheduleRetryAlarm(
     config: AutoCheckinPreferences,
-    options?: { preserveExisting?: boolean; suppressRetryRearm?: boolean },
+    options?: RetryScheduleOptions,
+  ) {
+    await this.retryUpdates.add(async () => {
+      await this.reconcileRetryAlarm(config, options)
+      // The stop only gates account-save restoration. Manual retries and
+      // verification resume normal scheduling, but suppression keeps the stop.
+      if (!options?.suppressRetryRearm) this.stoppedRetryDay = undefined
+    })
+  }
+
+  private async reconcileRetryAlarm(
+    config: AutoCheckinPreferences,
+    options?: RetryScheduleOptions,
   ) {
     const currentStatus = await autoCheckinStorage.getStatus()
     const now = new Date()
     const today = formatLocalDayKey(now)
 
     if (!config.retryStrategy?.enabled) {
-      await this.clearRetryAlarmAndState()
+      await this.removeRetryAlarmAndState()
       return
     }
 
     // A pending queue is enough. Manual runs do not set lastDailyRunDay.
     if (currentStatus?.retryState?.day !== today) {
-      await this.clearRetryAlarmAndState()
+      await this.removeRetryAlarmAndState()
       return
     }
 
     const maxAttempts = config.retryStrategy.maxAttemptsPerDay
     const retryState = currentStatus.retryState
     if (!retryState || retryState.pendingAccountIds.length === 0) {
-      await this.clearRetryAlarm(maxAttempts)
+      await this.removeRetryAlarm(maxAttempts)
       return
     }
 
@@ -477,29 +576,55 @@ class AutoCheckinAlarmSchedule {
     if (eligiblePending.length === 0) {
       // Every queued account spent the day's budget. Nothing to schedule, and
       // the counts stay: they are what stops the next run from re-adding them.
-      await this.clearRetryAlarm(maxAttempts)
+      await this.removeRetryAlarm(maxAttempts)
       return
     }
 
     if (options?.suppressRetryRearm) {
       // Failed daily persistence leaves this queue stale. Stop its alarm
       // without resetting the attempts already spent today.
-      await this.clearRetryAlarm()
+      await this.removeRetryAlarm()
       return
     }
 
+    const cooling = eligiblePending.filter(
+      (id) => currentStatus.perAccount?.[id]?.messageParams?.siteRetryAt > +now,
+    )
+    const deadlines = new Map<string, number>()
+    if (cooling.length) {
+      const accounts = await accountQueries.getAllAccounts()
+      const sites = new Map(
+        accounts.map((account) => [account.id, account.site_url]),
+      )
+      for (const id of cooling)
+        deadlines.set(
+          id,
+          siteRetryDeadline(currentStatus.perAccount?.[id], sites.get(id)),
+        )
+    }
+    const nextRetryTime = computeNextRetryTriggerTime(
+      config,
+      currentStatus,
+      now,
+      eligiblePending.map((id) => deadlines.get(id) ?? 0),
+    )
     const existingAlarm = options?.preserveExisting
       ? await getAlarm(AUTO_CHECKIN_ALARM_NAMES.Retry)
       : undefined
-
-    if (options?.preserveExisting && existingAlarm?.scheduledTime) {
+    // When an account leaves the queue, its old alarm may outlive its cooldown
+    // evidence. Keep legacy alarms without any reliable run time or deadline.
+    const earlierWork =
+      (cooling.length > 0 ||
+        Number.isFinite(Date.parse(currentStatus.lastRunAt ?? ""))) &&
+      +nextRetryTime < (existingAlarm?.scheduledTime ?? 0)
+    if (existingAlarm?.scheduledTime && !earlierWork) {
       const scheduledTime = new Date(existingAlarm.scheduledTime)
       const scheduledIso = scheduledTime.toISOString()
       const targetDay = formatLocalDayKey(scheduledTime)
 
       // If the preserved alarm targets a different day, treat it as stale and clear it.
       if (targetDay !== today) {
-        await this.clearRetryAlarmAndState()
+        await this.removeRetryAlarmAndState()
         return
       }
 
@@ -512,26 +637,27 @@ class AutoCheckinAlarmSchedule {
       return
     }
 
-    if (options?.preserveExisting) {
+    if (options?.preserveExisting && !existingAlarm?.scheduledTime) {
       logger.warn("Retry alarm missing on startup; restoring")
     }
 
-    await clearAlarm(AUTO_CHECKIN_ALARM_NAMES.Retry)
-
-    const nextRetryTime = computeNextRetryTriggerTime(
-      config,
-      currentStatus,
-      now,
-    )
     const retryTargetDay = formatLocalDayKey(nextRetryTime)
 
     // Do not schedule retries across the day boundary.
     if (retryTargetDay !== today) {
-      await this.clearRetryAlarmAndState()
+      // A site change can still make today's pending work eligible again.
+      const normal = computeNextRetryTriggerTime(config, currentStatus, now)
+      if (formatLocalDayKey(normal) === today) {
+        await this.removeRetryAlarm(maxAttempts)
+      } else {
+        await this.removeRetryAlarmAndState()
+      }
       return
     }
 
     try {
+      // Creating a same-name alarm replaces the old wake. Clearing it first
+      // would lose that fallback if creation fails or the worker stops.
       await createAlarm(AUTO_CHECKIN_ALARM_NAMES.Retry, {
         when: nextRetryTime.getTime(),
       })

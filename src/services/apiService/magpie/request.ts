@@ -9,9 +9,13 @@ import {
   createOperationScopedValue,
   type ApiOperationContext,
 } from "~/services/apiTransport/operationContext"
-import { SharedRead } from "~/services/apiTransport/requestScheduling"
+import {
+  SharedRead,
+  type ScheduledReadOptions,
+} from "~/services/apiTransport/requestScheduling"
 import {
   reportSiteRateLimitResponse,
+  SiteRequestDeferred,
   withSiteApiRequestTask,
 } from "~/services/apiTransport/siteRequestLimiter"
 import { normalizeMagpieBaseUrl, type MagpieConfig } from "~/types/magpieConfig"
@@ -32,8 +36,7 @@ const discardResponseBody = (response: Response) => {
   void response.body?.cancel().catch(() => undefined)
 }
 
-export interface MagpieRequestOptions {
-  signal?: AbortSignal
+export interface MagpieRequestOptions extends ScheduledReadOptions {
   onMutationDispatch?: () => void
   operationContext?: ApiOperationContext
 }
@@ -70,6 +73,13 @@ export class MagpieApiError extends Error {
   ) {
     super(message)
     this.name = "MagpieApiError"
+  }
+
+  /** Expose HTTP failures to shared callers without changing mutation certainty. */
+  get httpStatus() {
+    return this.status !== undefined && this.status >= 400
+      ? this.status
+      : undefined
   }
 }
 
@@ -132,7 +142,7 @@ export async function requestMagpie(
           discardResponseBody(login)
         },
         loginSignal,
-        undefined,
+        options?.requestScheduling,
         SITE_TYPES.MAGPIE,
       )
     }
@@ -235,7 +245,7 @@ export async function requestMagpie(
           }
         },
         signal.signal,
-        undefined,
+        options?.requestScheduling,
         SITE_TYPES.MAGPIE,
       )
     let result = await send()
@@ -271,7 +281,11 @@ export async function requestMagpie(
       { signals: [signal.signal] },
     )
   } catch (error) {
-    if (error instanceof MagpieApiError) throw error
+    if (
+      error instanceof MagpieApiError ||
+      (!dispatched && error instanceof SiteRequestDeferred)
+    )
+      throw error
     if (!dispatched && options?.signal?.aborted) throw error
     throw new MagpieApiError(
       "Magpie management request did not complete",
