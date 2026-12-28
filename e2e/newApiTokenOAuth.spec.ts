@@ -37,6 +37,8 @@ const scenarios = [
   "missing-receiver-slow-image",
   "missing-receiver-protection",
   "missing-receiver-replacement-protection",
+  "missing-receiver-replacement-error",
+  "navigation-protection",
   "blocked-parser",
   "blocked-parser-protection",
   "reload-blocked-parser",
@@ -196,6 +198,7 @@ async function setupOAuthRoutes(
       }
       if (
         scenario === "cancel-recovery" ||
+        scenario === "navigation-protection" ||
         scenario === "expired" ||
         scenario === "switched" ||
         scenario === "login"
@@ -437,7 +440,7 @@ for (const scenario of scenarios) {
             return result?.result
           }, site.url())
         await expect.poll(removeReceiver).toBe(true)
-        if (scenario === "missing-receiver-replacement-protection")
+        if (scenario.startsWith("missing-receiver-replacement-"))
           await page.evaluate(() => {
             const inject = chrome.scripting.executeScript
             chrome.scripting.executeScript = () => {
@@ -567,23 +570,7 @@ for (const scenario of scenarios) {
         await expect(name).toBeEnabled()
         return
       }
-      const checkProtection = async (previous?: Page) => {
-        gates.checking.resolve()
-        const warning = dialog.getByRole("alert")
-        await expect(warning).toContainText("Complete the security check", {
-          timeout: 30_000,
-        })
-        if (scenario === "blocked-parser-protection")
-          expect(tracking.reconnectTab).toBeUndefined()
-        if (scenario === "reload-protection") {
-          await expect(warning).toBeFocused()
-          await expect(warning).toBeInViewport({ ratio: 1 })
-          await expect(button("Reconnect website session")).toBeInViewport({
-            ratio: 1,
-          })
-          await expect(button("Open site page")).toBeInViewport({ ratio: 1 })
-        }
-        await capture(scenario, warning)
+      const openSelectedSite = async (previous?: Page) => {
         if (previous) {
           await previous.goto(origin + "/other")
           await previous.bringToFront()
@@ -604,6 +591,25 @@ for (const scenario of scenarios) {
               }),
             )
             .toBe(site.url())
+      }
+      const checkProtection = async (previous?: Page) => {
+        gates.checking.resolve()
+        const warning = dialog.getByRole("alert")
+        await expect(warning).toContainText("Complete the security check", {
+          timeout: 30_000,
+        })
+        if (scenario === "blocked-parser-protection")
+          expect(tracking.reconnectTab).toBeUndefined()
+        if (scenario === "reload-protection") {
+          await expect(warning).toBeFocused()
+          await expect(warning).toBeInViewport({ ratio: 1 })
+          await expect(button("Reconnect website session")).toBeInViewport({
+            ratio: 1,
+          })
+          await expect(button("Open site page")).toBeInViewport({ ratio: 1 })
+        }
+        await capture(scenario, warning)
+        await openSelectedSite(previous)
         await site.goto(origin)
         await (previous ?? page).bringToFront()
         if (previous) {
@@ -621,6 +627,35 @@ for (const scenario of scenarios) {
           refresh: previous ? 1 : 0,
           logout: 0,
         })
+      }
+      if (scenario === "missing-receiver-replacement-error") {
+        const refresh = button("Refresh site page & retry")
+        await expect(refresh).toBeVisible()
+        const previous = site
+        await previous.goto("about:blank")
+        site = await context.newPage()
+        await site.goto(origin)
+        await page.evaluate((read) => {
+          chrome.tabs.sendMessage = new Proxy(chrome.tabs.sendMessage, {
+            apply(send, target, args) {
+              if (args[1]?.action !== read)
+                return Reflect.apply(send, target, args)
+              chrome.tabs.sendMessage = send
+              throw new Error("Session probe interrupted")
+            },
+          })
+        }, RuntimeActionIds.ContentNewApiDashboardSessionAuth)
+        await refresh.click()
+        await expect(dialog.getByRole("alert")).toContainText(
+          "We can’t confirm",
+        )
+        await openSelectedSite(previous)
+        await previous.bringToFront()
+        tracking.reconnecting = true
+        await button("Reconnect website session").click()
+        await expect(name).toBeEnabled()
+        expect(tracking.reconnectTab).toBe(site.url())
+        return
       }
       if (scenario === "missing-receiver-replacement-protection") {
         const refresh = button("Refresh site page & retry")
@@ -734,8 +769,45 @@ for (const scenario of scenarios) {
         )
         expect(ready).toBe(true)
       }
+      if (scenario === "navigation-protection") {
+        // Commit a new document after the old one passed the page checks.
+        await page.exposeFunction("navigateBeforePreparation", async () => {
+          gates.checking.resolve()
+          await pendingPage()
+          await site.waitForLoadState("load")
+        })
+        await page.evaluate((prepare) => {
+          chrome.tabs.sendMessage = new Proxy(chrome.tabs.sendMessage, {
+            apply(send, target, args) {
+              if (args[1]?.action !== prepare)
+                return Reflect.apply(send, target, args)
+              chrome.tabs.sendMessage = send
+              return (
+                globalThis as typeof globalThis & {
+                  navigateBeforePreparation(): Promise<void>
+                }
+              )
+                .navigateBeforePreparation()
+                .then(() => Reflect.apply(send, target, args))
+            },
+          })
+        }, RuntimeActionIds.ContentPrepareNewApiTokenSession)
+      }
       tracking.active = true
       await button("Verify and create token").click()
+      if (scenario === "navigation-protection") {
+        await expect
+          .poll(
+            async () =>
+              counts.refresh > 0 ||
+              (await dialog.getByRole("alert").isVisible()),
+          )
+          .toBe(true)
+        expect(counts.refresh).toBe(0)
+        await expect(name).toHaveValue("My draft")
+        await checkProtection()
+        return
+      }
       if (scenario === "reload-blocked-parser") {
         await interruptedRead.promise
         await blockParser()

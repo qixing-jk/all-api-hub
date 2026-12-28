@@ -252,6 +252,7 @@ it("reconnects a creator without discarding the draft already entered", async ()
     selfHostedSite,
     "42",
     { preferredTabId: 19 },
+    expect.any(Function),
   )
   expect(name).toHaveValue("Keep this token name")
   expect(openNewApiAccessTokenCreation).toHaveBeenCalledTimes(2)
@@ -508,9 +509,47 @@ it("keeps the refresh action in the footer while reloading, then reconnects to t
     selfHostedSite,
     "42",
     { preferredTabId: 11 },
+    expect.any(Function),
   )
   expect(await screen.findByLabelText("tokenCreation.password")).toBeVisible()
 })
+
+it.each(["reload", "selection", "session error"] as const)(
+  "keeps the latest tab for Open Site and Reconnect after a replacement during %s",
+  async (stage) => {
+    const open = vi.mocked(openNewApiAccessTokenCreation)
+    open.mockRejectedValueOnce(
+      new NewApiTokenSessionError(SESSION_ERRORS.RELOAD_REQUIRED, 9),
+    )
+    reloadSite.mockResolvedValueOnce(11)
+    open.mockImplementationOnce(async (_site, _user, _retry, selected) => {
+      if (stage !== "reload") selected?.(13)
+      if (stage === "session error")
+        throw new NewApiTokenSessionError(SESSION_ERRORS.CHALLENGE, 15)
+      throw new Error("Setup interrupted")
+    })
+    const user = userEvent.setup()
+    const { footer } = renderWithFooter()
+    await user.click(
+      await footer.findByRole("button", {
+        name: "tokenCreation.connection.reloadAndRetry",
+      }),
+    )
+    const expected = stage === "reload" ? 11 : stage === "selection" ? 13 : 15
+    await user.click(
+      await footer.findByRole("button", {
+        name: "tokenCreation.connection.openSite",
+      }),
+    )
+    expect(focusSite).toHaveBeenCalledExactlyOnceWith(selfHostedSite, expected)
+    mockSession()
+    await user.click(
+      footer.getByRole("button", { name: "tokenCreation.reconnect" }),
+    )
+    expect(open.mock.lastCall?.[2]?.preferredTabId).toBe(expected)
+    expect(await screen.findByLabelText("tokenCreation.password")).toBeVisible()
+  },
+)
 
 it("promotes website token creation for unsupported deployments", async () => {
   vi.mocked(openNewApiAccessTokenCreation).mockRejectedValueOnce(
@@ -978,6 +1017,7 @@ it("keeps the token review visible when reconnecting the website session fails",
     selfHostedSite,
     "42",
     { preferredTabId: 23 },
+    expect.any(Function),
   )
   expect(
     screen.getByRole("button", { name: "tokenCreation.reviewAllowRetry" }),

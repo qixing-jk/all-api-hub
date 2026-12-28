@@ -22,6 +22,7 @@ import { synchronizeDahlWebsiteKeyNames } from "~/services/apiService/dahl/keyNa
 import {
   isTokenSessionContentErrorCode,
   NewApiTokenSessionError,
+  NEW_API_TOKEN_SESSION_ERRORS as SESSION_ERRORS,
 } from "~/services/apiService/newApiFamily/accessTokens/sessionError"
 import {
   handleClearNewApiOAuthEvidence,
@@ -48,6 +49,7 @@ import {
 } from "~/services/apiService/sub2api/oauth/content"
 import { showAccessTokenCue } from "~/services/browsingContext/newApiAccessTokenPage/cue"
 import { showGitHubFeedbackHint } from "~/services/checkin/feedback/githubHint"
+import { detectAliyunWafChallenge } from "~/services/protectionBypass/aliyunWaf"
 import { onRuntimeMessage } from "~/utils/browser/runtimeMessages"
 
 import { handleCheckAliyunGuard } from "./handlers/aliyunGuard"
@@ -56,6 +58,20 @@ import {
   handleSub2ApiBrowserSession,
   isSub2ApiSessionSender,
 } from "./handlers/sub2apiBrowserSession"
+import { detectCapChallengePage } from "./utils/capGuard"
+import { detectCloudflareChallengePage } from "./utils/cloudflareGuard"
+
+/** A same-origin navigation can replace the document after the tab checks. */
+function checkTokenRecoveryPage() {
+  if (
+    detectCapChallengePage().isChallenge ||
+    detectCloudflareChallengePage().isChallenge ||
+    detectAliyunWafChallenge(document).isChallenge
+  )
+    throw new NewApiTokenSessionError(SESSION_ERRORS.CHALLENGE)
+  if (document.readyState === "loading")
+    throw new NewApiTokenSessionError(SESSION_ERRORS.UNAVAILABLE)
+}
 
 /**
  * Registers content-script message handlers for fetching storage data,
@@ -86,6 +102,12 @@ export function setupContentMessageHandlers() {
             sendResponse({ success: true })
             return
           }
+          if (
+            request.action ===
+              RuntimeActionIds.ContentPrepareNewApiTokenSession &&
+            request.checkPage === true
+          )
+            checkTokenRecoveryPage()
           const data =
             request.action === RuntimeActionIds.ContentPrepareNewApiTokenSession
               ? await module.prepareNewApiTokenSession(

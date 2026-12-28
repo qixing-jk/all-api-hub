@@ -89,7 +89,11 @@ async function prepareSession(
   tabId: number,
   origin: string,
   userId: string,
-  { reconnect, injected }: { reconnect: boolean; injected: boolean },
+  {
+    reconnect,
+    injected,
+    checkPage,
+  }: { reconnect: boolean; injected: boolean; checkPage: boolean },
   abortSignal?: AbortSignal,
 ) {
   abortSignal?.throwIfAborted()
@@ -118,6 +122,7 @@ async function prepareSession(
         expectedOrigin: origin,
         expectedIdentity: userId,
         requestId,
+        ...(checkPage && { checkPage: true }),
         ...(reconnect && { reconnect: true }),
       },
       {
@@ -186,18 +191,22 @@ export async function openNewApiAccessTokenCreation(
   siteUrl: string,
   userId: string,
   reconnect?: { preferredTabId?: number },
+  onTabSelected?: (tabId: number) => void,
 ) {
   if (!userId) throw new Error(VERIFICATION_ERRORS.INVALID_CONTEXT)
   const { tabId, origin, existing } = await resolveOrCreateSiteTab(
     siteUrl,
     reconnect?.preferredTabId,
   )
+  // Publish the target before a browser error can interrupt setup.
+  onTabSelected?.(tabId)
   const prepare = async (
     mode: "new" | "existing" | "reconnect" | "recover",
     signal?: AbortSignal,
   ) => {
     const existingTab =
       mode === "new" ? undefined : await assertSiteTabOrigin(tabId, origin)
+    const recovering = mode === "recover" || mode === "reconnect"
     let injected = false
     const onWaitError = (error: unknown) => {
       // Keep both recovery actions bound to the selected tab even before
@@ -225,12 +234,7 @@ export async function openNewApiAccessTokenCreation(
       if (!existingTab)
         await waitForSiteTabReady(tabId, origin, signal).catch(onWaitError)
       signal?.throwIfAborted()
-      injected = await ensureSessionReceiver(
-        tabId,
-        origin,
-        mode === "recover" || mode === "reconnect",
-        signal,
-      )
+      injected = await ensureSessionReceiver(tabId, origin, recovering, signal)
     }
     return prepareSession(
       tabId,
@@ -239,6 +243,9 @@ export async function openNewApiAccessTokenCreation(
       {
         reconnect: mode === "reconnect",
         injected,
+        // Repeat the page check in the document that receives preparation.
+        checkPage:
+          recovering || !existingTab || existingTab.status === "loading",
       },
       signal,
     )

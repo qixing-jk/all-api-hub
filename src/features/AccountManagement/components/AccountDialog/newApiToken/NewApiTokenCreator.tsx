@@ -74,19 +74,21 @@ export function NewApiTokenCreator({
       setSiteTabOpenFailed(false)
       if (inReview) setReviewConnection(undefined)
       let reloading = refresh
+      let targetTabId = tabId ?? current.session?.tabId
       try {
         const { openNewApiAccessTokenCreation, reloadNewApiTokenTab } =
           await import("~/services/apiService/newApiFamily/accessTokens/client")
         if (!current.active) return
-        const targetTabId = refresh
-          ? await reloadNewApiTokenTab(siteUrl, tabId)
-          : (tabId ?? current.session?.tabId)
+        if (refresh) targetTabId = await reloadNewApiTokenTab(siteUrl, tabId)
         reloading = false
         if (!current.active) return
         const session = await openNewApiAccessTokenCreation(
           siteUrl,
           userId,
           retry && { preferredTabId: targetTabId },
+          (selected) => {
+            targetTabId = selected
+          },
         )
         if (!current.active) {
           session.cancel()
@@ -102,19 +104,19 @@ export function NewApiTokenCreator({
         setFailure(undefined)
       } catch (error) {
         if (!current.active) return
-        const sessionError =
-          error instanceof NewApiTokenSessionError
-            ? error
-            : new NewApiTokenSessionError(
-                reloading
-                  ? SESSION_ERRORS.RELOAD_REQUIRED
-                  : SESSION_ERRORS.UNAVAILABLE,
-                tabId,
-              )
+        const failure =
+          error instanceof NewApiTokenSessionError ? error : undefined
+        const sessionError = new NewApiTokenSessionError(
+          failure?.code ??
+            (reloading
+              ? SESSION_ERRORS.RELOAD_REQUIRED
+              : SESSION_ERRORS.UNAVAILABLE),
+          failure?.tabId ?? targetTabId,
+        )
         if (inReview)
           setReviewConnection({
             code: sessionError.code,
-            tabId: sessionError.tabId ?? tabId,
+            tabId: sessionError.tabId,
             reloadRequired:
               reloading || sessionError.code === SESSION_ERRORS.RELOAD_REQUIRED,
           })

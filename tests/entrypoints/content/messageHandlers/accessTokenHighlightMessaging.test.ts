@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+
 import { expect, it, vi } from "vitest"
 
 import { RuntimeActionIds } from "~/constants/runtimeActions"
@@ -81,6 +83,7 @@ it.each(["success", "identity-mismatch", "unexpected"] as const)(
           expectedOrigin: "https://api.example.com",
           expectedIdentity: "42",
           requestId: "session-request",
+          checkPage: true,
           reconnect: outcome === "success",
         },
         {},
@@ -102,6 +105,47 @@ it.each(["success", "identity-mismatch", "unexpected"] as const)(
       "session-request",
       outcome === "success",
     )
+  },
+)
+
+it.each([
+  ['<form id="challenge-form"></form>', "SITE_CHALLENGE"],
+  ['<meta name="aliyun_waf_aa">', "SITE_CHALLENGE"],
+  [
+    '<cap-widget data-cap-api-endpoint="/__cap_clearance"></cap-widget>',
+    "SITE_CHALLENGE",
+  ],
+  ["", "AUTH_SESSION_UNAVAILABLE"],
+] as const)(
+  "checks the receiving document before session recovery (%s)",
+  async (markup, code) => {
+    const container = document.createElement("div")
+    container.innerHTML = markup
+    document.body.append(container)
+    const loading =
+      !markup &&
+      vi.spyOn(document, "readyState", "get").mockReturnValue("loading")
+    try {
+      setupContentMessageHandlers()
+      const receive = vi.mocked(onRuntimeMessage).mock.lastCall![0]
+      const reply = vi.fn()
+      receive(
+        {
+          action: RuntimeActionIds.ContentPrepareNewApiTokenSession,
+          expectedOrigin: location.origin,
+          expectedIdentity: "42",
+          checkPage: true,
+        },
+        {},
+        reply,
+      )
+      await vi.waitFor(() => expect(reply).toHaveBeenCalledOnce())
+      expect(reply).toHaveBeenCalledWith({ success: false, code })
+      expect(tokenContent.prepareNewApiTokenSession).not.toHaveBeenCalled()
+    } finally {
+      if (loading) loading.mockRestore()
+      container.remove()
+    }
   },
 )
 

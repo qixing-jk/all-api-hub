@@ -119,6 +119,22 @@ it.each(["probe", "prepare"] as const)(
   },
 )
 
+it("reports the resolved replacement before a raw setup failure", async () => {
+  const tab = mockOwningSiteTab()
+  const selected = vi.fn()
+  const denied = new Error("Missing host permission")
+  vi.spyOn(browser.tabs, "sendMessage").mockRejectedValueOnce(denied)
+  await expect(
+    client.openNewApiAccessTokenCreation(
+      tokenSite,
+      "42",
+      { preferredTabId: 10 },
+      selected,
+    ),
+  ).rejects.toBe(denied)
+  expect(selected).toHaveBeenCalledExactlyOnceWith(tab.id)
+})
+
 it.each(["empty cache", "no reply", "disconnected", "replacement"] as const)(
   "uses an interactive dashboard while its subresources are still loading (%s)",
   async (receiver) => {
@@ -177,6 +193,7 @@ it.each(["empty cache", "no reply", "disconnected", "replacement"] as const)(
       expect.objectContaining({
         action: RuntimeActionIds.ContentPrepareNewApiTokenSession,
         reconnect: true,
+        checkPage: true,
       }),
       { frameId: 0 },
     )
@@ -270,8 +287,17 @@ it.each([tokenSite, "https://different.example"])(
         }
       })
     const open = client.openNewApiAccessTokenCreation(tokenSite, "42")
-    if (origin === tokenSite) (await open).cancel()
-    else {
+    if (origin === tokenSite) {
+      ;(await open).cancel()
+      expect(send).toHaveBeenLastCalledWith(
+        tab.id,
+        expect.objectContaining({
+          action: RuntimeActionIds.ContentPrepareNewApiTokenSession,
+          checkPage: true,
+        }),
+        { frameId: 0 },
+      )
+    } else {
       await expect(open).rejects.toThrow("SITE_TAB_ORIGIN_CHANGED")
       expect(
         send.mock.calls.map(([, message]) => message.action),
@@ -460,6 +486,15 @@ it("cancels only the in-flight OAuth recovery in the original tab even when the 
     await expect(creation).rejects.toMatchObject({ name: "AbortError" })
     expect(send).toHaveBeenCalledWith(
       tab.id,
+      expect.objectContaining({
+        action: RuntimeActionIds.ContentPrepareNewApiTokenSession,
+        checkPage: true,
+        requestId,
+      }),
+      { frameId: 0 },
+    )
+    expect(send).toHaveBeenCalledWith(
+      tab.id,
       {
         action: RuntimeActionIds.ContentCancelNewApiTokenSession,
         expectedOrigin: tokenSite,
@@ -499,6 +534,7 @@ it("opens a session only after a newly created tab commits the requested origin"
       action: RuntimeActionIds.ContentPrepareNewApiTokenSession,
       expectedOrigin: tokenSite,
       expectedIdentity: "42",
+      checkPage: true,
     },
     { frameId: 0 },
   )
