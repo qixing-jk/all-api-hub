@@ -175,7 +175,7 @@ function modelTraceReference(bytes: ArrayBuffer): Reference | undefined {
 
 const sources = { dubias: DUBIAS, modelTrace: MODELTRACE }
 type BankName = keyof typeof sources
-type Match = Partial<Pick<Reference, "version" | "score">>
+type Match = Pick<Reference, "version" | "score"> & { covered: boolean }
 type Cached = { ref: Reference; fetchedAt: number }
 const parsed = new Map<
   BankName,
@@ -274,12 +274,16 @@ export async function getReferences(id: string, signal?: AbortSignal) {
     let entry = cached
     if (!entry || Date.now() - entry.fetchedAt >= ttl) {
       const fresh = await download({ name }, { signal })
-      if (!fresh) return supports(name, cached) ? cached?.ref : undefined
-      entry = fresh
+      entry = fresh ?? (supports(name, cached) ? cached : undefined)
     } else {
       remember(name, entry)
     }
-    return supports(name, entry) ? entry.ref : { version: entry.ref.version }
+    if (!entry) return
+    return {
+      version: entry.ref.version,
+      score: entry.ref.score,
+      covered: covers(name, model, entry.ref.ids),
+    }
   }
 
   const [dubias, modelTrace] = await Promise.all([
@@ -291,7 +295,8 @@ export async function getReferences(id: string, signal?: AbortSignal) {
     model,
     dubias,
     modelTrace,
-    covered: !!(dubias?.score || modelTrace?.score),
+    covered: !!(dubias?.covered || modelTrace?.covered),
+    available: !!(dubias || modelTrace),
   }
 }
 
@@ -299,10 +304,12 @@ export async function getReferences(id: string, signal?: AbortSignal) {
 async function evaluate(
   ref: Match | undefined,
   outputs: Output[],
+  explore: boolean,
 ): Promise<FingerprintResult> {
   if (!ref) return { status: STATUS.Unavailable }
   const { version } = ref
-  if (!ref.score) return { version, status: STATUS.Unsupported }
+  if (!explore && !ref.covered) return { version, status: STATUS.Unsupported }
+  if (!outputs.length) return { version, status: STATUS.Covered }
   if (!outputs.some((o) => o.text)) return { version, status: STATUS.Partial }
   try {
     return { version, ...(await ref.score(outputs)) }
@@ -315,6 +322,7 @@ async function evaluate(
 export async function compareFingerprints(
   refs: Awaited<ReturnType<typeof getReferences>>,
   outputs: Output[],
+  explore = false,
 ): Promise<
   Pick<
     IdentityReport,
@@ -322,8 +330,8 @@ export async function compareFingerprints(
   >
 > {
   const [dubias, modelTrace] = await Promise.all([
-    evaluate(refs.dubias, outputs),
-    evaluate(refs.modelTrace, outputs),
+    evaluate(refs.dubias, outputs, explore),
+    evaluate(refs.modelTrace, outputs, explore),
   ])
   const unknown = (reason: NonNullable<IdentityReport["reason"]>) =>
     ({
@@ -332,16 +340,15 @@ export async function compareFingerprints(
       verdict: VERDICT.Unknown,
       reason,
     }) as const
+  if (!outputs.length) {
+    if (!refs.available) return unknown(REASON.Unavailable)
+    return unknown(refs.covered ? REASON.Covered : REASON.Unsupported)
+  }
   const results = [dubias, modelTrace]
   const available = results.filter(
     (r) => r.status !== STATUS.Unavailable && r.status !== STATUS.Unsupported,
   )
-  if (!available.length)
-    return unknown(
-      results.some((r) => r.status === STATUS.Unavailable)
-        ? REASON.Unavailable
-        : REASON.Unsupported,
-    )
+  if (!available.length) return unknown(REASON.Unavailable)
   for (const r of available) {
     if (
       r.status === STATUS.Close ||
@@ -356,6 +363,8 @@ export async function compareFingerprints(
   const candidate = dubias.candidate ?? secondary
   if (!candidate) return unknown(REASON.Unavailable)
   if (secondary && candidate !== secondary) return unknown(REASON.Conflict)
+  if (explore)
+    return { dubias, modelTrace, candidate, verdict: VERDICT.Unknown }
   if (candidate === GROUP && comparisonGroup(refs.model) === GROUP)
     return unknown(REASON.Group)
   return {

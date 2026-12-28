@@ -62,6 +62,7 @@ export function createGoogleSdkAuth(
   baseUrl: string,
   apiKey: string,
   requestHeaders?: Record<string, string>,
+  retryUnauthorized = true,
 ): GoogleSdkAuthConfig {
   const initialMode = getGoogleAuthMode(baseUrl)
 
@@ -70,6 +71,7 @@ export function createGoogleSdkAuth(
     apiKey,
     fetch: createUnauthorizedFallbackFetch({
       requestHeaders,
+      retryUnauthorized,
       initialMode,
       fallbackMode: GOOGLE_AUTH_MODES.Bearer,
       replaceCredential: (request, mode) =>

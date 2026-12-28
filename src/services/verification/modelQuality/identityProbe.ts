@@ -24,6 +24,7 @@ import {
   IDENTITY_COMPLETION_CODES as CODE,
   IDENTITY_COMPLETION_ERRORS,
   IDENTITY_SERVER_ERROR,
+  IDENTITY_MODES as MODE,
 } from "./identityConstants"
 import {
   createIdentityDiagnostics,
@@ -83,11 +84,23 @@ async function collect(
     modelId,
     target.requestProfileEnhanced,
   )
+  // Exploration authorizes one POST per challenge, including rejected attempts.
+  const retryUnauthorized = target.mode !== MODE.Explore
   const transport =
     apiType === API_TYPES.ANTHROPIC
-      ? createAnthropicSdkAuth(baseUrl, apiKey, requestHeaders).fetch
+      ? createAnthropicSdkAuth(
+          baseUrl,
+          apiKey,
+          requestHeaders,
+          retryUnauthorized,
+        ).fetch
       : apiType === API_TYPES.GOOGLE
-        ? createGoogleSdkAuth(baseUrl, apiKey, requestHeaders).fetch
+        ? createGoogleSdkAuth(
+            baseUrl,
+            apiKey,
+            requestHeaders,
+            retryUnauthorized,
+          ).fetch
         : createHeaderOverrideFetch(requestHeaders)
   const send = createVerificationProfileFetch(diagnostics.observe(transport), {
     ...target,
@@ -264,7 +277,12 @@ function summarizeResponseIds(
 export const runIdentityProbe: IdentityRunner = async (target, progress) => {
   target.abortSignal?.throwIfAborted()
   const refs = await getReferences(target.modelId, target.abortSignal)
-  if (!refs.covered)
+  const explore = target.mode === MODE.Explore
+  if (
+    target.mode === MODE.Coverage ||
+    !refs.available ||
+    (!explore && !refs.covered)
+  )
     return { ...(await compareFingerprints(refs, [])), valid: 0, ids: [] }
   let completed = 0
   const samples = await Promise.all(
@@ -283,7 +301,7 @@ export const runIdentityProbe: IdentityRunner = async (target, progress) => {
     text: valid ? text : "",
     expected_count,
   }))
-  const comparison = await compareFingerprints(refs, outputs)
+  const comparison = await compareFingerprints(refs, outputs, explore)
   target.abortSignal?.throwIfAborted()
   return {
     ...comparison,

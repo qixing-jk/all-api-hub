@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from "react"
 
-import { IDENTITY_VERDICTS } from "~/services/verification/modelQuality/identityConstants"
-import type {
-  IdentityReport,
-  IdentityRunner,
+import {
+  IDENTITY_VERDICTS,
+  IDENTITY_MODES as MODE,
+} from "~/services/verification/modelQuality/identityConstants"
+import {
+  getFingerprintAvailability,
+  type IdentityReport,
+  type IdentityRunner,
+  type IdentityTarget,
 } from "~/services/verification/modelQuality/modelAuthenticity"
 
 import { VERIFICATION_TOOL_STATUSES as STATUS } from "./types"
@@ -12,11 +17,13 @@ import type { UseVerificationToolsOptions } from "./useVerificationTools"
 export const IDENTITY_PENDING = "pending"
 
 type RunState = {
+  mode?: IdentityTarget["mode"]
   running?: boolean
   stopped?: boolean
   failed?: boolean
   completed: number
   report?: IdentityReport
+  lastSingle?: boolean
 }
 
 /** A report belongs to one manual run and one connection. */
@@ -49,18 +56,29 @@ export function useIdentityCheck({
   const stop = () => {
     active.current?.abort()
     active.current = null
-    update((previous) => ({ completed: previous.completed, stopped: true }))
+    update((previous) => ({
+      mode: previous.mode,
+      lastSingle: previous.lastSingle,
+      completed: previous.completed,
+      stopped: true,
+    }))
   }
-  const run = async () => {
+  const run = async (mode?: IdentityTarget["mode"]) => {
     if (!canRun || !runner || active.current) return
     const controller = new AbortController()
     active.current = controller
-    update({ running: true, completed: 0 })
+    // Carry only the previous limitation through cancellation, never old evidence.
+    const lastSingle =
+      mode === MODE.Explore &&
+      (state.report
+        ? getFingerprintAvailability(state.report).single
+        : state.lastSingle)
+    update({ mode, lastSingle, running: true, completed: 0 })
     try {
       const request = await resolveRequest(controller.signal)
       controller.signal.throwIfAborted()
       if (!request || request.modelId !== modelId.trim()) {
-        update({ failed: true, completed: 0 })
+        update({ mode, failed: true, completed: 0 })
         return
       }
       const {
@@ -73,6 +91,7 @@ export function useIdentityCheck({
       } = request
       const report = await runner(
         {
+          mode,
           apiType,
           apiKey,
           baseUrl,
@@ -85,14 +104,15 @@ export function useIdentityCheck({
         (completed) => {
           if (!controller.signal.aborted && active.current === controller)
             update((prev) => ({
-              running: true,
+              ...prev,
               completed: Math.max(prev.completed, completed),
             }))
         },
       )
-      if (!controller.signal.aborted) update({ report, completed: 0 })
+      if (!controller.signal.aborted) update({ mode, report, completed: 0 })
     } catch {
-      if (!controller.signal.aborted) update({ failed: true, completed: 0 })
+      if (!controller.signal.aborted)
+        update({ mode, failed: true, completed: 0 })
     } finally {
       if (active.current === controller) active.current = null
     }

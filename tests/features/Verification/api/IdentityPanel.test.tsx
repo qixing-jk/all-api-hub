@@ -16,10 +16,12 @@ import {
   IDENTITY_REASONS,
   IDENTITY_SERVER_ERROR,
   IDENTITY_VERDICTS,
+  IDENTITY_MODES as MODE,
 } from "~/services/verification/modelQuality/identityConstants"
 import type {
   IdentityReport,
   IdentityRunner,
+  IdentityTarget,
 } from "~/services/verification/modelQuality/modelAuthenticity"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 import { testI18n } from "~~/tests/test-utils/i18n"
@@ -37,13 +39,14 @@ const empty: IdentityReport = {
   modelTrace: { status: FINGERPRINT.Partial },
 }
 
-async function show(report?: IdentityReport) {
+async function show(report?: IdentityReport, mode?: IdentityTarget["mode"]) {
   const run = vi.fn()
   render(
     <IdentityPanel
       controller={{
         modelId: "gpt-5.4",
         report,
+        mode,
         run,
         stop: vi.fn(),
         running: false,
@@ -114,7 +117,51 @@ it("explains a missing fingerprint download only when it blocks generation", asy
   ).toHaveTextContent(/3 generation requests.*each may incur a charge/i)
   expect(screen.queryByText(en.verifyDialog.tools.identity.cost)).toBeNull()
   await userEvent.click(screen.getByRole("button", { name: "Check again" }))
-  expect(run).toHaveBeenCalledTimes(1)
+  expect(run).toHaveBeenCalledWith(undefined)
+})
+it.each([MODE.Coverage, MODE.Explore] as const)(
+  "keeps retries free after both libraries disappear during %s",
+  async (mode) => {
+    const run = await show(
+      {
+        ...empty,
+        reason: IDENTITY_REASONS.Unavailable,
+        dubias: { status: FINGERPRINT.Unavailable },
+        modelTrace: { status: FINGERPRINT.Unavailable },
+      },
+      mode,
+    )
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "No generation requests were sent",
+    )
+    expect(screen.queryByText(/each may incur a charge/)).toBeNull()
+    expect(
+      screen.queryByRole("button", { name: /Probe similar models/ }),
+    ).toBeNull()
+    await userEvent.click(
+      screen.getByRole("button", { name: /Recheck coverage/ }),
+    )
+    expect(run).toHaveBeenCalledWith(MODE.Coverage)
+  },
+)
+it("offers the first standard check after a free recheck finds coverage", async () => {
+  const run = await show(
+    {
+      ...empty,
+      reason: IDENTITY_REASONS.Covered,
+      dubias: { status: FINGERPRINT.Covered, version: "2026-12-11" },
+      modelTrace: { status: FINGERPRINT.Unsupported, version: "2026-12-12" },
+    },
+    MODE.Coverage,
+  )
+  expect(screen.getByText("Dubias · Covered")).toBeVisible()
+  expect(screen.getByText("ModelTrace · Not covered")).toBeVisible()
+  expect(screen.getByText(/Fingerprint library.*2026-12-11/)).toBeVisible()
+  expect(screen.getByText(/Fingerprint library.*2026-12-12/)).toBeVisible()
+  expect(screen.getByText(en.verifyDialog.tools.identity.cost)).toBeVisible()
+  expect(run).not.toHaveBeenCalled()
+  await userEvent.click(screen.getByRole("button", { name: "Start check" }))
+  expect(run).toHaveBeenCalledWith(undefined)
 })
 it("does not report a download failure after replies arrived", async () => {
   await show({
@@ -122,27 +169,69 @@ it("does not report a download failure after replies arrived", async () => {
     reason: IDENTITY_REASONS.Unavailable,
     valid: 3,
     ids: [{ count: 3, match: true, model: "gpt-5.4" }],
+    dubias: { status: FINGERPRINT.Unavailable, version: "2026-12-11" },
+    modelTrace: { status: FINGERPRINT.Unavailable },
   })
   expect(screen.queryByText(/3 generation requests/)).toBeNull()
   expect(screen.getByRole("alert")).not.toHaveTextContent(
     /GitHub|No generation requests were sent/,
   )
+  await userEvent.click(screen.getByRole("button", { name: "View details" }))
+  expect(screen.getByText("Dubias · Comparison failed")).toBeVisible()
+  expect(screen.getByText("ModelTrace · Unavailable")).toBeVisible()
 })
-it("explains the condition for billing when the model is missing", async () => {
-  await show({
+it("only offers a coverage retry if both scorers failed after the paid batch", async () => {
+  const run = await show(
+    {
+      ...empty,
+      valid: 3,
+      reason: IDENTITY_REASONS.Unavailable,
+      dubias: { status: FINGERPRINT.Unavailable, version: "2026-12-11" },
+      modelTrace: { status: FINGERPRINT.Unavailable, version: "2026-12-12" },
+    },
+    MODE.Explore,
+  )
+  expect(screen.getByRole("alert")).not.toHaveTextContent(
+    /No generation requests were sent/,
+  )
+  expect(screen.getByText("Dubias · Comparison failed")).toBeVisible()
+  expect(screen.getByText("ModelTrace · Comparison failed")).toBeVisible()
+  expect(
+    screen.queryByRole("button", { name: /Probe similar models/ }),
+  ).toBeNull()
+  await userEvent.click(
+    screen.getByRole("button", { name: /Recheck coverage/ }),
+  )
+  expect(run).toHaveBeenCalledWith(MODE.Coverage)
+})
+
+it("shows the available library and separates a free coverage recheck from paid exploration", async () => {
+  const run = await show({
     ...empty,
     reason: IDENTITY_REASONS.Unsupported,
-    dubias: { status: FINGERPRINT.Unsupported },
-    modelTrace: { status: FINGERPRINT.Unsupported },
+    dubias: { status: FINGERPRINT.Unsupported, version: "2026-12-11" },
+    modelTrace: { status: FINGERPRINT.Unavailable },
   })
-  expect(screen.getByText("Unsupported")).toBeVisible()
   expect(screen.getByText(/No generation requests were sent/)).toBeVisible()
-  expect(
-    screen.getByText(/only if the fingerprint library/i),
-  ).toHaveTextContent(/3 generation requests.*each may incur a charge/i)
-  expect(screen.queryByText(en.verifyDialog.tools.identity.cost)).toBeNull()
+  expect(screen.getByText(/Fingerprint library.*2026-12-11/)).toBeVisible()
+  expect(screen.getByText("ModelTrace · Unavailable")).toBeVisible()
+  expect(screen.getByText(/cannot be cross-checked/)).toBeVisible()
   expect(screen.queryByText("View details")).toBeNull()
+  expect(run).not.toHaveBeenCalled()
+  await userEvent.click(
+    screen.getByRole("button", {
+      name: "Recheck coverage (0 generation requests)",
+    }),
+  )
+  expect(run).toHaveBeenCalledWith(MODE.Coverage)
+  await userEvent.click(
+    screen.getByRole("button", {
+      name: "Probe similar models (3 requests, each may incur a charge)",
+    }),
+  )
+  expect(run).toHaveBeenLastCalledWith(MODE.Explore)
 })
+
 it("keeps partial evidence behind a reversible disclosure with labeled reference dates", async () => {
   const run = await show({
     ...empty,
@@ -347,6 +436,136 @@ it.each([null, { ...request, modelId: "different" }])(
   },
 )
 
+it("keeps similarity rankings in view and the original coverage result separate from the lead", async () => {
+  const runner = vi
+    .fn<IdentityRunner>()
+    .mockResolvedValueOnce({
+      ...empty,
+      reason: IDENTITY_REASONS.Unsupported,
+      dubias: { status: FINGERPRINT.Unsupported },
+      modelTrace: { status: FINGERPRINT.Unsupported },
+    })
+    .mockResolvedValueOnce({
+      ...empty,
+      reason: undefined,
+      valid: 3,
+      candidate: "a",
+      dubias: {
+        status: FINGERPRINT.Ranked,
+        candidate: "a",
+        ranking: ["a", "b", "c"],
+      },
+      modelTrace: {
+        status: FINGERPRINT.Ranked,
+        candidate: "a",
+        ranking: ["a", "c", "b"],
+      },
+      ids: [{ hidden: true, count: 3, match: false }],
+    })
+  function Panel() {
+    const controller = useIdentityCheck({
+      ...options,
+      resolveRequest: async () => request,
+      runner,
+    })
+    return <IdentityPanel controller={controller} />
+  }
+  render(<Panel />)
+  await userEvent.click(await screen.findByRole("button", { name: "Run" }))
+  await userEvent.click(
+    await screen.findByRole("button", { name: /Probe similar models/ }),
+  )
+  expect(runner.mock.calls[1]?.[0]).toMatchObject({
+    mode: MODE.Explore,
+    modelId: request.modelId,
+  })
+  expect(await screen.findByText("3. c")).toBeVisible()
+  expect(screen.getByText("3. b")).toBeVisible()
+  expect(screen.getByText(/Both libraries point to a/)).toBeVisible()
+  expect(
+    screen.getByText(/Standard check.*0 generation requests/),
+  ).toBeVisible()
+  expect(
+    screen.queryByText(/No clear deviation|Suspicious|Hidden ID 1/),
+  ).toBeNull()
+  await userEvent.click(
+    screen.getByRole("button", { name: "Response IDs and limitations" }),
+  )
+  expect(screen.getByText("Hidden ID 1")).toBeVisible()
+  expect(runner).toHaveBeenCalledTimes(2)
+})
+
+it("labels a single library's closest match as limited evidence", async () => {
+  await show(
+    {
+      ...empty,
+      valid: 3,
+      reason: undefined,
+      candidate: "gpt-5.5",
+      dubias: { status: FINGERPRINT.Unavailable },
+      modelTrace: {
+        status: FINGERPRINT.Ranked,
+        candidate: "gpt-5.5",
+        ranking: ["gpt-5.5"],
+      },
+    },
+    MODE.Explore,
+  )
+  const result = screen.getByRole("status")
+  expect(result).toHaveTextContent("Closest reference: gpt-5.5")
+  expect(result).toHaveTextContent("cannot be cross-checked")
+  expect(result).not.toHaveTextContent("Both libraries")
+})
+
+it("does not imply a pass when a probe report omits both candidate and reason", async () => {
+  await show({ ...empty, reason: undefined }, MODE.Explore)
+  expect(screen.getByRole("status")).toHaveTextContent("Inconclusive")
+  expect(screen.queryByText(en.verifyDialog.tools.identity.pass)).toBeNull()
+})
+
+it("keeps a failed similarity probe inconclusive and offers a free recheck", async () => {
+  const run = await show(
+    { ...empty, errorCategory: ERRORS.RateLimit },
+    MODE.Explore,
+  )
+  const alert = screen.getByRole("alert")
+  expect(alert).toHaveTextContent("Too many requests")
+  expect(alert).toHaveTextContent("Inconclusive")
+  await userEvent.click(
+    screen.getByRole("button", { name: /Recheck coverage/ }),
+  )
+  expect(run).toHaveBeenCalledWith(MODE.Coverage)
+})
+
+it("does not suggest a paid batch is running during a coverage-only refresh", async () => {
+  const pending = createDeferred<IdentityReport>()
+  const { result } = renderHook(() =>
+    useIdentityCheck({
+      ...options,
+      resolveRequest: async () => request,
+      runner: () => pending.promise,
+    }),
+  )
+  let run!: Promise<void>
+  await act(async () => {
+    run = result.current.run(MODE.Coverage)
+  })
+  const panel = render(<IdentityPanel controller={result.current} />)
+  expect(await screen.findByRole("status")).toHaveTextContent(
+    "Checking coverage",
+  )
+  expect(screen.queryByRole("progressbar")).toBeNull()
+  act(() => result.current.stop())
+  await act(async () => {
+    pending.resolve({ ...empty, reason: IDENTITY_REASONS.Covered })
+    await run
+  })
+  panel.rerender(<IdentityPanel controller={result.current} />)
+  expect(screen.getByRole("status")).toHaveTextContent("Stopped")
+  expect(screen.queryByText(/may incur charges/)).toBeNull()
+  expect(screen.getByRole("button", { name: /Recheck coverage/ })).toBeEnabled()
+})
+
 it("blocks duplicate dispatch, ignores stopped progress and allows retry after failure", async () => {
   const pending = createDeferred<IdentityReport>()
   const runner = vi
@@ -390,6 +609,42 @@ it("blocks duplicate dispatch, ignores stopped progress and allows retry after f
   expect(result.current.failed).toBe(true)
   await act(() => result.current.run())
   expect(result.current.report).toEqual(empty)
+})
+
+it("keeps the last single-library warning across stops without stale results", async () => {
+  const runner = vi
+    .fn<IdentityRunner>()
+    .mockResolvedValueOnce({
+      ...empty,
+      reason: IDENTITY_REASONS.Unsupported,
+      dubias: { status: FINGERPRINT.Unsupported, version: "2026-12-11" },
+      modelTrace: { status: FINGERPRINT.Unavailable },
+    })
+    .mockImplementation(() => createDeferred<IdentityReport>().promise)
+  const { result } = renderHook(() =>
+    useIdentityCheck({
+      ...options,
+      resolveRequest: async () => request,
+      runner,
+    }),
+  )
+  await act(() => result.current.run())
+  for (let i = 0; i < 2; i++) {
+    await act(async () => {
+      void result.current.run(MODE.Explore)
+    })
+    act(() => runner.mock.calls.at(-1)![1]!(2))
+    act(() => result.current.stop())
+    const panel = render(<IdentityPanel controller={result.current} />)
+    expect(
+      await screen.findByText(/Only one library was available/),
+    ).toBeVisible()
+    expect(screen.queryByText(/2026-12-11/)).toBeNull()
+    expect(
+      screen.getByRole("button", { name: /Probe similar models/ }),
+    ).toBeEnabled()
+    panel.unmount()
+  }
 })
 
 it("does not replace a stopped state with a late transport error", async () => {

@@ -5,9 +5,11 @@ import { API_VERIFICATION_PROBE_STATUSES as PROBE } from "~/services/verificatio
 import {
   IDENTITY_COMPLETION_ERRORS,
   IDENTITY_SERVER_ERROR,
+  IDENTITY_MODES as MODE,
   IDENTITY_REASONS as REASON,
   IDENTITY_VERDICTS as VERDICT,
 } from "~/services/verification/modelQuality/identityConstants"
+import { getFingerprintAvailability } from "~/services/verification/modelQuality/modelAuthenticity"
 
 import {
   VERIFICATION_RAIL_STATUS_VARIANTS as RAIL,
@@ -17,7 +19,7 @@ import { IDENTITY_PENDING, type IdentityController } from "./useIdentityCheck"
 
 /** Keep an unavailable reference or a failed request distinct from an inconclusive score. */
 export function getIdentityPresentation(
-  { overall, report, failed, stopped, running }: IdentityController,
+  { overall, report, failed, stopped, running, mode }: IdentityController,
   t: TFunction<"aiApiVerification">,
 ) {
   const idle = overall === IDENTITY_PENDING
@@ -32,8 +34,14 @@ export function getIdentityPresentation(
       report.modelTrace.ranking?.length)
   const referenceIssue = unsupported || report?.reason === REASON.Unavailable
   const blocked = referenceIssue && !hasEvidence && !report?.requests?.length
-  const pass = overall === VERDICT.Pass
-  const suspect = overall === VERDICT.Suspect
+  const exploring = mode === MODE.Explore && !blocked
+  const coverageOnly = mode === MODE.Coverage
+  const showExploration = unsupported || exploring
+  const banks = report && getFingerprintAvailability(report)
+  const covered = report?.reason === REASON.Covered
+  const lead = exploring && report?.candidate
+  const pass = !exploring && overall === VERDICT.Pass
+  const suspect = !exploring && overall === VERDICT.Suspect
   const labels = {
     [STATUS.Running]: t("verifyDialog.actions.running"),
     [VERDICT.Pass]: t("verifyDialog.tools.identity.completed"),
@@ -45,10 +53,15 @@ export function getIdentityPresentation(
   const label = failure
     ? t("verifyDialog.tools.identity.requestFailed")
     : unsupported
-      ? t("verifyDialog.status.unsupported")
-      : labels[overall]
+      ? t("verifyDialog.tools.identity.absent")
+      : covered
+        ? t("verifyDialog.tools.identity.covered")
+        : lead
+          ? t("verifyDialog.tools.identity.clue")
+          : labels[overall]
   const summary = () => {
     const reasons = {
+      [REASON.Covered]: t("verifyDialog.tools.identity.coveredHint"),
       [REASON.Close]: t("verifyDialog.tools.identity.close"),
       [REASON.Conflict]: t("verifyDialog.tools.identity.conflict"),
       [REASON.Rejected]: t("verifyDialog.tools.identity.rejected"),
@@ -60,7 +73,10 @@ export function getIdentityPresentation(
       [REASON.Unsupported]: t("verifyDialog.tools.identity.unsupported"),
       [REASON.Group]: t("verifyDialog.tools.identity.group"),
     }
-    if (stopped) return t("verifyDialog.tools.identity.stopped")
+    if (stopped)
+      return coverageOnly
+        ? t("verifyDialog.status.stopped")
+        : t("verifyDialog.tools.identity.stopped")
     if (failed || report?.errorCategory) {
       switch (report?.errorCategory) {
         case ERRORS.Auth:
@@ -83,6 +99,12 @@ export function getIdentityPresentation(
       }
     }
     if (report?.reason) return reasons[report.reason]
+    if (exploring) {
+      if (!lead) return t("verifyDialog.tools.identity.unknown")
+      return report.dubias.candidate && report.modelTrace.candidate
+        ? t("verifyDialog.tools.identity.agree", { model: lead })
+        : t("verifyDialog.tools.identity.closest", { model: lead })
+    }
     if (report?.verdict === VERDICT.Suspect)
       return t("verifyDialog.tools.identity.deviation", {
         model: report.candidate,
@@ -97,14 +119,22 @@ export function getIdentityPresentation(
         ? PROBE.Unsupported
         : undefined
   return {
+    exploring,
+    coverageOnly,
+    showExploration,
+    // A stopped probe has no report. A new explicit attempt rechecks the libraries.
+    canExplore: showExploration && (!banks || banks.available),
+    single: !!banks?.single,
+    covered,
     idle,
     failure,
-    unsupported,
     suspect,
     status,
     label,
     summary: !idle && !running ? summary() : undefined,
     blocked,
+    // A lost library must not turn a coverage retry into a paid check.
+    recheck: unsupported || (mode !== undefined && !covered),
     showCost: blocked || !referenceIssue,
     hasEvidence: !!hasEvidence,
     statusVariant: failure
@@ -118,10 +148,12 @@ export function getIdentityPresentation(
             : RAIL.Neutral,
     tone: failure
       ? "destructive"
-      : suspect
-        ? "warning"
-        : pass
-          ? "success"
-          : "neutral",
+      : lead
+        ? "info"
+        : suspect
+          ? "warning"
+          : pass
+            ? "success"
+            : "neutral",
   } as const
 }
