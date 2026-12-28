@@ -10,7 +10,6 @@ import {
 } from "~/features/WebAiApiCheck/content/modal/apiCheckModalAnalytics"
 import { API_CHECK_VALIDATION_ERRORS } from "~/features/WebAiApiCheck/content/modal/apiCheckModalTypes"
 import type { ApiCheckValidationError } from "~/features/WebAiApiCheck/content/modal/apiCheckModalTypes"
-import type { ApiCheckSession } from "~/features/WebAiApiCheck/content/modal/apiCheckSession"
 import { type useApiCheckProbeRunner } from "~/features/WebAiApiCheck/content/probes/useApiCheckProbeRunner"
 import { normalizeApiCheckSourceUrl } from "~/features/WebAiApiCheck/content/profiles/apiCheckSourceUrl"
 import { WEB_AI_API_CHECK_TEST_IDS } from "~/features/WebAiApiCheck/content/testIds"
@@ -35,6 +34,10 @@ import {
   sendWebAiApiCheckMessage,
   WebAiApiCheckMessageTypes,
 } from "~/services/verification/webAiApiCheck/messaging"
+import type {
+  ApiCheckProfileField,
+  ApiCheckSaveProfileRequest,
+} from "~/services/verification/webAiApiCheck/types"
 import { sendRuntimeMessage } from "~/utils/browser/runtimeMessages"
 import { createLogger } from "~/utils/core/logger"
 
@@ -128,8 +131,7 @@ export function useApiCheckProfileSaveWorkflow({
 
   const successToast = useRef<string | undefined>(undefined)
   const handleSaveProfile = async (
-    previous: ApiCheckSession["saved"] = null,
-    sourceSavedSeparately = false,
+    previous?: ReadonlySet<ApiCheckProfileField>,
   ) => {
     const tracker = startProductAnalyticsAction({
       ...contentApiCheckAnalyticsScope,
@@ -155,6 +157,17 @@ export function useApiCheckProfileSaveWorkflow({
     const normalizedSourceUrl = normalizeApiCheckSourceUrl(sourceUrl)
     const expiresAt = parseDateInputValue(expiresAtInput)
 
+    // Blank fields start unspecified. Once submitted for this credential, an
+    // explicit clear must keep participating until it is acknowledged.
+    const metadata: Pick<ApiCheckSaveProfileRequest, ApiCheckProfileField> = {}
+    if (selectedTagIds.length || previous?.has("tagIds"))
+      metadata.tagIds = selectedTagIds
+    if (trimmedNotes || previous?.has("notes")) metadata.notes = trimmedNotes
+    if (normalizedSourceUrl || previous?.has("sourceUrl"))
+      metadata.sourceUrl = normalizedSourceUrl ?? ""
+    if (expiresAt !== null || previous?.has("expiresAt"))
+      metadata.expiresAt = expiresAt
+
     setIsSavingProfile(true)
     try {
       const snapshot = getCurrentVerificationResultsSnapshot()
@@ -165,30 +178,19 @@ export function useApiCheckProfileSaveWorkflow({
           baseUrl: trimmedBaseUrl,
           apiKey: trimmedApiKey,
           pageUrl: pageUrl || window.location.href,
-          // Omission means unspecified. Explicit empties undo confirmed values.
-          ...(selectedTagIds.length || (previous && previous.tags !== "[]")
-            ? { tagIds: selectedTagIds }
-            : {}),
-          ...(trimmedNotes || previous?.notes.trim()
-            ? { notes: trimmedNotes }
-            : {}),
-          ...(normalizedSourceUrl ||
-          sourceSavedSeparately ||
-          normalizeApiCheckSourceUrl(previous?.sourceUrl)
-            ? { sourceUrl: normalizedSourceUrl ?? "" }
-            : {}),
-          ...(expiresAt !== null || previous?.expiresAt ? { expiresAt } : {}),
+          ...metadata,
         },
       )
 
       if (response?.success) {
+        const unappliedFields = response.unappliedFields ?? []
         const historyComplete = await persistPreSaveVerificationHistory(
           response.profileId,
           snapshot,
         )
 
         if (successToast.current) toast.dismiss(successToast.current)
-        if (!response.metadataIncomplete) {
+        if (!unappliedFields.length) {
           successToast.current = toast.success(
             (toastInstance) => (
               <div className="flex min-w-0 items-center gap-x-2 gap-y-density-2">
@@ -220,7 +222,8 @@ export function useApiCheckProfileSaveWorkflow({
           insights: buildApiCheckAnalyticsInsights(apiType, trigger),
         })
         return {
-          metadataIncomplete: response.metadataIncomplete,
+          submitted: new Set(Object.keys(metadata) as ApiCheckProfileField[]),
+          unappliedFields,
           historyComplete,
           historyResults: snapshot?.results ?? [],
         }

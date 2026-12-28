@@ -1242,7 +1242,10 @@ describe("page API check session", () => {
       sourceUrl: "",
     })
     await act(async () =>
-      pending.resolve({ ...savedProfile, metadataIncomplete: true }),
+      pending.resolve({
+        ...savedProfile,
+        unappliedFields: ["notes", "tagIds", "sourceUrl", "expiresAt"],
+      }),
     )
     act(() => result.current.actions.close())
     await open("")
@@ -1273,7 +1276,10 @@ describe("page API check session", () => {
       let saves = initialSave ? 0 : 1
       vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) =>
         type === messages.SaveProfile
-          ? { ...savedProfile, metadataIncomplete: ++saves > 1 }
+          ? {
+              ...savedProfile,
+              unappliedFields: ++saves > 1 ? ["notes" as const] : [],
+            }
           : { success: false },
       )
       const first = initialSave ? "https://first.example.com" : pageUrl
@@ -1306,7 +1312,7 @@ describe("page API check session", () => {
     await open()
     vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) =>
       type === messages.SaveProfile
-        ? { ...savedProfile, metadataIncomplete: true }
+        ? { ...savedProfile, unappliedFields: ["notes" as const] }
         : { success: false },
     )
     act(() => {
@@ -1331,6 +1337,89 @@ describe("page API check session", () => {
     ).not.toHaveProperty("sourceUrl")
   })
 
+  it.each(["notes", "tagIds", "expiresAt"] as const)(
+    "retains a previously matched %s after removal, with or without another save",
+    async (field) => {
+      const { result } = renderHook(useApiCheckModalViewModel)
+      await open()
+      let attempts = 0
+      vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) => {
+        if (type !== messages.SaveProfile) return { success: false }
+        return {
+          ...savedProfile,
+          unappliedFields: [
+            ++attempts === 1 ? (field === "notes" ? "tagIds" : "notes") : field,
+          ],
+        }
+      })
+      act(() => {
+        result.current.actions.setNotes(
+          field === "notes" ? "Original" : "Edited",
+        )
+        if (field === "expiresAt")
+          result.current.actions.setExpiresAtInput("2031-01-01")
+        else result.current.actions.setSelectedTagIds(["work"])
+      })
+      await act(async () => result.current.actions.saveProfile())
+      act(() => {
+        result.current.actions.setNotes("")
+        result.current.actions.setSelectedTagIds([])
+        result.current.actions.setExpiresAtInput("")
+      })
+      act(() => result.current.actions.close())
+      await open("")
+      expect(result.current.view.restoredDraft).toBe(true)
+      if (field === "notes")
+        act(() => result.current.actions.setSelectedTagIds(["team"]))
+      else act(() => result.current.actions.setNotes("Original"))
+      for (let i = 0; i < 2; i++) {
+        await act(async () => result.current.actions.saveProfile())
+        expect(
+          getApiCheckMessageCalls(messages.SaveProfile).at(-1)?.[1],
+        ).toHaveProperty(
+          field,
+          { notes: "", tagIds: [], expiresAt: null }[field],
+        )
+        act(() => result.current.actions.close())
+        await open("")
+        expect(result.current.view).toMatchObject({
+          restoredDraft: true,
+          metadataIncomplete: true,
+        })
+      }
+    },
+  )
+
+  it("uses the last complete credential's field history after a different target only partially saved", async () => {
+    const { result } = renderHook(useApiCheckModalViewModel)
+    await open()
+    const key = result.current.view.apiKey
+    let saves = 0
+    vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) =>
+      type === messages.SaveProfile
+        ? {
+            ...savedProfile,
+            unappliedFields: ++saves === 1 ? [] : ["notes" as const],
+          }
+        : { success: false },
+    )
+    act(() => result.current.actions.setNotes("Original"))
+    await act(async () => result.current.actions.saveProfile())
+    act(() => {
+      result.current.actions.setApiKey("sk-test-different")
+      result.current.actions.setNotes("Another")
+    })
+    await act(async () => result.current.actions.saveProfile())
+    act(() => {
+      result.current.actions.setApiKey(key)
+      result.current.actions.setNotes("")
+    })
+    await act(async () => result.current.actions.saveProfile())
+    expect(
+      getApiCheckMessageCalls(messages.SaveProfile).at(-1)?.[1],
+    ).toHaveProperty("notes", "")
+  })
+
   it("recognizes a return to the last confirmed values after a partial save", async () => {
     const { result } = renderHook(useApiCheckModalViewModel)
     await open()
@@ -1338,7 +1427,10 @@ describe("page API check session", () => {
     let saves = 0
     vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) =>
       type === messages.SaveProfile
-        ? { ...savedProfile, metadataIncomplete: ++saves > 1 }
+        ? {
+            ...savedProfile,
+            unappliedFields: ++saves > 1 ? ["tagIds" as const] : [],
+          }
         : { success: false },
     )
     act(() => result.current.actions.setSelectedTagIds(["work", "team"]))
@@ -1365,7 +1457,7 @@ describe("page API check session", () => {
     await open(different)
     act(() => result.current.actions.useSelection())
     await act(async () =>
-      pending.resolve({ ...savedProfile, metadataIncomplete: true }),
+      pending.resolve({ ...savedProfile, unappliedFields: ["notes"] }),
     )
     expect(toast.info).not.toHaveBeenCalled()
     expect(result.current.view).toMatchObject({
@@ -1384,7 +1476,14 @@ describe("page API check session", () => {
     })
     vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) =>
       type === messages.SaveProfile
-        ? { ...savedProfile, metadataIncomplete: true }
+        ? {
+            ...savedProfile,
+            unappliedFields: [
+              "notes" as const,
+              "tagIds" as const,
+              "expiresAt" as const,
+            ],
+          }
         : { success: false },
     )
     await act(async () => result.current.actions.saveProfile())

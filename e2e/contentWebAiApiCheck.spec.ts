@@ -3918,6 +3918,90 @@ for (const firstSave of ["complete", "partial"] as const) {
   })
 }
 
+for (const resave of [true, false]) {
+  test(`keeps a cleared tag after a partial first save when closing ${resave ? "after saving again" : "directly"}`, async ({
+    context,
+    page,
+  }) => {
+    const worker = await getServiceWorker(context)
+    await seedAutoDetectApiCheckPreferences(worker)
+    await seedTagStore(worker, [{ id: "work", name: "Work" }])
+    const existing = createStoredApiCredentialProfile({
+      baseUrl: API_BASE_URL,
+      apiKey: API_KEY,
+      notes: "Original",
+      tagIds: ["work"],
+      sourceUrl: TEST_PAGE_URL,
+    })
+    await seedApiCredentialProfiles(worker, [existing])
+    const { modal, contentHost } =
+      await openApiCheckModalFromCopiedCredentials(page)
+    const { fields, optionalProfileFields, session, messages, placeholders } =
+      enApiCheck.modal
+    const button = (name: string) =>
+      contentHost.getByRole("button", { name, exact: true })
+    const notes = modal.getByLabel(fields.notes, { exact: true })
+    const save = modal.getByTestId(
+      WEB_AI_API_CHECK_TEST_IDS.saveToProfilesButton,
+    )
+    const notice = modal.getByText(messages.existingProfileDetails)
+    const checkStore = async () => {
+      const raw = await getPlasmoStorageRawValue<string>(
+        worker,
+        STORAGE_KEYS.API_CREDENTIAL_PROFILES,
+      )
+      expect(JSON.parse(raw).profiles).toEqual([
+        expect.objectContaining({
+          id: existing.id,
+          notes: "Original",
+          tagIds: ["work"],
+          sourceUrl: TEST_PAGE_URL,
+        }),
+      ])
+    }
+    await button(optionalProfileFields.title).click()
+    await button(placeholders.tags).click()
+    await button("Work").click()
+    await button("Work").press("Escape")
+    await notes.fill("Edited")
+    await save.click()
+    await expect(notice).toBeVisible()
+    await checkStore()
+    await button("Remove Work").click()
+    const reverted = resave ? "Original" : ""
+    await notes.fill(reverted)
+    if (resave) {
+      await save.click()
+      await expect(save).toBeEnabled()
+      await checkStore()
+    }
+    const capture = async (stage: string) => {
+      if (!process.env.AAH_VISUAL_CAPTURE_DIR) return
+      await notes.scrollIntoViewIfNeeded()
+      await page.screenshot({
+        path: test
+          .info()
+          .outputPath(`partial-${resave ? "resave" : "direct"}-${stage}.png`),
+        animations: "disabled",
+      })
+    }
+    await capture("close")
+    await modal.getByTestId(WEB_AI_API_CHECK_TEST_IDS.closeButton).click()
+    await expect(modal).toHaveCount(0)
+    await sendApiCheckContextMenuTrigger(worker, {
+      pageUrl: TEST_PAGE_URL,
+      selectionText: "",
+    })
+    await expect(modal).toBeVisible()
+    await checkStore()
+    await capture("reopened")
+    await expect(button(session.reextract)).toBeVisible()
+    await expect(button(placeholders.tags)).toBeVisible()
+    await expect(notes).toHaveValue(reverted)
+    if (resave) await expect(notice).toBeVisible()
+  })
+}
+
 test("turns selected web API credentials into a verified profile and model catalog source", async ({
   context,
   extensionId,

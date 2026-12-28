@@ -7,6 +7,7 @@ import {
 } from "~/services/verification/aiApiVerification"
 import { normalizeProbeBaseUrl } from "~/services/verification/webAiApiCheck/credentialExtraction/baseUrlCandidates"
 import { extractApiCheckCredentialsFromText } from "~/services/verification/webAiApiCheck/extractCredentials"
+import type { ApiCheckProfileField } from "~/services/verification/webAiApiCheck/types"
 
 import { normalizeApiCheckSourceUrl } from "../profiles/apiCheckSourceUrl"
 import type { ApiCheckModalViewModel } from "./apiCheckModalTypes"
@@ -166,9 +167,12 @@ export interface ApiCheckSession {
   editedBaseUrls?: ApiCheckSelection["extraction"]["candidates"]["baseUrls"]
   /** Only protect failed writes while their result rows still belong to this draft. */
   unsavedHistory: WeakSet<ApiVerificationProbeResult>
-  saved: ReturnType<typeof draftSnapshot> | null
-  /** Duplicate creation can write the source even when no full save succeeded. */
-  savedSource?: ProfileIdentity & { sourceUrl: string }
+  saved: {
+    snapshot: ReturnType<typeof draftSnapshot>
+    metadata: ProfileConfirmation
+  } | null
+  /** A partial save must not overwrite a different credential's clean baseline. */
+  partial?: ProfileConfirmation
 }
 
 type DraftView = ApiCheckModalViewModel & { modelChosen: boolean }
@@ -186,6 +190,12 @@ type ProfileFields = Pick<
 
 type ProfileIdentity = Pick<ProfileFields, "apiType" | "apiKey" | "baseUrl">
 
+type ProfileConfirmation = {
+  target: ProfileIdentity
+  submitted: ReadonlySet<ApiCheckProfileField>
+  confirmed: Partial<Record<ApiCheckProfileField, string>>
+}
+
 /** Match the credential used for creation, independent of the selected model. */
 export function sameProfile(a: ProfileIdentity, b: ProfileIdentity) {
   return (
@@ -195,17 +205,44 @@ export function sameProfile(a: ProfileIdentity, b: ProfileIdentity) {
   )
 }
 
-/** A valid source is the one field that creation updates on a reused profile. */
-export function recordSavedSource(
-  session: ApiCheckSession,
-  profile: ReturnType<typeof profileSnapshot>,
+/** Keep the last complete baseline and at most one pending set of edits. */
+export function profileConfirmation(
+  session: ApiCheckSession | null,
+  target: ProfileIdentity,
 ) {
-  const { apiType, apiKey, baseUrl, sourceUrl } = profile
-  if (!normalizeApiCheckSourceUrl(sourceUrl)) return
-  if (session.saved && sameProfile(session.saved, profile)) {
-    session.saved.sourceUrl = sourceUrl
+  if (session?.saved && sameProfile(session.saved.snapshot, target))
+    return session.saved.metadata
+  const partial = session?.partial
+  return partial && sameProfile(partial.target, target) ? partial : undefined
+}
+
+/** Deduplication can acknowledge some inputs even on the first save. */
+export function recordProfileSave(
+  session: ApiCheckSession,
+  snapshot: ReturnType<typeof draftSnapshot>,
+  {
+    submitted,
+    unappliedFields,
+  }: {
+    submitted: ReadonlySet<ApiCheckProfileField>
+    unappliedFields: ApiCheckProfileField[]
+  },
+) {
+  const { apiType, apiKey, baseUrl } = snapshot
+  const target = { apiType, apiKey, baseUrl }
+  const previous = profileConfirmation(session, target)
+  const confirmed = { ...previous?.confirmed }
+  for (const field of submitted) {
+    if (!unappliedFields.includes(field)) confirmed[field] = snapshot[field]
+  }
+  const metadata = { target, submitted, confirmed }
+  if (!unappliedFields.length) {
+    session.saved = { snapshot, metadata }
+    session.partial = undefined
+  } else if (session.saved && previous === session.saved.metadata) {
+    session.saved.metadata = metadata
   } else {
-    session.savedSource = { apiType, apiKey, baseUrl, sourceUrl }
+    session.partial = metadata
   }
 }
 
@@ -218,7 +255,7 @@ export function profileSnapshot(view: ProfileFields) {
     notes: view.notes,
     sourceUrl: view.sourceUrl,
     expiresAt: view.expiresAtInput,
-    tags: JSON.stringify([...view.selectedTagIds].sort()),
+    tagIds: JSON.stringify([...view.selectedTagIds].sort()),
   }
 }
 
@@ -257,7 +294,7 @@ export function hasDraftChanges(view: DraftView, session: ApiCheckSession) {
   )
     return true
   const { origin, initialBaseUrl, saved } = session
-  const confirmed: ReturnType<typeof draftSnapshot> = saved ?? {
+  const confirmed: ReturnType<typeof draftSnapshot> = saved?.snapshot ?? {
     sourceText: origin.sourceText,
     baseUrl: initialBaseUrl,
     apiKey: origin.apiKey,
@@ -265,16 +302,13 @@ export function hasDraftChanges(view: DraftView, session: ApiCheckSession) {
     notes: "",
     sourceUrl: normalizeApiCheckSourceUrl(origin.pageUrl) ?? "",
     expiresAt: "",
-    tags: "[]",
+    tagIds: "[]",
     model: null,
     results: [],
   }
   const { results, ...fields } = draftSnapshot(view)
-  const { savedSource } = session
-  const baseline =
-    savedSource && sameProfile(savedSource, fields)
-      ? { ...confirmed, sourceUrl: savedSource.sourceUrl }
-      : confirmed
+  const metadata = profileConfirmation(session, fields)
+  const baseline = { ...confirmed, ...metadata?.confirmed }
   return (
     results.length !== baseline.results.length ||
     results.some((result, index) => result !== baseline.results[index]) ||

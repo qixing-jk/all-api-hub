@@ -2162,24 +2162,29 @@ describe("webAiApiCheck background handlers", () => {
     })
   })
 
-  it.each<[Partial<ApiCheckSaveProfileRequest>, boolean]>([
-    [{ expiresAt: 1790812800000 }, true],
-    [{ notes: "updated" }, true],
-    [{ notes: "" }, true],
-    [{ expiresAt: null }, true],
-    [{ tagIds: [] }, true],
-    [{ sourceUrl: "" }, true],
-    [{ tagIds: ["work"] }, true],
-    [{ tagIds: ["work", "missing"] }, true],
+  it.each<[Partial<ApiCheckSaveProfileRequest>, string[]]>([
+    [{ expiresAt: 1790812800000 }, ["expiresAt"]],
+    [{ notes: "updated" }, ["notes"]],
+    [{ notes: "" }, ["notes"]],
+    [{ expiresAt: null }, ["expiresAt"]],
+    [{ tagIds: [] }, ["tagIds"]],
+    [{ sourceUrl: "" }, ["sourceUrl"]],
+    [{ tagIds: ["work"] }, ["tagIds"]],
+    [{ tagIds: ["work", "missing"] }, ["tagIds"]],
     [
       {
         notes: " known ",
         expiresAt: 1800000000000,
         tagIds: ["team", " work "],
       },
-      false,
+      [],
     ],
-    [{}, false],
+    [{}, []],
+    [{ tagIds: ["team", "work"], notes: "Edited" }, ["notes"]],
+    [
+      { tagIds: [], notes: "Edited", expiresAt: null, sourceUrl: "" },
+      ["notes", "expiresAt", "sourceUrl", "tagIds"],
+    ],
   ])(
     "saveProfile reports unacknowledged metadata for %j",
     async (metadata, incomplete) => {
@@ -2211,7 +2216,7 @@ describe("webAiApiCheck background handlers", () => {
       expect(response).toMatchObject({
         success: true,
         profileId: "existing",
-        metadataIncomplete: incomplete,
+        unappliedFields: incomplete,
       })
       expect(response).not.toHaveProperty("notes")
       expect(response).not.toHaveProperty("apiKey")

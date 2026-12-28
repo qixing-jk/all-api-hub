@@ -1037,7 +1037,7 @@ describe("ApiCheckModalHost", () => {
             return {
               success: true,
               profileId: "p-1",
-              metadataIncomplete,
+              unappliedFields: metadataIncomplete ? ["notes" as const] : [],
               name: "proxy.example.com",
               apiType: message.apiType,
               baseUrl: "https://proxy.example.com/api",

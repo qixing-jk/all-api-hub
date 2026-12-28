@@ -62,8 +62,9 @@ import {
   API_CHECK_DEFAULTS,
   draftSnapshot,
   hasDraftChanges,
+  profileConfirmation,
   profileSnapshot,
-  recordSavedSource,
+  recordProfileSave,
   resolveApiCheckSelection,
   resumesActiveSelection,
   sameProfile,
@@ -557,7 +558,7 @@ export function useApiCheckModalViewModel() {
       sameProfile(incompleteProfile, profile) &&
       incompleteProfile.notes === profile.notes &&
       incompleteProfile.expiresAt === profile.expiresAt &&
-      incompleteProfile.tags === profile.tags &&
+      incompleteProfile.tagIds === profile.tagIds &&
       incompleteProfile.sourceUrl === profile.sourceUrl,
     sessionId,
     isMinimized,
@@ -793,11 +794,8 @@ export function useApiCheckModalViewModel() {
       saveProfile: () => {
         const current = session.current
         const snapshot = draftSnapshot(draftView)
-        const previous = current?.saved
-        const savedSource = current?.savedSource
         void handleSaveProfile(
-          previous && sameProfile(previous, snapshot) ? previous : null,
-          !!savedSource && sameProfile(savedSource, snapshot),
+          profileConfirmation(current, snapshot)?.submitted,
         ).then((saved) => {
           if (!saved || !current || session.current !== current) return
           // Saving another model cannot acknowledge a failed write for a hidden row.
@@ -805,15 +803,10 @@ export function useApiCheckModalViewModel() {
             if (saved.historyComplete) current.unsavedHistory.delete(result)
             else current.unsavedHistory.add(result)
           }
-          setIncompleteProfile(saved.metadataIncomplete ? profile : null)
-          // Profile and history writes acknowledge separate parts of this draft.
-          if (saved.metadataIncomplete) {
-            recordSavedSource(current, profile)
-          } else {
-            current.savedSource = undefined
-            current.saved = snapshot
-            if (saved.historyComplete) setRestoredDraft(false)
-          }
+          recordProfileSave(current, snapshot, saved)
+          setIncompleteProfile(saved.unappliedFields.length ? profile : null)
+          if (!saved.unappliedFields.length && saved.historyComplete)
+            setRestoredDraft(false)
         })
       },
     },

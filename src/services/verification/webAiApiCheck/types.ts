@@ -259,6 +259,9 @@ export type ApiCheckSaveProfileRequest = {
   expiresAt?: number | null
 }
 
+export type ApiCheckProfileField =
+  "notes" | "expiresAt" | "sourceUrl" | "tagIds"
+
 /**
  * Runtime response for {@link ApiCheckSaveProfileRequest}.
  *
@@ -267,8 +270,8 @@ export type ApiCheckSaveProfileRequest = {
 export type ApiCheckSaveProfileResponse =
   | {
       success: true
-      /** A reused profile may not contain all submitted metadata. */
-      metadataIncomplete?: boolean
+      /** Only names of submitted fields that differ. Never expose stored values. */
+      unappliedFields?: ApiCheckProfileField[]
       profileId: string
       name: string
       apiType: ApiVerificationApiType
