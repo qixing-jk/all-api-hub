@@ -13,6 +13,7 @@ import {
   CONTEXT_HISTORY_ACTIONS,
   WEB_AI_API_CHECK_BASE_URL_HISTORY_SUGGESTION_LIMIT,
 } from "~/services/verification/webAiApiCheck/constants"
+import type { ApiCheckSaveProfileRequest } from "~/services/verification/webAiApiCheck/types"
 
 it.each(Object.values(API_VERIFICATION_REQUEST_PROFILES))(
   "preserves valid %s client identity through background probe dispatch",
@@ -2161,6 +2162,67 @@ describe("webAiApiCheck background handlers", () => {
     })
   })
 
+  it.each<[Partial<ApiCheckSaveProfileRequest>, string[]]>([
+    [{ expiresAt: 1790812800000 }, ["expiresAt"]],
+    [{ notes: "updated" }, ["notes"]],
+    [{ notes: "" }, ["notes"]],
+    [{ expiresAt: null }, ["expiresAt"]],
+    [{ tagIds: [] }, ["tagIds"]],
+    [{ sourceUrl: "" }, ["sourceUrl"]],
+    [{ tagIds: ["work"] }, ["tagIds"]],
+    [{ tagIds: ["work", "missing"] }, ["tagIds"]],
+    [
+      {
+        notes: " known ",
+        expiresAt: 1800000000000,
+        tagIds: ["team", " work "],
+      },
+      [],
+    ],
+    [{}, []],
+    [{ tagIds: ["team", "work"], notes: "Edited" }, ["notes"]],
+    [
+      { tagIds: [], notes: "Edited", expiresAt: null, sourceUrl: "" },
+      ["notes", "expiresAt", "sourceUrl", "tagIds"],
+    ],
+  ])(
+    "saveProfile reports unacknowledged metadata for %j",
+    async (metadata, incomplete) => {
+      vi.resetModules()
+      const { apiCredentialProfilesStorage } =
+        await import("~/services/apiCredentialProfiles/storage/profiles")
+      const credentials = {
+        apiType: "openai-compatible",
+        baseUrl: "https://proxy.example.com/api",
+        apiKey: "sk-test-secret-fixture",
+      } as const
+      vi.mocked(apiCredentialProfilesStorage.createProfile).mockResolvedValue({
+        ...credentials,
+        id: "existing",
+        name: "proxy",
+        tagIds: ["work", "team"],
+        sourceUrl: "https://example.com",
+        notes: "known",
+        expiresAt: 1800000000000,
+        createdAt: 1,
+        updatedAt: 1,
+      })
+      const background =
+        await import("~/services/verification/webAiApiCheck/background")
+      const response = await background.resolveWebAiApiCheckSaveProfileMessage({
+        ...credentials,
+        ...metadata,
+      })
+      expect(response).toMatchObject({
+        success: true,
+        profileId: "existing",
+        unappliedFields: incomplete,
+      })
+      expect(response).not.toHaveProperty("notes")
+      expect(response).not.toHaveProperty("apiKey")
+    },
+  )
+
   it("saveProfile normalizes baseUrl and persists a profile without echoing secrets", async () => {
     vi.resetModules()
 
@@ -2628,6 +2690,51 @@ describe("webAiApiCheck background handlers", () => {
     expect(response).toEqual({ success: true })
   })
 
+  it("commits the click-time summary with its credential and reports rejected history separately", async () => {
+    vi.resetModules()
+    const background =
+      await import("~/services/verification/webAiApiCheck/background")
+    const { WebAiApiCheckMessageTypes, saveApiCheckProfileHistory } =
+      await import("~/services/verification/webAiApiCheck/messaging")
+    background.setupWebAiApiCheckMessagingListeners()
+    const {
+      verificationResultHistoryStorage,
+      createVerificationHistorySummary,
+    } = await import("~/services/verification/verificationResultHistory")
+    const upsert = vi
+      .spyOn(verificationResultHistoryStorage, "upsertLatestSummary")
+      .mockImplementationOnce(async (summary) => summary)
+      .mockRejectedValueOnce(new Error("Credential changed"))
+    const commit = webAiApiCheckMessageHandlers.get(
+      WebAiApiCheckMessageTypes.SaveProfileHistory,
+    )!
+    const summary = createVerificationHistorySummary({
+      target: { kind: "profile", profileId: "live" },
+      apiType: "openai-compatible",
+      results: [{ id: "models", status: "pass", latencyMs: 1, summary: "OK" }],
+    })!
+    const credential = { apiKey: "test-key", baseUrl: "https://old.example" }
+    const transport = vi
+      .spyOn(browser.runtime, "sendMessage")
+      .mockImplementation(async (message: unknown) => {
+        const { type, data } = message as { type: string; data: unknown }
+        return { res: await webAiApiCheckMessageHandlers.get(type)!({ data }) }
+      })
+    await expect(saveApiCheckProfileHistory(summary, credential)).resolves.toBe(
+      true,
+    )
+    expect(upsert).toHaveBeenCalledWith(summary, credential)
+    await expect(saveApiCheckProfileHistory(summary, credential)).resolves.toBe(
+      false,
+    )
+    await expect(commit({ data: { summary } })).resolves.toEqual({
+      success: false,
+    })
+    expect(upsert).toHaveBeenCalledTimes(2)
+    upsert.mockRestore()
+    transport.mockRestore()
+  })
+
   it("registers the cancel-run-probe background message handler", async () => {
     vi.resetModules()
     onWebAiApiCheckMessageMock.mockClear()
@@ -2682,6 +2789,7 @@ describe("webAiApiCheck background handlers", () => {
       WebAiApiCheckMessageTypes.DiscardContextCheckpoints,
       WebAiApiCheckMessageTypes.CancelRunProbe,
       WebAiApiCheckMessageTypes.SaveProfile,
+      WebAiApiCheckMessageTypes.SaveProfileHistory,
     ])
 
     await expect(

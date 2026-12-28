@@ -55,6 +55,7 @@
       "trigger": "从 Base URL 历史中选择"
     },
     "messages": {
+      "existingProfileDetails": "凭据已存在，未保存的修改仍在草稿中。请在凭据库中编辑原记录。",
       "savedToProfiles": "已保存 {{name}} 到 API 凭据库",
       "stoppingTest": "正在停止测试，当前请求会尽快中断。",
       "testStopped": "测试已停止，已完成的结果已保留，未开始的项目不会继续运行。"
@@ -73,7 +74,18 @@
       "description": "粘贴网页中的内容，自动识别 Base URL 和 API Key；也可以直接填写。信息齐全后，再选择要运行的测试。",
       "title": "先识别 API 连接信息"
     },
-    "privacyHint": "API Key 会被视为敏感信息：默认隐藏，且除非你主动保存到 API 凭据库，否则不会持久化保存任何数据。",
+    "privacyHint": "未保存的草稿仅留在本页内存中。只有主动保存到 API 凭据库，才会持久保存密钥。",
+    "session": {
+      "conflict": "检测到新选文。使用它会替换当前草稿和测试结果。",
+      "continue": "继续原测试",
+      "minimize": "最小化",
+      "reextract": "重新提取",
+      "replace": "使用新选文",
+      "replaceHint": "请等待测试完成，或先停止测试，再使用新选文。",
+      "restore": "返回 API 测试",
+      "restored": "已恢复本页内存中的未保存草稿。",
+      "stop": "停止"
+    },
     "sourceText": {
       "placeholder": "将 Base URL 和 API Key 粘贴到这里，或使用右键菜单从选中文本预填。"
     },

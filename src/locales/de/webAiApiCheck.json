@@ -55,6 +55,7 @@
       "trigger": "Wählen Sie aus dem Basis-URL-Verlauf"
     },
     "messages": {
+      "existingProfileDetails": "Diese Zugangsdaten sind bereits vorhanden. Ungespeicherte Änderungen bleiben im Entwurf. Bearbeite den Eintrag in der Bibliothek.",
       "savedToProfiles": "{{name}} in der API-Anmeldeinformationsbibliothek gespeichert.",
       "stoppingTest": "Stoppen des Tests. Die aktuelle Anfrage wird schnellstmöglich unterbrochen.",
       "testStopped": "Test gestoppt. Abgeschlossene Ergebnisse wurden beibehalten und Elemente, die nicht gestartet wurden, werden nicht fortgesetzt."
@@ -73,7 +74,18 @@
       "description": "Webseitentext einfügen, um Base URL und API-Schlüssel zu erkennen, oder beide direkt eingeben. Sobald beide vorliegen, erscheinen die Tests.",
       "title": "Zuerst die API-Verbindung erfassen"
     },
-    "privacyHint": "API-Schlüssel werden als vertrauliche Informationen betrachtet: standardmäßig ausgeblendet und nichts wird gespeichert, es sei denn, Sie entscheiden sich für die Speicherung in der API-Anmeldeinformationsbibliothek.",
+    "privacyHint": "Ungespeicherte Entwürfe bleiben im Arbeitsspeicher dieser Seite. API-Schlüssel werden nur gespeichert, wenn du sie in der API-Zugangsdatenbibliothek speicherst.",
+    "session": {
+      "conflict": "Neue Auswahl erkannt. Wenn du sie verwendest, werden der aktuelle Entwurf und die Testergebnisse ersetzt.",
+      "continue": "Test fortsetzen",
+      "minimize": "Minimieren",
+      "reextract": "Erneut extrahieren",
+      "replace": "Neue Auswahl verwenden",
+      "replaceHint": "Warte, bis der Test abgeschlossen ist, oder stoppe ihn, um die neue Auswahl zu verwenden.",
+      "restore": "Zurück zum API-Test",
+      "restored": "Der ungespeicherte Entwurf wurde aus dem Speicher dieser Seite wiederhergestellt.",
+      "stop": "Stopp"
+    },
     "sourceText": {
       "placeholder": "Fügen Sie hier eine Basis-URL und einen API-Schlüssel ein oder verwenden Sie das Kontextmenü, um die Auswahl vorab auszufüllen."
     },

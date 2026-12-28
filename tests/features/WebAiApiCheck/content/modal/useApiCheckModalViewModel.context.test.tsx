@@ -304,7 +304,8 @@ describe("web context capacity entry", () => {
         expect.objectContaining({ probeId: "text-generation" }),
       ),
     )
-    act(() => result.current.view.verificationTools.contextCapacity!.stop())
+    act(() => result.current.actions.minimize())
+    act(() => result.current.actions.stopActiveTests())
     await act(async () =>
       pending.resolve({ success: true, result: { lowerBoundTokens: 9999 } }),
     )
@@ -397,9 +398,8 @@ describe("web context capacity entry", () => {
   it.each(["get", "save"] as const)(
     "reports a rejected %s history bridge response",
     async (action) => {
-      const { contextHistoryInBackground } = await import(
-        "~/features/WebAiApiCheck/content/probes/contextHistoryInBackground"
-      )
+      const { contextHistoryInBackground } =
+        await import("~/features/WebAiApiCheck/content/probes/contextHistoryInBackground")
       vi.mocked(sendWebAiApiCheckMessage).mockResolvedValue({
         success: false,
       } as never)
@@ -420,9 +420,8 @@ describe("web context capacity entry", () => {
   it.each(["get", "save"] as const)(
     "returns a successful %s history bridge response",
     async (action) => {
-      const { contextHistoryInBackground } = await import(
-        "~/features/WebAiApiCheck/content/probes/contextHistoryInBackground"
-      )
+      const { contextHistoryInBackground } =
+        await import("~/features/WebAiApiCheck/content/probes/contextHistoryInBackground")
       const summary = {
         targetKey: "fixture",
         scopeKey: "a".repeat(64),
@@ -537,9 +536,8 @@ describe("web context capacity entry", () => {
     },
   )
   it("keeps cleanup available after a rejected discard response", async () => {
-    const { discardContextCheckpointsInBackground } = await import(
-      "~/features/WebAiApiCheck/content/probes/contextHistoryInBackground"
-    )
+    const { discardContextCheckpointsInBackground } =
+      await import("~/features/WebAiApiCheck/content/probes/contextHistoryInBackground")
     vi.mocked(sendWebAiApiCheckMessage).mockResolvedValue({
       success: false,
     } as never)

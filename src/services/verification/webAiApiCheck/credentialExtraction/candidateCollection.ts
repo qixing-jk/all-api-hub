@@ -139,6 +139,8 @@ export function pushCandidate(
   if (!candidate.value) return
   const existing = list.find((item) => item.value === candidate.value)
   if (existing) {
+    if (candidate.baseUrlSource && existing.baseUrlSource !== "labeled")
+      existing.baseUrlSource = candidate.baseUrlSource
     if (candidate.hasNonUrlSource) existing.hasNonUrlSource = true
     existing.reasons = mergeReasons(existing.reasons, candidate.reasons)
     if (candidate.cleanupApplied) {

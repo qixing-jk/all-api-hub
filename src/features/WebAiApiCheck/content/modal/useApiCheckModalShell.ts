@@ -5,7 +5,7 @@ const KEYBOARD_EVENTS_TO_CONTAIN = ["keydown", "keyup"] as const
 /**
  * Owns DOM-only shell behavior for the content-script API check modal.
  */
-export function useApiCheckModalShell(isOpen: boolean) {
+export function useApiCheckModalShell(isOpen: boolean, sessionId: number) {
   const dialogRef = useRef<HTMLDivElement | null>(null)
   const backdropRef = useRef<HTMLDivElement | null>(null)
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
@@ -28,7 +28,7 @@ export function useApiCheckModalShell(isOpen: boolean) {
   useEffect(() => {
     if (!isOpen) return
     dialogRef.current?.focus({ preventScroll: true })
-  }, [isOpen])
+  }, [isOpen, sessionId])
 
   useEffect(() => {
     if (!isOpen) return
@@ -85,7 +85,7 @@ export function useApiCheckModalShell(isOpen: boolean) {
       backdrop?.removeEventListener("wheel", stopBackgroundWheel)
       scrollContainer?.removeEventListener("wheel", stopWheel)
     }
-  }, [isOpen, popoverPortalContainer])
+  }, [isOpen, sessionId, popoverPortalContainer])
 
   return {
     popoverPortalContainer,

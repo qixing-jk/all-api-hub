@@ -313,9 +313,35 @@ describe("ApiCheckModalHost", () => {
               }),
             ],
           }),
+          {
+            apiKey: "sk-test-secret-fixture",
+            baseUrl: "https://proxy.example.com/api",
+          },
         )
       })
       await waitFor(() => expect(toast.success).toHaveBeenCalled())
+      await user.click(screen.getByLabelText("common:actions.close"))
+      await act(async () =>
+        dispatchOpenApiCheckModal({
+          sourceText: "",
+          pageUrl: "https://example.com",
+          trigger: "contextMenu",
+        }),
+      )
+      expect(!!screen.queryByText("webAiApiCheck:modal.session.restored")).toBe(
+        historyFails,
+      )
+      if (historyFails) {
+        expect(screen.getByPlaceholderText("sk-...")).toHaveValue(
+          "sk-test-secret-fixture",
+        )
+        await user.click(
+          screen.getByText("webAiApiCheck:modal.session.reextract"),
+        )
+        expect(
+          screen.queryByText("webAiApiCheck:modal.session.restored"),
+        ).toBeNull()
+      }
       expect(
         getApiCheckMessageCalls(WebAiApiCheckMessageTypes.SaveProfile),
       ).toHaveLength(1)
@@ -1002,72 +1028,78 @@ describe("ApiCheckModalHost", () => {
     ).toHaveValue("Shared by Alice")
   })
 
-  it("shows a quick-open button after saving to profiles", async () => {
-    const user = userEvent.setup()
-    vi.mocked(sendWebAiApiCheckMessage).mockImplementation(
-      async (type: any, message: any) => {
-        if (type === WebAiApiCheckMessageTypes.FetchModels) {
-          return { success: true, modelIds: [] }
-        }
-        if (type === WebAiApiCheckMessageTypes.SaveProfile) {
-          return {
-            success: true,
-            profileId: "p-1",
-            name: "proxy.example.com",
-            apiType: message.apiType,
-            baseUrl: "https://proxy.example.com/api",
+  it.each([false, true])(
+    "shows a quick-open button after saving to profiles (metadata incomplete %s)",
+    async (metadataIncomplete) => {
+      const user = userEvent.setup()
+      vi.mocked(sendWebAiApiCheckMessage).mockImplementation(
+        async (type: any, message: any) => {
+          if (type === WebAiApiCheckMessageTypes.FetchModels) {
+            return { success: true, modelIds: [] }
           }
-        }
-        return { success: false }
-      },
-    )
-    vi.mocked(sendRuntimeMessage).mockResolvedValue({ success: true })
+          if (type === WebAiApiCheckMessageTypes.SaveProfile) {
+            return {
+              success: true,
+              profileId: "p-1",
+              unappliedFields: metadataIncomplete ? ["notes" as const] : [],
+              name: "proxy.example.com",
+              apiType: message.apiType,
+              baseUrl: "https://proxy.example.com/api",
+            }
+          }
+          return { success: false }
+        },
+      )
+      vi.mocked(sendRuntimeMessage).mockResolvedValue({ success: true })
 
-    await openModal()
+      await openModal()
 
-    const baseUrlInput = await screen.findByPlaceholderText(
-      "https://example.com/api",
-    )
-    const apiKeyInput = await screen.findByPlaceholderText("sk-...")
+      const baseUrlInput = await screen.findByPlaceholderText(
+        "https://example.com/api",
+      )
+      const apiKeyInput = await screen.findByPlaceholderText("sk-...")
 
-    await user.click(baseUrlInput)
-    await user.paste("https://proxy.example.com/api")
-    await user.click(apiKeyInput)
-    await user.paste("sk-test-secret-fixture")
+      await user.click(baseUrlInput)
+      await user.paste("https://proxy.example.com/api")
+      await user.click(apiKeyInput)
+      await user.paste("sk-test-secret-fixture")
 
-    const saveButton = await screen.findByRole("button", {
-      name: "webAiApiCheck:modal.actions.saveToProfiles",
-    })
+      const saveButton = await screen.findByRole("button", {
+        name: "webAiApiCheck:modal.actions.saveToProfiles",
+      })
 
-    await waitFor(() => {
-      expect(saveButton).not.toBeDisabled()
-    })
+      await waitFor(() => {
+        expect(saveButton).not.toBeDisabled()
+      })
 
-    await user.click(saveButton)
+      await user.click(saveButton)
 
-    await waitFor(() => {
-      expect(toast.success).toHaveBeenCalled()
-    })
+      if (metadataIncomplete) {
+        expect(
+          await screen.findByText(
+            "webAiApiCheck:modal.messages.existingProfileDetails",
+          ),
+        ).toBeVisible()
+        expect(toast.success).not.toHaveBeenCalled()
+        expect(toast.info).not.toHaveBeenCalled()
+      } else {
+        await waitFor(() => expect(toast.success).toHaveBeenCalled())
+        const toastRenderer = (toast.success as any).mock.calls[0]?.[0]
+        renderRtl(toastRenderer({ id: "toast-1" }))
+      }
+      await user.click(
+        screen.getByRole("button", {
+          name: "webAiApiCheck:modal.actions.openApiProfiles",
+        }),
+      )
 
-    const toastRenderer = (toast.success as any).mock.calls[0]?.[0]
-    expect(toastRenderer).toEqual(expect.any(Function))
-
-    const toastInstance = { id: "toast-1" } as any
-    const { container: toastContainer } = renderRtl(
-      toastRenderer(toastInstance),
-    )
-
-    await user.click(
-      within(toastContainer).getByRole("button", {
-        name: "webAiApiCheck:modal.actions.openApiProfiles",
-      }),
-    )
-
-    expect(sendRuntimeMessage).toHaveBeenCalledWith({
-      action: RuntimeActionIds.OpenSettingsApiCredentialProfiles,
-    })
-    expect(toast.dismiss).toHaveBeenCalledWith("toast-1")
-  })
+      expect(sendRuntimeMessage).toHaveBeenCalledWith({
+        action: RuntimeActionIds.OpenSettingsApiCredentialProfiles,
+      })
+      if (!metadataIncomplete)
+        expect(toast.dismiss).toHaveBeenCalledWith("toast-1")
+    },
+  )
 
   it("still dismisses the success toast when opening profiles from the toast fails", async () => {
     const user = userEvent.setup()

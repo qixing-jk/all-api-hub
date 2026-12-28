@@ -55,6 +55,7 @@
       "trigger": "Chọn từ lịch sử Base URL"
     },
     "messages": {
+      "existingProfileDetails": "Thông tin xác thực này đã tồn tại. Các thay đổi chưa lưu vẫn còn trong bản nháp. Hãy sửa mục này trong thư viện.",
       "savedToProfiles": "Đã lưu {{name}} vào API Profiles",
       "stoppingTest": "Đang dừng kiểm tra. Yêu cầu hiện tại sẽ được ngắt sớm nhất có thể.",
       "testStopped": "Đã dừng kiểm tra. Các kết quả đã hoàn tất được giữ lại, và các mục chưa bắt đầu sẽ không chạy tiếp."
@@ -73,7 +74,18 @@
       "description": "Dán nội dung trang web để nhận diện URL cơ sở và khóa API, hoặc nhập trực tiếp. Các bài kiểm tra xuất hiện khi có đủ cả hai.",
       "title": "Bắt đầu với thông tin kết nối API"
     },
-    "privacyHint": "API Key được coi là thông tin nhạy cảm: mặc định bị ẩn và trừ khi bạn chủ động lưu vào API Profiles, sẽ không có bất kỳ dữ liệu nào được lưu trữ liên tục.",
+    "privacyHint": "Bản nháp chưa lưu chỉ nằm trong bộ nhớ của trang này. Khóa API chỉ được lưu khi bạn thêm vào thư viện thông tin xác thực API.",
+    "session": {
+      "conflict": "Đã phát hiện vùng chọn mới. Nếu sử dụng, bạn sẽ thay thế bản nháp và kết quả kiểm tra hiện tại.",
+      "continue": "Tiếp tục kiểm tra",
+      "minimize": "Thu nhỏ",
+      "reextract": "Trích xuất lại",
+      "replace": "Dùng vùng chọn mới",
+      "replaceHint": "Hãy đợi kiểm tra hoàn tất hoặc dừng kiểm tra để dùng vùng chọn mới.",
+      "restore": "Quay lại kiểm tra API",
+      "restored": "Đã khôi phục bản nháp chưa lưu từ bộ nhớ của trang này.",
+      "stop": "Dừng"
+    },
     "sourceText": {
       "placeholder": "Dán Base URL và API Key vào đây, hoặc sử dụng menu chuột phải để điền sẵn từ văn bản được chọn."
     },

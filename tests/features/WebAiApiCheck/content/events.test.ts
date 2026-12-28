@@ -7,11 +7,11 @@ describe("webAiApiCheck events", () => {
     vi.resetModules()
   })
 
-  it("dispatches the open and closed modal custom events with the provided detail", async () => {
+  it("notifies open and close listeners with the provided detail", async () => {
     const {
       API_CHECK_MODAL_CLOSE_REASONS,
       API_CHECK_MODAL_CLOSED_EVENT,
-      API_CHECK_OPEN_MODAL_EVENT,
+      subscribeToApiCheckOpen,
       dispatchApiCheckModalClosed,
       dispatchOpenApiCheckModal,
     } = await import("~/features/WebAiApiCheck/content/events")
@@ -19,9 +19,7 @@ describe("webAiApiCheck events", () => {
     const openListener = vi.fn()
     const closedListener = vi.fn()
 
-    window.addEventListener(API_CHECK_OPEN_MODAL_EVENT, openListener as any, {
-      once: true,
-    })
+    subscribeToApiCheckOpen(openListener)
     window.addEventListener(
       API_CHECK_MODAL_CLOSED_EVENT,
       closedListener as any,
@@ -42,7 +40,7 @@ describe("webAiApiCheck events", () => {
     })
 
     expect(openListener).toHaveBeenCalledTimes(1)
-    expect((openListener.mock.calls[0]?.[0] as CustomEvent).detail).toEqual({
+    expect(openListener).toHaveBeenCalledWith({
       sourceText: "sk-test-abc",
       pageUrl: "https://example.com",
       trigger: "autoDetect",
@@ -56,12 +54,27 @@ describe("webAiApiCheck events", () => {
     })
   })
 
+  it("keeps the open handoff inside the extension", async () => {
+    const { dispatchOpenApiCheckModal } =
+      await import("~/features/WebAiApiCheck/content/events")
+    const pageListener = vi.fn()
+    const event = "all-api-hub:api-check:open-modal"
+    window.addEventListener(event, pageListener)
+    dispatchOpenApiCheckModal({
+      sourceText: "fixture",
+      pageUrl: location.href,
+      trigger: "contextMenu",
+    })
+    window.removeEventListener(event, pageListener)
+    expect(pageListener).not.toHaveBeenCalled()
+  })
+
   it("dispatches optional extraction metadata with open modal events", async () => {
-    const { API_CHECK_OPEN_MODAL_EVENT, dispatchOpenApiCheckModal } =
+    const { subscribeToApiCheckOpen, dispatchOpenApiCheckModal } =
       await import("~/features/WebAiApiCheck/content/events")
 
     const listener = vi.fn()
-    window.addEventListener(API_CHECK_OPEN_MODAL_EVENT, listener)
+    subscribeToApiCheckOpen(listener)
 
     dispatchOpenApiCheckModal({
       sourceText: "proxy.example.com\ntest-Aa1Bb2Cc3Dd4Ee5Ff6Gg",
@@ -85,10 +98,8 @@ describe("webAiApiCheck events", () => {
 
     expect(listener).toHaveBeenCalledWith(
       expect.objectContaining({
-        detail: expect.objectContaining({
-          extraction: expect.objectContaining({
-            summary: expect.objectContaining({ usesEnhancedResult: true }),
-          }),
+        extraction: expect.objectContaining({
+          summary: expect.objectContaining({ usesEnhancedResult: true }),
         }),
       }),
     )

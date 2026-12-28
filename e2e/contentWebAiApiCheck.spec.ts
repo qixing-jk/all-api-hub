@@ -25,8 +25,11 @@ import { MODEL_METADATA_URL } from "~/services/models/modelMetadata/constants"
 import { API_VERIFICATION_PROBE_IDS as PROBE } from "~/services/verification/aiApiVerification/types"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import {
+  createStoredApiCredentialProfile,
   forceExtensionLanguage,
   installExtensionPageGuards,
+  seedApiCredentialProfiles,
+  seedTagStore,
   seedUserPreferences,
   stubLlmMetadataIndex,
   waitForExtensionPage,
@@ -71,6 +74,72 @@ const HOST_ROOT_LAYOUT_TEST =
 // remain sequential; ordinary CI can schedule these independent cases freely.
 parallelizeShardableSpec({ preserveSharedProfileOrder: true })
 
+test("minimizes a running webpage test and recalls the draft without replaying it", async ({
+  context,
+  page,
+}) => {
+  const worker = await getServiceWorker(context)
+  await seedAutoDetectApiCheckPreferences(worker)
+  let runs = 0
+  await context.route(`${API_BASE_URL}/v1/chat/completions`, async () => {
+    runs++
+    await new Promise(() => {})
+  })
+  const { modal, contentHost } =
+    await openApiCheckModalFromCopiedCredentials(page)
+  const { session, actions } = enApiCheck.modal
+  const button = (name: string) =>
+    contentHost.getByRole("button", { name, exact: true })
+  const trigger = (selectionText: string) =>
+    sendApiCheckContextMenuTrigger(worker, {
+      pageUrl: TEST_PAGE_URL,
+      selectionText,
+    })
+  const other = `base_url=${API_BASE_URL}\napi_key=sk-another-test-credential`
+  const source = modal.locator("#api-check-source-text")
+  await button("Extraction source").click()
+  await source.fill((await source.inputValue()) + "\nDraft notes")
+  await expect(
+    modal.getByTestId(WEB_AI_API_CHECK_TEST_IDS.modelId).first(),
+  ).toContainText("gpt-4o-mini")
+  await button(actions.test).click()
+  await expect.poll(() => runs).toBe(1)
+  await button(session.minimize).click()
+  await expect(modal).toBeHidden()
+  await expect(page.locator("xpath=/html/body")).not.toHaveCSS(
+    "overflow",
+    "hidden",
+  )
+  await page.locator("#copy-from-clipboard").focus()
+  await expect(page.locator("#copy-from-clipboard")).toBeFocused()
+  await trigger(other)
+  await expect(button(session.replace)).toBeDisabled()
+  await expect(button(session.replace)).toHaveAccessibleDescription(
+    "Wait for the test to finish or stop it before using the new selection.",
+  )
+  await button(session.stop).click()
+  await expect(button(session.replace)).toBeEnabled()
+  await expect(button(session.replace)).toHaveAccessibleDescription("")
+  await button(session.continue).click()
+  await expect(source).toHaveValue(/Draft notes$/)
+  await expect(modal).toContainText(enApiCheck.modal.messages.testStopped)
+  await modal
+    .getByTestId(WEB_AI_API_CHECK_TEST_IDS.backdrop)
+    .click({ position: { x: 3, y: 3 } })
+  await expect(modal).toHaveCount(0)
+  await expect(button(session.restore)).toHaveCount(0)
+  await trigger("")
+  await expect(button(session.reextract)).toBeVisible()
+  await button("Extraction source").click()
+  await expect(source).toHaveValue(/Draft notes$/)
+  await expect(modal).toContainText(enApiCheck.modal.messages.testStopped)
+  await button(session.reextract).click()
+  await expect(modal).not.toContainText(enApiCheck.modal.messages.testStopped)
+  await button("Extraction source").click()
+  await expect(source).not.toHaveValue(/Draft notes$/)
+  expect(runs).toBe(1)
+})
+
 test("web batch Stop remains clickable after credentials are cleared", async ({
   context,
   page,
@@ -114,6 +183,13 @@ test("web context test keeps Stop accessible with the mobile list collapsed", as
   })
   const { modal } = await openApiCheckModalFromCopiedCredentials(page)
   const workspace = modal.getByTestId("verification-workspace")
+  const header = modal.getByTestId("verification-header")
+  const titleRow = header.getByRole("heading").locator("..")
+  const settings = header.getByRole("button", { name: "Settings", exact: true })
+  const row = (await titleRow.boundingBox())!
+  expect(
+    (await settings.boundingBox())!.x - row.x - row.width,
+  ).toBeGreaterThanOrEqual(16)
   await expect(
     modal.getByRole("dialog", { name: "Tests", exact: true }),
   ).toBeVisible()
@@ -363,6 +439,7 @@ test.beforeEach(async ({ context, page }, testInfo) => {
     page,
     [
       "mobile settings sheet in the webpage workspace",
+      "keeps draft edits that a reused credential profile did not save",
       HOST_ROOT_LAYOUT_TEST,
       "prioritizes extraction until both URL and key are available",
       "keeps web probe rows compact when inspecting process diagnostics",
@@ -482,9 +559,13 @@ test("web model list keeps its filter and selection when choosing a test model",
   await expect(active).toContainText(
     "Selected gpt-4.1 as the current test model.",
   )
-  await search.clear()
+  await search.press("Escape")
+  await expect(search).toHaveValue("")
+  await expect(search).toBeFocused()
   await expect(active.getByText("gpt-4o-mini", { exact: true })).toBeVisible()
   expect(requests).toBe(beforeSelection)
+  await search.press("Escape")
+  await expect(modal).toHaveCount(0)
 })
 
 test("web probe completion survives clearing the key before closing", async ({
@@ -3561,6 +3642,591 @@ test("controls website participation from the webpage and autosaving settings", 
   }
 })
 
+test("keeps draft edits that a reused credential profile did not save", async ({
+  context,
+  page,
+  extensionDir,
+}) => {
+  const worker = await getServiceWorker(context)
+  await seedAutoDetectApiCheckPreferences(worker)
+  const existing = createStoredApiCredentialProfile({
+    baseUrl: API_BASE_URL,
+    apiKey: API_KEY,
+    notes: "Original",
+  })
+  await seedApiCredentialProfiles(worker, [existing])
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width: 1280, height: 880 })
+    const { modal, contentHost } =
+      await openApiCheckModalFromCopiedCredentials(page)
+    const options = modal.getByRole("button", {
+      name: enApiCheck.modal.optionalProfileFields.title,
+      exact: true,
+    })
+    const notes = modal.getByLabel(enApiCheck.modal.fields.notes, {
+      exact: true,
+    })
+    await page.setViewportSize({ width, height: 880 })
+    if (width === 390) {
+      const sheet = modal.getByRole("dialog", { name: "Tests", exact: true })
+      await expect(sheet).toBeVisible()
+      await expect(
+        sheet.getByRole("heading", { name: "Tests", exact: true }).first(),
+      ).toBeVisible()
+      await showVerificationSettings(page)
+    }
+    await options.click()
+    await notes.fill("Draft edit")
+    if (width === 390) {
+      await notes.press("Escape")
+      await expect(notes).toBeHidden()
+    }
+    await modal
+      .getByTestId(WEB_AI_API_CHECK_TEST_IDS.saveToProfilesButton)
+      .click()
+    const { session, actions, messages } = enApiCheck.modal
+    const button = (name: string) =>
+      contentHost.getByRole("button", { name, exact: true })
+    const notice = modal.getByText(messages.existingProfileDetails)
+    await expect(notice).toBeVisible()
+    const raw = await getPlasmoStorageRawValue<string>(
+      worker,
+      STORAGE_KEYS.API_CREDENTIAL_PROFILES,
+    )
+    expect(JSON.parse(raw).profiles).toEqual([
+      expect.objectContaining({ id: existing.id, notes: "Original" }),
+    ])
+    const capture = async (stage: string) => {
+      await expect(notice).toBeVisible()
+      await expect(button(actions.openApiProfiles)).toBeInViewport({ ratio: 1 })
+      await captureVisualViews({
+        page,
+        ready: notice,
+        extensionDir,
+        id: `profile-${stage}-${width}`,
+        useConfiguredViews: false,
+      })
+    }
+    await capture("reused")
+    if (process.env.AAH_VISUAL_CAPTURE_DIR) {
+      await page.emulateMedia({ colorScheme: "dark" })
+      await expect(
+        contentHost
+          .locator(".dark")
+          .getByTestId(WEB_AI_API_CHECK_TEST_IDS.modal),
+      ).toBeVisible()
+      await capture("dark")
+      await page.emulateMedia({ colorScheme: "light" })
+      await expect(
+        contentHost
+          .locator(".dark")
+          .getByTestId(WEB_AI_API_CHECK_TEST_IDS.modal),
+      ).toHaveCount(0)
+    }
+    await button(session.minimize).click({ timeout: 4000 })
+    await button(session.restore).click()
+    await expect(notice).toBeVisible()
+    await modal
+      .getByTestId(WEB_AI_API_CHECK_TEST_IDS.closeButton)
+      .click({ timeout: 4000 })
+    await expect(modal).toHaveCount(0)
+    await sendApiCheckContextMenuTrigger(worker, {
+      pageUrl: TEST_PAGE_URL,
+      selectionText: "",
+    })
+    await expect(button(session.reextract)).toBeVisible()
+    await capture("reopened")
+    if (width === 390) await showVerificationSettings(page)
+    await expect(notes).toHaveValue("Draft edit")
+    await captureVisualViews({
+      page,
+      ready: notes,
+      extensionDir,
+      id: `profile-notes-${width}`,
+      useConfiguredViews: false,
+    })
+  }
+})
+
+for (const scenario of [
+  "key replacement",
+  "existing headers",
+  "queued headers",
+] as const) {
+  test(`only archives the tested credential with ${scenario}`, async ({
+    context,
+    page,
+    extensionDir,
+  }) => {
+    const worker = await getServiceWorker(context)
+    await seedAutoDetectApiCheckPreferences(worker)
+    const headers = { authorization: "Bearer e2e-other" }
+    const existing = createStoredApiCredentialProfile({
+      baseUrl: API_BASE_URL,
+      apiKey: API_KEY,
+      ...(scenario === "existing headers" ? { requestHeaders: headers } : {}),
+    })
+    await seedApiCredentialProfiles(worker, [existing])
+    const { modal, contentHost } =
+      await openApiCheckModalFromCopiedCredentials(page)
+    await waitForDiscoveredModel(modal)
+    const models = modal.getByTestId(getWebAiApiCheckProbeTestId("models"))
+    await models
+      .locator("[data-verification-summary]")
+      .getByRole("button", { name: "Run", exact: true })
+      .click()
+    await expect(modal.getByTestId("verification-active-test")).toContainText(
+      "Fetched 1 model.",
+    )
+
+    const save = modal.getByTestId(
+      WEB_AI_API_CHECK_TEST_IDS.saveToProfilesButton,
+    )
+    if (scenario === "existing headers") {
+      await save.click()
+    } else {
+      // Hold the same extension lock used by history reconciliation until the
+      // profile save has returned and its delayed history write is queued.
+      const lock = STORAGE_LOCKS.API_VERIFICATION_HISTORY
+      const release = await worker.evaluateHandle(
+        (name) =>
+          new Promise<() => void>((acquired) => {
+            void navigator.locks.request(
+              name,
+              () => new Promise<void>((resolve) => acquired(resolve)),
+            )
+          }),
+        lock,
+      )
+      try {
+        await save.click()
+        await expect
+          .poll(() =>
+            worker.evaluate(
+              async (name) =>
+                (await navigator.locks.query()).pending?.some(
+                  (entry) => entry.name === name,
+                ),
+              lock,
+            ),
+          )
+          .toBe(true)
+        await seedApiCredentialProfiles(worker, [
+          scenario === "key replacement"
+            ? { ...existing, apiKey: "sk-e2e-replacement" }
+            : { ...existing, requestHeaders: headers },
+        ])
+      } finally {
+        await release.evaluate((unlock) => unlock())
+        await release.dispose()
+      }
+    }
+    const saved = contentHost.getByTestId(
+      WEB_AI_API_CHECK_TEST_IDS.openApiProfilesToastButton,
+    )
+    await expect(saved).toBeVisible()
+    const history = async () => {
+      const raw = await getPlasmoStorageRawValue<string>(
+        worker,
+        STORAGE_KEYS.VERIFICATION_RESULT_HISTORY,
+      )
+      return raw ? JSON.parse(raw).summaries : []
+    }
+    const readProfiles = async () =>
+      JSON.parse(
+        await getPlasmoStorageRawValue<string>(
+          worker,
+          STORAGE_KEYS.API_CREDENTIAL_PROFILES,
+        ),
+      ).profiles
+    if (scenario !== "key replacement") {
+      expect(await readProfiles()).toEqual([
+        expect.objectContaining({
+          id: existing.id,
+          apiKey: API_KEY,
+          requestHeaders: headers,
+        }),
+      ])
+    }
+    const firstHistory = await history()
+    await modal.getByTestId(WEB_AI_API_CHECK_TEST_IDS.closeButton).click()
+    await expect(modal).toHaveCount(0)
+    await sendApiCheckContextMenuTrigger(worker, {
+      pageUrl: TEST_PAGE_URL,
+      selectionText: "",
+    })
+    await expect(modal).toBeVisible()
+    await captureVisualViews({
+      page,
+      ready: modal,
+      id: `history-reopen-${scenario.replace(" ", "-")}`,
+      extensionDir,
+      useConfiguredViews: false,
+    })
+    expect.soft(firstHistory).toEqual([])
+    await expect(
+      modal.getByRole("button", { name: enApiCheck.modal.session.reextract }),
+    ).toBeVisible()
+    await expect(modal.getByPlaceholder("sk-...")).toHaveValue(API_KEY)
+    if (scenario !== "key replacement") {
+      await seedApiCredentialProfiles(worker, [
+        { ...existing, requestHeaders: {} },
+      ])
+    }
+    await save.click()
+    await expect.poll(history).toHaveLength(1)
+    const profiles = await readProfiles()
+    const tested = profiles.find(
+      (profile: { apiKey: string }) => profile.apiKey === API_KEY,
+    )
+    if (scenario === "key replacement") expect(tested.id).not.toBe(existing.id)
+    else expect(tested.id).toBe(existing.id)
+    const summaries = await history()
+    expect(summaries[0]).toMatchObject({
+      target: { profileId: tested.id },
+      probes: [expect.objectContaining({ id: "models", status: "pass" })],
+    })
+    expect(JSON.stringify(summaries)).not.toContain(API_KEY)
+    expect(JSON.stringify(summaries)).not.toContain(headers.authorization)
+  })
+}
+
+test("keeps a cleared note after saving another credential and returning", async ({
+  context,
+  page,
+  extensionDir,
+}) => {
+  const worker = await getServiceWorker(context)
+  await seedAutoDetectApiCheckPreferences(worker)
+  const { modal, contentHost } =
+    await openApiCheckModalFromCopiedCredentials(page)
+  const { fields, optionalProfileFields, session, messages } = enApiCheck.modal
+  const key = modal.getByPlaceholder("sk-...")
+  const notes = modal.getByLabel(fields.notes, { exact: true })
+  const save = modal.getByTestId(WEB_AI_API_CHECK_TEST_IDS.saveToProfilesButton)
+  const notice = modal.getByText(messages.existingProfileDetails)
+  const otherKey = "sk-e2e-other-credential"
+  const readProfiles = async () =>
+    JSON.parse(
+      await getPlasmoStorageRawValue<string>(
+        worker,
+        STORAGE_KEYS.API_CREDENTIAL_PROFILES,
+      ),
+    ).profiles
+  await modal
+    .getByRole("button", { name: optionalProfileFields.title, exact: true })
+    .click()
+  await notes.fill("Original")
+  await save.click()
+  await expect(
+    contentHost.getByTestId(
+      WEB_AI_API_CHECK_TEST_IDS.openApiProfilesToastButton,
+    ),
+  ).toBeVisible()
+  await key.fill(otherKey)
+  await notes.fill("Another")
+  await save.click()
+  await expect.poll(async () => (await readProfiles()).length).toBe(2)
+  await expect(save).toBeEnabled()
+  const original = await readProfiles()
+  expect(original).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ apiKey: API_KEY, notes: "Original" }),
+      expect.objectContaining({ apiKey: otherKey, notes: "Another" }),
+    ]),
+  )
+  await key.fill(API_KEY)
+  await notes.fill("")
+  await save.click()
+  await expect(save).toBeEnabled()
+  expect(await readProfiles()).toEqual(original)
+  const capture = (stage: string) =>
+    captureVisualViews({
+      page,
+      ready: modal,
+      id: `profile-return-${stage}`,
+      extensionDir,
+      useConfiguredViews: false,
+    })
+  await capture("close")
+  await modal.getByTestId(WEB_AI_API_CHECK_TEST_IDS.closeButton).click()
+  await expect(modal).toHaveCount(0)
+  await sendApiCheckContextMenuTrigger(worker, {
+    pageUrl: TEST_PAGE_URL,
+    selectionText: "",
+  })
+  await expect(modal).toBeVisible()
+  await capture("reopen")
+  expect(await readProfiles()).toEqual(original)
+  await expect(
+    modal.getByRole("button", { name: session.reextract }),
+  ).toBeVisible()
+  await expect(notice).toBeVisible()
+  await expect(key).toHaveValue(API_KEY)
+  await expect(notes).toHaveValue("")
+})
+
+test("keeps removals that a second credential save did not apply", async ({
+  context,
+  page,
+  extensionDir,
+}) => {
+  const worker = await getServiceWorker(context)
+  await seedAutoDetectApiCheckPreferences(worker)
+  await seedTagStore(worker, [
+    { id: "work", name: "Work" },
+    { id: "team", name: "Team" },
+  ])
+  const { modal, contentHost } =
+    await openApiCheckModalFromCopiedCredentials(page)
+  const { optionalProfileFields, fields, placeholders, messages } =
+    enApiCheck.modal
+  const button = (name: string) =>
+    contentHost.getByRole("button", { name, exact: true })
+  const save = modal.getByTestId(WEB_AI_API_CHECK_TEST_IDS.saveToProfilesButton)
+  const expiration = modal.getByRole("textbox", {
+    name: fields.expiresAt,
+    exact: true,
+  })
+  const notes = modal.getByRole("textbox", { name: fields.notes, exact: true })
+  const readProfiles = async () =>
+    JSON.parse(
+      await getPlasmoStorageRawValue<string>(
+        worker,
+        STORAGE_KEYS.API_CREDENTIAL_PROFILES,
+      ),
+    ).profiles
+  await button(optionalProfileFields.title).click()
+  await button(placeholders.tags).click()
+  await button("Work").click()
+  await button("Team").click()
+  await button("Team").press("Escape")
+  await expiration.fill("2031-01-01")
+  await expiration.press("Enter")
+  await notes.fill("Original")
+  await save.click()
+  await expect(
+    contentHost.getByTestId(
+      WEB_AI_API_CHECK_TEST_IDS.openApiProfilesToastButton,
+    ),
+  ).toBeVisible()
+  const original = await readProfiles()
+  expect(original).toEqual([
+    expect.objectContaining({
+      tagIds: ["work", "team"],
+      notes: "Original",
+      expiresAt: expect.any(Number),
+    }),
+  ])
+  await button("Remove Team").click()
+  await button("Expiration date: Open calendar").click()
+  await button("No expiration").click()
+  await expect(expiration).toHaveValue("")
+  await notes.fill("")
+  await save.click()
+  await expect(modal.getByText(messages.existingProfileDetails)).toBeVisible()
+  expect(await readProfiles()).toEqual(original)
+  await modal.getByTestId(WEB_AI_API_CHECK_TEST_IDS.closeButton).click()
+  await expect(modal).toHaveCount(0)
+  await sendApiCheckContextMenuTrigger(worker, {
+    pageUrl: TEST_PAGE_URL,
+    selectionText: "",
+  })
+  await expect(button("Remove Work")).toBeVisible()
+  await expect(button("Remove Team")).toHaveCount(0)
+  await expect(expiration).toHaveValue("")
+  await expect(notes).toHaveValue("")
+  await captureVisualViews({
+    page,
+    ready: notes,
+    extensionDir,
+    id: "profile-removals",
+    useConfiguredViews: false,
+  })
+})
+
+for (const firstSave of ["complete", "partial"] as const) {
+  test(`tracks a separately saved source URL after a ${firstSave} first save`, async ({
+    context,
+    page,
+    extensionDir,
+  }) => {
+    const worker = await getServiceWorker(context)
+    await seedAutoDetectApiCheckPreferences(worker)
+    const first = "https://source.example.test/first"
+    const second = "https://source.example.test/second"
+    const original = "Original"
+    const partial = firstSave === "partial"
+    if (partial) {
+      await seedApiCredentialProfiles(worker, [
+        createStoredApiCredentialProfile({
+          baseUrl: API_BASE_URL,
+          apiKey: API_KEY,
+          sourceUrl: first,
+          notes: original,
+        }),
+      ])
+    }
+    const { modal, contentHost } =
+      await openApiCheckModalFromCopiedCredentials(page)
+    const { optionalProfileFields, fields, messages, session } =
+      enApiCheck.modal
+    const notes = modal.getByLabel(fields.notes, { exact: true })
+    const source = modal.getByLabel(fields.sourceUrl, { exact: true })
+    const save = modal.getByTestId(
+      WEB_AI_API_CHECK_TEST_IDS.saveToProfilesButton,
+    )
+    const notice = modal.getByText(messages.existingProfileDetails)
+    const expectStored = async (sourceUrl: string) => {
+      const raw = await getPlasmoStorageRawValue<string>(
+        worker,
+        STORAGE_KEYS.API_CREDENTIAL_PROFILES,
+      )
+      expect(JSON.parse(raw).profiles).toEqual([
+        expect.objectContaining({ notes: original, sourceUrl }),
+      ])
+    }
+    await modal
+      .getByRole("button", { name: optionalProfileFields.title, exact: true })
+      .click()
+    if (!partial) {
+      await notes.fill(original)
+      await source.fill(first)
+      await save.click()
+      await expect(
+        contentHost.getByTestId(
+          WEB_AI_API_CHECK_TEST_IDS.openApiProfilesToastButton,
+        ),
+      ).toBeVisible()
+      await expectStored(first)
+    }
+    await notes.fill("Edited")
+    await source.fill(second)
+    await save.click()
+    await expect(notice).toBeVisible()
+    await expectStored(second)
+    await notes.fill(partial ? "" : original)
+    await source.fill(partial ? "" : first)
+    if (partial) {
+      await save.click()
+      await expect(save).toBeEnabled()
+      await expectStored(second)
+    }
+    await captureVisualViews({
+      page,
+      ready: source,
+      extensionDir,
+      id: `source-${firstSave}-before-close`,
+      useConfiguredViews: false,
+    })
+    await modal.getByTestId(WEB_AI_API_CHECK_TEST_IDS.closeButton).click()
+    await expect(modal).toHaveCount(0)
+    await sendApiCheckContextMenuTrigger(worker, {
+      pageUrl: TEST_PAGE_URL,
+      selectionText: "",
+    })
+    await expect(modal).toBeVisible()
+    await expectStored(second)
+    await captureVisualViews({
+      page,
+      ready: source,
+      extensionDir,
+      id: `source-${firstSave}-after-reopen`,
+      useConfiguredViews: false,
+    })
+    await expect(
+      modal.getByRole("button", { name: session.reextract }),
+    ).toBeVisible()
+    await expect(source).toHaveValue(partial ? "" : first)
+    await expect(notes).toHaveValue(partial ? "" : original)
+    if (partial) await expect(notice).toBeVisible()
+  })
+}
+
+for (const resave of [true, false]) {
+  test(`keeps a cleared tag after a partial first save when closing ${resave ? "after saving again" : "directly"}`, async ({
+    context,
+    page,
+    extensionDir,
+  }) => {
+    const worker = await getServiceWorker(context)
+    await seedAutoDetectApiCheckPreferences(worker)
+    await seedTagStore(worker, [{ id: "work", name: "Work" }])
+    const existing = createStoredApiCredentialProfile({
+      baseUrl: API_BASE_URL,
+      apiKey: API_KEY,
+      notes: "Original",
+      tagIds: ["work"],
+      sourceUrl: TEST_PAGE_URL,
+    })
+    await seedApiCredentialProfiles(worker, [existing])
+    const { modal, contentHost } =
+      await openApiCheckModalFromCopiedCredentials(page)
+    const { fields, optionalProfileFields, session, messages, placeholders } =
+      enApiCheck.modal
+    const button = (name: string) =>
+      contentHost.getByRole("button", { name, exact: true })
+    const notes = modal.getByLabel(fields.notes, { exact: true })
+    const save = modal.getByTestId(
+      WEB_AI_API_CHECK_TEST_IDS.saveToProfilesButton,
+    )
+    const notice = modal.getByText(messages.existingProfileDetails)
+    const checkStore = async () => {
+      const raw = await getPlasmoStorageRawValue<string>(
+        worker,
+        STORAGE_KEYS.API_CREDENTIAL_PROFILES,
+      )
+      expect(JSON.parse(raw).profiles).toEqual([
+        expect.objectContaining({
+          id: existing.id,
+          notes: "Original",
+          tagIds: ["work"],
+          sourceUrl: TEST_PAGE_URL,
+        }),
+      ])
+    }
+    await button(optionalProfileFields.title).click()
+    await button(placeholders.tags).click()
+    await button("Work").click()
+    await button("Work").press("Escape")
+    await notes.fill("Edited")
+    await save.click()
+    await expect(notice).toBeVisible()
+    await checkStore()
+    await button("Remove Work").click()
+    const reverted = resave ? "Original" : ""
+    await notes.fill(reverted)
+    if (resave) {
+      await save.click()
+      await expect(save).toBeEnabled()
+      await checkStore()
+    }
+    const capture = async (stage: string) => {
+      await captureVisualViews({
+        page,
+        ready: button(placeholders.tags),
+        extensionDir,
+        id: `partial-${resave ? "resave" : "direct"}-${stage}`,
+        useConfiguredViews: false,
+      })
+    }
+    await capture("close")
+    await modal.getByTestId(WEB_AI_API_CHECK_TEST_IDS.closeButton).click()
+    await expect(modal).toHaveCount(0)
+    await sendApiCheckContextMenuTrigger(worker, {
+      pageUrl: TEST_PAGE_URL,
+      selectionText: "",
+    })
+    await expect(modal).toBeVisible()
+    await checkStore()
+    await capture("reopened")
+    await expect(button(session.reextract)).toBeVisible()
+    await expect(button(placeholders.tags)).toBeVisible()
+    await expect(notes).toHaveValue(reverted)
+    if (resave) await expect(notice).toBeVisible()
+  })
+}
+
 test("turns selected web API credentials into a verified profile and model catalog source", async ({
   context,
   extensionId,
@@ -3698,6 +4364,8 @@ test("opens the API check modal from the background context-menu message path", 
     API_BASE_URL,
   )
 
+  // Automatic discovery records the address only after a successful response.
+  await waitForDiscoveredModel(modal)
   await modal.getByTestId(WEB_AI_API_CHECK_TEST_IDS.closeButton).click()
   await expect(modal).toBeHidden()
   await sendApiCheckContextMenuTrigger(serviceWorker, {

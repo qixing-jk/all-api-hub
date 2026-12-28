@@ -1,4 +1,7 @@
-import type { ApiCheckOpenModalDetail } from "~/features/WebAiApiCheck/content/events"
+import {
+  API_CHECK_OPEN_TRIGGERS,
+  type ApiCheckOpenModalDetail,
+} from "~/features/WebAiApiCheck/content/events"
 import type { ProductAnalyticsActionInsights } from "~/services/productAnalytics/actions"
 import {
   PRODUCT_ANALYTICS_ENTRYPOINTS,
@@ -27,7 +30,8 @@ export const contentApiCheckAnalyticsScope = {
 export function getApiCheckSourceKind(
   trigger: ApiCheckOpenModalDetail["trigger"],
 ): ProductAnalyticsSourceKind {
-  if (trigger === "autoDetect") return PRODUCT_ANALYTICS_SOURCE_KINDS.Auto
+  if (trigger === API_CHECK_OPEN_TRIGGERS.AutoDetect)
+    return PRODUCT_ANALYTICS_SOURCE_KINDS.Auto
   return PRODUCT_ANALYTICS_SOURCE_KINDS.ContextMenu
 }
 
@@ -37,7 +41,7 @@ export function getApiCheckSourceKind(
 export function getApiCheckActionSourceKind(
   trigger: ApiCheckOpenModalDetail["trigger"],
 ): ProductAnalyticsSourceKind {
-  return trigger === "autoDetect"
+  return trigger === API_CHECK_OPEN_TRIGGERS.AutoDetect
     ? PRODUCT_ANALYTICS_SOURCE_KINDS.Auto
     : PRODUCT_ANALYTICS_SOURCE_KINDS.Manual
 }

@@ -1,17 +1,20 @@
-/**
- * Custom events used to control the in-page Web AI API Check modal.
- *
- * We use DOM CustomEvents instead of React context so non-React content logic
- * (context menu triggers, copy-event auto-detect) can open/close the modal
- * without importing UI components (avoids circular deps).
- */
-
 import type {
   ApiCheckCandidate,
   ApiCheckExtractionSummary,
 } from "~/services/verification/webAiApiCheck/credentialExtraction/candidateContract"
 
-export const API_CHECK_OPEN_MODAL_EVENT = "all-api-hub:api-check:open-modal"
+// Keep selections in the content script. Only lifecycle notifications use the page DOM.
+type OpenListener = (detail: ApiCheckOpenModalDetail) => void
+const openListeners = new Set<OpenListener>()
+
+/** Receive selections from the content script until the modal host unsubscribes. */
+export function subscribeToApiCheckOpen(listener: OpenListener) {
+  openListeners.add(listener)
+  return () => {
+    openListeners.delete(listener)
+  }
+}
+
 export const API_CHECK_MODAL_CLOSED_EVENT = "all-api-hub:api-check:closed-modal"
 export const API_CHECK_MODAL_HOST_READY_EVENT =
   "all-api-hub:api-check:modal-host-ready"
@@ -27,10 +30,15 @@ export type ApiCheckModalCloseReason =
 
 let isModalHostReady = false
 
+export const API_CHECK_OPEN_TRIGGERS = {
+  ContextMenu: "contextMenu",
+  AutoDetect: "autoDetect",
+} as const
+
 export interface ApiCheckOpenModalDetail {
   sourceText: string
   pageUrl: string
-  trigger: "contextMenu" | "autoDetect"
+  trigger: (typeof API_CHECK_OPEN_TRIGGERS)[keyof typeof API_CHECK_OPEN_TRIGGERS]
   apiKeyCleanupPatterns?: string[]
   extraction?: {
     candidates: {
@@ -51,11 +59,7 @@ export interface ApiCheckModalClosedDetail {
  * Open the API Check modal in the current page.
  */
 export function dispatchOpenApiCheckModal(detail: ApiCheckOpenModalDetail) {
-  window.dispatchEvent(
-    new CustomEvent<ApiCheckOpenModalDetail>(API_CHECK_OPEN_MODAL_EVENT, {
-      detail,
-    }),
-  )
+  for (const listener of openListeners) listener(detail)
 }
 
 /**

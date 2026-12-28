@@ -1,8 +1,7 @@
 import type { startProductAnalyticsAction } from "~/services/productAnalytics/actions"
 import { PRODUCT_ANALYTICS_RESULTS } from "~/services/productAnalytics/contracts"
 import {
-  getProbesForModality,
-  resolveModelTestModality,
+  API_VERIFICATION_PROBE_IDS,
   type ApiVerificationApiType,
   type ApiVerificationProbeId,
   type ApiVerificationProbeResult,
@@ -28,8 +27,10 @@ export const getApiCheckProbeContextKey = (context: ProbeContext) =>
 /** Owns task identity, cancellation, batch admission and credential-scoped result acceptance. */
 export function createApiCheckProbeSession({
   cancelRun,
+  onRunningChange,
 }: {
   cancelRun: (runId: string) => Promise<unknown>
+  onRunningChange?: (ids: ApiVerificationProbeId[]) => void
 }) {
   let generation = 0
   const active = new Map<
@@ -53,6 +54,11 @@ export function createApiCheckProbeSession({
   const requestCancellation = (runId: string) => {
     void cancelRun(runId).catch(() => {})
   }
+  // A credential edit can remove a row without cancelling its request.
+  const notifyRunning = () =>
+    onRunningChange?.(
+      Array.from(active.keys()).filter((id) => !active.get(id)?.cancelled),
+    )
 
   return {
     beginProbe(
@@ -72,6 +78,7 @@ export function createApiCheckProbeSession({
       results.delete(probeId)
       const run = { runId, tracker, cancelled: false, generation }
       active.set(probeId, run)
+      notifyRunning()
       return {
         isCurrent: () =>
           active.get(probeId) === run && run.generation === generation,
@@ -90,15 +97,19 @@ export function createApiCheckProbeSession({
           return true
         },
         finish() {
-          if (active.get(probeId) === run) active.delete(probeId)
+          if (active.get(probeId) !== run) return
+          active.delete(probeId)
+          notifyRunning()
         },
       }
     },
+    hasAcceptedResult: () => results.size > 0,
     resultsForContext(context: ProbeContext): ApiVerificationProbeResult[] {
       const key = getApiCheckProbeContextKey(context)
-      const modality = resolveModelTestModality({ modelId: context.modelId })
-      return getProbesForModality(modality, context.apiType)
-        .map((definition) => results.get(definition.id))
+      // Keep stable probe order without asking a refreshed catalog which
+      // results could have been accepted before its metadata changed.
+      return Object.values(API_VERIFICATION_PROBE_IDS)
+        .map((id) => results.get(id))
         .filter(
           (entry): entry is NonNullable<typeof entry> =>
             entry !== undefined && entry.context === key,
@@ -110,6 +121,7 @@ export function createApiCheckProbeSession({
       if (!run) return false
       requestCancellation(run.runId)
       run.cancelled = true
+      notifyRunning()
       run.tracker?.complete(PRODUCT_ANALYTICS_RESULTS.Cancelled, details)
       run.tracker = null
       return true
@@ -147,6 +159,7 @@ export function createApiCheckProbeSession({
         run.cancelled = true
         requestCancellation(runId)
       }
+      notifyRunning()
       return true
     },
     reset() {
@@ -156,6 +169,7 @@ export function createApiCheckProbeSession({
         run.tracker?.complete(PRODUCT_ANALYTICS_RESULTS.Cancelled)
       }
       active.clear()
+      notifyRunning()
       results.clear()
       batch = null
     },

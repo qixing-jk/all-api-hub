@@ -1,6 +1,7 @@
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import {
   API_CHECK_MODAL_CLOSED_EVENT,
+  API_CHECK_OPEN_TRIGGERS,
   dispatchOpenApiCheckModal,
   waitForApiCheckModalHostReady,
   type ApiCheckModalClosedDetail,
@@ -81,7 +82,7 @@ function registerContextMenuTriggerListener(options: {
     void openModal({
       sourceText,
       pageUrl,
-      trigger: "contextMenu",
+      trigger: API_CHECK_OPEN_TRIGGERS.ContextMenu,
       apiKeyCleanupPatterns: options.apiKeyCleanupPatterns,
     })
   }
@@ -229,7 +230,7 @@ function setupWebAiApiCheckDetection(config: {
       await openModal({
         sourceText: text,
         pageUrl,
-        trigger: "autoDetect",
+        trigger: API_CHECK_OPEN_TRIGGERS.AutoDetect,
         apiKeyCleanupPatterns,
         extraction: {
           candidates: extracted.candidates,
@@ -368,13 +369,7 @@ function setupWebAiApiCheckDetection(config: {
 /**
  * Ensure the Shadow DOM UI root is mounted, then open the centered modal.
  */
-async function openModal(params: {
-  sourceText: string
-  pageUrl: string
-  trigger: "contextMenu" | "autoDetect"
-  apiKeyCleanupPatterns?: string[]
-  extraction?: ApiCheckOpenModalDetail["extraction"]
-}) {
+async function openModal(params: ApiCheckOpenModalDetail) {
   await ensureRedemptionToastUi()
   await waitForApiCheckModalHostReady()
   dispatchOpenApiCheckModal(params)
