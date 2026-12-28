@@ -718,15 +718,14 @@ it("blocks opening token review while reconnecting from the creation form", asyn
   }
 })
 
-it("keeps the token review visible when reconnecting the website session fails", async () => {
+async function openFailedReview() {
   const session = mockSession()
   session.create.mockRejectedValueOnce(new NewApiTokenCreationUncertainError())
-  Object.assign(session, {
-    loadRecovery: vi.fn().mockRejectedValue(new Error("Session lost")),
-  })
-  vi.mocked(openNewApiAccessTokenCreation).mockRejectedValueOnce(
-    new NewApiTokenSessionError(SESSION_ERRORS.RELOAD_REQUIRED, 18),
-  )
+  const loadRecovery = vi
+    .fn()
+    .mockRejectedValue(new ApiError("Unavailable", 503))
+  const reviewRecovery = vi.fn().mockRejectedValue(new Error("Review failed"))
+  Object.assign(session, { loadRecovery, reviewRecovery })
   const user = userEvent.setup()
   renderCreator()
   await user.type(
@@ -737,12 +736,155 @@ it("keeps the token review visible when reconnecting the website session fails",
   await user.click(
     await screen.findByRole("button", { name: "tokenCreation.reviewTokens" }),
   )
-  await user.click(
-    await screen.findByRole("button", { name: "tokenCreation.reconnect" }),
-  )
   const review = screen.getByRole("region", {
     name: "tokenCreation.reviewTokens",
   })
+  await within(review).findByText("tokenCreation.recoveryFailed")
+  const finish = screen.getByRole("button", {
+    name: "tokenCreation.reviewAllowRetry",
+  })
+  return { session, user, review, finish, loadRecovery, reviewRecovery }
+}
+
+it.each([
+  [SESSION_ERRORS.UNAVAILABLE, "unconfirmed"],
+  [SESSION_ERRORS.LOGIN_REQUIRED, "sessionRequired"],
+] as const)(
+  "guides review reconnect after %s and opens the selected tab",
+  async (code, message) => {
+    const { session, user, review, finish } = await openFailedReview()
+    vi.mocked(openNewApiAccessTokenCreation).mockRejectedValueOnce(
+      new NewApiTokenSessionError(code, 23),
+    )
+    const reconnect = within(review).getByRole("button", {
+      name: "tokenCreation.reconnect",
+    })
+    await user.click(reconnect)
+    expect(within(review).getByRole("alert")).toHaveTextContent(
+      "tokenCreation.connection." + message,
+    )
+    await user.click(
+      within(review).getByRole("button", {
+        name: "tokenCreation.connection.openSite",
+      }),
+    )
+    expect(focusSite).toHaveBeenCalledExactlyOnceWith(selfHostedSite, 23)
+    expect(reconnect).toBeEnabled()
+    expect(finish).toBeDisabled()
+    expect(session.create).toHaveBeenCalledOnce()
+  },
+)
+
+it.each(["list failure", "confirmation failure", "pending reload"] as const)(
+  "retires the review challenge and site-open failure after a successful list refresh (%s)",
+  async (scenario) => {
+    const { session, user, review, finish, loadRecovery, reviewRecovery } =
+      await openFailedReview()
+    const button = (name: string) =>
+      within(review).getByRole("button", { name })
+    const pendingReload = scenario === "pending reload"
+    const challenge = new NewApiTokenSessionError(SESSION_ERRORS.CHALLENGE, 23)
+    vi.mocked(openNewApiAccessTokenCreation).mockRejectedValueOnce(
+      pendingReload
+        ? new NewApiTokenSessionError(SESSION_ERRORS.RELOAD_REQUIRED, 18)
+        : challenge,
+    )
+    await user.click(button("tokenCreation.reconnect"))
+    if (pendingReload) {
+      reloadSite.mockRejectedValueOnce(challenge)
+      await user.click(button("tokenCreation.connection.reloadAndRetry"))
+    }
+    focusSite.mockRejectedValueOnce(new Error("Unable to focus"))
+    await user.click(button("tokenCreation.connection.openSite"))
+    await within(review).findByText("tokenCreation.connection.openSiteFailed")
+    loadRecovery.mockResolvedValueOnce({
+      items: [],
+      verification: { methods: [], oauth_providers: [] },
+    })
+    await user.click(button("common:actions.refresh"))
+    await waitFor(() => expect(finish).toBeEnabled())
+    await user.click(
+      scenario === "confirmation failure"
+        ? finish
+        : button("common:actions.refresh"),
+    )
+    expect(reviewRecovery).toHaveBeenCalledTimes(
+      scenario === "confirmation failure" ? 1 : 0,
+    )
+    expect(within(review).getByRole("alert")).toHaveTextContent(
+      "tokenCreation.recoveryFailed",
+    )
+    expect(
+      within(review).queryByRole("button", {
+        name: "tokenCreation.connection.openSite",
+      }),
+    ).not.toBeInTheDocument()
+    expect(finish).toBeDisabled()
+    if (pendingReload) {
+      reloadSite.mockRejectedValueOnce(new Error("Tab unavailable"))
+      await user.click(button("tokenCreation.connection.reloadAndRetry"))
+      expect(reloadSite).toHaveBeenLastCalledWith(selfHostedSite, 23)
+    } else {
+      expect(button("tokenCreation.reconnect")).toBeEnabled()
+    }
+    expect(session.create).toHaveBeenCalledOnce()
+  },
+)
+
+it("retires the reconnect warning when revocation refreshes the review list", async () => {
+  const { session, user, review, finish, loadRecovery } =
+    await openFailedReview()
+  const region = within(review)
+  const button = (name: string) => region.getByRole("button", { name })
+  const verification = {
+    methods: [{ method: "password", available: true }],
+    oauth_providers: [],
+  }
+  loadRecovery
+    .mockResolvedValueOnce({
+      items: [
+        {
+          id: 7,
+          name: "Old token",
+          created_at: 100,
+          expires_at: 0,
+          scopes: [],
+        },
+      ],
+      verification,
+    })
+    .mockResolvedValueOnce({ items: [], verification })
+  const revokeToken = vi.fn().mockResolvedValue(false)
+  Object.assign(session, { revokeToken })
+  await user.click(button("common:actions.refresh"))
+  await waitFor(() => expect(finish).toBeEnabled())
+  await user.click(finish)
+  vi.mocked(openNewApiAccessTokenCreation).mockRejectedValueOnce(
+    new NewApiTokenSessionError(SESSION_ERRORS.CHALLENGE, 23),
+  )
+  await user.click(button("tokenCreation.reconnect"))
+  await region.findByText("tokenCreation.connection.challenge")
+  await user.click(region.getByRole("radio", { name: /Old token/ }))
+  await user.type(region.getByLabelText("tokenCreation.password"), "secret")
+  await user.click(button("tokenCreation.revokeSelected"))
+  await region.findByText("tokenCreation.revoked")
+  expect(revokeToken).toHaveBeenCalledOnce()
+  await user.click(button("common:actions.refresh"))
+  expect(await region.findByRole("alert")).toHaveTextContent(
+    "tokenCreation.recoveryFailed",
+  )
+  expect(finish).toBeDisabled()
+  expect(session.create).toHaveBeenCalledOnce()
+})
+
+it("keeps the token review visible when reconnecting the website session fails", async () => {
+  const { user, review } = await openFailedReview()
+  vi.mocked(openNewApiAccessTokenCreation).mockRejectedValueOnce(
+    new NewApiTokenSessionError(SESSION_ERRORS.RELOAD_REQUIRED, 18),
+  )
+  await user.click(
+    await screen.findByRole("button", { name: "tokenCreation.reconnect" }),
+  )
   expect(await within(review).findByRole("alert")).toHaveTextContent(
     "tokenCreation.connection.reloadRequired",
   )

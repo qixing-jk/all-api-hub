@@ -20,7 +20,7 @@ import {
   TOKEN_SITE_FALLBACK_REASONS,
   type NewApiTokenSiteFallbackReason,
 } from "./NewApiTokenSiteFallback"
-import type { TokenReviewFailure } from "./tokenCreationFeedback"
+import type { TokenReviewConnection } from "./tokenCreationFeedback"
 
 type TokenSession = Awaited<ReturnType<typeof openNewApiAccessTokenCreation>>
 
@@ -48,8 +48,8 @@ export function NewApiTokenCreator({
   const [session, setSession] = useState<TokenSession>()
   const [pending, setPending] = useState(false)
   const [failure, setFailure] = useState<NewApiTokenSessionError>()
-  const [reviewReconnectError, setReviewReconnectError] =
-    useState<TokenReviewFailure>()
+  const [reviewConnection, setReviewConnection] =
+    useState<TokenReviewConnection>()
   const [loadStartedAt, setLoadStartedAt] = useState<number>()
   const [siteOpening, setSiteOpening] = useState(false)
   const [openingSiteTab, setOpeningSiteTab] = useState(false)
@@ -72,7 +72,7 @@ export function NewApiTokenCreator({
       setLoadStartedAt(Date.now())
       setPending(true)
       setSiteTabOpenFailed(false)
-      if (inReview) setReviewReconnectError(undefined)
+      if (inReview) setReviewConnection(undefined)
       let reloading = refresh
       try {
         const { openNewApiAccessTokenCreation, reloadNewApiTokenTab } =
@@ -112,7 +112,7 @@ export function NewApiTokenCreator({
                 tabId,
               )
         if (inReview)
-          setReviewReconnectError({
+          setReviewConnection({
             code: sessionError.code,
             tabId: sessionError.tabId ?? tabId,
             reloadRequired:
@@ -145,8 +145,14 @@ export function NewApiTokenCreator({
     }
   }, [open])
   useEffect(() => {
-    if (!reviewing) setReviewReconnectError(undefined)
+    if (!reviewing) setReviewConnection(undefined)
   }, [reviewing])
+  const onReviewListLoaded = useCallback(() => {
+    setReviewConnection((current) =>
+      current?.code ? { ...current, code: undefined } : current,
+    )
+    setSiteTabOpenFailed(false)
+  }, [])
 
   const siteTarget = getNewApiWebsiteTokenCreationTarget(siteUrl)
   const renderSiteFallback = (
@@ -181,9 +187,7 @@ export function NewApiTokenCreator({
       if (current.active)
         await focusNewApiTokenTab(
           siteUrl,
-          failure?.tabId ??
-            reviewReconnectError?.tabId ??
-            current.session?.tabId,
+          failure?.tabId ?? reviewConnection?.tabId ?? current.session?.tabId,
         )
     } catch {
       if (current.active) setSiteTabOpenFailed(true)
@@ -270,14 +274,15 @@ export function NewApiTokenCreator({
             onReconnect={() => {
               if (reviewing) {
                 void open({
-                  tabId: reviewReconnectError?.tabId,
-                  refresh: reviewReconnectError?.reloadRequired,
+                  tabId: reviewConnection?.tabId,
+                  refresh: reviewConnection?.reloadRequired,
                   inReview: true,
                 })
               } else void open({})
             }}
             reconnecting={pending}
-            reconnectError={reviewReconnectError}
+            reviewConnection={reviewConnection}
+            onReviewListLoaded={onReviewListLoaded}
             sessionRevision={session}
             loadStartedAt={loadStartedAt}
             renderSiteFallback={failure ? undefined : renderSiteFallback}

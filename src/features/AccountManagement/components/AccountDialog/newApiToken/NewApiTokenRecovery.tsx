@@ -11,7 +11,7 @@ import {
   classifyVerificationError,
   TOKEN_CREATION_FEEDBACK as FEEDBACK,
   type TokenCreationError,
-  type TokenReviewFailure,
+  type TokenReviewConnection,
 } from "./tokenCreationFeedback"
 import {
   availableTokenMethods,
@@ -36,7 +36,9 @@ export function NewApiTokenRecovery({
   onPendingChange,
   onReconnect,
   reconnecting = false,
-  reconnectError,
+  reviewConnection,
+  onListLoaded,
+  loginRequired,
   openSiteAction,
   openSiteError,
   sessionRevision,
@@ -51,7 +53,9 @@ export function NewApiTokenRecovery({
   onPendingChange?: (pending: boolean) => void
   onReconnect?: () => void
   reconnecting?: boolean
-  reconnectError?: TokenReviewFailure
+  reviewConnection?: TokenReviewConnection
+  onListLoaded?: () => void
+  loginRequired?: string
   openSiteAction?: ReactNode
   openSiteError?: ReactNode
   sessionRevision?: unknown
@@ -81,16 +85,23 @@ export function NewApiTokenRecovery({
   const revokeMessage = useRef<HTMLDivElement>(null)
   const listBusy = loading || reconnecting
   const selectedToken = data?.items.find((item) => item.id === selected)
-  const challenge = reconnectError?.code === SESSION_ERRORS.CHALLENGE
+  const { code: reason, reloadRequired } = reviewConnection ?? {}
+  const needsSite =
+    reason === SESSION_ERRORS.CHALLENGE ||
+    reason === SESSION_ERRORS.UNAVAILABLE ||
+    reason === SESSION_ERRORS.LOGIN_REQUIRED
   const reloadLabel = t("tokenCreation.connection.reloadAndRetry")
   const reconnectMessage = () => {
-    if (challenge)
-      return reconnectError.reloadRequired
+    if (reason === SESSION_ERRORS.CHALLENGE)
+      return reloadRequired
         ? t("tokenCreation.connection.challengeReload", { action: reloadLabel })
         : t("tokenCreation.connection.challenge")
-    if (reconnectError?.reloadRequired)
+    if (reason === SESSION_ERRORS.LOGIN_REQUIRED && loginRequired)
+      return loginRequired
+    if (needsSite) return t("tokenCreation.connection.unconfirmed")
+    if (reason === SESSION_ERRORS.RELOAD_REQUIRED)
       return t("tokenCreation.connection.reloadRequired")
-    if (reconnectError?.code === SESSION_ERRORS.IDENTITY_MISMATCH)
+    if (reason === SESSION_ERRORS.IDENTITY_MISMATCH)
       return t("tokenCreation.connection.identityMismatch")
     return t("tokenCreation.recoveryFailed")
   }
@@ -112,6 +123,7 @@ export function NewApiTokenRecovery({
       .loadRecovery()
       .then((value) => {
         if (!active) return
+        onListLoaded?.()
         setData(value)
         setSelected((id) =>
           value.items.some((item) => item.id === id) ? id : undefined,
@@ -132,7 +144,7 @@ export function NewApiTokenRecovery({
     return () => {
       active = false
     }
-  }, [flow, revision, sessionRevision])
+  }, [flow, revision, sessionRevision, onListLoaded])
 
   useEffect(() => {
     if (revoked) success.current?.focus()
@@ -167,6 +179,7 @@ export function NewApiTokenRecovery({
       }
       select(undefined)
       setData(await flow.loadRecovery())
+      onListLoaded?.()
       setRevoked(true)
     } catch (error) {
       const reason = classifyVerificationError(error, method)
@@ -243,7 +256,7 @@ export function NewApiTokenRecovery({
         >
           {t("common:actions.refresh")}
         </Button>
-        {failed && challenge && openSiteAction}
+        {failed && needsSite && openSiteAction}
         {failed && onReconnect && (
           <Button
             type="button"
@@ -252,18 +265,16 @@ export function NewApiTokenRecovery({
             disabled={pending || listBusy}
             onClick={onReconnect}
           >
-            {reconnectError?.reloadRequired
-              ? reloadLabel
-              : t("tokenCreation.reconnect")}
+            {reloadRequired ? reloadLabel : t("tokenCreation.reconnect")}
           </Button>
         )}
       </div>
-      {failed && (!selectedToken || !revokeError || reconnectError) && (
+      {failed && (!selectedToken || !revokeError || reason) && (
         <InlineMessage role="alert" tone="destructive">
           {reconnectMessage()}
         </InlineMessage>
       )}
-      {failed && challenge && openSiteError}
+      {failed && needsSite && openSiteError}
       {revoked && (
         <InlineMessage ref={success} tabIndex={-1} tone="success">
           {t("tokenCreation.revoked")}

@@ -14,9 +14,9 @@ import {
 } from "~/services/apiService/newApiFamily/accessTokens/sessionError"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 
-/** A challenge can interrupt a required reload or a regular reconnect. */
-export type TokenReviewFailure = {
-  code: NewApiTokenSessionError["code"]
+/** Successful list reads clear the warning, not a pending tab reload. */
+export type TokenReviewConnection = {
+  code?: NewApiTokenSessionError["code"]
   tabId?: number
   reloadRequired: boolean
 }

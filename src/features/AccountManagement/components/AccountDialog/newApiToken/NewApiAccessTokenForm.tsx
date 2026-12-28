@@ -22,7 +22,7 @@ import {
   TOKEN_CREATION_FEEDBACK as FEEDBACK,
   siteFallbackErrors,
   type TokenCreationError,
-  type TokenReviewFailure,
+  type TokenReviewConnection,
 } from "./tokenCreationFeedback"
 import { useNewApiTokenCreation } from "./useNewApiTokenCreation"
 
@@ -35,7 +35,8 @@ export function NewApiAccessTokenForm({
   onCreated,
   onReconnect,
   reconnecting = false,
-  reconnectError,
+  reviewConnection,
+  onReviewListLoaded,
   sessionRevision,
   loadStartedAt,
   renderSiteFallback,
@@ -53,7 +54,8 @@ export function NewApiAccessTokenForm({
   onCreated: (token: string) => void
   onReconnect?: () => void
   reconnecting?: boolean
-  reconnectError?: TokenReviewFailure
+  reviewConnection?: TokenReviewConnection
+  onReviewListLoaded?: () => void
   sessionRevision?: unknown
   loadStartedAt?: number
   renderSiteFallback?: (reason: NewApiTokenSiteFallbackReason) => ReactNode
@@ -171,7 +173,9 @@ export function NewApiAccessTokenForm({
         onPendingChange={recovery.setRecoveryPending}
         onReconnect={onReconnect}
         reconnecting={reconnecting}
-        reconnectError={reconnectError}
+        reviewConnection={reviewConnection}
+        onListLoaded={onReviewListLoaded}
+        loginRequired={loginRequired}
         openSiteAction={openSiteAction}
         openSiteError={openSiteError}
         sessionRevision={sessionRevision}
