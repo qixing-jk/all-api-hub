@@ -743,7 +743,57 @@ async function openFailedReview() {
   const finish = screen.getByRole("button", {
     name: "tokenCreation.reviewAllowRetry",
   })
-  return { session, user, review, finish, loadRecovery, reviewRecovery }
+  const region = within(review)
+  const button = (name: string) => region.getByRole("button", { name })
+  const failReconnect = async (
+    code: NewApiTokenSessionError["code"],
+    pendingReload: boolean,
+  ) => {
+    const failure = new NewApiTokenSessionError(code, 23)
+    vi.mocked(openNewApiAccessTokenCreation).mockRejectedValueOnce(
+      pendingReload
+        ? new NewApiTokenSessionError(SESSION_ERRORS.RELOAD_REQUIRED, 18)
+        : failure,
+    )
+    await user.click(button("tokenCreation.reconnect"))
+    if (pendingReload) {
+      reloadSite.mockRejectedValueOnce(failure)
+      await user.click(button("tokenCreation.connection.reloadAndRetry"))
+    }
+    focusSite.mockRejectedValueOnce(new Error("Unable to focus"))
+    await user.click(button("tokenCreation.connection.openSite"))
+    await region.findByText("tokenCreation.connection.openSiteFailed")
+  }
+  const expectListFailure = async (pendingReload: boolean) => {
+    expect(region.getByRole("alert")).toHaveTextContent(
+      "tokenCreation.recoveryFailed",
+    )
+    expect(
+      region.queryByRole("button", {
+        name: "tokenCreation.connection.openSite",
+      }),
+    ).not.toBeInTheDocument()
+    expect(finish).toBeDisabled()
+    if (pendingReload) {
+      reloadSite.mockRejectedValueOnce(new Error("Tab unavailable"))
+      await user.click(button("tokenCreation.connection.reloadAndRetry"))
+      expect(reloadSite).toHaveBeenLastCalledWith(selfHostedSite, 23)
+    } else {
+      expect(button("tokenCreation.reconnect")).toBeEnabled()
+    }
+    expect(session.create).toHaveBeenCalledOnce()
+  }
+  return {
+    session,
+    user,
+    review,
+    finish,
+    loadRecovery,
+    reviewRecovery,
+    button,
+    failReconnect,
+    expectListFailure,
+  }
 }
 
 it.each([
@@ -778,25 +828,17 @@ it.each([
 it.each(["list failure", "confirmation failure", "pending reload"] as const)(
   "retires the review challenge and site-open failure after a successful list refresh (%s)",
   async (scenario) => {
-    const { session, user, review, finish, loadRecovery, reviewRecovery } =
-      await openFailedReview()
-    const button = (name: string) =>
-      within(review).getByRole("button", { name })
+    const {
+      user,
+      finish,
+      loadRecovery,
+      reviewRecovery,
+      button,
+      failReconnect,
+      expectListFailure,
+    } = await openFailedReview()
     const pendingReload = scenario === "pending reload"
-    const challenge = new NewApiTokenSessionError(SESSION_ERRORS.CHALLENGE, 23)
-    vi.mocked(openNewApiAccessTokenCreation).mockRejectedValueOnce(
-      pendingReload
-        ? new NewApiTokenSessionError(SESSION_ERRORS.RELOAD_REQUIRED, 18)
-        : challenge,
-    )
-    await user.click(button("tokenCreation.reconnect"))
-    if (pendingReload) {
-      reloadSite.mockRejectedValueOnce(challenge)
-      await user.click(button("tokenCreation.connection.reloadAndRetry"))
-    }
-    focusSite.mockRejectedValueOnce(new Error("Unable to focus"))
-    await user.click(button("tokenCreation.connection.openSite"))
-    await within(review).findByText("tokenCreation.connection.openSiteFailed")
+    await failReconnect(SESSION_ERRORS.CHALLENGE, pendingReload)
     loadRecovery.mockResolvedValueOnce({
       items: [],
       verification: { methods: [], oauth_providers: [] },
@@ -811,37 +853,35 @@ it.each(["list failure", "confirmation failure", "pending reload"] as const)(
     expect(reviewRecovery).toHaveBeenCalledTimes(
       scenario === "confirmation failure" ? 1 : 0,
     )
-    expect(within(review).getByRole("alert")).toHaveTextContent(
-      "tokenCreation.recoveryFailed",
-    )
-    expect(
-      within(review).queryByRole("button", {
-        name: "tokenCreation.connection.openSite",
-      }),
-    ).not.toBeInTheDocument()
-    expect(finish).toBeDisabled()
-    if (pendingReload) {
-      reloadSite.mockRejectedValueOnce(new Error("Tab unavailable"))
-      await user.click(button("tokenCreation.connection.reloadAndRetry"))
-      expect(reloadSite).toHaveBeenLastCalledWith(selfHostedSite, 23)
-    } else {
-      expect(button("tokenCreation.reconnect")).toBeEnabled()
-    }
-    expect(session.create).toHaveBeenCalledOnce()
+    await expectListFailure(pendingReload)
   },
 )
 
-it("retires the reconnect warning when revocation refreshes the review list", async () => {
-  const { session, user, review, finish, loadRecovery } =
-    await openFailedReview()
-  const region = within(review)
-  const button = (name: string) => region.getByRole("button", { name })
-  const verification = {
-    methods: [{ method: "password", available: true }],
-    oauth_providers: [],
-  }
-  loadRecovery
-    .mockResolvedValueOnce({
+it.each([
+  [SESSION_ERRORS.LOGIN_REQUIRED, "immediate", false],
+  [SESSION_ERRORS.UNAVAILABLE, "immediate", true],
+  [SESSION_ERRORS.CHALLENGE, "immediate", false],
+  [SESSION_ERRORS.CHALLENGE, "pending reload", false],
+  [SESSION_ERRORS.CHALLENGE, "later refresh", false],
+] as const)(
+  "retires %s after confirmed revocation even when reading the list fails (%s)",
+  async (code, scenario, revokedCreated) => {
+    const {
+      session,
+      user,
+      review,
+      finish,
+      loadRecovery,
+      button,
+      failReconnect,
+      expectListFailure,
+    } = await openFailedReview()
+    const region = within(review)
+    const verification = {
+      methods: [{ method: "password", available: true }],
+      oauth_providers: [],
+    }
+    loadRecovery.mockResolvedValueOnce({
       items: [
         {
           id: 7,
@@ -853,29 +893,28 @@ it("retires the reconnect warning when revocation refreshes the review list", as
       ],
       verification,
     })
-    .mockResolvedValueOnce({ items: [], verification })
-  const revokeToken = vi.fn().mockResolvedValue(false)
-  Object.assign(session, { revokeToken })
-  await user.click(button("common:actions.refresh"))
-  await waitFor(() => expect(finish).toBeEnabled())
-  await user.click(finish)
-  vi.mocked(openNewApiAccessTokenCreation).mockRejectedValueOnce(
-    new NewApiTokenSessionError(SESSION_ERRORS.CHALLENGE, 23),
-  )
-  await user.click(button("tokenCreation.reconnect"))
-  await region.findByText("tokenCreation.connection.challenge")
-  await user.click(region.getByRole("radio", { name: /Old token/ }))
-  await user.type(region.getByLabelText("tokenCreation.password"), "secret")
-  await user.click(button("tokenCreation.revokeSelected"))
-  await region.findByText("tokenCreation.revoked")
-  expect(revokeToken).toHaveBeenCalledOnce()
-  await user.click(button("common:actions.refresh"))
-  expect(await region.findByRole("alert")).toHaveTextContent(
-    "tokenCreation.recoveryFailed",
-  )
-  expect(finish).toBeDisabled()
-  expect(session.create).toHaveBeenCalledOnce()
-})
+    await user.click(button("common:actions.refresh"))
+    await waitFor(() => expect(finish).toBeEnabled())
+    await user.click(finish)
+    const pendingReload = scenario === "pending reload"
+    await failReconnect(code, pendingReload)
+    const revokeToken = vi.fn().mockResolvedValue(revokedCreated)
+    Object.assign(session, { revokeToken })
+    if (scenario === "later refresh")
+      loadRecovery.mockResolvedValueOnce({ items: [], verification })
+    loadRecovery.mockRejectedValueOnce(new ApiError("List unavailable", 503))
+    await user.click(region.getByRole("radio", { name: /Old token/ }))
+    await user.type(region.getByLabelText("tokenCreation.password"), "secret")
+    await user.click(button("tokenCreation.revokeSelected"))
+    expect(revokeToken).toHaveBeenCalledOnce()
+    expect(loadRecovery).toHaveBeenCalledTimes(3)
+    if (scenario === "later refresh") {
+      await region.findByText("tokenCreation.revoked")
+      await user.click(button("common:actions.refresh"))
+    }
+    await expectListFailure(pendingReload)
+  },
+)
 
 it("keeps the token review visible when reconnecting the website session fails", async () => {
   const { user, review } = await openFailedReview()

@@ -173,13 +173,15 @@ export function NewApiTokenRecovery({
     setRevokeError(undefined)
     const input = buildVerificationInput(method, secret, provider)
     try {
-      if (await flow.revokeToken(selectedToken.id, input)) {
+      const removedCreated = await flow.revokeToken(selectedToken.id, input)
+      // Revocation already confirmed absence, even if the next list read fails.
+      onListLoaded?.()
+      if (removedCreated) {
         setRevokedCreated(true)
         onRevokedCreated?.()
       }
       select(undefined)
       setData(await flow.loadRecovery())
-      onListLoaded?.()
       setRevoked(true)
     } catch (error) {
       const reason = classifyVerificationError(error, method)
