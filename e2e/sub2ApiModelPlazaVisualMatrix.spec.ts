@@ -137,6 +137,8 @@ for (const { direction, retained } of [
     ? "shows the last plaza quote while All accounts refreshes an expired price"
     : `keeps the selected Price: ${direction} label when Router Park loads first`
   test(title, async ({ context, page, extensionDir, extensionId }) => {
+    // Keep both retained quotes and the third, unpriced virtual row in view.
+    if (retained) await page.setViewportSize({ width: 1280, height: 960 })
     await stubLlmMetadataIndex(context)
     await forceExtensionLanguage(page, "en")
     await page.emulateMedia({ reducedMotion: "reduce" })
