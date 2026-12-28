@@ -5,6 +5,8 @@ import { I18nextProvider } from "react-i18next"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
+import { createAccountSource } from "~/features/ModelList/catalog/modelManagementSources"
+import { useBatchVerificationHistory } from "~/features/ModelList/verification/useBatchVerificationHistory"
 import { VerifyApiDialog } from "~/features/Verification/api"
 import { useAccountVerificationRuntimeKeys } from "~/features/Verification/api/useAccountVerificationRuntimeKeys"
 import { useVerifyApiDialogViewModel } from "~/features/Verification/api/useVerifyApiDialogViewModel"
@@ -1550,10 +1552,10 @@ describe("VerifyApiDialog", () => {
       },
     )
 
-    it.each(["another model", "newer save", "newer clear"])(
+    it.each(["another model", "newer save", "newer clear", "newer batch"])(
       "isolates delayed APIONE recovery from %s",
       async (action) => {
-        const { result, run, probe } = await openDialog()
+        const { result, run, probe, account, unmount } = await openDialog()
         await run(PROBE.TextGeneration, STATUS.Fail)
         const original = requireHistoryTarget(result.current.historyTarget)
         const { gate, pending } = delayClear(result.current.clearHistory)
@@ -1586,11 +1588,39 @@ describe("VerifyApiDialog", () => {
           await run(PROBE.ToolCalling, STATUS.Pass)
         } else if (action === "newer save") {
           await run(PROBE.TextGeneration, STATUS.Pass)
+        } else if (action === "newer batch") {
+          unmount()
+          const batch = renderHook(useBatchVerificationHistory)
+          await batch.result.current.persistResult(
+            {
+              key: first,
+              modelId: first,
+              enableGroups: null,
+              source: createAccountSource(account),
+            },
+            API_TYPES.OPENAI_COMPATIBLE,
+            [
+              {
+                id: PROBE.TextGeneration,
+                status: STATUS.Pass,
+                latencyMs: 2,
+                summary: "New batch",
+              },
+            ],
+          )
+          await batch.result.current.flushPendingResults()
         } else {
           await act(async () => result.current.clearHistory())
         }
         await act(async () => recovery.resolve())
         const stored = await read(original)
+        if (action === "newer batch") {
+          expect(stored?.status).toBe(STATUS.Pass)
+          expect(stored?.probes.map((row) => row.id)).toEqual([
+            PROBE.TextGeneration,
+          ])
+          return
+        }
         if (action === "newer clear") {
           expect(stored).toBeNull()
           expect(result.current.persistedSummary).toBeNull()

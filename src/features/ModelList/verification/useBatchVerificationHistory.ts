@@ -5,6 +5,7 @@ import {
   MODEL_LIST_BATCH_VERIFY_PERSIST_FLUSH_SIZE,
   type BatchVerifyModelItem,
 } from "~/features/ModelList/verification/batchVerification"
+import { invalidateCatalogRecovery } from "~/features/Verification/api/catalogHistoryClears"
 import {
   type ApiVerificationApiType,
   type ApiVerificationProbeResult,
@@ -37,6 +38,9 @@ export function useBatchVerificationHistory() {
 
     pendingSummariesRef.current = []
     try {
+      // A closed single-model dialog may still be reading a failed clear's
+      // snapshot. Its recovery must not overwrite this newer batch verdict.
+      for (const { target } of pending) invalidateCatalogRecovery(target)
       await verificationResultHistoryStorage.upsertLatestSummaries(pending)
     } catch (persistError) {
       logger.error("Failed to persist batch verification results", {
