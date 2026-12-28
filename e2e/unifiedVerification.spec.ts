@@ -154,7 +154,9 @@ test("API and CLI shortcuts share the workspace with CLI presets only", async ({
     await page
       .getByRole("option", { name: "Non-streaming", exact: true })
       .click()
-    await page.getByRole("switch", { name: "Enhanced CLI simulation" }).click()
+    await expect(
+      page.getByRole("switch", { name: "Enhanced CLI simulation" }),
+    ).toBeChecked()
     await page.getByTestId("verification-config").screenshot({
       path: test.info().outputPath("configuration-desktop.png"),
       animations: "disabled",
@@ -180,7 +182,7 @@ test("API and CLI shortcuts share the workspace with CLI presets only", async ({
     )
     await expect(
       page.getByRole("switch", { name: "Enhanced CLI simulation" }),
-    ).not.toBeChecked()
+    ).toBeChecked()
     await tool.getByTestId(IDS.verifyProbeRunButton).click()
     await expect(tool).toContainText("Pass")
     expect(captures).toHaveLength(2)
@@ -217,7 +219,7 @@ test("API and CLI shortcuts share the workspace with CLI presets only", async ({
     await expect(client).toContainText("Codex CLI")
     await expect(
       page.getByRole("switch", { name: "Enhanced CLI simulation" }),
-    ).toBeChecked()
+    ).not.toBeChecked()
     await expect(page.getByTestId("verification-config")).toContainText(
       "compatibility may be limited",
     )

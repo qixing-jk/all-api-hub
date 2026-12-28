@@ -105,6 +105,15 @@
       "openaiCompatible": "Compatível com OpenAI"
     },
     "associatedCredentialHint": "Este site não permite recuperar a chave completa. Os testes usam a chave completa salva na biblioteca de credenciais de API e vinculada à chave selecionada. Se não houver vínculo, primeiro salve ou vincule a chave no gerenciamento de chaves.",
+    "cliRetry": {
+      "comparison": "Nova tentativa aprimorada · {{client}} · {{protocol}}. As configurações e o histórico mantêm a configuração original.",
+      "cost": "Adiciona contexto do cliente e pode aumentar o custo de entrada.",
+      "from": "De {{protocol}} · Configurações e histórico não mudam",
+      "original": "Solicitação original · {{client}} · {{protocol}}",
+      "same": "Protocolo, configurações e histórico permanecem iguais",
+      "single": "Repetir com simulação aprimorada · {{mode}}",
+      "title": "Repetir este teste com simulação aprimorada · {{mode}}"
+    },
     "composer": {
       "autoSave": "Salvamento automático",
       "keyboardHint": "Enter executa · Shift+Enter adiciona uma linha",

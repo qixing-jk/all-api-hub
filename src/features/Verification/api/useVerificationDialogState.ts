@@ -11,6 +11,7 @@ import {
   buildProbeState,
   createIdleProbe,
   extractProbeResults,
+  getProbeHistoryResult,
 } from "~/features/Verification/api/probeState"
 import type { ProbeItemState } from "~/features/Verification/api/types"
 import {
@@ -33,10 +34,13 @@ const logger = createLogger("VerificationDialogState")
 
 /** Compare only the fields that survive a history round trip. */
 function matchesSavedProbe(live: ProbeItemState, saved: ProbeItemState) {
+  // Only a CLI comparison represents its original request. A cancelled
+  // ordinary rerun can carry a write fallback, but did not produce that result.
+  const result = live.cliRetry ? getProbeHistoryResult(live) : live.result
   return (
-    live.result &&
+    result &&
     saved.result &&
-    JSON.stringify(toPersistedProbeSummary(live.result)) ===
+    JSON.stringify(toPersistedProbeSummary(result)) ===
       JSON.stringify(toPersistedProbeSummary(saved.result))
   )
 }

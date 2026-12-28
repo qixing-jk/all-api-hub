@@ -22,6 +22,7 @@ import { createDrawingServer } from "~~/e2e/utils/verificationDrawingServer"
 import {
   expectVerificationWorkspaceFlush,
   showVerificationSettings,
+  showVerificationTest,
 } from "~~/e2e/utils/verificationWorkspace"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
@@ -74,7 +75,7 @@ test("CLI enhancement stays below the fields and temporary protocol is a field n
       name: "增强 CLI 模拟",
       exact: true,
     })
-    await expect(enhanced).not.toBeChecked()
+    await expect(enhanced).toBeChecked()
     const config = page.getByTestId("verification-config")
     await captureVisualViews({
       page,
@@ -150,6 +151,8 @@ test("CLI enhancement stays below the fields and temporary protocol is a field n
     await expect(
       page.getByRole("alert").filter({ hasText: "临时 API 类型" }),
     ).toHaveCount(0)
+    await enhanced.click()
+    await expect(enhanced).not.toBeChecked()
     await enhanced.click()
     await expect(enhanced).toBeChecked()
     await page.setViewportSize({ width: 380, height: 800 })
@@ -280,9 +283,21 @@ test("ordinary probes can opt into actual CLI headers and return to ordinary req
       body.tools?.[0]?.name !== "verify_tool" ||
       body.tool_choice !== "auto"
     ) {
-      response.writeHead(403, { "Content-Type": "application/json" })
+      if (captures.length > 1) {
+        response.writeHead(403, { "Content-Type": "application/json" })
+        response.end(
+          JSON.stringify({ error: { message: "CLI client required" } }),
+        )
+        return
+      }
+      response.writeHead(400, { "Content-Type": "application/json" })
       response.end(
-        JSON.stringify({ error: { message: "CLI client required" } }),
+        JSON.stringify({
+          error: {
+            message:
+              "Use a coding agent with tool calls. Plain chat and requests without tools are not supported. This request did not use any quota.",
+          },
+        }),
       )
       return
     }
@@ -357,21 +372,66 @@ test("ordinary probes can opt into actual CLI headers and return to ordinary req
       getApiCredentialProfileVerifyProbeTestId("text-generation"),
     )
     const run = probe.getByTestId(IDS.verifyProbeRunButton)
+    await expect(selector).toContainText("Ordinary API")
+    await probe
+      .getByRole("button", { name: "Text generation", exact: true })
+      .click()
     await run.click()
-    await expect(probe).toContainText("CLI client required")
-    await selector.click()
-    await page.getByRole("option", { name: "Codex CLI", exact: true }).click()
+    const failure = page
+      .getByRole("alert")
+      .filter({ hasText: "Use a coding agent with tool calls" })
+    await expect(failure).toBeVisible()
+    await expect(failure.getByRole("button")).toHaveCount(0)
+    const panel = page.getByRole("region", {
+      name: /Retry this test with enhanced simulation/,
+    })
+    const choices = panel.getByRole("button")
+    await expect(choices).toHaveCount(3)
+    await expect(panel).toContainText("From OpenAI Responses")
+    const codex = panel.getByRole("button", {
+      name: "Codex CLI OpenAI Responses Retry",
+    })
+    await expect(codex).not.toContainText("→")
+    await expect(choices.nth(1)).toContainText("→")
+    await page.setViewportSize({ width: 390, height: 844 })
+    await showVerificationTest(page, "Text generation")
+    await expect(panel).toBeVisible()
+    const client = await codex.getByText("Codex CLI").boundingBox()
+    const protocol = await codex.getByText("OpenAI Responses").boundingBox()
+    expect(protocol!.x).toBeCloseTo(client!.x, 0)
+    expect(protocol!.y).toBeGreaterThanOrEqual(client!.y + client!.height)
+    expect(captures).toHaveLength(1)
+    await codex.click()
+    await expect(page.getByText(/Original · Ordinary API/)).toBeVisible()
+    await expect(
+      page.getByText(/Use a coding agent with tool calls/),
+    ).toBeVisible()
     const enhanced = page.getByRole("switch", {
       name: "Enhanced CLI simulation",
       exact: true,
     })
-    await expect(enhanced).not.toBeChecked()
-    await enhanced.click()
-    await run.click()
-    await probe
-      .getByRole("button", { name: "Text generation", exact: true })
+    const workspace = page.getByTestId("verification-workspace")
+    await expect(workspace.getByText("OK", { exact: true })).toBeVisible()
+    await expect(workspace).toContainText("Codex CLI · Enhanced")
+    const original = page.getByRole("region", {
+      name: /Original · Ordinary API/,
+    })
+    const code = original.getByText("HTTP 400", { exact: true })
+    await expect(code).toBeVisible()
+    expect(
+      await code.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1)
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    await expect(workspace).not.toHaveAttribute("data-layout", "stacked")
+    await showVerificationSettings(page)
+    await expect(selector).toContainText("Ordinary API")
+    await page.getByRole("button", { name: /Expand test list/ }).click()
+    await original
+      .getByRole("button", { name: /Original · Ordinary API/ })
       .click()
-    await expect(probe.getByText("OK", { exact: true })).toBeVisible()
+    await expect(
+      original.locator('[data-verification-field="output"]'),
+    ).toContainText("This request did not use any quota.")
     expect(captures[1]).toMatchObject({
       headers: {
         "user-agent": "codex_cli_rs/0.164.0 (Windows 10.0; x86_64)",
@@ -397,20 +457,33 @@ test("ordinary probes can opt into actual CLI headers and return to ordinary req
     expect(captures[1]!.body.input).toEqual(
       expect.arrayContaining([expect.objectContaining({ role: "developer" })]),
     )
-    await expect(probe).toContainText("Codex CLI · Enhanced")
+    await selector.click()
+    await page.getByRole("option", { name: "Codex CLI", exact: true }).click()
+    await expect(enhanced).toBeChecked()
+    await selector.click()
+    await page.getByRole("option", { name: "Claude Code", exact: true }).click()
+    await expect(enhanced).toBeChecked()
+    await enhanced.click()
+    await expect(page.getByTestId("verification-config")).not.toContainText(
+      "Changing clients turned off enhanced CLI simulation.",
+    )
+    await selector.click()
+    await page.getByRole("option", { name: "Codex CLI", exact: true }).click()
+    await expect(enhanced).not.toBeChecked()
+    await enhanced.click()
     await selector.click()
     await page
       .getByRole("option", { name: "Ordinary API", exact: true })
       .click()
     await run.click()
     await expect(probe).toContainText("CLI client required")
+    await expect(panel).toHaveCount(0)
     expect(captures[2]!.headers["user-agent"]).not.toContain("codex_cli_rs")
     expect(captures[2]!.body).not.toHaveProperty("client_metadata")
     expect(captures[2]!.body).not.toHaveProperty("tools")
     await selector.click()
     await page.getByRole("option", { name: "Claude Code", exact: true }).click()
-    await expect(enhanced).not.toBeChecked()
-    await enhanced.click()
+    await expect(enhanced).toBeChecked()
     await run.click()
     await expect(probe).toContainText("Fail")
     await expect.poll(() => captures.length).toBe(5)
@@ -443,6 +516,8 @@ test("ordinary probes can opt into actual CLI headers and return to ordinary req
     ).toContain("x-anthropic-billing-header:")
     await selector.click()
     await page.getByRole("option", { name: "Gemini CLI", exact: true }).click()
+    await expect(enhanced).toBeChecked()
+    await enhanced.click()
     await expect(enhanced).not.toBeChecked()
     await run.click()
     await expect(probe).toContainText("Gemini request received")
@@ -564,9 +639,9 @@ test("owned Sub2API rejects ordinary requests and admits simulated Claude reques
     .getByRole("combobox", { name: "Client simulation", exact: true })
     .click()
   await page.getByRole("option", { name: "Claude Code", exact: true }).click()
-  await page
-    .getByRole("switch", { name: "Enhanced CLI simulation", exact: true })
-    .click()
+  await expect(
+    page.getByRole("switch", { name: "Enhanced CLI simulation", exact: true }),
+  ).toBeChecked()
   const dispatched = page.waitForResponse(
     (response) =>
       response.url().includes("/messages") &&

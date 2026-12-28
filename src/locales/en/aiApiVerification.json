@@ -100,6 +100,15 @@
       "openaiCompatible": "OpenAI-compatible"
     },
     "associatedCredentialHint": "This site cannot return the full key again. Tests use the full key saved in the API Credential Library and linked to the selected key. If none is linked, open key management to save or associate the key first.",
+    "cliRetry": {
+      "comparison": "Enhanced retry · {{client}} · {{protocol}}. Settings and history keep the original configuration.",
+      "cost": "Adds client context and may increase input costs.",
+      "from": "From {{protocol}} · Settings & history unchanged",
+      "original": "Original · {{client}} · {{protocol}}",
+      "same": "Current protocol kept · Settings & history unchanged",
+      "single": "Retry with enhanced simulation · {{mode}}",
+      "title": "Retry this test with enhanced simulation · {{mode}}"
+    },
     "composer": {
       "autoSave": "Auto-save",
       "keyboardHint": "Enter runs · Shift+Enter adds a line",

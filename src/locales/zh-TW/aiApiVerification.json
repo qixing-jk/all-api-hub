@@ -100,6 +100,15 @@
       "openaiCompatible": "OpenAI 相容"
     },
     "associatedCredentialHint": "此網站不支援重新讀取完整金鑰。測試會使用 API 憑據庫中與所選金鑰關聯的完整 Key；若尚未關聯，請先前往金鑰管理儲存或關聯金鑰。",
+    "cliRetry": {
+      "comparison": "增強重試 · {{client}} · {{protocol}}。設定和歷史紀錄仍保留原配置。",
+      "cost": "會加入用戶端上下文，可能增加輸入費用。",
+      "from": "目前為 {{protocol}} · 設定與歷史紀錄保留原設定",
+      "original": "原請求 · {{client}} · {{protocol}}",
+      "same": "沿用目前的協定 · 設定與歷史紀錄保留原設定",
+      "single": "以增強 CLI 模擬重試此項 · {{mode}}",
+      "title": "選擇用戶端，以增強模擬重試此項 · {{mode}}"
+    },
     "composer": {
       "autoSave": "自動儲存",
       "keyboardHint": "Enter 執行 · Shift+Enter 換行",

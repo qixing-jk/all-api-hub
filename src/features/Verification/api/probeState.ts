@@ -58,13 +58,19 @@ export function buildProbeState(
   })
 }
 
-/**
- * Flatten completed probe results for persistence.
- */
+/** A one-off CLI comparison belongs to the original request's history. */
+export function getProbeHistoryResult(probe: ProbeItemState) {
+  return probe.cliRetry?.original ?? probe.historyResult ?? probe.result
+}
+
+/** Flatten completed probe results for persistence. */
 export function extractProbeResults(
   probes: ProbeItemState[],
 ): ApiVerificationProbeResult[] {
-  return probes.flatMap((probe) => (probe.result ? [probe.result] : []))
+  return probes.flatMap((probe) => {
+    const result = getProbeHistoryResult(probe)
+    return result ? [result] : []
+  })
 }
 
 /**

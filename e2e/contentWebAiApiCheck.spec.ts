@@ -3048,12 +3048,6 @@ test("selects CLI simulation inside the page API check shadow portal", async ({
     name: "Enhanced CLI simulation",
     exact: true,
   })
-  await expect(enhanced).toHaveCount(0)
-  await modal
-    .getByRole("button", { name: "Enhanced CLI simulation", exact: true })
-    .click()
-  await expect(enhanced).not.toBeChecked()
-  await enhanced.click()
   await expect(enhanced).toBeChecked()
   await selector.scrollIntoViewIfNeeded()
   if (process.env.AAH_VISUAL_CAPTURE_DIR) {

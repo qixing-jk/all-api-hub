@@ -66,6 +66,7 @@ export function createApiCheckProbeSession({
       runId: string,
       tracker: Tracker | null,
       context: ProbeContext,
+      { comparison = false } = {},
     ) {
       const previous = active.get(probeId)
       if (previous) {
@@ -75,7 +76,8 @@ export function createApiCheckProbeSession({
         previous.tracker = null
       }
       const resultContext = getApiCheckProbeContextKey(context)
-      results.delete(probeId)
+      // A one-off CLI comparison never supersedes the result saved for this configuration.
+      if (!comparison) results.delete(probeId)
       const run = { runId, tracker, cancelled: false, generation }
       active.set(probeId, run)
       notifyRunning()
@@ -93,7 +95,8 @@ export function createApiCheckProbeSession({
             run.generation !== generation
           )
             return false
-          results.set(probeId, { context: resultContext, result })
+          if (!comparison)
+            results.set(probeId, { context: resultContext, result })
           return true
         },
         finish() {
