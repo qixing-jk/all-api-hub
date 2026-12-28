@@ -21,7 +21,7 @@ const workers = reuseUserDataDir
     ? configuredWorkerCount
     : isCI
       ? 1
-      : 4
+      : Number(process.env.AAH_LOCAL_CHECK_WORKERS) || 4
 
 // The default smoke suite only covers specs that can actually run without
 // per-target environment secrets or a dedicated manifest build variant:

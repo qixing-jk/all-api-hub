@@ -3,6 +3,12 @@ import { spawnSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 
+// Direct node --test runs load each workflow suite in its own process.
+// The package command already owns one slot for the entire group.
+if (process.env.NODE_TEST_CONTEXT) {
+  await import("../../scripts/schedule-check.mjs")
+}
+
 /** Extract a real workflow command for execution against external tool fixtures. */
 export function workflowCommand(workflow, name) {
   const file = workflow.includes("/") ? workflow : `workflows/${workflow}`
