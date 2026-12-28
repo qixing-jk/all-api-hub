@@ -60,7 +60,10 @@ export function resumesActiveSelection(
 function gatewayRoots(
   candidates: ApiCheckSelection["extraction"]["candidates"]["baseUrls"],
   root: (url: string) => string | null,
-  selected?: string,
+  {
+    selected,
+    preferLabels = true,
+  }: { selected?: string; preferLabels?: boolean } = {},
 ) {
   // Suggestions shortened for other protocols may coincide with an actual endpoint.
   const sources = candidates.filter((item) => item.baseUrlSource)
@@ -69,7 +72,7 @@ function gatewayRoots(
     return new Set([chosen])
 
   const labeled = sources.filter((item) => item.baseUrlSource === "labeled")
-  const plausible = labeled.length ? labeled : sources
+  const plausible = preferLabels && labeled.length ? labeled : sources
   return new Set(plausible.map((item) => root(item.value)))
 }
 
@@ -101,33 +104,47 @@ export function resolveApiCheckSelection(
   const draftKey =
     chosenApiKey ?? (hasPair ? origin.apiKey : view.apiKey.trim())
   const incomingKeys = next.extraction.candidates.apiKeys
-  if (!incomingKeys.some((item) => item.value === draftKey)) return "replace"
   const root = (baseUrl: string) =>
     normalizeProbeBaseUrl({ apiType: view.apiType, baseUrl })
+  const sourceEdited = view.sourceText.trim() !== origin.sourceText.trim()
+  // A choice from edited text can override its labels. Consider all literal
+  // endpoints before replacing that draft on a later, ambiguous selection.
+  const incoming = gatewayRoots(next.extraction.candidates.baseUrls, root, {
+    selected:
+      next.sourceText.trim() === view.sourceText.trim()
+        ? chosenBaseUrl
+        : undefined,
+    preferLabels: !sourceEdited,
+  })
+  const unique = incoming.size === 1 && incomingKeys.length === 1
+  // Compare each complete pair separately. Never combine the original key
+  // with an edited gateway or the edited key with the original gateway.
+  const initial = origin.extraction.candidates
+  if (
+    sourceEdited &&
+    hasPair &&
+    initial.apiKeys.length === 1 &&
+    incomingKeys.some((item) => item.value === origin.apiKey)
+  ) {
+    const endpoints = gatewayRoots(initial.baseUrls, root, {
+      preferLabels: false,
+    })
+    const [only] = endpoints
+    if (endpoints.size === 1 && only && incoming.has(only))
+      return unique ? "resume" : "confirm"
+  }
+  if (!incomingKeys.some((item) => item.value === draftKey)) return "replace"
   const previous =
     chosenBaseUrl || !hasPair
       ? new Set([root(chosenBaseUrl ?? view.baseUrl)])
       : gatewayRoots(
           editedBaseUrls ?? origin.extraction.candidates.baseUrls,
           root,
-          view.baseUrl,
+          { selected: view.baseUrl },
         )
-  // Within the same edited text a literal gateway the user picked takes
-  // precedence over other labels. A new selection keeps its own ranking.
-  const incoming = gatewayRoots(
-    next.extraction.candidates.baseUrls,
-    root,
-    next.sourceText.trim() === view.sourceText.trim()
-      ? chosenBaseUrl
-      : undefined,
-  )
   for (const endpoint of incoming) {
     if (endpoint && previous.has(endpoint))
-      return previous.size === 1 &&
-        incoming.size === 1 &&
-        incomingKeys.length === 1
-        ? "resume"
-        : "confirm"
+      return previous.size === 1 && unique ? "resume" : "confirm"
   }
   return "replace"
 }

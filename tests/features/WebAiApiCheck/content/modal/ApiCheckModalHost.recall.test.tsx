@@ -17,6 +17,7 @@ import {
   type ApiCheckModalClosedDetail,
 } from "~/features/WebAiApiCheck/content/events"
 import { useApiCheckModalViewModel } from "~/features/WebAiApiCheck/content/modal/useApiCheckModalViewModel"
+import { modelMetadataService } from "~/services/models/modelMetadata"
 import {
   API_TYPES,
   API_VERIFICATION_PROBE_IDS as PROBE,
@@ -707,6 +708,91 @@ describe("page API check session", () => {
       expect(getApiCheckMessageCalls(messages.RunProbe)).toHaveLength(1)
     },
   )
+
+  it.each([
+    ["prefix " + original, "resume"],
+    [twoKeys, "confirm"],
+    [original + "\nhttps://new.example.com", "confirm"],
+    [
+      "changed " +
+        gatewayA +
+        " endpoint=" +
+        gatewayB +
+        " sk-test-another-fixture",
+      "confirm",
+    ],
+    [gatewayA + " sk-test-secret-fixture", "replace"],
+    [different, "replace"],
+  ] as const)(
+    "matches complete pairs after source edits for %s (%s)",
+    async (selection, decision) => {
+      const { result } = renderHook(useApiCheckModalViewModel)
+      await open(original)
+      const key = "sk-test-another-fixture"
+      act(() =>
+        result.current.actions.setSourceText(
+          [gatewayA, "endpoint=" + gatewayB, "api_key=" + key].join("\n"),
+        ),
+      )
+      act(() => result.current.actions.updateBaseUrl(gatewayA))
+      act(() => result.current.actions.setNotes("only on the edited draft"))
+      act(() => result.current.actions.close())
+      await open(selection)
+      expect(result.current.view.hasConflict).toBe(decision === "confirm")
+      if (decision === "confirm") act(() => result.current.actions.restore())
+      expect(result.current.view.notes).toBe(
+        decision === "replace" ? "" : "only on the edited draft",
+      )
+    },
+  )
+
+  it("saves a routine embedding result identified only by catalog metadata", async () => {
+    const modelId = "custom-alias"
+    const metadata = vi
+      .spyOn(modelMetadataService, "resolveModelIdentity")
+      .mockReturnValue({
+        state: "resolved",
+        metadata: {
+          id: modelId,
+          name: modelId,
+          provider_id: "custom",
+          modalities: { input: ["text"], output: ["embedding"] },
+        },
+        match: "exact",
+      })
+    try {
+      vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) => {
+        if (type === messages.FetchModels)
+          return { success: true, modelIds: [modelId] }
+        if (type === messages.SaveProfile) return savedProfile
+        if (type === messages.RunProbe)
+          return {
+            success: true,
+            result: { id: PROBE.Embedding, status: STATUS.Pass, latencyMs: 2 },
+          }
+        return { success: false }
+      })
+      const { result } = renderHook(useApiCheckModalViewModel)
+      await open()
+      await waitFor(() =>
+        expect(result.current.view.probes.map((probe) => probe.id)).toContain(
+          PROBE.Embedding,
+        ),
+      )
+      await act(async () => result.current.actions.runProbe(PROBE.Embedding))
+      await act(async () => result.current.actions.saveProfile())
+      expect(
+        upsertVerificationHistorySummaryMock,
+      ).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          targetKey: "profile:p:model:custom-alias",
+          probes: [expect.objectContaining({ id: PROBE.Embedding })],
+        }),
+      )
+    } finally {
+      metadata.mockRestore()
+    }
+  })
 
   it.each(["gateway", "key", "automatic"])(
     "recalls both fields extracted from edited text after a %s choice",
