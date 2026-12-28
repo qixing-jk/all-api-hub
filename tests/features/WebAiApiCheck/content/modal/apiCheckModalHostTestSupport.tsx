@@ -47,6 +47,7 @@ export const setupApiCheckModalHostTest = () => {
       vi.mocked(window.getComputedStyle).mockRestore()
     mockVerificationWorkspaceLayout()
     vi.mocked(toast.success).mockReset()
+    vi.mocked(toast.info).mockReset()
     vi.mocked(toast.error).mockReset()
     vi.mocked(toast.dismiss).mockReset()
     startProductAnalyticsActionMock.mockReset()

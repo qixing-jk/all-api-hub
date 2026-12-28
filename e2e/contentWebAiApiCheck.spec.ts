@@ -25,8 +25,10 @@ import { MODEL_METADATA_URL } from "~/services/models/modelMetadata/constants"
 import { API_VERIFICATION_PROBE_IDS as PROBE } from "~/services/verification/aiApiVerification/types"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import {
+  createStoredApiCredentialProfile,
   forceExtensionLanguage,
   installExtensionPageGuards,
+  seedApiCredentialProfiles,
   seedUserPreferences,
   stubLlmMetadataIndex,
   waitForExtensionPage,
@@ -436,6 +438,7 @@ test.beforeEach(async ({ context, page }, testInfo) => {
     page,
     [
       "mobile settings sheet in the webpage workspace",
+      "keeps draft edits that a reused credential profile did not save",
       HOST_ROOT_LAYOUT_TEST,
       "prioritizes extraction until both URL and key are available",
       "keeps web probe rows compact when inspecting process diagnostics",
@@ -3636,6 +3639,73 @@ test("controls website participation from the webpage and autosaving settings", 
       animations: "disabled",
     })
   }
+})
+
+test("keeps draft edits that a reused credential profile did not save", async ({
+  context,
+  page,
+}) => {
+  const worker = await getServiceWorker(context)
+  await seedAutoDetectApiCheckPreferences(worker)
+  const existing = createStoredApiCredentialProfile({
+    baseUrl: API_BASE_URL,
+    apiKey: API_KEY,
+    notes: "Original",
+  })
+  await seedApiCredentialProfiles(worker, [existing])
+  const { modal, contentHost } =
+    await openApiCheckModalFromCopiedCredentials(page)
+  const options = modal.getByRole("button", {
+    name: enApiCheck.modal.optionalProfileFields.title,
+    exact: true,
+  })
+  const notes = modal.getByLabel(enApiCheck.modal.fields.notes, { exact: true })
+  await options.click()
+  await notes.fill("Draft edit")
+  await modal
+    .getByTestId(WEB_AI_API_CHECK_TEST_IDS.saveToProfilesButton)
+    .click()
+  await expect(
+    contentHost.getByText(enApiCheck.modal.messages.existingProfileDetails),
+  ).toBeVisible()
+  if (process.env.AAH_VISUAL_CAPTURE_DIR) {
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 880 })
+      if (width === 390) {
+        const sheet = modal.getByRole("dialog", { name: "Tests", exact: true })
+        await expect(sheet).toBeVisible()
+        await expect(
+          sheet.getByRole("heading", { name: "Tests", exact: true }).first(),
+        ).toBeVisible()
+      }
+      await expect(
+        contentHost.getByTestId(
+          WEB_AI_API_CHECK_TEST_IDS.openApiProfilesToastButton,
+        ),
+      ).toBeInViewport({ ratio: 1 })
+      await page.screenshot({
+        path: test.info().outputPath(`profile-reused-${width}.png`),
+        animations: "disabled",
+      })
+    }
+    await page.setViewportSize({ width: 1280, height: 880 })
+  }
+  const raw = await getPlasmoStorageRawValue<string>(
+    worker,
+    STORAGE_KEYS.API_CREDENTIAL_PROFILES,
+  )
+  expect(JSON.parse(raw).profiles).toEqual([
+    expect.objectContaining({ id: existing.id, notes: "Original" }),
+  ])
+  await modal
+    .getByTestId(WEB_AI_API_CHECK_TEST_IDS.backdrop)
+    .click({ position: { x: 3, y: 3 } })
+  await expect(modal).toHaveCount(0)
+  await sendApiCheckContextMenuTrigger(worker, {
+    pageUrl: TEST_PAGE_URL,
+    selectionText: "",
+  })
+  await expect(notes).toHaveValue("Draft edit")
 })
 
 test("turns selected web API credentials into a verified profile and model catalog source", async ({

@@ -55,6 +55,7 @@
       "trigger": "Wählen Sie aus dem Basis-URL-Verlauf"
     },
     "messages": {
+      "existingProfileDetails": "Diese Zugangsdaten sind bereits vorhanden. Notizen, Tags oder Ablaufdatum in der Bibliothek bearbeiten.",
       "savedToProfiles": "{{name}} in der API-Anmeldeinformationsbibliothek gespeichert.",
       "stoppingTest": "Stoppen des Tests. Die aktuelle Anfrage wird schnellstmöglich unterbrochen.",
       "testStopped": "Test gestoppt. Abgeschlossene Ergebnisse wurden beibehalten und Elemente, die nicht gestartet wurden, werden nicht fortgesetzt."

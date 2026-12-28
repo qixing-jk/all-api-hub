@@ -55,6 +55,7 @@
       "trigger": "从 Base URL 历史中选择"
     },
     "messages": {
+      "existingProfileDetails": "凭据已存在。请在凭据库中修改备注、标签或到期日。",
       "savedToProfiles": "已保存 {{name}} 到 API 凭据库",
       "stoppingTest": "正在停止测试，当前请求会尽快中断。",
       "testStopped": "测试已停止，已完成的结果已保留，未开始的项目不会继续运行。"

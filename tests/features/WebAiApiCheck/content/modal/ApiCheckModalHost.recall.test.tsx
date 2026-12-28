@@ -1180,6 +1180,59 @@ describe("page API check session", () => {
     expect(result.current.view.notes).toBe("previous page")
   })
 
+  it.each([true, false])(
+    "asks before replacing consecutive opens in one turn (resuming %s)",
+    async (resuming) => {
+      const { result } = renderHook(useApiCheckModalViewModel)
+      if (resuming) {
+        await open()
+        act(() => result.current.actions.setNotes("draft"))
+        act(() => result.current.actions.close())
+      }
+      act(() => {
+        for (const sourceText of [original, different, "sk-test-third-fixture"])
+          dispatchOpenApiCheckModal({
+            sourceText,
+            pageUrl,
+            trigger: API_CHECK_OPEN_TRIGGERS.ContextMenu,
+          })
+      })
+      expect(result.current.view).toMatchObject({
+        sourceText: original,
+        notes: resuming ? "draft" : "",
+        isOpen: true,
+        hasConflict: true,
+      })
+      act(() => result.current.actions.useSelection())
+      expect(result.current.view.sourceText).toBe(different)
+    },
+  )
+
+  it("keeps unacknowledged metadata when saving an existing profile", async () => {
+    const { result } = renderHook(useApiCheckModalViewModel)
+    await open()
+    act(() => {
+      result.current.actions.setNotes("edited")
+      result.current.actions.setSelectedTagIds(["tag-work"])
+      result.current.actions.setExpiresAtInput("2031-01-01")
+    })
+    vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) =>
+      type === messages.SaveProfile
+        ? { ...savedProfile, metadataIncomplete: true }
+        : { success: false },
+    )
+    await act(async () => result.current.actions.saveProfile())
+    act(() => result.current.actions.close())
+    await open("")
+    expect(result.current.view).toMatchObject({
+      restoredDraft: true,
+      notes: "edited",
+      selectedTagIds: ["tag-work"],
+      expiresAtInput: "2031-01-01",
+    })
+    expect(getApiCheckMessageCalls(messages.SaveProfile)).toHaveLength(1)
+  })
+
   it("keeps a pending replacement bound to the first choice", async () => {
     const { result } = renderHook(useApiCheckModalViewModel)
     await open()

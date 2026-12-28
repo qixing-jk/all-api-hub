@@ -166,13 +166,31 @@ export function useApiCheckProfileSaveWorkflow({
           snapshot,
         )
 
-        toast.success(
+        const showNotice = response.metadataIncomplete
+          ? toast.info
+          : toast.success
+        showNotice(
           (toastInstance) => (
-            <div className="flex min-w-0 items-center gap-x-2 gap-y-density-2">
-              <span className="min-w-0 flex-1 truncate">
-                {t("webAiApiCheck:modal.messages.savedToProfiles", {
-                  name: typeof response.name === "string" ? response.name : "",
-                })}
+            <div
+              className={
+                response.metadataIncomplete
+                  ? "flex min-w-0 flex-col items-start gap-y-density-2"
+                  : "flex min-w-0 items-center gap-x-2 gap-y-density-2"
+              }
+            >
+              <span
+                className={
+                  response.metadataIncomplete
+                    ? "whitespace-normal"
+                    : "min-w-0 flex-1 truncate"
+                }
+              >
+                {response.metadataIncomplete
+                  ? t("webAiApiCheck:modal.messages.existingProfileDetails")
+                  : t("webAiApiCheck:modal.messages.savedToProfiles", {
+                      name:
+                        typeof response.name === "string" ? response.name : "",
+                    })}
               </span>
               <button
                 type="button"
@@ -196,7 +214,11 @@ export function useApiCheckProfileSaveWorkflow({
         tracker.complete(PRODUCT_ANALYTICS_RESULTS.Success, {
           insights: buildApiCheckAnalyticsInsights(apiType, trigger),
         })
-        return { historyComplete, historyResults: snapshot?.results ?? [] }
+        return {
+          metadataIncomplete: response.metadataIncomplete,
+          historyComplete,
+          historyResults: snapshot?.results ?? [],
+        }
       } else {
         toast.error(
           response?.error ||

@@ -13,6 +13,7 @@ import {
   CONTEXT_HISTORY_ACTIONS,
   WEB_AI_API_CHECK_BASE_URL_HISTORY_SUGGESTION_LIMIT,
 } from "~/services/verification/webAiApiCheck/constants"
+import type { ApiCheckSaveProfileRequest } from "~/services/verification/webAiApiCheck/types"
 
 it.each(Object.values(API_VERIFICATION_REQUEST_PROFILES))(
   "preserves valid %s client identity through background probe dispatch",
@@ -2160,6 +2161,49 @@ describe("webAiApiCheck background handlers", () => {
       },
     })
   })
+
+  it.each<[Partial<ApiCheckSaveProfileRequest>, boolean]>([
+    [{ expiresAt: 1790812800000 }, true],
+    [{ notes: "updated" }, true],
+    [{ tagIds: ["work", "missing"] }, true],
+    [{ notes: " known ", expiresAt: 1800000000000, tagIds: [" work "] }, false],
+    [{}, false],
+  ])(
+    "saveProfile reports unacknowledged metadata for %j",
+    async (metadata, incomplete) => {
+      vi.resetModules()
+      const { apiCredentialProfilesStorage } =
+        await import("~/services/apiCredentialProfiles/storage/profiles")
+      const credentials = {
+        apiType: "openai-compatible",
+        baseUrl: "https://proxy.example.com/api",
+        apiKey: "sk-test-secret-fixture",
+      } as const
+      vi.mocked(apiCredentialProfilesStorage.createProfile).mockResolvedValue({
+        ...credentials,
+        id: "existing",
+        name: "proxy",
+        tagIds: ["work"],
+        notes: "known",
+        expiresAt: 1800000000000,
+        createdAt: 1,
+        updatedAt: 1,
+      })
+      const background =
+        await import("~/services/verification/webAiApiCheck/background")
+      const response = await background.resolveWebAiApiCheckSaveProfileMessage({
+        ...credentials,
+        ...metadata,
+      })
+      expect(response).toMatchObject({
+        success: true,
+        profileId: "existing",
+        metadataIncomplete: incomplete,
+      })
+      expect(response).not.toHaveProperty("notes")
+      expect(response).not.toHaveProperty("apiKey")
+    },
+  )
 
   it("saveProfile normalizes baseUrl and persists a profile without echoing secrets", async () => {
     vi.resetModules()

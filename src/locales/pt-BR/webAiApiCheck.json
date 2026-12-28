@@ -55,6 +55,7 @@
       "trigger": "Escolher no histórico de URLs base"
     },
     "messages": {
+      "existingProfileDetails": "Esta credencial já existe. Edite as notas, as tags ou a validade na biblioteca.",
       "savedToProfiles": "{{name}} salvo na biblioteca de credenciais API.",
       "stoppingTest": "Interrompendo o teste. A solicitação atual será interrompida o mais rápido possível.",
       "testStopped": "Teste interrompido. Os resultados concluídos foram mantidos e os itens que não foram iniciados não continuarão."

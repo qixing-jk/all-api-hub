@@ -79,7 +79,13 @@ export function useApiCheckModalViewModel() {
     "aiApiVerification",
   ])
 
-  const [isOpen, setIsOpen] = useState(false)
+  const [isOpen, setOpenState] = useState(false)
+  // Another selection may arrive before React commits a new or resumed dialog.
+  const openRef = useRef(false)
+  const setIsOpen = useCallback((open: boolean) => {
+    openRef.current = open
+    setOpenState(open)
+  }, [])
   const [isMinimized, setIsMinimized] = useState(false)
   const [restoredDraft, setRestoredDraft] = useState(false)
   // Open events can arrive back-to-back before React commits the first prompt.
@@ -418,6 +424,7 @@ export function useApiCheckModalViewModel() {
     },
     [
       setApiType,
+      setIsOpen,
       setPendingSelection,
       setIsBaseUrlHistoryPickerOpen,
       stopPelican,
@@ -609,7 +616,7 @@ export function useApiCheckModalViewModel() {
     (next: ApiCheckSelection) => {
       if (pendingSelection.current) return
       const current = session.current
-      if (current && isOpen) {
+      if (current && openRef.current) {
         if (resumesActiveSelection(current.origin, next)) restore()
         else {
           setPendingSelection(next)
@@ -641,7 +648,7 @@ export function useApiCheckModalViewModel() {
       apiKey,
       apiType,
       baseUrl,
-      isOpen,
+      setIsOpen,
       sourceText,
       resetSession,
       restore,
@@ -777,7 +784,9 @@ export function useApiCheckModalViewModel() {
             if (saved.historyComplete) current.unsavedHistory.delete(result)
             else current.unsavedHistory.add(result)
           }
-          if (saved.historyComplete) {
+          if (saved.metadataIncomplete) {
+            current.saved = null
+          } else if (saved.historyComplete) {
             current.saved = snapshot
             setRestoredDraft(false)
           }

@@ -60,6 +60,7 @@ vi.mock("~/services/preferences/userPreferences", async (importOriginal) => {
 vi.mock("~/lib/notify/content", () => ({
   default: {
     success: vi.fn(),
+    info: vi.fn(),
     error: vi.fn(),
     dismiss: vi.fn(),
   },

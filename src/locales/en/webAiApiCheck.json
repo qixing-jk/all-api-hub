@@ -55,6 +55,7 @@
       "trigger": "Choose from Base URL history"
     },
     "messages": {
+      "existingProfileDetails": "This credential already exists. Edit notes, tags or expiry in the library.",
       "savedToProfiles": "Saved {{name}} to API credential library.",
       "stoppingTest": "Stopping the test. The current request will be interrupted as soon as possible.",
       "testStopped": "Test stopped. Completed results were kept, and items that had not started will not continue."

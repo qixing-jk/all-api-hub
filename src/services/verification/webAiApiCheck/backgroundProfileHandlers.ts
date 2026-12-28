@@ -1,3 +1,4 @@
+import { normalizeTagIdList } from "~/services/apiCredentialProfiles/storage/configCodec"
 import { apiCredentialProfilesStorage } from "~/services/apiCredentialProfiles/storage/profiles"
 import { resolveProductAnalyticsErrorCategoryFromError } from "~/services/productAnalytics/actions"
 import { PRODUCT_ANALYTICS_ERROR_CATEGORIES } from "~/services/productAnalytics/contracts"
@@ -92,8 +93,19 @@ export async function resolveWebAiApiCheckSaveProfileMessage(
           : {}),
       })
 
+      // Creation may reuse an existing profile without applying these edits.
+      // Only report the mismatch, never send stored metadata back to the page.
+      const notes = request.notes?.trim()
+      const metadataIncomplete =
+        (!!notes && notes !== profile.notes) ||
+        (request.expiresAt != null &&
+          request.expiresAt !== profile.expiresAt) ||
+        normalizeTagIdList(request.tagIds).some(
+          (id) => !profile.tagIds.includes(id),
+        )
       return {
         success: true,
+        metadataIncomplete,
         profileId: profile.id,
         name: profile.name,
         apiType: profile.apiType,

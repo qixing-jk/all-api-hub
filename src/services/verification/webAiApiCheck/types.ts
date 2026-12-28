@@ -267,6 +267,8 @@ export type ApiCheckSaveProfileRequest = {
 export type ApiCheckSaveProfileResponse =
   | {
       success: true
+      /** A reused profile may not contain all submitted metadata. */
+      metadataIncomplete?: boolean
       profileId: string
       name: string
       apiType: ApiVerificationApiType
