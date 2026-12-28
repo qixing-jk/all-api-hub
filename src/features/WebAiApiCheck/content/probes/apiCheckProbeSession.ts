@@ -1,8 +1,7 @@
 import type { startProductAnalyticsAction } from "~/services/productAnalytics/actions"
 import { PRODUCT_ANALYTICS_RESULTS } from "~/services/productAnalytics/contracts"
 import {
-  getProbesForModality,
-  resolveModelTestModality,
+  API_VERIFICATION_PROBE_IDS,
   type ApiVerificationApiType,
   type ApiVerificationProbeId,
   type ApiVerificationProbeResult,
@@ -107,9 +106,10 @@ export function createApiCheckProbeSession({
     hasAcceptedResult: () => results.size > 0,
     resultsForContext(context: ProbeContext): ApiVerificationProbeResult[] {
       const key = getApiCheckProbeContextKey(context)
-      const modality = resolveModelTestModality({ modelId: context.modelId })
-      return getProbesForModality(modality, context.apiType)
-        .map((definition) => results.get(definition.id))
+      // Keep stable probe order without asking a refreshed catalog which
+      // results could have been accepted before its metadata changed.
+      return Object.values(API_VERIFICATION_PROBE_IDS)
+        .map((id) => results.get(id))
         .filter(
           (entry): entry is NonNullable<typeof entry> =>
             entry !== undefined && entry.context === key,

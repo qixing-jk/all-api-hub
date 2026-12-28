@@ -746,53 +746,73 @@ describe("page API check session", () => {
     },
   )
 
-  it("saves a routine embedding result identified only by catalog metadata", async () => {
-    const modelId = "custom-alias"
-    const metadata = vi
-      .spyOn(modelMetadataService, "resolveModelIdentity")
-      .mockReturnValue({
-        state: "resolved",
-        metadata: {
-          id: modelId,
-          name: modelId,
-          provider_id: "custom",
-          modalities: { input: ["text"], output: ["embedding"] },
-        },
-        match: "exact",
-      })
-    try {
-      vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) => {
-        if (type === messages.FetchModels)
-          return { success: true, modelIds: [modelId] }
-        if (type === messages.SaveProfile) return savedProfile
-        if (type === messages.RunProbe)
-          return {
-            success: true,
-            result: { id: PROBE.Embedding, status: STATUS.Pass, latencyMs: 2 },
-          }
-        return { success: false }
-      })
-      const { result } = renderHook(useApiCheckModalViewModel)
-      await open()
-      await waitFor(() =>
-        expect(result.current.view.probes.map((probe) => probe.id)).toContain(
-          PROBE.Embedding,
-        ),
-      )
-      await act(async () => result.current.actions.runProbe(PROBE.Embedding))
-      await act(async () => result.current.actions.saveProfile())
-      expect(
-        upsertVerificationHistorySummaryMock,
-      ).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({
-          targetKey: "profile:p:model:custom-alias",
-          probes: [expect.objectContaining({ id: PROBE.Embedding })],
-        }),
-      )
-    } finally {
-      metadata.mockRestore()
-    }
+  it("asks when a literal default competes with a labeled bare domain", async () => {
+    const { result } = renderHook(useApiCheckModalViewModel)
+    await open(original)
+    act(() => result.current.actions.setNotes("original gateway"))
+    act(() => result.current.actions.close())
+    await open(original + "\nendpoint=other.example.com")
+    expect(result.current.view.baseUrl).toBe("https://proxy.example.com/api")
+    expect(result.current.view.hasConflict).toBe(true)
+    act(() => result.current.actions.restore())
+    expect(result.current.view.notes).toBe("original gateway")
   })
+
+  it.each([true, false])(
+    "saves a routine embedding result identified only by catalog metadata (reclassified %s)",
+    async (reclassified) => {
+      const modelId = "custom-alias"
+      const metadata = vi
+        .spyOn(modelMetadataService, "resolveModelIdentity")
+        .mockReturnValue({
+          state: "resolved",
+          metadata: {
+            id: modelId,
+            name: modelId,
+            provider_id: "custom",
+            modalities: { input: ["text"], output: ["embedding"] },
+          },
+          match: "exact",
+        })
+      try {
+        vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) => {
+          if (type === messages.FetchModels)
+            return { success: true, modelIds: [modelId] }
+          if (type === messages.SaveProfile) return savedProfile
+          if (type === messages.RunProbe)
+            return {
+              success: true,
+              result: {
+                id: PROBE.Embedding,
+                status: STATUS.Pass,
+                latencyMs: 2,
+              },
+            }
+          return { success: false }
+        })
+        const { result } = renderHook(useApiCheckModalViewModel)
+        await open()
+        await waitFor(() =>
+          expect(result.current.view.probes.map((probe) => probe.id)).toContain(
+            PROBE.Embedding,
+          ),
+        )
+        await act(async () => result.current.actions.runProbe(PROBE.Embedding))
+        if (reclassified) metadata.mockRestore()
+        await act(async () => result.current.actions.saveProfile())
+        expect(
+          upsertVerificationHistorySummaryMock,
+        ).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({
+            targetKey: "profile:p:model:custom-alias",
+            probes: [expect.objectContaining({ id: PROBE.Embedding })],
+          }),
+        )
+      } finally {
+        metadata.mockRestore()
+      }
+    },
+  )
 
   it.each(["gateway", "key", "automatic"])(
     "recalls both fields extracted from edited text after a %s choice",

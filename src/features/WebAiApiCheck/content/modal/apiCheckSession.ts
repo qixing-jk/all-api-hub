@@ -71,8 +71,15 @@ function gatewayRoots(
   if (chosen && sources.some((item) => root(item.value) === chosen))
     return new Set([chosen])
 
-  const labeled = sources.filter((item) => item.baseUrlSource === "labeled")
-  const plausible = preferLabels && labeled.length ? labeled : sources
+  const labeled = sources.some((item) => item.baseUrlSource === "labeled")
+  // Extraction can rank a full URL above a labeled bare domain. Keep the
+  // leading source in the comparison even when labels narrow the rest.
+  const plausible =
+    preferLabels && labeled
+      ? sources.filter(
+          (item, index) => index === 0 || item.baseUrlSource === "labeled",
+        )
+      : sources
   return new Set(plausible.map((item) => root(item.value)))
 }
 
