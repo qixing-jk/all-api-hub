@@ -989,6 +989,62 @@ describe("BatchVerifyModelsDialog", () => {
     },
   )
 
+  it.each(["inventory", "generation"])(
+    "reports APIONE setup failure against generation with %s selected first",
+    async (first) => {
+      mockFetchDisplayAccountRuntimeKeys.mockRejectedValue(
+        new Error("Key load failed"),
+      )
+      renderDialog([
+        {
+          key: SITE_TYPES.APIONE,
+          modelId: "deepseek-v4-flash",
+          enableGroups: null,
+          source: {
+            kind: MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT,
+            account: { ...account, siteType: SITE_TYPES.APIONE },
+          },
+        },
+      ])
+      const generation = await screen.findByText(
+        "aiApiVerification:verifyDialog.probes.text-generation",
+      )
+      if (first === "inventory") fireEvent.click(generation)
+      fireEvent.click(
+        screen.getByText("aiApiVerification:verifyDialog.probes.models"),
+      )
+      if (first === "inventory") fireEvent.click(generation)
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "modelList:batchVerify.actions.start",
+        }),
+      )
+      await waitFor(() =>
+        expect(mockCompleteStartProductAnalyticsAction).toHaveBeenCalled(),
+      )
+      expect(mockRunApiVerificationProbe).not.toHaveBeenCalled()
+      const row = screen.getByTestId(getBatchVerifyRowTestId(SITE_TYPES.APIONE))
+      expect(row).toHaveTextContent("Key load failed")
+      expect(row).toHaveTextContent("modelList:batchVerify.status.fail")
+      expect(mockCompleteStartProductAnalyticsAction).toHaveBeenCalledWith(
+        PRODUCT_ANALYTICS_RESULTS.Failure,
+        expect.objectContaining({
+          insights: { itemCount: 1, successCount: 0, failureCount: 1 },
+        }),
+      )
+      expect(mockUpsertLatestSummary).toHaveBeenCalledWith(
+        expect.objectContaining({
+          probes: [
+            expect.objectContaining({
+              id: API_VERIFICATION_PROBE_IDS.TextGeneration,
+              status: API_VERIFICATION_PROBE_STATUSES.Fail,
+            }),
+          ],
+        }),
+      )
+    },
+  )
+
   it("runs the selected probe set for each model and persists combined results", async () => {
     mockNewApiInventory.mockResolvedValueOnce([
       {

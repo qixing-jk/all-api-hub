@@ -356,9 +356,11 @@ export async function executeBatchModelVerification(
     })
 
     const diagnostics = buildSafeProbeFailureDiagnostics(error, message)
+    // A setup error precedes every probe. Prefer a selected model check
+    // regardless of when the user picked the independent inventory request.
     const probeId = getFirstApplicableProbeId(
       apiType,
-      selectedProbeIds,
+      selectedProbeIds.filter(countsForModel),
       modality,
     )
     const result: ApiVerificationProbeResult = {

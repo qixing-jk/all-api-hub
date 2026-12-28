@@ -155,6 +155,19 @@ it.each(["test_example", "test_example..."])(
   },
 )
 
+it.each(["all", "allowlist"])(
+  "keeps APIONE %s access separate from suggested verification targets",
+  async (modelAccessMode) => {
+    listed = { modelAccessMode, allowedModels: ["other-model"] }
+    const keys = await (await open()).openCollection("account")
+    const item = (await keys.list()).items[0]!
+    expect(item.runtimeKey?.modelAccess).toMatchObject({
+      allowedModelIds: modelAccessMode === "allowlist" ? ["other-model"] : null,
+      suggestedModelIds: [],
+    })
+  },
+)
+
 it("lists masks, hands off the creation secret and only patches changed fields before deletion", async () => {
   const session = await open()
   const collection = await session.openCollection("account")
