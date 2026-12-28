@@ -10,6 +10,7 @@ import { NewApiTokenVerificationFields } from "./NewApiTokenVerificationFields"
 import {
   classifyVerificationError,
   TOKEN_CREATION_FEEDBACK as FEEDBACK,
+  tokenChallengeMessage,
   type TokenCreationError,
   type TokenReviewConnection,
 } from "./tokenCreationFeedback"
@@ -93,9 +94,7 @@ export function NewApiTokenRecovery({
   const reloadLabel = t("tokenCreation.connection.reloadAndRetry")
   const reconnectMessage = () => {
     if (reason === SESSION_ERRORS.CHALLENGE)
-      return reloadRequired
-        ? t("tokenCreation.connection.challengeReload", { action: reloadLabel })
-        : t("tokenCreation.connection.challenge")
+      return tokenChallengeMessage(t, reloadRequired)
     if (reason === SESSION_ERRORS.LOGIN_REQUIRED && loginRequired)
       return loginRequired
     if (needsSite) return t("tokenCreation.connection.unconfirmed")

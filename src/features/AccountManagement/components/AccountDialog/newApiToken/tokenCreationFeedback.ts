@@ -1,3 +1,5 @@
+import type { TFunction } from "i18next"
+
 import type { NewApiTokenVerification } from "~/services/apiService/newApiFamily/accessTokens/creation"
 import {
   NEW_API_TOKEN_CREATION_ERRORS as CREATION_ERRORS,
@@ -14,11 +16,28 @@ import {
 } from "~/services/apiService/newApiFamily/accessTokens/sessionError"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 
-/** Successful list reads clear the warning, not a pending tab reload. */
-export type TokenReviewConnection = {
-  code?: NewApiTokenSessionError["code"]
+/** A challenge can interrupt a required reload before the site is ready. */
+export type TokenConnectionFailure = {
+  code: NewApiTokenSessionError["code"]
   tabId?: number
   reloadRequired: boolean
+}
+
+/** Successful list reads clear the warning while retaining a pending tab reload. */
+export type TokenReviewConnection = Omit<TokenConnectionFailure, "code"> & {
+  code?: TokenConnectionFailure["code"]
+}
+
+/** Match the post-challenge instructions to the retry action in the dialog. */
+export function tokenChallengeMessage(
+  t: TFunction<"accountDialog">,
+  reloadRequired?: boolean,
+) {
+  return reloadRequired
+    ? t("tokenCreation.connection.challengeReload", {
+        action: t("tokenCreation.connection.reloadAndRetry"),
+      })
+    : t("tokenCreation.connection.challenge")
 }
 
 export const TOKEN_CREATION_FEEDBACK = {

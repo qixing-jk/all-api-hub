@@ -514,6 +514,43 @@ it("keeps the refresh action in the footer while reloading, then reconnects to t
   expect(await screen.findByLabelText("tokenCreation.password")).toBeVisible()
 })
 
+it("keeps a required setup refresh through a challenge until the selected tab reloads", async () => {
+  const open = vi.mocked(openNewApiAccessTokenCreation)
+  open.mockRejectedValueOnce(
+    new NewApiTokenSessionError(SESSION_ERRORS.RELOAD_REQUIRED, 9),
+  )
+  reloadSite.mockRejectedValueOnce(
+    new NewApiTokenSessionError(SESSION_ERRORS.CHALLENGE, 23),
+  )
+  const user = userEvent.setup()
+  const { footer } = renderWithFooter()
+  const refresh = { name: "tokenCreation.connection.reloadAndRetry" }
+  const reconnect = { name: "tokenCreation.reconnect" }
+  await user.click(await footer.findByRole("button", refresh))
+  await screen.findByText("tokenCreation.connection.challengeReload")
+  expect(footer.queryByRole("button", reconnect)).not.toBeInTheDocument()
+  await user.click(
+    footer.getByRole("button", { name: "tokenCreation.connection.openSite" }),
+  )
+  expect(focusSite).toHaveBeenCalledExactlyOnceWith(selfHostedSite, 23)
+  expect(reloadSite).toHaveBeenCalledExactlyOnceWith(selfHostedSite, 9)
+  expect(open).toHaveBeenCalledOnce()
+
+  reloadSite.mockResolvedValueOnce(23)
+  open.mockRejectedValueOnce(
+    new NewApiTokenSessionError(SESSION_ERRORS.CHALLENGE, 23),
+  )
+  await user.click(footer.getByRole("button", refresh))
+  await screen.findByText("tokenCreation.connection.challenge")
+  expect(reloadSite).toHaveBeenLastCalledWith(selfHostedSite, 23)
+  expect(open.mock.lastCall?.[2]?.preferredTabId).toBe(23)
+  expect(footer.queryByRole("button", refresh)).not.toBeInTheDocument()
+  mockSession()
+  await user.click(footer.getByRole("button", reconnect))
+  expect(await screen.findByLabelText("tokenCreation.password")).toBeVisible()
+  expect(reloadSite).toHaveBeenCalledTimes(2)
+})
+
 it.each(["reload", "selection", "session error"] as const)(
   "keeps the latest tab for Open Site and Reconnect after a replacement during %s",
   async (stage) => {

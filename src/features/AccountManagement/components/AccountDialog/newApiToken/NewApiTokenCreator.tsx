@@ -20,7 +20,11 @@ import {
   TOKEN_SITE_FALLBACK_REASONS,
   type NewApiTokenSiteFallbackReason,
 } from "./NewApiTokenSiteFallback"
-import type { TokenReviewConnection } from "./tokenCreationFeedback"
+import {
+  tokenChallengeMessage,
+  type TokenConnectionFailure,
+  type TokenReviewConnection,
+} from "./tokenCreationFeedback"
 
 type TokenSession = Awaited<ReturnType<typeof openNewApiAccessTokenCreation>>
 
@@ -47,7 +51,7 @@ export function NewApiTokenCreator({
   const { t } = useTranslation("accountDialog")
   const [session, setSession] = useState<TokenSession>()
   const [pending, setPending] = useState(false)
-  const [failure, setFailure] = useState<NewApiTokenSessionError>()
+  const [failure, setFailure] = useState<TokenConnectionFailure>()
   const [reviewConnection, setReviewConnection] =
     useState<TokenReviewConnection>()
   const [loadStartedAt, setLoadStartedAt] = useState<number>()
@@ -104,23 +108,20 @@ export function NewApiTokenCreator({
         setFailure(undefined)
       } catch (error) {
         if (!current.active) return
-        const failure =
+        const sessionError =
           error instanceof NewApiTokenSessionError ? error : undefined
-        const sessionError = new NewApiTokenSessionError(
-          failure?.code ??
-            (reloading
-              ? SESSION_ERRORS.RELOAD_REQUIRED
-              : SESSION_ERRORS.UNAVAILABLE),
-          failure?.tabId ?? targetTabId,
-        )
-        if (inReview)
-          setReviewConnection({
-            code: sessionError.code,
-            tabId: sessionError.tabId,
-            reloadRequired:
-              reloading || sessionError.code === SESSION_ERRORS.RELOAD_REQUIRED,
-          })
-        else setFailure(sessionError)
+        const code =
+          sessionError?.code ??
+          (reloading
+            ? SESSION_ERRORS.RELOAD_REQUIRED
+            : SESSION_ERRORS.UNAVAILABLE)
+        const connection = {
+          code,
+          tabId: sessionError?.tabId ?? targetTabId,
+          reloadRequired: reloading || code === SESSION_ERRORS.RELOAD_REQUIRED,
+        }
+        if (inReview) setReviewConnection(connection)
+        else setFailure(connection)
       } finally {
         current.opening = false
         if (current.active) setPending(false)
@@ -220,7 +221,7 @@ export function NewApiTokenCreator({
       {t("tokenCreation.connection.openSiteFailed")}
     </InlineMessage>
   )
-  const reloadRequired = failure?.code === SESSION_ERRORS.RELOAD_REQUIRED
+  const reloadRequired = failure?.reloadRequired
   const unsupported = failure?.code === SESSION_ERRORS.UNSUPPORTED
   const promoteSite = unsupported && Boolean(siteTarget)
   const failureMessages = {
@@ -232,7 +233,7 @@ export function NewApiTokenCreator({
     ),
     [SESSION_ERRORS.UNSUPPORTED]: t("tokenCreation.connection.unsupported"),
     [SESSION_ERRORS.LOGIN_REQUIRED]: loginRequired,
-    [SESSION_ERRORS.CHALLENGE]: t("tokenCreation.connection.challenge"),
+    [SESSION_ERRORS.CHALLENGE]: tokenChallengeMessage(t, reloadRequired),
     [SESSION_ERRORS.UNAVAILABLE]: t("tokenCreation.connection.unconfirmed"),
   }
   const retry = failure && (
@@ -309,7 +310,9 @@ export function NewApiTokenCreator({
           actions={
             promoteSite ? undefined : (
               <>
-                {!unsupported && !reloadRequired && openSiteAction}
+                {!unsupported &&
+                  failure.code !== SESSION_ERRORS.RELOAD_REQUIRED &&
+                  openSiteAction}
                 {retry}
               </>
             )
