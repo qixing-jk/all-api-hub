@@ -32,6 +32,7 @@ import type {
 } from "~/features/WebAiApiCheck/content/modal/apiCheckModalTypes"
 import { ApiCheckSourceInput } from "~/features/WebAiApiCheck/content/modal/ApiCheckSourceInput"
 import { ApiCheckProbeList } from "~/features/WebAiApiCheck/content/probes/ApiCheckProbeList"
+import { openApiProfiles } from "~/features/WebAiApiCheck/content/profiles/useApiCheckProfileSaveWorkflow"
 import { WEB_AI_API_CHECK_TEST_IDS } from "~/features/WebAiApiCheck/content/testIds"
 import { cn } from "~/lib/utils"
 
@@ -313,7 +314,20 @@ function ApiCheckModalContent({ t, view, actions, refs }: ApiCheckModalProps) {
           </div>
           <div className="shrink-0 border-t border-border-subtle px-4 py-density-3 sm:px-6 sm:py-density-4">
             <ActionGroup>
-              {!view.hasAnyResult ? (
+              {view.metadataIncomplete ? (
+                <InlineMessage
+                  tone="info"
+                  size="sm"
+                  role="status"
+                  id="api-check-save-hint"
+                  className="w-full sm:mr-auto sm:w-auto sm:min-w-0 sm:flex-1"
+                >
+                  {t("webAiApiCheck:modal.messages.existingProfileDetails")}{" "}
+                  <NoticeActionButton onClick={openApiProfiles}>
+                    {t("webAiApiCheck:modal.actions.openApiProfiles")}
+                  </NoticeActionButton>
+                </InlineMessage>
+              ) : !view.hasAnyResult ? (
                 <p
                   id="api-check-save-hint"
                   className="w-full text-xs leading-relaxed text-muted-foreground sm:mr-auto sm:w-auto sm:min-w-0 sm:flex-1"
@@ -326,7 +340,9 @@ function ApiCheckModalContent({ t, view, actions, refs }: ApiCheckModalProps) {
                 variant="outline"
                 data-testid={WEB_AI_API_CHECK_TEST_IDS.saveToProfilesButton}
                 aria-describedby={
-                  !view.hasAnyResult ? "api-check-save-hint" : undefined
+                  view.metadataIncomplete || !view.hasAnyResult
+                    ? "api-check-save-hint"
+                    : undefined
                 }
                 onClick={actions.saveProfile}
                 disabled={!view.canSaveProfile}

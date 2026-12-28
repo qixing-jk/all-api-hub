@@ -2165,8 +2165,20 @@ describe("webAiApiCheck background handlers", () => {
   it.each<[Partial<ApiCheckSaveProfileRequest>, boolean]>([
     [{ expiresAt: 1790812800000 }, true],
     [{ notes: "updated" }, true],
+    [{ notes: "" }, true],
+    [{ expiresAt: null }, true],
+    [{ tagIds: [] }, true],
+    [{ sourceUrl: "" }, true],
+    [{ tagIds: ["work"] }, true],
     [{ tagIds: ["work", "missing"] }, true],
-    [{ notes: " known ", expiresAt: 1800000000000, tagIds: [" work "] }, false],
+    [
+      {
+        notes: " known ",
+        expiresAt: 1800000000000,
+        tagIds: ["team", " work "],
+      },
+      false,
+    ],
     [{}, false],
   ])(
     "saveProfile reports unacknowledged metadata for %j",
@@ -2183,7 +2195,8 @@ describe("webAiApiCheck background handlers", () => {
         ...credentials,
         id: "existing",
         name: "proxy",
-        tagIds: ["work"],
+        tagIds: ["work", "team"],
+        sourceUrl: "https://example.com",
         notes: "known",
         expiresAt: 1800000000000,
         createdAt: 1,

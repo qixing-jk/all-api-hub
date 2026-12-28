@@ -55,7 +55,7 @@
       "trigger": "從 Base URL 歷史中選擇"
     },
     "messages": {
-      "existingProfileDetails": "憑據已存在。請在憑據庫中修改備註、標籤或到期日。",
+      "existingProfileDetails": "憑據已存在，未儲存的變更仍在草稿中。請在憑據庫中編輯原紀錄。",
       "savedToProfiles": "已儲存 {{name}} 到 API 憑據庫",
       "stoppingTest": "正在停止測試，目前請求會盡快中斷。",
       "testStopped": "測試已停止，已完成的結果已保留，未開始的項目不會繼續執行。"

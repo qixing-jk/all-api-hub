@@ -62,8 +62,10 @@ import {
   API_CHECK_DEFAULTS,
   draftSnapshot,
   hasDraftChanges,
+  profileSnapshot,
   resolveApiCheckSelection,
   resumesActiveSelection,
+  sameProfile,
   type ApiCheckSelection,
   type ApiCheckSession,
 } from "./apiCheckSession"
@@ -87,6 +89,9 @@ export function useApiCheckModalViewModel() {
     setOpenState(open)
   }, [])
   const [isMinimized, setIsMinimized] = useState(false)
+  const [incompleteProfile, setIncompleteProfile] = useState<ReturnType<
+    typeof profileSnapshot
+  > | null>(null)
   const [restoredDraft, setRestoredDraft] = useState(false)
   // Open events can arrive back-to-back before React commits the first prompt.
   const pendingSelection = useRef<ApiCheckSelection | null>(null)
@@ -360,6 +365,7 @@ export function useApiCheckModalViewModel() {
           }
         : null
       session.current = current
+      setIncompleteProfile(null)
       const nextApiType = API_CHECK_DEFAULTS.apiType
       prevApiTypeRef.current = nextApiType
       setApiType(nextApiType)
@@ -513,22 +519,23 @@ export function useApiCheckModalViewModel() {
     [clearHistoryPrefilledFetchKey, selectBaseUrlHistory],
   )
 
+  const profileDraft = {
+    baseUrl,
+    apiKey,
+    apiType,
+    trigger,
+    pageUrl,
+    notes,
+    sourceUrl,
+    expiresAtInput,
+    selectedTagIds,
+  }
   const {
     canSaveProfile,
     isSavingProfile,
     saveProfile: handleSaveProfile,
   } = useApiCheckProfileSaveWorkflow({
-    draft: {
-      baseUrl,
-      apiKey,
-      apiType,
-      trigger,
-      pageUrl,
-      notes,
-      sourceUrl,
-      expiresAtInput,
-      selectedTagIds,
-    },
+    draft: profileDraft,
     setValidationError,
     recordBaseUrlHistory,
     getCurrentVerificationResultsSnapshot,
@@ -542,7 +549,15 @@ export function useApiCheckModalViewModel() {
     ],
     [],
   )
+  const profile = profileSnapshot(profileDraft)
   const view = {
+    metadataIncomplete:
+      !!incompleteProfile &&
+      sameProfile(incompleteProfile, profile) &&
+      incompleteProfile.notes === profile.notes &&
+      incompleteProfile.expiresAt === profile.expiresAt &&
+      incompleteProfile.tags === profile.tags &&
+      incompleteProfile.sourceUrl === profile.sourceUrl,
     sessionId,
     isMinimized,
     restoredDraft,
@@ -777,18 +792,21 @@ export function useApiCheckModalViewModel() {
       saveProfile: () => {
         const current = session.current
         const snapshot = draftSnapshot(draftView)
-        void handleSaveProfile().then((saved) => {
+        const previous = current?.saved
+        void handleSaveProfile(
+          previous && sameProfile(previous, snapshot) ? previous : null,
+        ).then((saved) => {
           if (!saved || !current || session.current !== current) return
           // Saving another model cannot acknowledge a failed write for a hidden row.
           for (const result of saved.historyResults) {
             if (saved.historyComplete) current.unsavedHistory.delete(result)
             else current.unsavedHistory.add(result)
           }
-          if (saved.metadataIncomplete) {
-            current.saved = null
-          } else if (saved.historyComplete) {
+          setIncompleteProfile(saved.metadataIncomplete ? profile : null)
+          // Profile and history writes acknowledge separate parts of this draft.
+          if (!saved.metadataIncomplete) {
             current.saved = snapshot
-            setRestoredDraft(false)
+            if (saved.historyComplete) setRestoredDraft(false)
           }
         })
       },

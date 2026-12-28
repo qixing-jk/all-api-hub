@@ -171,21 +171,50 @@ export interface ApiCheckSession {
 
 type DraftView = ApiCheckModalViewModel & { modelChosen: boolean }
 
+type ProfileFields = Pick<
+  ApiCheckModalViewModel,
+  | "baseUrl"
+  | "apiKey"
+  | "apiType"
+  | "notes"
+  | "sourceUrl"
+  | "expiresAtInput"
+  | "selectedTagIds"
+>
+
+type ProfileIdentity = Pick<ProfileFields, "apiType" | "apiKey" | "baseUrl">
+
+/** Match the credential used for creation, independent of the selected model. */
+export function sameProfile(a: ProfileIdentity, b: ProfileIdentity) {
+  return (
+    a.apiType === b.apiType &&
+    a.apiKey === b.apiKey &&
+    normalizeProbeBaseUrl(a) === normalizeProbeBaseUrl(b)
+  )
+}
+
+/** Keep the save warning scoped to the submitted credential and metadata. */
+export function profileSnapshot(view: ProfileFields) {
+  return {
+    baseUrl: view.baseUrl.trim(),
+    apiKey: view.apiKey.trim(),
+    apiType: view.apiType,
+    notes: view.notes,
+    sourceUrl: view.sourceUrl,
+    expiresAt: view.expiresAtInput,
+    tags: JSON.stringify([...view.selectedTagIds].sort()),
+  }
+}
+
 /** Compare editable fields and immutable result references. Auto-selection and history are not edits. */
 export function draftSnapshot(view: DraftView) {
   const tools = view.verificationTools
   return {
+    ...profileSnapshot(view),
     sourceText: view.sourceText,
-    baseUrl: view.baseUrl.trim(),
-    apiKey: view.apiKey.trim(),
-    apiType: view.apiType,
     mode: view.verificationMode,
     profile: view.requestProfile,
     enhanced: view.requestProfileEnhanced,
-    notes: view.notes,
-    sourceUrl: view.sourceUrl,
-    expiresAt: view.expiresAtInput,
-    tags: JSON.stringify(view.selectedTagIds),
     model: view.modelChosen ? view.modelId : null,
     results: [
       ...view.probes.map((probe) => probe.result),
@@ -205,6 +234,7 @@ export function draftSnapshot(view: DraftView) {
 /** A successful save supersedes the original baseline, including any test results. */
 export function hasDraftChanges(view: DraftView, session: ApiCheckSession) {
   if (
+    view.metadataIncomplete ||
     view.probes.some(
       ({ result }) => result && session.unsavedHistory.has(result),
     )

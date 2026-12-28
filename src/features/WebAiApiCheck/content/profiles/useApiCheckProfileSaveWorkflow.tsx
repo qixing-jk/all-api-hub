@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { parseDatePickerTimestamp } from "~/components/ui/datePickerValue"
@@ -10,6 +10,7 @@ import {
 } from "~/features/WebAiApiCheck/content/modal/apiCheckModalAnalytics"
 import { API_CHECK_VALIDATION_ERRORS } from "~/features/WebAiApiCheck/content/modal/apiCheckModalTypes"
 import type { ApiCheckValidationError } from "~/features/WebAiApiCheck/content/modal/apiCheckModalTypes"
+import type { ApiCheckSession } from "~/features/WebAiApiCheck/content/modal/apiCheckSession"
 import { type useApiCheckProbeRunner } from "~/features/WebAiApiCheck/content/probes/useApiCheckProbeRunner"
 import { normalizeApiCheckSourceUrl } from "~/features/WebAiApiCheck/content/profiles/apiCheckSourceUrl"
 import { WEB_AI_API_CHECK_TEST_IDS } from "~/features/WebAiApiCheck/content/testIds"
@@ -65,6 +66,13 @@ type SaveOptions = {
   >["getCurrentVerificationResultsSnapshot"]
 }
 
+/** Both complete and partial saves offer the same library destination. */
+export function openApiProfiles() {
+  void sendRuntimeMessage({
+    action: RuntimeActionIds.OpenSettingsApiCredentialProfiles,
+  }).catch(() => {})
+}
+
 /** Link only the probe results that belonged to the profile when Save was clicked. */
 async function persistPreSaveVerificationHistory(
   profileId: string,
@@ -118,7 +126,10 @@ export function useApiCheckProfileSaveWorkflow({
   const [isSavingProfile, setIsSavingProfile] = useState(false)
   const canSaveProfile = !!baseUrl.trim() && !!apiKey.trim() && !isSavingProfile
 
-  const handleSaveProfile = async () => {
+  const successToast = useRef<string | undefined>(undefined)
+  const handleSaveProfile = async (
+    previous: ApiCheckSession["saved"] = null,
+  ) => {
     const tracker = startProductAnalyticsAction({
       ...contentApiCheckAnalyticsScope,
       actionId: PRODUCT_ANALYTICS_ACTION_IDS.CreateApiCredentialProfile,
@@ -153,10 +164,18 @@ export function useApiCheckProfileSaveWorkflow({
           baseUrl: trimmedBaseUrl,
           apiKey: trimmedApiKey,
           pageUrl: pageUrl || window.location.href,
-          ...(selectedTagIds.length > 0 ? { tagIds: selectedTagIds } : {}),
-          ...(trimmedNotes ? { notes: trimmedNotes } : {}),
-          ...(normalizedSourceUrl ? { sourceUrl: normalizedSourceUrl } : {}),
-          ...(expiresAt !== null ? { expiresAt } : {}),
+          // Omission means unspecified. Explicit empties undo confirmed values.
+          ...(selectedTagIds.length || (previous && previous.tags !== "[]")
+            ? { tagIds: selectedTagIds }
+            : {}),
+          ...(trimmedNotes || previous?.notes.trim()
+            ? { notes: trimmedNotes }
+            : {}),
+          ...(normalizedSourceUrl ||
+          normalizeApiCheckSourceUrl(previous?.sourceUrl)
+            ? { sourceUrl: normalizedSourceUrl ?? "" }
+            : {}),
+          ...(expiresAt !== null || previous?.expiresAt ? { expiresAt } : {}),
         },
       )
 
@@ -166,51 +185,35 @@ export function useApiCheckProfileSaveWorkflow({
           snapshot,
         )
 
-        const showNotice = response.metadataIncomplete
-          ? toast.info
-          : toast.success
-        showNotice(
-          (toastInstance) => (
-            <div
-              className={
-                response.metadataIncomplete
-                  ? "flex min-w-0 flex-col items-start gap-y-density-2"
-                  : "flex min-w-0 items-center gap-x-2 gap-y-density-2"
-              }
-            >
-              <span
-                className={
-                  response.metadataIncomplete
-                    ? "whitespace-normal"
-                    : "min-w-0 flex-1 truncate"
-                }
-              >
-                {response.metadataIncomplete
-                  ? t("webAiApiCheck:modal.messages.existingProfileDetails")
-                  : t("webAiApiCheck:modal.messages.savedToProfiles", {
-                      name:
-                        typeof response.name === "string" ? response.name : "",
-                    })}
-              </span>
-              <button
-                type="button"
-                data-testid={
-                  WEB_AI_API_CHECK_TEST_IDS.openApiProfilesToastButton
-                }
-                className="min-h-(--density-control-xs) shrink-0 rounded-md bg-primary px-2 py-density-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-                onClick={() => {
-                  void sendRuntimeMessage({
-                    action: RuntimeActionIds.OpenSettingsApiCredentialProfiles,
-                  }).catch(() => {})
-                  toast.dismiss(toastInstance.id)
-                }}
-              >
-                {t("webAiApiCheck:modal.actions.openApiProfiles")}
-              </button>
-            </div>
-          ),
-          { duration: 8000 },
-        )
+        if (successToast.current) toast.dismiss(successToast.current)
+        if (!response.metadataIncomplete) {
+          successToast.current = toast.success(
+            (toastInstance) => (
+              <div className="flex min-w-0 items-center gap-x-2 gap-y-density-2">
+                <span className="min-w-0 flex-1 truncate">
+                  {t("webAiApiCheck:modal.messages.savedToProfiles", {
+                    name:
+                      typeof response.name === "string" ? response.name : "",
+                  })}
+                </span>
+                <button
+                  type="button"
+                  data-testid={
+                    WEB_AI_API_CHECK_TEST_IDS.openApiProfilesToastButton
+                  }
+                  className="min-h-(--density-control-xs) shrink-0 rounded-md bg-primary px-2 py-density-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                  onClick={() => {
+                    openApiProfiles()
+                    toast.dismiss(toastInstance.id)
+                  }}
+                >
+                  {t("webAiApiCheck:modal.actions.openApiProfiles")}
+                </button>
+              </div>
+            ),
+            { duration: 8000 },
+          )
+        }
         tracker.complete(PRODUCT_ANALYTICS_RESULTS.Success, {
           insights: buildApiCheckAnalyticsInsights(apiType, trigger),
         })

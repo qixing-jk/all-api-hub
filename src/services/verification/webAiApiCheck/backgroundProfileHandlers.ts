@@ -95,14 +95,16 @@ export async function resolveWebAiApiCheckSaveProfileMessage(
 
       // Creation may reuse an existing profile without applying these edits.
       // Only report the mismatch, never send stored metadata back to the page.
-      const notes = request.notes?.trim()
+      const tagIds = normalizeTagIdList(request.tagIds)
       const metadataIncomplete =
-        (!!notes && notes !== profile.notes) ||
-        (request.expiresAt != null &&
-          request.expiresAt !== profile.expiresAt) ||
-        normalizeTagIdList(request.tagIds).some(
-          (id) => !profile.tagIds.includes(id),
-        )
+        (request.notes !== undefined &&
+          request.notes.trim() !== profile.notes) ||
+        (request.expiresAt !== undefined &&
+          (request.expiresAt ?? undefined) !== profile.expiresAt) ||
+        (request.sourceUrl === "" && !!profile.sourceUrl) ||
+        (request.tagIds !== undefined &&
+          (tagIds.length !== profile.tagIds.length ||
+            tagIds.some((id) => !profile.tagIds.includes(id))))
       return {
         success: true,
         metadataIncomplete,

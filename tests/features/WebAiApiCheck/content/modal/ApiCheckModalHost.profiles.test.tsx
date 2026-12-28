@@ -1070,28 +1070,21 @@ describe("ApiCheckModalHost", () => {
 
       await user.click(saveButton)
 
-      const notice = metadataIncomplete ? toast.info : toast.success
-      await waitFor(() => {
-        expect(notice).toHaveBeenCalled()
-      })
-
-      const toastRenderer = (notice as any).mock.calls[0]?.[0]
-      expect(toastRenderer).toEqual(expect.any(Function))
-
-      const toastInstance = { id: "toast-1" } as any
-      const { container: toastContainer } = renderRtl(
-        toastRenderer(toastInstance),
-      )
-
       if (metadataIncomplete) {
+        expect(
+          await screen.findByText(
+            "webAiApiCheck:modal.messages.existingProfileDetails",
+          ),
+        ).toBeVisible()
         expect(toast.success).not.toHaveBeenCalled()
-        expect(toastContainer).toHaveTextContent(
-          "webAiApiCheck:modal.messages.existingProfileDetails",
-        )
+        expect(toast.info).not.toHaveBeenCalled()
+      } else {
+        await waitFor(() => expect(toast.success).toHaveBeenCalled())
+        const toastRenderer = (toast.success as any).mock.calls[0]?.[0]
+        renderRtl(toastRenderer({ id: "toast-1" }))
       }
-
       await user.click(
-        within(toastContainer).getByRole("button", {
+        screen.getByRole("button", {
           name: "webAiApiCheck:modal.actions.openApiProfiles",
         }),
       )
@@ -1099,7 +1092,8 @@ describe("ApiCheckModalHost", () => {
       expect(sendRuntimeMessage).toHaveBeenCalledWith({
         action: RuntimeActionIds.OpenSettingsApiCredentialProfiles,
       })
-      expect(toast.dismiss).toHaveBeenCalledWith("toast-1")
+      if (!metadataIncomplete)
+        expect(toast.dismiss).toHaveBeenCalledWith("toast-1")
     },
   )
 

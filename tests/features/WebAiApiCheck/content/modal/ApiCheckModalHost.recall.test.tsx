@@ -17,6 +17,7 @@ import {
   type ApiCheckModalClosedDetail,
 } from "~/features/WebAiApiCheck/content/events"
 import { useApiCheckModalViewModel } from "~/features/WebAiApiCheck/content/modal/useApiCheckModalViewModel"
+import toast from "~/lib/notify/content"
 import { modelMetadataService } from "~/services/models/modelMetadata"
 import {
   API_TYPES,
@@ -1207,6 +1208,100 @@ describe("page API check session", () => {
       expect(result.current.view.sourceText).toBe(different)
     },
   )
+
+  it("distinguishes explicit clears after a save from blank fields on another credential", async () => {
+    const { result } = renderHook(useApiCheckModalViewModel)
+    await open()
+    vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) =>
+      type === messages.SaveProfile ? savedProfile : { success: false },
+    )
+    act(() => {
+      result.current.actions.setNotes("saved")
+      result.current.actions.setSelectedTagIds(["work", "team"])
+      result.current.actions.setExpiresAtInput("2031-01-01")
+    })
+    await act(async () => result.current.actions.saveProfile())
+    act(() => {
+      result.current.actions.setNotes("")
+      result.current.actions.setSelectedTagIds([])
+      result.current.actions.setExpiresAtInput("")
+      result.current.actions.setSourceUrl("")
+      result.current.actions.updateBaseUrl(savedProfile.baseUrl + "/v1")
+    })
+    const pending = createDeferred<ApiCheckSaveProfileResponse>()
+    vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) =>
+      type === messages.SaveProfile ? pending.promise : { success: false },
+    )
+    act(() => result.current.actions.saveProfile())
+    const calls = () =>
+      getApiCheckMessageCalls(messages.SaveProfile).at(-1)?.[1]
+    expect(calls()).toMatchObject({
+      notes: "",
+      tagIds: [],
+      expiresAt: null,
+      sourceUrl: "",
+    })
+    await act(async () =>
+      pending.resolve({ ...savedProfile, metadataIncomplete: true }),
+    )
+    act(() => result.current.actions.close())
+    await open("")
+    expect(result.current.view).toMatchObject({
+      restoredDraft: true,
+      metadataIncomplete: true,
+      notes: "",
+      expiresAtInput: "",
+      selectedTagIds: [],
+    })
+    act(() => result.current.actions.setApiKey("sk-test-different"))
+    expect(result.current.view.metadataIncomplete).toBe(false)
+    await act(async () => result.current.actions.saveProfile())
+    for (const key of ["notes", "expiresAt", "tagIds", "sourceUrl"])
+      expect(calls()).not.toHaveProperty(key)
+  })
+
+  it("recognizes a return to the last confirmed values after a partial save", async () => {
+    const { result } = renderHook(useApiCheckModalViewModel)
+    await open()
+    vi.mocked(toast.success).mockReturnValueOnce("saved-toast")
+    let saves = 0
+    vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) =>
+      type === messages.SaveProfile
+        ? { ...savedProfile, metadataIncomplete: ++saves > 1 }
+        : { success: false },
+    )
+    act(() => result.current.actions.setSelectedTagIds(["work", "team"]))
+    await act(async () => result.current.actions.saveProfile())
+    act(() => result.current.actions.setSelectedTagIds(["work"]))
+    await act(async () => result.current.actions.saveProfile())
+    expect(toast.dismiss).toHaveBeenCalledWith("saved-toast")
+    act(() => result.current.actions.setSelectedTagIds(["team", "work"]))
+    act(() => result.current.actions.close())
+    await open("")
+    expect(result.current.view.restoredDraft).toBe(false)
+    expect(result.current.view.metadataIncomplete).toBe(false)
+  })
+
+  it("does not show a delayed duplicate warning on a replacement draft", async () => {
+    const { result } = renderHook(useApiCheckModalViewModel)
+    await open()
+    const pending = createDeferred<ApiCheckSaveProfileResponse>()
+    vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) =>
+      type === messages.SaveProfile ? pending.promise : { success: false },
+    )
+    act(() => result.current.actions.setNotes("saved on A"))
+    act(() => result.current.actions.saveProfile())
+    await open(different)
+    act(() => result.current.actions.useSelection())
+    await act(async () =>
+      pending.resolve({ ...savedProfile, metadataIncomplete: true }),
+    )
+    expect(toast.info).not.toHaveBeenCalled()
+    expect(result.current.view).toMatchObject({
+      sourceText: different,
+      metadataIncomplete: false,
+    })
+  })
 
   it("keeps unacknowledged metadata when saving an existing profile", async () => {
     const { result } = renderHook(useApiCheckModalViewModel)

@@ -29,6 +29,7 @@ import {
   forceExtensionLanguage,
   installExtensionPageGuards,
   seedApiCredentialProfiles,
+  seedTagStore,
   seedUserPreferences,
   stubLlmMetadataIndex,
   waitForExtensionPage,
@@ -3653,59 +3654,173 @@ test("keeps draft edits that a reused credential profile did not save", async ({
     notes: "Original",
   })
   await seedApiCredentialProfiles(worker, [existing])
-  const { modal, contentHost } =
-    await openApiCheckModalFromCopiedCredentials(page)
-  const options = modal.getByRole("button", {
-    name: enApiCheck.modal.optionalProfileFields.title,
-    exact: true,
-  })
-  const notes = modal.getByLabel(enApiCheck.modal.fields.notes, { exact: true })
-  await options.click()
-  await notes.fill("Draft edit")
-  await modal
-    .getByTestId(WEB_AI_API_CHECK_TEST_IDS.saveToProfilesButton)
-    .click()
-  await expect(
-    contentHost.getByText(enApiCheck.modal.messages.existingProfileDetails),
-  ).toBeVisible()
-  if (process.env.AAH_VISUAL_CAPTURE_DIR) {
-    for (const width of [1280, 390]) {
-      await page.setViewportSize({ width, height: 880 })
-      if (width === 390) {
-        const sheet = modal.getByRole("dialog", { name: "Tests", exact: true })
-        await expect(sheet).toBeVisible()
-        await expect(
-          sheet.getByRole("heading", { name: "Tests", exact: true }).first(),
-        ).toBeVisible()
-      }
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width: 1280, height: 880 })
+    const { modal, contentHost } =
+      await openApiCheckModalFromCopiedCredentials(page)
+    const options = modal.getByRole("button", {
+      name: enApiCheck.modal.optionalProfileFields.title,
+      exact: true,
+    })
+    const notes = modal.getByLabel(enApiCheck.modal.fields.notes, {
+      exact: true,
+    })
+    await page.setViewportSize({ width, height: 880 })
+    if (width === 390) {
+      const sheet = modal.getByRole("dialog", { name: "Tests", exact: true })
+      await expect(sheet).toBeVisible()
       await expect(
-        contentHost.getByTestId(
-          WEB_AI_API_CHECK_TEST_IDS.openApiProfilesToastButton,
-        ),
-      ).toBeInViewport({ ratio: 1 })
+        sheet.getByRole("heading", { name: "Tests", exact: true }).first(),
+      ).toBeVisible()
+      await showVerificationSettings(page)
+    }
+    await options.click()
+    await notes.fill("Draft edit")
+    if (width === 390) {
+      await notes.press("Escape")
+      await expect(notes).toBeHidden()
+    }
+    await modal
+      .getByTestId(WEB_AI_API_CHECK_TEST_IDS.saveToProfilesButton)
+      .click()
+    const { session, actions, messages } = enApiCheck.modal
+    const button = (name: string) =>
+      contentHost.getByRole("button", { name, exact: true })
+    const notice = modal.getByText(messages.existingProfileDetails)
+    await expect(notice).toBeVisible()
+    const raw = await getPlasmoStorageRawValue<string>(
+      worker,
+      STORAGE_KEYS.API_CREDENTIAL_PROFILES,
+    )
+    expect(JSON.parse(raw).profiles).toEqual([
+      expect.objectContaining({ id: existing.id, notes: "Original" }),
+    ])
+    const capture = async (stage: string) => {
+      await expect(notice).toBeVisible()
+      await expect(button(actions.openApiProfiles)).toBeInViewport({ ratio: 1 })
+      if (process.env.AAH_VISUAL_CAPTURE_DIR)
+        await page.screenshot({
+          path: test.info().outputPath(`profile-${stage}-${width}.png`),
+          animations: "disabled",
+        })
+    }
+    await capture("reused")
+    if (process.env.AAH_VISUAL_CAPTURE_DIR) {
+      await page.emulateMedia({ colorScheme: "dark" })
+      await expect(
+        contentHost
+          .locator(".dark")
+          .getByTestId(WEB_AI_API_CHECK_TEST_IDS.modal),
+      ).toBeVisible()
+      await capture("dark")
+      await page.emulateMedia({ colorScheme: "light" })
+      await expect(
+        contentHost
+          .locator(".dark")
+          .getByTestId(WEB_AI_API_CHECK_TEST_IDS.modal),
+      ).toHaveCount(0)
+    }
+    await button(session.minimize).click({ timeout: 4000 })
+    await button(session.restore).click()
+    await expect(notice).toBeVisible()
+    await modal
+      .getByTestId(WEB_AI_API_CHECK_TEST_IDS.closeButton)
+      .click({ timeout: 4000 })
+    await expect(modal).toHaveCount(0)
+    await sendApiCheckContextMenuTrigger(worker, {
+      pageUrl: TEST_PAGE_URL,
+      selectionText: "",
+    })
+    await expect(button(session.reextract)).toBeVisible()
+    await capture("reopened")
+    if (width === 390) await showVerificationSettings(page)
+    await expect(notes).toHaveValue("Draft edit")
+    if (process.env.AAH_VISUAL_CAPTURE_DIR) {
+      await notes.scrollIntoViewIfNeeded()
       await page.screenshot({
-        path: test.info().outputPath(`profile-reused-${width}.png`),
+        path: test.info().outputPath(`profile-notes-${width}.png`),
         animations: "disabled",
       })
     }
-    await page.setViewportSize({ width: 1280, height: 880 })
   }
-  const raw = await getPlasmoStorageRawValue<string>(
-    worker,
-    STORAGE_KEYS.API_CREDENTIAL_PROFILES,
-  )
-  expect(JSON.parse(raw).profiles).toEqual([
-    expect.objectContaining({ id: existing.id, notes: "Original" }),
+})
+
+test("keeps removals that a second credential save did not apply", async ({
+  context,
+  page,
+}) => {
+  const worker = await getServiceWorker(context)
+  await seedAutoDetectApiCheckPreferences(worker)
+  await seedTagStore(worker, [
+    { id: "work", name: "Work" },
+    { id: "team", name: "Team" },
   ])
-  await modal
-    .getByTestId(WEB_AI_API_CHECK_TEST_IDS.backdrop)
-    .click({ position: { x: 3, y: 3 } })
+  const { modal, contentHost } =
+    await openApiCheckModalFromCopiedCredentials(page)
+  const { optionalProfileFields, fields, placeholders, messages } =
+    enApiCheck.modal
+  const button = (name: string) =>
+    contentHost.getByRole("button", { name, exact: true })
+  const save = modal.getByTestId(WEB_AI_API_CHECK_TEST_IDS.saveToProfilesButton)
+  const expiration = modal.getByRole("textbox", {
+    name: fields.expiresAt,
+    exact: true,
+  })
+  const notes = modal.getByRole("textbox", { name: fields.notes, exact: true })
+  const readProfiles = async () =>
+    JSON.parse(
+      await getPlasmoStorageRawValue<string>(
+        worker,
+        STORAGE_KEYS.API_CREDENTIAL_PROFILES,
+      ),
+    ).profiles
+  await button(optionalProfileFields.title).click()
+  await button(placeholders.tags).click()
+  await button("Work").click()
+  await button("Team").click()
+  await button("Team").press("Escape")
+  await expiration.fill("2031-01-01")
+  await expiration.press("Enter")
+  await notes.fill("Original")
+  await save.click()
+  await expect(
+    contentHost.getByTestId(
+      WEB_AI_API_CHECK_TEST_IDS.openApiProfilesToastButton,
+    ),
+  ).toBeVisible()
+  const original = await readProfiles()
+  expect(original).toEqual([
+    expect.objectContaining({
+      tagIds: ["work", "team"],
+      notes: "Original",
+      expiresAt: expect.any(Number),
+    }),
+  ])
+  await button("Remove Team").click()
+  await button("Expiration date: Open calendar").click()
+  await button("No expiration").click()
+  await expect(expiration).toHaveValue("")
+  await notes.fill("")
+  await save.click()
+  await expect(modal.getByText(messages.existingProfileDetails)).toBeVisible()
+  expect(await readProfiles()).toEqual(original)
+  await modal.getByTestId(WEB_AI_API_CHECK_TEST_IDS.closeButton).click()
   await expect(modal).toHaveCount(0)
   await sendApiCheckContextMenuTrigger(worker, {
     pageUrl: TEST_PAGE_URL,
     selectionText: "",
   })
-  await expect(notes).toHaveValue("Draft edit")
+  await expect(button("Remove Work")).toBeVisible()
+  await expect(button("Remove Team")).toHaveCount(0)
+  await expect(expiration).toHaveValue("")
+  await expect(notes).toHaveValue("")
+  if (process.env.AAH_VISUAL_CAPTURE_DIR) {
+    await notes.scrollIntoViewIfNeeded()
+    await page.screenshot({
+      path: test.info().outputPath("profile-removals.png"),
+      animations: "disabled",
+    })
+  }
 })
 
 test("turns selected web API credentials into a verified profile and model catalog source", async ({

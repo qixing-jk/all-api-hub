@@ -71,6 +71,7 @@ export interface ApiCheckModalViewModel {
   isRunningAll: boolean
   isStoppingRunAll: boolean
   testStoppedMessage: string | null
+  metadataIncomplete: boolean
   isSavingProfile: boolean
   validationError: string | null
   hasAnyResult: boolean

@@ -55,7 +55,7 @@
       "trigger": "Chọn từ lịch sử Base URL"
     },
     "messages": {
-      "existingProfileDetails": "Thông tin xác thực này đã tồn tại. Hãy sửa ghi chú, thẻ hoặc ngày hết hạn trong thư viện.",
+      "existingProfileDetails": "Thông tin xác thực này đã tồn tại. Các thay đổi chưa lưu vẫn còn trong bản nháp. Hãy sửa mục này trong thư viện.",
       "savedToProfiles": "Đã lưu {{name}} vào API Profiles",
       "stoppingTest": "Đang dừng kiểm tra. Yêu cầu hiện tại sẽ được ngắt sớm nhất có thể.",
       "testStopped": "Đã dừng kiểm tra. Các kết quả đã hoàn tất được giữ lại, và các mục chưa bắt đầu sẽ không chạy tiếp."
