@@ -480,8 +480,8 @@ for (const entrypoint of ["Run now", "Quick Check-in"] as const) {
     await dialog.getByText(feedback.preview, { exact: true }).click()
     const report = await dialog.getByLabel(feedback.fullReport).inputValue()
     expect(report).toContain("endpoint_unavailable")
-    expect(report).toContain("execution http status</th><td>404</td>")
-    expect(report).toContain("execution request stage</th><td>claim</td>")
+    expect(report.split("\n")).toContain("executionHttpStatus: 404")
+    expect(report.split("\n")).toContain("executionRequestStage: claim")
     expect(report).not.toContain("no_provider")
     expect(requests.filter((request) => request.startsWith("POST "))).toEqual([
       "POST /api/user/sign_in",

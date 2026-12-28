@@ -222,6 +222,7 @@ const dynamicImportAllowlist = [
       // Load management-token session/WebAuthn actions only when requested.
       "~/services/apiService/newApiFamily/accessTokens/content",
       "~/services/checkin/feedback/pageScan",
+      "~/features/CheckInFeedback/GitHubFeedbackNotice",
       // Mount the existing isolated toast host only when a page reminder arrives.
       "~/entrypoints/content/shared/uiRoot",
       "~/lib/notify/content",

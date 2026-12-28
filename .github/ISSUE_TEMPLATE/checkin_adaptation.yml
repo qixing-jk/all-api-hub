@@ -6,9 +6,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        If you came from the extension, check that your report is filled in below. For a long report, paste the copied content into **Problem description or extension feedback** before submitting. Opening this page does not attach the report automatically.
+        If you came from the extension, check that **Problem description or extension feedback** contains your complete diagnostic report. If the report is missing, paste the copied content before submitting.
 
-        如果从扩展跳转到这里，请检查下方是否已有反馈。报告过长时，请将已复制的内容粘贴到「问题描述或扩展反馈」再提交。打开此页面不代表报告已自动附上。
+        如果从扩展跳转到这里，请确认「问题描述或扩展反馈」中是否已包含完整诊断报告。如果报告尚未填入，请先粘贴已复制的内容再提交。
 
         Remove anything you do not want to share publicly, including credentials. For an existing request, reply to that issue instead.
         请删除不想公开的信息及凭据；已有相关 issue 时请直接回复原帖。

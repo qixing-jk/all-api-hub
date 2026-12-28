@@ -12,6 +12,10 @@ import {
 import { COOKIE_IMPORT_FAILURE_REASONS } from "~/constants/cookieImport"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { API_ERROR_CODES } from "~/services/apiTransport/errors"
+import {
+  CHECKIN_FEEDBACK_ISSUE_TEMPLATE,
+  CHECKIN_FEEDBACK_ISSUE_URL,
+} from "~/services/checkin/feedback/githubIssue"
 import { PreferencesMessageTypes } from "~/services/preferences/messaging"
 import { ProductAnalyticsMessageTypes } from "~/services/productAnalytics/runtime/messaging"
 
@@ -291,21 +295,28 @@ describe("setupRuntimeMessageListeners routing", () => {
     setupRuntimeMessageListeners()
     const request = {
       action: RuntimeActionIds.OpenCheckInFeedbackIssue,
-      url: "https://github.com/qixing-jk/all-api-hub/issues/new",
-      hint: { title: "Copied", description: "Paste report", dismiss: "Close" },
+      url:
+        CHECKIN_FEEDBACK_ISSUE_URL +
+        "?template=" +
+        CHECKIN_FEEDBACK_ISSUE_TEMPLATE,
+      hint: { report: "Site and details", feedback: "details" },
     }
     const denied = vi.fn()
     runtimeMessageListener?.(request, { url: "https://github.com/" }, denied)
     expect(denied).toHaveBeenCalledWith({ success: false })
     expect(openFeedback).not.toHaveBeenCalled()
     const accepted = vi.fn()
+    openFeedback.mockResolvedValueOnce({ delivery: Promise.resolve(false) })
     runtimeMessageListener?.(
       request,
       { url: browser.runtime.getURL("options.html") },
       accepted,
     )
     await vi.waitFor(() =>
-      expect(accepted).toHaveBeenCalledWith({ success: true }),
+      expect(accepted).toHaveBeenCalledWith({
+        success: true,
+        presented: false,
+      }),
     )
     expect(openFeedback).toHaveBeenCalledWith(request.url, request.hint)
     const dismissed = vi.fn()
