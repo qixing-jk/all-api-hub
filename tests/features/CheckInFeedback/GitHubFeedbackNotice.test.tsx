@@ -519,6 +519,134 @@ it("fills once, clears the pending report and keeps undo from touching user edit
   expect(screen.queryByText("Undo insertion")).not.toBeInTheDocument()
 })
 
+it("refuses expired, empty and misdirected guidance", async () => {
+  const editor = setup()
+  expect(await showGitHubFeedbackHint({ ...hint, expiresAt: Date.now() })).toBe(
+    false,
+  )
+  expect(await showGitHubFeedbackHint({ ...hint, feedback: "" })).toBe(false)
+  vi.stubGlobal("location", new URL("https://github.com/login"))
+  expect(await showGitHubFeedbackHint(hint)).toBe(false)
+  expect(editor).toHaveValue("")
+})
+
+it("disables visible actions on navigation before the notice is removed", async () => {
+  const { editor } = await presentMirroredReport(119)
+  const writeText = vi.fn()
+  vi.stubGlobal("navigator", { clipboard: { writeText } })
+  vi.stubGlobal("location", new URL("https://github.com/login"))
+  fireEvent.click(screen.getByText("Find editor"))
+  fireEvent.click(screen.getByText("Copy full report"))
+  fireEvent.click(screen.getByText("Undo insertion"))
+  await advance(600)
+  expect(editor).not.toHaveFocus()
+  expect(writeText).not.toHaveBeenCalled()
+  expect(editor).toHaveValue(longReport)
+  expect(screen.queryByText("Find editor")).not.toBeInTheDocument()
+})
+
+it("falls back to manual copy if the draft disappears and clipboard access fails", async () => {
+  vi.useFakeTimers()
+  const editor = setup("draft")
+  await presentHint(120)
+  editor.remove()
+  fireEvent.click(screen.getByText("Append to draft"))
+  await advance(150)
+  vi.stubGlobal("navigator", {
+    clipboard: { writeText: vi.fn().mockRejectedValue(new Error("denied")) },
+  })
+  await act(async () => {
+    fireEvent.click(screen.getByText("Copy report again"))
+  })
+  expect(
+    screen.getByText(accountDialog.checkInFeedback.githubCopyFailed),
+  ).toBeVisible()
+})
+
+it("does not append a separator to an empty remount or restore a withdrawn notice", async () => {
+  vi.useFakeTimers()
+  const editor = setup("draft")
+  await presentHint(121)
+  editor.value = ""
+  fireEvent.click(screen.getByText("Append to draft"))
+  expect(editor).toHaveValue("details")
+  expect(screen.getByText("Append to draft")).toBeDisabled()
+  await act(async () => {
+    await showGitHubFeedbackHint({ withdraw: true })
+  })
+  await advance(500)
+  expect(screen.queryByText("Find editor")).not.toBeInTheDocument()
+})
+
+it("recognizes textarea line endings on insertion and undo", async () => {
+  vi.useFakeTimers()
+  const editor = setup()
+  await act(async () => {
+    const pending = showGitHubFeedbackHint({ ...hint, feedback: "a\r\nb\rc" })
+    await vi.advanceTimersByTimeAsync(6000)
+    await pending
+  })
+  expect(editor).toHaveValue("a\nb\nc")
+  fireEvent.click(screen.getByText("Undo insertion"))
+  await advance(150)
+  expect(editor).toHaveValue("")
+})
+
+it("allows undo to retry cleanup after messaging and storage both failed", async () => {
+  const { editor } = await presentMirroredReport(122)
+  vi.mocked(sendRuntimeActionMessage)
+    .mockRejectedValueOnce(new Error("worker disconnected"))
+    .mockResolvedValueOnce({ success: false })
+  await advance(2500)
+  expect(sendRuntimeActionMessage).toHaveBeenCalledTimes(2)
+  fireEvent.click(screen.getByText("Undo insertion"))
+  await advance(150)
+  expect(editor).toHaveValue("")
+  expect(sendRuntimeActionMessage).toHaveBeenCalledTimes(3)
+})
+
+it("retries a rejected dismissal without replaying a cleared report", async () => {
+  const { editor } = await presentMirroredReport(117)
+  vi.mocked(sendRuntimeActionMessage).mockResolvedValueOnce({ success: false })
+  fireEvent.input(editor, { target: { value: "" } })
+  await advance(3000)
+  expect(sendRuntimeActionMessage).toHaveBeenCalledTimes(2)
+  expect(editor).toHaveValue("")
+})
+
+it.each([true, false])(
+  "does not misreport a rejected undo when withdrawn=%s",
+  async (withdrawn) => {
+    vi.useFakeTimers()
+    const editor = setup("draft")
+    await presentHint(118)
+    fireEvent.click(screen.getByText("Append to draft"))
+    await advance(150)
+    const appended = editor.value
+    editor.addEventListener(
+      "input",
+      () => {
+        editor.value = appended
+      },
+      { once: true },
+    )
+    fireEvent.click(screen.getByText("Undo append"))
+    if (withdrawn)
+      await act(async () => {
+        await showGitHubFeedbackHint({ withdraw: true })
+      })
+    await advance(150)
+    expect(editor).toHaveValue("draft\n\n---\n\ndetails")
+    expect(
+      screen.queryByText(accountDialog.checkInFeedback.githubHint),
+    ).not.toBeInTheDocument()
+    if (withdrawn)
+      expect(screen.queryByText(/could not undo/i)).not.toBeInTheDocument()
+    else expect(screen.getByText(/could not undo/i)).toBeVisible()
+    expect(screen.queryByText("Append to draft")).not.toBeInTheDocument()
+  },
+)
+
 it("appends only on request and restores the exact draft on undo", async () => {
   const editor = setup("  text ")
   await act(async () => {

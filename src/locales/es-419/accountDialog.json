@@ -181,6 +181,8 @@
     "githubReview": "Revisa el informe en la descripción del problema. Quita los datos privados y agrega detalles antes de enviar.",
     "githubUndo": "Deshacer",
     "githubUndoAppend": "Deshacer",
+    "githubUndoFailed": "All API Hub · No se pudo deshacer",
+    "githubUndoFailedHint": "Revisa el editor. Si el informe sigue ahí, elimínalo manualmente.",
     "includeAddress": "Incluir dirección del sitio",
     "intro": "Reporta un problema de check-in o solicita compatibilidad con un sitio. La información de apoyo se recopila automáticamente.",
     "issueTitle": "[Check-in]",

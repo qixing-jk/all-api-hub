@@ -181,6 +181,8 @@
     "githubReview": "Review the diagnostic report in “Problem description or extension feedback”. Remove private information and add any details before submitting.",
     "githubUndo": "Undo insertion",
     "githubUndoAppend": "Undo append",
+    "githubUndoFailed": "All API Hub · Could not undo",
+    "githubUndoFailedHint": "Check the editor. If the report is still there, remove it manually.",
     "includeAddress": "Include site address",
     "intro": "Report a check-in problem or request site support. Supporting information is collected automatically.",
     "issueTitle": "[Check-in]",

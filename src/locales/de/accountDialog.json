@@ -181,6 +181,8 @@
     "githubReview": "Prüfe den Diagnosebericht in der Problembeschreibung. Entferne private Daten und ergänze bei Bedarf Details vor dem Absenden.",
     "githubUndo": "Rückgängig",
     "githubUndoAppend": "Rückgängig",
+    "githubUndoFailed": "All API Hub · Rückgängig machen fehlgeschlagen",
+    "githubUndoFailedHint": "Prüfe den Text im Editor. Entferne den Bericht manuell, falls er noch vorhanden ist.",
     "includeAddress": "Website-Adresse hinzufügen",
     "intro": "Melde ein Check-in-Problem oder bitte um Website-Unterstützung. Ergänzende Informationen werden automatisch gesammelt.",
     "issueTitle": "[Check-in]",

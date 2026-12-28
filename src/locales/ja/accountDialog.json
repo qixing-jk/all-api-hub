@@ -181,6 +181,8 @@
     "githubReview": "問題の説明欄に診断レポートを入力しました。個人情報を確認し、必要な説明を追加してから送信してください。",
     "githubUndo": "入力を取り消す",
     "githubUndoAppend": "追記を取り消す",
+    "githubUndoFailed": "All API Hub · 元に戻せませんでした",
+    "githubUndoFailedHint": "入力欄を確認し、レポートが残っている場合は手動で削除してください。",
     "includeAddress": "サイトのアドレスを含める",
     "intro": "チェックインの問題やサイト対応の要望を記入してください。補助情報は自動で収集されます。",
     "issueTitle": "[チェックイン]",

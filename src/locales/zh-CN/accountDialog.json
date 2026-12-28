@@ -181,6 +181,8 @@
     "githubReview": "已将诊断报告填入「问题描述或扩展反馈」。请检查隐私信息，补充说明后再提交。",
     "githubUndo": "撤回本次填入",
     "githubUndoAppend": "撤回本次追加",
+    "githubUndoFailed": "All API Hub · 撤回失败",
+    "githubUndoFailedHint": "请检查编辑框。如果报告仍在，请手动删除。",
     "includeAddress": "附带站点地址",
     "intro": "描述签到问题或申请站点支持，辅助信息会自动收集。",
     "issueTitle": "[签到反馈]",

@@ -1761,6 +1761,49 @@ describe("check-in feedback workflow", () => {
     write.mockRestore()
   })
 
+  it("does not suggest reopening GitHub after the page confirms delivery", async () => {
+    const user = userEvent.setup()
+    render(
+      wrap(<CheckInFeedbackDialog source={{ snapshot }} onClose={vi.fn()} />),
+    )
+    await user.click(await screen.findByLabelText("What happened? (optional)"))
+    await user.paste("extra ".repeat(1200))
+    vi.mocked(sendRuntimeActionMessage).mockResolvedValueOnce({
+      success: true,
+      presented: true,
+    })
+    const copy = accountDialogLocale.checkInFeedback
+    await user.click(screen.getByRole("button", { name: copy.copyAndOpen }))
+    expect(await screen.findByText(copy.paste)).toBeVisible()
+    expect(
+      screen.queryByRole("button", { name: copy.githubRetry }),
+    ).not.toBeInTheDocument()
+  })
+
+  it("discards a late delivery failure after the report changes", async () => {
+    const user = userEvent.setup()
+    render(
+      wrap(<CheckInFeedbackDialog source={{ snapshot }} onClose={vi.fn()} />),
+    )
+    const notes = await screen.findByLabelText("What happened? (optional)")
+    await user.click(notes)
+    await user.paste("extra ".repeat(1200))
+    let fail!: () => void
+    vi.mocked(sendRuntimeActionMessage).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          fail = () => resolve({ success: true, presented: false })
+        }),
+    )
+    const copy = accountDialogLocale.checkInFeedback
+    await user.click(screen.getByRole("button", { name: copy.copyAndOpen }))
+    await user.type(notes, "new")
+    expect(notes).toHaveValue("extra ".repeat(1200) + "new")
+    await act(async () => fail())
+    expect(screen.queryByText(copy.githubHint)).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: copy.copyAndOpen })).toBeEnabled()
+  })
+
   it("offers another copy with conditional instructions if delivery is unconfirmed", async () => {
     const user = userEvent.setup()
     render(

@@ -181,6 +181,8 @@
     "githubReview": "Kiểm tra báo cáo trong phần mô tả vấn đề. Xóa thông tin riêng tư và bổ sung chi tiết trước khi gửi.",
     "githubUndo": "Hoàn tác điền",
     "githubUndoAppend": "Hủy thêm",
+    "githubUndoFailed": "All API Hub · Không thể hoàn tác",
+    "githubUndoFailedHint": "Kiểm tra ô nhập liệu. Nếu báo cáo vẫn còn, hãy xóa thủ công.",
     "includeAddress": "Kèm địa chỉ trang web",
     "intro": "Báo cáo vấn đề điểm danh hoặc yêu cầu hỗ trợ trang web. Thông tin bổ sung được thu thập tự động.",
     "issueTitle": "[Điểm danh]",

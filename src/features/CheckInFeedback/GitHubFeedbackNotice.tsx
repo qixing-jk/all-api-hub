@@ -24,7 +24,7 @@ import { sendRuntimeActionMessage } from "~/utils/browser/runtimeMessages"
 
 type Presentation = Exclude<GitHubFeedbackHintPresentation, { withdraw: true }>
 type Insertion = { before: string; after: string; edited?: boolean }
-type Result = "draft" | "fallback" | Insertion
+type Result = "draft" | "fallback" | "undoFailed" | Insertion
 const toastId = "checkin-feedback-paste"
 let active: { expiresAt: number; dispose: () => void } | undefined
 
@@ -44,7 +44,11 @@ export async function showGitHubFeedbackHint(
     return false
   if (active?.expiresAt === hint.expiresAt) return true
   active?.dispose()
-  return startDelivery(hint)
+  // A textarea exposes LF even when the copied diagnostics contain CRLF.
+  return startDelivery({
+    ...hint,
+    feedback: hint.feedback.replace(/\r\n?/g, "\n"),
+  })
 }
 
 /** One delivery owns both the early acknowledgement and later page actions. */
@@ -52,6 +56,7 @@ function startDelivery(hint: Presentation) {
   const insertion = { before: "", after: hint.feedback }
   let automatic = true
   let pending = true
+  let retiring = false
   let unwatch: (() => void) | undefined
   const delivery = { expiresAt: hint.expiresAt, dispose }
   active = delivery
@@ -74,13 +79,17 @@ function startDelivery(hint: Presentation) {
   }
 
   /** End replay on reload without removing the page-local copy or actions. */
-  function retire() {
-    if (!pending) return
-    pending = false
-    void sendRuntimeActionMessage(
-      { action: RuntimeActionIds.DismissCheckInFeedbackHint },
-      { maxAttempts: 1 },
-    ).catch(() => {})
+  async function retire() {
+    if (!pending || retiring) return
+    retiring = true
+    for (let attempt = 0; attempt < 2 && pending; attempt++) {
+      const result = await sendRuntimeActionMessage<{ success: boolean }>(
+        { action: RuntimeActionIds.DismissCheckInFeedbackHint },
+        { maxAttempts: 1 },
+      ).catch(() => undefined)
+      pending = !result?.success
+    }
+    retiring = false
   }
 
   /** Replace the same notice, including its current action snapshot. */
@@ -93,7 +102,7 @@ function startDelivery(hint: Presentation) {
         current={current}
         onChange={() => change(result)}
         onClose={() => {
-          retire()
+          void retire()
           dispose()
         }}
       />,
@@ -118,11 +127,11 @@ function startDelivery(hint: Presentation) {
           : "replaced"
         : outcome
     const filled = state === "filled" || state === "edited"
-    if (filled || state === "cleared") retire()
+    if (filled || state === "cleared") void retire()
     if (filled) present({ ...snapshot, edited: state === "edited" })
     else
       present(state === "draft" || state === "replaced" ? "draft" : "fallback")
-    if (!pending && !filled && state !== "replaced") return
+    if ((!pending || retiring) && !filled && state !== "replaced") return
     unwatch = watchFeedbackEdits((edit, value) => {
       if (edit === "cleared" || (filled && edit !== state))
         settle(edit, snapshot)
@@ -134,7 +143,7 @@ function startDelivery(hint: Presentation) {
 
   /** Undo ends replay immediately, even if the host remounts during readback. */
   async function change(result: Result) {
-    if (!current() || result === "fallback") return
+    if (!current() || result === "fallback" || result === "undoFailed") return
     automatic = false
     unwatch?.()
     const editor = findFeedbackEditor()
@@ -146,11 +155,15 @@ function startDelivery(hint: Presentation) {
         : hint.feedback
       settle(await writeFeedback(editor, after), { before, after })
     } else {
-      retire()
+      void retire()
       if (result.edited || editor?.value !== result.after)
         return settle("fallback")
       const restored = await writeFeedback(editor, result.before)
-      settle(restored === "filled" && result.before ? "draft" : "fallback")
+      if (restored !== "filled") {
+        if (current()) present("undoFailed")
+        return
+      }
+      settle(result.before ? "draft" : "fallback")
     }
   }
 
@@ -189,6 +202,7 @@ function GitHubFeedbackNotice({
   const [copyStatus, setCopyStatus] = useState<string>()
   const filled = typeof result === "object"
   const draft = result === "draft"
+  const undoFailed = result === "undoFailed"
 
   /** Disable repeat clicks while the host reflects the requested change. */
   async function changeDraft() {
@@ -211,13 +225,15 @@ function GitHubFeedbackNotice({
       setCopyStatus(t("checkInFeedback.githubCopyFailed"))
     }
   }
-  const title = filled
-    ? result.before
-      ? t("checkInFeedback.githubAppended")
-      : t("checkInFeedback.githubFilled")
-    : draft
-      ? t("checkInFeedback.githubDraft")
-      : t("checkInFeedback.githubHintTitle")
+  const title = undoFailed
+    ? t("checkInFeedback.githubUndoFailed")
+    : filled
+      ? result.before
+        ? t("checkInFeedback.githubAppended")
+        : t("checkInFeedback.githubFilled")
+      : draft
+        ? t("checkInFeedback.githubDraft")
+        : t("checkInFeedback.githubHintTitle")
   return (
     <ContentNotice
       title={title}
@@ -238,12 +254,12 @@ function GitHubFeedbackNotice({
             </ContentNoticeAction>
           )}
           <ContentNoticeAction
-            variant={filled || draft ? "secondary" : "default"}
+            variant={result === "fallback" ? "default" : "secondary"}
             onClick={() => void copy()}
           >
-            {filled || draft
-              ? t("checkInFeedback.githubCopy")
-              : t("checkInFeedback.githubRecopy")}
+            {result === "fallback"
+              ? t("checkInFeedback.githubRecopy")
+              : t("checkInFeedback.githubCopy")}
           </ContentNoticeAction>
           {draft && (
             <ContentNoticeAction
@@ -253,7 +269,7 @@ function GitHubFeedbackNotice({
               {t("checkInFeedback.githubAppend")}
             </ContentNoticeAction>
           )}
-          {filled && (
+          {(filled || undoFailed) && (
             <ContentNoticeAction
               onClick={() => {
                 if (!current()) return
@@ -269,13 +285,15 @@ function GitHubFeedbackNotice({
       }
     >
       <p>
-        {filled
-          ? result.before
-            ? t("checkInFeedback.githubAppendedHint")
-            : t("checkInFeedback.githubReview")
-          : draft
-            ? t("checkInFeedback.githubDraftHint")
-            : t("checkInFeedback.githubHint")}
+        {undoFailed
+          ? t("checkInFeedback.githubUndoFailedHint")
+          : filled
+            ? result.before
+              ? t("checkInFeedback.githubAppendedHint")
+              : t("checkInFeedback.githubReview")
+            : draft
+              ? t("checkInFeedback.githubDraftHint")
+              : t("checkInFeedback.githubHint")}
       </p>
       {copyStatus && <p role="status">{copyStatus}</p>}
     </ContentNotice>

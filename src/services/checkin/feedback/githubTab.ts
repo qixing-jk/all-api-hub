@@ -37,6 +37,20 @@ const keyForTab = (tabId: number) =>
 // The actual handoff survives worker suspension independently in storage.session.
 const acknowledgements = new Map<number, (presented?: boolean) => void>()
 
+// Cancel unsent retries and stale storage reads as soon as dismissal starts.
+// Keep the cancellation until tab closure even if session removal fails.
+const replays = new Map<number, AbortController>()
+
+/** Share cancellation between tab updates and the content script's dismissal. */
+function replayForTab(tabId: number) {
+  let replay = replays.get(tabId)
+  if (!replay) {
+    replay = new AbortController()
+    replays.set(tabId, replay)
+  }
+  return replay
+}
+
 /** Bound the wait for an acknowledgement while GitHub loads. */
 function waitForPresentation(tabId: number) {
   return new Promise<boolean | undefined>((resolve) => {
@@ -74,6 +88,7 @@ export async function openCheckInFeedbackIssueTab(
   if (typeof tab?.id !== "number")
     throw new Error("Feedback tab was not created")
   const key = keyForTab(tab.id)
+  replays.delete(tab.id)
   const expiresAt = Date.now() + CHECKIN_FEEDBACK_ISSUE_LIMITS.hintLifetimeMs
   let armed =
     hasAlarmsAPI() &&
@@ -102,8 +117,14 @@ export async function openCheckInFeedbackIssueTab(
   }
 }
 
-/** Removing one independent tab key requires no read-modify-write transaction. */
+/** Stop replay synchronously, including while the session write is pending. */
 export async function dismissCheckInFeedbackTabHint(tabId: number) {
+  replayForTab(tabId).abort()
+  await removeStoredHint(tabId)
+}
+
+/** Removing one independent tab key requires no read-modify-write transaction. */
+async function removeStoredHint(tabId: number) {
   await removeSessionStorageValues(keyForTab(tabId))
   if (hasAlarmsAPI()) await clearAlarm(keyForTab(tabId)).catch(() => {})
 }
@@ -151,13 +172,16 @@ async function showHint(tabId: number, url: string, signal: AbortSignal) {
     await dismissCheckInFeedbackTabHint(tabId)
     return
   }
+  if (signal.aborted) return
+  const retrySignal = replayForTab(tabId).signal
+  if (retrySignal.aborted) return
   const result = await sendTabMessageWithRetry<{ presented: boolean }>(
     tabId,
     {
       action: RuntimeActionIds.ContentCheckInFeedbackHint,
       hint: { ...pending.hint, expiresAt: pending.expiresAt },
     },
-    { frameId: 0, maxAttempts: 3, abortSignal: signal },
+    { frameId: 0, maxAttempts: 3, abortSignal: signal, retrySignal },
   ).catch(() => undefined)
   if (!signal.aborted) acknowledgements.get(tabId)?.(result?.presented === true)
 }
@@ -198,7 +222,8 @@ export function setupCheckInFeedbackTabHints() {
   const stopRemoved = onTabRemoved((tabId) => {
     inFlight.get(tabId)?.controller.abort()
     acknowledgements.get(tabId)?.(false)
-    void dismissCheckInFeedbackTabHint(tabId).catch(() => {})
+    replays.delete(tabId)
+    void removeStoredHint(tabId).catch(() => {})
   })
   return () => {
     stopExpiry?.()

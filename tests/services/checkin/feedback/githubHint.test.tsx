@@ -47,6 +47,48 @@ function renderGitHubRoot(loaded = false) {
   return root
 }
 
+it.each(["my draft", ""])(
+  "protects early input %j as the editor mounts",
+  async (value) => {
+    const pending = fillEmptyFeedback("report", () => true)
+    render(<textarea id="feedback" />)
+    const editor = findFeedbackEditor()!
+    fireEvent.input(editor, { target: { value } })
+    expect(await pending).toBe(value ? "draft" : "cleared")
+    expect(editor).toHaveValue(value)
+  },
+)
+
+it("gives up when the form never mounts", async () => {
+  vi.useFakeTimers()
+  const pending = fillEmptyFeedback("report", () => true)
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(await pending).toBe("fallback")
+})
+
+it("ignores other fields while waiting for a late feedback editor", async () => {
+  vi.useFakeTimers()
+  render(<input aria-label="summary" />)
+  const pending = fillEmptyFeedback("report", () => true)
+  const summary = screen.getByLabelText("summary")
+  fireEvent(summary, new Event("beforeinput", { bubbles: true }))
+  fireEvent.input(summary, { target: { value: "unrelated" } })
+  render(<textarea id="feedback" />)
+  await vi.advanceTimersByTimeAsync(100)
+  const editor = findFeedbackEditor()!
+  fireEvent.input(editor, { target: { value: "draft" } })
+  expect(await pending).toBe("draft")
+  expect(editor).toHaveValue("draft")
+})
+
+it("refuses writes to a detached editor", async () => {
+  const form = render(<textarea id="feedback" />)
+  const editor = findFeedbackEditor()!
+  form.unmount()
+  expect(await writeFeedback(editor, "report")).toBe("fallback")
+  expect(editor).toHaveValue("")
+})
+
 it("waits for the GitHub root commit, then fills the controlled editor without a fixed delay", async () => {
   vi.useFakeTimers()
   const root = renderGitHubRoot()
@@ -196,7 +238,7 @@ it("updates the uniquely labelled controlled editor, leaving adjacent fields alo
 })
 
 it("restores the original value after the host truncates a write", async () => {
-  render(<Form transform={(value) => value.slice(0, 5)} />)
+  render(<Form transform={(value) => value.slice(0, 9)} />)
   const editor = findFeedbackEditor()!
   fireEvent.change(editor, { target: { value: "draft" } })
   expect(await writeFeedback(editor, "draft and report")).toBe("fallback")

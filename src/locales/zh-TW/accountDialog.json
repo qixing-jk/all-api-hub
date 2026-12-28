@@ -181,6 +181,8 @@
     "githubReview": "已在「問題描述或擴充功能意見回饋」欄位填入診斷報告。請檢查隱私資訊，補充說明後再送出。",
     "githubUndo": "復原本次填入",
     "githubUndoAppend": "復原本次附加",
+    "githubUndoFailed": "All API Hub · 復原失敗",
+    "githubUndoFailedHint": "請檢查編輯框。如果報告仍在，請手動刪除。",
     "includeAddress": "附帶站點位址",
     "intro": "描述簽到問題或申請網站支援，輔助資訊會自動收集。",
     "issueTitle": "[簽到回饋]",

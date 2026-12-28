@@ -7,6 +7,7 @@ import {
   CHECKIN_FEEDBACK_ISSUE_URL,
 } from "~/services/checkin/feedback/githubIssue"
 import {
+  dismissCheckInFeedbackTabHint,
   openCheckInFeedbackIssueTab,
   setupCheckInFeedbackTabHints,
 } from "~/services/checkin/feedback/githubTab"
@@ -128,6 +129,8 @@ describe("GitHub feedback tab guidance", () => {
       expect.any(String),
       expect.objectContaining({ when: expect.any(Number) }),
     )
+    alarm({ name: "unrelated" })
+    expect(browser.storage.session.remove).not.toHaveBeenCalled()
     alarm({ name: create.mock.calls[0]![0] })
     await vi.waitFor(() => expect(Object.keys(values)).toHaveLength(0))
   })
@@ -155,13 +158,46 @@ describe("GitHub feedback tab guidance", () => {
   })
   it("does not retain a report when its expiry cannot be scheduled", async () => {
     vi.stubGlobal("browser", { ...browser, alarms: undefined })
+    cleanup = setupCheckInFeedbackTabHints()
     vi.mocked(browser.tabs.update).mockResolvedValueOnce({
       id: 73,
     } as browser.tabs.Tab)
     const { delivery } = await openCheckInFeedbackIssueTab(url, hint)
     expect(Object.keys(values)).toHaveLength(0)
     await expect(delivery).resolves.toBe(false)
+    removed(73)
+    expect(browser.storage.session.remove).toHaveBeenCalledOnce()
   })
+  it("removes the report and opens the tab without guidance if alarm creation fails", async () => {
+    vi.mocked(browser.alarms.create).mockRejectedValueOnce(
+      new Error("unavailable"),
+    )
+    vi.mocked(browser.tabs.update).mockResolvedValueOnce({
+      id: 73,
+    } as browser.tabs.Tab)
+    const { delivery } = await openCheckInFeedbackIssueTab(url, hint)
+    await expect(delivery).resolves.toBe(false)
+    expect(browser.tabs.update).toHaveBeenCalledWith(73, { url, active: true })
+    expect(values).toEqual({})
+    expect(browser.alarms.clear).toHaveBeenCalledOnce()
+  })
+
+  it("recovers on a later update after a session read fails", async () => {
+    cleanup = setupCheckInFeedbackTabHints()
+    const { delivery } = await openCheckInFeedbackIssueTab(url, hint)
+    vi.mocked(browser.storage.session.get).mockRejectedValueOnce(
+      new Error("unavailable"),
+    )
+    updated(73, { status: "complete" }, { url })
+    await vi.waitFor(() =>
+      expect(browser.storage.session.get).toHaveBeenCalledOnce(),
+    )
+    expect(browser.tabs.sendMessage).not.toHaveBeenCalled()
+    updated(73, { status: "complete" }, { url })
+    await expect(delivery).resolves.toBe(true)
+    expect(browser.tabs.sendMessage).toHaveBeenCalledOnce()
+  })
+
   it("clears the armed hint when navigation fails", async () => {
     vi.mocked(browser.tabs.update).mockRejectedValueOnce(
       new Error("navigation failed"),
@@ -176,6 +212,7 @@ describe("GitHub feedback tab guidance", () => {
     cleanup = setupCheckInFeedbackTabHints()
     await openCheckInFeedbackIssueTab(url, hint)
     updated(73, { status: "loading" }, { url })
+    updated(73, { url }, { status: "loading" })
     updated(73, { status: "complete" }, {})
     updated(73, { url: "invalid" }, {})
     updated(73, { url: "about:blank" }, {})
@@ -269,6 +306,28 @@ describe("GitHub feedback tab guidance", () => {
     await openCheckInFeedbackIssueTab(url, hint)
     expect(browser.tabs.update).toHaveBeenCalledWith(73, { url, active: true })
   })
+  it("blocks reload while a user dismissal is pending or fails", async () => {
+    cleanup = setupCheckInFeedbackTabHints()
+    await openCheckInFeedbackIssueTab(url, hint)
+    let reject!: (error: Error) => void
+    vi.mocked(browser.storage.session.remove).mockImplementationOnce(
+      () =>
+        new Promise<void>((_, fail) => {
+          reject = fail
+        }),
+    )
+    const dismissal = dismissCheckInFeedbackTabHint(73)
+    updated(73, { status: "complete" }, { url })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    reject(new Error("storage unavailable"))
+    await expect(dismissal).rejects.toThrow("storage unavailable")
+    updated(73, { status: "complete" }, { url })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(browser.tabs.sendMessage).not.toHaveBeenCalled()
+    await dismissCheckInFeedbackTabHint(73)
+    expect(Object.keys(values)).toHaveLength(0)
+  })
+
   it("does not restore a draft when a new form opens before removal finishes", async () => {
     cleanup = setupCheckInFeedbackTabHints()
     await openCheckInFeedbackIssueTab(url, hint)
@@ -278,6 +337,33 @@ describe("GitHub feedback tab guidance", () => {
     expect(
       JSON.stringify(vi.mocked(browser.tabs.sendMessage).mock.calls),
     ).not.toContain("diagnostics")
+  })
+  it("does not send a stale composer update after a new navigation", async () => {
+    cleanup = setupCheckInFeedbackTabHints()
+    await openCheckInFeedbackIssueTab(url, hint)
+    updated(73, { status: "complete" }, { url })
+    updated(73, { url: "https://example.org/" }, { status: "loading" })
+    await vi.waitFor(() => expect(values).toEqual({}))
+    expect(browser.tabs.sendMessage).not.toHaveBeenCalled()
+  })
+
+  it("cancels a pending retry when the user dismisses the notice", async () => {
+    vi.useFakeTimers()
+    try {
+      cleanup = setupCheckInFeedbackTabHints()
+      await openCheckInFeedbackIssueTab(url, hint)
+      vi.mocked(browser.tabs.sendMessage).mockRejectedValueOnce(
+        new Error("Receiving end does not exist"),
+      )
+      updated(73, { status: "complete" }, { url })
+      await vi.advanceTimersByTimeAsync(10)
+      await dismissCheckInFeedbackTabHint(73)
+      await vi.advanceTimersByTimeAsync(1500)
+      expect(browser.tabs.sendMessage).toHaveBeenCalledOnce()
+      expect(values).toEqual({})
+    } finally {
+      vi.useRealTimers()
+    }
   })
   it("does not retry a pending send into a different page after navigation", async () => {
     vi.useFakeTimers()

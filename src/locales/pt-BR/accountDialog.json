@@ -181,6 +181,8 @@
     "githubReview": "Confira o relatório na descrição do problema. Remova dados privados e adicione detalhes antes de enviar.",
     "githubUndo": "Desfazer",
     "githubUndoAppend": "Desfazer",
+    "githubUndoFailed": "All API Hub · Não foi possível desfazer",
+    "githubUndoFailedHint": "Confira o editor. Se o relatório ainda estiver lá, remova-o manualmente.",
     "includeAddress": "Incluir endereço do site",
     "intro": "Relate um problema de check-in ou solicite suporte para um site. As informações de apoio são coletadas automaticamente.",
     "issueTitle": "[Check-in]",

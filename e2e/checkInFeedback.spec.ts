@@ -974,6 +974,25 @@ test.describe("GitHub check-in composer", () => {
             .click()
           await expect(editor).toHaveValue(draft)
           await expect(hint.getByText(copy.githubDraft)).toBeVisible()
+          await hint.getByText(copy.githubAppend, { exact: true }).click()
+          await expect(hint.getByText(copy.githubAppended)).toBeVisible()
+          await editor.evaluate((field: HTMLTextAreaElement) => {
+            const appended = field.value
+            field.addEventListener(
+              "input",
+              () => {
+                field.value = appended
+              },
+              { once: true },
+            )
+          })
+          await hint.getByText(copy.githubUndoAppend, { exact: true }).click()
+          await expect(hint.getByText(copy.githubUndoFailedHint)).toBeVisible()
+          await expect(editor).toHaveValue(draft + "\n\n---\n\n" + feedback)
+          await expect(hint.getByText(copy.githubHint)).toHaveCount(0)
+          await hint.getByText(copy.githubLocate).click()
+          await expect(editor).toBeFocused()
+          await capture("undo-failed")
         } else {
           await expect(
             hint.getByText(copy.githubHint, { exact: true }),
