@@ -33,6 +33,7 @@ export const BATCH_VERIFY_ROW_SUMMARIES = {
   NoKey: "no-key",
   SecretUnavailable: "secret-unavailable",
   NoProbes: "no-probes",
+  InventoryOnly: "inventory-only",
   Results: "results",
   Failed: "failed",
   Stopped: "stopped",

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 
 import { InlineMessage, NoticeActionButton } from "~/components/ui"
 import type { VerificationModelSwitch } from "~/features/Verification/api/useVerificationModelSwitch"
+import { useVerificationModel } from "~/features/Verification/api/VerificationModelContext"
 import {
   pickDefaultVerificationModelId,
   type ApiVerificationApiType,
@@ -128,6 +129,7 @@ export function VerificationModelFeedback({
   variants,
 }: ModelCheckProps & { variants?: string[] }) {
   const { t } = useTranslation("aiApiVerification")
+  const modelsOnly = useVerificationModel()?.modelsOnly
   const id = modelId.trim()
   const protocol = getApiVerificationApiTypeLabel(t, apiType)
   const args = {
@@ -163,9 +165,13 @@ export function VerificationModelFeedback({
           role={failed ? "alert" : "status"}
           tone={failed ? "warning" : "neutral"}
         >
-          {failed
-            ? t("verifyDialog.modelCheck.failed", args)
-            : t("verifyDialog.modelCheck.empty", args)}{" "}
+          {modelsOnly
+            ? failed
+              ? t("verifyDialog.modelCheck.inventoryFailed", args)
+              : t("verifyDialog.summaries.noModelsReturned")
+            : failed
+              ? t("verifyDialog.modelCheck.failed", args)
+              : t("verifyDialog.modelCheck.empty", args)}{" "}
           {onRetry && (
             <NoticeActionButton disabled={disabled} onClick={onRetry}>
               {t("verifyDialog.modelCheck.retry")}
@@ -200,9 +206,11 @@ export function VerificationModelFeedback({
           ? t("modelsResult.truncated", { total: ids.length })
           : keySuggestions
             ? t("verifyDialog.modelCheck.notSuggested", args)
-            : variant && variant !== remembered
-              ? t("verifyDialog.modelCheck.variant", args)
-              : t("verifyDialog.modelCheck.missing", args)}
+            : modelsOnly
+              ? t("modelsResult.inventoryMissing", args)
+              : variant && variant !== remembered
+                ? t("verifyDialog.modelCheck.variant", args)
+                : t("verifyDialog.modelCheck.missing", args)}
         <div className="flex flex-wrap gap-x-3">
           {suggestion && suggestion !== remembered && (
             <NoticeActionButton

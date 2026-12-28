@@ -38,6 +38,7 @@
     "invalidItems_one": "Đã bỏ qua {{count}} mục không hợp lệ.",
     "invalidItems_other": "Đã bỏ qua {{count}} mục không hợp lệ.",
     "invalidProtocolResponse": "Không thể phân tích phản hồi theo giao thức {{protocol}}.",
+    "inventoryMissing": "{{model}} không có trong danh sách này.",
     "listingUnavailable": "Một số cổng tắt tính năng liệt kê mô hình nhưng vẫn cho phép gọi mô hình trực tiếp.",
     "localReference": "Dữ liệu tham khảo cục bộ",
     "locate": "Định vị",
@@ -209,6 +210,7 @@
     },
     "modalityNotice": {
       "image": "Đây là mô hình tạo hình ảnh; lệnh gọi thử nghiệm sẽ tiêu tốn hạn mức theo từng lượt.",
+      "modelsOnly": "Tiện ích chưa hỗ trợ kiểm tra khả năng tạo âm thanh hoặc video của mô hình này. Bạn chỉ có thể xem danh sách mô hình dùng được với khóa của mình. Lấy danh sách thành công không đảm bảo mô hình có thể tạo nội dung.",
       "quotaCost": "Tính theo lượt",
       "video": "Tạo video và đợi tối đa hai phút để phát. Dừng chỉ kết thúc việc chờ tại máy; tác vụ trên máy chủ có thể tiếp tục và phát sinh phí."
     },
@@ -218,6 +220,7 @@
       "empty": "{{protocol}} không trả về mô hình nào. Bạn vẫn có thể thử trực tiếp {{model}}.",
       "enhancementReset": "Việc đổi ứng dụng khách đã tắt mô phỏng CLI nâng cao.",
       "failed": "Không tải được danh sách mô hình {{protocol}}. Bạn vẫn có thể thử trực tiếp {{model}}.",
+      "inventoryFailed": "Không thể tải danh sách mô hình {{protocol}}.",
       "lastUsed": "Dùng lần trước",
       "loading": "Đã giữ {{model}}. Đang kiểm tra danh sách {{protocol}}…",
       "missing": "Không tìm thấy {{model}} trong danh sách {{protocol}}. Bạn vẫn có thể thử trực tiếp.",

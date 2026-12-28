@@ -35,6 +35,7 @@
     "input": "输入",
     "invalidItems": "已跳过 {{count}} 个无效条目。",
     "invalidProtocolResponse": "无法按 {{protocol}} 解析此响应。",
+    "inventoryMissing": "此列表中没有 {{model}}。",
     "listingUnavailable": "部分网关会禁用模型列表接口，但仍允许直接调用模型。",
     "localReference": "本地参考资料",
     "locate": "定位",
@@ -204,6 +205,7 @@
     },
     "modalityNotice": {
       "image": "此模型为图像生成模型，测试调用将按次产生额度消耗。",
+      "modelsOnly": "扩展暂不支持测试此模型的音视频生成。这里只能查询密钥可用的模型，查询成功不代表能生成音频或视频。",
       "quotaCost": "按次计费",
       "video": "生成视频并等待最多两分钟以供播放。停止只会结束本地等待；服务端任务可能继续并产生费用。"
     },
@@ -213,6 +215,7 @@
       "empty": "{{protocol}} 未返回模型，无法核对 {{model}}。仍可直接测试。",
       "enhancementReset": "切换客户端后已关闭增强 CLI 模拟。",
       "failed": "{{protocol}} 模型列表获取失败，无法核对 {{model}}。仍可直接测试。",
+      "inventoryFailed": "无法加载 {{protocol}} 模型列表。",
       "lastUsed": "上次使用",
       "loading": "已保留 {{model}}，正在核对 {{protocol}} 模型列表…",
       "missing": "{{protocol}} 列表中未找到 {{model}}，仍可直接测试。",

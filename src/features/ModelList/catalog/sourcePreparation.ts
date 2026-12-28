@@ -118,7 +118,20 @@ export function prepareModelListSource(
   const providerCatalogFallback = isProviderCatalogFallback(pricing)
   const items = pricing.data.map((model): PreparedModelListItem => ({
     model,
-    source,
+    source:
+      isAccount && model.verification
+        ? {
+            ...source,
+            capabilities: {
+              ...source.capabilities,
+              ...model.verification,
+              // Listing one key's inventory cannot verify each model in a batch.
+              ...(model.verification.modelsOnly && {
+                supportsBatchCredentialVerification: false,
+              }),
+            },
+          }
+        : source,
     sourceIdentity,
     groupRatios,
     offerScopeKind,

@@ -14,6 +14,8 @@
  * - The Web Locks API coordinates across contexts for the same `lockName`.
  */
 
+import { STORAGE_LOCKS } from "~/services/core/storageKeys"
+
 type QueueTail = { done: Promise<void>; pending?: symbol }
 const inMemoryQueues = new Map<string, QueueTail>()
 
@@ -75,6 +77,10 @@ export async function withExtensionStorageWriteLock<T>(
       ): Promise<T>
     }
     const asyncLocks = maybeLocks as AsyncLockManager
+    // Submit history mutations directly to the browser FIFO. A local queue
+    // in front of it lets a later tab's deletion overtake an accepted save.
+    if (lockName === STORAGE_LOCKS.API_VERIFICATION_HISTORY)
+      return asyncLocks.request(lockName, { mode: "exclusive" }, () => work())
     return runWithInMemoryQueue(() =>
       asyncLocks.request(lockName, { mode: "exclusive" }, () => work()),
     )

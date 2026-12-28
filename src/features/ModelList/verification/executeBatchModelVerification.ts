@@ -21,6 +21,7 @@ import type { AccountBatchVerifyModelItem } from "~/features/ModelList/verificat
 import { collectAccountRuntimeKeySecrets } from "~/services/accounts/keys/accountRuntimeKeys"
 import type { AccountRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
 import { AccountRuntimeKeySecretUnavailableError } from "~/services/accounts/utils/apiServiceRequest"
+import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { MODEL_LIST_SOURCE_IDENTITY_KINDS } from "~/services/modelCatalog/sourceIdentity"
 import { resolveProductAnalyticsErrorCategoryFromError } from "~/services/productAnalytics/actions"
 import { type ProductAnalyticsErrorCategory } from "~/services/productAnalytics/contracts"
@@ -117,6 +118,12 @@ export async function executeBatchModelVerification(
     modelId: item.modelId,
     supportedEndpointTypes: item.supportedEndpointTypes,
   })
+  const separateInventory =
+    isAccountBatchVerifyModelItem(item) &&
+    getSiteTypeCapabilities(item.source.account.siteType).account
+      ?.verifyCatalogModelsIndividually
+  const countsForModel = (id: ApiVerificationProbeId) =>
+    !separateInventory || id !== API_VERIFICATION_PROBE_IDS.Models
 
   try {
     credentials =
@@ -234,7 +241,10 @@ export async function executeBatchModelVerification(
           latencyMs: getRowLatency(results),
         })
 
-        if (result.status === API_VERIFICATION_PROBE_STATUSES.Fail) {
+        if (
+          countsForModel(result.id) &&
+          result.status === API_VERIFICATION_PROBE_STATUSES.Fail
+        ) {
           const category =
             resolveProductAnalyticsErrorCategoryFromProbeResult(result)
           recordFailureCategory(category)
@@ -289,9 +299,10 @@ export async function executeBatchModelVerification(
           latencyMs: getRowLatency(results),
         })
 
-        const category =
-          resolveProductAnalyticsErrorCategoryFromError(probeError)
-        recordFailureCategory(category)
+        if (countsForModel(probe.id))
+          recordFailureCategory(
+            resolveProductAnalyticsErrorCategoryFromError(probeError),
+          )
       }
     }
 
@@ -299,18 +310,22 @@ export async function executeBatchModelVerification(
       return undefined
     }
 
-    const status = deriveBatchVerifyRowStatus(results)
+    // Keep every probe visible, but use the same model evidence for totals and history.
+    const modelResults = results.filter((result) => countsForModel(result.id))
+    const status = deriveBatchVerifyRowStatus(modelResults)
     const latencyMs = getRowLatency(results)
 
     publish({
       status,
       latencyMs,
-      summary: BATCH_VERIFY_ROW_SUMMARIES.Results,
+      summary: modelResults.length
+        ? BATCH_VERIFY_ROW_SUMMARIES.Results
+        : BATCH_VERIFY_ROW_SUMMARIES.InventoryOnly,
       results,
       runtimeKeyName: credentials.runtimeKeyName,
     })
 
-    await persistResult(item, apiType, results).catch((error) => {
+    await persistResult(item, apiType, modelResults).catch((error) => {
       logger.error("Failed to persist batch verification result", {
         modelId: item.modelId,
         error,
@@ -341,9 +356,11 @@ export async function executeBatchModelVerification(
     })
 
     const diagnostics = buildSafeProbeFailureDiagnostics(error, message)
+    // A setup error precedes every probe. Prefer a selected model check
+    // regardless of when the user picked the independent inventory request.
     const probeId = getFirstApplicableProbeId(
       apiType,
-      selectedProbeIds,
+      selectedProbeIds.filter(countsForModel),
       modality,
     )
     const result: ApiVerificationProbeResult = {
@@ -361,6 +378,15 @@ export async function executeBatchModelVerification(
         (message ? undefined : "verifyDialog.errors.unexpected"),
     }
     const errorCategory = resolveProductAnalyticsErrorCategoryFromError(error)
+    if (!countsForModel(probeId)) {
+      publish({
+        status: BATCH_VERIFY_ROW_STATUSES.SKIPPED,
+        latencyMs: result.latencyMs,
+        summary: BATCH_VERIFY_ROW_SUMMARIES.InventoryOnly,
+        results: [result],
+      })
+      return BATCH_VERIFY_ROW_STATUSES.SKIPPED
+    }
     recordFailureCategory(errorCategory)
     await persistResult(item, apiType, [result]).catch((persistError) => {
       logger.error("Failed to persist batch verification failure", {

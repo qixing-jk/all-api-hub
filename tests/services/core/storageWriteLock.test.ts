@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { STORAGE_LOCKS } from "~/services/core/storageKeys"
+import { withExtensionStorageWriteLock as write } from "~/services/core/storageWriteLock"
+import { createDeferred } from "~~/tests/test-utils/deferred"
+
 describe("storageWriteLock", () => {
   afterEach(() => {
     vi.restoreAllMocks()
@@ -7,9 +11,8 @@ describe("storageWriteLock", () => {
   })
 
   it("serializes same-lock work with the in-memory queue when Web Locks are unavailable", async () => {
-    const { withExtensionStorageWriteLock } = await import(
-      "~/services/core/storageWriteLock"
-    )
+    const { withExtensionStorageWriteLock } =
+      await import("~/services/core/storageWriteLock")
 
     const events: string[] = []
     let releaseFirst: (() => void) | undefined
@@ -44,6 +47,30 @@ describe("storageWriteLock", () => {
     ])
   })
 
+  it("submits verification writes to Web Locks in acceptance order across tabs", async () => {
+    const lock = STORAGE_LOCKS.API_VERIFICATION_HISTORY
+    const gate = createDeferred<void>()
+    const events: string[] = []
+    let tail = Promise.resolve()
+    const request = (
+      _name: string,
+      _options: LockOptions,
+      run: () => Promise<void>,
+    ) => (tail = tail.then(run))
+    vi.stubGlobal("navigator", { locks: { request } })
+    const first = write(lock, () => gate.promise)
+    const save = write(lock, async () => {
+      events.push("save")
+    })
+    await Promise.resolve()
+    const clear = request(lock, { mode: "exclusive" }, async () => {
+      events.push("other tab clear")
+    })
+    gate.resolve()
+    await Promise.all([first, save, clear])
+    expect(events).toEqual(["save", "other tab clear"])
+  })
+
   it.each([false, true])(
     "uses Web Locks with requireCrossContext=%s",
     async (requireCrossContext) => {
@@ -62,9 +89,8 @@ describe("storageWriteLock", () => {
         locks: { request },
       }
 
-      const { withExtensionStorageWriteLock } = await import(
-        "~/services/core/storageWriteLock"
-      )
+      const { withExtensionStorageWriteLock } =
+        await import("~/services/core/storageWriteLock")
 
       const result = await withExtensionStorageWriteLock(
         "prefs",
@@ -96,9 +122,8 @@ describe("storageWriteLock", () => {
       locks: {},
     }
 
-    const { withExtensionStorageWriteLock } = await import(
-      "~/services/core/storageWriteLock"
-    )
+    const { withExtensionStorageWriteLock } =
+      await import("~/services/core/storageWriteLock")
 
     await expect(
       withExtensionStorageWriteLock("prefs", async () => "done"),

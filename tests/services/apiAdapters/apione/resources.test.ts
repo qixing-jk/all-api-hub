@@ -148,9 +148,23 @@ it.each(["test_example", "test_example..."])(
     const differs = (key: string) =>
       hasAssociatedProfileKeyMismatch(locator, item, key)
 
+    expect(item.maskedLabel).toBe(`${prefix}••••abcd`)
     expect(differs("test_example_hidden_abcd")).toBe(false)
     expect(differs("test_changed_hidden_abcd")).toBe(true)
     expect(differs("test_example_hidden_wxyz")).toBe(true)
+  },
+)
+
+it.each(["all", "allowlist"])(
+  "keeps APIONE %s access separate from suggested verification targets",
+  async (modelAccessMode) => {
+    listed = { modelAccessMode, allowedModels: ["other-model"] }
+    const keys = await (await open()).openCollection("account")
+    const item = (await keys.list()).items[0]!
+    expect(item.runtimeKey?.modelAccess).toMatchObject({
+      allowedModelIds: modelAccessMode === "allowlist" ? ["other-model"] : null,
+      suggestedModelIds: [],
+    })
   },
 )
 

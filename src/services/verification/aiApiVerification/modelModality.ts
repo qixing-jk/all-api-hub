@@ -22,6 +22,10 @@ export const MODEL_TEST_MODALITIES = {
 export type ModelTestModality =
   (typeof MODEL_TEST_MODALITIES)[keyof typeof MODEL_TEST_MODALITIES]
 
+/** A key inventory check is independent of the model's generation modality. */
+export const MODELS_ONLY = "models-only"
+export type ModelProbeScope = ModelTestModality | typeof MODELS_ONLY
+
 export interface ModelModalityResolutionContext {
   modelId: string
   supportedEndpointTypes?: string[]
@@ -234,14 +238,16 @@ const MODALITY_PROBE_IDS: Record<
  * Returns the probe definitions appropriate for the model's test modality.
  */
 export function getProbesForModality(
-  modality: ModelTestModality = MODEL_TEST_MODALITIES.Text,
+  modality: ModelProbeScope = MODEL_TEST_MODALITIES.Text,
   apiType: ApiVerificationApiType = API_TYPES.OPENAI_COMPATIBLE,
 ): ApiVerificationProbeDefinition[] {
+  const inventory = {
+    id: API_VERIFICATION_PROBE_IDS.Models,
+    requiresModelId: false,
+  } as const
+  if (modality === MODELS_ONLY) return [inventory]
   const probeId = MODALITY_PROBE_IDS[modality]
   return probeId
-    ? [
-        { id: API_VERIFICATION_PROBE_IDS.Models, requiresModelId: false },
-        { id: probeId, requiresModelId: true },
-      ]
+    ? [inventory, { id: probeId, requiresModelId: true }]
     : getApiVerificationProbeDefinitions(apiType)
 }

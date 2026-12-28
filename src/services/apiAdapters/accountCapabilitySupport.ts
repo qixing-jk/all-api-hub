@@ -13,6 +13,7 @@ const ACCOUNT_SITE_CAPABILITY_INVENTORY = {
   modelCatalog: true,
   providerModelCatalog: true,
   modelPricing: true,
+  verifyCatalogModelsIndividually: true,
   data: true,
   persistence: true,
   bootstrap: true,
@@ -111,8 +112,7 @@ export function resolveAccountUserFeatureAvailability<
   capabilities: SiteTypeCapabilities,
 ): AccountUserFeatureAvailability<K> {
   const capability = ACCOUNT_USER_FEATURE_SELECTORS[feature](capabilities) as
-    | AccountUserFeatureCapabilityMap[K]
-    | undefined
+    AccountUserFeatureCapabilityMap[K] | undefined
 
   if (!capability) {
     return {

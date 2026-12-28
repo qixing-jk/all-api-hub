@@ -6,9 +6,16 @@ import {
   type ApiVerificationMode,
   type ApiVerificationProbeId,
   type ApiVerificationProbeResult,
-  type ModelTestModality,
+  type ModelProbeScope,
 } from "~/services/verification/aiApiVerification"
 import type { ApiVerificationHistorySummary } from "~/services/verification/verificationResultHistory"
+
+/** Start a probe without carrying over a previous key's result or progress. */
+export function createIdleProbe(
+  definition: ProbeItemState["definition"],
+): ProbeItemState {
+  return { definition, isRunning: false, attempts: 0, result: null }
+}
 
 /**
  * Build the probe list state for the selected API type and model modality.
@@ -17,7 +24,8 @@ import type { ApiVerificationHistorySummary } from "~/services/verification/veri
 export function buildProbeState(
   apiType: ApiVerificationApiType,
   persistedSummary?: ApiVerificationHistorySummary | null,
-  modality?: ModelTestModality,
+  modality?: ModelProbeScope,
+  inventory?: ProbeItemState,
 ): ProbeItemState[] {
   const defs = getProbesForModality(modality, apiType)
   const persistedById = new Map(
@@ -25,28 +33,27 @@ export function buildProbeState(
   )
 
   return defs.map((definition): ProbeItemState => {
+    // The same key's live model list remains useful when switching models.
+    if (inventory?.definition.id === definition.id) return inventory
     const persistedProbe = persistedById.get(definition.id)
+    if (!persistedProbe) return createIdleProbe(definition)
     return {
-      definition,
-      isRunning: false,
-      attempts: 0,
-      ...(persistedProbe ? { historical: true } : {}),
-      result: persistedProbe
-        ? {
-            id: persistedProbe.id,
-            mode: persistedProbe.mode,
-            requestProfile: persistedProbe.requestProfile,
-            ...(persistedProbe.requestProfileEnhanced
-              ? { requestProfileEnhanced: true }
-              : {}),
-            status: persistedProbe.status,
-            latencyMs: persistedProbe.latencyMs,
-            metrics: persistedProbe.metrics,
-            summary: persistedProbe.summary,
-            summaryKey: persistedProbe.summaryKey,
-            summaryParams: persistedProbe.summaryParams,
-          }
-        : null,
+      ...createIdleProbe(definition),
+      historical: true,
+      result: {
+        id: persistedProbe.id,
+        mode: persistedProbe.mode,
+        requestProfile: persistedProbe.requestProfile,
+        ...(persistedProbe.requestProfileEnhanced
+          ? { requestProfileEnhanced: true }
+          : {}),
+        status: persistedProbe.status,
+        latencyMs: persistedProbe.latencyMs,
+        metrics: persistedProbe.metrics,
+        summary: persistedProbe.summary,
+        summaryKey: persistedProbe.summaryKey,
+        summaryParams: persistedProbe.summaryParams,
+      },
     }
   })
 }

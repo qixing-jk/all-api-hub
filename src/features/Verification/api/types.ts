@@ -1,3 +1,4 @@
+import type { ModelCatalogModel } from "~/services/modelCatalog/snapshot"
 import type {
   ApiVerificationProbeId,
   ApiVerificationProbeResult,
@@ -15,6 +16,8 @@ export type VerifyApiDialogProps = {
   account: DisplaySiteData
   initialRequestProfile?: ApiVerificationRequestProfile
   initialModelId?: string
+  initialModelsOnly?: boolean
+  modelCatalog?: readonly ModelCatalogModel[]
   initialSupportedEndpointTypes?: string[]
   modelEnableGroups?: string[]
   onManageModelKey?: () => void

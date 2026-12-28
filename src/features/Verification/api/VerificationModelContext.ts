@@ -6,6 +6,7 @@ export type VerificationModelOption = ModelOption
 
 export type VerificationModelContextValue = {
   modelId: string
+  modelsOnly?: boolean
   onModelChange: (modelId: string) => void
   options?: Array<string | VerificationModelOption>
   disabled?: boolean

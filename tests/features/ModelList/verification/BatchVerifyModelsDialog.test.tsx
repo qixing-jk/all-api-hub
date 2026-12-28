@@ -4,6 +4,7 @@ import type React from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
+import { MODEL_MANAGEMENT_SOURCE_KINDS } from "~/features/ModelList/catalog/modelManagementSources"
 import {
   getBatchVerifyModelCheckboxTestId,
   getBatchVerifyRowTestId,
@@ -31,9 +32,16 @@ import {
   PRODUCT_ANALYTICS_RESULTS,
   PRODUCT_ANALYTICS_SURFACE_IDS,
 } from "~/services/productAnalytics/contracts"
-import { API_TYPES } from "~/services/verification/aiApiVerification"
+import {
+  API_TYPES,
+  API_VERIFICATION_PROBE_IDS,
+  API_VERIFICATION_PROBE_STATUSES,
+} from "~/services/verification/aiApiVerification"
 import { AuthTypeEnum } from "~/types"
-import { buildNewApiRuntimeKey } from "~~/tests/test-utils/accountKeyFixtures"
+import {
+  buildApioneRuntimeKey,
+  buildNewApiRuntimeKey,
+} from "~~/tests/test-utils/accountKeyFixtures"
 import { buildNewApiToken } from "~~/tests/test-utils/factories"
 import { testI18n } from "~~/tests/test-utils/i18n"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
@@ -885,6 +893,157 @@ describe("BatchVerifyModelsDialog", () => {
       { abortSignal: expect.any(AbortSignal) },
     )
   })
+
+  it.each([
+    { generate: false, listFails: false },
+    { generate: false, listFails: true },
+    { generate: true, listFails: true },
+    { generate: true, listFails: false },
+    { generate: false, listFails: true, keyLoadFails: true },
+    { generate: true, listFails: true, listThrows: true },
+  ])(
+    "keeps APIONE inventory out of batch verdicts and history %o",
+    async ({ generate, listFails, keyLoadFails, listThrows }) => {
+      const owner = { ...account, siteType: SITE_TYPES.APIONE }
+      const key = buildApioneRuntimeKey(owner)
+      mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([key])
+      mockResolveDisplayAccountRuntimeKeySecret.mockResolvedValue(key)
+      if (keyLoadFails)
+        mockFetchDisplayAccountRuntimeKeys.mockRejectedValue(
+          new Error("Key load failed"),
+        )
+      mockRunApiVerificationProbe.mockImplementation(async ({ probeId }) => {
+        if (listThrows && probeId === API_VERIFICATION_PROBE_IDS.Models)
+          throw new Error("Inventory unavailable")
+        return {
+          id: probeId,
+          status:
+            listFails && probeId === API_VERIFICATION_PROBE_IDS.Models
+              ? API_VERIFICATION_PROBE_STATUSES.Fail
+              : API_VERIFICATION_PROBE_STATUSES.Pass,
+          latencyMs: 1,
+          summary: probeId,
+        }
+      })
+      renderDialog([
+        {
+          key: SITE_TYPES.APIONE,
+          modelId: "deepseek-v4-flash",
+          enableGroups: null,
+          source: {
+            kind: MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT,
+            account: owner,
+          },
+        },
+      ])
+      if (!generate)
+        fireEvent.click(
+          await screen.findByText(
+            "aiApiVerification:verifyDialog.probes.text-generation",
+          ),
+        )
+      fireEvent.click(
+        await screen.findByText("aiApiVerification:verifyDialog.probes.models"),
+      )
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "modelList:batchVerify.actions.start",
+        }),
+      )
+      await waitFor(() =>
+        expect(mockCompleteStartProductAnalyticsAction).toHaveBeenCalled(),
+      )
+      expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(
+        keyLoadFails ? 0 : generate ? 2 : 1,
+      )
+      const row = screen.getByTestId(getBatchVerifyRowTestId(SITE_TYPES.APIONE))
+      expect(row).toHaveTextContent(
+        generate
+          ? "modelList:batchVerify.status.pass"
+          : "aiApiVerification:verifyDialog.status.unverified",
+      )
+      expect(row).toHaveTextContent(
+        "aiApiVerification:verifyDialog.probes.models · modelList:batchVerify.status." +
+          (listFails ? "fail" : "pass"),
+      )
+      if (generate)
+        expect(mockCompleteStartProductAnalyticsAction).toHaveBeenCalledWith(
+          PRODUCT_ANALYTICS_RESULTS.Success,
+          { insights: { itemCount: 1, successCount: 1, failureCount: 0 } },
+        )
+      else
+        expect(mockCompleteStartProductAnalyticsAction).toHaveBeenCalledWith(
+          PRODUCT_ANALYTICS_RESULTS.Skipped,
+        )
+      if (generate)
+        expect(mockUpsertLatestSummary).toHaveBeenCalledWith(
+          expect.objectContaining({
+            probes: [
+              expect.objectContaining({
+                id: API_VERIFICATION_PROBE_IDS.TextGeneration,
+              }),
+            ],
+          }),
+        )
+      else expect(mockUpsertLatestSummary).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each(["inventory", "generation"])(
+    "reports APIONE setup failure against generation with %s selected first",
+    async (first) => {
+      mockFetchDisplayAccountRuntimeKeys.mockRejectedValue(
+        new Error("Key load failed"),
+      )
+      renderDialog([
+        {
+          key: SITE_TYPES.APIONE,
+          modelId: "deepseek-v4-flash",
+          enableGroups: null,
+          source: {
+            kind: MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT,
+            account: { ...account, siteType: SITE_TYPES.APIONE },
+          },
+        },
+      ])
+      const generation = await screen.findByText(
+        "aiApiVerification:verifyDialog.probes.text-generation",
+      )
+      if (first === "inventory") fireEvent.click(generation)
+      fireEvent.click(
+        screen.getByText("aiApiVerification:verifyDialog.probes.models"),
+      )
+      if (first === "inventory") fireEvent.click(generation)
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "modelList:batchVerify.actions.start",
+        }),
+      )
+      await waitFor(() =>
+        expect(mockCompleteStartProductAnalyticsAction).toHaveBeenCalled(),
+      )
+      expect(mockRunApiVerificationProbe).not.toHaveBeenCalled()
+      const row = screen.getByTestId(getBatchVerifyRowTestId(SITE_TYPES.APIONE))
+      expect(row).toHaveTextContent("Key load failed")
+      expect(row).toHaveTextContent("modelList:batchVerify.status.fail")
+      expect(mockCompleteStartProductAnalyticsAction).toHaveBeenCalledWith(
+        PRODUCT_ANALYTICS_RESULTS.Failure,
+        expect.objectContaining({
+          insights: { itemCount: 1, successCount: 0, failureCount: 1 },
+        }),
+      )
+      expect(mockUpsertLatestSummary).toHaveBeenCalledWith(
+        expect.objectContaining({
+          probes: [
+            expect.objectContaining({
+              id: API_VERIFICATION_PROBE_IDS.TextGeneration,
+              status: API_VERIFICATION_PROBE_STATUSES.Fail,
+            }),
+          ],
+        }),
+      )
+    },
+  )
 
   it("runs the selected probe set for each model and persists combined results", async () => {
     mockNewApiInventory.mockResolvedValueOnce([

@@ -6,7 +6,7 @@ import {
   type ApiVerificationApiType,
   type ApiVerificationProbeDefinition,
   type ApiVerificationProbeId,
-  type ModelTestModality,
+  type ModelProbeScope,
 } from "~/services/verification/aiApiVerification"
 import { DEFAULT_VERIFICATION_CONCURRENCY } from "~/services/verification/concurrency"
 import { mapWithConcurrency } from "~/utils/core/mapWithConcurrency"
@@ -88,7 +88,7 @@ export function useVerificationRunLifecycle() {
         signal: AbortSignal,
       ) => Promise<void>,
       signal: AbortSignal,
-      modality?: ModelTestModality,
+      modality?: ModelProbeScope,
       concurrency = DEFAULT_VERIFICATION_CONCURRENCY,
       prepareModelsFirst = false,
     ) => {

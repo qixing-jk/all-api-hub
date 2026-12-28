@@ -41,6 +41,7 @@
     "invalidItems_many": "Se omitieron {{count}} elementos no válidos.",
     "invalidItems_other": "Se omitieron {{count}} elementos no válidos.",
     "invalidProtocolResponse": "No se pudo interpretar la respuesta como {{protocol}}.",
+    "inventoryMissing": "{{model}} no está en esta lista.",
     "listingUnavailable": "Algunas puertas de enlace desactivan la lista de modelos, pero permiten llamadas directas a modelos.",
     "localReference": "Datos de referencia locales",
     "locate": "Ubicar",
@@ -214,6 +215,7 @@
     },
     "modalityNotice": {
       "image": "Este es un modelo de generación de imágenes; las llamadas de prueba consumen cuota por solicitud.",
+      "modelsOnly": "La extensión no puede probar la generación de audio o video de este modelo. Solo puede consultar los modelos disponibles para tu clave. Obtener la lista no confirma que la generación funcione.",
       "quotaCost": "Por llamada",
       "video": "Crea un video y espera hasta dos minutos para reproducirlo. Detener solo interrumpe la espera local; la tarea del servidor puede continuar y generar cargos."
     },
@@ -223,6 +225,7 @@
       "empty": "{{protocol}} no devolvió modelos. Puedes probar {{model}} directamente.",
       "enhancementReset": "El cambio de cliente desactivó la simulación CLI mejorada.",
       "failed": "No se pudo cargar la lista de modelos de {{protocol}}. Puedes probar {{model}} directamente.",
+      "inventoryFailed": "No se pudo cargar la lista de modelos de {{protocol}}.",
       "lastUsed": "Último uso",
       "loading": "Se conservó {{model}}. Verificando la lista de {{protocol}}…",
       "missing": "No se encontró {{model}} en la lista de {{protocol}}. Puedes probarlo directamente.",

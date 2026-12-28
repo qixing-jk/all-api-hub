@@ -38,6 +38,7 @@
     "invalidItems_one": "已略過 {{count}} 個無效項目。",
     "invalidItems_other": "已略過 {{count}} 個無效項目。",
     "invalidProtocolResponse": "無法將回應解析為 {{protocol}}。",
+    "inventoryMissing": "此清單中沒有 {{model}}。",
     "listingUnavailable": "部分閘道會停用模型清單，但仍允許直接呼叫模型。",
     "localReference": "本機參考資料",
     "locate": "定位",
@@ -209,6 +210,7 @@
     },
     "modalityNotice": {
       "image": "此模型為圖像生成模型，測試調用將按次產生額度消耗。",
+      "modelsOnly": "擴充功能暫不支援測試此模型的音訊或影片生成。這裡只能查詢金鑰可用的模型，查詢成功不代表能生成音訊或影片。",
       "quotaCost": "按次計費",
       "video": "生成影片並等待最多兩分鐘以供播放。停止只會結束本地等待；伺服器任務可能繼續並產生費用。"
     },
@@ -218,6 +220,7 @@
       "empty": "{{protocol}} 未傳回模型，無法核對 {{model}}。仍可直接測試。",
       "enhancementReset": "切換用戶端後已關閉增強 CLI 模擬。",
       "failed": "無法取得 {{protocol}} 模型清單，無法核對 {{model}}。仍可直接測試。",
+      "inventoryFailed": "無法載入 {{protocol}} 模型清單。",
       "lastUsed": "上次使用",
       "loading": "已保留 {{model}}，正在核對 {{protocol}} 模型清單…",
       "missing": "{{protocol}} 清單中未找到 {{model}}，仍可直接測試。",
