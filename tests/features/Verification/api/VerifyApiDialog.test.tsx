@@ -1051,6 +1051,42 @@ describe("VerifyApiDialog", () => {
     expect(client).toBeEnabled()
   })
 
+  it("normalizes the protocol when discovery selects an APIONE image automatically", async () => {
+    const { account } = setupApione()
+    const image = "doubao-seedream-3-0-t2i-250415"
+    const { result } = renderHook(useVerifyApiDialogViewModel, {
+      initialProps: {
+        isOpen: true,
+        account,
+        initialModelId: "deepseek-v4-flash",
+        initialRequestProfile: API_VERIFICATION_REQUEST_PROFILES.Claude,
+        modelCatalog: apioneModels,
+      },
+    })
+    await waitFor(() => expect(result.current.selectedRuntimeKey).toBeTruthy())
+    expect(result.current.apiType).toBe(API_TYPES.ANTHROPIC)
+    act(() => result.current.setModelId(""))
+    mockRunApiVerificationProbe.mockResolvedValueOnce({
+      id: PROBE.Models,
+      status: STATUS.Pass,
+      latencyMs: 2,
+      summary: "Inventory",
+      output: { modelIdsPreview: [image] },
+    })
+    act(() => result.current.runSingleProbe(PROBE.Models))
+    await waitFor(() => expect(result.current.modelId).toBe(image))
+    expect(result.current.apiType).toBe(API_TYPES.OPENAI_COMPATIBLE)
+    expect(result.current.requestProfile).toBe(
+      API_VERIFICATION_REQUEST_PROFILES.Default,
+    )
+    expect(result.current.probes.map((probe) => probe.definition.id)).toEqual([
+      PROBE.Models,
+      PROBE.ImageGeneration,
+    ])
+    expect(result.current.hasAnyResult).toBe(false)
+    expect(mockRunApiVerificationProbe).toHaveBeenCalledOnce()
+  })
+
   it("never dispatches a CLI preset on an APIONE image request", async () => {
     const { account } = setupApione()
     const { result } = renderHook(useVerifyApiDialogViewModel, {
@@ -1285,6 +1321,36 @@ describe("VerifyApiDialog", () => {
       }
       return { result, account, key, other, switchKey, probe, run }
     }
+
+    it("keeps a new APIONE drawing when an earlier model's clear finishes", async () => {
+      const { result } = await openDialog()
+      const gate = createDeferred<void>()
+      const clear = storage.clearTarget.bind(storage)
+      vi.spyOn(storage, "clearTarget").mockImplementationOnce(
+        async (target) => {
+          await gate.promise
+          return clear(target)
+        },
+      )
+      const pending = result.current.clearHistory()
+      act(() => result.current.setModelId(second))
+      mockRunPelicanTest.mockResolvedValueOnce({
+        runAt: Date.now(),
+        latencyMs: 9,
+        text: "<svg/>",
+        svg: "<svg/>",
+      })
+      act(() => result.current.tools.runPelican())
+      await waitFor(() =>
+        expect(result.current.tools.pelican?.svg).toBe("<svg/>"),
+      )
+      await act(async () => {
+        gate.resolve()
+        await pending
+      })
+      expect(result.current.tools.pelican?.svg).toBe("<svg/>")
+      expect(result.current.tools.pelicanSummary?.modelId).toBe(second)
+    })
 
     it.each(["none", "pending", "completed"])(
       "clears a delayed failure before saving a later tool pass (new inventory: %s)",

@@ -170,11 +170,11 @@ export function useVerificationDialogState(
       apiType: ApiVerificationApiType,
       target: ApiVerificationHistoryTarget | null = historyTarget,
     ) => {
-      if (!target) return
+      if (!target) return false
       const requestToken = ++loadTokenRef.current
       const previousInventory = currentInventory()
       await verificationResultHistoryStorage.clearTarget(target)
-      if (loadTokenRef.current !== requestToken) return
+      if (loadTokenRef.current !== requestToken) return false
       // Clear the original list, but keep a new key's pending or finished request.
       const inventory = currentInventory()
       applyPersistedSummary(null, false)
@@ -187,6 +187,7 @@ export function useVerificationDialogState(
         ),
         false,
       )
+      return true
     },
     [applyPersistedSummary, applyProbes, currentInventory, historyTarget],
   )

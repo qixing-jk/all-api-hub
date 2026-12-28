@@ -393,6 +393,23 @@ export function useVerifyApiDialogViewModel({
   const canChangeRequestProfile = canClose && supportsRequestProfile
   // Catalog target changes rebuild the probe list, including any in-flight row.
   const targetLocked = hasCatalog && !canClose
+
+  /** Apply the same media protocol to manual choices and discovered defaults. */
+  function selectModel(value: string) {
+    const nextId = value.trim()
+    const next = findCatalogModel(nextId)
+    if (
+      next?.verification?.supportsCliVerification === false &&
+      nextId !== requestedModelId
+    ) {
+      setApiType(API_TYPES.OPENAI_COMPATIBLE)
+      setRequestProfile(API_VERIFICATION_REQUEST_PROFILES.Default)
+      setRequestProfileEnhanced(false)
+      setShowRequestProfileHint(false)
+    }
+    setModelId(value)
+  }
+
   const probeTargetKey = JSON.stringify([
     account.id,
     selectedRuntimeKeyId,
@@ -477,7 +494,7 @@ export function useVerifyApiDialogViewModel({
             selected = pickDefaultVerificationModelId(
               models.map(({ id }) => id),
             )
-            if (selected) setModelId(selected)
+            if (selected) selectModel(selected)
           }
         }
         // A key inventory read must not refresh a prior model verdict or its latency.
@@ -509,7 +526,8 @@ export function useVerifyApiDialogViewModel({
 
   const clearHistory = async () => {
     if (!historyTarget) return
-    await clearVerificationHistory(apiType)
+    const applied = await clearVerificationHistory(apiType)
+    if (hasCatalog && !applied) return
     tools.clearPelicanHistory?.()
     tools.clearContextCapacityHistory?.(historyTarget)
   }
@@ -741,19 +759,7 @@ export function useVerifyApiDialogViewModel({
     },
     modelId,
     setModelId: (value: string) => {
-      if (targetLocked) return
-      const nextId = value.trim()
-      const next = findCatalogModel(nextId)
-      if (
-        next?.verification?.supportsCliVerification === false &&
-        nextId !== requestedModelId
-      ) {
-        setApiType(API_TYPES.OPENAI_COMPATIBLE)
-        setRequestProfile(API_VERIFICATION_REQUEST_PROFILES.Default)
-        setRequestProfileEnhanced(false)
-        setShowRequestProfileHint(false)
-      }
-      setModelId(value)
+      if (!targetLocked) selectModel(value)
     },
     verificationMode,
     setVerificationMode,
