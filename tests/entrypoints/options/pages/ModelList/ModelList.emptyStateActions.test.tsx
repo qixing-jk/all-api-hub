@@ -184,10 +184,10 @@ describe("ModelList empty-state actions", () => {
     })
 
     const header = within(screen.getByRole("banner"))
-    const selector = header.getByRole("combobox", {
+    const selector = screen.getByRole("combobox", {
       name: "modelList:selectSource",
     })
-    const label = header.getByText("modelList:selectSource")
+    const label = screen.getByText("modelList:selectSource")
     expect(label).toBeVisible()
     await user.tab()
     expect(

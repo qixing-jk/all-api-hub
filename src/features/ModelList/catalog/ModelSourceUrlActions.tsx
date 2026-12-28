@@ -9,7 +9,7 @@ import {
 import { useTranslation } from "react-i18next"
 
 import { WorkflowTransitionIcon } from "~/components/icons/WorkflowTransitionIcon"
-import { IconButton } from "~/components/ui"
+import { SiteUrlActions, useSiteUrlActions } from "~/components/SiteUrlActions"
 import {
   Popover,
   PopoverContent,
@@ -22,11 +22,7 @@ import {
 import { LocalModelActions } from "~/features/ModelList/presentation/ModelCardActions"
 import { useProductAnalyticsActionTracking } from "~/hooks/analytics/useProductAnalyticsActionTracking"
 import { useMediaQuery } from "~/hooks/useMediaQuery"
-import toast from "~/lib/notify"
 import { cn } from "~/lib/utils"
-import { PRODUCT_ANALYTICS_ACTION_IDS } from "~/services/productAnalytics/contracts"
-import { createTab } from "~/utils/browser/tabs"
-import { tryParseHttpUrl } from "~/utils/core/urlParsing"
 
 const OPEN_REASON = { HOVER: "hover", ACTIVATION: "activation" } as const
 type OpenReason = (typeof OPEN_REASON)[keyof typeof OPEN_REASON]
@@ -42,27 +38,24 @@ export function ModelSourceUrlActions({
   source,
   accountFilter,
   sourceBadge,
-  inSelector = false,
   segmented = false,
 }: {
   source: ModelManagementItemSource
   accountFilter?: { label: string; active: boolean; onToggle: () => void }
   sourceBadge?: { label: string; title?: string }
-  inSelector?: boolean
   segmented?: boolean
 }) {
   const { t } = useTranslation(["modelList", "common"])
   const isAccount = source.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT
-  const url = !useContext(LocalModelActions)
-    ? (isAccount ? source.account.baseUrl : source.profile.baseUrl)?.trim()
-    : undefined
-  const siteUrl = tryParseHttpUrl(url)
-  const copyAction = isAccount
-    ? PRODUCT_ANALYTICS_ACTION_IDS.CopyAccountSiteUrl
-    : PRODUCT_ANALYTICS_ACTION_IDS.CopyBaseUrl
-  const openAction = isAccount
-    ? PRODUCT_ANALYTICS_ACTION_IDS.OpenAccountSite
-    : undefined
+  const actions = useSiteUrlActions(
+    useContext(LocalModelActions)
+      ? undefined
+      : isAccount
+        ? source.account.baseUrl
+        : source.profile.baseUrl,
+    isAccount,
+  )
+  const { url, copy, openSite, copyAction, openAction } = actions
   const copyTracking = useProductAnalyticsActionTracking({
     actionId: copyAction,
   })
@@ -106,20 +99,6 @@ export function ModelSourceUrlActions({
       cancelHoverClose()
     }
   }
-  const copy = async () => {
-    if (!url) return
-    try {
-      await navigator.clipboard.writeText(url)
-      toast.success(t("messages.siteUrlCopied"))
-    } catch {
-      toast.error(t("common:feedback.copyFailed"))
-    }
-  }
-  const openSite = siteUrl
-    ? () => void createTab(siteUrl.toString(), true)
-    : undefined
-
-  if (!accountFilter && !sourceBadge && !url) return null
 
   if (accountFilter || sourceBadge) {
     const label = accountFilter?.label ?? sourceBadge!.label
@@ -326,32 +305,5 @@ export function ModelSourceUrlActions({
     )
   }
 
-  const actionProps = {
-    variant: "ghost",
-    size: inSelector ? "none" : "xs",
-    className: inSelector ? "size-8" : undefined,
-  } as const
-
-  return (
-    <div className="inline-flex min-w-0 items-center gap-0.5">
-      <IconButton
-        {...actionProps}
-        aria-label={t("actions.copySiteUrl")}
-        onClick={copy}
-        analyticsAction={copyAction}
-      >
-        <Copy className="size-3.5 text-muted-foreground" />
-      </IconButton>
-      {openSite && (
-        <IconButton
-          {...actionProps}
-          aria-label={t("actions.openSite")}
-          onClick={openSite}
-          analyticsAction={openAction}
-        >
-          <WorkflowTransitionIcon className="size-3.5 text-muted-foreground" />
-        </IconButton>
-      )}
-    </div>
-  )
+  return <SiteUrlActions actions={actions} />
 }

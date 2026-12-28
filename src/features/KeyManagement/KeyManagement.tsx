@@ -85,6 +85,7 @@ export default function KeyManagement(props: {
     keyProvisioning,
     provisioningAccount,
     headerState,
+    onOpenSelectedAccountModels,
     isRepairOpen,
     isAddTokenOpen,
     setIsAddTokenOpen,
@@ -181,7 +182,7 @@ export default function KeyManagement(props: {
   }, [setIsAccountSelectorOpen])
 
   return (
-    <div className="px-4 py-density-4 has-[[data-slot=selection-dock]]:pb-20 sm:px-6 sm:py-density-6">
+    <div className="px-4 py-density-2 has-[[data-slot=selection-dock]]:pb-20 sm:px-6 sm:py-density-3">
       <Header
         onProvisionKeys={
           provisioningAccount
@@ -192,7 +193,6 @@ export default function KeyManagement(props: {
         onAddToken={handleRequestAddToken}
         onRepairMissingKeys={handleRepairMissingKeys}
         onRefresh={handleRefreshTokens}
-        onOpenSelectedAccountModels={headerState.onOpenSelectedAccountModels}
         keyConsoleUrl={headerState.keyConsoleUrl}
         onOpenSelectedAccountConsole={headerState.onOpenSelectedAccountConsole}
         onRefreshManagedSiteStatus={
@@ -254,6 +254,7 @@ export default function KeyManagement(props: {
         selectedAccount={selectedAccount}
         setSelectedAccount={handleSelectedAccountChange}
         displayData={displayData}
+        onOpenModels={onOpenSelectedAccountModels}
         selectorOpen={isAccountSelectorOpen}
         onSelectorOpenChange={setIsAccountSelectorOpen}
         selectorTriggerRef={accountSelectorTriggerRef}

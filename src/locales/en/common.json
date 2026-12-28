@@ -1,4 +1,12 @@
 {
+  "accountViews": {
+    "keys": "Keys",
+    "keysHint": "API keys for the selected accounts",
+    "label": "Account views",
+    "models": "Models",
+    "modelsHint": "Models and pricing for this source",
+    "profileHint": "Select a site account to manage its keys."
+  },
   "actions": {
     "add": "Add",
     "cancel": "Cancel",

@@ -154,8 +154,8 @@ See [Supported Export Tools and Integration Targets](./supported-export-tools.md
 
 ## Management Links
 
-- Click **`View Account Models`** in Key Management to open that account in Model List.
-- Model List can also navigate back to the account's Key Management view.
+- The account bar highlights **Keys**. Choose **Models** to see the selected account’s models and pricing when supported. For a single account, you can also copy the site URL or open the site next to the account name.
+- With **All accounts** selected, filtering the key summary to one account still leaves **Models** set to all accounts.
 - To add notes and tags to a frequently used key, click **`Save and Link to API Credential Library`** to save its `URL + Key` pair to the [API Credential Library](./api-credential-profiles.md).
 
 ## Security

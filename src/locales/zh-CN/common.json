@@ -1,4 +1,12 @@
 {
+  "accountViews": {
+    "keys": "密钥",
+    "keysHint": "所选账号的 API 密钥",
+    "label": "账号视图",
+    "models": "模型",
+    "modelsHint": "当前来源的模型与价格",
+    "profileHint": "请选择站点账号来管理密钥。"
+  },
   "actions": {
     "add": "添加",
     "cancel": "取消",

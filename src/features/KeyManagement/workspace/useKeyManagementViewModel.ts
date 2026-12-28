@@ -320,11 +320,12 @@ export function useKeyManagementViewModel(
       getSiteTypeCapabilities(selectedAddTokenScopeAccount.siteType).account
         ?.keyResourceManagement,
     )
-  const canOpenSelectedAccountModels = Boolean(
-    selectedAddTokenScopeAccount &&
-    resolveModelListAccountSourceReadiness(selectedAddTokenScopeAccount)
-      .route !== MODEL_LIST_ACCOUNT_SOURCE_ROUTES.Unsupported,
-  )
+  const canOpenSelectedAccountModels =
+    selectedAccount === KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE
+      ? displayData.length > 0
+      : selectedAddTokenScopeAccount &&
+        resolveModelListAccountSourceReadiness(selectedAddTokenScopeAccount)
+          .route !== MODEL_LIST_ACCOUNT_SOURCE_ROUTES.Unsupported
   const canCreateNativeKey =
     isSelectedNativeKeyAccount &&
     canCreateTokensInCurrentScope &&
@@ -475,14 +476,11 @@ export function useKeyManagementViewModel(
       managedRuntimeKeys.length === 0 ||
       isLoading ||
       nativeKeys.isLoading,
-    onOpenSelectedAccountModels:
-      selectedAccount &&
-      canOpenSelectedAccountModels &&
-      selectedAccount !== KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE
-        ? handleOpenSelectedAccountModels
-        : undefined,
   }
   return {
+    onOpenSelectedAccountModels: canOpenSelectedAccountModels
+      ? handleOpenSelectedAccountModels
+      : undefined,
     keyProvisioning,
     provisioningAccount,
     headerState,

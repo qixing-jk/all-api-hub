@@ -1,6 +1,5 @@
 import { act } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import type { Ref } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
@@ -13,6 +12,7 @@ import { ACCOUNT_RUNTIME_KEY_SOURCES } from "~/services/accounts/keys/accountRun
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import { type UserPreferences } from "~/services/preferences/preferencesSchema"
 import { API_CREDENTIAL_PROFILE_LINK_STATES } from "~/types/apiCredentialProfiles"
+import { createTab } from "~/utils/browser/tabs"
 import { buildNewApiKeyFacts } from "~~/tests/test-utils/accountKeyFixtures"
 import { render, screen, waitFor, within } from "~~/tests/test-utils/render"
 import {
@@ -88,6 +88,11 @@ vi.mock("~/features/KeyManagement/inventory/useKeyManagement", () => ({
   useKeyManagement: (...args: unknown[]) => useKeyManagementMock(...args),
 }))
 
+vi.mock("~/utils/browser/tabs", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("~/utils/browser/tabs")>()),
+  createTab: vi.fn(),
+}))
+
 vi.mock(
   "~/features/KeyManagement/managedSite/useManagedSiteKeyStatuses",
   () => ({
@@ -153,47 +158,27 @@ vi.mock("~/contexts/UserPreferencesContext", async (importOriginal) => {
   }
 })
 
-vi.mock("~/features/KeyManagement/inventory/AccountSelectorPanel", () => {
-  function MockAccountSelectorPanel(props: {
-    selectorOpen?: boolean
-    selectorTriggerRef?: Ref<HTMLButtonElement>
-    setSelectedAccount: (value: string) => void
-  }) {
-    const { selectorOpen, selectorTriggerRef, setSelectedAccount } = props
-
-    return (
-      <div>
-        <button
-          ref={selectorTriggerRef}
-          type="button"
-          role="combobox"
-          aria-expanded={selectorOpen}
-        >
-          Mock account selector
-        </button>
-        <button
-          type="button"
-          onClick={() => setSelectedAccount("selected-account")}
-        >
-          select-account
-        </button>
-        <button
-          type="button"
-          onClick={() => setSelectedAccount(KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE)}
-        >
-          select-all-accounts
-        </button>
-        <button type="button" onClick={() => setSelectedAccount("")}>
-          clear-account
-        </button>
-      </div>
-    )
-  }
-
-  return {
-    AccountSelectorPanel: MockAccountSelectorPanel,
-  }
-})
+vi.mock(
+  "~/features/KeyManagement/inventory/AccountSelectorPanel",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("~/features/KeyManagement/inventory/AccountSelectorPanel")
+      >()
+    return {
+      AccountSelectorPanel: (
+        props: Parameters<typeof actual.AccountSelectorPanel>[0],
+      ) => (
+        <>
+          <actual.AccountSelectorPanel {...props} />
+          <button type="button" onClick={() => props.setSelectedAccount("")}>
+            clear-account
+          </button>
+        </>
+      ),
+    }
+  },
+)
 
 vi.mock("~/features/KeyManagement/inventory/TokenList", () => ({
   TokenList: (props: any) => {
@@ -756,7 +741,7 @@ describe("KeyManagement empty-state actions", () => {
     expect(scrollIntoView.mock.instances).toContain(selectorTrigger)
   })
 
-  it("omits the model shortcut when the selected account has no supported model route", () => {
+  it("omits the model shortcut when the selected account has no supported model route", async () => {
     const account = createAccount({ id: "acc-1", name: "Account 1" })
     getSiteTypeCapabilitiesMock.mockReturnValue({ account: {} })
     useKeyManagementMock.mockReturnValue(
@@ -764,13 +749,46 @@ describe("KeyManagement empty-state actions", () => {
     )
     render(<KeyManagement />)
     expect(
+      await screen.findByTestId(KEY_MANAGEMENT_TEST_IDS.accountScopeSelect),
+    ).toHaveTextContent(account.name)
+    expect(
       screen.queryByTestId(
         KEY_MANAGEMENT_TEST_IDS.openSelectedAccountModelsButton,
       ),
     ).toBeNull()
   })
 
-  it("opens the model list for the selected account from the title action", async () => {
+  it("copies and opens the selected account's own address even without model support", async () => {
+    const user = userEvent.setup()
+    const selected = createAccount({
+      id: "second",
+      baseUrl: "  https://second.example.org  ",
+    })
+    getSiteTypeCapabilitiesMock.mockReturnValue({ account: {} })
+    useKeyManagementMock.mockReturnValue(
+      createHookResult({
+        displayData: [createAccount({}), selected],
+        selectedAccount: selected.id,
+      }),
+    )
+
+    render(<KeyManagement />)
+    await user.click(
+      await screen.findByRole("button", {
+        name: "modelList:actions.copySiteUrl",
+      }),
+    )
+    expect(await navigator.clipboard.readText()).toBe(
+      "https://second.example.org",
+    )
+    await user.click(
+      screen.getByRole("button", { name: "modelList:actions.openSite" }),
+    )
+    expect(createTab).toHaveBeenCalledWith("https://second.example.org/", true)
+    expect(openModelsPageMock).not.toHaveBeenCalled()
+  })
+
+  it("switches back to the selected account models from the keys view", async () => {
     getSiteTypeCapabilitiesMock.mockReturnValue({
       account: { modelCatalog: {} },
     })
@@ -789,19 +807,35 @@ describe("KeyManagement empty-state actions", () => {
 
     render(<KeyManagement />)
 
+    const views = within(
+      await screen.findByRole("group", { name: "common:accountViews.label" }),
+    )
+    expect(
+      screen.getByTestId(KEY_MANAGEMENT_TEST_IDS.titleActions),
+    ).not.toContainElement(
+      views.getByRole("button", { name: "common:accountViews.models" }),
+    )
     await user.click(
-      within(
-        await screen.findByTestId(KEY_MANAGEMENT_TEST_IDS.titleActions),
-      ).getByTestId(KEY_MANAGEMENT_TEST_IDS.openSelectedAccountModelsButton),
+      views.getByRole("button", {
+        name: "common:accountViews.keys",
+        pressed: true,
+      }),
+    )
+    expect(openModelsPageMock).not.toHaveBeenCalled()
+    await user.click(
+      views.getByRole("button", {
+        name: "common:accountViews.models",
+        pressed: false,
+      }),
     )
 
     expect(openModelsPageMock).toHaveBeenCalledWith(account.id)
   })
 
   it.each([
-    ["select-account", "selected-account", { accountId: "selected-account" }],
+    ["Account 1", "selected-account", { accountId: "selected-account" }],
     [
-      "select-all-accounts",
+      "keyManagement:allAccounts",
       KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE,
       { accountId: KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE },
     ],
@@ -812,12 +846,28 @@ describe("KeyManagement empty-state actions", () => {
       const user = userEvent.setup()
       const setSelectedAccount = vi.fn()
       useKeyManagementMock.mockReturnValue(
-        createHookResult({ setSelectedAccount }),
+        createHookResult({
+          displayData: [
+            createAccount({ id: "selected-account", name: "Account 1" }),
+          ],
+          setSelectedAccount,
+        }),
       )
 
       render(<KeyManagement />)
 
-      await user.click(await screen.findByRole("button", { name: buttonName }))
+      if (buttonName === "clear-account") {
+        await user.click(
+          await screen.findByRole("button", { name: buttonName }),
+        )
+      } else {
+        await user.click(
+          await screen.findByTestId(KEY_MANAGEMENT_TEST_IDS.accountScopeSelect),
+        )
+        await user.click(
+          await screen.findByRole("option", { name: buttonName }),
+        )
+      }
 
       expect(setSelectedAccount).toHaveBeenCalledWith(selectedValue)
       expect(replaceWithinOptionsPageMock).toHaveBeenCalledWith(
@@ -827,7 +877,8 @@ describe("KeyManagement empty-state actions", () => {
     },
   )
 
-  it("does not show the model-list title shortcut while viewing all accounts", async () => {
+  it("switches all accounts to models even when key results are filtered to one account", async () => {
+    const user = userEvent.setup()
     const account = createAccount({
       id: "acc-1",
       name: "Account 1",
@@ -835,8 +886,12 @@ describe("KeyManagement empty-state actions", () => {
 
     useKeyManagementMock.mockReturnValue(
       createHookResult({
-        displayData: [account],
+        displayData: [
+          account,
+          createAccount({ id: "acc-2", name: "Account 2" }),
+        ],
         selectedAccount: KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE,
+        allAccountsFilterAccountIds: [account.id],
       }),
     )
 
@@ -847,6 +902,16 @@ describe("KeyManagement empty-state actions", () => {
         await screen.findByTestId(KEY_MANAGEMENT_TEST_IDS.titleActions),
       ).queryByTestId(KEY_MANAGEMENT_TEST_IDS.openSelectedAccountModelsButton),
     ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: "modelList:actions.copySiteUrl" }),
+    ).toBeNull()
+    expect(
+      screen.queryByRole("button", { name: "modelList:actions.openSite" }),
+    ).toBeNull()
+    await user.click(
+      screen.getByRole("button", { name: "common:accountViews.models" }),
+    )
+    expect(openModelsPageMock).toHaveBeenCalledExactlyOnceWith("all")
   })
 
   it("preselects the filtered account in the add-token dialog while viewing all accounts", async () => {
