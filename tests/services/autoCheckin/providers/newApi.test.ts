@@ -5689,6 +5689,139 @@ describe("newApiProvider", () => {
       expect(tempWindowTurnstileFetch).not.toHaveBeenCalled()
     })
 
+    it("replays Flowbee sign-in ALTCHA proof on /api/user/checkin and confirms points readback", async () => {
+      const today = formatLocalDayKey()
+      const flowbeeAccount = {
+        ...mockAccount,
+        site_url: "https://flowbee.top",
+      }
+      vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
+        success: false,
+        message: "ALTCHA verification failed",
+        data: null,
+      })
+      vi.mocked(tempWindowTriggerCheckinPageAction).mockResolvedValueOnce({
+        success: false,
+        reason: TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMissing,
+      })
+      vi.mocked(newApiFamilyRequests.data)
+        .mockResolvedValueOnce({
+          enabled: true,
+          stats: { checked_in_today: false, records: [] },
+        })
+        .mockResolvedValueOnce({
+          enabled: true,
+          stats: { checked_in_today: false, records: [] },
+        })
+        .mockResolvedValueOnce({
+          enabled: true,
+          stats: {
+            checked_in_today: true,
+            records: [
+              {
+                checkin_date: today,
+                quota_awarded: 0,
+                points_awarded: 197,
+              },
+            ],
+          },
+        })
+      vi.mocked(tempWindowTurnstileFetch).mockImplementationOnce(
+        async (_params, hooks) => {
+          await hooks!.withFetchDispatch!(async () => undefined)
+          return {
+            success: true,
+            status: 200,
+            data: { success: true, message: "签到成功" },
+            turnstile: {
+              provider: PAGE_VERIFICATION_PROVIDERS.Altcha,
+              status: TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained,
+              hasTurnstile: false,
+              replayDispatchedAt: Date.now(),
+            },
+          }
+        },
+      )
+      const result = await checkInForTest(flowbeeAccount)
+      expect(tempWindowTurnstileFetch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          allowSignInCap: true,
+          fetchUrl: "https://flowbee.top/api/user/checkin",
+          fetchOptions: expect.objectContaining({ credentials: "omit" }),
+        }),
+        expect.objectContaining({ withFetchDispatch: expect.any(Function) }),
+      )
+      expect(result).toMatchObject({
+        status: "success",
+        awards: [
+          {
+            asset: { kind: "quota", id: "flowbee:daily-points" },
+            amount: {
+              value: "197",
+              source: { inputs: ["stats.records[].points_awarded"] },
+            },
+            event: { id: today },
+          },
+        ],
+        confirmation: { kind: "observed" },
+      })
+    })
+
+    it("falls back to regular context after a proven pre-dispatch sign-in ALTCHA failure", async () => {
+      vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
+        success: false,
+        message: "ALTCHA token is empty",
+        data: null,
+      })
+      vi.mocked(isAllowedIncognitoAccess).mockResolvedValue(true)
+      vi.mocked(tempWindowTurnstileFetch)
+        .mockResolvedValueOnce({
+          success: false,
+          transportLifecycle: {
+            upstreamRequestDispatched: false,
+            upstreamResponseReceived: false,
+          },
+          turnstile: {
+            provider: PAGE_VERIFICATION_PROVIDERS.Altcha,
+            status: TEMP_WINDOW_TURNSTILE_STATUSES.Timeout,
+            hasTurnstile: false,
+          },
+        })
+        .mockResolvedValueOnce({
+          success: true,
+          data: { success: true, message: "Check-in successful" },
+          turnstile: { status: "token_obtained", hasTurnstile: true },
+        })
+      const result = await checkInForTest(mockAccount)
+      expect(result.status).toBe("success")
+      expect(tempWindowTurnstileFetch).toHaveBeenCalledTimes(2)
+      const [first, second] = vi.mocked(tempWindowTurnstileFetch).mock.calls
+      expect(first?.[0].useIncognito).toBe(true)
+      expect(second?.[0].useIncognito).not.toBe(true)
+      expect(second?.[0].allowSignInCap).toBe(false)
+      expect(second?.[0].afterSignInCap).toBe(true)
+    })
+
+    it("does not retry a stalled incognito sign-in ALTCHA when dispatch evidence is missing", async () => {
+      vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
+        success: false,
+        message: "ALTCHA verification failed",
+        data: null,
+      })
+      vi.mocked(isAllowedIncognitoAccess).mockResolvedValue(true)
+      vi.mocked(tempWindowTurnstileFetch).mockResolvedValueOnce({
+        success: false,
+        turnstile: {
+          provider: PAGE_VERIFICATION_PROVIDERS.Altcha,
+          status: TEMP_WINDOW_TURNSTILE_STATUSES.Timeout,
+          hasTurnstile: false,
+        },
+      })
+      const result = await checkInForTest(mockAccount)
+      expect(tempWindowTurnstileFetch).toHaveBeenCalledOnce()
+      expect(result.reasonCode).toBe("manual_verification_required")
+    })
+
     it("does not retry a stalled incognito Cap when dispatch evidence is missing", async () => {
       vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
         success: false,

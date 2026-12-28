@@ -423,6 +423,9 @@ describe("tempWindowPool Turnstile assist turns", () => {
     beforeFetchDispatch: () => Promise<void>,
     token: string | null = "fixture",
     fallback?: "same tab" | "regular tab",
+    provider:
+      | typeof PAGE_VERIFICATION_PROVIDERS.Cap
+      | typeof PAGE_VERIFICATION_PROVIDERS.Altcha = PAGE_VERIFICATION_PROVIDERS.Cap,
   ) {
     const origin = "https://example.invalid"
     const respond = vi.fn()
@@ -452,7 +455,7 @@ describe("tempWindowPool Turnstile assist turns", () => {
     )
     contentWaits.get(tabId)!.resolve({
       success: true,
-      provider: fallback ? undefined : PAGE_VERIFICATION_PROVIDERS.Cap,
+      provider: fallback ? undefined : provider,
       ...(fallback === "same tab" ? { afterSignInCap: true } : {}),
       status: token
         ? TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained
@@ -463,22 +466,62 @@ describe("tempWindowPool Turnstile assist turns", () => {
     return { pending, respond }
   }
 
-  it("reports no upstream dispatch when sign-in Cap times out without proof", async () => {
+  it.each([
+    PAGE_VERIFICATION_PROVIDERS.Cap,
+    PAGE_VERIFICATION_PROVIDERS.Altcha,
+  ] as const)(
+    "reports no upstream dispatch when sign-in %s times out without proof",
+    async (provider) => {
+      const beforeFetchDispatch = vi.fn()
+      const { pending, respond } = await startCapReplay(
+        beforeFetchDispatch,
+        null,
+        undefined,
+        provider,
+      )
+      await pending
+      expect(beforeFetchDispatch).not.toHaveBeenCalled()
+      expect(respond).toHaveBeenCalledWith(
+        expect.objectContaining({
+          success: false,
+          turnstile: expect.objectContaining({
+            provider,
+            status: "timeout",
+          }),
+          transportLifecycle: {
+            upstreamRequestDispatched: false,
+            upstreamResponseReceived: false,
+          },
+        }),
+      )
+    },
+  )
+
+  it("attaches a sign-in ALTCHA payload as the turnstile query param and records replay time", async () => {
     const beforeFetchDispatch = vi.fn()
-    const { pending, respond } = await startCapReplay(beforeFetchDispatch, null)
+    const { pending, respond } = await startCapReplay(
+      beforeFetchDispatch,
+      "altcha-proof-payload",
+      undefined,
+      PAGE_VERIFICATION_PROVIDERS.Altcha,
+    )
     await pending
-    expect(beforeFetchDispatch).not.toHaveBeenCalled()
+    expect(beforeFetchDispatch).toHaveBeenCalledOnce()
+    expect(sendMessageMock).toHaveBeenCalledWith(
+      createdContexts[0]!.tabId,
+      expect.objectContaining({
+        action: RuntimeActionIds.ContentPerformTempWindowFetch,
+        fetchUrl:
+          "https://example.invalid/api/user/checkin?turnstile=altcha-proof-payload",
+      }),
+    )
     expect(respond).toHaveBeenCalledWith(
       expect.objectContaining({
-        success: false,
+        success: true,
         turnstile: expect.objectContaining({
-          provider: "cap",
-          status: "timeout",
+          provider: "altcha",
+          replayDispatchedAt: expect.any(Number),
         }),
-        transportLifecycle: {
-          upstreamRequestDispatched: false,
-          upstreamResponseReceived: false,
-        },
       }),
     )
   })

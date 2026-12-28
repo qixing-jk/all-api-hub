@@ -453,3 +453,276 @@ describe("New API sign-in verification", () => {
     expect(start).not.toHaveBeenCalled()
   })
 })
+
+function mountAltchaWidget(options?: {
+  shadow?: boolean
+  challengeAttr?: "challenge" | "challengeurl"
+  challengeUrl?: string
+  includeHiddenInput?: boolean
+  initialState?: string
+}) {
+  const widget = document.createElement("altcha-widget")
+  const attr = options?.challengeAttr ?? "challenge"
+  const challengeUrl = options?.challengeUrl ?? "/api/captcha/altcha"
+  if (challengeUrl) widget.setAttribute(attr, challengeUrl)
+  widget.setAttribute("name", "altcha")
+
+  const root: ShadowRoot | HTMLElement = options?.shadow
+    ? widget.attachShadow({ mode: "open" })
+    : widget
+  const initialState = options?.initialState ?? "unverified"
+  const hiddenMarkup =
+    options?.includeHiddenInput === false
+      ? ""
+      : '<input type="hidden" name="altcha">'
+  root.innerHTML = `<div class="altcha" data-state="${initialState}"><label><input type="checkbox">I am not a robot</label>${hiddenMarkup}</div>`
+
+  const panel = root.querySelector<HTMLElement>(".altcha")!
+  const checkbox = root.querySelector<HTMLInputElement>(
+    'input[type="checkbox"]',
+  )!
+  const field = root.querySelector<HTMLInputElement>(
+    'input[type="hidden"][name="altcha"]',
+  )
+  const start = vi.fn(() => {
+    panel.dataset.state = "verifying"
+  })
+  checkbox.addEventListener("click", start)
+  document.querySelector("form")!.append(widget)
+  return { start, field, panel, checkbox, widget }
+}
+
+describe("New API sign-in ALTCHA verification", () => {
+  const initialUrl = location.href
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.mocked(sendRuntimeMessage).mockReset()
+    history.replaceState(null, "", "/sign-in?redirect=%2Finvite")
+    document.body.innerHTML =
+      '<form><input type="password"><button type="submit">Sign in</button></form>'
+  })
+  afterEach(() => {
+    history.replaceState(null, "", initialUrl)
+    vi.useRealTimers()
+  })
+
+  it.each([
+    { label: "light DOM (Flowbee)", shadow: false, challengeAttr: "challenge" },
+    {
+      label: "open shadow DOM",
+      shadow: true,
+      challengeAttr: "challengeurl",
+    },
+  ] as const)(
+    "waits for /sign-in form, starts ALTCHA once and returns hidden input payload ($label)",
+    async ({ shadow, challengeAttr }) => {
+      const submitted = vi.fn()
+      document.querySelector("form")!.onsubmit = submitted
+      const response = waitForProof()
+      await vi.advanceTimersByTimeAsync(500)
+      const { start, panel, field } = mountAltchaWidget({
+        shadow,
+        challengeAttr,
+      })
+      await vi.advanceTimersByTimeAsync(13_000)
+      expect(start).toHaveBeenCalledOnce()
+      expect(response).not.toHaveBeenCalled()
+      field!.value = "altcha-base64-payload"
+      panel.dataset.state = "verified"
+      await vi.advanceTimersByTimeAsync(300)
+      expect(response).toHaveBeenCalledWith(
+        expect.objectContaining({
+          success: true,
+          provider: "altcha",
+          status: "token_obtained",
+          token: "altcha-base64-payload",
+        }),
+      )
+      expect(submitted).not.toHaveBeenCalled()
+      expect(sendRuntimeMessage).toHaveBeenCalledExactlyOnceWith({
+        action: RuntimeActionIds.TurnstileReadPageApi,
+        allowExecute: false,
+      })
+    },
+  )
+
+  it("captures ALTCHA payload from statechange when hidden input is absent", async () => {
+    const response = waitForProof()
+    const { start, panel, widget } = mountAltchaWidget({
+      includeHiddenInput: false,
+    })
+    await vi.advanceTimersByTimeAsync(500)
+    expect(start).toHaveBeenCalledOnce()
+    widget.dispatchEvent(
+      new CustomEvent("statechange", {
+        detail: { state: "verified", payload: "statechange-payload" },
+      }),
+    )
+    panel.dataset.state = "verified"
+    await vi.advanceTimersByTimeAsync(300)
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: true,
+        provider: "altcha",
+        status: "token_obtained",
+        token: "statechange-payload",
+      }),
+    )
+  })
+
+  it("keeps ALTCHA statechange proof that finishes during passive page read", async () => {
+    const { start, panel, widget } = mountAltchaWidget({
+      includeHiddenInput: false,
+    })
+    vi.mocked(sendRuntimeMessage).mockImplementationOnce(async () => {
+      widget.dispatchEvent(
+        new CustomEvent("statechange", {
+          detail: { state: "verified", payload: "during-read-payload" },
+        }),
+      )
+      panel.dataset.state = "verified"
+      return { success: true, token: null }
+    })
+    const response = waitForProof()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(start).not.toHaveBeenCalled()
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: "altcha",
+        status: "token_obtained",
+        token: "during-read-payload",
+      }),
+    )
+  })
+
+  it("ignores stale statechange payload after ALTCHA expires and becomes empty", async () => {
+    const response = waitForProof()
+    const { panel, widget } = mountAltchaWidget({ includeHiddenInput: false })
+    await vi.advanceTimersByTimeAsync(500)
+    widget.dispatchEvent(
+      new CustomEvent("statechange", {
+        detail: { state: "verified", payload: "stale-payload" },
+      }),
+    )
+    widget.dispatchEvent(
+      new CustomEvent("statechange", { detail: { state: "expired" } }),
+    )
+    panel.dataset.state = "verified"
+    await vi.advanceTimersByTimeAsync(300)
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: "altcha",
+        token: null,
+        status: "timeout",
+      }),
+    )
+  })
+
+  it.each(["error", "expired"] as const)(
+    "respects reminder preference when sign-in ALTCHA enters %s (manual=false/true)",
+    async (state) => {
+      for (const allowManual of [false, true]) {
+        vi.mocked(sendRuntimeMessage).mockReset()
+        document.body.innerHTML =
+          '<form><input type="password"><button>Sign in</button></form>'
+        const { start, panel } = mountAltchaWidget()
+        const response = waitForProof(location.origin, allowManual)
+        await vi.advanceTimersByTimeAsync(500)
+        panel.dataset.state = state
+        await vi.advanceTimersByTimeAsync(1000)
+        expect(start).toHaveBeenCalledOnce()
+        const reminder = {
+          action: RuntimeActionIds.TurnstileRequestUserAssist,
+          requestId: "cap-test",
+        }
+        if (allowManual)
+          expect(sendRuntimeMessage).toHaveBeenCalledWith(reminder)
+        else expect(sendRuntimeMessage).not.toHaveBeenCalledWith(reminder)
+        expect(response).toHaveBeenCalledWith(
+          expect.objectContaining({
+            provider: "altcha",
+            token: null,
+            status: allowManual ? "timeout" : "manual_required",
+          }),
+        )
+      }
+    },
+  )
+
+  it("lets Turnstile execute after a tokenless sign-in ALTCHA error", async () => {
+    const { start, panel } = mountAltchaWidget()
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      '<div class="cf-turnstile"></div>',
+    )
+    vi.mocked(sendRuntimeMessage).mockImplementation(async (message) => ({
+      success: true,
+      token: (message as { allowExecute?: boolean }).allowExecute
+        ? "executed-turnstile"
+        : null,
+    }))
+    const response = waitForProof()
+    await vi.advanceTimersByTimeAsync(250)
+    panel.dataset.state = "error"
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(start).toHaveBeenCalledOnce()
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "token_obtained",
+        token: "executed-turnstile",
+        afterSignInCap: true,
+      }),
+    )
+  })
+
+  it.each([
+    "invite page",
+    "hidden",
+    "missing challenge",
+    "root challenge",
+    "foreign challenge",
+    "malformed challenge",
+    "already verified",
+    "ambiguous altcha+cap",
+    "without password input",
+  ] as const)("leaves ALTCHA untouched when %s", async (mode) => {
+    if (mode === "invite page") history.replaceState(null, "", "/invite")
+    if (mode === "without password input")
+      document.body.innerHTML = "<form><button>Check in</button></form>"
+    const { widget, start } = mountAltchaWidget({
+      challengeUrl:
+        mode === "missing challenge"
+          ? ""
+          : mode === "root challenge"
+            ? "/"
+            : mode === "foreign challenge"
+              ? "https://other.example.invalid/api/captcha/altcha"
+              : mode === "malformed challenge"
+                ? "https://["
+                : "/api/captcha/altcha",
+      initialState: mode === "already verified" ? "verified" : "unverified",
+    })
+    if (mode === "hidden") widget.hidden = true
+    if (mode === "ambiguous altcha+cap") mountWidget()
+    waitForProof()
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(start).not.toHaveBeenCalled()
+  })
+
+  it("rejects a replaced sign-in ALTCHA widget without activating the replacement", async () => {
+    const { widget, start } = mountAltchaWidget()
+    const replacement = vi.fn()
+    vi.mocked(sendRuntimeMessage).mockImplementationOnce(async () => {
+      widget.remove()
+      mountAltchaWidget().widget.addEventListener("click", replacement, true)
+      return { success: true, token: null }
+    })
+    const response = waitForProof()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "not_present", token: null }),
+    )
+    expect(start).not.toHaveBeenCalled()
+    expect(replacement).not.toHaveBeenCalled()
+  })
+})

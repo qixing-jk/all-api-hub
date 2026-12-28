@@ -71,7 +71,7 @@ import type {
   TempWindowTurnstileFetch,
 } from "~/types/tempWindowFetch"
 import {
-  PAGE_VERIFICATION_PROVIDERS,
+  isSignInProofProvider,
   TURNSTILE_PRE_TRIGGER_KINDS,
 } from "~/types/turnstile"
 import { isAllowedIncognitoAccess } from "~/utils/browser/runtime"
@@ -112,13 +112,20 @@ export function isVerificationRequiredMessage(
 ): boolean {
   if (supportsSignInCap(account) && message.includes("人机验证")) return true
   const normalized = message.toLowerCase()
-  if (!normalized.includes("turnstile")) return false
+  const isTurnstile = normalized.includes("turnstile")
+  const isAltcha = normalized.includes("altcha")
+  if (!isTurnstile && !isAltcha) return false
 
   return (
     normalized.includes("token") ||
     normalized.includes("verify") ||
+    normalized.includes("verification") ||
     normalized.includes("invalid") ||
     normalized.includes("failed") ||
+    (isAltcha &&
+      (normalized.includes("missing") ||
+        normalized.includes("required") ||
+        message.includes("验证"))) ||
     message.includes("校验") ||
     message.includes("为空") ||
     message.includes("失败")
@@ -126,10 +133,11 @@ export function isVerificationRequiredMessage(
 }
 
 /**
- * Detect messages that belong to the Turnstile/manual-verification path.
+ * Detect messages that belong to the Turnstile/ALTCHA/manual-verification path.
  */
 export function isTurnstileRelatedMessage(message: string): boolean {
-  return message.toLowerCase().includes("turnstile")
+  const normalized = message.toLowerCase()
+  return normalized.includes("turnstile") || normalized.includes("altcha")
 }
 
 /**
@@ -411,10 +419,7 @@ async function runAssistedAttempt(input: {
   const accepted =
     result.status === CHECKIN_RESULT_STATUS.SUCCESS ||
     result.status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED
-  if (
-    accepted &&
-    response.turnstile?.provider !== PAGE_VERIFICATION_PROVIDERS.Cap
-  )
+  if (accepted && !isSignInProofProvider(response.turnstile?.provider))
     return { response, result }
 
   // The page may have submitted its own claim before our replay consumed a token.
@@ -500,7 +505,7 @@ function hasDecisiveAssistedResult(attempt: AssistedAttempt): boolean {
   )
     return true
   const verification = response?.turnstile
-  if (verification?.provider === PAGE_VERIFICATION_PROVIDERS.Cap) {
+  if (isSignInProofProvider(verification?.provider)) {
     // Automatic verification in another context can still work with reminders
     // disabled. Both outcomes require proof of non-dispatch.
     return (
@@ -623,10 +628,9 @@ export async function resolveAssistedCheckinResult(params: {
   const fallback = await runAssistedAttempt({
     ...attemptInput,
     useIncognito: !useIncognito,
-    // A proven pre-dispatch Cap failure permits the original regular-context
-    // Turnstile path, without another Cap activation.
-    afterSignInCap:
-      initial.response.turnstile?.provider === PAGE_VERIFICATION_PROVIDERS.Cap,
+    // A proven pre-dispatch sign-in proof failure permits the original
+    // regular-context Turnstile path, without another proof activation.
+    afterSignInCap: isSignInProofProvider(initial.response.turnstile?.provider),
   })
   if (hasDecisiveAssistedResult(fallback)) return fallback.result
   // Retain the actionable message, but only the last attempt can supply final evidence.

@@ -27,7 +27,7 @@ import {
   type TempWindowTurnstileMeta,
 } from "~/types/tempWindowFetch"
 import {
-  PAGE_VERIFICATION_PROVIDERS,
+  isSignInProofProvider,
   TURNSTILE_PRE_TRIGGER_KINDS,
 } from "~/types/turnstile"
 import { removeTempWindowCookieRule } from "~/utils/browser/dnrCookieInjector"
@@ -590,8 +590,8 @@ export async function executeTempWindowTurnstileFetch(
       status === TEMP_WINDOW_TURNSTILE_STATUSES.Timeout
         ? status
         : TEMP_WINDOW_TURNSTILE_STATUSES.Error
-    if (turnstileResponse?.provider === PAGE_VERIFICATION_PROVIDERS.Cap)
-      turnstile.provider = PAGE_VERIFICATION_PROVIDERS.Cap
+    if (isSignInProofProvider(turnstileResponse?.provider))
+      turnstile.provider = turnstileResponse.provider
     turnstile.hasTurnstile = Boolean(turnstileResponse?.detection?.hasTurnstile)
 
     if (!token) {
@@ -599,7 +599,7 @@ export async function executeTempWindowTurnstileFetch(
         success: false,
         error: TURNSTILE_TOKEN_UNAVAILABLE_ERROR,
         turnstile,
-        ...(turnstile.provider === PAGE_VERIFICATION_PROVIDERS.Cap
+        ...(isSignInProofProvider(turnstile.provider)
           ? {
               transportLifecycle: undispatchedLifecycle(),
             }
@@ -670,7 +670,7 @@ export async function executeTempWindowTurnstileFetch(
     // cannot date the replay or turn a new admission error into a lost reply.
     const trackDelivery =
       withFetchDispatch ||
-      turnstile.provider === PAGE_VERIFICATION_PROVIDERS.Cap ||
+      isSignInProofProvider(turnstile.provider) ||
       (allowSignInCap && turnstileResponse?.afterSignInCap === true) ||
       request.afterSignInCap
     const withSend = async <T>(send: () => Promise<T>) => {

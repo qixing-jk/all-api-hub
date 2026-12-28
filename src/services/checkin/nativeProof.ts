@@ -10,6 +10,7 @@ const NATIVE_PROOF_STATES = {
   Verified: "verified",
   Done: "done",
   Error: "error",
+  Expired: "expired",
 } as const
 
 const NEW_API_SIGN_IN_PATH = "/sign-in"
@@ -17,6 +18,7 @@ const NEW_API_SIGN_IN_PATH = "/sign-in"
 export const altchaWidget = {
   provider: PAGE_VERIFICATION_PROVIDERS.Altcha,
   selector: "altcha-widget",
+  challengeAttributes: ["challenge", "challengeurl"] as const,
   verified: NATIVE_PROOF_STATES.Verified,
   state: (element: Element) =>
     (element.shadowRoot ?? element)
@@ -67,8 +69,13 @@ export function observeProofWidgets(
       const pending = currentWidgets()
         .map(widget.state)
         .filter((value) => value !== widget.verified)
-      // Cap leaves the widget in error until the user chooses to retry.
-      if (widget === capWidget && pending.includes(NATIVE_PROOF_STATES.Error))
+      // Cap and ALTCHA stop processing on terminal states until the user retries.
+      if (
+        (widget === capWidget && pending.includes(NATIVE_PROOF_STATES.Error)) ||
+        (widget === altchaWidget &&
+          (pending.includes(NATIVE_PROOF_STATES.Error) ||
+            pending.includes(NATIVE_PROOF_STATES.Expired)))
+      )
         return VERIFICATION_INTERACTION_STATES.Required
       return pending.length &&
         pending.every((value) => value === NATIVE_PROOF_STATES.Verifying)
@@ -112,4 +119,41 @@ export function isSignInCapWidget(element: Element): boolean {
   } catch {
     return false
   }
+}
+
+/**
+ * Flowbee and ALTCHA-enabled New API deployments mount `<altcha-widget>` in
+ * the password sign-in form; completing it populates the proof without
+ * triggering a check-in or login submission.
+ */
+export function isSignInAltchaWidget(element: Element): boolean {
+  if (
+    element.localName !== altchaWidget.selector ||
+    location.pathname !== NEW_API_SIGN_IN_PATH ||
+    !element.closest("form")?.querySelector('input[type="password"]')
+  )
+    return false
+  const endpoint = altchaWidget.challengeAttributes
+    .map((attribute) => element.getAttribute(attribute)?.trim())
+    .find(Boolean)
+  if (!endpoint) return false
+  try {
+    const url = new URL(endpoint, location.href)
+    return url.origin === location.origin && url.pathname.length > 1
+  } catch {
+    return false
+  }
+}
+
+/** Read a verified ALTCHA proof from open shadow DOM or light DOM hidden input. */
+export function readAltchaToken(element: Element): string | null {
+  const selector = 'input[type="hidden"][name="altcha"]'
+  const fromRoot = (element.shadowRoot ?? element)
+    .querySelector<HTMLInputElement>(selector)
+    ?.value.trim()
+  if (fromRoot) return fromRoot
+  const fromLightDom = element
+    .querySelector<HTMLInputElement>(selector)
+    ?.value.trim()
+  return fromLightDom || null
 }
