@@ -478,6 +478,17 @@ function registerOAuthScenario(scenario: OAuthScenario) {
           Object.defineProperty(chrome, "sidePanel", { value: undefined })
         })
       } else await openAccountManagementPage({ page, extensionId })
+      // Detection can open another matching tab. Capture the original before
+      // that happens so removing its receiver cannot affect a different page.
+      const missingReceiver = scenario.startsWith("missing-receiver-")
+      const originalTabId = missingReceiver
+        ? await page.evaluate(async (url) => {
+            const tabs = await chrome.tabs.query({ url, currentWindow: true })
+            if (tabs.length !== 1 || tabs[0]?.id == null)
+              throw new Error("Expected one original site tab before detection")
+            return tabs[0].id
+          }, site.url())
+        : undefined
       let { dialog, accessTokenInput } = await autoDetectAccountFromAddDialog(
         page,
         origin,
@@ -532,14 +543,12 @@ function registerOAuthScenario(scenario: OAuthScenario) {
       }
       const slowImage = scenario.endsWith("slow-image")
       if (slowImage) await pendingPage(false)
-      if (scenario.startsWith("missing-receiver-")) {
+      if (originalTabId != null) {
         // Remove just this test document's listeners, as after an extension reload.
         const removeReceiver = () =>
-          page.evaluate(async (url) => {
-            const [tab] = await chrome.tabs.query({ url })
-            if (tab?.id == null) return false
+          page.evaluate(async (tabId) => {
             const [result] = await chrome.scripting.executeScript({
-              target: { tabId: tab.id },
+              target: { tabId },
               func: () => {
                 const cleanup = globalThis.__aahCleanupContentMessageHandlers
                 cleanup?.()
@@ -547,7 +556,7 @@ function registerOAuthScenario(scenario: OAuthScenario) {
               },
             })
             return result?.result
-          }, site.url())
+          }, originalTabId)
         await expect.poll(removeReceiver).toBe(true)
         if (scenario.startsWith("missing-receiver-replacement-"))
           await page.evaluate(() => {
@@ -858,14 +867,13 @@ function registerOAuthScenario(scenario: OAuthScenario) {
       const readCache =
         late401 || lateIdentity ? await observeRecovery(page) : undefined
       if (scenario === "reconnect-replacement") {
-        const replacement = (await createDialogWindowTab(page)).tab
+        const { tab: replacement, id: replacementId } =
+          await createDialogWindowTab(page)
         await replacement.goto(origin)
         const ready = await page.evaluate(
-          async ({ url, action }) => {
-            const [tab] = await chrome.tabs.query({ url, active: true })
-            if (tab?.id == null) return false
+          async ({ tabId, url, action }) => {
             const response = await chrome.tabs.sendMessage(
-              tab.id,
+              tabId,
               {
                 action,
                 expectedOrigin: new URL(url).origin,
@@ -876,6 +884,7 @@ function registerOAuthScenario(scenario: OAuthScenario) {
             return response?.success
           },
           {
+            tabId: replacementId,
             url: replacement.url(),
             action: RuntimeActionIds.ContentPrepareNewApiTokenSession,
           },
