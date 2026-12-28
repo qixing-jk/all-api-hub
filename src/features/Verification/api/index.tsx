@@ -18,7 +18,10 @@ import { VerificationRunAllButton } from "~/features/Verification/api/Verificati
 import { VerificationToolsPanel } from "~/features/Verification/api/VerificationToolsPanel"
 import { API_VERIFICATION_PROBE_IDS } from "~/services/verification/aiApiVerification"
 import { getApiVerificationProbeLabel } from "~/services/verification/aiApiVerification/i18n"
-import { readModelsProbeOutput } from "~/services/verification/aiApiVerification/modelsProbeOutput"
+import {
+  MODEL_LIST_FAILURE_KINDS,
+  readModelsProbeOutput,
+} from "~/services/verification/aiApiVerification/modelsProbeOutput"
 import { API_TYPES } from "~/services/verification/aiApiVerification/types"
 
 import { AccountVerificationConfiguration } from "./AccountVerificationConfiguration"
@@ -75,11 +78,30 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
   const modelsProbe = probes.find(
     (probe) => probe.definition.id === API_VERIFICATION_PROBE_IDS.Models,
   )
-  const modelsOutput = modelsProbe?.result?.output
-  const probeModels = useMemo(
-    () => readModelsProbeOutput(modelsOutput).models.map(({ id }) => id),
-    [modelsOutput],
-  )
+  // A rerun keeps the previous result in the rail until the new request settles.
+  const differentKey =
+    !modelsProbe?.historical &&
+    controller.modelsProbeKeyId !== undefined &&
+    controller.modelsProbeKeyId !== controller.selectedRuntimeKeyId
+  const liveModelsProbe = modelsProbe && {
+    isRunning: !differentKey && modelsProbe.isRunning,
+    result:
+      !differentKey &&
+      !modelsProbe.historical &&
+      !modelsProbe.isRunning &&
+      modelsProbe.result?.summaryKey !== "verifyDialog.summaries.stopped"
+        ? modelsProbe.result
+        : null,
+  }
+  const modelsOutput = liveModelsProbe?.result?.output
+  const { probeModels, emptyList, incomplete } = useMemo(() => {
+    const output = readModelsProbeOutput(modelsOutput)
+    return {
+      probeModels: output.models.map(({ id }) => id),
+      incomplete: output.incomplete,
+      emptyList: output.failureKind === MODEL_LIST_FAILURE_KINDS.Empty,
+    }
+  }, [modelsOutput])
 
   const suggestedModelOptions = useMemo(() => {
     const set = new Set<string>()
@@ -92,6 +114,8 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
       options.push({ value: trimmed, label: trimmed, group })
     }
 
+    const remembered = controller.modelSwitch.remembered
+    if (remembered) addModel(remembered, t("verifyDialog.modelCheck.lastUsed"))
     if (modelId) addModel(modelId)
     if (initialModelId) addModel(initialModelId)
     if (tokenModelHint) addModel(tokenModelHint)
@@ -116,6 +140,7 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
 
     return options
   }, [
+    controller.modelSwitch.remembered,
     modelId,
     initialModelId,
     tokenModelHint,
@@ -210,6 +235,10 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
           }}
           configuration={
             <AccountVerificationConfiguration
+              modelsProbe={liveModelsProbe}
+              emptyList={emptyList}
+              incomplete={incomplete}
+              probeModels={probeModels}
               controller={controller}
               account={account}
               onManageModelKey={onManageModelKey}
@@ -223,11 +252,10 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
           }
         >
           {probes.map((probe) => {
-            const result = probe.result
+            const otherKeyCatalog = probe === modelsProbe && differentKey
+            const result = otherKeyCatalog ? null : probe.result
             const isDisabledForModel =
-              probe.definition.requiresModelId &&
-              !modelId.trim() &&
-              !tokenModelHint
+              probe.definition.requiresModelId && !controller.hasProbeModel
             const resultSummary = isDisabledForModel
               ? t("verifyDialog.requiresModelId")
               : getVerificationProbeSummary(t, probe.definition.id, result)
@@ -278,7 +306,7 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
                           isDisabledForModel)),
                     children: probe.isRunning
                       ? t("verifyDialog.actions.stop")
-                      : probe.attempts > 0
+                      : probe.attempts > 0 && !otherKeyCatalog
                         ? t("common:actions.retry")
                         : t("verifyDialog.actions.runOne"),
                   }}

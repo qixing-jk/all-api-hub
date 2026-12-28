@@ -14,7 +14,7 @@ type ApiCheckProbeListProps = {
   tools?: VerificationToolsController
   probes: ProbeItemState[]
   isRunningAll: boolean
-  isFetchingModels: boolean
+  waitingForModel: boolean
   onRunProbe: (probeId: ApiVerificationProbeId) => void
   onStopProbe: (probeId: ApiVerificationProbeId) => void
 }
@@ -28,7 +28,7 @@ export function ApiCheckProbeList({
   protocol,
   tools,
   isRunningAll,
-  isFetchingModels,
+  waitingForModel,
   onRunProbe,
   onStopProbe,
 }: ApiCheckProbeListProps) {
@@ -66,8 +66,7 @@ export function ApiCheckProbeList({
                     ? onStopProbe(probe.id)
                     : onRunProbe(probe.id),
                 loading: probe.isRunning,
-                disabled:
-                  isRunningAll || (!probe.isRunning && isFetchingModels),
+                disabled: isRunningAll || (!probe.isRunning && waitingForModel),
                 children: probe.isRunning
                   ? isRunningAll
                     ? t("webAiApiCheck:modal.actions.running")

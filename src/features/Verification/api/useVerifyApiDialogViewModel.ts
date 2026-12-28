@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { executeDialogProbe } from "~/features/Verification/api/probeExecution"
@@ -10,6 +10,7 @@ import type { VerifyApiDialogProps } from "~/features/Verification/api/types"
 import { useAccountVerificationRuntimeKeys } from "~/features/Verification/api/useAccountVerificationRuntimeKeys"
 import { MASKED_CONTEXT_HISTORY_REQUEST } from "~/features/Verification/api/useContextCapacity"
 import { useVerificationDialogState } from "~/features/Verification/api/useVerificationDialogState"
+import { useVerificationModelSwitch } from "~/features/Verification/api/useVerificationModelSwitch"
 import { useVerificationTools } from "~/features/Verification/api/useVerificationTools"
 import { type VerificationToolRequestParams } from "~/features/Verification/api/verificationToolRequestTypes"
 import {
@@ -49,12 +50,15 @@ import type {
 import {
   API_TYPES,
   API_VERIFICATION_MODES,
+  API_VERIFICATION_PROBE_IDS,
   API_VERIFICATION_PROBE_STATUSES,
   getVerificationRequestProfileApiType,
   MODEL_TEST_MODALITIES,
+  pickDefaultVerificationModelId,
   resolveModelTestModality,
   resolveVerificationApiType,
 } from "~/services/verification/aiApiVerification"
+import { readModelsProbeOutput } from "~/services/verification/aiApiVerification/modelsProbeOutput"
 import { getVerificationRequestProfileOptions } from "~/services/verification/aiApiVerification/requestProfiles"
 import { API_VERIFICATION_REQUEST_PROFILES } from "~/services/verification/aiApiVerification/types"
 import { VERIFICATION_CONCURRENCY_KINDS } from "~/services/verification/concurrency"
@@ -112,6 +116,7 @@ export function useVerifyApiDialogViewModel({
     API_TYPES.OPENAI_COMPATIBLE,
   )
   const [modelId, setModelId] = useState<string>(initialModelId?.trim() ?? "")
+  const [modelsProbeKeyId, setModelsProbeKeyId] = useState<string>()
   const [verificationMode, setVerificationMode] = useState<ApiVerificationMode>(
     API_VERIFICATION_MODES.Streaming,
   )
@@ -141,6 +146,14 @@ export function useVerifyApiDialogViewModel({
     modelEnableGroups,
     captureContext,
   })
+
+  // Clearing the field without a key hint disables model-dependent probes.
+  // For eligible requests the original target still takes precedence over hints.
+  const hasProbeModel = Boolean(modelId.trim() || tokenModelHint)
+  const effectiveModelId = requestedModelId || tokenModelHint?.trim()
+  const selection = { apiType, selectedRuntimeKeyId, effectiveModelId }
+  const activeSelection = useRef(selection)
+  activeSelection.current = selection
 
   const metadataLookup = useModelMetadataLookup(isOpen && !isRunning, () =>
     probesRef.current.some((probe) => probe.isRunning),
@@ -202,7 +215,9 @@ export function useVerifyApiDialogViewModel({
       )
       const requestedQualityModelId =
         requestedModelId ||
-        resolvedRuntimeKey.modelAccess.suggestedModelIds[0] ||
+        pickDefaultVerificationModelId(
+          resolvedRuntimeKey.modelAccess.suggestedModelIds,
+        ) ||
         ""
       if (!requestedQualityModelId) return null
 
@@ -241,7 +256,7 @@ export function useVerifyApiDialogViewModel({
     runContextCapacityRequest: runContextCapacity,
     runIdentityRequest: runIdentityProbe,
     runQuestionAnswerRequest: runQuestionAnswerTest,
-    modelId: requestedModelId || tokenModelHint || "",
+    modelId: effectiveModelId || "",
     enableContextCapacity: isOpen,
     contextCapacityKey: JSON.stringify([
       isOpen,
@@ -262,23 +277,22 @@ export function useVerifyApiDialogViewModel({
       requestProfile,
       requestProfileEnhanced,
     ]),
-    historyTarget:
-      requestedModelId.trim() ||
-      selectedRuntimeKey?.modelAccess.suggestedModelIds[0]?.trim()
-        ? createAccountModelVerificationHistoryTarget(
-            account.id,
-            requestedModelId.trim() ||
-              selectedRuntimeKey?.modelAccess.suggestedModelIds[0]?.trim() ||
-              "",
-          )
-        : null,
+    historyTarget: effectiveModelId
+      ? createAccountModelVerificationHistoryTarget(
+          account.id,
+          effectiveModelId,
+        )
+      : null,
     historyApiType: apiType,
     resolveRequest: resolveToolRequest,
     // History may use an already available secret; opening the dialog must not
     // fetch a hidden credential just to restore a capacity observation.
     resolveContextHistoryRequest: async () => {
-      const modelId = requestedModelId.trim() || tokenModelHint?.trim()
-      if (!selectedRuntimeKey || !selectedRuntimeKeyIsCompatible || !modelId)
+      if (
+        !selectedRuntimeKey ||
+        !selectedRuntimeKeyIsCompatible ||
+        !effectiveModelId
+      )
         return null
       if (!hasUsableApiTokenKey(selectedRuntimeKey.secret))
         return MASKED_CONTEXT_HISTORY_REQUEST
@@ -286,7 +300,7 @@ export function useVerifyApiDialogViewModel({
         baseUrl: selectedRuntimeKey.baseUrl,
         apiKey: formatAccountRuntimeKeySecretForSite(selectedRuntimeKey).secret,
         apiType,
-        modelId,
+        modelId: effectiveModelId,
         mode: verificationMode,
         requestProfile,
         requestProfileEnhanced,
@@ -298,18 +312,25 @@ export function useVerifyApiDialogViewModel({
       isLoadingRuntimeKeys ||
       !selectedRuntimeKey ||
       !selectedRuntimeKeyIsCompatible ||
-      !(requestedModelId.trim() || tokenModelHint?.trim()),
+      !effectiveModelId,
   })
 
+  const hasAnyResult = probes.some((p) => p.result !== null)
+  const { modelSwitch, recordSwitch, resetModelSwitch } =
+    useVerificationModelSwitch(
+      apiType,
+      modelId,
+      hasAnyResult,
+      requestProfileEnhanced,
+    )
   const canClose = !isRunning && !isAnyProbeRunning && !tools.isRunning
   const probeTargetKey = JSON.stringify([
     account.id,
     selectedRuntimeKeyId,
     selectedRuntimeKey?.baseUrl,
-    modelId.trim() || tokenModelHint,
+    effectiveModelId,
   ])
 
-  const hasAnyResult = probes.some((p) => p.result !== null)
   const analyticsContext = {
     featureId: PRODUCT_ANALYTICS_FEATURE_IDS.ModelList,
     actionId: PRODUCT_ANALYTICS_ACTION_IDS.VerifyModelApi,
@@ -323,6 +344,9 @@ export function useVerifyApiDialogViewModel({
   ) => {
     if (isStopped(abortSignal)) return null
     if (!selectedRuntimeKey || !selectedRuntimeKeyIsCompatible) return null
+    if (probeId === API_VERIFICATION_PROBE_IDS.Models) {
+      setModelsProbeKeyId(selectedRuntimeKey.id)
+    }
     let resolvedRuntimeKey = selectedRuntimeKey
     let executedMode: ApiVerificationMode | undefined
     const { result } = await executeDialogProbe({
@@ -331,7 +355,8 @@ export function useVerifyApiDialogViewModel({
       mode: verificationMode,
       signal: abortSignal,
       isStopped: () => isStopped(abortSignal),
-      isCurrent: () => isCurrent(abortSignal),
+      isCurrent: () =>
+        activeSelection.current.apiType === apiType && isCurrent(abortSignal),
       isAbortFailure: (error) => isVerificationAbortError(error, abortSignal),
       stoppedMode: () => executedMode,
       readProbes: () => probesRef.current,
@@ -356,20 +381,36 @@ export function useVerifyApiDialogViewModel({
           apiKey: resolvedRuntimeKey.secret,
           apiType,
           mode: executedMode,
-          modelId: modelId.trim() || undefined,
-          fallbackModelId: resolvedRuntimeKey.modelAccess.suggestedModelIds[0],
+          modelId: requestedModelId || undefined,
+          fallbackModelId: pickDefaultVerificationModelId(
+            resolvedRuntimeKey.modelAccess.suggestedModelIds,
+          ),
           probeId,
           probePromptOverrides: tools.promptDraft,
           onProgress,
           abortSignal,
         })
       },
-      acceptResult: (nextProbes) =>
-        persistCurrentResults(
-          apiType,
-          nextProbes,
-          modelId.trim() || tokenModelHint || initialModelId?.trim(),
-        ),
+      acceptResult: (nextProbes, result) => {
+        const current = activeSelection.current
+        let selected = effectiveModelId
+        if (
+          current.selectedRuntimeKeyId === selectedRuntimeKey.id &&
+          result.id === API_VERIFICATION_PROBE_IDS.Models &&
+          result.status === API_VERIFICATION_PROBE_STATUSES.Pass
+        ) {
+          // Catalog requests are independent of the model typed while they run.
+          selected = current.effectiveModelId
+          if (!selected) {
+            const { models } = readModelsProbeOutput(result.output)
+            selected = pickDefaultVerificationModelId(
+              models.map(({ id }) => id),
+            )
+            if (selected) setModelId(selected)
+          }
+        }
+        return persistCurrentResults(apiType, nextProbes, selected)
+      },
       failure: {
         secrets: () =>
           filterRedactions([
@@ -411,8 +452,7 @@ export function useVerifyApiDialogViewModel({
         await runProbes(
           apiType,
           async (probe) => {
-            if (probe.requiresModelId && !modelId.trim() && !tokenModelHint)
-              return
+            if (probe.requiresModelId && !hasProbeModel) return
 
             const result = await runProbe(probe.id, signal)
             if (!result) return
@@ -482,6 +522,7 @@ export function useVerifyApiDialogViewModel({
 
   useEffect(() => {
     reset()
+    resetModelSwitch()
     if (!isOpen) return
 
     let cancelled = false
@@ -535,6 +576,14 @@ export function useVerifyApiDialogViewModel({
   ])
 
   const runSingleProbe = (probeId: ApiVerificationProbeId) => {
+    if (
+      !hasProbeModel &&
+      probes.some(
+        ({ definition }) =>
+          definition.id === probeId && definition.requiresModelId,
+      )
+    )
+      return
     void runProbeTask(probeId, (signal) => runProbe(probeId, signal))
   }
 
@@ -545,10 +594,14 @@ export function useVerifyApiDialogViewModel({
     runtimeKeysLoadFailed,
     reloadRuntimeKeys: loadRuntimeKeys,
     accountRuntimeKeys,
+    modelsProbeKeyId,
+    hasProbeModel,
     selectedRuntimeKeyId,
     setSelectedRuntimeKeyId,
     apiType,
+    modelSwitch,
     setApiType: (next: ApiVerificationApiType) => {
+      recordSwitch(next)
       setShowRequestProfileHint(false)
       setApiType(next)
     },
@@ -565,6 +618,7 @@ export function useVerifyApiDialogViewModel({
       if (!canClose) return
       setShowRequestProfileHint(false)
       const nextApiType = getVerificationRequestProfileApiType(next) ?? apiType
+      recordSwitch(nextApiType, true)
       setApiType(nextApiType)
       setRequestProfileEnhanced(false)
       setRequestProfile(next)

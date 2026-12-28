@@ -11,6 +11,10 @@ import { getSelectFetchResult } from "~/components/ui/SelectFetchFeedback"
 import { VerificationConfigSection } from "~/features/Verification/api/VerificationConfigSection"
 import { VerificationModeHint } from "~/features/Verification/api/VerificationMode"
 import {
+  useVerificationModelPicker,
+  VerificationResetNote,
+} from "~/features/Verification/api/VerificationModelFeedback"
+import {
   VerificationRequestProfileEnhancement,
   VerificationRequestProfileSelect,
 } from "~/features/Verification/api/VerificationRequestProfile"
@@ -55,8 +59,9 @@ export function ApiCheckRequestConfiguration({
     | "isBaseUrlHistoryPickerOpen"
     | "isFetchingModels"
     | "isRunningAll"
+    | "modelSwitch"
     | "modelId"
-    | "modelIdsOptions"
+    | "modelIds"
     | "modelListSupported"
     | "modelModality"
     | "popoverPortalContainer"
@@ -82,6 +87,18 @@ export function ApiCheckRequestConfiguration({
   >
   preparing: boolean
 }) {
+  const { picker, feedback } = useVerificationModelPicker({
+    apiType: view.apiType,
+    modelId: view.modelId,
+    modelSwitch: view.modelSwitch,
+    ids: view.modelIds,
+    loading: view.isFetchingModels,
+    failed: !!view.fetchModelsError,
+    fetched: view.fetchedModelCount !== null,
+    disabled: !view.canClose,
+    onChange: actions.setModelId,
+    onRetry: actions.fetchModels,
+  })
   return (
     <VerificationConfigSection
       running={
@@ -189,7 +206,7 @@ export function ApiCheckRequestConfiguration({
               id="api-check-model-id"
               aria-label={t("webAiApiCheck:modal.fields.modelId")}
               data-testid={WEB_AI_API_CHECK_TEST_IDS.modelId}
-              options={view.modelIdsOptions}
+              {...picker}
               value={view.modelId}
               onChange={actions.setModelId}
               disabled={!view.canClose}
@@ -202,7 +219,7 @@ export function ApiCheckRequestConfiguration({
               )}
               emptyMessage={
                 view.modelListSupported &&
-                view.modelIdsOptions.length === 0 &&
+                view.modelIds.length === 0 &&
                 (view.isFetchingModels ||
                   view.fetchedModelCount !== null ||
                   Boolean(view.fetchModelsError))
@@ -231,6 +248,7 @@ export function ApiCheckRequestConfiguration({
               }
               allowCustomValue
             />
+            {feedback}
           </div>
           {view.modelModality === MODEL_TEST_MODALITIES.Text ? (
             <div className="space-y-density-1-5">
@@ -295,6 +313,7 @@ export function ApiCheckRequestConfiguration({
           )}
         </div>
       </div>
+      <VerificationResetNote {...view.modelSwitch} />
     </VerificationConfigSection>
   )
 }

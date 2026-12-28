@@ -57,6 +57,7 @@ import {
   showVerificationTest,
 } from "~~/e2e/utils/verificationWorkspace"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
 const TEST_PAGE_URL = "https://api-console.example.test/console"
@@ -2780,19 +2781,22 @@ test("web Responses recovery follows the failed URL, key and model", async ({
     .getByRole("option", { name: "Codex CLI", exact: true })
     .click()
   await expect(apiType).toHaveText("OpenAI")
+  await expect(model).toContainText("gpt-next")
   await apiType.click()
   await contentHost
     .getByRole("option", { name: "OpenAI-compatible", exact: true })
     .click()
-  await expect(model).toContainText("gpt-first")
+  await expect(model).toContainText("gpt-next")
   await run.click()
   await change.click()
   await expect(apiType).toHaveText("OpenAI")
+  await expect(model).toContainText("gpt-next")
   await client.click()
   await contentHost
     .getByRole("option", { name: "Ordinary API", exact: true })
     .click()
   await expect(apiType).toHaveText("OpenAI-compatible")
+  await expect(model).toContainText("gpt-next")
   await expect(
     modal.getByText(enVerification.verifyDialog.responsesOnly.switched),
   ).toHaveCount(0)
@@ -2932,6 +2936,7 @@ test("selects CLI simulation inside the page API check shadow portal", async ({
   await expect(helpPanel).toHaveCount(0)
   await expect(header).toBeVisible()
   await expect(header.getByTestId("verification-config")).toHaveCount(0)
+  const modelPicker = await waitForDiscoveredModel(modal)
   const selector = modal.getByRole("combobox", {
     name: "Client simulation",
     exact: true,
@@ -2945,9 +2950,19 @@ test("selects CLI simulation inside the page API check shadow portal", async ({
   await expect(
     modal.getByRole("combobox", { name: "API type", exact: true }),
   ).toContainText("OpenAI")
+  const config = modal.getByTestId("verification-config")
+  await expect(modelPicker.getByTitle("Fetched 1 model.")).toBeVisible()
+  await expect(modelPicker).toContainText("gpt-4o-mini")
   await expect(
-    modal.getByRole("combobox", { name: "Model ID", exact: true }),
-  ).toContainText("gpt-4o-mini")
+    config.getByRole("status").filter({ hasText: "gpt-4o-mini" }),
+  ).toHaveCount(0)
+  await captureVisualViews({
+    page,
+    ready: config,
+    captureTarget: config,
+    id: "web-exact",
+    extensionDir,
+  })
   const enhanced = modal.getByRole("switch", {
     name: "Enhanced CLI simulation",
     exact: true,
@@ -3115,10 +3130,6 @@ test("selects CLI simulation inside the page API check shadow portal", async ({
     .getByRole("option", { name: "Anthropic", exact: true })
     .click()
   await expect(apiType).toContainText("Anthropic")
-  const modelPicker = modal.getByRole("combobox", {
-    name: "Model ID",
-    exact: true,
-  })
   await modelPicker.click()
   await expect(
     contentHost.getByRole("option", {
@@ -3126,6 +3137,27 @@ test("selects CLI simulation inside the page API check shadow portal", async ({
       exact: true,
     }),
   ).toBeVisible()
+  await expect(modelPicker).toContainText("gpt-4o-mini")
+  await expect(modal.getByTestId("verification-config")).toContainText(
+    "gpt-4o-mini wasn’t found in the Anthropic list",
+  )
+  await page.keyboard.press("Escape")
+  await expect(modelPicker).toHaveCSS(
+    "color",
+    await apiType.evaluate((el) => getComputedStyle(el).color),
+  )
+  await page.setViewportSize({ width: 1440, height: 1160 })
+  await modal
+    .getByTestId("verification-config")
+    .evaluate((element) => element.scrollIntoView({ block: "center" }))
+  await captureVisualViews({
+    page,
+    ready: modal.getByTestId("verification-config"),
+    captureTarget: modal.getByTestId("verification-config"),
+    id: "web-missing",
+    extensionDir,
+  })
+  await modelPicker.click()
   await contentHost
     .getByPlaceholder("Search...", { exact: true })
     .fill("claude-ui-fixture")
@@ -3151,6 +3183,48 @@ test("selects CLI simulation inside the page API check shadow portal", async ({
       animations: "disabled",
     })
   }
+
+  const pendingList = createDeferred<void>()
+  await context.route(
+    API_BASE_URL + "/v1/models",
+    async (route) => {
+      await pendingList.promise
+      await route.fallback()
+    },
+    { times: 1 },
+  )
+  try {
+    await apiType.click()
+    await contentHost
+      .getByRole("option", { name: "OpenAI-compatible", exact: true })
+      .click()
+    await expect(modelPicker).toHaveAttribute("aria-busy", "true")
+    await modelPicker.click()
+    await contentHost
+      .getByPlaceholder("Search...", { exact: true })
+      .fill("manual-late")
+    await contentHost
+      .getByRole("option", { name: 'Use "manual-late"', exact: true })
+      .click()
+    await expect(modelPicker).toContainText("manual-late")
+  } finally {
+    pendingList.resolve()
+  }
+  await expect(config).toContainText(
+    "manual-late wasn’t found in the OpenAI-compatible list",
+  )
+  await expect(modelPicker).toContainText("manual-late")
+  await expect(modelPicker).toHaveCSS(
+    "color",
+    await apiType.evaluate((el) => getComputedStyle(el).color),
+  )
+  await captureVisualViews({
+    page,
+    ready: config,
+    captureTarget: config,
+    id: "web-late",
+    extensionDir,
+  })
 })
 
 for (const source of ["post selection", "two-line input"] as const) {

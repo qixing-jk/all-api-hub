@@ -184,7 +184,7 @@ function ApiCheckModalContent({ t, view, actions, refs }: ApiCheckModalProps) {
                 model={{
                   modelId: view.modelId,
                   onModelChange: actions.setModelId,
-                  options: view.modelIdsOptions,
+                  options: view.modelIds,
                   disabled:
                     view.isRunningAll ||
                     view.isAnyProbeRunning ||
@@ -254,7 +254,9 @@ function ApiCheckModalContent({ t, view, actions, refs }: ApiCheckModalProps) {
                   probes={view.probes}
                   tools={view.verificationTools}
                   isRunningAll={view.isRunningAll}
-                  isFetchingModels={view.isFetchingModels}
+                  waitingForModel={
+                    view.isFetchingModels && !view.modelId.trim()
+                  }
                   onRunProbe={actions.runProbe}
                   onStopProbe={actions.stopProbe}
                 />

@@ -207,6 +207,25 @@
       "quotaCost": "按次计费",
       "video": "生成视频并等待最多两分钟以供播放。停止只会结束本地等待；服务端任务可能继续并产生费用。"
     },
+    "modelCheck": {
+      "browse": "从列表选择",
+      "check": "核对模型列表",
+      "empty": "{{protocol}} 未返回模型，无法核对 {{model}}。仍可直接测试。",
+      "enhancementReset": "切换客户端后已关闭增强 CLI 模拟。",
+      "failed": "{{protocol}} 模型列表获取失败，无法核对 {{model}}。仍可直接测试。",
+      "lastUsed": "上次使用",
+      "loading": "已保留 {{model}}，正在核对 {{protocol}} 模型列表…",
+      "missing": "{{protocol}} 列表中未找到 {{model}}，仍可直接测试。",
+      "notSuggested": "当前密钥的建议中没有 {{model}}。",
+      "previous": "上次在 {{protocol}} 使用的模型",
+      "related": "同族",
+      "resultsReset": "切换配置后已重置上次测试结果。",
+      "retry": "重新获取列表",
+      "suggested": "{{model}} 在当前密钥的建议中。",
+      "unchecked": "已保留 {{model}}，尚未核对 {{protocol}} 模型列表。",
+      "use": "改用 {{model}}",
+      "variant": "{{protocol}} 列表中未找到 {{model}}。有同族模型，也可直接测试原值。"
+    },
     "modelSelector": {
       "discoveredModels": "已探测模型",
       "suggestedModels": "推荐模型"

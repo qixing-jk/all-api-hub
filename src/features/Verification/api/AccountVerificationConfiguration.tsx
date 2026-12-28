@@ -6,6 +6,10 @@ import { type useVerifyApiDialogViewModel } from "~/features/Verification/api/us
 import { VerificationConfigSection } from "~/features/Verification/api/VerificationConfigSection"
 import { VerificationModeSelect } from "~/features/Verification/api/VerificationMode"
 import {
+  VerificationModelFeedback,
+  VerificationResetNote,
+} from "~/features/Verification/api/VerificationModelFeedback"
+import {
   VerificationRequestProfileEnhancement,
   VerificationRequestProfileHint,
   VerificationRequestProfileSelect,
@@ -17,6 +21,8 @@ import {
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import {
   API_TYPES,
+  API_VERIFICATION_PROBE_IDS,
+  API_VERIFICATION_PROBE_STATUSES,
   API_VERIFICATION_REQUEST_PROFILES,
   MODEL_TEST_MODALITIES,
   type ApiVerificationApiType,
@@ -26,6 +32,10 @@ import { getApiVerificationApiTypeLabel } from "~/services/verification/aiApiVer
 /** Connection controls; workspace layout and result rows stay with the dialog. */
 export function AccountVerificationConfiguration({
   controller,
+  modelsProbe,
+  probeModels,
+  emptyList,
+  incomplete,
   account,
   onManageModelKey,
 }: {
@@ -38,6 +48,7 @@ export function AccountVerificationConfiguration({
     | "setSelectedRuntimeKeyId"
     | "apiType"
     | "setApiType"
+    | "modelSwitch"
     | "modelId"
     | "setModelId"
     | "verificationMode"
@@ -47,6 +58,8 @@ export function AccountVerificationConfiguration({
     | "requestProfileEnhanced"
     | "setRequestProfileEnhanced"
     | "setRequestProfile"
+    | "runSingleProbe"
+    | "selectedRuntimeKeyIsCompatible"
     | "probes"
     | "selectedRuntimeKey"
     | "compatibleRuntimeKeyIds"
@@ -55,6 +68,11 @@ export function AccountVerificationConfiguration({
     | "modelModality"
     | "tools"
   >
+  modelsProbe:
+    Pick<(typeof controller.probes)[number], "result" | "isRunning"> | undefined
+  probeModels: string[]
+  emptyList: boolean
+  incomplete: boolean
   account: VerifyApiDialogProps["account"]
   onManageModelKey?: VerifyApiDialogProps["onManageModelKey"]
 }) {
@@ -67,6 +85,7 @@ export function AccountVerificationConfiguration({
     setSelectedRuntimeKeyId,
     apiType,
     setApiType,
+    modelSwitch,
     modelId,
     setModelId,
     verificationMode,
@@ -84,6 +103,8 @@ export function AccountVerificationConfiguration({
     modelModality,
     tools,
   } = controller
+  const result = modelsProbe?.result
+  const keyModels = selectedRuntimeKey?.modelAccess.suggestedModelIds ?? []
   const runtimeKeyPlaceholder = isLoadingRuntimeKeys
     ? t("verifyDialog.loadingRuntimeKeysHint")
     : t("verifyDialog.meta.runtimeKeyPlaceholder")
@@ -208,6 +229,34 @@ export function AccountVerificationConfiguration({
               placeholder={t("verifyDialog.meta.modelPlaceholder")}
               disabled={isRunning || tools.isRunning}
             />
+            <VerificationModelFeedback
+              apiType={apiType}
+              modelId={modelId}
+              modelSwitch={modelSwitch}
+              ids={result ? probeModels : keyModels}
+              incomplete={incomplete}
+              loading={!!modelsProbe?.isRunning}
+              failed={
+                !!result &&
+                result.status !== API_VERIFICATION_PROBE_STATUSES.Pass &&
+                !emptyList
+              }
+              fetched={!!result}
+              keySuggestions={!result}
+              disabled={!canClose}
+              onChange={setModelId}
+              onRetry={
+                modelsProbe &&
+                selectedRuntimeKey &&
+                controller.selectedRuntimeKeyIsCompatible &&
+                !isLoadingRuntimeKeys
+                  ? () =>
+                      controller.runSingleProbe(
+                        API_VERIFICATION_PROBE_IDS.Models,
+                      )
+                  : undefined
+              }
+            />
           </div>
         </div>
         {requestProfile !== API_VERIFICATION_REQUEST_PROFILES.Default && (
@@ -219,6 +268,7 @@ export function AccountVerificationConfiguration({
             />
           </div>
         )}
+        <VerificationResetNote {...modelSwitch} />
       </VerificationConfigSection>
       {showRequestProfileHint && (
         <VerificationRequestProfileHint profile={requestProfile} />

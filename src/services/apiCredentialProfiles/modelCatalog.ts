@@ -1,5 +1,5 @@
-import { fetchAnthropicModelIds } from "~/services/aiApi/anthropic"
-import { fetchGoogleModelIds } from "~/services/aiApi/google"
+import { fetchAnthropicModelCatalog } from "~/services/aiApi/anthropic"
+import { fetchGoogleModelCatalog } from "~/services/aiApi/google"
 import { fetchOpenAICompatibleModelIds } from "~/services/aiApi/openaiCompatible"
 import type { ModelCatalogSnapshot } from "~/services/modelCatalog/snapshot"
 import {
@@ -20,52 +20,29 @@ interface FetchApiCredentialModelCatalogParams {
   beforeDispatch?: () => Promise<void>
 }
 
-/**
- * Fetch raw model ids using a stored API credential profile.
- */
+/** Keep pagination status for verification without changing ID-only consumers. */
+export async function fetchApiCredentialModelCatalog({
+  apiType,
+  ...request
+}: FetchApiCredentialModelCatalogParams) {
+  if (apiType === API_TYPES.OPENAI_COMPATIBLE || apiType === API_TYPES.OPENAI) {
+    return {
+      ids: await fetchOpenAICompatibleModelIds(request),
+      incomplete: false,
+    }
+  }
+
+  if (apiType === API_TYPES.ANTHROPIC)
+    return fetchAnthropicModelCatalog(request)
+  if (apiType === API_TYPES.GOOGLE) return fetchGoogleModelCatalog(request)
+  throw new Error("Unsupported apiType")
+}
+
+/** Fetch raw model ids using a stored API credential profile. */
 export async function fetchApiCredentialModelIds(
   params: FetchApiCredentialModelCatalogParams,
 ): Promise<string[]> {
-  if (
-    params.apiType === API_TYPES.OPENAI_COMPATIBLE ||
-    params.apiType === API_TYPES.OPENAI
-  ) {
-    return fetchOpenAICompatibleModelIds({
-      baseUrl: params.baseUrl,
-      apiKey: params.apiKey,
-      ...(params.requestHeaders
-        ? { requestHeaders: params.requestHeaders }
-        : {}),
-      abortSignal: params.abortSignal,
-      beforeDispatch: params.beforeDispatch,
-    })
-  }
-
-  if (params.apiType === API_TYPES.ANTHROPIC) {
-    return fetchAnthropicModelIds({
-      baseUrl: params.baseUrl,
-      apiKey: params.apiKey,
-      ...(params.requestHeaders
-        ? { requestHeaders: params.requestHeaders }
-        : {}),
-      abortSignal: params.abortSignal,
-      beforeDispatch: params.beforeDispatch,
-    })
-  }
-
-  if (params.apiType === API_TYPES.GOOGLE) {
-    return fetchGoogleModelIds({
-      baseUrl: params.baseUrl,
-      apiKey: params.apiKey,
-      ...(params.requestHeaders
-        ? { requestHeaders: params.requestHeaders }
-        : {}),
-      abortSignal: params.abortSignal,
-      beforeDispatch: params.beforeDispatch,
-    })
-  }
-
-  throw new Error("Unsupported apiType")
+  return (await fetchApiCredentialModelCatalog(params)).ids
 }
 
 export const normalizeApiCredentialModelIds = normalizeModelListModelIds
