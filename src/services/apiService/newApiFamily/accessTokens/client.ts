@@ -185,12 +185,12 @@ export async function reloadNewApiTokenTab(
 export async function openNewApiAccessTokenCreation(
   siteUrl: string,
   userId: string,
-  preferredTabId?: number,
+  reconnect?: { preferredTabId?: number },
 ) {
   if (!userId) throw new Error(VERIFICATION_ERRORS.INVALID_CONTEXT)
   const { tabId, origin, existing } = await resolveOrCreateSiteTab(
     siteUrl,
-    preferredTabId,
+    reconnect?.preferredTabId,
   )
   const prepare = async (
     mode: "new" | "existing" | "reconnect" | "recover",
@@ -243,9 +243,9 @@ export async function openNewApiAccessTokenCreation(
       signal,
     )
   }
-  // Only the user's retry targets a previous tab. Automatic recovery stays read-first.
+  // A manual retry stays explicit even if the original tab closed or navigated away.
   const session = await prepare(
-    !existing ? "new" : preferredTabId === tabId ? "reconnect" : "existing",
+    !existing ? "new" : reconnect ? "reconnect" : "existing",
   )
   const abort = new AbortController()
   const flow = new NewApiAccessTokenCreation(

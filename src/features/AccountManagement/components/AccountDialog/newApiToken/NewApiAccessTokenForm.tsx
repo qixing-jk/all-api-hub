@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next"
 
 import { Button, InlineMessage } from "~/components/ui"
 import type { NewApiAccessTokenCreation } from "~/services/apiService/newApiFamily/accessTokens/creation"
-import type { NewApiTokenSessionError } from "~/services/apiService/newApiFamily/accessTokens/sessionError"
 
 import { NewApiTokenCreationActions } from "./NewApiTokenCreationActions"
 import { NewApiTokenDetails } from "./NewApiTokenDetails"
@@ -23,6 +22,7 @@ import {
   TOKEN_CREATION_FEEDBACK as FEEDBACK,
   siteFallbackErrors,
   type TokenCreationError,
+  type TokenReviewFailure,
 } from "./tokenCreationFeedback"
 import { useNewApiTokenCreation } from "./useNewApiTokenCreation"
 
@@ -53,7 +53,7 @@ export function NewApiAccessTokenForm({
   onCreated: (token: string) => void
   onReconnect?: () => void
   reconnecting?: boolean
-  reconnectError?: NewApiTokenSessionError
+  reconnectError?: TokenReviewFailure
   sessionRevision?: unknown
   loadStartedAt?: number
   renderSiteFallback?: (reason: NewApiTokenSiteFallbackReason) => ReactNode
@@ -172,6 +172,8 @@ export function NewApiAccessTokenForm({
         onReconnect={onReconnect}
         reconnecting={reconnecting}
         reconnectError={reconnectError}
+        openSiteAction={openSiteAction}
+        openSiteError={openSiteError}
         sessionRevision={sessionRevision}
         onReviewed={recovery.finishReview}
         onRevokedCreated={recovery.clearCreated}

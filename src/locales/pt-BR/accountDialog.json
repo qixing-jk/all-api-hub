@@ -826,6 +826,7 @@
     "complete": "O token foi verificado e preenchido. Confira os dados da conta e salve.",
     "connection": {
       "challenge": "Conclua a verificação de segurança no site e reconecte-se. Seus dados foram mantidos.",
+      "challengeReload": "Conclua a verificação de segurança no site e selecione “{{action}}”. Seus dados foram mantidos.",
       "disconnected": "A conexão com a aba do site foi perdida. Abra o site e reconecte-se. Seus dados foram mantidos.",
       "identityMismatch": "A conta conectada na aba do site é diferente da conta no formulário. Troque para a conta correspondente no site e tente novamente. Seu formulário de conta será mantido.",
       "openSite": "Abrir o site",

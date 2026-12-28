@@ -1,9 +1,11 @@
+import { decodeNewApiResponseError } from "~/services/apiService/newApiFamily/responseError"
 import {
   API_ERROR_CODES,
   ApiError,
   hasUnattributedMessage,
   isAuthenticationRequiredError,
 } from "~/services/apiTransport/errors"
+import type { ApiResponseErrorDecoder } from "~/services/apiTransport/type"
 import { isMessageReceiverUnavailableError } from "~/utils/browser/runtimeMessages"
 import { getErrorMessage } from "~/utils/core/error"
 
@@ -11,6 +13,20 @@ import {
   NEW_API_TOKEN_CREATION_ERRORS,
   NEW_API_TOKEN_VERIFICATION_ERRORS,
 } from "./protocol"
+
+/**
+ * A standalone HTTP message can come from a gateway. Only a provider
+ * envelope can authorize automatic recovery of the dashboard session.
+ */
+export const decodeTokenSessionError: ApiResponseErrorDecoder = (
+  response,
+  context,
+) => {
+  const decoded = decodeNewApiResponseError(response, context)
+  return response.status === 401 && decoded?.kind === "http"
+    ? { ...decoded, unattributedMessage: true }
+    : decoded
+}
 
 /** Recognize protection responses from both the transport and the provider. */
 export function isTokenSessionChallenge(error: unknown) {

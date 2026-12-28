@@ -826,6 +826,7 @@
     "complete": "Token đã được xác minh và điền vào. Hãy kiểm tra thông tin tài khoản rồi lưu.",
     "connection": {
       "challenge": "Hoàn tất kiểm tra bảo mật trên trang web rồi kết nối lại. Nội dung đã nhập vẫn được giữ lại.",
+      "challengeReload": "Hoàn tất kiểm tra bảo mật trên trang web rồi chọn “{{action}}”. Nội dung đã nhập vẫn được giữ lại.",
       "disconnected": "Đã mất kết nối với thẻ trang web. Hãy mở trang web rồi kết nối lại. Nội dung đã nhập vẫn được giữ lại.",
       "identityMismatch": "Tài khoản đang đăng nhập trên thẻ trang web khác với tài khoản trong biểu mẫu. Hãy chuyển sang đúng tài khoản trên trang web rồi thử lại. Biểu mẫu tài khoản sẽ được giữ nguyên.",
       "openSite": "Mở trang web",

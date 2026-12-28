@@ -20,6 +20,7 @@ import {
   TOKEN_SITE_FALLBACK_REASONS,
   type NewApiTokenSiteFallbackReason,
 } from "./NewApiTokenSiteFallback"
+import type { TokenReviewFailure } from "./tokenCreationFeedback"
 
 type TokenSession = Awaited<ReturnType<typeof openNewApiAccessTokenCreation>>
 
@@ -48,7 +49,7 @@ export function NewApiTokenCreator({
   const [pending, setPending] = useState(false)
   const [failure, setFailure] = useState<NewApiTokenSessionError>()
   const [reviewReconnectError, setReviewReconnectError] =
-    useState<NewApiTokenSessionError>()
+    useState<TokenReviewFailure>()
   const [loadStartedAt, setLoadStartedAt] = useState<number>()
   const [siteOpening, setSiteOpening] = useState(false)
   const [openingSiteTab, setOpeningSiteTab] = useState(false)
@@ -59,7 +60,12 @@ export function NewApiTokenCreator({
     session?: TokenSession
   }>({ active: false, opening: false })
   const open = useCallback(
-    async (tabId?: number, refresh = false, inReview = false) => {
+    async (retry?: {
+      tabId?: number
+      refresh?: boolean
+      inReview?: boolean
+    }) => {
+      const { tabId, refresh = false, inReview = false } = retry ?? {}
       const current = owner.current
       if (!current.active || current.opening) return
       current.opening = true
@@ -80,7 +86,7 @@ export function NewApiTokenCreator({
         const session = await openNewApiAccessTokenCreation(
           siteUrl,
           userId,
-          targetTabId,
+          retry && { preferredTabId: targetTabId },
         )
         if (!current.active) {
           session.cancel()
@@ -96,19 +102,22 @@ export function NewApiTokenCreator({
         setFailure(undefined)
       } catch (error) {
         if (!current.active) return
-        // Token review must retain its reload action until the tab reload succeeds.
-        const knownError =
-          error instanceof NewApiTokenSessionError ? error : undefined
         const sessionError =
-          knownError && !(inReview && reloading)
-            ? knownError
+          error instanceof NewApiTokenSessionError
+            ? error
             : new NewApiTokenSessionError(
                 reloading
                   ? SESSION_ERRORS.RELOAD_REQUIRED
                   : SESSION_ERRORS.UNAVAILABLE,
-                knownError?.tabId ?? tabId,
+                tabId,
               )
-        if (inReview) setReviewReconnectError(sessionError)
+        if (inReview)
+          setReviewReconnectError({
+            code: sessionError.code,
+            tabId: sessionError.tabId ?? tabId,
+            reloadRequired:
+              reloading || sessionError.code === SESSION_ERRORS.RELOAD_REQUIRED,
+          })
         else setFailure(sessionError)
       } finally {
         current.opening = false
@@ -172,7 +181,9 @@ export function NewApiTokenCreator({
       if (current.active)
         await focusNewApiTokenTab(
           siteUrl,
-          failure?.tabId ?? current.session?.tabId,
+          failure?.tabId ??
+            reviewReconnectError?.tabId ??
+            current.session?.tabId,
         )
     } catch {
       if (current.active) setSiteTabOpenFailed(true)
@@ -225,7 +236,9 @@ export function NewApiTokenCreator({
       loading={pending}
       disabled={siteOpening || openingSiteTab}
       leftIcon={<RefreshCw className="size-4" />}
-      onClick={() => void open(failure.tabId, reloadRequired)}
+      onClick={() =>
+        void open({ tabId: failure.tabId, refresh: reloadRequired })
+      }
     >
       {reloadRequired
         ? t("tokenCreation.connection.reloadAndRetry")
@@ -256,12 +269,12 @@ export function NewApiTokenCreator({
             onReturnToAccount={onReturnToAccount}
             onReconnect={() => {
               if (reviewing) {
-                void open(
-                  reviewReconnectError?.tabId,
-                  reviewReconnectError?.code === SESSION_ERRORS.RELOAD_REQUIRED,
-                  true,
-                )
-              } else void open()
+                void open({
+                  tabId: reviewReconnectError?.tabId,
+                  refresh: reviewReconnectError?.reloadRequired,
+                  inReview: true,
+                })
+              } else void open({})
             }}
             reconnecting={pending}
             reconnectError={reviewReconnectError}

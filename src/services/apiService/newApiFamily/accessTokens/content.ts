@@ -7,7 +7,6 @@ import {
   readNewApiDashboardSessionAuth,
   rememberVerifiedNewApiDashboardSession,
 } from "~/services/apiService/newApiFamily/passwordUi"
-import { decodeNewApiResponseError } from "~/services/apiService/newApiFamily/responseError"
 import { composeAbortSignals } from "~/services/apiTransport/abortableTask"
 import { mapCompatibilityResponse } from "~/services/apiTransport/compatibilityResponse"
 import { ApiError } from "~/services/apiTransport/errors"
@@ -19,6 +18,7 @@ import {
 } from "./protocol"
 import {
   classifyTokenSessionFailure,
+  decodeTokenSessionError,
   isTokenSessionChallenge,
   isTokenSessionRejected,
   NewApiTokenSessionError,
@@ -49,7 +49,7 @@ async function readSessionResponse(response: Response) {
       responseType: "json",
       onlyData: false,
       decodeApplicationError: false,
-      errorResponseDecoder: decodeNewApiResponseError,
+      errorResponseDecoder: decodeTokenSessionError,
     },
   )
 }

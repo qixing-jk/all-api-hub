@@ -251,7 +251,7 @@ it("reconnects a creator without discarding the draft already entered", async ()
   expect(openNewApiAccessTokenCreation).toHaveBeenLastCalledWith(
     selfHostedSite,
     "42",
-    19,
+    { preferredTabId: 19 },
   )
   expect(name).toHaveValue("Keep this token name")
   expect(openNewApiAccessTokenCreation).toHaveBeenCalledTimes(2)
@@ -507,7 +507,7 @@ it("keeps the refresh action in the footer while reloading, then reconnects to t
   expect(openNewApiAccessTokenCreation).toHaveBeenLastCalledWith(
     selfHostedSite,
     "42",
-    11,
+    { preferredTabId: 11 },
   )
   expect(await screen.findByLabelText("tokenCreation.password")).toBeVisible()
 })
@@ -759,12 +759,45 @@ it("keeps the token review visible when reconnecting the website session fails",
     "tokenCreation.connection.reloadAndRetry",
   )
   expect(within(review).getByRole("alert")).toHaveTextContent(
-    "tokenCreation.connection.reloadRequired",
+    "tokenCreation.connection.challengeReload",
   )
+  await user.click(
+    within(review).getByRole("button", {
+      name: "tokenCreation.connection.openSite",
+    }),
+  )
+  expect(focusSite).toHaveBeenCalledExactlyOnceWith(selfHostedSite, 23)
+  expect(reloadSite).toHaveBeenCalledOnce()
   reloadSite.mockRejectedValueOnce(new Error("Tab unavailable"))
   await user.click(refresh)
   expect(reloadSite).toHaveBeenLastCalledWith(selfHostedSite, 23)
   await waitFor(() => expect(refresh).toBeEnabled())
+  reloadSite.mockResolvedValueOnce(23)
+  vi.mocked(openNewApiAccessTokenCreation).mockRejectedValueOnce(
+    new NewApiTokenSessionError(SESSION_ERRORS.CHALLENGE, 23),
+  )
+  await user.click(refresh)
+  await within(review).findByText("tokenCreation.connection.challenge")
+  expect(
+    within(review).getByRole("button", { name: "tokenCreation.reconnect" }),
+  ).toBeEnabled()
+  expect(
+    within(review).queryByRole("button", {
+      name: "tokenCreation.connection.reloadAndRetry",
+    }),
+  ).not.toBeInTheDocument()
+  vi.mocked(openNewApiAccessTokenCreation).mockRejectedValueOnce(
+    new NewApiTokenSessionError(SESSION_ERRORS.IDENTITY_MISMATCH),
+  )
+  await user.click(
+    within(review).getByRole("button", { name: "tokenCreation.reconnect" }),
+  )
+  await within(review).findByText("tokenCreation.connection.identityMismatch")
+  expect(openNewApiAccessTokenCreation).toHaveBeenLastCalledWith(
+    selfHostedSite,
+    "42",
+    { preferredTabId: 23 },
+  )
   expect(
     screen.getByRole("button", { name: "tokenCreation.reviewAllowRetry" }),
   ).toBeDisabled()

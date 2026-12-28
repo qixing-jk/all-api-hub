@@ -52,6 +52,8 @@ const scenarios = [
   "HTML",
   "status-401",
   "status-401-message",
+  "standalone-401",
+  "reconnect-replacement",
   "challenge",
   "switched",
   "closed",
@@ -214,7 +216,13 @@ async function setupOAuthRoutes(
             message: "Unauthorized",
           },
         })
-      if (scenario === "HTML" || scenario === "challenge")
+      if (scenario === "standalone-401")
+        return route.fulfill({ status: 401, json: { message: "Unauthorized" } })
+      if (
+        scenario === "HTML" ||
+        scenario === "challenge" ||
+        scenario === "reconnect-replacement"
+      )
         return route.fulfill({
           status: 401,
           headers:
@@ -701,6 +709,31 @@ for (const scenario of scenarios) {
         await page.setViewportSize({ width: 340, height: 680 })
       const readCache =
         late401 || lateIdentity ? await observeRecovery(page) : undefined
+      if (scenario === "reconnect-replacement") {
+        const replacement = await context.newPage()
+        await replacement.goto(origin)
+        const ready = await page.evaluate(
+          async ({ url, action }) => {
+            const [tab] = await chrome.tabs.query({ url, active: true })
+            if (tab?.id == null) return false
+            const response = await chrome.tabs.sendMessage(
+              tab.id,
+              {
+                action,
+                expectedOrigin: new URL(url).origin,
+                expectedIdentity: "1",
+              },
+              { frameId: 0 },
+            )
+            return response?.success
+          },
+          {
+            url: replacement.url(),
+            action: RuntimeActionIds.ContentPrepareNewApiTokenSession,
+          },
+        )
+        expect(ready).toBe(true)
+      }
       tracking.active = true
       await button("Verify and create token").click()
       if (scenario === "reload-blocked-parser") {
@@ -769,6 +802,8 @@ for (const scenario of scenarios) {
       }
       const unconfirmed =
         scenario === "HTML" ||
+        scenario === "standalone-401" ||
+        scenario === "reconnect-replacement" ||
         scenario === "status-401" ||
         scenario === "status-401-message"
       if (
@@ -780,6 +815,8 @@ for (const scenario of scenarios) {
       ) {
         const expected = {
           HTML: "We can’t confirm",
+          "standalone-401": "We can’t confirm",
+          "reconnect-replacement": "We can’t confirm",
           "status-401": "We can’t confirm",
           "status-401-message": "We can’t confirm",
           challenge: "Complete the security check",
@@ -796,7 +833,14 @@ for (const scenario of scenarios) {
           if (scenario === "HTML") await checkOpenFailure("open-failed")
           // The old bearer still gets an inconclusive 401. Only manual reconnect can
           // obtain a fresh session without reloading this document.
-          await reconnectFromOtherTab()
+          if (scenario === "reconnect-replacement") {
+            await site.close()
+            expect(counts.refresh).toBe(0)
+            tracking.reconnecting = true
+            await button("Reconnect website session").click()
+            await expect(name).toBeEnabled()
+            await expect(dialog.getByRole("alert")).toHaveCount(0)
+          } else await reconnectFromOtherTab()
           await expect(name).toHaveValue("My draft")
         }
         expect(counts).toEqual({
@@ -905,6 +949,10 @@ for (const scenario of scenarios) {
         )
         await expect(name).toHaveValue("My draft")
       } else {
+        // A callback exchange and issuance can each finish within the normal
+        // wait while their combined latency exceeds the input assertion's budget.
+        await expect.poll(() => counts.callback).toBe(1)
+        await expect.poll(() => counts.issue).toBe(1)
         await expect(accessTokenInput).toHaveValue(token)
         if (scenario === "popup")
           await expect(

@@ -826,6 +826,7 @@
     "complete": "Token verified and filled in. Review your account details, then save.",
     "connection": {
       "challenge": "Complete the security check on the site, then reconnect. Your entries are kept.",
+      "challengeReload": "Complete the security check on the site, then select “{{action}}”. Your entries are kept.",
       "disconnected": "The site tab disconnected. Open the site and reconnect. Your entries are kept.",
       "identityMismatch": "The site tab is signed in to a different account than this form. Switch to the matching account on the site, then retry. Your account form is kept.",
       "openSite": "Open site page",

@@ -4,8 +4,11 @@ import type {
 } from "~/services/apiTransport/type"
 import { AuthTypeEnum } from "~/types"
 
-import { newApiFamilyRequests } from "../request"
+import { createNewApiFamilyRequests } from "../request"
 import { NEW_API_TOKEN_VERIFICATION_ERRORS } from "./protocol"
+import { decodeTokenSessionError } from "./sessionError"
+
+const sessionRequests = createNewApiFamilyRequests(decodeTokenSessionError)
 
 export type NewApiTokenSessionRequest = ApiServiceRequest & {
   newApiSessionId?: string
@@ -23,7 +26,7 @@ export function tokenSessionRequest<T>(
     throw new Error(NEW_API_TOKEN_VERIFICATION_ERRORS.INVALID_CONTEXT)
   const headers = new Headers(options?.headers)
   if (newApiSessionId) headers.set("X-Auth-Session", newApiSessionId)
-  return newApiFamilyRequests.data<T>(
+  return sessionRequests.data<T>(
     { ...request, allowAccountCredentialRecovery: false },
     {
       ...dispatch,

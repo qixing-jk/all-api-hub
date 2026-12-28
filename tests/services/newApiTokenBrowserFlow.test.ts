@@ -119,7 +119,7 @@ it.each(["probe", "prepare"] as const)(
   },
 )
 
-it.each(["empty cache", "no reply", "disconnected"] as const)(
+it.each(["empty cache", "no reply", "disconnected", "replacement"] as const)(
   "uses an interactive dashboard while its subresources are still loading (%s)",
   async (receiver) => {
     const tab = mockOwningSiteTab()
@@ -156,7 +156,7 @@ it.each(["empty cache", "no reply", "disconnected"] as const)(
     const session = await client.openNewApiAccessTokenCreation(
       tokenSite,
       "42",
-      tab.id,
+      { preferredTabId: receiver === "replacement" ? 10 : tab.id },
     )
     expect(send).toHaveBeenCalledWith(
       tab.id,
@@ -165,7 +165,9 @@ it.each(["empty cache", "no reply", "disconnected"] as const)(
       }),
     )
     expect(session.tabId).toBe(tab.id)
-    expect(inject).toHaveBeenCalledTimes(receiver === "empty cache" ? 0 : 1)
+    expect(inject).toHaveBeenCalledTimes(
+      receiver === "no reply" || receiver === "disconnected" ? 1 : 0,
+    )
     const actions = send.mock.calls.map(([, message]) => message.action)
     expect(
       actions.indexOf(RuntimeActionIds.ContentPrepareNewApiTokenSession),
@@ -364,7 +366,9 @@ it.each([
           { name: "All API Hub", scopes: ["profile:read"], expires_at: 0 },
           { method: "oauth", provider: "github" },
         )
-      : client.openNewApiAccessTokenCreation(tokenSite, "42", tab.id)
+      : client.openNewApiAccessTokenCreation(tokenSite, "42", {
+          preferredTabId: tab.id,
+        })
     await expect(attempt).rejects.toMatchObject({
       code: "SITE_CHALLENGE",
       tabId: tab.id,
@@ -405,7 +409,9 @@ it.each([
       )
       .mockRejectedValueOnce(new Error(message))
     await expect(
-      client.openNewApiAccessTokenCreation(tokenSite, "42", tab.id),
+      client.openNewApiAccessTokenCreation(tokenSite, "42", {
+        preferredTabId: tab.id,
+      }),
     ).rejects.toThrow(expected)
     expect(send.mock.calls.map(([, request]) => request.action)).toEqual([
       RuntimeActionIds.ContentNewApiDashboardSessionAuth,

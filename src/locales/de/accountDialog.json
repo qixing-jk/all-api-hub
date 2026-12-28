@@ -826,6 +826,7 @@
     "complete": "Das Token wurde geprüft und eingetragen. Prüfen Sie Ihre Kontodaten und speichern Sie das Konto.",
     "connection": {
       "challenge": "Schließe die Sicherheitsprüfung auf der Website ab und verbinde dich erneut. Deine Eingaben bleiben erhalten.",
+      "challengeReload": "Schließe die Sicherheitsprüfung auf der Website ab und wähle dann „{{action}}“. Deine Eingaben bleiben erhalten.",
       "disconnected": "Verbindung zum Website-Tab verloren. Öffne die Website und verbinde dich erneut. Deine Eingaben bleiben erhalten.",
       "identityMismatch": "Im Website-Tab ist ein anderes Konto angemeldet als im Formular. Wechsle auf der Website zum passenden Konto und versuche es erneut. Dein Kontoformular bleibt erhalten.",
       "openSite": "Website öffnen",

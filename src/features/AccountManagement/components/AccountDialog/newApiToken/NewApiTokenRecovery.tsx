@@ -1,19 +1,17 @@
-import { useEffect, useId, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { useTranslation } from "react-i18next"
 
 import { Button, InlineMessage } from "~/components/ui"
 import type { NewApiAccessTokenCreation } from "~/services/apiService/newApiFamily/accessTokens/creation"
-import {
-  NEW_API_TOKEN_SESSION_ERRORS as SESSION_ERRORS,
-  type NewApiTokenSessionError,
-} from "~/services/apiService/newApiFamily/accessTokens/sessionError"
+import { NEW_API_TOKEN_SESSION_ERRORS as SESSION_ERRORS } from "~/services/apiService/newApiFamily/accessTokens/sessionError"
 
 import { NewApiTokenVerificationFields } from "./NewApiTokenVerificationFields"
 import {
   classifyVerificationError,
   TOKEN_CREATION_FEEDBACK as FEEDBACK,
   type TokenCreationError,
+  type TokenReviewFailure,
 } from "./tokenCreationFeedback"
 import {
   availableTokenMethods,
@@ -39,6 +37,8 @@ export function NewApiTokenRecovery({
   onReconnect,
   reconnecting = false,
   reconnectError,
+  openSiteAction,
+  openSiteError,
   sessionRevision,
 }: {
   flow: NewApiAccessTokenCreation
@@ -51,7 +51,9 @@ export function NewApiTokenRecovery({
   onPendingChange?: (pending: boolean) => void
   onReconnect?: () => void
   reconnecting?: boolean
-  reconnectError?: NewApiTokenSessionError
+  reconnectError?: TokenReviewFailure
+  openSiteAction?: ReactNode
+  openSiteError?: ReactNode
   sessionRevision?: unknown
 }) {
   const { t, i18n } = useTranslation("accountDialog")
@@ -79,7 +81,19 @@ export function NewApiTokenRecovery({
   const revokeMessage = useRef<HTMLDivElement>(null)
   const listBusy = loading || reconnecting
   const selectedToken = data?.items.find((item) => item.id === selected)
-  const reloadRequired = reconnectError?.code === SESSION_ERRORS.RELOAD_REQUIRED
+  const challenge = reconnectError?.code === SESSION_ERRORS.CHALLENGE
+  const reloadLabel = t("tokenCreation.connection.reloadAndRetry")
+  const reconnectMessage = () => {
+    if (challenge)
+      return reconnectError.reloadRequired
+        ? t("tokenCreation.connection.challengeReload", { action: reloadLabel })
+        : t("tokenCreation.connection.challenge")
+    if (reconnectError?.reloadRequired)
+      return t("tokenCreation.connection.reloadRequired")
+    if (reconnectError?.code === SESSION_ERRORS.IDENTITY_MISMATCH)
+      return t("tokenCreation.connection.identityMismatch")
+    return t("tokenCreation.recoveryFailed")
+  }
   const revokeVerificationCopy: Partial<Record<TokenCreationError, string>> = {
     [FEEDBACK.INVALID_PASSWORD]: t("tokenCreation.invalidPassword"),
     [FEEDBACK.INVALID_CODE]: t("tokenCreation.invalidCode"),
@@ -229,6 +243,7 @@ export function NewApiTokenRecovery({
         >
           {t("common:actions.refresh")}
         </Button>
+        {failed && challenge && openSiteAction}
         {failed && onReconnect && (
           <Button
             type="button"
@@ -237,21 +252,18 @@ export function NewApiTokenRecovery({
             disabled={pending || listBusy}
             onClick={onReconnect}
           >
-            {reloadRequired
-              ? t("tokenCreation.connection.reloadAndRetry")
+            {reconnectError?.reloadRequired
+              ? reloadLabel
               : t("tokenCreation.reconnect")}
           </Button>
         )}
       </div>
       {failed && (!selectedToken || !revokeError || reconnectError) && (
         <InlineMessage role="alert" tone="destructive">
-          {reloadRequired
-            ? t("tokenCreation.connection.reloadRequired")
-            : reconnectError?.code === SESSION_ERRORS.IDENTITY_MISMATCH
-              ? t("tokenCreation.connection.identityMismatch")
-              : t("tokenCreation.recoveryFailed")}
+          {reconnectMessage()}
         </InlineMessage>
       )}
+      {failed && challenge && openSiteError}
       {revoked && (
         <InlineMessage ref={success} tabIndex={-1} tone="success">
           {t("tokenCreation.revoked")}

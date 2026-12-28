@@ -826,6 +826,7 @@
     "complete": "El token se verificó y se ingresó. Revisa los datos de tu cuenta y guárdala.",
     "connection": {
       "challenge": "Completa la verificación de seguridad en el sitio y vuelve a conectarte. Se conservaron tus datos.",
+      "challengeReload": "Completa la verificación de seguridad en el sitio y selecciona «{{action}}». Se conservaron tus datos.",
       "disconnected": "Se perdió la conexión con la pestaña del sitio. Abre el sitio y vuelve a conectarte. Se conservaron tus datos.",
       "identityMismatch": "En la pestaña del sitio está abierta una cuenta distinta de la del formulario. Cambia a la cuenta correspondiente en el sitio y vuelve a intentarlo. Tu formulario de cuenta se conservará.",
       "openSite": "Abrir el sitio",

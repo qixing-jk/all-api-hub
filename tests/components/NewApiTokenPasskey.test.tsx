@@ -102,6 +102,7 @@ it.each([
   ],
   ["<html>Challenge</html>", { "cf-mitigated": "challenge" }, "SITE_CHALLENGE"],
   [JSON.stringify({ notice: "proxy" }), {}, "AUTH_SESSION_UNAVAILABLE"],
+  [JSON.stringify({ message: "Unauthorized" }), {}, "AUTH_SESSION_UNAVAILABLE"],
   [JSON.stringify({ code: 401 }), {}, "AUTH_SESSION_UNAVAILABLE"],
   [
     JSON.stringify({ code: 401, message: "Unauthorized" }),
@@ -333,6 +334,7 @@ it.each(["refresh", "identity"])(
 it.each([
   ["expired", { success: false, message: "Expired" }, 42],
   ["manual reconnect after gateway 401", "<html>Gateway</html>", 42],
+  ["standalone message", { message: "Unauthorized" }, 42],
   ["numeric status", { code: 401 }, 42],
   ["status with message", { code: "401", message: "Unauthorized" }, 42],
   ["string status", { success: false, code: "401" }, 42],
