@@ -98,6 +98,17 @@
   <hr>
 
   <section class="sponsor-item">
+    <a class="sponsor-logo" href="https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub">
+      <img src="../../../resources/partners/modelflare.png" alt="Modelflare">
+    </a>
+    <p>
+      米国の Havenbyte LLC が運営する <strong><a href="https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub">Modelflare</a></strong> では、GPT、Claude、Gemini、Grok、画像・動画生成など 80 種類以上のモデルを、本来の性能のまま安定して低コストで利用できます。一部の OpenAI グループではキャッシュヒット率に応じた補償もあります。1 回のチャージで US$20 を入金すると GPT を通常料金の 0.015 倍で、US$50 を入金すると Claude を 0.1 倍で利用できる特別グループが解放されます。専用リンクからの登録で US$0.25 分のクレジットがもらえます。中国本土を含む世界各地で業務提携や法人向けのご相談を受け付けています。
+    </p>
+  </section>
+
+  <hr>
+
+  <section class="sponsor-item">
     <a class="sponsor-logo" href="https://apione.ai/?source=all-api-hub">
       <img src="../../../resources/partners/apione.png" alt="APIONE">
     </a>

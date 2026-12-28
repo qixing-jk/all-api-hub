@@ -300,6 +300,439 @@
       }
     },
     {
+      "id": "modelflare",
+      "locales": {
+        "zh-CN": {
+          "enabled": true,
+          "rank": 97,
+          "supportStatus": "unsupported",
+          "name": "Modelflare",
+          "tagline": "80+ 模型，专属链接注册即送 US$0.25。",
+          "links": {
+            "primary": "https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub"
+          },
+          "postClickNote": "单笔充值 US$20 可解锁 GPT 0.015 倍特惠分组，US$50 可解锁 Claude 0.1 倍特惠分组。",
+          "actions": {
+            "apiCredentialProfileFallback": {
+              "baseUrl": "https://modelflare.dev/v1",
+              "apiKeyCreateUrl": "https://modelflare.dev/keys",
+              "apiKeyCreateHint": "单笔充值 US$20 可解锁 GPT 0.015 倍特惠分组，US$50 可解锁 Claude 0.1 倍特惠分组。"
+            }
+          },
+          "visibility": {
+            "extensionVersions": "<3.58.0"
+          }
+        },
+        "zh-TW": {
+          "enabled": true,
+          "rank": 97,
+          "supportStatus": "unsupported",
+          "name": "Modelflare",
+          "tagline": "80+ 模型，透過專屬連結註冊即送 US$0.25。",
+          "links": {
+            "primary": "https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub"
+          },
+          "postClickNote": "單筆儲值 US$20 可解鎖 GPT 0.015 倍特惠分組，US$50 可解鎖 Claude 0.1 倍特惠分組。",
+          "actions": {
+            "apiCredentialProfileFallback": {
+              "baseUrl": "https://modelflare.dev/v1",
+              "apiKeyCreateUrl": "https://modelflare.dev/keys",
+              "apiKeyCreateHint": "單筆儲值 US$20 可解鎖 GPT 0.015 倍特惠分組，US$50 可解鎖 Claude 0.1 倍特惠分組。"
+            }
+          },
+          "visibility": {
+            "extensionVersions": "<3.58.0"
+          }
+        },
+        "en": {
+          "enabled": true,
+          "rank": 97,
+          "supportStatus": "unsupported",
+          "name": "Modelflare",
+          "tagline": "80+ models. Get US$0.25 when you sign up via this link.",
+          "links": {
+            "primary": "https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub"
+          },
+          "postClickNote": "A single US$20 top-up unlocks GPT at 0.015× pricing, while US$50 unlocks Claude at 0.1× pricing.",
+          "actions": {
+            "apiCredentialProfileFallback": {
+              "baseUrl": "https://modelflare.dev/v1",
+              "apiKeyCreateUrl": "https://modelflare.dev/keys",
+              "apiKeyCreateHint": "A single US$20 top-up unlocks GPT at 0.015× pricing, while US$50 unlocks Claude at 0.1× pricing."
+            }
+          },
+          "visibility": {
+            "extensionVersions": "<3.58.0"
+          }
+        },
+        "pt-BR": {
+          "enabled": true,
+          "rank": 97,
+          "supportStatus": "unsupported",
+          "name": "Modelflare",
+          "tagline": "Mais de 80 modelos. Ganhe US$ 0,25 ao se cadastrar por este link.",
+          "links": {
+            "primary": "https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub"
+          },
+          "postClickNote": "Uma única recarga de US$ 20 libera GPT a 0,015× do preço normal. Com US$ 50, você libera Claude a 0,1×.",
+          "actions": {
+            "apiCredentialProfileFallback": {
+              "baseUrl": "https://modelflare.dev/v1",
+              "apiKeyCreateUrl": "https://modelflare.dev/keys",
+              "apiKeyCreateHint": "Uma única recarga de US$ 20 libera GPT a 0,015× do preço normal. Com US$ 50, você libera Claude a 0,1×."
+            }
+          },
+          "visibility": {
+            "extensionVersions": "<3.58.0"
+          }
+        },
+        "ja": {
+          "enabled": true,
+          "rank": 97,
+          "supportStatus": "unsupported",
+          "name": "Modelflare",
+          "tagline": "80 種類以上のモデル。専用リンクからの登録で US$0.25 分をプレゼント。",
+          "links": {
+            "primary": "https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub"
+          },
+          "postClickNote": "1 回のチャージで US$20 を入金すると GPT を通常料金の 0.015 倍で、US$50 を入金すると Claude を 0.1 倍で利用できます。",
+          "actions": {
+            "apiCredentialProfileFallback": {
+              "baseUrl": "https://modelflare.dev/v1",
+              "apiKeyCreateUrl": "https://modelflare.dev/keys",
+              "apiKeyCreateHint": "1 回のチャージで US$20 を入金すると GPT を通常料金の 0.015 倍で、US$50 を入金すると Claude を 0.1 倍で利用できます。"
+            }
+          },
+          "visibility": {
+            "extensionVersions": "<3.58.0"
+          }
+        },
+        "vi": {
+          "enabled": true,
+          "rank": 97,
+          "supportStatus": "unsupported",
+          "name": "Modelflare",
+          "tagline": "Hơn 80 mô hình. Đăng ký qua liên kết này để nhận 0,25 USD.",
+          "links": {
+            "primary": "https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub"
+          },
+          "postClickNote": "Nạp một lần 20 USD để mở khóa GPT với giá bằng 0,015 lần giá gốc hoặc 50 USD để mở khóa Claude với giá bằng 0,1 lần giá gốc.",
+          "actions": {
+            "apiCredentialProfileFallback": {
+              "baseUrl": "https://modelflare.dev/v1",
+              "apiKeyCreateUrl": "https://modelflare.dev/keys",
+              "apiKeyCreateHint": "Nạp một lần 20 USD để mở khóa GPT với giá bằng 0,015 lần giá gốc hoặc 50 USD để mở khóa Claude với giá bằng 0,1 lần giá gốc."
+            }
+          },
+          "visibility": {
+            "extensionVersions": "<3.58.0"
+          }
+        },
+        "ru": {
+          "enabled": true,
+          "rank": 97,
+          "supportStatus": "unsupported",
+          "name": "Modelflare",
+          "tagline": "Более 80 моделей. За регистрацию по ссылке — 0,25 долл. США.",
+          "links": {
+            "primary": "https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub"
+          },
+          "postClickNote": "Разовое пополнение на 20 долларов США открывает доступ к GPT за 1,5% обычной цены, а на 50 долларов — к Claude за 10%.",
+          "actions": {
+            "apiCredentialProfileFallback": {
+              "baseUrl": "https://modelflare.dev/v1",
+              "apiKeyCreateUrl": "https://modelflare.dev/keys",
+              "apiKeyCreateHint": "Разовое пополнение на 20 долларов США открывает доступ к GPT за 1,5% обычной цены, а на 50 долларов — к Claude за 10%."
+            }
+          },
+          "visibility": {
+            "extensionVersions": "<3.58.0"
+          }
+        },
+        "de": {
+          "enabled": true,
+          "rank": 97,
+          "supportStatus": "unsupported",
+          "name": "Modelflare",
+          "tagline": "80+ Modelle. Bei Anmeldung über diesen Link gibt es 0,25 US$.",
+          "links": {
+            "primary": "https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub"
+          },
+          "postClickNote": "Eine einmalige Aufladung von 20 US$ schaltet GPT für 1,5 % des regulären Preises frei, bei 50 US$ gibt es Claude für 10 %.",
+          "actions": {
+            "apiCredentialProfileFallback": {
+              "baseUrl": "https://modelflare.dev/v1",
+              "apiKeyCreateUrl": "https://modelflare.dev/keys",
+              "apiKeyCreateHint": "Eine einmalige Aufladung von 20 US$ schaltet GPT für 1,5 % des regulären Preises frei, bei 50 US$ gibt es Claude für 10 %."
+            }
+          },
+          "visibility": {
+            "extensionVersions": "<3.58.0"
+          }
+        },
+        "es-419": {
+          "enabled": true,
+          "rank": 97,
+          "supportStatus": "unsupported",
+          "name": "Modelflare",
+          "tagline": "Más de 80 modelos. Recibe US$0.25 al registrarte con este enlace.",
+          "links": {
+            "primary": "https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub"
+          },
+          "postClickNote": "Una sola recarga de US$20 desbloquea GPT al 1.5% del precio normal y una de US$50 desbloquea Claude al 10%.",
+          "actions": {
+            "apiCredentialProfileFallback": {
+              "baseUrl": "https://modelflare.dev/v1",
+              "apiKeyCreateUrl": "https://modelflare.dev/keys",
+              "apiKeyCreateHint": "Una sola recarga de US$20 desbloquea GPT al 1.5% del precio normal y una de US$50 desbloquea Claude al 10%."
+            }
+          },
+          "visibility": {
+            "extensionVersions": "<3.58.0"
+          }
+        }
+      }
+    },
+    {
+      "id": "modelflare",
+      "locales": {
+        "zh-CN": {
+          "enabled": true,
+          "rank": 97,
+          "supportStatus": "supported",
+          "name": "Modelflare",
+          "tagline": "80+ 模型，专属链接注册即送 US$0.25。",
+          "links": {
+            "primary": "https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub"
+          },
+          "postClickNote": "请在同一浏览器登录 Modelflare，再回到这里点击“自动识别”。",
+          "actions": {
+            "addAccount": {
+              "siteType": "ModelFlare",
+              "siteUrl": "https://modelflare.dev",
+              "authType": "cookie"
+            },
+            "apiCredentialProfileFallback": {
+              "baseUrl": "https://modelflare.dev/v1",
+              "apiKeyCreateUrl": "https://modelflare.dev/keys",
+              "apiKeyCreateHint": "单笔充值 US$20 可解锁 GPT 0.015 倍特惠分组，US$50 可解锁 Claude 0.1 倍特惠分组。"
+            }
+          },
+          "visibility": {
+            "extensionVersions": ">=3.58.0"
+          }
+        },
+        "zh-TW": {
+          "enabled": true,
+          "rank": 97,
+          "supportStatus": "supported",
+          "name": "Modelflare",
+          "tagline": "80+ 模型，透過專屬連結註冊即送 US$0.25。",
+          "links": {
+            "primary": "https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub"
+          },
+          "postClickNote": "請在同一瀏覽器登入 Modelflare，再回到這裡點選「自動識別」。",
+          "actions": {
+            "addAccount": {
+              "siteType": "ModelFlare",
+              "siteUrl": "https://modelflare.dev",
+              "authType": "cookie"
+            },
+            "apiCredentialProfileFallback": {
+              "baseUrl": "https://modelflare.dev/v1",
+              "apiKeyCreateUrl": "https://modelflare.dev/keys",
+              "apiKeyCreateHint": "單筆儲值 US$20 可解鎖 GPT 0.015 倍特惠分組，US$50 可解鎖 Claude 0.1 倍特惠分組。"
+            }
+          },
+          "visibility": {
+            "extensionVersions": ">=3.58.0"
+          }
+        },
+        "en": {
+          "enabled": true,
+          "rank": 97,
+          "supportStatus": "supported",
+          "name": "Modelflare",
+          "tagline": "80+ models. Get US$0.25 when you sign up via this link.",
+          "links": {
+            "primary": "https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub"
+          },
+          "postClickNote": "Sign in to Modelflare in this browser, then return here and click Auto Detect.",
+          "actions": {
+            "addAccount": {
+              "siteType": "ModelFlare",
+              "siteUrl": "https://modelflare.dev",
+              "authType": "cookie"
+            },
+            "apiCredentialProfileFallback": {
+              "baseUrl": "https://modelflare.dev/v1",
+              "apiKeyCreateUrl": "https://modelflare.dev/keys",
+              "apiKeyCreateHint": "A single US$20 top-up unlocks GPT at 0.015× pricing, while US$50 unlocks Claude at 0.1× pricing."
+            }
+          },
+          "visibility": {
+            "extensionVersions": ">=3.58.0"
+          }
+        },
+        "pt-BR": {
+          "enabled": true,
+          "rank": 97,
+          "supportStatus": "supported",
+          "name": "Modelflare",
+          "tagline": "Mais de 80 modelos. Ganhe US$ 0,25 ao se cadastrar por este link.",
+          "links": {
+            "primary": "https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub"
+          },
+          "postClickNote": "Entre no Modelflare neste navegador, volte aqui e clique em “Detecção automática”.",
+          "actions": {
+            "addAccount": {
+              "siteType": "ModelFlare",
+              "siteUrl": "https://modelflare.dev",
+              "authType": "cookie"
+            },
+            "apiCredentialProfileFallback": {
+              "baseUrl": "https://modelflare.dev/v1",
+              "apiKeyCreateUrl": "https://modelflare.dev/keys",
+              "apiKeyCreateHint": "Uma única recarga de US$ 20 libera GPT a 0,015× do preço normal. Com US$ 50, você libera Claude a 0,1×."
+            }
+          },
+          "visibility": {
+            "extensionVersions": ">=3.58.0"
+          }
+        },
+        "ja": {
+          "enabled": true,
+          "rank": 97,
+          "supportStatus": "supported",
+          "name": "Modelflare",
+          "tagline": "80 種類以上のモデル。専用リンクからの登録で US$0.25 分をプレゼント。",
+          "links": {
+            "primary": "https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub"
+          },
+          "postClickNote": "同じブラウザーで Modelflare にログインし、ここに戻って「自動検出」をクリックしてください。",
+          "actions": {
+            "addAccount": {
+              "siteType": "ModelFlare",
+              "siteUrl": "https://modelflare.dev",
+              "authType": "cookie"
+            },
+            "apiCredentialProfileFallback": {
+              "baseUrl": "https://modelflare.dev/v1",
+              "apiKeyCreateUrl": "https://modelflare.dev/keys",
+              "apiKeyCreateHint": "1 回のチャージで US$20 を入金すると GPT を通常料金の 0.015 倍で、US$50 を入金すると Claude を 0.1 倍で利用できます。"
+            }
+          },
+          "visibility": {
+            "extensionVersions": ">=3.58.0"
+          }
+        },
+        "vi": {
+          "enabled": true,
+          "rank": 97,
+          "supportStatus": "supported",
+          "name": "Modelflare",
+          "tagline": "Hơn 80 mô hình. Đăng ký qua liên kết này để nhận 0,25 USD.",
+          "links": {
+            "primary": "https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub"
+          },
+          "postClickNote": "Đăng nhập vào Modelflare trong trình duyệt này, sau đó quay lại đây và nhấp vào “Tự động nhận dạng”.",
+          "actions": {
+            "addAccount": {
+              "siteType": "ModelFlare",
+              "siteUrl": "https://modelflare.dev",
+              "authType": "cookie"
+            },
+            "apiCredentialProfileFallback": {
+              "baseUrl": "https://modelflare.dev/v1",
+              "apiKeyCreateUrl": "https://modelflare.dev/keys",
+              "apiKeyCreateHint": "Nạp một lần 20 USD để mở khóa GPT với giá bằng 0,015 lần giá gốc hoặc 50 USD để mở khóa Claude với giá bằng 0,1 lần giá gốc."
+            }
+          },
+          "visibility": {
+            "extensionVersions": ">=3.58.0"
+          }
+        },
+        "ru": {
+          "enabled": true,
+          "rank": 97,
+          "supportStatus": "supported",
+          "name": "Modelflare",
+          "tagline": "Более 80 моделей. За регистрацию по ссылке — 0,25 долл. США.",
+          "links": {
+            "primary": "https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub"
+          },
+          "postClickNote": "Войдите в Modelflare в этом браузере, вернитесь сюда и нажмите «Автоопределение».",
+          "actions": {
+            "addAccount": {
+              "siteType": "ModelFlare",
+              "siteUrl": "https://modelflare.dev",
+              "authType": "cookie"
+            },
+            "apiCredentialProfileFallback": {
+              "baseUrl": "https://modelflare.dev/v1",
+              "apiKeyCreateUrl": "https://modelflare.dev/keys",
+              "apiKeyCreateHint": "Разовое пополнение на 20 долларов США открывает доступ к GPT за 1,5% обычной цены, а на 50 долларов — к Claude за 10%."
+            }
+          },
+          "visibility": {
+            "extensionVersions": ">=3.58.0"
+          }
+        },
+        "de": {
+          "enabled": true,
+          "rank": 97,
+          "supportStatus": "supported",
+          "name": "Modelflare",
+          "tagline": "80+ Modelle. Bei Anmeldung über diesen Link gibt es 0,25 US$.",
+          "links": {
+            "primary": "https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub"
+          },
+          "postClickNote": "Melde dich in diesem Browser bei Modelflare an. Kehre dann hierher zurück und klicke auf „Automatische Erkennung“.",
+          "actions": {
+            "addAccount": {
+              "siteType": "ModelFlare",
+              "siteUrl": "https://modelflare.dev",
+              "authType": "cookie"
+            },
+            "apiCredentialProfileFallback": {
+              "baseUrl": "https://modelflare.dev/v1",
+              "apiKeyCreateUrl": "https://modelflare.dev/keys",
+              "apiKeyCreateHint": "Eine einmalige Aufladung von 20 US$ schaltet GPT für 1,5 % des regulären Preises frei, bei 50 US$ gibt es Claude für 10 %."
+            }
+          },
+          "visibility": {
+            "extensionVersions": ">=3.58.0"
+          }
+        },
+        "es-419": {
+          "enabled": true,
+          "rank": 97,
+          "supportStatus": "supported",
+          "name": "Modelflare",
+          "tagline": "Más de 80 modelos. Recibe US$0.25 al registrarte con este enlace.",
+          "links": {
+            "primary": "https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub"
+          },
+          "postClickNote": "Inicia sesión en Modelflare en este navegador, vuelve aquí y haz clic en «Detección automática».",
+          "actions": {
+            "addAccount": {
+              "siteType": "ModelFlare",
+              "siteUrl": "https://modelflare.dev",
+              "authType": "cookie"
+            },
+            "apiCredentialProfileFallback": {
+              "baseUrl": "https://modelflare.dev/v1",
+              "apiKeyCreateUrl": "https://modelflare.dev/keys",
+              "apiKeyCreateHint": "Una sola recarga de US$20 desbloquea GPT al 1.5% del precio normal y una de US$50 desbloquea Claude al 10%."
+            }
+          },
+          "visibility": {
+            "extensionVersions": ">=3.58.0"
+          }
+        }
+      }
+    },
+    {
       "id": "apione",
       "locales": {
         "zh-CN": {

@@ -133,6 +133,19 @@ footer: "AGPL-3.0 Licensed | Copyright 2025-present All API Hub"
 
 <div class="readme-sponsor">
   <div class="readme-sponsor-logo">
+    <a href="https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub">
+      <img src="../../resources/partners/modelflare.png" alt="Modelflare">
+    </a>
+  </div>
+  <p class="readme-sponsor-copy">
+    <a href="https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub">Modelflare</a> 由美国 Havenbyte LLC 运营，主打满血稳定不掺水，低成本使用 GPT、Claude、Gemini、Grok 及图片、视频等 80+ 模型，部分 OpenAI 分组还享缓存补偿。单笔充值 US$20 可解锁 GPT 0.015 倍特惠分组，US$50 可解锁 Claude 0.1 倍特惠分组。专属链接注册即送 US$0.25。支持全球（含中国大陆）正规商务合作及企业咨询。
+  </p>
+</div>
+
+<hr class="readme-sponsor-divider">
+
+<div class="readme-sponsor">
+  <div class="readme-sponsor-logo">
     <a href="https://apione.ai/?source=all-api-hub">
       <img src="../../resources/partners/apione.png" alt="APIONE">
     </a>

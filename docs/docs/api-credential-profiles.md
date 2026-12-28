@@ -40,6 +40,7 @@ API Key 会以完整值保存在扩展的本地 Storage。列表里的遮罩只�
 
 - [APINEBULA](https://apinebula.cc/ref/97b659cbbcbd035f)：通过一个 API 使用 Claude、GPT、Gemini 等模型，价格低至 0.6 折，6.3 Astra 限时 0.47 折。通过此链接注册并在充值时填写优惠码 `AIHUB` 可享九折优惠。
 - [PackyCode](https://www.packyapi.ai/register?aff=all-api-hub)：注册并充值时填写 `all-api-hub` 优惠码可享 9 折。[使用教程](./sponsor-guides/packycode.md)
+- [Modelflare](https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub)：稳定低成本使用 GPT、Claude、Gemini、Grok 及图片、视频等 80+ 模型。专属链接注册即送 US$0.25。
 - [APIONE](https://apione.ai/?source=all-api-hub)：0 掺水、0 注入，支持 Claude、GPT、Gemini，兼容 Claude Code、Codex 等工具。提供专属代理价格，量大更优惠！
 - [随想AI中转站](https://sui-xiang.com/)：提供 Claude、Codex、Gemini 等 API 中继服务，按量付费，支持每日签到测试额度、多线路冗余和自动故障切换。[使用教程](./service-guides/suixiang.md)
 - [88API Token聚合平台](https://88api.net/sign-up?aff=XcTj)：由香港企业运营的一站式多模型 API 平台，通过统一接口接入文本、图片、语音和视频模型，支持在 CC Switch 中添加并切换 Provider、国际主流付款方式及开票。通过专属链接注册可获取赠送额度。

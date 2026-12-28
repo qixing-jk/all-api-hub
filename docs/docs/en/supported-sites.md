@@ -98,6 +98,17 @@ If you are looking for stable, efficient, and highly compatible AI relay service
   <hr>
 
   <section class="sponsor-item">
+    <a class="sponsor-logo" href="https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub">
+      <img src="../../../resources/partners/modelflare.png" alt="Modelflare">
+    </a>
+    <p>
+      Operated by U.S.-based Havenbyte LLC, <strong><a href="https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub">Modelflare</a></strong> offers reliable, low-cost access to 80+ full-performance models, including GPT, Claude, Gemini, Grok, and image and video generation models. Select OpenAI groups also offer cache hit rate compensation. A single US$20 top-up unlocks GPT at 0.015× pricing, while US$50 unlocks Claude at 0.1× pricing. Sign up through the exclusive link to receive US$0.25 in free credits. Business partnerships and enterprise consulting are available worldwide.
+    </p>
+  </section>
+
+  <hr>
+
+  <section class="sponsor-item">
     <a class="sponsor-logo" href="https://apione.ai/?source=all-api-hub">
       <img src="../../../resources/partners/apione.png" alt="APIONE">
     </a>

@@ -138,6 +138,19 @@ Thank you to all our sponsors for supporting the project's long-term feature dev
 
 <div class="readme-sponsor">
   <div class="readme-sponsor-logo">
+    <a href="https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub">
+      <img src="../../../resources/partners/modelflare.png" alt="Modelflare">
+    </a>
+  </div>
+  <p class="readme-sponsor-copy">
+    Operated by U.S.-based Havenbyte LLC, <a href="https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub">Modelflare</a> offers reliable, low-cost access to 80+ full-performance models, including GPT, Claude, Gemini, Grok, and image and video generation models. Select OpenAI groups also offer cache hit rate compensation. A single US$20 top-up unlocks GPT at 0.015× pricing, while US$50 unlocks Claude at 0.1× pricing. Sign up through the exclusive link to receive US$0.25 in free credits. Business partnerships and enterprise consulting are available worldwide.
+  </p>
+</div>
+
+<hr class="readme-sponsor-divider">
+
+<div class="readme-sponsor">
+  <div class="readme-sponsor-logo">
     <a href="https://apione.ai/?source=all-api-hub">
       <img src="../../../resources/partners/apione.png" alt="APIONE">
     </a>

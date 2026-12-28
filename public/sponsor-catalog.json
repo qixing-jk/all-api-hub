@@ -117,6 +117,67 @@
       }
     },
     {
+      "id": "modelflare",
+      "enabled": true,
+      "rank": 97,
+      "supportStatus": "unsupported",
+      "urls": {
+        "primaryAffiliate": "https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub",
+        "website": "https://modelflare.dev",
+        "apiKeyCreate": "https://modelflare.dev/keys"
+      },
+      "fallbackHints": {
+        "apiCredentialProfiles": true
+      },
+      "locales": {
+        "zh-CN": {
+          "name": "Modelflare",
+          "tagline": "80+ 模型，专属链接注册即送 US$0.25。",
+          "postClickNote": "单笔充值 US$20 可解锁 GPT 0.015 倍特惠分组，US$50 可解锁 Claude 0.1 倍特惠分组。"
+        },
+        "zh-TW": {
+          "name": "Modelflare",
+          "tagline": "80+ 模型，透過專屬連結註冊即送 US$0.25。",
+          "postClickNote": "單筆儲值 US$20 可解鎖 GPT 0.015 倍特惠分組，US$50 可解鎖 Claude 0.1 倍特惠分組。"
+        },
+        "en": {
+          "name": "Modelflare",
+          "tagline": "80+ models. Get US$0.25 when you sign up via this link.",
+          "postClickNote": "A single US$20 top-up unlocks GPT at 0.015× pricing, while US$50 unlocks Claude at 0.1× pricing."
+        },
+        "pt-BR": {
+          "name": "Modelflare",
+          "tagline": "Mais de 80 modelos. Ganhe US$ 0,25 ao se cadastrar por este link.",
+          "postClickNote": "Uma única recarga de US$ 20 libera GPT a 0,015× do preço normal. Com US$ 50, você libera Claude a 0,1×."
+        },
+        "ja": {
+          "name": "Modelflare",
+          "tagline": "80 種類以上のモデル。専用リンクからの登録で US$0.25 分をプレゼント。",
+          "postClickNote": "1 回のチャージで US$20 を入金すると GPT を通常料金の 0.015 倍で、US$50 を入金すると Claude を 0.1 倍で利用できます。"
+        },
+        "vi": {
+          "name": "Modelflare",
+          "tagline": "Hơn 80 mô hình. Đăng ký qua liên kết này để nhận 0,25 USD.",
+          "postClickNote": "Nạp một lần 20 USD để mở khóa GPT với giá bằng 0,015 lần giá gốc hoặc 50 USD để mở khóa Claude với giá bằng 0,1 lần giá gốc."
+        },
+        "ru": {
+          "name": "Modelflare",
+          "tagline": "Более 80 моделей. За регистрацию по ссылке — 0,25 долл. США.",
+          "postClickNote": "Разовое пополнение на 20 долларов США открывает доступ к GPT за 1,5% обычной цены, а на 50 долларов — к Claude за 10%."
+        },
+        "de": {
+          "name": "Modelflare",
+          "tagline": "80+ Modelle. Bei Anmeldung über diesen Link gibt es 0,25 US$.",
+          "postClickNote": "Eine einmalige Aufladung von 20 US$ schaltet GPT für 1,5 % des regulären Preises frei, bei 50 US$ gibt es Claude für 10 %."
+        },
+        "es-419": {
+          "name": "Modelflare",
+          "tagline": "Más de 80 modelos. Recibe US$0.25 al registrarte con este enlace.",
+          "postClickNote": "Una sola recarga de US$20 desbloquea GPT al 1.5% del precio normal y una de US$50 desbloquea Claude al 10%."
+        }
+      }
+    },
+    {
       "id": "apione",
       "enabled": true,
       "rank": 100,
