@@ -4595,6 +4595,25 @@ describe("VerifyApiDialog", () => {
       ).toEqual([empty])
     })
 
+    it("keeps an unowned live failure visible so its original alert is preserved", () => {
+      const empty = createIdleProbe({ id: text, requiresModelId: true })
+      const failure = {
+        ...empty,
+        result: { ...fail, input: { modelId: a } },
+        targetKey: "previous-key",
+        targetModelId: a,
+      }
+      expect(
+        projectAccountProbes({
+          rows: [empty],
+          storedProbes: [failure],
+          probeTargetKey: "selected-key",
+          effectiveModelId: b,
+          selectedRuntimeKeyId: "selected-key",
+        }),
+      ).toEqual([failure])
+    })
+
     async function open(
       initialModelId = a,
       account = buildDisplaySiteData(),

@@ -1,5 +1,6 @@
 import type { ProbeItemState } from "~/features/Verification/api/types"
 import {
+  API_VERIFICATION_PROBE_STATUSES,
   buildStoppedProbeResult,
   getProbesForModality,
   type ApiVerificationApiType,
@@ -143,6 +144,17 @@ export function projectAccountProbes({
     } else if (probe.targetKey === probeTargetKey) return probe
 
     if (probe.isRunning) return runningPlaceholder(probe)
+    // Preserve the original failure while the user edits another target. The
+    // result remains tied to its old target, so callers can keep recovery
+    // actions disabled while still showing the provider's diagnostic.
+    if (
+      probe.result?.status === API_VERIFICATION_PROBE_STATUSES.Fail &&
+      probe.result.input &&
+      typeof probe.result.input === "object" &&
+      "modelId" in probe.result.input &&
+      typeof probe.result.input.modelId === "string"
+    )
+      return probe
     // A different key on the same model must not expose a just-saved
     // result as a replacement for the hidden live response.
     if (probe.targetModelId === effectiveModelId && probe.targetKey)
