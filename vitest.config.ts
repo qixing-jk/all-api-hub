@@ -1,26 +1,11 @@
 import { fileURLToPath } from "node:url"
 import path from "path"
-import { configDefaults, defineConfig } from "vitest/config"
+import { defineConfig } from "vitest/config"
 
 import { DurationBalancedSequencer } from "./vitest.shardSequencer.ts"
 
-// Direct Vitest invocations, including related and staged runs, load this
-// config without a package script. A bare interactive CLI defaults to watch.
-const args = process.argv.slice(2)
-if (
-  process.env.VITEST &&
-  (!configDefaults.watch ||
-    args[0] === "run" ||
-    // Leave explicit watch values and aliases to the preload's CLI check.
-    args.some(
-      (arg, i) =>
-        (arg === "--run" && args[i + 1] !== "false") ||
-        arg === "--run=true" ||
-        /^(?:--no-watch|--watch|-w)(?:=|$)/u.test(arg),
-    ))
-) {
-  await import("./scripts/schedule-check.mjs")
-}
+// Direct and package runs share the same CLI mode and admission decision.
+if (process.env.VITEST) await import("./scripts/schedule-check.mjs")
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url))
 // Bundle dependency barrels once instead of loading their module graphs in each

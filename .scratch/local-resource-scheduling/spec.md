@@ -29,7 +29,9 @@ Check the actual test body while the only slot is occupied, including a holder a
 
 Playwright workers inherit the parent's decision. Check the actual worker body and debug mode under a full lock. Use the pinned runner's environment precedence and false values. Importing private Playwright code before the CLI could cache environment state too early. The CLI debug flags still work independently.
 
-Vitest accepts separate and attached watch, inspector and UI values. For example, `--inspect false` and `--inspect=false` both disable debugging. Matching flag names alone also missed the difference between `vitest run --watch` (interactive) and `pnpm test --watch` (the package supplies `--run`, forcing a single run). Use Vitest's public parser for these modes, accounting for the run subcommand. This costs a second parse on those paths. Keep Node's switches and Vitest's implicit terminal default separate. Recheck precedence and the resolved reporter state on runner upgrades.
+Vitest accepts options before and after a command. Checking the first argument in the config or using the command inference in Vitest 5.1's `parseCLI` misses cases such as `--project node run` and `--inspect false watch`. Both entry points now use the command and options matched by Vitest's `createCLI` without running its actions. This adds a parse but keeps flag values, aliases and negation consistent. The scheduler applies the command's watch rules and Vitest's terminal default. A single run still queues with an explicit worker count.
+
+On runner upgrades, check the resolved pool, test body and slot lifetime with both terminal and piped input. Test both option orders. In particular, `vitest run --watch` is interactive, `pnpm test --watch` supplies `--run` and runs once, and `pnpm test list --filesOnly` only lists files. Disabling the inspector, UI or cache clearing must not override the selected command.
 
 ## Acceptance report
 

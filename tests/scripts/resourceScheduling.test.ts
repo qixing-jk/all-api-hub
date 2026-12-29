@@ -41,9 +41,19 @@ describe("local check scheduling across Git worktrees", () => {
   let primary: string
   let linked: string
   let gitEnv: NodeJS.ProcessEnv
+  const vitestCli = path.resolve("node_modules/vitest/vitest.mjs")
+  let reporter: string
   beforeAll(async () => {
     root = await fs.mkdtemp(path.join(os.tmpdir(), "aah-schedule-"))
     ;({ primary, linked, gitEnv } = await createGitWorktrees(root))
+    reporter = path.join(root, "pool.mjs")
+    await fs.writeFile(
+      reporter,
+      `export default class Pool {
+        onInit(ctx) { console.log("workers=" + ctx.config.maxWorkers + " watch=" + !!ctx.config.watch) }
+        onTestRunEnd(modules, errors, reason) { console.log(reason, "files=" + modules.length) }
+      }`,
+    )
   })
   afterAll(async () => {
     await fs.rm(root, { recursive: true, force: true })
@@ -104,24 +114,10 @@ describe("local check scheduling across Git worktrees", () => {
   })
 
   async function vitest(args: string[], workers = "") {
-    const reporter = path.join(root, "pool.mjs")
-    await fs.writeFile(
-      reporter,
-      `export default class Pool {
-        onInit(ctx) { console.log("workers=" + ctx.config.maxWorkers + " watch=" + !!ctx.config.watch) }
-        onTestRunEnd(modules) { console.log("files=" + modules.length) }
-      }`,
-    )
     const settings = options(process.cwd())
     const { stdout } = await run(
       process.execPath,
-      [
-        ...counters(3),
-        path.resolve("node_modules/vitest/vitest.mjs"),
-        ...args,
-        "--reporter",
-        reporter,
-      ],
+      [...counters(3), vitestCli, ...args, "--reporter", reporter],
       {
         ...settings,
         env: {
@@ -131,7 +127,7 @@ describe("local check scheduling across Git worktrees", () => {
         },
       },
     )
-    expect(stdout).toContain("files=1")
+    expect(stdout).toContain("passed files=1")
     return stdout
   }
 
@@ -158,6 +154,7 @@ describe("local check scheduling across Git worktrees", () => {
     { flags: ["run", "--inspectBrk", "false"] },
     { flags: ["run", "--inspect", "--no-inspect"] },
     { flags: ["run", "--ui", "false"] },
+    { flags: ["run", "--clearCache", "false"] },
   ])("schedules a single Vitest run for $flags", async ({ flags }) => {
     expect(await vitest([...flags, "tests/utils/assert.test.ts"])).toContain(
       "workers=1 watch=false",
@@ -173,6 +170,9 @@ describe("local check scheduling across Git worktrees", () => {
     for (const { child } of running) child.kill()
     await Promise.all(running.map(({ exited }) => exited))
     running.length = 0
+    // Playwright also discovers Vitest and Node test names in this checkout.
+    await fs.rm(path.join(linked, "tests/watch.test.ts"), { force: true })
+    await fs.rm(path.join(linked, "watch.test.mjs"), { force: true })
   })
 
   function launch(cwd: string, args: string[], env: NodeJS.ProcessEnv = {}) {
@@ -200,6 +200,106 @@ describe("local check scheduling across Git worktrees", () => {
       command(gib, "console.log('running'); process.stdin.resume()", idle),
     )
   }
+
+  it.each([
+    { flags: ["--project", "node", "run"], workers: 1 },
+    { flags: ["--maxWorkers=3", "run"], workers: 3 },
+  ])(
+    "queues Vitest $flags with interactive defaults",
+    async ({ flags, workers }) => {
+      // Reproduce Vitest's terminal default even on an agent or CI runner.
+      const terminal = `
+        Object.defineProperty(process.stdin, "isTTY", { value: true })
+        for (const key of Object.keys(process.env))
+          if (!/^(?:PATH|SYSTEMROOT|HOME|TEMP|TMP|USERPROFILE|GIT_DIR|AAH_.*)$/i.test(key))
+            delete process.env[key]
+      `
+      const owner = start(primary, 3)
+      await expect.poll(owner.output, poll).toContain("running")
+      const runner = launch(
+        process.cwd(),
+        [
+          ...counters(3),
+          "--import",
+          "data:text/javascript," + encodeURIComponent(terminal),
+          vitestCli,
+          ...flags,
+          "tests/utils/assert.test.ts",
+          "--reporter",
+          reporter,
+        ],
+        { GIT_DIR: path.join(primary, ".git") },
+      )
+      await expect.poll(runner.output, poll).toMatch(/waiting|workers=/u)
+      expect(runner.output()).toContain("[local checks] waiting")
+      owner.child.stdin.end()
+      await runner.exited
+      expect(runner.child.exitCode).toBe(0)
+      expect(runner.output()).toContain(`workers=${workers} watch=false`)
+      expect(runner.output()).toContain("passed files=1")
+    },
+  )
+
+  it.each([
+    { flags: ["--inspect", "false", "watch"] },
+    { flags: ["--ui", "false", "watch"] },
+    { flags: ["--run", "list", "--filesOnly"] },
+  ])("keeps Vitest $flags available with a full queue", async ({ flags }) => {
+    const owner = start(primary, 3)
+    await expect.poll(owner.output, poll).toContain("running")
+    const list = flags.includes("list")
+    // Watch only the linked fixture, using the real repository config.
+    await fs.mkdir(path.join(linked, "tests"), { recursive: true })
+    await fs.writeFile(
+      path.join(linked, "tests/watch.test.ts"),
+      'it("runs", () => console.log("watch body ran"))',
+    )
+    const runner = launch(linked, [
+      ...counters(3),
+      ...(list ? ["--import", preload] : []),
+      vitestCli,
+      ...flags,
+      "tests/watch.test.ts",
+      "--config",
+      path.resolve("vitest.config.ts"),
+      ...(list ? [] : ["--reporter=verbose"]),
+    ])
+    await expect
+      .poll(runner.output, poll)
+      .toMatch(/waiting|watch\.test\.ts|watch body ran/u)
+    expect(runner.output()).not.toContain("[local checks] waiting")
+    if (list) {
+      await runner.exited
+      expect(runner.child.exitCode).toBe(0)
+    } else {
+      await expect.poll(runner.output, poll).toContain("watch body ran")
+    }
+    expect(owner.child.exitCode).toBeNull()
+  })
+
+  it("leaves Vitest diagnostics to the CLI without waiting or printing twice", async () => {
+    const owner = start(primary, 3)
+    await expect.poll(owner.output, poll).toContain("running")
+    for (const flag of ["--help", "--version", "--showConfig"]) {
+      const runner = launch(linked, [
+        ...counters(3),
+        "--import",
+        preload,
+        vitestCli,
+        "--run",
+        flag,
+      ])
+      await expect
+        .poll(runner.output, poll)
+        .toMatch(/waiting|Usage:|vitest\/|Unknown option/u)
+      expect(runner.output()).not.toContain("[local checks] waiting")
+      await runner.exited
+      expect(runner.child.exitCode).toBe(flag === "--showConfig" ? 1 : 0)
+      if (flag === "--showConfig")
+        expect(runner.output()).toContain("Unknown option")
+      else expect(runner.output().match(/vitest\/\d/gu)).toHaveLength(1)
+    }
+  })
 
   it("runs a watched Node workflow test even when the only slot is taken", async () => {
     const owner = start(primary, 3)
@@ -535,7 +635,7 @@ describe("local check scheduling across Git worktrees", () => {
         ...counters(3),
         "--import",
         preload,
-        path.resolve("node_modules/vitest/vitest.mjs"),
+        vitestCli,
         "--run",
         "tests/utils/assert.test.ts",
       ],

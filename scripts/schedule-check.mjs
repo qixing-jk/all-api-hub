@@ -143,19 +143,49 @@ function playwrightDebug() {
   return debug && debug !== "0" && debug !== "false"
 }
 
+async function vitestBypass() {
+  const { createCLI } = await import("vitest/node")
+  const { configDefaults } = await import("vitest/config")
+  // parseCLI infers the command from argv[2], missing options before it.
+  // Parse without running actions or printing help/version a second time.
+  const cli = createCLI()
+  cli.showHelpOnExit = false
+  cli.showVersionOnExit = false
+  try {
+    cli.parse(process.argv, { run: false })
+    cli.matchedCommand?.checkUnknownOptions()
+    cli.matchedCommand?.checkOptionValue()
+  } catch {
+    // Leave CLI errors to Vitest without queuing the diagnostic.
+    return true
+  }
+  const { matchedCommandName: command, options } = cli
+  if (
+    ["list", "doctor", "init", "complete"].includes(command) ||
+    options.help ||
+    (options.version && !command) ||
+    options.clearCache ||
+    options.listTags ||
+    options.mergeReports ||
+    options.inspect ||
+    options.inspectBrk ||
+    options.ui
+  )
+    return true
+
+  // Vitest's run action sets run = !watch. Other actions honor --run
+  // even when watch/dev sets watch or the terminal defaults to it.
+  if (command === "run") return Boolean(options.watch)
+  if (options.run) return false
+  if (command === "watch" || command === "dev") return true
+  return options.watch ?? configDefaults.watch
+}
+
 async function interactiveOrInformational() {
   // Node strips --watch from test children but asks them to report imports.
   if (
     process.env.NODE_TEST_CONTEXT &&
     process.env.WATCH_REPORT_DEPENDENCIES === "1"
-  )
-    return true
-  const args = process.argv.slice(2)
-  const command = args[0]
-  if (["list", "doctor"].includes(command)) return true
-  if (
-    command === "test" &&
-    (playwrightDebug() || process.env.PWTEST_WATCH || process.env.PWPAUSE)
   )
     return true
   const skipFlag = (arg) => {
@@ -164,32 +194,19 @@ async function interactiveOrInformational() {
   }
   if (process.execArgv.some(skipFlag)) return true
 
-  const watchCommand = command === "watch" || command === "dev"
-  const modeFlag = (arg) =>
-    /^(?:--watch|-w|--ui|--inspect(?:-brk|Brk)?)(?:=|$)/u.test(arg)
+  if (["vitest", "vitest.mjs"].includes(path.basename(process.argv[1] ?? "")))
+    return vitestBypass()
+
+  const args = process.argv.slice(2)
+  const command = args[0]
   if (
-    (watchCommand || args.some(modeFlag)) &&
-    (path.basename(process.argv[1] ?? "") === "vitest.mjs" ||
-      process.env.VITEST)
-  ) {
-    if (args.some((arg) => !modeFlag(arg) && skipFlag(arg))) return true
-    try {
-      // Use Vitest's aliases, boolean values and negation. Its run
-      // subcommand lets watch win, while --run forces a single run.
-      const { parseCLI } = await import("vitest/node")
-      const { options } = parseCLI(["vitest", ...args])
-      return Boolean(
-        options.inspect ||
-        options.inspectBrk ||
-        options.ui ||
-        (options.watch && (command === "run" || !options.run)),
-      )
-    } catch {
-      // Leave CLI errors to Vitest without queuing the diagnostic.
-      return true
-    }
-  }
-  return watchCommand || args.some(skipFlag)
+    command === "test" &&
+    (playwrightDebug() || process.env.PWTEST_WATCH || process.env.PWPAUSE)
+  )
+    return true
+  return (
+    ["watch", "dev", "list", "doctor"].includes(command) || args.some(skipFlag)
+  )
 }
 
 if (
