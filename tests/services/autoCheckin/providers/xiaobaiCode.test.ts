@@ -112,6 +112,56 @@ describe("小白Code check-in integration", () => {
   })
   afterEach(() => vi.restoreAllMocks())
 
+  it("surfaces a site's verification requirement and does not submit a blind POST", async () => {
+    vi.mocked(probeXiaobaiCodeCheckInStatus).mockResolvedValue({
+      outcome: XIAOBAI_CODE_STATUS_OUTCOMES.Matched,
+      status: {
+        enabled: true,
+        checkedInToday: false,
+        requiresManualVerification: true,
+      },
+    })
+    const account = createAccount()
+    const detected = await xiaobaiCodeProvider.detect!({
+      account,
+      observedAt: 200,
+    })
+    expect(detected).toMatchObject({
+      detection: { outcome: "matched" },
+      status: { requiresManualVerification: true },
+    })
+    const status = await xiaobaiCodeProvider.getStatus!({
+      account,
+      observedAt: 200,
+    })
+    expect(status).toMatchObject({ requiresManualVerification: true })
+    expect(
+      await xiaobaiCodeProvider.checkIn(account, {
+        ...executionContext(),
+        statusProof: status?.outcome === "known" ? status : undefined,
+      }),
+    ).toMatchObject({
+      status: CHECKIN_RESULT_STATUS.FAILED,
+      reasonCode: "manual_verification_required",
+    })
+    expect(performXiaobaiCodeDailyCheckIn).not.toHaveBeenCalled()
+  })
+
+  it("maps a recovered verification requirement to manual_verification_required", async () => {
+    vi.mocked(performXiaobaiCodeDailyCheckIn).mockResolvedValueOnce({
+      kind: XIAOBAI_CODE_DAILY_CHECK_IN_RESULT_KINDS.ManualVerificationRequired,
+    })
+    await expect(
+      xiaobaiCodeProvider.checkIn(createAccount(), {
+        ...executionContext(),
+        statusProof: notCheckedStatus,
+      }),
+    ).resolves.toMatchObject({
+      status: CHECKIN_RESULT_STATUS.FAILED,
+      reasonCode: "manual_verification_required",
+    })
+  })
+
   it("offers discovery for every Sub2API origin", () => {
     for (const origin of [
       SITE_URL,

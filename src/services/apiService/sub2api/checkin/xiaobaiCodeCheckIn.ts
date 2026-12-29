@@ -33,6 +33,7 @@ export { CHECK_IN_ENDPOINT as XIAOBAI_CODE_DAILY_CHECK_IN_ENDPOINT }
 export const XIAOBAI_CODE_DAILY_CHECK_IN_RESULT_KINDS = {
   Applied: NATIVE_RESOURCE_MUTATION_CERTAINTIES.Applied,
   AlreadyChecked: "already_checked",
+  ManualVerificationRequired: "manual_verification_required",
 } as const
 
 export const XIAOBAI_CODE_STATUS_OUTCOMES = {
@@ -46,7 +47,11 @@ export const XIAOBAI_CODE_STATUS_OUTCOMES = {
 export type XiaobaiCodeStatusProbe =
   | {
       outcome: typeof XIAOBAI_CODE_STATUS_OUTCOMES.Matched
-      status: { enabled: boolean; checkedInToday: boolean }
+      status: {
+        enabled: boolean
+        checkedInToday: boolean
+        requiresManualVerification?: true
+      }
     }
   | { outcome: typeof XIAOBAI_CODE_STATUS_OUTCOMES.Absent }
   | {
@@ -102,6 +107,7 @@ export async function probeXiaobaiCodeCheckInStatus(
   const envelope = toRecord(parsed)
   const data = envelope?.ok === true ? toRecord(envelope.data) : null
   const config = toRecord(data?.config)
+  const verification = toRecord(data?.verification)
   if (
     typeof config?.enabled !== "boolean" ||
     typeof data?.signedToday !== "boolean"
@@ -113,7 +119,13 @@ export async function probeXiaobaiCodeCheckInStatus(
   }
   return {
     outcome: XIAOBAI_CODE_STATUS_OUTCOMES.Matched,
-    status: { enabled: config.enabled, checkedInToday: data.signedToday },
+    status: {
+      enabled: config.enabled,
+      checkedInToday: data.signedToday,
+      ...(verification?.required === true
+        ? { requiresManualVerification: true }
+        : {}),
+    },
   }
 }
 
@@ -135,10 +147,16 @@ export async function performXiaobaiCodeDailyCheckIn(
   request: ApiServiceRequest,
   options: Sub2ApiCheckInRecoveryOptions = {},
 ) {
+  let recoveredRequiresVerification = false
   return executeSub2ApiCheckInWithRecovery(
     request,
     CHECK_IN_ENDPOINT,
     async (authenticatedRequest) => {
+      if (recoveredRequiresVerification) {
+        return {
+          kind: XIAOBAI_CODE_DAILY_CHECK_IN_RESULT_KINDS.ManualVerificationRequired,
+        }
+      }
       const response = await postSub2ApiCheckIn<string>(
         authenticatedRequest,
         CHECK_IN_ENDPOINT,
@@ -199,6 +217,8 @@ export async function performXiaobaiCodeDailyCheckIn(
       const probe = await probeXiaobaiCodeCheckInStatus(recoveredRequest)
       if (probe.outcome !== CHECK_IN_METHOD_DETECTION_OUTCOMES.Matched)
         throw new Error("Check-in status unavailable")
+      recoveredRequiresVerification =
+        probe.status.requiresManualVerification === true
       return probe.status
     },
     options,
