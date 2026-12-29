@@ -22,6 +22,19 @@ export const ACCOUNT_KEY_RESOURCE_EDITOR_MODES = {
 export type AccountKeyResourceEditorMode =
   (typeof ACCOUNT_KEY_RESOURCE_EDITOR_MODES)[keyof typeof ACCOUNT_KEY_RESOURCE_EDITOR_MODES]
 
+/** Guidance shown alongside the editable fields, independent of submit feedback. */
+export const ACCOUNT_KEY_EDITOR_NOTICE_VARIANTS = {
+  Default: "default",
+  Warning: "warning",
+} as const
+
+export const ACCOUNT_KEY_EDITOR_NOTICE_PLACEMENTS = {
+  Footer: "footer",
+} as const
+
+export type AccountKeyEditorNoticeVariant =
+  (typeof ACCOUNT_KEY_EDITOR_NOTICE_VARIANTS)[keyof typeof ACCOUNT_KEY_EDITOR_NOTICE_VARIANTS]
+
 /** Independently owned cancellable requests within one controller. */
 export const ACCOUNT_KEY_RESOURCE_REQUEST_SLOTS = {
   Inventory: "inventory",

@@ -11,7 +11,7 @@
 - 🎯 **Usage-based estimates**: Select a scenario such as regular chat, code completion, or coding agent, or adjust input, output, and cache proportions yourself.
 - 🏷️ **Search, filter, and sort**: Search names and descriptions; filter by vendor, billing method, capability, group, or verification result; and sort by price, latency, and other fields.
 - ✅ **Model verification**: Run individual probes, routine tests, or bulk verification to check whether a model or endpoint currently works and whether it is CLI-compatible. Routine tests for text models run multiple probes and may incur charges on paid endpoints.
-- 📦 **Keys for a model**: Select a compatible key or, when supported, create a Token restricted to that model.
+- 📦 **Keys for a model**: Select a compatible key for the current model or create a new key if the site supports it.
 
 ## How to Access
 
@@ -191,7 +191,19 @@ Open **View** and select **Batch test** to open the batch testing dialog.
 Click the key button on a model card to open **`Keys for Model`**:
 
 - Select a compatible key. Only keys whose group or capabilities match are listed.
-- When supported, **`Quick Create`** a new Token restricted to this model or use **`Custom Create`**.
+- If the site supports key creation, use **`Quick Create`** or **`Custom Create`**. A key made with Quick Create may also allow access to other models. If you need to restrict access and the site supports model restrictions, use Custom Create to set and review the list of allowed models.
+
+On New API, PM-API and Sub2API, candidate groups show which groups support the model. Your account may have access to only some of them. When the model row provides group information, Quick Create checks the groups available to your account. If the preselected group does not match, check the price and select a group before saving. If none match, check your site permissions or choose another model.
+
+- If New API cannot load your groups, no key is created. Try again later.
+- PM-API uses the group you select. When following your account group, creation stops if the group has changed before submission. Use Custom Create to choose a group. If the editor is already open, you can select a group without losing your draft.
+- Sub2API matches groups by ID. Check the ID when names repeat.
+
+For **APIONE**, Quick Create uses the site default group if it matches the model. Otherwise the editor opens. Check the price before choosing a suggested group, then save and associate the full key. You can keep a different group, but the key will be unavailable on this model row.
+
+Even when the group matches, model restrictions can exclude the current model. Check the warning before saving and add the model to the allowlist if needed.
+
+For an existing key, check its group and model restrictions in Key Management. Changing the group may affect costs for other apps using that key. Once you have linked the full key, reopen the model row to copy the key or run a check. If you only have the masked value, recover the full key or create and save a new one.
 
 > This changes a key or Token. It does not edit the model catalog itself.
 

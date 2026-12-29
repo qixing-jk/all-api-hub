@@ -76,7 +76,11 @@ export function useAccountKeyResourceEditorDraft({
   const presentation = getNativeKeyResourceEditorPresentation(
     editor.siteType,
     editor.mode,
-    { fields: editor.fields, action: editor.action },
+    {
+      fields: editor.fields,
+      action: editor.action,
+      modelGroup: editor.checkModelGroup?.(editor.initialValues),
+    },
   )
   const [values, setValues] = useState<EditableResourceProjection>(() =>
     toEditorValues(editor.values, editor.fields),

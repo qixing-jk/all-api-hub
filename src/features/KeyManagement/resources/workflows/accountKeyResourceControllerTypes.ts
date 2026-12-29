@@ -41,6 +41,7 @@ export type EditorState = {
   siteType: AccountKeyResourceRef["siteType"]
   mode: EditorMode
   action?: AccountKeyResourceEditor["action"]
+  checkModelGroup?: AccountKeyResourceEditor["checkModelGroup"]
   fields: AccountKeyResourceEditor["fields"]
   initialValues: EditableResourceProjection
   values: EditableResourceProjection

@@ -602,6 +602,7 @@
         "adminOnlyKeySettings": "Trang này chỉ cho quản trị viên đặt các tùy chọn khóa nâng cao như danh sách IP; hãy xóa các trường đó rồi thử lại.",
         "authenticationFailed": "Đăng nhập lại hoặc cập nhật thông tin xác thực của tài khoản này, rồi thử lại.",
         "error": "Làm theo chi tiết lỗi rồi thử lại.",
+        "inheritedGroupChanged": "Nhóm tài khoản đã thay đổi. Chưa tạo khóa. Hãy tự chọn nhóm hoặc mở lại trình chỉnh sửa để cập nhật nhóm tài khoản.",
         "permissionDenied": "Sử dụng thông tin xác thực có quyền xem và quản lý khóa, rồi thử lại.",
         "rateLimited": "Trang web đang giới hạn tần suất yêu cầu. Vui lòng thử lại sau.",
         "rateLimitedUncertain": "Trang web đã giới hạn yêu cầu này, nhưng thay đổi có thể đã được áp dụng. Hãy làm mới và kiểm tra trạng thái trước khi thử lại.",

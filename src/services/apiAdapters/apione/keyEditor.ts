@@ -1,5 +1,7 @@
 import { DEFAULT_AUTO_PROVISION_KEY_NAME } from "~/services/accounts/keys/accountKeyNames"
 import type { AccountKeyResourceEditorDefinition } from "~/services/apiAdapters/accountKeyResources/definition"
+import { bindModelKeyGroup } from "~/services/apiAdapters/accountKeyResources/groupCreationIntent"
+import type { AccountKeyCreationIntent } from "~/services/apiAdapters/contracts/accountKeyResource"
 import {
   RESOURCE_FIELD_TYPES as field,
   RESOURCE_FIELD_ISSUE_CODES as issue,
@@ -23,7 +25,7 @@ const DEFAULT_IDLE_DAYS = 10
 export async function keyEditor(
   request: ApiServiceRequest,
   key?: ApioneKey,
-  nameHint?: string,
+  intent?: AccountKeyCreationIntent,
 ): Promise<AccountKeyResourceEditorDefinition<ApioneKeyChanges>> {
   // Reserve the shared budget for the required lookup first. Releasing its
   // slot can start a queued catalogue read before a failure reaches us.
@@ -70,10 +72,11 @@ export async function keyEditor(
   const idleDays = key
     ? key.inactiveExpirySeconds / SECONDS_PER_DAY
     : DEFAULT_IDLE_DAYS
-  return {
+  const editor: AccountKeyResourceEditorDefinition<ApioneKeyChanges> = {
     fields,
     initialValues: {
-      [ids.Name]: key?.name ?? nameHint ?? DEFAULT_AUTO_PROVISION_KEY_NAME,
+      [ids.Name]:
+        key?.name ?? intent?.nameHint ?? DEFAULT_AUTO_PROVISION_KEY_NAME,
       [ids.Group]: initialGroup,
       [ids.Models]: existing,
       [ids.ExpiresAt]: key?.expiresAt ?? null,
@@ -133,4 +136,10 @@ export async function keyEditor(
       return body
     },
   }
+  return bindModelKeyGroup(editor, intent, {
+    fieldId: ids.Group,
+    options,
+    allowManualMismatch: true,
+    modelAllowlist: { fieldId: ids.Models },
+  })
 }

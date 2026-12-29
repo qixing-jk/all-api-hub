@@ -309,8 +309,10 @@ async function checkPmKeySelection(
     await expect(dialog).toBeVisible()
     if (onlyOther) {
       await expect(dialog).toContainText("No compatible keys for group-chat")
+      await expect(dialog.getByRole("definition")).toHaveText("standard, plus")
+      await expect(dialog).toContainText("Candidate groups")
       await expect(dialog).toContainText(
-        "The site has not confirmed whether this model is available.",
+        "Otherwise, the editor opens so you can choose a group.",
       )
       await expect(dialog).not.toContainText(
         "This model only supports this group",

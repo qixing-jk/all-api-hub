@@ -615,6 +615,7 @@
         "adminOnlyKeySettings": "This site restricts advanced key options such as IP whitelists to administrators; clear those fields and retry.",
         "authenticationFailed": "Sign in again or update this account's credentials, then retry.",
         "error": "Follow the error details below, then retry.",
+        "inheritedGroupChanged": "Your account group changed. No key was created. Choose a group explicitly or reopen the editor to refresh your account group.",
         "permissionDenied": "Use credentials that can view and manage keys, then retry.",
         "rateLimited": "The site is rate limiting requests. Try again later.",
         "rateLimitedUncertain": "The site rate-limited this request, but the change may have been applied. Refresh and verify before retrying.",

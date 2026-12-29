@@ -43,6 +43,7 @@ import {
   PMAPI_KEY_NEVER_EXPIRES,
   PMAPI_KEY_STATUSES,
 } from "~/services/apiService/pmapi/constants"
+import { fetchPmApiIdentity } from "~/services/apiService/pmapi/identity"
 import {
   createPmApiKey,
   deletePmApiKey,
@@ -50,6 +51,7 @@ import {
   fetchPmApiKeys,
   fetchPmApiTokenGroups,
   findPmApiKey,
+  PmApiInheritedGroupChangedError,
   regeneratePmApiKey,
   setPmApiKeyStatus,
   updatePmApiKey,
@@ -258,6 +260,7 @@ export const pmApiKeyResources = defineAccountKeyResourceCapability({
   // before every full-form write instead of trusting a UI snapshot.
   requiresFreshUpdateDetail: () => true,
   inventorySecretAvailability: INVENTORY_SECRET_AVAILABILITIES.Recoverable,
+  checksModelGroups: true,
   defaultCreation: creationPolicies.EditorDefaults,
   openConfig: async (input) => input,
   listScopes: async () => [
@@ -309,14 +312,16 @@ export const pmApiKeyResources = defineAccountKeyResourceCapability({
   },
   createEditor: async (config, _scope, options, _inventory, intent) => {
     const request = withSignal(config.request, options)
-    const [groups, models] = await Promise.all([
+    const [groups, models, identity] = await Promise.all([
       fetchEditorGroups(request),
       fetchPmApiModels(request),
+      intent?.modelSupportedGroups ? fetchPmApiIdentity(request) : undefined,
     ])
     return createPmApiKeyEditor({
       groups,
       models,
-      nameHint: intent?.nameHint,
+      intent,
+      inheritedGroup: identity?.group.trim(),
     })
   },
   editEditor: (_config, _scope, detail: PmApiKey, intent) =>
@@ -337,7 +342,10 @@ export const pmApiKeyResources = defineAccountKeyResourceCapability({
           ),
         }
       },
-      mapFailure: mapAccountKeyResourceFailure,
+      mapFailure: (error) =>
+        error instanceof PmApiInheritedGroupChangedError
+          ? { code: failureCodes.InheritedGroupChanged }
+          : mapAccountKeyResourceFailure(error),
     }),
   update: (
     config,

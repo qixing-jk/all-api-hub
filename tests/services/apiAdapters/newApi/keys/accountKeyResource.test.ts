@@ -394,6 +394,108 @@ describe("New API account key resources", () => {
     mockResolveWongApiTokenKey.mockReset()
   })
 
+  it.each(
+    [
+      null,
+      undefined,
+      false,
+      [],
+      "vip",
+      { default: null },
+      { default: "invalid" },
+      { default: { desc: {} } },
+    ].map((data) => ({ data })),
+  )(
+    "rejects an invalid model group directory ($data) without affecting ordinary creation",
+    async ({ data }) => {
+      const session = await createNewApiAccountKeyResources(
+        SITE_TYPES.NEW_API,
+      ).open({
+        account: { id: "account-1", siteType: SITE_TYPES.NEW_API },
+        request,
+      })
+      mockFetchUserGroups.mockResolvedValue(data)
+      await session.openCreateEditor("account", undefined, {
+        preferredGroup: "default",
+      })
+      expect(mockFetchUserGroups).not.toHaveBeenCalled()
+      for (const scope of [
+        { modelSupportedGroups: ["vip"] },
+        { allowedGroups: ["default"] },
+      ]) {
+        await expect(
+          session.openCreateEditor("account", undefined, {
+            preferredGroup: "default",
+            ...scope,
+          }),
+        ).rejects.toMatchObject({
+          failure: { code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.Unavailable },
+        })
+      }
+      expect(mockCreateApiToken).not.toHaveBeenCalled()
+    },
+  )
+
+  it("rejects an out-of-scope draft even when One API has no group selector", async () => {
+    const session = await createNewApiAccountKeyResources(
+      SITE_TYPES.ONE_API,
+    ).open({
+      account: { id: "account-1", siteType: SITE_TYPES.ONE_API },
+      request,
+    })
+    const editor = await session.openCreateEditor("account", undefined, {
+      allowedGroups: ["default"],
+    })
+    const draft = { ...editor.initialValues, group: "vip" }
+    expect(editor.validate(draft).valid).toBe(false)
+    await expect(editor.submit(draft)).rejects.toThrow()
+    expect(mockCreateApiToken).not.toHaveBeenCalled()
+  })
+
+  it("checks model support against personal choices before a default write and on reopening", async () => {
+    const session = await createNewApiAccountKeyResources(
+      SITE_TYPES.NEW_API,
+    ).open({
+      account: { id: "account-1", siteType: SITE_TYPES.NEW_API },
+      request,
+    })
+    const intent = { preferredGroup: "default", modelSupportedGroups: ["vip"] }
+    mockFetchUserGroups.mockResolvedValueOnce({ default: {}, vip: {} })
+    const editor = await session.openCreateEditor("account", undefined, intent)
+    expect(editor.validate(editor.initialValues).valid).toBe(false)
+    await expect(editor.submit(editor.initialValues)).rejects.toThrow()
+    expect(mockCreateApiToken).not.toHaveBeenCalled()
+    expect(
+      editor.validate({ ...editor.initialValues, group: "vip" }).valid,
+    ).toBe(true)
+
+    mockFetchUserGroups.mockResolvedValueOnce({ default: {} })
+    const changed = await session.openCreateEditor("account", undefined, intent)
+    expect(
+      changed.validate({ ...changed.initialValues, group: "vip" }).valid,
+    ).toBe(false)
+    mockFetchUserGroups.mockResolvedValueOnce({ default: {} })
+    const matching = await session.openCreateEditor("account", undefined, {
+      ...intent,
+      modelSupportedGroups: ["default", "vip"],
+    })
+    expect(matching.validate(matching.initialValues).valid).toBe(true)
+    mockFetchAccountTokens.mockResolvedValue([])
+    mockCreateApiToken.mockResolvedValueOnce(
+      token({ name: String(matching.initialValues.name) }),
+    )
+    const result = await matching.submit(matching.initialValues)
+    expect(mockCreateApiToken).toHaveBeenCalledTimes(1)
+    expect(mockCreateApiToken).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        group: "default",
+        model_limits_enabled: false,
+      }),
+    )
+    expect(result.facts?.runtimeKey?.modelAccess.groups).toEqual(["default"])
+  })
+
   it("clamps a sentinel unlimited quota before switching to a limited quota", async () => {
     mockFetchAccountTokens.mockResolvedValue([
       token({ id: 1, remain_quota: -1, unlimited_quota: true }),

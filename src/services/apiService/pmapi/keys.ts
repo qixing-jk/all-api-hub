@@ -47,6 +47,8 @@ export type PmApiKeyInput = {
   subnet: string
   rpm: number
   grp: string
+  /** A model-row precondition only. Never included in the wire body. */
+  expectedInheritedGroup?: string
 }
 
 const keyPath = (id: string) => {
@@ -176,6 +178,9 @@ function keyInputBody(input: PmApiKeyInput): Record<string, unknown> {
   }
 }
 
+/** The write was refused before dispatch because the account changed groups. */
+export class PmApiInheritedGroupChangedError extends Error {}
+
 /**
  * The console's create form sends the shared fields plus `count`; the response
  * returns the plaintext keys only, so the created record is read back from the
@@ -185,7 +190,13 @@ export async function createPmApiKey(
   request: ApiServiceRequest,
   input: PmApiKeyInput,
 ): Promise<{ secret: string; item: PmApiKey }> {
-  await fetchPmApiIdentity(request)
+  const identity = await fetchPmApiIdentity(request)
+  if (
+    input.expectedInheritedGroup &&
+    identity.group.trim() !== input.expectedInheritedGroup
+  ) {
+    throw new PmApiInheritedGroupChangedError("PM-API account group changed")
+  }
   const created = await fetchPmApiData(request, PMAPI_ENDPOINTS.Tokens, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

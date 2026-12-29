@@ -9,6 +9,8 @@ const feedbackMessage = (failure: ResourceFailure, t: TFunction) => {
       ? t("keyManagement:native.editor.feedback.rateLimitedUncertain")
       : t("keyManagement:native.editor.feedback.rateLimited")
   switch (failure.code) {
+    case failureCodes.InheritedGroupChanged:
+      return t("keyManagement:native.editor.feedback.inheritedGroupChanged")
     case failureCodes.Unexpected:
       return t("keyManagement:native.editor.feedback.unexpected")
     case failureCodes.PermissionDenied:

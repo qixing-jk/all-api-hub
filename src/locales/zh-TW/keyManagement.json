@@ -602,6 +602,7 @@
         "adminOnlyKeySettings": "該站點僅管理員可設定 IP 白名單等進階金鑰選項；請清除對應欄位後重試。",
         "authenticationFailed": "請重新登入或更新此帳號的憑證，然後重試。",
         "error": "請依照錯誤資訊處理後重試。",
+        "inheritedGroupChanged": "帳號分組已變更，未建立金鑰。請手動選擇分組，或重新開啟編輯器以更新帳號分組。",
         "permissionDenied": "請使用有權查看與管理金鑰的憑證，然後重試。",
         "rateLimited": "網站正在限制請求頻率，請稍後再試。",
         "rateLimitedUncertain": "網站限制了此請求，但變更可能已套用。請先重新整理並確認狀態，再決定是否重試。",

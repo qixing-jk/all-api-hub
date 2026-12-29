@@ -602,6 +602,7 @@
         "adminOnlyKeySettings": "该站点仅管理员可设置 IP 白名单等高级密钥选项；请清除对应字段后重试。",
         "authenticationFailed": "请重新登录或更新此账号的凭据，然后重试。",
         "error": "请根据错误信息处理后重试。",
+        "inheritedGroupChanged": "账号分组已变更，未创建密钥。请手动选择分组，或重新打开编辑器刷新账号分组。",
         "permissionDenied": "请使用有权查看和管理密钥的凭据，然后重试。",
         "rateLimited": "站点正在限制请求频率，请稍后重试。",
         "rateLimitedUncertain": "站点限制了此请求，但更改可能已经生效。请先刷新并核实状态，再决定是否重试。",

@@ -12,9 +12,11 @@ import {
 } from "~/services/accounts/keys/accountRuntimeKeys"
 import {
   ACCOUNT_KEY_DISPLAY_FACT_KINDS,
+  ACCOUNT_KEY_RESOURCE_FAILURE_CODES,
   ACCOUNT_KEY_RESTRICTION_ROLES,
   ACCOUNT_KEY_RESOURCE_EDIT_ACTIONS as editActions,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
+import { NATIVE_RESOURCE_MUTATION_CERTAINTIES } from "~/services/apiAdapters/contracts/resourceNative"
 import { PMAPI_KEY_EDITOR_FIELDS as pmFields } from "~/services/apiAdapters/pmapi/keyResourceFields"
 import { pmApiKeyResources } from "~/services/apiAdapters/pmapi/keyResources"
 import { apiCredentialProfilesStorage } from "~/services/apiCredentialProfiles/storage/profiles"
@@ -134,6 +136,119 @@ describe("PM-API key resources", () => {
     )
   })
   afterEach(() => vi.restoreAllMocks())
+
+  it.each([
+    {
+      group: "Free",
+      allowedGroups: ["Free"],
+      inherited: "default",
+      expected: "Free",
+    },
+    {
+      group: "default",
+      allowedGroups: undefined,
+      inherited: "Free",
+      expected: "",
+    },
+  ])(
+    "writes the verified group for $group with account $inherited",
+    async ({ group, allowedGroups, inherited, expected }) => {
+      const writes: string[] = []
+      server.use(
+        http.get(`${origin}/api/me`, () =>
+          HttpResponse.json(envelope({ ...identity, group: inherited })),
+        ),
+        http.post(`${origin}/api/tokens`, async ({ request }) => {
+          const body = (await request.json()) as { grp: string }
+          writes.push(body.grp)
+          return HttpResponse.json(envelope({ keys: [wireRow.key] }))
+        }),
+      )
+      mockTokens([{ grp: expected }])
+      const session = await openSession()
+      const editor = await session.openCreateEditor("account", undefined, {
+        preferredGroup: group,
+        allowedGroups,
+        modelSupportedGroups: allowedGroups ? undefined : ["Free"],
+      })
+      expect(editor.validate(editor.initialValues).valid).toBe(true)
+      const result = await editor.submit(editor.initialValues)
+      expect(writes).toEqual([expected])
+      expect(result.facts?.runtimeKey?.modelAccess.groups).toEqual(["Free"])
+      expect(result.createdSecret).toBeDefined()
+    },
+  )
+
+  it("maps an unattributed 403 to the provider availability failure", async () => {
+    server.use(
+      http.post(origin + "/api/tokens", () =>
+        HttpResponse.json(
+          { success: false, message: "Forbidden" },
+          { status: 403 },
+        ),
+      ),
+    )
+    mockTokens([])
+    const editor = await (await openSession()).openCreateEditor("account")
+    await expect(editor.submit(editor.initialValues)).rejects.toMatchObject({
+      failure: { code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.Unavailable },
+    })
+  })
+
+  it("rechecks the inherited group against identity immediately before posting", async () => {
+    let group = "Free"
+    let writes = 0
+    server.use(
+      http.get(`${origin}/api/me`, () =>
+        HttpResponse.json(envelope({ ...identity, group })),
+      ),
+      http.post(`${origin}/api/tokens`, () => {
+        writes++
+        return HttpResponse.json(envelope({ keys: [wireRow.key] }))
+      }),
+    )
+    mockTokens([{ grp: "" }])
+    const editor = await (
+      await openSession()
+    ).openCreateEditor("account", undefined, {
+      preferredGroup: "default",
+      modelSupportedGroups: ["Free"],
+    })
+    expect(editor.validate(editor.initialValues).valid).toBe(true)
+    group = "default"
+    const draft = { ...editor.initialValues, name: "My draft" }
+    await expect(editor.submit(draft)).rejects.toMatchObject({
+      failure: {
+        code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.InheritedGroupChanged,
+      },
+      mutationCertainty: NATIVE_RESOURCE_MUTATION_CERTAINTIES.NotApplied,
+    })
+    expect(editor.checkModelGroup?.(draft)).toMatchObject({
+      matches: false,
+      canSubmit: false,
+    })
+    await expect(editor.submit(draft)).rejects.toThrow()
+    expect(writes).toBe(0)
+    expect(editor.validate({ ...draft, grp: "Free" }).valid).toBe(true)
+  })
+
+  it("rejects a mismatched inherited group until a personal match is selected", async () => {
+    const session = await openSession()
+    const editor = await session.openCreateEditor("account", undefined, {
+      preferredGroup: "default",
+      modelSupportedGroups: ["Free"],
+    })
+    expect(editor.validate(editor.initialValues).valid).toBe(false)
+    expect(
+      editor.validate({ ...editor.initialValues, grp: "default" }).valid,
+    ).toBe(false)
+    expect(
+      editor.validate({ ...editor.initialValues, grp: "Free" }).valid,
+    ).toBe(true)
+    const unrestricted = await session.openCreateEditor("account")
+    expect(unrestricted.initialValues.grp).toBeNull()
+    expect(unrestricted.validate(unrestricted.initialValues).valid).toBe(true)
+  })
 
   it("opens the create editor with the console's own group metadata", async () => {
     const session = await openSession()
