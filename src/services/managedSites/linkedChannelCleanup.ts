@@ -38,9 +38,14 @@ import {
 } from "~/services/managedSites/utils/channelMatching"
 
 const storage = new Storage({ area: "local" })
+// Covers legitimate same-origin queue admission for larger credential pools.
+const CLEANUP_OPERATION_TIMEOUT_MS = 120_000
 const bounded = <T>(
   action: (options: { signal?: AbortSignal }) => Promise<T>,
-) => runAbortableTask((signal) => action({ signal }), { timeoutMs: 30_000 })
+) =>
+  runAbortableTask((signal) => action({ signal }), {
+    timeoutMs: CLEANUP_OPERATION_TIMEOUT_MS,
+  })
 type Source = {
   accountId: string
   /** Browser/account origin at deletion time; the gateway URL may differ. */

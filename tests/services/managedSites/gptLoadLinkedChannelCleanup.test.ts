@@ -163,3 +163,18 @@ it("ignores an explicitly empty pool alongside a matching group", async () => {
   await deleteWithLinkedChannelCleanup(input, removeSource)
   expect(writes).toEqual(["source", "group 2"])
 })
+
+it("keeps the source when the credential collection is unreadable", async () => {
+  groups.set(1, new Map([[11, "target"]]))
+  server.use(
+    http.get(
+      root + "/api/groups/1/credentials",
+      () => new HttpResponse(null, { status: 200 }),
+    ),
+  )
+  await expect(
+    deleteWithLinkedChannelCleanup(input, removeSource),
+  ).rejects.toBeDefined()
+  expect(writes).toEqual([])
+  expect(groups.has(1)).toBe(true)
+})

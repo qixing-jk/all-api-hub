@@ -1,5 +1,7 @@
 # Acceptance report
 
+S1 R3 更新见 [artifacts/s1-r3-acceptance.md](artifacts/s1-r3-acceptance.md)。
+
 Baseline 96409275d03350ba6f1bf64f1284b1ae6ca7c094 matched origin/main before implementation. The original GPT Load confirmation action failed before source deletion when linked cleanup was enabled because the native group adapter declared scalar key cleanup for a credential pool.
 
 | Scenario | Baseline | Candidate | Evidence |
@@ -14,3 +16,4 @@ Baseline 96409275d03350ba6f1bf64f1284b1ae6ca7c094 matched origin/main before imp
 The adapter now reads native credential rows, verifies the latest group snapshot before writing, deletes the whole group only when the current matching pool is complete, and deletes matching rows by native credential ID otherwise. A confirmed empty pool is skipped. Unreadable secrets, changed snapshots after the bounded retry and uncertain writes remain retryable. No UI layout, defaults, permissions or unrelated site adapter behavior changed.
 
 Validation passed with the new linked cleanup Vitest file, six controlled ordering and failure tests, TypeScript compile, ESLint and diff checks, and final Chromium runs for single, pool and prefix scenarios. An earlier broader candidate run had six harness setup failures because its temporary source backend was already stopped before setup. The final runs used temporary GPT Load and New API processes and removed their data afterward.
+

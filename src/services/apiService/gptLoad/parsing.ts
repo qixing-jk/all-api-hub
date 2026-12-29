@@ -27,6 +27,13 @@ const readItems = (payload: unknown): unknown[] => {
   return []
 }
 
+/** Keeps malformed credential collections distinguishable from an empty pool. */
+export function readGptLoadCredentialItems(payload: unknown): unknown[] | null {
+  if (Array.isArray(payload)) return payload
+  if (isRecord(payload) && Array.isArray(payload.items)) return payload.items
+  return null
+}
+
 const isGroup = (value: unknown): value is GptLoadGroup => {
   if (!isRecord(value)) return false
   return (
@@ -71,7 +78,7 @@ export function readGptLoadChannelCatalog(
 
 /** Reads a credential page from `GET /api/groups/:id/credentials`. */
 export function readGptLoadCredentials(payload: unknown): GptLoadCredential[] {
-  return readItems(payload).filter(
+  return (readGptLoadCredentialItems(payload) ?? []).filter(
     (value): value is GptLoadCredential =>
       isRecord(value) &&
       typeof value.credential_id === "number" &&

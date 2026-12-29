@@ -31,6 +31,7 @@ import type { GptLoadConfig } from "~/types/gptLoadConfig"
 import { newGptLoadIdempotencyKey } from "./idempotency"
 import {
   readGptLoadChannelCatalog,
+  readGptLoadCredentialItems,
   readGptLoadCredentialReveal,
   readGptLoadCredentials,
   readGptLoadGroup,
@@ -223,7 +224,7 @@ export async function listGptLoadModelIds(
       typeof payload === "object" &&
       payload !== null &&
       Array.isArray((payload as { items?: unknown }).items)
-        ? (payload as { items: unknown[] }).items ?? []
+        ? ((payload as { items: unknown[] }).items ?? [])
         : []
     for (const item of items) {
       if (typeof item !== "object" || item === null) continue
@@ -450,7 +451,20 @@ export async function listGptLoadGroupCredentials(
       searchParams,
       options,
     })
-    const credentials = readGptLoadCredentials(payload)
+    const credentialItems = readGptLoadCredentialItems(payload)
+    if (credentialItems === null) {
+      throw new GptLoadApiError(
+        "gpt-load returned an unreadable credential pool",
+        200,
+        {
+          dispatch: "dispatched",
+          responseReceived: true,
+          confirmedNonApplication: false,
+          raw: payload,
+        },
+      )
+    }
+    const credentials = readGptLoadCredentials(credentialItems)
     let added = 0
     for (const credential of credentials) {
       if (seen.has(credential.credential_id)) continue
