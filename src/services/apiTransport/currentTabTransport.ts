@@ -140,6 +140,7 @@ async function fetchViaCurrentTabContent<T>(context: {
     context.fetchOptions,
     context.operationSemantics,
   )
+  const reportPageHide = replaySafe && context.fetchContext.reportPageHide
   const abortSignal = context.fetchOptions.signal
   let hasAffirmativePreDispatchEvidence = false
   const disposeLifecycle = () => lifecycle.dispose()
@@ -163,6 +164,7 @@ async function fetchViaCurrentTabContent<T>(context: {
           requestId,
           expectedOrigin: new URL(context.fetchContext.origin).origin,
           fetchUrl: context.url,
+          ...(reportPageHide && { reportPageHide: true }),
           fetchOptions: normalizeRequestInitForMessage(context.fetchOptions),
           ...(context.fetchContext.browserSession
             ? { browserSession: context.fetchContext.browserSession }
@@ -170,7 +172,9 @@ async function fetchViaCurrentTabContent<T>(context: {
           responseType: context.responseType,
         },
         {
-          ...(context.fetchContext.browserSession ? { frameId: 0 } : {}),
+          ...(context.fetchContext.browserSession || reportPageHide
+            ? { frameId: 0 }
+            : {}),
           retrySignal: abortSignal ?? undefined,
           onReceiverRetryWait: (waiting) => {
             hasAffirmativePreDispatchEvidence = waiting

@@ -62,6 +62,7 @@ const scenarios = {
     "foreign-probe-navigation-protection",
     "foreign-wait-navigation-protection",
     "initial-protection",
+    "loaded-protection",
     "reload-protection",
     "challenge",
     "login",
@@ -74,12 +75,14 @@ const scenarios = {
     "cancel-late-401",
     "cancel-late-identity",
     "expired",
+    "code-only-401",
     "HTML",
     "status-401",
     "status-401-message",
     "standalone-401",
     "reconnect-replacement",
     "reload",
+    "network-failure",
   ],
 } as const
 
@@ -135,8 +138,12 @@ async function beforeNextTabMessage(
   page: Page,
   action: string,
   before: () => Promise<void>,
+  prepare?: () => Promise<void>,
 ) {
   await page.exposeFunction("beforeTabMessage", before)
+  // Install the binding before any pending navigation, then arm the hook
+  // only for the intended message, not the initial verification attempt.
+  await prepare?.()
   await page.evaluate((action) => {
     chrome.tabs.sendMessage = new Proxy(chrome.tabs.sendMessage, {
       apply(send, target, args) {
@@ -152,6 +159,32 @@ async function beforeNextTabMessage(
       },
     })
   }, action)
+}
+
+/** Keep first-attempt evidence when a navigation closes a Playwright target. */
+function observeNavigation(page: Page, site: Page) {
+  const started = Date.now()
+  const events: string[] = []
+  const record = (event: string) =>
+    events.push(`${Date.now() - started}ms ${event}`)
+  for (const [name, target] of Object.entries({ page, site })) {
+    target.on("close", () => record(`${name} closed`))
+    target.on("crash", () => record(`${name} crashed`))
+    target.on("framenavigated", (frame) =>
+      record(
+        `${name} navigated ${frame === target.mainFrame() ? "main" : "child"}`,
+      ),
+    )
+    target.on("framedetached", () => record(`${name} frame detached`))
+  }
+  return {
+    record,
+    attach: () =>
+      test.info().attach("tab-navigation", {
+        body: events.join("\n"),
+        contentType: "text/plain",
+      }),
+  }
 }
 
 async function activeTabUrl(page: Page) {
@@ -278,6 +311,11 @@ async function setupOAuthRoutes(
         return route.fulfill(rejected)
       return ok(route, { id: 1 })
     } else if (!counts.refresh) {
+      if (scenario === "network-failure" && ++identityReads === 1) {
+        interruptedRead.resolve()
+        await gates.connecting.promise
+        return route.abort("failed")
+      }
       if (
         [
           "reload",
@@ -299,6 +337,11 @@ async function setupOAuthRoutes(
         scenario === "login"
       )
         return route.fulfill(rejected)
+      if (scenario === "code-only-401")
+        return route.fulfill({
+          status: 401,
+          json: { success: false, code: "AUTH_UNAUTHORIZED" },
+        })
       if (scenario === "status-401")
         return route.fulfill({
           status: 401,
@@ -446,6 +489,8 @@ function registerOAuthScenario(scenario: OAuthScenario) {
       accessToken: token,
     })
     let site = await context.newPage()
+    const manualWait = scenario === "foreign-wait-navigation-protection"
+    const navigation = manualWait ? observeNavigation(page, site) : undefined
     await site.goto(origin)
     const {
       counts,
@@ -512,8 +557,25 @@ function registerOAuthScenario(scenario: OAuthScenario) {
       }
       const initialProtection =
         scenario === "initial-protection" ||
+        scenario === "loaded-protection" ||
         scenario === "missing-receiver-protection"
-      if (initialProtection) await pendingPage()
+      if (initialProtection) {
+        await pendingPage()
+        if (scenario === "loaded-protection") {
+          gates.checking.resolve()
+          await site.waitForLoadState("load")
+          await expect
+            .poll(() =>
+              page.evaluate(
+                async (url) =>
+                  (await chrome.tabs.query({ url, currentWindow: true }))[0]
+                    ?.status,
+                site.url(),
+              ),
+            )
+            .toBe("complete")
+        }
+      }
       const blockParser = async () => {
         const blocked = createDeferred<void>()
         await context.route(origin + "/blocking.js", async (route) => {
@@ -792,7 +854,8 @@ function registerOAuthScenario(scenario: OAuthScenario) {
         return
       }
       if (initialProtection) {
-        await expect(dialog.getByText("Still loading…")).toBeVisible()
+        if (scenario !== "loaded-protection")
+          await expect(dialog.getByText("Still loading…")).toBeVisible()
         await checkProtection()
         return
       }
@@ -855,6 +918,7 @@ function registerOAuthScenario(scenario: OAuthScenario) {
         [
           "progress",
           "expired",
+          "code-only-401",
           "switched",
           "login",
           "cancel-recovery",
@@ -893,17 +957,10 @@ function registerOAuthScenario(scenario: OAuthScenario) {
       }
       const foreign = "https://other-oauth-flow.example.invalid"
       const foreignRequests: string[] = []
-      const manualWait = scenario === "foreign-wait-navigation-protection"
       tracking.active = true
-      if (manualWait) {
-        await button("Verify and create token").click()
-        await expect(dialog.getByRole("alert")).toContainText(
-          "We can’t confirm",
-        )
-        await pendingPage(false)
-      }
       if (scenario.endsWith("navigation-protection")) {
         // Navigate during the readiness wait, a guard probe, or final preparation.
+        navigation?.record("install binding")
         await beforeNextTabMessage(
           page,
           manualWait
@@ -912,6 +969,7 @@ function registerOAuthScenario(scenario: OAuthScenario) {
               ? RuntimeActionIds.ContentCheckCloudflareGuard
               : RuntimeActionIds.ContentPrepareNewApiTokenSession,
           async () => {
+            navigation?.record("intercepted tab message")
             gates.checking.resolve()
             if (scenario.startsWith("foreign-")) {
               await context.route(foreign + "/**", (route) => {
@@ -928,9 +986,21 @@ function registerOAuthScenario(scenario: OAuthScenario) {
             await pendingPage()
             await site.waitForLoadState("load")
           },
+          async () => {
+            if (!manualWait) return
+            navigation?.record("verify")
+            await button("Verify and create token").click()
+            await expect(dialog.getByRole("alert")).toContainText(
+              "We can’t confirm",
+            )
+            navigation?.record("navigate to pending page")
+            await pendingPage(false)
+            navigation?.record("arm hook")
+          },
         )
       }
       if (manualWait) {
+        navigation?.record("reconnect")
         await button("Reconnect website session").click()
         await expect(site).toHaveURL(foreign + "/guard")
         await expect(button("Reconnect website session")).toBeEnabled({
@@ -1033,6 +1103,31 @@ function registerOAuthScenario(scenario: OAuthScenario) {
         await interruptedRead.promise
         await site.reload()
         gates.connecting.resolve()
+      }
+      if (scenario === "network-failure") {
+        await interruptedRead.promise
+        // Neither a different tab loading the same site nor an SPA route
+        // change replaces the document that is reading the current identity.
+        const other = await context.newPage()
+        await other.goto(origin + "/other")
+        await site.evaluate(() => history.replaceState(null, "", "/profile"))
+        gates.connecting.resolve()
+        await capture(
+          scenario,
+          dialog
+            .getByRole("alert")
+            .filter({ hasText: "Verification or creation failed" }),
+        )
+        await expect(name).toHaveValue("My draft")
+        expect(counts).toEqual({
+          state: 0,
+          callback: 0,
+          issue: 0,
+          refresh: 0,
+          logout: 0,
+        })
+        await other.close()
+        await button("Verify and create token").click()
       }
       const unconfirmed =
         scenario === "HTML" ||
@@ -1229,6 +1324,7 @@ function registerOAuthScenario(scenario: OAuthScenario) {
           : unconfirmed ||
               [
                 "expired",
+                "code-only-401",
                 "reload",
                 "reload-blocked-parser",
                 "cancel-recovery",
@@ -1239,6 +1335,7 @@ function registerOAuthScenario(scenario: OAuthScenario) {
       })
     } finally {
       for (const gate of Object.values(gates)) gate.resolve()
+      await navigation?.attach()
       await site.close()
     }
   })

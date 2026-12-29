@@ -1,7 +1,7 @@
 import type { SiteType } from "~/constants/siteType"
 import { getRequestProtocol } from "~/services/apiAdapters/requestProtocol"
 import { getSub2ApiDocumentCookieBearerSession } from "~/services/apiService/sub2api/auth/browserSession"
-import { ApiError } from "~/services/apiTransport/errors"
+import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { HTTP_METHODS } from "~/services/apiTransport/httpMethods"
 import { announceRemoteFetchDispatch } from "~/services/apiTransport/remoteLifecycle"
 import type { ApiTransportBrowserSessionBinding } from "~/services/apiTransport/type"
@@ -37,6 +37,7 @@ import {
 const logger = createLogger("TempWindowFetchHandler")
 
 interface TempWindowContentFetchRequest {
+  reportPageHide?: boolean
   expectedOrigin?: string
   fetchUrl?: string
   fetchOptions?: DispatchBoundRequestInit
@@ -126,9 +127,35 @@ export function handlePerformTempWindowFetch(
         if (typeof requestId === "string" && requestId.length > 0) {
           announceRemoteFetchDispatch(requestId)
         }
-        const response = await fetch(fetchUrl, options)
-        transportLifecycle.upstreamResponseReceived = true
-        return response
+        // Older Chromium can still reply from the outgoing document before
+        // the tab reports navigation. A network error alone is ambiguous.
+        let exiting = false
+        const onPageHide = (event: PageTransitionEvent) => {
+          if (event.isTrusted) exiting = true
+        }
+        if (request.reportPageHide)
+          window.addEventListener("pagehide", onPageHide, true)
+        try {
+          const response = await fetch(fetchUrl, options)
+          transportLifecycle.upstreamResponseReceived = true
+          return response
+        } catch (error) {
+          if (
+            exiting &&
+            error instanceof TypeError &&
+            error.message === "Failed to fetch"
+          )
+            throw new ApiError(
+              error.message,
+              undefined,
+              undefined,
+              API_ERROR_CODES.TAB_READ_INTERRUPTED,
+            )
+          throw error
+        } finally {
+          if (request.reportPageHide)
+            window.removeEventListener("pagehide", onPageHide, true)
+        }
       }
       let response: Response
       if (request.browserSession) {

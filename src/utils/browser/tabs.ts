@@ -136,8 +136,13 @@ export async function removeTab(tabId: number): Promise<void> {
  * 聚焦标签页
  * 同时聚焦窗口（如果支持）和激活标签页
  * @param tab 需要聚焦的浏览器标签页对象。
+ * @param signal 取消后停止尚未发出的聚焦或激活操作。
  */
-export async function focusTab(tab: browser.tabs.Tab): Promise<void> {
+export async function focusTab(
+  tab: browser.tabs.Tab,
+  signal?: AbortSignal,
+): Promise<void> {
+  signal?.throwIfAborted()
   // 先聚焦窗口（如果支持）
   if (hasWindowsAPI() && tab.windowId != null) {
     try {
@@ -150,6 +155,7 @@ export async function focusTab(tab: browser.tabs.Tab): Promise<void> {
 
   // 再激活标签页
   if (tab.id != null) {
+    signal?.throwIfAborted()
     await browser.tabs.update(tab.id, { active: true })
   }
 }

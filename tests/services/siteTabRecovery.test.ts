@@ -71,10 +71,11 @@ it.each([undefined, 5, 8])(
     await expect(resolveOrCreateSiteTab(siteUrl, preferred)).resolves.toEqual({
       tabId: 8,
       existing: true,
+      cookieStoreId: "container-a",
       origin,
     })
     await focusSiteTab(siteUrl, preferred)
-    expect(focusTab).toHaveBeenCalledExactlyOnceWith(tab(8))
+    expect(focusTab).toHaveBeenCalledExactlyOnceWith(tab(8), undefined)
     expect(createTab).not.toHaveBeenCalled()
   },
 )
@@ -89,6 +90,7 @@ it("opens a user page when the only matching tab is temporary", async () => {
   await expect(resolveOrCreateSiteTab(siteUrl)).resolves.toEqual({
     tabId: 9,
     existing: false,
+    cookieStoreId: "container-a",
     origin,
   })
   expect(createTab).toHaveBeenCalledExactlyOnceWith(origin, true, {
@@ -131,6 +133,64 @@ it.each([
   },
 )
 
+it.each(["container-b", undefined])(
+  "does not use a new tab whose container differs from the selected one (%s)",
+  async (cookieStoreId) => {
+    vi.mocked(createTab).mockResolvedValue(tab(20, { cookieStoreId }))
+    await expect(
+      resolveOrCreateSiteTab(siteUrl, 8, "container-a"),
+    ).rejects.toThrow("SITE_TAB_UNAVAILABLE")
+  },
+)
+
+it.each([
+  "present",
+  "closed",
+  "navigated",
+  "internal",
+  "no replacement",
+] as const)(
+  "keeps the sidebar in the selected container when the original page is %s",
+  async (state) => {
+    const other = tab(30, { active: true, cookieStoreId: "container-b" })
+    const original = tab(
+      8,
+      state === "navigated" ? { url: "https://other.test" } : {},
+    )
+    const replacement = tab(11)
+    vi.mocked(getCurrentTab).mockResolvedValue(undefined)
+    vi.mocked(getActiveTab).mockResolvedValue(other)
+    vi.mocked(queryTabs).mockResolvedValue([
+      other,
+      tab(14, { incognito: false }),
+      ...(state === "no replacement" ? [] : [replacement]),
+      ...(state === "closed" || state === "no replacement" ? [] : [original]),
+    ])
+    if (state === "internal")
+      vi.mocked(browser.runtime.sendMessage).mockResolvedValue({
+        success: true,
+        tabIds: [original.id],
+      })
+    vi.mocked(getTab).mockImplementation(async (id) => tab(id))
+    vi.mocked(createTab).mockResolvedValue(tab(20))
+    const expected =
+      state === "present" ? 8 : state === "no replacement" ? 20 : 11
+    const result = await resolveOrCreateSiteTab(siteUrl, 8, "container-a")
+    expect(result.tabId).toBe(expected)
+    expect(result.cookieStoreId).toBe("container-a")
+    if (state === "no replacement") {
+      expect(createTab).toHaveBeenCalledExactlyOnceWith(origin, true, {
+        windowId: 4,
+        cookieStoreId: "container-a",
+      })
+    } else {
+      await focusSiteTab(siteUrl, 8, "container-a")
+      expect(focusTab).toHaveBeenCalledExactlyOnceWith(tab(expected), undefined)
+      expect(createTab).not.toHaveBeenCalled()
+    }
+  },
+)
+
 it("validates the scheme before looking at tabs", async () => {
   await expect(findMatchingSiteTab("about:blank")).rejects.toThrow()
   expect(queryTabs).not.toHaveBeenCalled()
@@ -153,6 +213,7 @@ it("creates the origin in the caller's container", async () => {
   await expect(resolveOrCreateSiteTab(siteUrl)).resolves.toEqual({
     tabId: 9,
     existing: false,
+    cookieStoreId: "container-a",
     origin,
   })
   expect(createTab).toHaveBeenCalledExactlyOnceWith(origin, true, {
@@ -170,7 +231,7 @@ it("rechecks origin before focusing an existing tab", async () => {
   expect(focusTab).not.toHaveBeenCalled()
   vi.mocked(getTab).mockResolvedValueOnce(tab(9))
   await focusSiteTab(siteUrl)
-  expect(focusTab).toHaveBeenCalledExactlyOnceWith(tab(9))
+  expect(focusTab).toHaveBeenCalledExactlyOnceWith(tab(9), undefined)
 })
 
 it("does not load or reload anything when no matching tab exists and creation is disabled", async () => {

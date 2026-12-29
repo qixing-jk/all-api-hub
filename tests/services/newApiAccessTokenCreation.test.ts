@@ -980,47 +980,59 @@ describe("New API management token creation", () => {
       "Bearer nap_capabilities",
     ])
   })
-  it("keeps an uncertain issuance blocked after reopening the creator", async () => {
-    vi.stubGlobal("navigator", {
-      locks: {
-        request: async (
-          name: string,
-          _options: unknown,
-          work: (lock: object) => Promise<unknown>,
-        ) => work({ name }),
-      },
-    })
-    let attempts = 0
-    server.use(
-      http.post(`${origin}/api/verify`, () =>
-        HttpResponse.json({ success: true, data: proof }),
-      ),
-      http.post(`${origin}/api/user/access_tokens`, () => {
-        attempts++
-        return HttpResponse.error()
-      }),
-    )
-    const first = new NewApiAccessTokenCreation(
-      request,
-      "42",
-      undefined,
-      createTokenIssuanceJournal(origin, "42"),
-    )
-    await expect(
-      first.create(draft, { method: "password", password: "secret" }),
-    ).rejects.toThrow("ACCESS_TOKEN_CREATION_UNCERTAIN")
-    const reopened = new NewApiAccessTokenCreation(
-      request,
-      "42",
-      undefined,
-      createTokenIssuanceJournal(origin, "42"),
-    )
-    expect((await reopened.load()).creationUncertain).toBe(true)
-    await expect(
-      reopened.create(draft, { method: "password", password: "secret" }),
-    ).rejects.toThrow("ACCESS_TOKEN_CREATION_UNCERTAIN")
-    expect(attempts).toBe(1)
-  })
+  it.each([
+    ["lost response", undefined],
+    ["numeric 401 echo", 401],
+    ["string 401 echo", "401"],
+  ] as const)(
+    "keeps an uncertain issuance blocked after reopening the creator (%s)",
+    async (_case, code) => {
+      vi.stubGlobal("navigator", {
+        locks: {
+          request: async (
+            name: string,
+            _options: unknown,
+            work: (lock: object) => Promise<unknown>,
+          ) => work({ name }),
+        },
+      })
+      let attempts = 0
+      server.use(
+        http.post(`${origin}/api/verify`, () =>
+          HttpResponse.json({ success: true, data: proof }),
+        ),
+        http.post(`${origin}/api/user/access_tokens`, () => {
+          attempts++
+          return code === undefined
+            ? HttpResponse.error()
+            : HttpResponse.json(
+                { code, message: "Unauthorized" },
+                { status: 401 },
+              )
+        }),
+      )
+      const first = new NewApiAccessTokenCreation(
+        request,
+        "42",
+        undefined,
+        createTokenIssuanceJournal(origin, "42"),
+      )
+      await expect(
+        first.create(draft, { method: "password", password: "secret" }),
+      ).rejects.toThrow("ACCESS_TOKEN_CREATION_UNCERTAIN")
+      const reopened = new NewApiAccessTokenCreation(
+        request,
+        "42",
+        undefined,
+        createTokenIssuanceJournal(origin, "42"),
+      )
+      expect((await reopened.load()).creationUncertain).toBe(true)
+      await expect(
+        reopened.create(draft, { method: "password", password: "secret" }),
+      ).rejects.toThrow("ACCESS_TOKEN_CREATION_UNCERTAIN")
+      expect(attempts).toBe(1)
+    },
+  )
 
   it("retains the issued credential when removing its journal marker fails", async () => {
     vi.stubGlobal("navigator", {

@@ -94,6 +94,8 @@ export type ApiTransportFetchContext =
       tabId: number
       origin: string
       browserSession?: ApiTransportBrowserSessionBinding
+      /** Report when a read fails as the bound top-level document exits. */
+      reportPageHide?: boolean
     })
   | (ApiTransportBrowserFetchContext & {
       kind: typeof API_TRANSPORT_FETCH_CONTEXT_KINDS.BROWSER_CONTEXT

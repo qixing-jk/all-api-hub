@@ -23,18 +23,21 @@ export async function findMatchingSiteTab(
   siteUrl: string,
   preferredTabId?: number,
   scope: "all" | "user" = "all",
+  selectedStoreId?: string,
 ) {
   const site = tryParseHttpUrl(siteUrl)
   if (!site) throw new Error("INVALID_SITE_TAB_URL")
   const { origin, protocol, hostname } = site
   const current = (await getCurrentTab()) ?? (await getActiveTab())
+  // A sidebar's active tab can change containers while its draft stays open.
+  const cookieStoreId = selectedStoreId ?? current?.cookieStoreId
   const tabs = await queryTabs({ url: `${protocol}//${hostname}/*` })
   const candidates = tabs.filter(
     (tab) =>
       tab.id != null &&
       tryParseHttpUrl(tab.url)?.origin === origin &&
       tab.incognito === (current?.incognito ?? false) &&
-      (!current?.cookieStoreId || tab.cookieStoreId === current.cookieStoreId),
+      (!cookieStoreId || tab.cookieStoreId === cookieStoreId),
   )
   // A detection tab can outlive its request and close during the user's retry.
   const matching =
@@ -44,26 +47,45 @@ export async function findMatchingSiteTab(
     matching.find((tab) => tab.active && tab.windowId === current?.windowId) ??
     matching.find((tab) => tab.windowId === current?.windowId) ??
     matching[0]
-  return { origin, current, tab }
+  return { origin, current, tab, cookieStoreId }
 }
 
 /** Reuse the matching tab or open the site in the invoking window and container. */
 export async function resolveOrCreateSiteTab(
   siteUrl: string,
   preferredTabId?: number,
+  selectedStoreId?: string,
+  signal?: AbortSignal,
 ) {
-  const { origin, current, tab } = await findMatchingSiteTab(
+  const { origin, current, tab, cookieStoreId } = await findMatchingSiteTab(
     siteUrl,
     preferredTabId,
     "user",
+    selectedStoreId,
   )
-  if (tab?.id != null) return { tabId: tab.id, origin, existing: true }
+  if (tab?.id != null)
+    return {
+      tabId: tab.id,
+      origin,
+      existing: true,
+      cookieStoreId: tab.cookieStoreId,
+    }
+  signal?.throwIfAborted()
   const created = await createTab(origin, true, {
     windowId: current?.windowId,
-    cookieStoreId: current?.cookieStoreId,
+    cookieStoreId,
   })
-  if (created?.id == null) throw new Error("SITE_TAB_UNAVAILABLE")
-  return { tabId: created.id, origin, existing: false }
+  if (
+    created?.id == null ||
+    (cookieStoreId && created.cookieStoreId !== cookieStoreId)
+  )
+    throw new Error("SITE_TAB_UNAVAILABLE")
+  return {
+    tabId: created.id,
+    origin,
+    existing: false,
+    cookieStoreId: created.cookieStoreId,
+  }
 }
 
 /** Recheck tab ownership immediately before acting and after navigation. */
@@ -79,12 +101,19 @@ export async function assertSiteTabOrigin(
 }
 
 /** Open or focus the exact site so the user can restore its session. */
-export async function focusSiteTab(siteUrl: string, preferredTabId?: number) {
+export async function focusSiteTab(
+  siteUrl: string,
+  preferredTabId?: number,
+  selectedStoreId?: string,
+  signal?: AbortSignal,
+) {
   const { tabId, origin, existing } = await resolveOrCreateSiteTab(
     siteUrl,
     preferredTabId,
+    selectedStoreId,
+    signal,
   )
-  if (existing) await focusTab(await assertSiteTabOrigin(tabId, origin))
+  if (existing) await focusTab(await assertSiteTabOrigin(tabId, origin), signal)
 }
 
 /** Wait for site readiness and confirm that navigation stayed on the requested origin. */
@@ -111,7 +140,12 @@ export async function waitForSiteTabReady(
 }
 
 /** Wait for the new navigation, then wait for its content handlers to be ready. */
-export async function reloadSiteTabByIdAndWait(tabId: number, origin: string) {
+export async function reloadSiteTabByIdAndWait(
+  tabId: number,
+  origin: string,
+  signal?: AbortSignal,
+) {
+  signal?.throwIfAborted()
   const tab = await assertSiteTabOrigin(tabId, origin)
   let markReloadStarted: () => void = () => undefined
   const started = new Promise<void>((resolve) => {
@@ -128,20 +162,24 @@ export async function reloadSiteTabByIdAndWait(tabId: number, origin: string) {
   try {
     // Subscribe before reload so a fast transition cannot be missed. A tab
     // already loading may report only the next completion.
+    signal?.throwIfAborted()
     await reloadTab(tabId)
     await runAbortableTask(() => started, {
       timeoutMs: RELOAD_START_TIMEOUT_MS,
+      signals: signal ? [signal] : undefined,
     })
   } finally {
     stopWatching()
   }
-  await waitForSiteTabReady(tabId, origin)
+  await waitForSiteTabReady(tabId, origin, signal)
 }
 
 type ReloadSiteTabOptions = {
   siteUrl: string
   preferredTabId?: number
+  cookieStoreId?: string
   createIfMissing?: boolean
+  signal?: AbortSignal
   /** Translate wait failures using the actual target, which can differ from the preferred tab. */
   mapWaitError?: (
     error: unknown,
@@ -160,13 +198,16 @@ export function reloadSiteTabAndWait(
 export async function reloadSiteTabAndWait({
   siteUrl,
   preferredTabId,
+  cookieStoreId,
   createIfMissing = false,
+  signal,
   mapWaitError,
 }: ReloadSiteTabOptions): Promise<number | null> {
   const wait = async (tabId: number, origin: string, existing: boolean) => {
     try {
-      if (existing) await reloadSiteTabByIdAndWait(tabId, origin)
-      else await waitForSiteTabReady(tabId, origin)
+      signal?.throwIfAborted()
+      if (existing) await reloadSiteTabByIdAndWait(tabId, origin, signal)
+      else await waitForSiteTabReady(tabId, origin, signal)
     } catch (error) {
       if (mapWaitError) throw await mapWaitError(error, tabId, origin)
       throw error
@@ -177,11 +218,18 @@ export async function reloadSiteTabAndWait({
     const { tabId, origin, existing } = await resolveOrCreateSiteTab(
       siteUrl,
       preferredTabId,
+      cookieStoreId,
+      signal,
     )
     return wait(tabId, origin, existing)
   }
 
-  const { origin, tab } = await findMatchingSiteTab(siteUrl, preferredTabId)
+  const { origin, tab } = await findMatchingSiteTab(
+    siteUrl,
+    preferredTabId,
+    "all",
+    cookieStoreId,
+  )
   if (tab?.id == null) return null
   return wait(tab.id, origin, true)
 }

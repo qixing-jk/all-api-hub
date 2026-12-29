@@ -27,6 +27,13 @@ import {
 } from "./tokenCreationFeedback"
 
 type TokenSession = Awaited<ReturnType<typeof openNewApiAccessTokenCreation>>
+type CreatorOwner = {
+  active: boolean
+  opening?: AbortController
+  focusing?: AbortController
+  cookieStoreId?: string
+  session?: TokenSession
+}
 
 /** Acquire a website session only after the user's explicit create action. */
 export function NewApiTokenCreator({
@@ -58,11 +65,7 @@ export function NewApiTokenCreator({
   const [siteOpening, setSiteOpening] = useState(false)
   const [openingSiteTab, setOpeningSiteTab] = useState(false)
   const [siteTabOpenFailed, setSiteTabOpenFailed] = useState(false)
-  const owner = useRef<{
-    active: boolean
-    opening: boolean
-    session?: TokenSession
-  }>({ active: false, opening: false })
+  const owner = useRef<CreatorOwner>({ active: false })
   const open = useCallback(
     async (retry?: {
       tabId?: number
@@ -72,7 +75,7 @@ export function NewApiTokenCreator({
       const { tabId, refresh = false, inReview = false } = retry ?? {}
       const current = owner.current
       if (!current.active || current.opening) return
-      current.opening = true
+      current.opening = new AbortController()
       setLoadStartedAt(Date.now())
       setPending(true)
       setSiteTabOpenFailed(false)
@@ -83,16 +86,27 @@ export function NewApiTokenCreator({
         const { openNewApiAccessTokenCreation, reloadNewApiTokenTab } =
           await import("~/services/apiService/newApiFamily/accessTokens/client")
         if (!current.active) return
-        if (refresh) targetTabId = await reloadNewApiTokenTab(siteUrl, tabId)
+        if (refresh)
+          targetTabId = await reloadNewApiTokenTab(
+            siteUrl,
+            tabId,
+            current.cookieStoreId,
+            current.opening.signal,
+          )
         reloading = false
         if (!current.active) return
         const session = await openNewApiAccessTokenCreation(
           siteUrl,
           userId,
-          retry && { preferredTabId: targetTabId },
-          (selected) => {
-            targetTabId = selected
+          retry && {
+            preferredTabId: targetTabId,
+            cookieStoreId: current.cookieStoreId,
           },
+          (selected, cookieStoreId) => {
+            targetTabId = selected
+            current.cookieStoreId ??= cookieStoreId
+          },
+          current.opening.signal,
         )
         if (!current.active) {
           session.cancel()
@@ -123,18 +137,14 @@ export function NewApiTokenCreator({
         if (inReview) setReviewConnection(connection)
         else setFailure(connection)
       } finally {
-        current.opening = false
+        current.opening = undefined
         if (current.active) setPending(false)
       }
     },
     [siteUrl, userId],
   )
   useEffect(() => {
-    const current = {
-      active: true,
-      opening: false,
-      session: undefined as TokenSession | undefined,
-    }
+    const current: CreatorOwner = { active: true }
     owner.current = current
     setSession(undefined)
     setFailure(undefined)
@@ -144,6 +154,8 @@ export function NewApiTokenCreator({
     })
     return () => {
       current.active = false
+      current.opening?.abort()
+      current.focusing?.abort()
       current.session?.cancel()
     }
   }, [open])
@@ -187,14 +199,19 @@ export function NewApiTokenCreator({
     try {
       const { focusNewApiTokenTab } =
         await import("~/services/apiService/newApiFamily/accessTokens/client")
-      if (current.active)
+      if (current.active) {
+        current.focusing = new AbortController()
         await focusNewApiTokenTab(
           siteUrl,
           failure?.tabId ?? reviewConnection?.tabId ?? current.session?.tabId,
+          current.cookieStoreId,
+          current.focusing.signal,
         )
+      }
     } catch {
       if (current.active) setSiteTabOpenFailed(true)
     } finally {
+      current.focusing = undefined
       if (current.active) setOpeningSiteTab(false)
     }
   }

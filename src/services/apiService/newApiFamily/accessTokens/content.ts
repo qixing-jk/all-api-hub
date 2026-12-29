@@ -105,13 +105,15 @@ async function acquireSession(
   reconnect: boolean,
   signal?: AbortSignal,
 ) {
-  const request = async (url: string, options: RequestInit) => {
+  const request = async (path: string, options: RequestInit) => {
     signal?.throwIfAborted()
     const abort = composeAbortSignals([
       signal,
       AbortSignal.timeout(SESSION_REQUEST_TIMEOUT_MS),
     ])
     try {
+      // Firefox MV2 content scripts cannot resolve relative fetch paths against the page.
+      const url = new URL(path, location.origin).href
       const response = await fetch(url, { ...options, signal: abort.signal })
       if (
         options.method === "POST" &&

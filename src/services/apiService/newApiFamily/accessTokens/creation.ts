@@ -28,7 +28,14 @@ import {
   NEW_API_TOKEN_OAUTH_STAGES as STAGES,
   NEW_API_TOKEN_VERIFICATION_ERRORS as VERIFICATION_ERRORS,
 } from "./protocol"
-import { isTokenSessionRejected, isTokenTabDisconnected } from "./sessionError"
+import {
+  isTokenSessionRejected,
+  isTokenSessionUnconfirmed,
+  isTokenTabDisconnected,
+  isTokenTabReadInterrupted,
+  NewApiTokenSessionError,
+  NEW_API_TOKEN_SESSION_ERRORS as SESSION_ERRORS,
+} from "./sessionError"
 import {
   tokenSessionRequest,
   type NewApiTokenSessionRequest,
@@ -499,7 +506,11 @@ export class NewApiAccessTokenCreation {
       if (
         !oauth ||
         !this.interaction?.recover ||
-        !(isTokenSessionRejected(error) || isTokenTabDisconnected(error))
+        !(
+          isTokenSessionRejected(error) ||
+          isTokenTabDisconnected(error) ||
+          isTokenTabReadInterrupted(error)
+        )
       )
         throw error
       const session = await this.interaction.recover(signal)
@@ -509,7 +520,11 @@ export class NewApiAccessTokenCreation {
         auth: { ...this.request.auth, accessToken: session.token },
         newApiSessionId: session.sessionId,
       }
-      return read()
+      return read().catch((retryError: unknown) => {
+        if (isTokenTabReadInterrupted(retryError))
+          throw new NewApiTokenSessionError(SESSION_ERRORS.RELOAD_REQUIRED)
+        throw retryError
+      })
     }
   }
 
@@ -603,6 +618,7 @@ export class NewApiAccessTokenCreation {
       // Only an explicit server rejection establishes that creation did not succeed.
       if (
         !(error instanceof ApiError) ||
+        isTokenSessionUnconfirmed(error) ||
         !error.upstreamCode ||
         (error.statusCode ?? 0) >= 500
       ) {

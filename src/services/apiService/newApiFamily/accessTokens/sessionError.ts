@@ -49,6 +49,8 @@ function hasSpecificRejection(error: ApiError) {
   ].some((code) => code === error.upstreamCode || code === error.code)
 }
 
+const AUTH_UNAUTHORIZED = "AUTH_UNAUTHORIZED"
+
 /** Keep status echoes with gateway failures even when the JSON includes a message. */
 export function classifyTokenSessionFailure(error: unknown) {
   if (
@@ -62,12 +64,33 @@ export function classifyTokenSessionFailure(error: unknown) {
     (!error.upstreamCode && hasUnattributedMessage(error))
   )
     return "unconfirmed"
+  // New API can omit message while still returning its attributable code.
+  if (error.upstreamCode === AUTH_UNAUTHORIZED) return "rejected"
   if (isAuthenticationRequiredError(error)) return "rejected"
 }
 
 /** Only an attributable rejection of the session permits automatic recovery. */
 export function isTokenSessionRejected(error: unknown) {
   return classifyTokenSessionFailure(error) === "rejected"
+}
+
+/** A 401 echo from a gateway does not establish whether issuance was accepted. */
+export function isTokenSessionUnconfirmed(error: unknown) {
+  return classifyTokenSessionFailure(error) === "unconfirmed"
+}
+
+/**
+ * The old document can report an interrupted fetch or leave sendMessage
+ * without a reply. Only read-only setup before OAuth state may recover.
+ */
+export function isTokenTabReadInterrupted(error: unknown) {
+  return (
+    error instanceof ApiError &&
+    error.statusCode === undefined &&
+    !error.upstreamCode &&
+    (error.code === API_ERROR_CODES.TAB_READ_INTERRUPTED ||
+      (!error.code && error.message === "Current-tab content fetch failed"))
+  )
 }
 
 /** A tab reload can remove the receiver or close a pending response channel. */

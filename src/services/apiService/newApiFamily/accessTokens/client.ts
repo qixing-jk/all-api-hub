@@ -113,11 +113,7 @@ async function prepareSession(
   tabId: number,
   origin: string,
   userId: string,
-  {
-    reconnect,
-    injected,
-    checkPage,
-  }: { reconnect: boolean; injected: boolean; checkPage: boolean },
+  { reconnect, injected }: { reconnect: boolean; injected: boolean },
   abortSignal?: AbortSignal,
 ) {
   abortSignal?.throwIfAborted()
@@ -146,7 +142,8 @@ async function prepareSession(
         expectedOrigin: origin,
         expectedIdentity: userId,
         requestId,
-        ...(checkPage && { checkPage: true }),
+        // The document receiving preparation can already be a protection page.
+        checkPage: true,
         ...(reconnect && { reconnect: true }),
       },
       {
@@ -187,18 +184,24 @@ async function prepareSession(
 export async function focusNewApiTokenTab(
   siteUrl: string,
   preferredTabId?: number,
+  cookieStoreId?: string,
+  signal?: AbortSignal,
 ) {
-  await focusSiteTab(siteUrl, preferredTabId)
+  await focusSiteTab(siteUrl, preferredTabId, cookieStoreId, signal)
 }
 
 /** Refresh the affected tab and return its ID once the site has loaded. */
 export async function reloadNewApiTokenTab(
   siteUrl: string,
   preferredTabId?: number,
+  cookieStoreId?: string,
+  setupSignal?: AbortSignal,
 ) {
   return reloadSiteTabAndWait({
     siteUrl,
     preferredTabId,
+    cookieStoreId,
+    signal: setupSignal,
     createIfMissing: true,
     mapWaitError: (error, tabId, origin) =>
       error instanceof ProtectionPageTimeoutError
@@ -216,16 +219,22 @@ export async function reloadNewApiTokenTab(
 export async function openNewApiAccessTokenCreation(
   siteUrl: string,
   userId: string,
-  reconnect?: { preferredTabId?: number },
-  onTabSelected?: (tabId: number) => void,
+  reconnect?: { preferredTabId?: number; cookieStoreId?: string },
+  onTabSelected?: (tabId: number, cookieStoreId?: string) => void,
+  setupSignal?: AbortSignal,
 ) {
   if (!userId) throw new Error(VERIFICATION_ERRORS.INVALID_CONTEXT)
-  const { tabId, origin, existing } = await resolveOrCreateSiteTab(
-    siteUrl,
-    reconnect?.preferredTabId,
-  )
+  setupSignal?.throwIfAborted()
+  const { tabId, origin, existing, cookieStoreId } =
+    await resolveOrCreateSiteTab(
+      siteUrl,
+      reconnect?.preferredTabId,
+      reconnect?.cookieStoreId,
+      setupSignal,
+    )
+  setupSignal?.throwIfAborted()
   // Publish the target before a browser error can interrupt setup.
-  onTabSelected?.(tabId)
+  onTabSelected?.(tabId, cookieStoreId)
   const prepare = async (
     mode: "new" | "existing" | "reconnect" | "recover",
     signal?: AbortSignal,
@@ -273,9 +282,6 @@ export async function openNewApiAccessTokenCreation(
       {
         reconnect: mode === "reconnect",
         injected,
-        // Repeat the page check in the document that receives preparation.
-        checkPage:
-          recovering || !existingTab || existingTab.status === "loading",
       },
       signal,
     )
@@ -283,6 +289,7 @@ export async function openNewApiAccessTokenCreation(
   // A manual retry stays explicit even if the original tab closed or navigated away.
   const session = await prepare(
     !existing ? "new" : reconnect ? "reconnect" : "existing",
+    setupSignal,
   )
   const abort = new AbortController()
   const flow = new NewApiAccessTokenCreation(
@@ -299,6 +306,7 @@ export async function openNewApiAccessTokenCreation(
         kind: API_TRANSPORT_FETCH_CONTEXT_KINDS.CURRENT_TAB,
         tabId,
         origin,
+        reportPageHide: true,
       },
       currentTabFallback: API_TRANSPORT_CURRENT_TAB_FALLBACK_MODES.Forbid,
       directRequestReason: API_DIRECT_REQUEST_REASONS.ProviderProtocol,

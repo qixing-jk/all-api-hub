@@ -7,6 +7,9 @@ import {
 } from "~/services/apiService/newApiFamily/passwordUi"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 
+const refreshUrl = `${location.origin}/api/user/auth/refresh`
+const selfUrl = `${location.origin}/api/user/self`
+
 it.each([
   ["wrong origin", "https://other.test", "42"],
   ["empty identity", location.origin, ""],
@@ -83,7 +86,7 @@ it.each([
       content.prepareNewApiTokenSession(location.origin, "42"),
     ).rejects.toThrow(code)
     expect(fetch).toHaveBeenCalledWith(
-      "/api/user/auth/refresh",
+      refreshUrl,
       expect.objectContaining({ method: "POST" }),
     )
   },
@@ -135,7 +138,7 @@ it.each([
     await expect(
       content.prepareNewApiTokenSession(location.origin, "43"),
     ).rejects.toThrow(code)
-    expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/api/user/self"])
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([selfUrl])
   },
 )
 
@@ -187,7 +190,7 @@ it.each([
     await expect(
       content.prepareNewApiTokenSession(location.origin, "43", undefined, true),
     ).rejects.toThrow("AUTH_SESSION_UNAVAILABLE")
-    expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/api/user/self"])
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([selfUrl])
     expect(
       readNewApiDashboardSessionAuth(location.origin)?.data.session.sid,
     ).toBe("old-session")
@@ -221,10 +224,7 @@ it.each([
     await expect(
       content.prepareNewApiTokenSession(location.origin, "43", undefined, true),
     ).rejects.toThrow(code)
-    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
-      "/api/user/self",
-      "/api/user/auth/refresh",
-    ])
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([selfUrl, refreshUrl])
     expect(
       readNewApiDashboardSessionAuth(location.origin)?.data.session.sid,
     ).toBe("old-session")
@@ -274,7 +274,7 @@ it("does not refresh after a cancelled cached identity read returns a late 401",
   )
   await expect(pending).rejects.toMatchObject({ name: "AbortError" })
   expect(fetch).toHaveBeenCalledExactlyOnceWith(
-    "/api/user/self",
+    selfUrl,
     expect.objectContaining({
       signal: expect.objectContaining({ aborted: true }),
     }),
@@ -333,6 +333,17 @@ it.each(["refresh", "identity"])(
 
 it.each([
   ["expired", { success: false, message: "Expired" }, 42],
+  ["code only", { success: false, code: "AUTH_UNAUTHORIZED" }, 42],
+  [
+    "code only on manual reconnect",
+    { success: false, code: "AUTH_UNAUTHORIZED" },
+    42,
+  ],
+  [
+    "code only then account switch",
+    { success: false, code: "AUTH_UNAUTHORIZED" },
+    7,
+  ],
   ["manual reconnect after gateway 401", "<html>Gateway</html>", 42],
   ["standalone message", { message: "Unauthorized" }, 42],
   ["numeric status", { code: 401 }, 42],
@@ -382,12 +393,12 @@ it.each([
       await expect(open).resolves.toMatchObject({ token: "renewed" })
     else await expect(open).rejects.toThrow("ACCOUNT_IDENTITY_MISMATCH")
     expect(fetch.mock.calls.map(([url]) => url)).toEqual([
-      "/api/user/self",
-      "/api/user/auth/refresh",
-      "/api/user/self",
+      selfUrl,
+      refreshUrl,
+      selfUrl,
     ])
     expect(fetch).toHaveBeenLastCalledWith(
-      "/api/user/self",
+      selfUrl,
       expect.objectContaining({
         headers: { Authorization: "Bearer renewed" },
       }),
@@ -428,7 +439,7 @@ it.each([42, 7])(
       await expect(open).resolves.toMatchObject({ token: "refreshed-account" })
       expect(fetch).toHaveBeenNthCalledWith(
         2,
-        "/api/user/self",
+        selfUrl,
         expect.objectContaining({
           headers: { Authorization: "Bearer refreshed-account" },
         }),
@@ -439,7 +450,7 @@ it.each([42, 7])(
     }
     expect(fetch).toHaveBeenNthCalledWith(
       1,
-      "/api/user/auth/refresh",
+      refreshUrl,
       expect.objectContaining({ method: "POST" }),
     )
   },

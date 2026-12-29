@@ -4,7 +4,11 @@ import { useTranslation } from "react-i18next"
 
 import { Button, InlineMessage } from "~/components/ui"
 import type { NewApiAccessTokenCreation } from "~/services/apiService/newApiFamily/accessTokens/creation"
-import { NEW_API_TOKEN_SESSION_ERRORS as SESSION_ERRORS } from "~/services/apiService/newApiFamily/accessTokens/sessionError"
+import {
+  isTokenSessionChallenge,
+  isTokenSessionRejected,
+  NEW_API_TOKEN_SESSION_ERRORS as SESSION_ERRORS,
+} from "~/services/apiService/newApiFamily/accessTokens/sessionError"
 
 import { NewApiTokenVerificationFields } from "./NewApiTokenVerificationFields"
 import {
@@ -75,6 +79,8 @@ export function NewApiTokenRecovery({
   const pending = pendingAction !== undefined
   const revoking = pendingAction === RECOVERY_ACTIONS.REVOKE
   const [failed, setFailed] = useState(false)
+  const [listReason, setListReason] = useState<TokenReviewConnection["code"]>()
+  const initialSession = useRef(sessionRevision)
   const [revokeError, setRevokeError] = useState<TokenCreationError>()
   const [loading, setLoading] = useState(true)
   const [revoked, setRevoked] = useState(false)
@@ -86,7 +92,7 @@ export function NewApiTokenRecovery({
   const revokeMessage = useRef<HTMLDivElement>(null)
   const listBusy = loading || reconnecting
   const selectedToken = data?.items.find((item) => item.id === selected)
-  const { code: reason, reloadRequired } = reviewConnection ?? {}
+  const { code: reason = listReason, reloadRequired } = reviewConnection ?? {}
   const needsSite =
     reason === SESSION_ERRORS.CHALLENGE ||
     reason === SESSION_ERRORS.UNAVAILABLE ||
@@ -116,6 +122,7 @@ export function NewApiTokenRecovery({
     let active = true
     setLoading(true)
     setFailed(false)
+    setListReason(undefined)
     setRevokeError(undefined)
     setRevoked(false)
     void flow
@@ -131,8 +138,15 @@ export function NewApiTokenRecovery({
         if (first) setVerificationInput({ method: first, secret: "" })
         setProvider(value.verification.oauth_providers[0]?.slug ?? "")
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (!active) return
+        // A reconnected session can still be rejected by the next list read.
+        if (sessionRevision !== initialSession.current) {
+          if (isTokenSessionChallenge(error))
+            setListReason(SESSION_ERRORS.CHALLENGE)
+          else if (isTokenSessionRejected(error))
+            setListReason(SESSION_ERRORS.LOGIN_REQUIRED)
+        }
         setData(undefined)
         setSelected(undefined)
         setFailed(true)

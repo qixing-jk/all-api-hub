@@ -139,7 +139,7 @@ it("reports the resolved replacement before a raw setup failure", async () => {
       selected,
     ),
   ).rejects.toBe(denied)
-  expect(selected).toHaveBeenCalledExactlyOnceWith(tab.id)
+  expect(selected).toHaveBeenCalledExactlyOnceWith(tab.id, tab.cookieStoreId)
 })
 
 it.each(["empty cache", "no reply", "disconnected", "replacement"] as const)(
@@ -654,6 +654,120 @@ it.each([
   },
 )
 
+function deferSiteTabLookup() {
+  const tab = mockOwningSiteTab()
+  const started = createDeferred<void>()
+  const lookup = createDeferred<browser.tabs.Tab[]>()
+  vi.mocked(browser.tabs.query).mockImplementationOnce(() => {
+    started.resolve()
+    return lookup.promise
+  })
+  const create = vi.spyOn(browser.tabs, "create").mockResolvedValue(tab)
+  return { tab, create, started: started.promise, finish: lookup.resolve }
+}
+
+it.each(["setup", "reconnect", "refresh"] as const)(
+  "does not open an active tab when a cancelled %s lookup returns no matches",
+  async (action) => {
+    const lookup = deferSiteTabLookup()
+    const controller = new AbortController()
+    const pending =
+      action === "refresh"
+        ? client.reloadNewApiTokenTab(
+            tokenSite,
+            10,
+            undefined,
+            controller.signal,
+          )
+        : client.openNewApiAccessTokenCreation(
+            tokenSite,
+            "42",
+            action === "reconnect" ? { preferredTabId: 10 } : undefined,
+            undefined,
+            controller.signal,
+          )
+
+    await lookup.started
+    controller.abort()
+    lookup.finish([])
+    await expect(pending).rejects.toBe(controller.signal.reason)
+    expect(lookup.create).not.toHaveBeenCalled()
+  },
+)
+
+it.each(["refresh", "Open Site"] as const)(
+  "opens one active replacement when a pending %s lookup returns no matches",
+  async (action) => {
+    const lookup = deferSiteTabLookup()
+    vi.spyOn(browser.tabs, "sendMessage").mockResolvedValue({
+      success: true,
+      passed: true,
+    })
+    const { signal } = new AbortController()
+    const pending =
+      action === "refresh"
+        ? client.reloadNewApiTokenTab(tokenSite, 10, undefined, signal)
+        : client.focusNewApiTokenTab(tokenSite, 10, undefined, signal)
+
+    await lookup.started
+    lookup.finish([])
+    await expect(pending).resolves.toBe(
+      action === "refresh" ? lookup.tab.id : undefined,
+    )
+    expect(lookup.create).toHaveBeenCalledExactlyOnceWith({
+      url: tokenSite,
+      active: true,
+      windowId: lookup.tab.windowId,
+    })
+  },
+)
+
+it.each([false, true])(
+  "cancels pending session setup in the selected tab on return (reconnect=%s)",
+  async (retry) => {
+    const tab = mockOwningSiteTab()
+    const controller = new AbortController()
+    const preparing = createDeferred<string>()
+    const pending = createDeferred<void>()
+    const send = vi
+      .spyOn(browser.tabs, "sendMessage")
+      .mockImplementation(async (_, message) => {
+        if (
+          message.action === RuntimeActionIds.ContentPrepareNewApiTokenSession
+        ) {
+          preparing.resolve(message.requestId)
+          await pending.promise
+        }
+        return { success: true, passed: true, origin: tokenSite }
+      })
+    const opening = client.openNewApiAccessTokenCreation(
+      tokenSite,
+      "42",
+      retry ? { preferredTabId: tab.id } : undefined,
+      undefined,
+      controller.signal,
+    )
+    try {
+      const id = await preparing.promise
+      controller.abort()
+      expect(id).toEqual(expect.any(String))
+      await expect(opening).rejects.toMatchObject({ name: "AbortError" })
+      expect(send).toHaveBeenCalledWith(
+        tab.id,
+        {
+          action: RuntimeActionIds.ContentCancelNewApiTokenSession,
+          expectedOrigin: tokenSite,
+          requestId: id,
+        },
+        { frameId: 0 },
+      )
+    } finally {
+      pending.resolve()
+      await opening.catch(() => undefined)
+    }
+  },
+)
+
 it("cancels only the in-flight OAuth recovery in the original tab even when the receiver disappears", async () => {
   const tab = mockOwningSiteTab()
   const preparing = createDeferred<string>()
@@ -714,6 +828,27 @@ it("cancels only the in-flight OAuth recovery in the original tab even when the 
     release.resolve()
     session.cancel()
   }
+})
+
+it("checks an already loaded protection page before the initial session refresh", async () => {
+  const tab = mockOwningSiteTab()
+  vi.spyOn(browser.tabs, "sendMessage").mockImplementation(
+    async (_, message) => {
+      if (message.action !== RuntimeActionIds.ContentPrepareNewApiTokenSession)
+        return null
+      return {
+        success: false,
+        code: message.checkPage ? "SITE_CHALLENGE" : "SITE_LOGIN_REQUIRED",
+      }
+    },
+  )
+
+  await expect(
+    client.openNewApiAccessTokenCreation(tokenSite, "42"),
+  ).rejects.toMatchObject({
+    code: "SITE_CHALLENGE",
+    tabId: tab.id,
+  })
 })
 
 it("opens a session only after a newly created tab commits the requested origin", async () => {
@@ -802,11 +937,160 @@ it("reads token creation capabilities with the session header inside the owning 
   }
 })
 
+it.each(["restored", "still missing", "503", "state"] as const)(
+  "recovers an unanswered read once before OAuth but never replays state (%s)",
+  async (outcome) => {
+    const tab = mockOwningSiteTab()
+    let sessions = 0
+    let reads = 0
+    let states = 0
+    vi.spyOn(browser.tabs, "sendMessage").mockImplementation(
+      async (id, message) => {
+        expect(id).toBe(tab.id)
+        if (
+          message.action === RuntimeActionIds.ContentPrepareNewApiTokenSession
+        ) {
+          sessions++
+          return {
+            success: true,
+            data: {
+              token: "session",
+              sessionId: "sid",
+              user: { id: 42 },
+              expiresAt: Date.now() / 1000 + 900,
+            },
+          }
+        }
+        if (message.action !== RuntimeActionIds.ContentPerformTempWindowFetch)
+          return { success: true, passed: true, origin: tokenSite }
+
+        const respond = (data: unknown) => ({
+          success: true,
+          status: 200,
+          data: { success: true, data },
+        })
+        switch (new URL(message.fetchUrl).pathname) {
+          case "/api/user/self":
+            reads++
+            if (outcome === "503") return { success: false, status: 503 }
+            if (
+              outcome === "still missing" ||
+              (outcome === "restored" && reads === 1)
+            )
+              return undefined
+            return respond({ id: 42 })
+          case "/api/user/access_tokens/catalog":
+            return respond({
+              default_expiry_days: 10,
+              max_tokens: 5,
+              groups: [
+                {
+                  group: "user",
+                  resources: [
+                    {
+                      resource: "profile",
+                      label_key: "Profile",
+                      actions: [{ action: "read", label_key: "Read" }],
+                    },
+                  ],
+                },
+              ],
+            })
+          case "/api/verify/methods":
+            return respond({
+              scope: OPERATION_SCOPES.GENERATE,
+              methods: [{ method: METHODS.OAUTH, available: true }],
+              oauth_providers: [{ slug: "github", name: "GitHub" }],
+              password_encryption_enabled: false,
+            })
+          case "/api/status":
+            return respond({})
+          case "/api/oauth/state":
+            states++
+            return undefined
+          default:
+            throw new Error("Unexpected tab request")
+        }
+      },
+    )
+    const session = await client.openNewApiAccessTokenCreation(tokenSite, "42")
+    try {
+      const creation = session.flow.create(
+        {
+          name: "My draft",
+          scopes: [ACCESS_SCOPES.PROFILE_READ],
+          expires_at: 0,
+        },
+        { method: METHODS.OAUTH, provider: "github" },
+      )
+      if (outcome === "still missing")
+        await expect(creation).rejects.toMatchObject({
+          code: "TAB_RELOAD_REQUIRED",
+        })
+      else if (outcome === "503")
+        await expect(creation).rejects.toMatchObject({ statusCode: 503 })
+      else
+        await expect(creation).rejects.toMatchObject({
+          endpoint: "/api/oauth/state",
+        })
+      const retried = outcome === "restored" || outcome === "still missing"
+      expect(sessions).toBe(retried ? 2 : 1)
+      expect(reads).toBe(retried ? 2 : 1)
+      expect(states).toBe(outcome === "restored" || outcome === "state" ? 1 : 0)
+    } finally {
+      session.cancel()
+    }
+  },
+)
+
 it("focuses the verified existing site tab when asked to restore the session", async () => {
   const tab = mockOwningSiteTab()
   const focus = vi.spyOn(browser.tabs, "update").mockResolvedValue(tab)
   await client.focusNewApiTokenTab(tokenSite, tab.id)
   expect(focus).toHaveBeenCalledExactlyOnceWith(tab.id, { active: true })
+})
+
+it.each([false, true])(
+  "does not take focus after Open Site is cancelled during lookup (match=%s)",
+  async (match) => {
+    const lookup = deferSiteTabLookup()
+    const focus = vi.spyOn(browser.windows, "update")
+    const activate = vi
+      .spyOn(browser.tabs, "update")
+      .mockResolvedValue(lookup.tab)
+    const controller = new AbortController()
+    const pending = client.focusNewApiTokenTab(
+      tokenSite,
+      lookup.tab.id,
+      undefined,
+      controller.signal,
+    )
+    await lookup.started
+    controller.abort()
+    lookup.finish(match ? [lookup.tab] : [])
+    await expect(pending).rejects.toBe(controller.signal.reason)
+    expect(lookup.create).not.toHaveBeenCalled()
+    expect(focus).not.toHaveBeenCalled()
+    expect(activate).not.toHaveBeenCalled()
+  },
+)
+
+it("does not activate a site tab if Open Site is cancelled while focusing its window", async () => {
+  const tab = mockOwningSiteTab()
+  const controller = new AbortController()
+  vi.spyOn(browser.windows, "update").mockImplementationOnce(async () => {
+    controller.abort()
+    return { id: tab.windowId } as browser.windows.Window
+  })
+  const activate = vi.spyOn(browser.tabs, "update").mockResolvedValue(tab)
+  const pending = client.focusNewApiTokenTab(
+    tokenSite,
+    tab.id,
+    undefined,
+    controller.signal,
+  )
+  await expect(pending).rejects.toMatchObject({ name: "AbortError" })
+  expect(activate).not.toHaveBeenCalled()
 })
 
 it.each([

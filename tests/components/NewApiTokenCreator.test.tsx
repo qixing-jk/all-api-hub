@@ -22,7 +22,7 @@ import {
   NewApiTokenSessionError,
   NEW_API_TOKEN_SESSION_ERRORS as SESSION_ERRORS,
 } from "~/services/apiService/newApiFamily/accessTokens/sessionError"
-import { ApiError } from "~/services/apiTransport/errors"
+import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { createTab, getCurrentTab, getTab } from "~/utils/browser/tabs"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 
@@ -72,6 +72,15 @@ vi.mock("~/utils/browser/tabs", () => ({
 }))
 
 const selfHostedSite = "https://self-hosted-new-api.example.invalid"
+
+function expectSiteFocus(tabId: number, cookieStoreId?: string) {
+  expect(focusSite).toHaveBeenCalledExactlyOnceWith(
+    selfHostedSite,
+    tabId,
+    cookieStoreId,
+    expect.any(AbortSignal),
+  )
+}
 
 function renderCreator(siteUrl = selfHostedSite, footer?: HTMLElement) {
   const onReturnToAccount = vi.fn()
@@ -209,10 +218,50 @@ it("cancels a site session that finishes opening after the user leaves creation"
   await waitFor(() =>
     expect(openNewApiAccessTokenCreation).toHaveBeenCalledOnce(),
   )
+  const signal = vi.mocked(openNewApiAccessTokenCreation).mock.lastCall?.[4]
+  expect(signal?.aborted).toBe(false)
   unmount()
+  expect(signal?.aborted).toBe(true)
   await act(() => pending.resolve(session))
   expect(session.cancel).toHaveBeenCalledOnce()
   expect(session.flow.load).not.toHaveBeenCalled()
+})
+
+it("aborts a stale refresh before a reopened creator prepares a new session", async () => {
+  const user = userEvent.setup()
+  const reload = createDeferred<number>()
+  vi.mocked(openNewApiAccessTokenCreation).mockRejectedValueOnce(
+    new NewApiTokenSessionError(SESSION_ERRORS.RELOAD_REQUIRED, 9),
+  )
+  vi.mocked(reloadSite).mockReturnValueOnce(reload.promise)
+  const first = renderCreator()
+  await user.click(
+    await screen.findByRole("button", {
+      name: "tokenCreation.connection.reloadAndRetry",
+    }),
+  )
+  await waitFor(() => expect(reloadSite).toHaveBeenCalledOnce())
+  const staleSignal = vi.mocked(reloadSite).mock.lastCall?.[3]
+  expect(staleSignal).toBeInstanceOf(AbortSignal)
+  expect(staleSignal?.aborted).toBe(false)
+  first.unmount()
+  expect(staleSignal?.aborted).toBe(true)
+
+  mockSession()
+  renderCreator()
+  await waitFor(() =>
+    expect(openNewApiAccessTokenCreation).toHaveBeenCalledTimes(2),
+  )
+  const name = await screen.findByLabelText("tokenCreation.name")
+  await user.clear(name)
+  await user.type(name, "Reopened")
+
+  await act(() => reload.resolve(9))
+  await user.type(screen.getByLabelText("tokenCreation.name"), " draft")
+  expect(screen.getByLabelText("tokenCreation.name")).toHaveValue(
+    "Reopened draft",
+  )
+  expect(openNewApiAccessTokenCreation).toHaveBeenCalledTimes(2)
 })
 
 it("does not focus the site after leaving creation during the open action", async () => {
@@ -228,6 +277,26 @@ it("does not focus the site after leaving creation during the open action", asyn
   unmount()
   await vi.dynamicImportSettled()
   expect(focusSite).not.toHaveBeenCalled()
+})
+
+it("cancels an Open Site lookup already in progress when leaving creation", async () => {
+  vi.mocked(openNewApiAccessTokenCreation).mockRejectedValueOnce(
+    new NewApiTokenSessionError(SESSION_ERRORS.LOGIN_REQUIRED, 19),
+  )
+  const pending = createDeferred<void>()
+  focusSite.mockReturnValueOnce(pending.promise)
+  const { unmount } = renderCreator()
+  await userEvent.click(
+    await screen.findByRole("button", {
+      name: "tokenCreation.connection.openSite",
+    }),
+  )
+  await waitFor(() => expect(focusSite).toHaveBeenCalledOnce())
+  const signal = focusSite.mock.lastCall?.[3]
+  expect(signal?.aborted).toBe(false)
+  unmount()
+  expect(signal.aborted).toBe(true)
+  await act(() => pending.resolve())
 })
 
 it("reconnects a creator without discarding the draft already entered", async () => {
@@ -253,6 +322,7 @@ it("reconnects a creator without discarding the draft already entered", async ()
     "42",
     { preferredTabId: 19 },
     expect.any(Function),
+    expect.any(AbortSignal),
   )
   expect(name).toHaveValue("Keep this token name")
   expect(openNewApiAccessTokenCreation).toHaveBeenCalledTimes(2)
@@ -298,7 +368,7 @@ it.each([
     await user.click(
       screen.getByRole("button", { name: "tokenCreation.connection.openSite" }),
     )
-    expect(focusSite).toHaveBeenCalledWith(selfHostedSite, 19)
+    expectSiteFocus(19)
     expect(
       screen.getByRole("button", { name: "tokenCreation.reconnect" }),
     ).toBeEnabled()
@@ -319,7 +389,7 @@ it("offers the original site when an HTML 401 interrupts loading the creation op
   await user.click(
     screen.getByRole("button", { name: "tokenCreation.connection.openSite" }),
   )
-  expect(focusSite).toHaveBeenCalledWith(selfHostedSite, 19)
+  expectSiteFocus(19)
   expect(
     screen.getByRole("button", { name: "tokenCreation.reconnect" }),
   ).toBeEnabled()
@@ -475,7 +545,7 @@ it.each([
     expect(site).toHaveAttribute("data-variant", "outline")
     expect(retry).toHaveAttribute("data-variant", "default")
     await user.click(site)
-    expect(focusSite).toHaveBeenCalledWith(selfHostedSite, 9)
+    expectSiteFocus(9)
     expect(
       screen.getByRole("button", { name: "tokenCreation.createOnSite" }),
     ).toHaveAccessibleDescription("tokenCreation.siteFallbackUnavailable")
@@ -501,7 +571,12 @@ it("keeps the refresh action in the footer while reloading, then reconnects to t
   })
   await user.click(refresh)
   expect(refresh).toHaveAttribute("aria-busy", "true")
-  expect(reloadSite).toHaveBeenCalledExactlyOnceWith(selfHostedSite, 9)
+  expect(reloadSite).toHaveBeenCalledExactlyOnceWith(
+    selfHostedSite,
+    9,
+    undefined,
+    expect.any(AbortSignal),
+  )
   expect(openNewApiAccessTokenCreation).toHaveBeenCalledOnce()
   mockSession()
   await act(() => reloading.resolve(11))
@@ -510,6 +585,7 @@ it("keeps the refresh action in the footer while reloading, then reconnects to t
     "42",
     { preferredTabId: 11 },
     expect.any(Function),
+    expect.any(AbortSignal),
   )
   expect(await screen.findByLabelText("tokenCreation.password")).toBeVisible()
 })
@@ -532,8 +608,13 @@ it("keeps a required setup refresh through a challenge until the selected tab re
   await user.click(
     footer.getByRole("button", { name: "tokenCreation.connection.openSite" }),
   )
-  expect(focusSite).toHaveBeenCalledExactlyOnceWith(selfHostedSite, 23)
-  expect(reloadSite).toHaveBeenCalledExactlyOnceWith(selfHostedSite, 9)
+  expectSiteFocus(23)
+  expect(reloadSite).toHaveBeenCalledExactlyOnceWith(
+    selfHostedSite,
+    9,
+    undefined,
+    expect.any(AbortSignal),
+  )
   expect(open).toHaveBeenCalledOnce()
 
   reloadSite.mockResolvedValueOnce(23)
@@ -542,7 +623,12 @@ it("keeps a required setup refresh through a challenge until the selected tab re
   )
   await user.click(footer.getByRole("button", refresh))
   await screen.findByText("tokenCreation.connection.challenge")
-  expect(reloadSite).toHaveBeenLastCalledWith(selfHostedSite, 23)
+  expect(reloadSite).toHaveBeenLastCalledWith(
+    selfHostedSite,
+    23,
+    undefined,
+    expect.any(AbortSignal),
+  )
   expect(open.mock.lastCall?.[2]?.preferredTabId).toBe(23)
   expect(footer.queryByRole("button", refresh)).not.toBeInTheDocument()
   mockSession()
@@ -578,7 +664,7 @@ it.each(["reload", "selection", "session error"] as const)(
         name: "tokenCreation.connection.openSite",
       }),
     )
-    expect(focusSite).toHaveBeenCalledExactlyOnceWith(selfHostedSite, expected)
+    expectSiteFocus(expected)
     mockSession()
     await user.click(
       footer.getByRole("button", { name: "tokenCreation.reconnect" }),
@@ -587,6 +673,50 @@ it.each(["reload", "selection", "session error"] as const)(
     expect(await screen.findByLabelText("tokenCreation.password")).toBeVisible()
   },
 )
+
+it("keeps the original container for opening, reconnecting and reloading after a failed prepare", async () => {
+  const open = vi.mocked(openNewApiAccessTokenCreation)
+  const cookieStoreId = "firefox-container-1"
+  open.mockImplementationOnce(async (_, _id, _options, selected) => {
+    selected?.(19, cookieStoreId)
+    throw new Error("Interrupted")
+  })
+  const user = userEvent.setup()
+  const { footer } = renderWithFooter()
+  await user.click(
+    await footer.findByRole("button", {
+      name: "tokenCreation.connection.openSite",
+    }),
+  )
+  expectSiteFocus(19, cookieStoreId)
+  open.mockRejectedValueOnce(
+    new NewApiTokenSessionError(SESSION_ERRORS.RELOAD_REQUIRED, 19),
+  )
+  await user.click(
+    footer.getByRole("button", { name: "tokenCreation.reconnect" }),
+  )
+  expect(open.mock.lastCall?.[2]).toMatchObject({
+    preferredTabId: 19,
+    cookieStoreId,
+  })
+  reloadSite.mockResolvedValueOnce(22)
+  mockSession()
+  await user.click(
+    await footer.findByRole("button", {
+      name: "tokenCreation.connection.reloadAndRetry",
+    }),
+  )
+  expect(reloadSite).toHaveBeenCalledWith(
+    selfHostedSite,
+    19,
+    cookieStoreId,
+    expect.any(AbortSignal),
+  )
+  expect(open.mock.lastCall?.[2]).toMatchObject({
+    preferredTabId: 22,
+    cookieStoreId,
+  })
+})
 
 it("promotes website token creation for unsupported deployments", async () => {
   vi.mocked(openNewApiAccessTokenCreation).mockRejectedValueOnce(
@@ -853,7 +983,12 @@ async function openFailedReview() {
     if (pendingReload) {
       reloadSite.mockRejectedValueOnce(new Error("Tab unavailable"))
       await user.click(button("tokenCreation.connection.reloadAndRetry"))
-      expect(reloadSite).toHaveBeenLastCalledWith(selfHostedSite, 23)
+      expect(reloadSite).toHaveBeenLastCalledWith(
+        selfHostedSite,
+        23,
+        undefined,
+        expect.any(AbortSignal),
+      )
     } else {
       expect(button("tokenCreation.reconnect")).toBeEnabled()
     }
@@ -894,9 +1029,61 @@ it.each([
         name: "tokenCreation.connection.openSite",
       }),
     )
-    expect(focusSite).toHaveBeenCalledExactlyOnceWith(selfHostedSite, 23)
+    expectSiteFocus(23)
     expect(reconnect).toBeEnabled()
     expect(finish).toBeDisabled()
+    expect(session.create).toHaveBeenCalledOnce()
+  },
+)
+
+it.each([
+  [new ApiError("Session expired", 401), "sessionRequired"],
+  [
+    new ApiError("Challenge", 401, undefined, API_ERROR_CODES.ROBOT_CHALLENGE),
+    "challenge",
+  ],
+  [
+    Object.assign(new ApiError("Proxy", 401), { unattributedMessage: true }),
+    undefined,
+  ],
+  [new ApiError("Unavailable", 503), undefined],
+] as const)(
+  "guides the user when the review list fails after a successful reconnect (%s)",
+  async (error, message) => {
+    const {
+      user,
+      finish,
+      loadRecovery,
+      button,
+      review,
+      expectListFailure,
+      session,
+    } = await openFailedReview()
+    loadRecovery.mockRejectedValueOnce(error)
+    const replacement = mockSession()
+    await user.click(button("tokenCreation.reconnect"))
+    await waitFor(() =>
+      expect(session.reconnect).toHaveBeenCalledWith(replacement),
+    )
+    await waitFor(() => expect(loadRecovery).toHaveBeenCalledTimes(2))
+    expect(finish).toBeDisabled()
+    if (message) {
+      expect(within(review).getByRole("alert")).toHaveTextContent(
+        "tokenCreation.connection." + message,
+      )
+      await user.click(button("tokenCreation.connection.openSite"))
+      expectSiteFocus(19)
+      expect(finish).toBeDisabled()
+      await user.click(button("common:actions.refresh"))
+    }
+    await expectListFailure(false)
+    loadRecovery.mockResolvedValueOnce({
+      items: [],
+      verification: { methods: [], oauth_providers: [] },
+    })
+    await user.click(button("common:actions.refresh"))
+    await waitFor(() => expect(finish).toBeEnabled())
+    expect(within(review).queryByRole("alert")).not.toBeInTheDocument()
     expect(session.create).toHaveBeenCalledOnce()
   },
 )
@@ -1023,11 +1210,16 @@ it("keeps the token review visible when reconnecting the website session fails",
       name: "tokenCreation.connection.openSite",
     }),
   )
-  expect(focusSite).toHaveBeenCalledExactlyOnceWith(selfHostedSite, 23)
+  expectSiteFocus(23)
   expect(reloadSite).toHaveBeenCalledOnce()
   reloadSite.mockRejectedValueOnce(new Error("Tab unavailable"))
   await user.click(refresh)
-  expect(reloadSite).toHaveBeenLastCalledWith(selfHostedSite, 23)
+  expect(reloadSite).toHaveBeenLastCalledWith(
+    selfHostedSite,
+    23,
+    undefined,
+    expect.any(AbortSignal),
+  )
   await waitFor(() => expect(refresh).toBeEnabled())
   reloadSite.mockResolvedValueOnce(23)
   vi.mocked(openNewApiAccessTokenCreation).mockRejectedValueOnce(
@@ -1055,6 +1247,7 @@ it("keeps the token review visible when reconnecting the website session fails",
     "42",
     { preferredTabId: 23 },
     expect.any(Function),
+    expect.any(AbortSignal),
   )
   expect(
     screen.getByRole("button", { name: "tokenCreation.reviewAllowRetry" }),
