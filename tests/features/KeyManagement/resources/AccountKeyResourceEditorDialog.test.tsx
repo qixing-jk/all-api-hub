@@ -450,9 +450,9 @@ it("keeps a PM-API draft blocked until a matching group replaces changed inherit
       editor,
     )
   expect(notice({ ...state, checkModelGroup: undefined })).toBeUndefined()
-  expect(notice({ ...state, feedback: undefined })?.description).toBe(
-    "modelList:keyDialog.groupChoose",
-  )
+  expect(notice({ ...state, feedback: undefined })).toMatchObject({
+    description: "modelList:keyDialog.groupChoose",
+  })
   expect(translate).toHaveBeenCalledWith("modelList:keyDialog.groupChoose", {
     modelId: "gpt-4",
     groups: "Trial (Free)",
