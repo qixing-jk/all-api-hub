@@ -150,7 +150,9 @@ Each command samples recent CPU idle time and available memory. The scheduler al
 
 When only one check fits, Vitest and the default Chromium suite use two workers, or one if available memory is below 5 GiB or fewer than four logical CPUs are idle. `--maxWorkers`, `VITEST_MAX_WORKERS`, `--workers`, `AAH_E2E_WORKERS` and the existing Playwright profile limit still apply. Worker settings control the pool after admission. A waiting command prints a notice and rechecks both resources every half second. It can start as soon as capacity recovers, even while other checks are running. Press Ctrl+C to cancel it. Running checks keep their original allocation.
 
-Each command briefly locks the slot scan, then holds an OS lock on one empty SQLite file in Git's common directory while running. Exiting releases the lock, including after a crash. If CPU counters have no usable time delta, the scheduler allows at most two checks. If Git or locking is unavailable, the command warns and proceeds normally. Queue order is not guaranteed. Long checks can delay others, and reducing peak memory can increase total elapsed time.
+Each command briefly locks the slot scan, then holds an OS lock on one empty SQLite file in Git's common directory while running. If CPU counters have no usable time delta, the scheduler allows at most two checks. If Git or locking is unavailable, the command warns and proceeds normally. Queue order is not guaranteed. Long checks can delay others, and reducing peak memory can increase total elapsed time.
+
+The OS releases the lock when its owner exits, including after a crash. For `pnpm compile` and `pnpm test:ci:scripts`, the wrapper normally waits for its child to finish cleanup. Forcibly killing just the wrapper (for example, with `SIGKILL`) can free the slot while its child is still running. Use Ctrl+C for normal cancellation.
 
 ## Project structure
 

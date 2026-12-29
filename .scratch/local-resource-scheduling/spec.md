@@ -18,7 +18,9 @@ Use shared runner configuration with a preload for independent scripts. Revisit 
 
 Two measurements changed the implementation choice. With three simultaneous admissions at a three-check limit, concurrent scans sometimes mistook transient probes for owners. Serialize only the scan with a bounded SQLite busy timeout. In Ubuntu under WSL a real TypeScript 7.0.2 compiler replaced its Node launcher with `execve` and released the preload lock early. Keep a parent alive for launchers that replace themselves or split into independent test processes. This adds a Node start but avoids patching the runtime or copying TypeScript's platform lookup. The same worker flags, cache warm-up and exit status must reach the caller.
 
-Forward catchable termination signals and keep the reservation until the launched process closes. Check a waiter arriving before and after SIGTERM while the native compiler is paused. Both must wait until the compiler exits.
+Keep the reservation until the launched process closes when handling a catchable termination signal. On POSIX, forward the signal. On Windows, the shared console sends Ctrl+C or Ctrl+Break to both processes. Calling `child.kill` can interrupt cleanup, so the wrapper listens and waits. If only the wrapper is forcibly killed (for example, by SIGKILL), the OS releases its lock and the child may continue without a reservation.
+
+Check a waiter arriving before and after SIGTERM while the native compiler is paused. Both must wait until the compiler exits. For Windows, use an isolated console to check both orders with Ctrl+C and Ctrl+Break, including the child's cleanup and exit code.
 
 Check the actual test body while the only slot is occupied, including a holder arriving between interactive launch and child admission. CLI readiness alone can hide a blocked child.
 
@@ -27,7 +29,7 @@ Check the actual test body while the only slot is occupied, including a holder a
 
 Playwright workers inherit the parent's decision. Check the actual worker body and debug mode under a full lock. Use the pinned runner's environment precedence and false values. Importing private Playwright code before the CLI could cache environment state too early. The CLI debug flags still work independently.
 
-Vitest accepts separate and attached watch values. Matching those spellings alone missed the difference between `vitest run --watch` (interactive) and `pnpm test --watch` (the package supplies `--run`, forcing a single run). Use Vitest's public parser for explicit watch invocations, accounting for the run subcommand. This costs a second parse on those paths. Keep Node's switches and Vitest's implicit terminal default separate. Recheck precedence and the resolved reporter state on runner upgrades.
+Vitest accepts separate and attached watch, inspector and UI values. For example, `--inspect false` and `--inspect=false` both disable debugging. Matching flag names alone also missed the difference between `vitest run --watch` (interactive) and `pnpm test --watch` (the package supplies `--run`, forcing a single run). Use Vitest's public parser for these modes, accounting for the run subcommand. This costs a second parse on those paths. Keep Node's switches and Vitest's implicit terminal default separate. Recheck precedence and the resolved reporter state on runner upgrades.
 
 ## Acceptance report
 
@@ -40,6 +42,6 @@ On Windows with Node 24.22.2 and pnpm 12.6.0, two linked worktrees ran the same 
 
 All pairs completed successfully. Under pressure the later command waited, reducing sampled peaks at the cost of elapsed time. In earlier runs with the same admission policy, spare capacity and an explicit opt-out allowed overlap. These samples cannot predict full-suite throughput. Revisit the 5 GiB and four idle CPU estimates if concurrent checks routinely exceed capacity or queue unnecessarily.
 
-Run `pnpm exec vitest run tests/scripts/resourceScheduling.test.ts tests/scripts/ciScheduling.test.ts` for [process and runner coverage](../../tests/scripts/resourceScheduling.test.ts) and [workflow wiring](../../tests/scripts/ciScheduling.test.ts). Recheck actual watch and debug workers after upgrades. Linux signal coverage used Ubuntu under WSL. Hosted CI, macOS, Windows console signals and manual terminal interaction remain unverified.
+Run `pnpm exec vitest run tests/scripts/resourceScheduling.test.ts tests/scripts/ciScheduling.test.ts` for [process and runner coverage](../../tests/scripts/resourceScheduling.test.ts) and [workflow wiring](../../tests/scripts/ciScheduling.test.ts). Recheck actual watch and debug workers after upgrades. Linux signal coverage used Ubuntu under WSL and hosted Linux runners. Windows tests simulate the wrapper's signal event. Separate checks used system-generated Ctrl+C and Ctrl+Break in an isolated console. macOS and manual terminal interaction remain unverified.
 
-The local evidence index is stored with the run logs in `artifacts/s3/report.md` beside this spec. It is excluded from Git.
+The local evidence index is stored with the run logs in `artifacts/s4/report.md` beside this spec. It is excluded from Git.

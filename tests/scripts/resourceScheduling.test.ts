@@ -36,40 +36,41 @@ function command(gib: number, program: string, idle = [100]) {
   return [...counters(gib, idle), "--import", preload, "--eval", program]
 }
 
-function options(cwd: string, mode?: string, ci = "") {
-  return {
-    cwd,
-    windowsHide: true,
-    timeout: 12_000,
-    env: {
-      ...process.env,
-      CI: ci,
-      AAH_RESOURCE_SCHEDULING: mode,
-      AAH_LOCAL_CHECK_WORKERS: "",
-      AAH_SHARED_ENV: "0",
-      AAH_E2E_USER_DATA_DIR: "",
-      AAH_E2E_WORKERS: "",
-      VITEST_MAX_WORKERS: "",
-      PWDEBUG: undefined,
-      npm_config_pwdebug: undefined,
-      npm_package_config_pwdebug: undefined,
-      PWPAUSE: undefined,
-      PWTEST_WATCH: undefined,
-    },
-  }
-}
-
 describe("local check scheduling across Git worktrees", () => {
   let root: string
   let primary: string
   let linked: string
+  let gitEnv: NodeJS.ProcessEnv
   beforeAll(async () => {
     root = await fs.mkdtemp(path.join(os.tmpdir(), "aah-schedule-"))
-    ;({ primary, linked } = await createGitWorktrees(root))
+    ;({ primary, linked, gitEnv } = await createGitWorktrees(root))
   })
   afterAll(async () => {
     await fs.rm(root, { recursive: true, force: true })
   })
+
+  function options(cwd: string, mode?: string, ci = "") {
+    return {
+      cwd,
+      windowsHide: true,
+      timeout: 12_000,
+      env: {
+        ...gitEnv,
+        CI: ci,
+        AAH_RESOURCE_SCHEDULING: mode,
+        AAH_LOCAL_CHECK_WORKERS: "",
+        AAH_SHARED_ENV: "0",
+        AAH_E2E_USER_DATA_DIR: "",
+        AAH_E2E_WORKERS: "",
+        VITEST_MAX_WORKERS: "",
+        PWDEBUG: undefined,
+        npm_config_pwdebug: undefined,
+        npm_package_config_pwdebug: undefined,
+        PWPAUSE: undefined,
+        PWTEST_WATCH: undefined,
+      },
+    }
+  }
 
   it("schedules local checks by default, retaining explicit opt-out, auto and CI", async () => {
     const workers = async (gib: number, mode?: string, ci = "") => {
@@ -144,14 +145,20 @@ describe("local check scheduling across Git worktrees", () => {
   })
 
   it.each([
-    ["run", "--watch", "false"],
-    ["run", "-w", "false"],
-    ["run", "--watch=false"],
-    ["run", "-w=false"],
-    ["--run", "--watch"],
-    ["watch", "--run"],
-    ["run", "--watch", "--no-watch"],
-  ])("schedules a single Vitest run for %s %s", async (...flags) => {
+    { flags: ["run", "--watch", "false"] },
+    { flags: ["run", "-w", "false"] },
+    { flags: ["run", "--watch=false"] },
+    { flags: ["run", "-w=false"] },
+    { flags: ["--run", "--watch"] },
+    { flags: ["watch", "--run"] },
+    { flags: ["run", "--watch", "--no-watch"] },
+    { flags: ["run", "--inspect", "false"] },
+    { flags: ["run", "--inspect=false"] },
+    { flags: ["run", "--inspect-brk", "false"] },
+    { flags: ["run", "--inspectBrk", "false"] },
+    { flags: ["run", "--inspect", "--no-inspect"] },
+    { flags: ["run", "--ui", "false"] },
+  ])("schedules a single Vitest run for $flags", async ({ flags }) => {
     expect(await vitest([...flags, "tests/utils/assert.test.ts"])).toContain(
       "workers=1 watch=false",
     )
@@ -408,6 +415,33 @@ describe("local check scheduling across Git worktrees", () => {
       owner.child.kill("SIGTERM")
       await owner.exited
       expect(owner.child.signalCode).toBe("SIGTERM")
+    },
+  )
+
+  it.runIf(process.platform === "win32").each(["SIGINT", "SIGBREAK"])(
+    "lets the child finish cleanup after a shared Windows console %s",
+    async (signal) => {
+      // Deliver the wrapper's event once the child is already cleaning up.
+      // process.kill on Windows would terminate the wrapper unconditionally.
+      const interrupt = `
+        process.stdin.once("data", () => {
+          if (!process.emit("${signal}", "${signal}")) process.exit(1)
+          console.log("handled")
+        })
+      `
+      const owner = launch(primary, [
+        ...counters(3),
+        "--import",
+        "data:text/javascript," + encodeURIComponent(interrupt),
+        path.resolve("scripts/schedule-check.mjs"),
+        "--eval",
+        "console.log('cleaning'); setTimeout(() => process.exit(23), 1200)",
+      ])
+      await expect.poll(owner.output, poll).toContain("cleaning")
+      owner.child.stdin.end("interrupt")
+      await owner.exited
+      expect(owner.output()).toContain("handled")
+      expect(owner.child.exitCode).toBe(23)
     },
   )
 

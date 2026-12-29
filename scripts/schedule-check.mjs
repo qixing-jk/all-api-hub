@@ -165,19 +165,25 @@ async function interactiveOrInformational() {
   if (process.execArgv.some(skipFlag)) return true
 
   const watchCommand = command === "watch" || command === "dev"
-  const watchFlag = (arg) => /^(?:--watch|-w)(?:=|$)/u.test(arg)
+  const modeFlag = (arg) =>
+    /^(?:--watch|-w|--ui|--inspect(?:-brk|Brk)?)(?:=|$)/u.test(arg)
   if (
-    (watchCommand || args.some(watchFlag)) &&
+    (watchCommand || args.some(modeFlag)) &&
     (path.basename(process.argv[1] ?? "") === "vitest.mjs" ||
       process.env.VITEST)
   ) {
-    if (args.some((arg) => !watchFlag(arg) && skipFlag(arg))) return true
+    if (args.some((arg) => !modeFlag(arg) && skipFlag(arg))) return true
     try {
       // Use Vitest's aliases, boolean values and negation. Its run
       // subcommand lets watch win, while --run forces a single run.
       const { parseCLI } = await import("vitest/node")
       const { options } = parseCLI(["vitest", ...args])
-      return Boolean(options.watch && (command === "run" || !options.run))
+      return Boolean(
+        options.inspect ||
+        options.inspectBrk ||
+        options.ui ||
+        (options.watch && (command === "run" || !options.run)),
+      )
     } catch {
       // Leave CLI errors to Vitest without queuing the diagnostic.
       return true
@@ -215,23 +221,27 @@ if (import.meta.main) {
   const child = spawn(process.execPath, process.argv.slice(2), {
     stdio: "inherit",
   })
-  const signals =
-    process.platform === "win32"
-      ? ["SIGINT", "SIGBREAK"]
-      : ["SIGINT", "SIGTERM", "SIGHUP", "SIGQUIT"]
-  const forward = (signal) => child.kill(signal)
-  for (const signal of signals) process.on(signal, forward)
+  const windows = process.platform === "win32"
+  const signals = windows
+    ? ["SIGINT", "SIGBREAK"]
+    : ["SIGINT", "SIGTERM", "SIGHUP", "SIGQUIT"]
+  const onSignal = (signal) => {
+    // Windows sends console events to both processes. Stay alive until
+    // the child finishes cleanup. Calling child.kill would interrupt it.
+    if (!windows) child.kill(signal)
+  }
+  for (const signal of signals) process.on(signal, onSignal)
   try {
     const result = await new Promise((resolve, reject) => {
       child.once("error", reject)
       child.once("close", (code, signal) => resolve({ code, signal }))
     })
     if (result.signal) {
-      for (const signal of signals) process.removeListener(signal, forward)
+      for (const signal of signals) process.removeListener(signal, onSignal)
       process.kill(process.pid, result.signal)
     }
     process.exitCode = result.code ?? 1
   } finally {
-    for (const signal of signals) process.removeListener(signal, forward)
+    for (const signal of signals) process.removeListener(signal, onSignal)
   }
 }
