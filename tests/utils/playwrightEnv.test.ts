@@ -191,7 +191,8 @@ describe("loadPlaywrightEnvFiles", () => {
     const { primary } = await createWorktrees()
     const root = await createTempDir()
     const alias = path.join(root, "checkout alias")
-    await fs.symlink(primary, alias, "dir")
+    const linkType = process.platform === "win32" ? "junction" : "dir"
+    await fs.symlink(primary, alias, linkType)
     const env = {} as NodeJS.ProcessEnv
     expect(loadPlaywrightEnvFiles({ cwd: alias, env })).toEqual({
       files: [path.join(alias, ".env"), path.join(alias, ".env.local")],
