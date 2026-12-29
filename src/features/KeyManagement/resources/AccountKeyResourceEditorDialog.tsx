@@ -7,10 +7,14 @@ import {
   Alert,
   Button,
   ConfirmDialog,
+  InlineMessage,
   Modal,
 } from "~/components/ui"
 import {
   ACCOUNT_KEY_RESOURCE_EDITOR_MODES as editorModes,
+  ACCOUNT_KEY_EDITOR_NOTICE_PLACEMENTS as placements,
+  ACCOUNT_KEY_EDITOR_NOTICE_VARIANTS as variants,
+  type AccountKeyEditorNoticeVariant,
   type AccountKeyResourceEditorMode,
 } from "~/features/KeyManagement/constants"
 import { getNativeKeyResourceEditorPresentation } from "~/features/KeyManagement/presentation/nativeKeyResourceFieldPolicy"
@@ -23,9 +27,13 @@ import {
   useNativeResourceEditorLoadingVisibility,
 } from "~/features/ResourceEditor"
 import type { NativeResourceEditorOpeningState } from "~/features/ResourceEditor/opening/nativeResourceEditorOpeningState"
-import { ACCOUNT_KEY_RESOURCE_EDIT_ACTIONS as editActions } from "~/services/apiAdapters/contracts/accountKeyResource"
+import {
+  ACCOUNT_KEY_RESOURCE_EDIT_ACTIONS as editActions,
+  ACCOUNT_KEY_RESOURCE_FAILURE_CODES as failureCodes,
+} from "~/services/apiAdapters/contracts/accountKeyResource"
 import type {
   AccountKeyResourceEditAction,
+  AccountKeyResourceEditor,
   EditableResourceProjection,
   ResourceFailure,
   ResourceFieldDescriptor,
@@ -38,6 +46,7 @@ export type AccountKeyResourceEditorDialogState = {
   siteType: string
   mode: AccountKeyResourceEditorMode
   action?: AccountKeyResourceEditAction
+  checkModelGroup?: AccountKeyResourceEditor["checkModelGroup"]
   fields: readonly ResourceFieldDescriptor[]
   initialValues: EditableResourceProjection
   values: EditableResourceProjection
@@ -56,7 +65,13 @@ export type AccountKeyResourceEditorOpeningState =
   > & { readonly action?: AccountKeyResourceEditAction }
 
 export type AccountKeyResourceEditorDialogProps = {
-  notice?: string
+  notice?:
+    | string
+    | {
+        variant: AccountKeyEditorNoticeVariant
+        description: string
+        placement?: typeof placements.Footer
+      }
   editor: AccountKeyResourceEditorDialogState | null
   /** View-only closing shell retained while Modal settles its focus workflow. */
   terminalCloseEditor?: AccountKeyResourceEditorDialogState | null
@@ -232,6 +247,20 @@ export function AccountKeyResourceEditorDialog({
     )
   }
 
+  const footerNotice =
+    typeof notice === "object" && notice.placement === placements.Footer
+  const message =
+    notice && activeEditor && !activeEditor.terminalClose ? (
+      typeof notice !== "string" && notice.variant === variants.Default ? (
+        <InlineMessage role="status">{notice.description}</InlineMessage>
+      ) : (
+        <Alert
+          compact
+          variant={typeof notice === "string" ? undefined : notice.variant}
+          description={typeof notice === "string" ? notice : notice.description}
+        />
+      )
+    ) : null
   return (
     <Modal
       isOpen
@@ -267,7 +296,14 @@ export function AccountKeyResourceEditorDialog({
             ) : null}
           </ActionGroup>
         ) : activeEditor && !activeEditor.terminalClose ? (
-          <div ref={setEditorFooterHost} className="contents" />
+          <>
+            {footerNotice ? (
+              <div className="mb-density-3 max-h-[25dvh] overflow-y-auto">
+                {message}
+              </div>
+            ) : null}
+            <div ref={setEditorFooterHost} className="contents" />
+          </>
         ) : undefined
       }
       footerTestId={KEY_MANAGEMENT_TEST_IDS.nativeEditorFooter}
@@ -287,9 +323,7 @@ export function AccountKeyResourceEditorDialog({
       focusWorkflowId={focusWorkflowId}
       panelTestId={KEY_MANAGEMENT_TEST_IDS.nativeEditor}
     >
-      {notice && activeEditor && !activeEditor.terminalClose ? (
-        <Alert compact variant="default" description={notice} />
-      ) : null}
+      {!footerNotice && message}
       {activeEditor && !activeEditor.terminalClose ? (
         <AccountKeyResourceEditorDialogSession
           key={activeEditor.editorId}
@@ -381,7 +415,16 @@ function AccountKeyResourceEditorDialogSession({
     onCommitClose,
   })
   onRequestCloseRef.current = requestClose
-  const fieldIssues = editor.feedback?.fieldIssues
+  const groupCheck = editor.checkModelGroup?.(values)
+  const feedback =
+    editor.feedback?.code === failureCodes.InheritedGroupChanged &&
+    groupCheck?.matches
+      ? null
+      : editor.feedback
+  const fieldIssues = feedback?.fieldIssues
+  const canSubmit =
+    presentation.canSubmit?.(values) !== false &&
+    groupCheck?.canSubmit !== false
   return (
     <>
       {/* Keep the keyed session state local while using Modal's fixed footer. */}
@@ -404,7 +447,7 @@ function AccountKeyResourceEditorDialogSession({
                 disabled={
                   hasUnresolvedDependentOptions ||
                   isInventoryRefreshing ||
-                  presentation.canSubmit?.(values) === false
+                  !canSubmit
                 }
                 onClick={() => void submit()}
                 data-testid={KEY_MANAGEMENT_TEST_IDS.nativeEditorSubmitButton}
@@ -427,12 +470,12 @@ function AccountKeyResourceEditorDialogSession({
           description={presentation.summary.describe(values, t, i18n.language)}
         />
       ) : null}
-      {editor.feedback && !fieldIssues?.length ? (
+      {feedback && !fieldIssues?.length ? (
         <Alert
           variant="destructive"
           compact
           title={t("keyManagement:native.editor.feedback.title")}
-          description={feedbackDescription(editor.feedback, t)}
+          description={feedbackDescription(feedback, t)}
         />
       ) : null}
       <ConfirmDialog
@@ -461,11 +504,7 @@ function AccountKeyResourceEditorDialogSession({
             initialValues: editor.initialValues,
             onValueChange: updateValues,
             onSubmit: () => {
-              if (
-                !isSubmitting &&
-                !hasUnresolvedDependentOptions &&
-                presentation.canSubmit?.(values) !== false
-              )
+              if (!isSubmitting && !hasUnresolvedDependentOptions && canSubmit)
                 void submit()
             },
           })

@@ -615,6 +615,7 @@
         "adminOnlyKeySettings": "Diese Website beschränkt erweiterte Schlüsseloptionen wie IP-Whitelists auf Administratoren; entfernen Sie diese Felder und versuchen Sie es erneut.",
         "authenticationFailed": "Melden Sie sich erneut an oder aktualisieren Sie die Zugangsdaten dieses Kontos und versuchen Sie es erneut.",
         "error": "Befolgen Sie die Fehlerdetails unten und versuchen Sie es dann erneut.",
+        "inheritedGroupChanged": "Deine Kontogruppe hat sich geändert. Es wurde kein Schlüssel erstellt. Wähle eine Gruppe aus oder öffne den Editor erneut, um die Kontogruppe zu aktualisieren.",
         "permissionDenied": "Verwenden Sie Zugangsdaten mit Berechtigung zum Anzeigen und Verwalten von Schlüsseln und versuchen Sie es erneut.",
         "rateLimited": "Die Website begrenzt derzeit die Anfragerate. Versuchen Sie es später erneut.",
         "rateLimitedUncertain": "Die Website hat diese Anfrage begrenzt, die Änderung könnte jedoch angewendet worden sein. Aktualisieren und prüfen Sie den Status, bevor Sie es erneut versuchen.",

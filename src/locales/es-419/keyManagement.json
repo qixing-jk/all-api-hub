@@ -628,6 +628,7 @@
         "adminOnlyKeySettings": "Este sitio restringe las opciones avanzadas de clave, como las listas de IP, a los administradores; borra esos campos y vuelve a intentarlo.",
         "authenticationFailed": "Vuelve a iniciar sesión o actualiza las credenciales de esta cuenta y vuelve a intentarlo.",
         "error": "Sigue los detalles del error y vuelve a intentarlo.",
+        "inheritedGroupChanged": "Cambió el grupo de tu cuenta. No se creó ninguna clave. Elige un grupo manualmente o vuelve a abrir el editor para actualizar el grupo de la cuenta.",
         "permissionDenied": "Usa credenciales con permiso para ver y administrar claves y vuelve a intentarlo.",
         "rateLimited": "El sitio está limitando las solicitudes. Vuelve a intentarlo más tarde.",
         "rateLimitedUncertain": "El sitio limitó esta solicitud, pero es posible que el cambio se haya aplicado. Actualiza y verifica el estado antes de volver a intentarlo.",

@@ -86,6 +86,7 @@ export function defineAccountKeyResourceCapability<
   const policy = {
     operations: definition.operations,
     requiresCookiePage: definition.requiresCookiePage,
+    checksModelGroups: definition.checksModelGroups,
     defaultCreation: definition.defaultCreation,
     inventorySecretAvailability: definition.inventorySecretAvailability,
   } satisfies Record<keyof AccountKeyResourcePolicy, unknown>

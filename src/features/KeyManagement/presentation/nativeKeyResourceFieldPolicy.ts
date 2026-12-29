@@ -3,9 +3,16 @@ import type { TFunction } from "i18next"
 import { type AccountKeyResourceEditorMode } from "~/features/KeyManagement/constants"
 import { ACCOUNT_KEY_AUTOMATIC_NAME_KINDS } from "~/features/KeyManagement/presentation/accountKeyResourceEditorPresentation"
 import { defineResourceEditorFieldPolicy } from "~/features/ResourceEditor/model/resourceFieldPolicy"
+import { DEFAULT_AUTO_PROVISION_KEY_NAME } from "~/services/accounts/keys/accountKeyNames"
 import { ACCOUNT_KEY_RESOURCE_EDIT_ACTIONS as editActions } from "~/services/apiAdapters/contracts/accountKeyResource"
-import type { AccountKeyResourceEditAction } from "~/services/apiAdapters/contracts/accountKeyResource"
-import type { ResourceFieldDescriptor } from "~/services/apiAdapters/contracts/resourceNative"
+import type {
+  AccountKeyResourceEditAction,
+  ModelKeyGroupCheck,
+} from "~/services/apiAdapters/contracts/accountKeyResource"
+import {
+  RESOURCE_FIELD_TYPES,
+  type ResourceFieldDescriptor,
+} from "~/services/apiAdapters/contracts/resourceNative"
 
 import type {
   AccountKeyResourceFieldConfiguration,
@@ -57,7 +64,7 @@ const resolveSiteFields = (
     [editorKinds.Novita]: () => buildNovitaFields(mode, descriptors),
     [editorKinds.NanoGpt]: buildNanoGptKeyFields,
     [editorKinds.AimlApi]: () => buildAimlApiFields(mode),
-    [editorKinds.Sub2Api]: () => buildSub2ApiFields(mode),
+    [editorKinds.Sub2Api]: () => buildSub2ApiFields(mode, descriptors),
     [editorKinds.RelayFor]: buildRelayForFields,
     [editorKinds.Refable]: () => buildRefableFields(mode),
     [editorKinds.Requesty]: () => buildRequestyFields(mode),
@@ -81,7 +88,7 @@ const resolveSiteFields = (
     [editorKinds.Krill]: () => buildKrillFields(mode, descriptors),
     [editorKinds.Daya]: () => buildDayaFields(mode),
     [editorKinds.Pmplan]: () => buildPmplanKeyFields(mode),
-    [editorKinds.Pmapi]: buildPmapiFields,
+    [editorKinds.Pmapi]: () => buildPmapiFields(descriptors),
     [editorKinds.Bananarouter]: buildBananaRouterKeyFields,
     [editorKinds.Midcode]: () => buildMidcodeFields(mode),
     [editorKinds.Cubence]: () => buildCubenceFields(mode),
@@ -108,6 +115,7 @@ export function getNativeKeyResourceEditorPresentation(
   options?: {
     readonly fields?: readonly ResourceFieldDescriptor[]
     readonly action?: AccountKeyResourceEditAction
+    readonly modelGroup?: ModelKeyGroupCheck
   },
 ): EditorPresentation {
   const action = options?.action
@@ -156,11 +164,35 @@ export function getNativeKeyResourceEditorPresentation(
   const { fields, automaticName, requireFreshOptions, sections } =
     resolveSiteFields(editor, mode, options?.fields)
 
+  const group = options?.modelGroup
+  // A manual override may be selectable even when no group matches the row.
+  const hasGroupOptions = options?.fields?.some(
+    (field) =>
+      field.fieldId === group?.fieldId &&
+      field.type === RESOURCE_FIELD_TYPES.Select &&
+      field.options.length > 0,
+  )
   return {
-    automaticName,
+    automaticName:
+      group?.needsSelection &&
+      automaticName.kind === ACCOUNT_KEY_AUTOMATIC_NAME_KINDS.Group
+        ? { ...automaticName, unselectedName: DEFAULT_AUTO_PROVISION_KEY_NAME }
+        : automaticName,
     requireFreshOptions,
     policy: defineResourceEditorFieldPolicy({
-      fields,
+      fields: group?.needsSelection
+        ? fields.map((field) =>
+            field.fieldId === group.fieldId
+              ? {
+                  ...field,
+                  resolvePlaceholder: (t: TFunction) =>
+                    hasGroupOptions
+                      ? t("modelList:keyDialog.createGroupPlaceholder")
+                      : t("ui:multiSelect.noOptions"),
+                }
+              : field,
+          )
+        : fields,
       hiddenFields: [],
       ...(sections ? { sections } : {}),
     }),

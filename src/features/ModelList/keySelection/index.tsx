@@ -30,6 +30,7 @@ import {
   useModelKeyDialog,
   type ModelKeyDialogCreateResult,
 } from "~/features/ModelList/keySelection/hooks/useModelKeyDialog"
+import { modelGroupNotice } from "~/features/ModelList/keySelection/modelGroupNotice"
 import { modelKeyName } from "~/features/ModelList/keySelection/modelKeyName"
 import { MODEL_LIST_TEST_IDS } from "~/features/ModelList/testIds"
 import AddTokenDialog from "~/features/TokenProvisioning/creation/AddTokenDialog"
@@ -194,15 +195,8 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
     modelEnableGroups !== undefined && createGroupOptions.length === 0
 
   const requiresCreateGroupSelection = createGroupOptions.length > 1
-  const createGroupHint =
-    modelEnableGroups === undefined && props.compatibleGroups?.length
-      ? t("modelList:availability.unknownHint")
-      : requiresCreateGroupSelection
-        ? t("modelList:keyDialog.createGroupHint")
-        : modelEnableGroups && isQulinkSiteType(account.siteType)
-          ? t("modelList:keyDialog.selectedRouteHint")
-          : t("modelList:keyDialog.createGroupAutoSelectedHint")
-
+  const keyResources = getSiteTypeCapabilities(account.siteType).account
+    ?.keyResourceManagement
   useEffect(() => {
     if (!isOpen || hasStrictEmptyGroupScope) {
       setCreateGroup("")
@@ -225,6 +219,7 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
   }, [createGroupOptions, hasStrictEmptyGroupScope, isOpen])
 
   const {
+    modelSupportedGroups,
     compatibleRuntimeKeys,
     hasUnreadableMatch,
     isLoading,
@@ -251,15 +246,38 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
     compatibleGroups: props.compatibleGroups,
     onLateCreated: setLateCreation,
   })
+  // Only adapters that check the effective group can promise this recovery path.
+  const suggestedGroups = keyResources?.checksModelGroups
+    ? modelSupportedGroups
+    : undefined
+  const createGroupHint = suggestedGroups
+    ? t("modelList:keyDialog.groupRecovery")
+    : modelSupportedGroups
+      ? t("modelList:availability.unknownHint")
+      : requiresCreateGroupSelection
+        ? t("modelList:keyDialog.createGroupHint")
+        : modelEnableGroups && isQulinkSiteType(account.siteType)
+          ? t("modelList:keyDialog.selectedRouteHint")
+          : t("modelList:keyDialog.createGroupAutoSelectedHint")
+
   const keyOptions = useMemo(
     () =>
       buildKeyOptions(
-        createGroupOptions,
+        suggestedGroups ?? createGroupOptions,
         compatibleRuntimeKeys,
         groupDisplayNames,
       ),
-    [createGroupOptions, compatibleRuntimeKeys, groupDisplayNames],
+    [
+      suggestedGroups,
+      createGroupOptions,
+      compatibleRuntimeKeys,
+      groupDisplayNames,
+    ],
   )
+  const groupLabels =
+    compatibleRuntimeKeys.length === 0
+      ? keyOptions.map((option) => option.label).join(", ")
+      : ""
   const optionList = (
     <SelectContent>
       {keyOptions.map(({ value, label }) => (
@@ -284,8 +302,7 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
   const needsSavedSecret =
     selectedRuntimeKey &&
     !hasUsableAccountRuntimeKeySecret(selectedRuntimeKey) &&
-    getSiteTypeCapabilities(account.siteType).account?.keyResourceManagement
-      ?.inventorySecretAvailability ===
+    keyResources?.inventorySecretAvailability ===
       INVENTORY_SECRET_AVAILABILITIES.CreateResponseOnly
   const checkingSavedSecret = profilesLoading || linksLoading
   const linkedProfile =
@@ -481,42 +498,55 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
 
                 <div className="space-y-density-3">
                   <div>
-                    <label
-                      htmlFor={createGroupSelectId}
-                      className="text-sm font-medium text-secondary-foreground"
-                    >
-                      {t("modelList:keyDialog.createGroupLabel")}
-                    </label>
-                    <div className="mt-density-2">
-                      {requiresCreateGroupSelection ? (
-                        <Select
-                          value={createGroup}
-                          onValueChange={setCreateGroup}
-                          disabled={!canCreateToken}
+                    {suggestedGroups ? (
+                      <dl className="space-y-1 text-sm">
+                        <dt className="text-xs font-medium text-muted-foreground">
+                          {t("modelList:candidateGroups")}
+                        </dt>
+                        <dd className="font-medium wrap-anywhere text-secondary-foreground">
+                          {groupLabels}
+                        </dd>
+                      </dl>
+                    ) : (
+                      <>
+                        <label
+                          htmlFor={createGroupSelectId}
+                          className="text-sm font-medium text-secondary-foreground"
                         >
-                          <SelectTrigger
-                            id={createGroupSelectId}
-                            aria-label={t(
-                              "modelList:keyDialog.createGroupLabel",
-                            )}
-                          >
-                            <SelectValue
-                              placeholder={t(
-                                "modelList:keyDialog.createGroupPlaceholder",
-                              )}
-                            />
-                          </SelectTrigger>
-                          {optionList}
-                        </Select>
-                      ) : (
-                        <div
-                          id={createGroupSelectId}
-                          className="flex min-h-(--density-control) items-center rounded-md border border-border bg-surface-subtle px-3 text-sm font-medium text-secondary-foreground dark:bg-card dark:text-foreground"
-                        >
-                          {keyOptions[0]?.label}
+                          {t("modelList:keyDialog.createGroupLabel")}
+                        </label>
+                        <div className="mt-density-2">
+                          {requiresCreateGroupSelection ? (
+                            <Select
+                              value={createGroup}
+                              onValueChange={setCreateGroup}
+                              disabled={!canCreateToken}
+                            >
+                              <SelectTrigger
+                                id={createGroupSelectId}
+                                aria-label={t(
+                                  "modelList:keyDialog.createGroupLabel",
+                                )}
+                              >
+                                <SelectValue
+                                  placeholder={t(
+                                    "modelList:keyDialog.createGroupPlaceholder",
+                                  )}
+                                />
+                              </SelectTrigger>
+                              {optionList}
+                            </Select>
+                          ) : (
+                            <div
+                              id={createGroupSelectId}
+                              className="flex min-h-(--density-control) items-center rounded-md border border-border bg-surface-subtle px-3 text-sm font-medium text-secondary-foreground dark:bg-card dark:text-foreground"
+                            >
+                              {groupLabels}
+                            </div>
+                          )}
                         </div>
-                      )}
-                    </div>
+                      </>
+                    )}
                     <p className="mt-density-2 text-sm text-muted-foreground">
                       {createGroupHint}
                     </p>
@@ -546,7 +576,10 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
                     <Button
                       onClick={handleOpenAddTokenDialog}
                       variant="secondary"
-                      disabled={!canCreateToken}
+                      disabled={
+                        !canCreateToken ||
+                        (isCreating && Boolean(keyResources?.checksModelGroups))
+                      }
                       data-testid={MODEL_LIST_TEST_IDS.createCustomKeyButton}
                       analyticsAction={
                         PRODUCT_ANALYTICS_ACTION_IDS.CreateCustomModelKey
@@ -649,10 +682,12 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
         onClose={handleCloseAddTokenDialog}
         availableAccounts={[account]}
         preSelectedAccountId={account.id}
+        prefillNotice={(editor) => modelGroupNotice(t, modelId, editor)}
         createPrefill={{
           modelId: "",
           defaultName: modelKeyName(account.siteType, customCreateGroup),
           group: customCreateGroup,
+          modelSupportedGroups: suggestedGroups,
           allowedGroups:
             modelEnableGroups === undefined ? undefined : createGroupOptions,
         }}

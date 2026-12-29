@@ -1,7 +1,10 @@
 import type { TFunction } from "i18next"
 
 import { ACCOUNT_KEY_AUTOMATIC_NAME_KINDS } from "~/features/KeyManagement/presentation/accountKeyResourceEditorPresentation"
-import { RESOURCE_FIELD_TYPES } from "~/services/apiAdapters/contracts/resourceNative"
+import {
+  RESOURCE_FIELD_TYPES,
+  type ResourceFieldDescriptor,
+} from "~/services/apiAdapters/contracts/resourceNative"
 import { PMAPI_KEY_EDITOR_FIELDS as pmFields } from "~/services/apiAdapters/pmapi/keyResourceFields"
 
 import type { AccountKeyResourceFieldConfiguration } from "./accountKeyResourceEditorPresentation"
@@ -16,12 +19,19 @@ import {
 } from "./nativeKeyResourceFieldPrimitives"
 
 // PM-API tokens cap spending in the console quota unit and expose group/IP settings.
-export const buildPmapiFields = (): AccountKeyResourceFieldConfiguration => ({
+export const buildPmapiFields = (
+  descriptors?: readonly ResourceFieldDescriptor[],
+): AccountKeyResourceFieldConfiguration => ({
   requireFreshOptions: true,
   automaticName: { kind: ACCOUNT_KEY_AUTOMATIC_NAME_KINDS.Fixed } as const,
   fields: [
     name,
-    group(pmFields.Group, false, true),
+    group(
+      pmFields.Group,
+      false,
+      true,
+      descriptors?.find((field) => field.fieldId === pmFields.Group)?.nullable,
+    ),
     ...quota(pmFields.Quota, pmFields.Unlimited, true),
     {
       fieldId: pmFields.Rpm,

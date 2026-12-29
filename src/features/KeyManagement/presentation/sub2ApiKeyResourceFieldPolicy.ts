@@ -2,7 +2,11 @@ import {
   ACCOUNT_KEY_RESOURCE_EDITOR_MODES as editorModes,
   type AccountKeyResourceEditorMode,
 } from "~/features/KeyManagement/constants"
-import { RESOURCE_FIELD_TYPES } from "~/services/apiAdapters/contracts/resourceNative"
+import {
+  RESOURCE_FIELD_TYPES,
+  type ResourceFieldDescriptor,
+} from "~/services/apiAdapters/contracts/resourceNative"
+import { SUB2API_KEY_FIELD_IDS as ids } from "~/services/apiAdapters/sub2api/keys/keyResourceFields"
 
 import type { AccountKeyResourceFieldConfiguration } from "./accountKeyResourceEditorPresentation"
 import {
@@ -18,24 +22,32 @@ import {
 
 export const buildSub2ApiFields = (
   mode: AccountKeyResourceEditorMode,
-): AccountKeyResourceFieldConfiguration => ({
-  automaticName: groupNamePolicy("group_id", true),
-  fields: [
-    name,
-    group("group_id"),
-    ...quota("quota", "unlimited", true),
-    mode === editorModes.Edit
-      ? expiry
-      : {
-          fieldId: "expires_in_days",
-          section: "lifecycle",
-          order: 0,
-          renderer: RESOURCE_FIELD_TYPES.Number,
-          resolveLabel: (t) => t("keyManagement:native.editor.expiryDays"),
-          resolveHelp: (t) => t("keyManagement:dialog.expirationPlaceholder"),
-          issueLabelResolvers: issues,
-        },
-    ...(mode === editorModes.Edit ? [enabled("enabled")] : []),
-    ips("ip_whitelist"),
-  ],
-})
+  descriptors?: readonly ResourceFieldDescriptor[],
+): AccountKeyResourceFieldConfiguration => {
+  const groupField = descriptors?.find((field) => field.fieldId === ids.Group)
+  return {
+    automaticName: {
+      ...groupNamePolicy(ids.Group, true),
+      staticOptions:
+        groupField && "options" in groupField ? groupField.options : undefined,
+    },
+    fields: [
+      name,
+      group(ids.Group, false, false, groupField?.nullable),
+      ...quota(ids.Quota, ids.Unlimited, true),
+      mode === editorModes.Edit
+        ? expiry
+        : {
+            fieldId: ids.ExpiresInDays,
+            section: "lifecycle",
+            order: 0,
+            renderer: RESOURCE_FIELD_TYPES.Number,
+            resolveLabel: (t) => t("keyManagement:native.editor.expiryDays"),
+            resolveHelp: (t) => t("keyManagement:dialog.expirationPlaceholder"),
+            issueLabelResolvers: issues,
+          },
+      ...(mode === editorModes.Edit ? [enabled(ids.Enabled)] : []),
+      ips(ids.IpWhitelist),
+    ],
+  }
+}

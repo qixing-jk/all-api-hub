@@ -1,8 +1,12 @@
 import { getDefaultAccountKeyName } from "~/services/accounts/keys/accountKeyNames"
 import type { AccountKeyResourceEditorDefinition } from "~/services/apiAdapters/accountKeyResources/definition"
-import { resolveKeyCreationGroupIntent } from "~/services/apiAdapters/accountKeyResources/groupCreationIntent"
+import {
+  bindModelKeyGroup,
+  resolveKeyCreationGroupIntent,
+} from "~/services/apiAdapters/accountKeyResources/groupCreationIntent"
 import type { AccountKeyCreationIntent } from "~/services/apiAdapters/contracts/accountKeyResource"
 import {
+  RESOURCE_FIELD_ISSUE_CODES as issueCodes,
   RESOURCE_FIELD_TYPES,
   type ResourceFieldIssue,
 } from "~/services/apiAdapters/contracts/resourceNative"
@@ -14,17 +18,7 @@ import type {
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import { normalizeToMs } from "~/utils/core/formatters"
 
-const SUB2API_KEY_FIELD_IDS = {
-  Name: "name",
-  Group: "group_id",
-  Quota: "quota",
-  Unlimited: "unlimited",
-  ExpiresAt: "expires_at",
-  ExpiresInDays: "expires_in_days",
-  Enabled: "enabled",
-  IpWhitelist: "ip_whitelist",
-} as const
-const field = SUB2API_KEY_FIELD_IDS
+import { SUB2API_KEY_FIELD_IDS as field } from "./keyResourceFields"
 
 export type Sub2ApiKeyEditable = {
   name: string
@@ -73,10 +67,29 @@ export function createSub2ApiKeyEditor(
   intent?: AccountKeyCreationIntent,
   groups?: Awaited<ReturnType<typeof fetchSub2ApiGroupDescriptors>>,
 ): AccountKeyResourceEditorDefinition<Sub2ApiKeyEditorCommand> {
-  const { allowedIds, preferred } = resolveKeyCreationGroupIntent(
+  // Plaza and key-rate rows carry numeric IDs. Preserve the older name-only
+  // intent, but never resolve a missing ID to a different group named like it.
+  const creation = key ? undefined : intent
+  const ids = creation?.allowedGroups
+  const byId = ids?.some((value) => /^\d+$/.test(value))
+  const named = resolveKeyCreationGroupIntent(
     groups,
-    key ? undefined : intent,
+    byId ? undefined : creation,
   )
+  const preferred = byId
+    ? groups?.find(
+        (group) =>
+          String(group.id) ===
+          (creation?.preferredGroup ??
+            (ids?.length === 1 ? ids[0] : undefined)),
+      )
+    : named.preferred
+  const groupOptions = (available: NonNullable<typeof groups>) =>
+    available.map((group) => ({
+      value: String(group.id),
+      displayLabel: group.displayName,
+      secondaryLabel: `${group.description} · #${group.id}`,
+    }))
   const baseline = key
     ? toSub2ApiKeyEditable(key)
     : {
@@ -89,7 +102,7 @@ export function createSub2ApiKeyEditor(
         ip_whitelist: [],
         status: "active",
       }
-  return {
+  const editor: AccountKeyResourceEditorDefinition<Sub2ApiKeyEditorCommand> = {
     fields: [
       { fieldId: field.Name, type: RESOURCE_FIELD_TYPES.Text, required: true },
       {
@@ -147,43 +160,51 @@ export function createSub2ApiKeyEditor(
     validate(values) {
       const issues: ResourceFieldIssue[] = []
       if (typeof values.name !== "string" || !values.name.trim())
-        issues.push({ fieldId: field.Name, code: "required" })
+        issues.push({ fieldId: field.Name, code: issueCodes.Required })
       if (typeof values.unlimited !== "boolean")
-        issues.push({ fieldId: field.Unlimited, code: "invalid_value" })
-      if (allowedIds && !allowedIds.has(String(values.group_id))) {
-        issues.push({ fieldId: field.Group, code: "required" })
-      }
+        issues.push({ fieldId: field.Unlimited, code: issueCodes.InvalidValue })
+      if (named.allowedIds && !named.allowedIds.has(String(values.group_id)))
+        issues.push({ fieldId: field.Group, code: issueCodes.Required })
       if (
         !values.unlimited &&
         (typeof values.quota !== "number" ||
           !Number.isFinite(values.quota) ||
           values.quota <= 0)
       )
-        issues.push({ fieldId: field.Quota, code: "out_of_range" })
+        issues.push({ fieldId: field.Quota, code: issueCodes.OutOfRange })
       if (
         values.group_id != null &&
         (typeof values.group_id !== "string" ||
           !/^[1-9]\d*$/.test(values.group_id) ||
           !Number.isSafeInteger(Number(values.group_id)))
       )
-        issues.push({ fieldId: field.Group, code: "invalid_value" })
+        issues.push({ fieldId: field.Group, code: issueCodes.InvalidValue })
       if (typeof values.ip_whitelist !== "string")
-        issues.push({ fieldId: field.IpWhitelist, code: "invalid_value" })
+        issues.push({
+          fieldId: field.IpWhitelist,
+          code: issueCodes.InvalidValue,
+        })
       if (key) {
         if (
           values.expires_at &&
           (typeof values.expires_at !== "string" ||
             !Number.isFinite(Date.parse(values.expires_at)))
         )
-          issues.push({ fieldId: field.ExpiresAt, code: "invalid_value" })
+          issues.push({
+            fieldId: field.ExpiresAt,
+            code: issueCodes.InvalidValue,
+          })
         if (typeof values.enabled !== "boolean")
-          issues.push({ fieldId: field.Enabled, code: "invalid_value" })
+          issues.push({ fieldId: field.Enabled, code: issueCodes.InvalidValue })
       } else if (
         values.expires_in_days != null &&
         (!Number.isSafeInteger(values.expires_in_days) ||
           Number(values.expires_in_days) <= 0)
       )
-        issues.push({ fieldId: field.ExpiresInDays, code: "out_of_range" })
+        issues.push({
+          fieldId: field.ExpiresInDays,
+          code: issueCodes.OutOfRange,
+        })
       return issues.length ? { valid: false, issues } : { valid: true }
     },
     async loadOptions(fieldId, _values, options) {
@@ -194,13 +215,9 @@ export function createSub2ApiKeyEditor(
           ...request,
           ...(options?.signal ? { abortSignal: options.signal } : {}),
         }))
-      return availableGroups
-        .filter((group) => !allowedIds || allowedIds.has(String(group.id)))
-        .map((group) => ({
-          value: String(group.id),
-          displayLabel: group.displayName,
-          secondaryLabel: `${group.description} · #${group.id}`,
-        }))
+      return groupOptions(availableGroups).filter(
+        ({ value }) => !named.allowedIds || named.allowedIds.has(value),
+      )
     },
     buildCommand(values) {
       const name = (values.name as string).trim()
@@ -236,4 +253,9 @@ export function createSub2ApiKeyEditor(
       }
     },
   }
+  if (named.allowedIds) return editor
+  return bindModelKeyGroup(editor, creation, {
+    fieldId: field.Group,
+    options: groupOptions(groups ?? []),
+  })
 }

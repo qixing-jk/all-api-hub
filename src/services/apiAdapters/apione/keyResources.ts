@@ -136,6 +136,7 @@ async function getKey(request: ApiServiceRequest, id: string): Promise<Detail> {
 export const apioneKeyResources = defineAccountKeyResourceCapability({
   siteType: SITE_TYPES.APIONE,
   requiresFreshUpdateDetail: () => false,
+  checksModelGroups: true,
   defaultCreation: creationPolicies.EditorDefaults,
   inventorySecretAvailability:
     INVENTORY_SECRET_AVAILABILITIES.CreateResponseOnly,
@@ -163,7 +164,7 @@ export const apioneKeyResources = defineAccountKeyResourceCapability({
   toDetailFacts: facts,
   createEditor: ({ request }, _scope, options, _inventory, intent) =>
     withSignal(request, options, (scoped) =>
-      keyEditor(scoped, undefined, intent?.nameHint),
+      keyEditor(scoped, undefined, intent),
     ),
   getEditDetail: (config, _scope, id, options) =>
     withSignal(config.request, options, async (request) => {

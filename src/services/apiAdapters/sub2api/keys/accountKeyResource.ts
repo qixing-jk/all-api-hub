@@ -640,6 +640,7 @@ export const sub2ApiAccountKeyResources = defineAccountKeyResourceCapability({
   requiresFreshUpdateDetail: (command: Sub2ApiKeyEditorCommand) =>
     !resourceValuesEqual(command.baseline, command.values),
   inventorySecretAvailability: INVENTORY_SECRET_AVAILABILITIES.Recoverable,
+  checksModelGroups: true,
   defaultCreation: creationPolicies.SelectRequirement,
   openConfig: async (input) => ({
     account: input.account,

@@ -75,7 +75,7 @@ vi.mock(
     }: AccountKeyResourceEditorDialogProps) =>
       editor ? (
         <div role="dialog" aria-label="Input">
-          <p>{notice}</p>
+          <p>{typeof notice === "string" ? notice : notice?.description}</p>
           <p>{JSON.stringify(editor.feedback)}</p>
           <p>{JSON.stringify(editor.optionsByField)}</p>
           <p>{JSON.stringify(editor.optionFailuresByField)}</p>

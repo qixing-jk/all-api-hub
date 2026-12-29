@@ -7,7 +7,11 @@ import {
   Modal,
   SearchableSelect,
 } from "~/components/ui"
-import { AccountKeyResourceEditorDialog } from "~/features/KeyManagement/resources/AccountKeyResourceEditorDialog"
+import {
+  AccountKeyResourceEditorDialog,
+  type AccountKeyResourceEditorDialogProps,
+  type AccountKeyResourceEditorDialogState,
+} from "~/features/KeyManagement/resources/AccountKeyResourceEditorDialog"
 import { useAccountKeyCreation } from "~/features/TokenProvisioning/creation/useAccountKeyCreation"
 import { buildOneTimeApiKeyProfileSaveAction } from "~/features/TokenProvisioning/secretDelivery/apiCredentialProfileSaveAction"
 import { OneTimeSecretDialog } from "~/features/TokenProvisioning/secretDelivery/OneTimeSecretDialog"
@@ -28,8 +32,13 @@ interface AddTokenDialogProps {
     defaultName?: string
     group?: string
     allowedGroups?: string[]
+    modelSupportedGroups?: string[]
   }
-  prefillNotice?: string
+  prefillNotice?:
+    | string
+    | ((
+        editor: AccountKeyResourceEditorDialogState,
+      ) => AccountKeyResourceEditorDialogProps["notice"])
   onSuccess?: (result: AccountKeyCreationResult) => void | Promise<void>
   onEditorReady?: () => void
   /** False transfers the response-only secret to onSuccess's owner. */
@@ -85,6 +94,7 @@ function AccountKeyCreateSession({
         nameHint: createPrefill.defaultName,
         preferredGroup: createPrefill.group,
         allowedGroups: createPrefill.allowedGroups,
+        modelSupportedGroups: createPrefill.modelSupportedGroups,
         ...(createPrefill.modelId
           ? { modelContext: { modelId: createPrefill.modelId } }
           : {}),
@@ -154,7 +164,13 @@ function AccountKeyCreateSession({
         editor={controller.editor}
         terminalCloseEditor={controller.terminalCloseEditor}
         opening={controller.editorOpening}
-        notice={prefillNotice}
+        notice={
+          typeof prefillNotice === "function"
+            ? controller.editor
+              ? prefillNotice(controller.editor)
+              : undefined
+            : prefillNotice
+        }
         onRetryOpening={controller.retryEditorOpening}
         onCancelOpening={(attemptId) => {
           controller.cancelEditorOpening(attemptId)
