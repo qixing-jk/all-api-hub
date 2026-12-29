@@ -264,7 +264,13 @@ jobs:
         env:
           AAH_SKIP_E2E_BUILD: "1"
           REAL_SITE_SPEC: ${{ matrix.spec }}
-        run: pnpm exec playwright test "$REAL_SITE_SPEC" --project=chromium --reporter=list --no-deps
+          REAL_SITE_ADDITIONAL_SPEC: ${{ matrix.additional_spec }}
+        run: |
+          specs=("$REAL_SITE_SPEC")
+          if [[ -n "$REAL_SITE_ADDITIONAL_SPEC" ]]; then
+            specs+=("$REAL_SITE_ADDITIONAL_SPEC")
+          fi
+          pnpm exec playwright test "${specs[@]}" --project=chromium --reporter=list --no-deps
 
       - name: Upload failure screenshots
         # Keep the original failure evidence when a test passes only on retry.

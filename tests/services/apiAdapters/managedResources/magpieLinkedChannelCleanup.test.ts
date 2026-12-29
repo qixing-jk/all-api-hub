@@ -11,6 +11,7 @@ const { state } = vi.hoisted(() => ({
       chat: string
       responses: string
       anthropic: string
+      gemini?: string
       key: { set: boolean; masked: string; optional: boolean }
       keyList: {
         id: string
@@ -192,3 +193,61 @@ it("does not treat an unreadable fresh key ref as a confirmed replacement", asyn
   })
   expect(providers.mutateMagpieProviderKey).not.toHaveBeenCalled()
 })
+
+it("rechecks a single revealed key when the inventory lacks native refs", async () => {
+  state.current = [makeProvider([])]
+  vi.mocked(providers.readMagpieProviderKey)
+    .mockResolvedValueOnce("sk-target-secret")
+    .mockResolvedValueOnce("sk-replacement")
+  const workspace = await magpieManagedResourceRegistration.open()
+  const cleanup = await workspace.openKeyCleanup!(ref("relay"))
+  expect(cleanup.keyRefs).toEqual(["59dfc7686e"])
+  await cleanup.remove([0])
+  expect(providers.readMagpieProviderKey).toHaveBeenCalledTimes(2)
+  expect(providers.deleteMagpieProvider).not.toHaveBeenCalled()
+  expect(providers.mutateMagpieProviderKey).not.toHaveBeenCalled()
+})
+
+it("blocks cleanup when the single key reveal returns a mask", async () => {
+  state.current = [makeProvider([])]
+  vi.mocked(providers.readMagpieProviderKey).mockResolvedValue("sk-***ple")
+  const workspace = await magpieManagedResourceRegistration.open()
+  await expect(workspace.openKeyCleanup!(ref("relay"))).rejects.toMatchObject({
+    failure: { code: "unavailable" },
+  })
+})
+
+it.each([
+  { reason: "missing channel", saved: [] },
+  { reason: "unchanged pool", saved: [makeProvider([retainedRef, sourceRef])] },
+  { reason: "missing retained key", saved: [makeProvider([])] },
+])(
+  "does not confirm removal with a $reason in the response",
+  async ({ saved }) => {
+    vi.mocked(providers.mutateMagpieProviderKey).mockResolvedValue(saved)
+    const workspace = await magpieManagedResourceRegistration.open()
+    const cleanup = await workspace.openKeyCleanup!(ref("relay"))
+    await expect(cleanup.remove([1])).rejects.toMatchObject({
+      failure: { code: "mutation_state_uncertain" },
+    })
+    expect(providers.deleteMagpieProvider).not.toHaveBeenCalled()
+  },
+)
+
+it.each([
+  {
+    gemini: "https://gemini.example/v1beta",
+    urls: ["https://gemini.example/v1beta", "https://gemini.example"],
+  },
+  { gemini: "https://", urls: ["https://"] },
+])(
+  "derives the same cleanup addresses for discovery and fresh reads of $gemini",
+  async ({ gemini, urls }) => {
+    state.current = [{ ...makeProvider([sourceRef]), chat: "", gemini }]
+    const workspace = await magpieManagedResourceRegistration.open()
+    const page = await workspace.list({})
+    const cleanup = await workspace.openKeyCleanup!(ref("relay"))
+    expect(page.items[0]?.keyCleanupBaseUrls).toEqual(urls)
+    expect(cleanup.baseUrls).toEqual(urls)
+  },
+)

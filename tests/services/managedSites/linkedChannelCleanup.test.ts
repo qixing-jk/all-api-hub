@@ -514,11 +514,56 @@ describe("linked channel cleanup", () => {
   )
 
   it.each([
-    { sourceType: SITE_TYPES.NEW_API, matches: true },
-    { sourceType: SITE_TYPES.SUB2API, matches: false },
+    { reason: "missing", refs: [] },
+    { reason: "invalid", refs: ["broken"] },
+    { reason: "duplicate", refs: ["59dfc7686e", "59dfc7686e"] },
+  ])("preserves the source when native refs are $reason", async ({ refs }) => {
+    mocks.siteType = SITE_TYPES.MAGPIE
+    const deleteSource = vi.fn()
+    mocks.list.mockResolvedValue({
+      items: [
+        {
+          ref: { ...ref("relay"), siteType: SITE_TYPES.MAGPIE },
+          displayName: "Relay",
+        },
+      ],
+    })
+    mocks.openKeys.mockResolvedValue({
+      baseUrls: [sourceUrl],
+      keys: refs.length ? refs : ["59dfc7686e"],
+      keyRefs: refs,
+    })
+    await expect(
+      deleteWithLinkedChannelCleanup(input, deleteSource),
+    ).rejects.toMatchObject({
+      failure: { code: "unavailable" },
+    })
+    expect(deleteSource).not.toHaveBeenCalled()
+    expect(await getLinkedChannelCleanupTasks()).toEqual([])
+  })
+
+  it.each([
+    {
+      sourceType: SITE_TYPES.NEW_API,
+      key: "target-secret",
+      nativeRef: "59dfc7686e",
+      matches: true,
+    },
+    {
+      sourceType: SITE_TYPES.NEW_API,
+      key: "sk-target-secret",
+      nativeRef: "9da9e8325a",
+      matches: true,
+    },
+    {
+      sourceType: SITE_TYPES.SUB2API,
+      key: "target-secret",
+      nativeRef: "59dfc7686e",
+      matches: false,
+    },
   ])(
-    "matches Magpie import formatting only for optional-prefix sources ($sourceType)",
-    async ({ sourceType, matches }) => {
+    "matches Magpie import formatting only for optional-prefix sources ($sourceType, $nativeRef)",
+    async ({ sourceType, key, nativeRef, matches }) => {
       mocks.siteType = SITE_TYPES.MAGPIE
       mocks.list.mockResolvedValue({
         items: [
@@ -528,7 +573,7 @@ describe("linked channel cleanup", () => {
           },
         ],
       })
-      const keyRefs = ["59dfc7686e"]
+      const keyRefs = [nativeRef]
       const remove = vi
         .fn()
         .mockRejectedValueOnce(new Error("denied"))
@@ -541,7 +586,7 @@ describe("linked channel cleanup", () => {
       })
       const task = await prepareLinkedChannelCleanup({
         ...input,
-        key: "target-secret",
+        key,
         source: {
           accountId: "account",
           ref: {
