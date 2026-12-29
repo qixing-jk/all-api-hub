@@ -175,6 +175,8 @@ export interface ResourceEditor {
 }
 
 export interface ManagedResourceWorkspace {
+  /** Imported credentials may use the source's auth form instead of its stored value. */
+  readonly cleanupKeyComparison?: "source"
   appendImportCredentials?(
     ref: ManagedResourceRef,
     seed: ManagedChannelImportCreateSeed,
@@ -217,6 +219,10 @@ export interface ManagedResourceKeyCleanup {
   keys: readonly string[]
   /** Native fingerprints. When present, remove also owns the last-key decision. */
   keyRefs?: readonly string[]
+  /** An authoritative empty pool has no matches, unlike an unreadable secret. */
+  confirmedEmpty?: boolean
+  /** Native pools can remove their final credential while retaining the resource. */
+  removeWholeChannel?: boolean
   /** Removes selected entries while preserving all other native attributes. */
   remove(
     indices: readonly number[],

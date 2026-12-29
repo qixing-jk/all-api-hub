@@ -26,6 +26,7 @@ import {
 import {
   createGptLoadGroup,
   deleteGptLoadGroup,
+  deleteGptLoadGroupCredential,
   getGptLoadGroupModels,
   getGptLoadGroupSettings,
   listAllGptLoadGroups,
@@ -150,15 +151,14 @@ export async function openGptLoadNativeResourceOperations(
       )
       return ids.map((id) => channelOption(id, id))
     },
-    loadSecret: async (locator, operationOptions) => {
-      const credentials = await runRead(
-        nativeConfig,
-        operationOptions,
-        async () =>
+    loadSecret: async (locator, operationOptions, inventory) => {
+      const credentials =
+        inventory ??
+        (await runRead(nativeConfig, operationOptions, async () =>
           listGptLoadGroupCredentials(config, locator, {
             signal: operationOptions?.signal,
           }),
-      )
+        ))
       const records = await runRead(nativeConfig, operationOptions, () =>
         mapWithConcurrency(
           credentials,
@@ -178,6 +178,19 @@ export async function openGptLoadNativeResourceOperations(
         ),
       )
       return records
+    },
+    removeCredentials: async (locator, credentialIds, operationOptions) => {
+      throwIfAborted(operationOptions)
+      return runGptLoadMutation({
+        effect: gptLoadChannelEffect("resource-updated", locator),
+        steps: credentialIds.map(
+          (id) => () =>
+            deleteGptLoadGroupCredential(config, locator, id, {
+              signal: operationOptions?.signal,
+            }),
+        ),
+        execute: async () => undefined,
+      })
     },
     create: async (command, operationOptions) => {
       throwIfAborted(operationOptions)

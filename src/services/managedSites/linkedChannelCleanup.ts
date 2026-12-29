@@ -1,6 +1,6 @@
 import { Storage } from "@plasmohq/storage"
 
-import type { ManagedSiteType } from "~/constants/siteType"
+import type { AccountSiteType, ManagedSiteType } from "~/constants/siteType"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { createAccountApiRequestFromStoredAccount } from "~/services/accounts/utils/apiServiceRequest"
 import {
@@ -135,8 +135,22 @@ async function saveTask(task: LinkedChannelCleanupTask, remove = false) {
   )
 }
 
+/** Selects the source or managed-site key identity contract. */
+function cleanupComparisonType(
+  workspace: ManagedResourceWorkspace,
+  siteType: ManagedSiteType,
+  source: Source,
+) {
+  return workspace.cleanupKeyComparison === "source"
+    ? (source.ref?.siteType ?? siteType)
+    : siteType
+}
+
 /** Hash provider-normalized key identity without storing the credential. */
-async function hashLinkedChannelKey(key: string, siteType: ManagedSiteType) {
+async function hashLinkedChannelKey(
+  key: string,
+  siteType: ManagedSiteType | AccountSiteType,
+) {
   let comparable = key.trim()
   if (
     getManagedSiteChannelKeyComparisonMode(siteType) === "optional-sk-prefix" &&
@@ -163,8 +177,9 @@ function matchesUrl(urls: readonly string[], baseUrl: string) {
 
 /** Find all matching credentials and reject unreadable inventory entries. */
 async function matchingIndices(
-  { keys, keyRefs }: ManagedResourceKeyCleanup,
-  { keyHash, alternateKeyHash, siteType }: LinkedChannelCleanupTask,
+  { keys, keyRefs, confirmedEmpty }: ManagedResourceKeyCleanup,
+  { keyHash, alternateKeyHash }: LinkedChannelCleanupTask,
+  siteType: ManagedSiteType | AccountSiteType,
 ) {
   if (keyRefs) {
     if (
@@ -181,6 +196,7 @@ async function matchingIndices(
         : [],
     )
   }
+  if (!keys.length && confirmedEmpty) return []
   if (!keys.length || keys.some((key) => !hasUsableManagedSiteChannelKey(key)))
     throw new ManagedResourceError({
       code: MANAGED_RESOURCE_FAILURE_CODES.Unavailable,
@@ -215,11 +231,16 @@ export async function prepareLinkedChannelCleanup(
     throw new ManagedResourceError({
       code: MANAGED_RESOURCE_FAILURE_CODES.Unavailable,
     })
+  const comparisonType = cleanupComparisonType(
+    workspace,
+    siteType,
+    input.source,
+  )
   const task: LinkedChannelCleanupTask = {
     id,
     source: input.source,
     baseUrl: input.baseUrl,
-    keyHash: await hashLinkedChannelKey(input.key, siteType),
+    keyHash: await hashLinkedChannelKey(input.key, comparisonType),
     siteType,
     targets: [],
     sourceDeleted: false,
@@ -258,7 +279,7 @@ export async function prepareLinkedChannelCleanup(
             siteType,
           )
       }
-      if ((await matchingIndices(credentials, task)).length)
+      if ((await matchingIndices(credentials, task, comparisonType)).length)
         task.targets.push({ ref: item.ref, name: item.displayName })
     }
     cursor = page.nextCursor
@@ -343,12 +364,18 @@ async function cleanTarget(
       throw new ManagedResourceError({
         code: MANAGED_RESOURCE_FAILURE_CODES.ResourceChanged,
       })
-    const indices = await matchingIndices(current, task)
+    const comparisonType = cleanupComparisonType(
+      workspace,
+      task.siteType,
+      task.source,
+    )
+    const indices = await matchingIndices(current, task, comparisonType)
     if (!indices.length) return
     // Ref-based adapters decide between deleting the channel and removing
     // keys from their final native inventory, never from this earlier snapshot.
     const removeWholeChannel =
-      !current.keyRefs && indices.length === current.keys.length
+      !current.keyRefs &&
+      (current.removeWholeChannel ?? indices.length === current.keys.length)
     // Native adapters own success confirmation; only unresolved outcomes need readback.
     let failure: unknown
     try {
@@ -370,7 +397,7 @@ async function cleanTarget(
       )
       if (
         !matchesUrl(after.baseUrls, task.baseUrl) ||
-        (await matchingIndices(after, task)).length
+        (await matchingIndices(after, task, comparisonType)).length
       )
         throw (
           failure ??
