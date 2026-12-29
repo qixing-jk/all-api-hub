@@ -223,6 +223,7 @@ async function setupFlowbeeFixture(
     retryProofPayload?: string
     pointsAwarded?: number
     nativePagePath?: string
+    nativePageHintPath?: string
   },
 ) {
   await stubLlmMetadataIndex(context)
@@ -231,6 +232,9 @@ async function setupFlowbeeFixture(
   const proofPayload = options.proofPayload ?? "flowbee-dialog-proof-1"
   const retryProofPayload =
     options.retryProofPayload ?? "flowbee-dialog-retry-proof-2"
+  const nativePageHintObservedAt = options.nativePageHintPath
+    ? Date.now() - 60_000
+    : undefined
   const usedProofs = new Set<string>()
   const checkInPosts: CheckInPostRecord[] = []
   let acceptedClaims = 0
@@ -448,6 +452,20 @@ async function setupFlowbeeFixture(
         ...(options.nativePagePath
           ? { nativePagePath: options.nativePagePath }
           : {}),
+        ...(options.nativePageHintPath && nativePageHintObservedAt !== undefined
+          ? {
+              nativePageHint: {
+                path: options.nativePageHintPath,
+                origin: FLOWBEE_ORIGIN,
+                siteType: SITE_TYPES.NEW_API,
+                userId: FLOWBEE_USER_ID,
+                observedAt: nativePageHintObservedAt,
+                ...(options.nativePagePath
+                  ? { configuredPath: options.nativePagePath }
+                  : {}),
+              },
+            }
+          : {}),
         selection: {
           mode: CHECK_IN_SELECTION_MODES.Manual,
           methodId: METHOD_ID,
@@ -472,6 +490,7 @@ async function setupFlowbeeFixture(
   return {
     worker,
     today,
+    nativePageHintObservedAt,
     getState: () => ({
       checkInPosts: [...checkInPosts],
       acceptedClaims,
@@ -560,7 +579,6 @@ test.describe("Flowbee ALTCHA check-in proof capture (real Chromium)", () => {
   }) => {
     const fixture = await setupFlowbeeFixture(context, {
       signedIn: true,
-      nativePagePath: "/invite",
       order: "event-before-dom",
     })
 
@@ -580,6 +598,7 @@ test.describe("Flowbee ALTCHA check-in proof capture (real Chromium)", () => {
     expect(nativeVerifiedPosts[0]?.accepted).toBe(true)
     expect(extensionReplayPosts).toHaveLength(0)
     expect(state.acceptedClaims).toBe(1)
+    expect(state.powStartCount).toBe(1)
     expect(result).toMatchObject({
       status: CHECKIN_RESULT_STATUS.SUCCESS,
       awards: [
@@ -590,6 +609,12 @@ test.describe("Flowbee ALTCHA check-in proof capture (real Chromium)", () => {
         },
       ],
     })
+
+    const accounts = await readStoredAccounts(fixture.worker)
+    expect(
+      accounts.find((account) => account.id === FLOWBEE_ACCOUNT_ID)?.checkIn
+        .nativePageHint?.path,
+    ).toBe("/invite")
   })
 
   test("preserves error state and captures retried proof without native submit when manual retry occurs", async ({
@@ -686,6 +711,7 @@ test.describe("Flowbee ALTCHA check-in proof capture (real Chromium)", () => {
   }) => {
     const fixture = await setupFlowbeeFixture(context, {
       signedIn: false,
+      nativePageHintPath: "/invite",
       proofPayload: "flowbee-signin-proof-1",
     })
 
@@ -711,5 +737,14 @@ test.describe("Flowbee ALTCHA check-in proof capture (real Chromium)", () => {
     })
     expect(state.acceptedClaims).toBe(1)
     expect(result?.status).toBe(CHECKIN_RESULT_STATUS.SUCCESS)
+
+    const accounts = await readStoredAccounts(fixture.worker)
+    expect(
+      accounts.find((account) => account.id === FLOWBEE_ACCOUNT_ID)?.checkIn
+        .nativePageHint,
+    ).toMatchObject({
+      path: "/invite",
+      observedAt: fixture.nativePageHintObservedAt,
+    })
   })
 })

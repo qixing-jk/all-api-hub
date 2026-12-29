@@ -1,6 +1,6 @@
 # Stellaisle check-in, #2101
 
-This deployment-specific fix covers discovery and execution for a saved New API account. The [local acceptance report](artifacts/s1/report.md) contains Chromium comparisons with intercepted responses. No live claims, top-ups or session changes were made during those tests.
+This deployment-specific fix covers discovery and execution for a saved New API account. The [local acceptance report](artifacts/s1/report.md) tracks the full branch (`74cea80446..HEAD`) and separates controlled Chromium fixture comparisons (including same-condition Flowbee event-order tests), per-revision build identities, and live-site results/gaps. No live Stellaisle claims, top-ups or session changes were made during those tests.
 
 ## Evidence on 2026-12-26
 
