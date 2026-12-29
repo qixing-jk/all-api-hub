@@ -126,6 +126,34 @@ In a linked Git worktree with no local `tsconfig.tsbuildinfo`, `pnpm compile` tr
 
 The `typescript` dependency aliases the official TypeScript 6 compatibility package for the JavaScript compiler API used by ESLint and source-analysis scripts. Use `pnpm compile` for the native checker; `tsc6` remains available for API compatibility diagnostics. This follows the [official side-by-side setup](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-60). ESLint's current rules need syntax only, so its parser does not construct a second semantic TypeScript project.
 
+## Sharing memory across local checks
+
+Local checks now share CPU and memory capacity by default across linked Git worktrees that contain this change. The same rule applies to concurrent commands in one checkout. A nonempty `CI` bypasses scheduling. To opt out in PowerShell, set `$env:AAH_RESOURCE_SCHEDULING = "off"` before running a command. Use `Remove-Item Env:AAH_RESOURCE_SCHEDULING` to restore the default. In a POSIX shell, use `AAH_RESOURCE_SCHEDULING=off pnpm test`. The earlier `auto` setting still works. Set this in the launching shell so it applies before configuration files load.
+
+The queue covers the following entry points.
+
+- `pnpm compile`, including the warm incremental cache, and `pnpm test:ci:scripts` each take one slot for the command. Direct `node --test` runs of the workflow suites using `tests/scripts/workflowCommand.mjs` take one slot per test file.
+- `pnpm test`, `pnpm test:ci`, `pnpm exec vitest run`, `pnpm exec vitest related --run` and staged or custom Vitest checks using the repository configuration.
+- `pnpm e2e`, `pnpm e2e:default`, `pnpm e2e:firefox` and direct `pnpm exec playwright test` runs. Playwright scripts and profiling configurations that import `e2e/utils/playwrightEnv.ts` participate even when they specify one worker.
+
+For a standalone Node script with an independent configuration, run `node --import ./scripts/schedule-check.mjs path/to/script.mjs` to join the queue. Nested checks inherit the outer command's slot. Unrelated binaries such as raw `tsc`, separate clones and custom runners without a participating configuration or launcher do not share the queue. Help, version, listing, watch, UI and debugger modes stay available while other checks run.
+
+Each command samples recent CPU idle time and available memory. The scheduler allows one concurrent check per 5 GiB of available memory and per four idle logical CPUs, rounding down and taking the smaller result. It always allows at least one check. These estimates guide admission and do not reserve memory or pin processes to CPUs.
+
+| Example available memory | Idle logical CPUs | Concurrent checks | Vitest and Playwright worker defaults |
+| --- | --- | --- | --- |
+| 20 GiB | 20 | 4 | Existing defaults |
+| 20 GiB | 9 | 2 | Existing defaults |
+| 20 GiB | 3 | 1 | One |
+| 7 GiB | 20 | 1 | Two |
+| 4 GiB | 20 | 1 | One |
+
+When only one check fits, Vitest and the default Chromium suite use two workers, or one if available memory is below 5 GiB or fewer than four logical CPUs are idle. `--maxWorkers`, `VITEST_MAX_WORKERS`, `--workers`, `AAH_E2E_WORKERS` and the existing Playwright profile limit still apply. Worker settings control the pool after admission. A waiting command prints a notice and rechecks both resources every half second. It can start as soon as capacity recovers, even while other checks are running. Press Ctrl+C to cancel it. Running checks keep their original allocation.
+
+Each command briefly locks the slot scan, then holds an OS lock on one empty SQLite file in Git's common directory while running. If CPU counters have no usable time delta, the scheduler allows at most two checks. If Git or locking is unavailable, the command warns and proceeds normally. Queue order is not guaranteed. Long checks can delay others, and reducing peak memory can increase total elapsed time.
+
+The OS releases the lock when its owner exits, including after a crash. For `pnpm compile` and `pnpm test:ci:scripts`, the wrapper normally waits for its child to finish cleanup. Forcibly killing just the wrapper (for example, with `SIGKILL`) can free the slot while its child is still running. Use Ctrl+C for normal cancellation.
+
 ## Project structure
 
 ```

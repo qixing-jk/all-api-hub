@@ -34,5 +34,6 @@ export async function createGitWorktrees(root: string) {
     "fixture",
   )
   git("worktree", "add", "-b", "feature", linked)
-  return { primary, linked }
+  // Subprocesses running in either checkout need the same Git isolation.
+  return { primary, linked, gitEnv }
 }
