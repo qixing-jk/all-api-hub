@@ -585,6 +585,57 @@ describe("tempWindowPool Turnstile assist turns", () => {
     expect(respond.mock.calls[0]?.[0]).not.toHaveProperty("transportLifecycle")
   })
 
+  it("resets preTrigger to none in incognito when allowDialogAltcha is stripped so sign-in ALTCHA borrowing still runs", async () => {
+    const respond = vi.fn()
+    const pending = fetchFromPool(
+      {
+        originUrl: "https://flowbee.top",
+        pageUrl: "https://flowbee.top/profile",
+        fetchUrl: "https://flowbee.top/api/user/checkin",
+        authType: AuthTypeEnum.AccessToken,
+        siteType: SITE_TYPES.NEW_API,
+        expectedUserId: "1109",
+        useIncognito: true,
+        allowSignInCap: true,
+        allowDialogAltcha: true,
+        turnstilePreTrigger: {
+          kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton,
+        },
+        requestId: "flowbee-incognito-bg",
+      },
+      respond,
+    )
+    await settleTempContextReadiness()
+    const { tabId } = createdContexts[0]!
+    const waitCall = sendMessageMock.mock.calls.find(
+      ([id, message]) =>
+        id === tabId &&
+        message.action === RuntimeActionIds.ContentWaitForTurnstileToken,
+    )
+    expect(waitCall?.[1]).toMatchObject({
+      action: RuntimeActionIds.ContentWaitForTurnstileToken,
+      signInCapOrigin: "https://flowbee.top",
+      preTrigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.None },
+    })
+    expect(waitCall?.[1]).not.toHaveProperty("allowDialogAltcha")
+    contentWaits.get(tabId)!.resolve({
+      success: true,
+      provider: PAGE_VERIFICATION_PROVIDERS.Altcha,
+      status: TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained,
+      token: "flowbee-incognito-signin-proof",
+      detection: { hasTurnstile: false, reasons: [], score: 0 },
+    })
+    await pending
+    expect(sendMessageMock).toHaveBeenCalledWith(
+      tabId,
+      expect.objectContaining({
+        action: RuntimeActionIds.ContentPerformTempWindowFetch,
+        fetchUrl:
+          "https://flowbee.top/api/user/checkin?turnstile=flowbee-incognito-signin-proof",
+      }),
+    )
+  })
+
   it.each(["same tab", "regular tab"] as const)(
     "retains dispatch time for a lost Turnstile reply after Cap in the %s",
     async (fallback) => {

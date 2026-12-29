@@ -581,11 +581,17 @@ export async function executeTempWindowTurnstileFetch(
       normalizeOrigin(fetchUrl) === origin
     const allowDialogAltcha =
       allowSignInCap && request.allowDialogAltcha === true && !useIncognito
+    // In incognito, dialog capture is disabled; keep sign-in borrowing eligible
+    // by clearing preTrigger instead of falling through to a button click.
+    const contentPreTrigger =
+      allowSignInCap && request.allowDialogAltcha === true && !allowDialogAltcha
+        ? { kind: TURNSTILE_PRE_TRIGGER_KINDS.None }
+        : turnstilePreTrigger
     const turnstileResponse = await sendTabMessageWithRetry(tabId, {
       action: RuntimeActionIds.ContentWaitForTurnstileToken,
       requestId: tempRequestId,
       timeoutMs: turnstileTimeoutMs,
-      preTrigger: turnstilePreTrigger,
+      preTrigger: contentPreTrigger,
       ...(allowSignInCap ? { signInCapOrigin: origin } : {}),
       ...(allowDialogAltcha
         ? {

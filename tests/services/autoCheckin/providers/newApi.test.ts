@@ -5825,6 +5825,78 @@ describe("newApiProvider", () => {
       })
     })
 
+    it("does not overwrite nativePageHint with /sign-in when Flowbee borrows sign-in ALTCHA proof", async () => {
+      const today = formatLocalDayKey()
+      const rememberSpy = vi
+        .spyOn(accountCheckInState, "rememberNativeCheckInPage")
+        .mockResolvedValue(true)
+      const flowbeeAccount = {
+        ...mockAccount,
+        site_url: "https://flowbee.top",
+        checkIn: {
+          ...mockAccount.checkIn,
+          nativePageHint: {
+            path: "/invite",
+            origin: "https://flowbee.top",
+            siteType: SITE_TYPES.NEW_API,
+            userId: String(mockAccount.account_info.id),
+            observedAt: Date.now() - 60_000,
+          },
+        },
+      }
+      vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
+        success: false,
+        message: "ALTCHA token is empty",
+        data: null,
+      })
+      vi.mocked(newApiFamilyRequests.data)
+        .mockResolvedValueOnce({
+          enabled: true,
+          stats: { checked_in_today: false, records: [] },
+        })
+        .mockResolvedValueOnce({
+          enabled: true,
+          stats: { checked_in_today: false, records: [] },
+        })
+        .mockResolvedValueOnce({
+          enabled: true,
+          stats: {
+            checked_in_today: true,
+            records: [
+              {
+                checkin_date: today,
+                quota_awarded: 0,
+                points_awarded: 92,
+              },
+            ],
+          },
+        })
+      vi.mocked(tempWindowTurnstileFetch).mockImplementationOnce(
+        async (_params, hooks) => {
+          await hooks!.withFetchDispatch!(async () => undefined)
+          return {
+            success: true,
+            status: 200,
+            pageUrl: "https://flowbee.top/sign-in?redirect=%2Fprofile",
+            data: { success: true, message: "Check-in successful" },
+            turnstile: {
+              provider: PAGE_VERIFICATION_PROVIDERS.Altcha,
+              status: TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained,
+              hasTurnstile: false,
+              replayDispatchedAt: Date.now(),
+            },
+          }
+        },
+      )
+      try {
+        const result = await checkInForTest(flowbeeAccount)
+        expect(result.status).toBe("success")
+        expect(rememberSpy).not.toHaveBeenCalled()
+      } finally {
+        rememberSpy.mockRestore()
+      }
+    })
+
     it("falls back to regular context after a proven pre-dispatch sign-in ALTCHA failure", async () => {
       vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
         success: false,

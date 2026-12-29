@@ -114,6 +114,19 @@ function usesFlowbeeAltchaBorrowing(account: SiteAccount): boolean {
   return isFlowbeeDeployment(account.site_url) && supportsSignInCap(account)
 }
 
+/** Remember verified Flowbee check-in pages without replacing them with `/sign-in`. */
+function shouldRememberFlowbeeCheckInPage(
+  account: SiteAccount,
+  pageUrl: string | undefined,
+): pageUrl is string {
+  if (!pageUrl || !isFlowbeeDeployment(account.site_url)) return false
+  try {
+    return new URL(pageUrl).pathname !== "/sign-in"
+  } catch {
+    return false
+  }
+}
+
 /** New API also localizes verification refusals without naming the widget. */
 export function isVerificationRequiredMessage(
   account: SiteAccount,
@@ -495,7 +508,7 @@ async function runAssistedAttempt(input: {
       )
     : undefined
   if (accepted) {
-    if (response.pageUrl && isFlowbeeDeployment(input.account.site_url)) {
+    if (shouldRememberFlowbeeCheckInPage(input.account, response.pageUrl)) {
       await accountCheckInState
         .rememberNativeCheckInPage(input.account, response.pageUrl)
         .catch(() => undefined)
@@ -526,7 +539,7 @@ async function runAssistedAttempt(input: {
       data: result.data,
     })
     if (confirmed) {
-      if (response.pageUrl && isFlowbeeDeployment(input.account.site_url)) {
+      if (shouldRememberFlowbeeCheckInPage(input.account, response.pageUrl)) {
         await accountCheckInState
           .rememberNativeCheckInPage(input.account, response.pageUrl)
           .catch(() => undefined)
