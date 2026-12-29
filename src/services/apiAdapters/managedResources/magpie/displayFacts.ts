@@ -1,4 +1,8 @@
-import { MAGPIE_ENDPOINT_FIELDS } from "~/constants/magpie"
+import { MAGPIE_ENDPOINT_FIELDS, MAGPIE_PROTOCOLS } from "~/constants/magpie"
+import {
+  toProtocolRoot,
+  toVersionedProtocolMount,
+} from "~/services/aiApi/protocolAddress"
 import type {
   ManagedResourceRef,
   ResourceDisplayFacts,
@@ -8,8 +12,8 @@ import type { MagpieProvider } from "~/services/apiService/magpie/providers"
 const visibleModelIds = (provider: MagpieProvider) =>
   provider.chosen?.length
     ? provider.chosen
-    : provider.models?.filter((model) => model.on).map((model) => model.id) ??
-      []
+    : (provider.models?.filter((model) => model.on).map((model) => model.id) ??
+      [])
 
 /** Inventory and table searches share the same public provider values. */
 export const magpieSearchValues = (provider: MagpieProvider): string[] => [
@@ -20,6 +24,22 @@ export const magpieSearchValues = (provider: MagpieProvider): string[] => [
   provider.off ? "disabled" : "enabled",
   typeof provider.proxy === "string" ? provider.proxy : "",
 ]
+
+/** Include both forms of the Gemini mount during discovery and fresh reads. */
+export function magpieCleanupBaseUrls(provider: MagpieProvider) {
+  const urls = MAGPIE_ENDPOINT_FIELDS.map(
+    (field) => provider[field] ?? "",
+  ).filter(Boolean)
+  if (provider.gemini) {
+    const root = toProtocolRoot(MAGPIE_PROTOCOLS.gemini, provider.gemini)
+    const mount = toVersionedProtocolMount(
+      MAGPIE_PROTOCOLS.gemini,
+      provider.gemini,
+    )
+    if (root && mount) urls.push(root, mount)
+  }
+  return [...new Set(urls)]
+}
 
 /** Project native metadata without exposing secrets, headers or subscription identities. */
 export function magpieDisplayFacts(
@@ -35,7 +55,7 @@ export function magpieDisplayFacts(
     displayName: provider.name,
     status,
     searchValues: magpieSearchValues(provider),
-    keyCleanupBaseUrls: baseUrls,
+    keyCleanupBaseUrls: magpieCleanupBaseUrls(provider),
     fields: [
       { fieldId: "name", kind: "text", value: provider.name },
       { fieldId: "baseURL", kind: "text", value: baseUrls[0] ?? "" },

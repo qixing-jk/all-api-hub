@@ -215,6 +215,8 @@ export interface ManagedResourceWorkspace {
 export interface ManagedResourceKeyCleanup {
   baseUrls: readonly string[]
   keys: readonly string[]
+  /** Native fingerprints. When present, remove also owns the last-key decision. */
+  keyRefs?: readonly string[]
   /** Removes selected entries while preserving all other native attributes. */
   remove(
     indices: readonly number[],

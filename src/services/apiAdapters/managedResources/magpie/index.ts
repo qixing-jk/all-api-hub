@@ -16,6 +16,7 @@ import {
   appendMagpieImportCredentials,
   createMagpieResource,
   deleteMagpieResource,
+  openMagpieKeyCleanup,
   updateMagpieResource,
 } from "~/services/apiAdapters/managedResources/magpie/mutations"
 import { magpieNativeEditor } from "~/services/apiAdapters/managedResources/magpie/nativeEditor"
@@ -92,6 +93,7 @@ export const magpieManagedResourceRegistration = defineNativeResourceKind({
   get: getMagpieProvider,
   toListFacts: magpieDisplayFacts,
   toDetailFacts: magpieDisplayFacts,
+  keyCleanup: openMagpieKeyCleanup,
   createEditor: async (config) => magpieNativeEditor(config),
   editEditor: (config, detail) =>
     magpieNativeEditor(config, requireMagpieApiProvider(detail)),
