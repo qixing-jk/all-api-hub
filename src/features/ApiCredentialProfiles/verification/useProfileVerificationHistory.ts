@@ -179,7 +179,6 @@ export function useProfileVerificationHistory({
       onResolvedModelId: (resolvedModelId) => {
         setModelId((current) => current.trim() || resolvedModelId)
       },
-      shouldApplySummaryToProbes: (summary) => summary.apiType === apiType,
     }).then((summary) => {
       if (cancelled || !summary || summary.apiType === apiType) {
         return

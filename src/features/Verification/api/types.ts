@@ -39,6 +39,8 @@ export type ProbeItemState = {
   result: ApiVerificationProbeResult | null
   /** Local selection at execution time, never part of request details or history. */
   targetKey?: string
+  /** Model owning this live row, independent of the currently selected key. */
+  targetModelId?: string
   /** The displayed result was restored from a persisted summary. */
   historical?: boolean
 }

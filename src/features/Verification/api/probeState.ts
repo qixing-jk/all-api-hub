@@ -112,3 +112,54 @@ export function withUnfinishedProbesStopped(
         },
   )
 }
+
+/** Saved summaries span keys. Inventory spans models. Live tests require both. */
+export function projectAccountProbes({
+  storedProbes,
+  rows,
+  probeTargetKey,
+  effectiveModelId,
+  modelsProbeKeyId,
+  selectedRuntimeKeyId,
+}: {
+  storedProbes: ProbeItemState[]
+  rows: ProbeItemState[]
+  probeTargetKey: string
+  effectiveModelId?: string
+  modelsProbeKeyId?: string
+  selectedRuntimeKeyId?: string
+}) {
+  const live = new Map(storedProbes.map((row) => [row.definition.id, row]))
+  const visible = rows.map((row) => {
+    const probe = live.get(row.definition.id)
+    live.delete(row.definition.id)
+    if (!probe || probe.historical) return row
+    if (!probe.definition.requiresModelId) {
+      if (
+        modelsProbeKeyId === selectedRuntimeKeyId &&
+        (probe.isRunning || probe.result)
+      )
+        return probe
+    } else if (probe.targetKey === probeTargetKey) return probe
+
+    if (probe.isRunning) return runningPlaceholder(probe)
+    // A different key on the same model must not expose a just-saved
+    // result as a replacement for the hidden live response.
+    if (probe.targetModelId === effectiveModelId && probe.targetKey)
+      return createIdleProbe(row.definition)
+    return row.historical ? row : createIdleProbe(row.definition)
+  })
+  for (const probe of live.values()) {
+    if (probe.isRunning) visible.push(runningPlaceholder(probe))
+  }
+  return visible
+}
+
+/** Preserve Stop and the prompt snapshot while hiding another target's details. */
+function runningPlaceholder(probe: ProbeItemState) {
+  return {
+    ...createIdleProbe(probe.definition),
+    isRunning: true,
+    startedAt: probe.startedAt,
+  }
+}
