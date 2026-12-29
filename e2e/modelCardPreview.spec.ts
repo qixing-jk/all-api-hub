@@ -97,6 +97,7 @@ const expectedModels = {
   kimi: ["kimi-k2.6"],
   global: ["kimi-k2.6"],
   requesty: ["demo/per-token"],
+  trustedrouter: ["demo/prompt-tiers", "demo/per-image"],
   novita: ["demo/direct", "demo/no-output", "demo/no-input"],
   timed: ["time-window-model"],
   empty: [],

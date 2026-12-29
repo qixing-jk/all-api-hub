@@ -767,6 +767,7 @@
         "edit": "APIキーを編集"
       },
       "totalQuotaUsd": "合計クォータ（米ドル）",
+      "trustedRouterLimitHelp": "0 にすると支出が停止され、空欄の場合は無制限です。日・週・月の上限は UTC でリセットされ、週は月曜日に始まります。保存済みの上限を解除するには、TrustedRouter のコンソールを使用してください。",
       "unlimitedCount": "呼び出し回数無制限",
       "unlimitedCountHelp": "オフにすると「残り回数」を使い切った時点で停止します。回数と残高は別々に計測されます。",
       "unsaved": {

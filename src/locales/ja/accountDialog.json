@@ -428,6 +428,11 @@
         "guidanceTitle": "TeamoRouter API キーを使用",
         "label": "TeamoRouter API キー"
       },
+      "trustedrouter": {
+        "guidance": "TrustedRouter の API keys ページの Management keys で新しいキーを作成し、すぐにコピーしてここに貼り付けてください。既存のキーの平文は再表示できません。",
+        "guidanceTitle": "TrustedRouter の管理キーを使用",
+        "label": "TrustedRouter 管理キー"
+      },
       "vercel": {
         "accessToken": {
           "guidance": "Vercel アカウントのトークンページを開き、AI Gateway を所有するチームのトークンを作成してここに貼り付けてください。先にメール宛ての確認コードを求められる場合があり、トークンは一度しか表示されません。",

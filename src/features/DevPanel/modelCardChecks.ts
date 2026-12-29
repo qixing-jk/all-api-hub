@@ -316,6 +316,11 @@ export const modelCardChecks = {
     "Per-token rates scale once.",
     "Double conversion to millions.",
   ),
+  trustedrouter: check(
+    "Open both prompt tiers.",
+    "The tier that holds the prompt prices the whole request.",
+    "Presenting the lowest route price as an exact charge.",
+  ),
   novita: check(
     "Compare standalone input and output.",
     "Known rates stay visible.",

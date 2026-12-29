@@ -428,6 +428,11 @@
         "guidanceTitle": "使用 TeamoRouter API Key",
         "label": "TeamoRouter API Key"
       },
+      "trustedrouter": {
+        "guidance": "請在 TrustedRouter 的 API keys 頁面的 Management keys 區段建立新的金鑰並立即複製，然後貼到這裡。現有金鑰的明文無法再次顯示。",
+        "guidanceTitle": "使用 TrustedRouter 管理金鑰",
+        "label": "TrustedRouter 管理金鑰"
+      },
       "vercel": {
         "accessToken": {
           "guidance": "在 Vercel 帳戶的權杖頁面建立權杖，作用域選擇擁有 AI Gateway 的團隊，然後貼到這裡。Vercel 可能先要求輸入電子郵件驗證碼，且權杖只顯示一次。",

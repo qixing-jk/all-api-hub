@@ -425,6 +425,13 @@ export function buildDevSiteFinancialScenarios(
         case SITE_TYPES.RIX_API:
           positions = [position("available", "12.34")]
           break
+        case SITE_TYPES.TRUSTED_ROUTER:
+          positions = [
+            position("available", "12.34"),
+            position("ledger", "12.40", { role: BALANCE_ROLES.Ledger }),
+            position("reserved", "0.06", { role: BALANCE_ROLES.Reserved }),
+          ]
+          break
         case SITE_TYPES.OPENROUTER:
           positions = [
             position("credits", "12.34", { role: BALANCE_ROLES.Ledger }),

@@ -169,6 +169,35 @@ export const requesty = {
     },
   ],
 }
+export const trustedRouter = {
+  data: [
+    {
+      id: "demo/prompt-tiers",
+      architecture: { output_modalities: ["text"] },
+      pricing: {
+        prompt: "0.000001",
+        completion: "0.000005",
+        tiers: [
+          {
+            max_prompt_tokens: 100000,
+            prompt: "0.000001",
+            completion: "0.000005",
+          },
+          {
+            max_prompt_tokens: null,
+            prompt: "0.000002",
+            completion: "0.00001",
+          },
+        ],
+      },
+    },
+    {
+      id: "demo/per-image",
+      architecture: { output_modalities: ["image"] },
+      pricing: { prompt: "0", completion: "0", image: "0.04" },
+    },
+  ],
+}
 export const novita = {
   data: [
     {

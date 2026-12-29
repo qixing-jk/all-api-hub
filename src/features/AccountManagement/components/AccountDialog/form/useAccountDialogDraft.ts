@@ -189,6 +189,11 @@ export function useAccountDialogDraft({
           !prev.siteNameEdited &&
           (Boolean(nextPolicy.defaultSiteName) ||
             prev.siteName === previousPolicy.defaultSiteName)
+        const shouldApplyDefaultExchangeRate =
+          prev.siteType !== nextSiteType &&
+          (!prev.exchangeRate.trim() ||
+            prev.exchangeRate ===
+              previousPolicy.defaultExchangeRate?.toString())
         const shouldClearCredentialIdentity =
           prev.siteType !== nextSiteType &&
           usesAccountCredentialIdentity(prev.siteType)
@@ -205,6 +210,12 @@ export function useAccountDialogDraft({
             ...(shouldClearCredentialIdentity ? { userId: "" } : {}),
             ...(shouldApplyDefaultName
               ? { siteName: nextPolicy.defaultSiteName ?? "" }
+              : {}),
+            ...(shouldApplyDefaultExchangeRate
+              ? {
+                  exchangeRate:
+                    nextPolicy.defaultExchangeRate?.toString() ?? "",
+                }
               : {}),
           },
           policy: nextPolicy,

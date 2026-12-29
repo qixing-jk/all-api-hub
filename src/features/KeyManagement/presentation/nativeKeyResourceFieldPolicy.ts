@@ -48,6 +48,7 @@ import { buildRequestyFields } from "./requestyKeyResourceFieldPolicy"
 import { buildRightCodeFields } from "./rightCodeKeyResourceFieldPolicy"
 import { buildRouterParkFields } from "./routerParkKeyResourceFieldPolicy"
 import { buildSub2ApiFields } from "./sub2ApiKeyResourceFieldPolicy"
+import { buildTrustedRouterFields } from "./trustedRouterKeyResourceFieldPolicy"
 import { buildVercelAiGatewayFields } from "./vercelAiGatewayKeyResourceFieldPolicy"
 import { buildVoApiV2Fields } from "./voApiV2KeyResourceFieldPolicy"
 
@@ -68,6 +69,7 @@ const resolveSiteFields = (
     [editorKinds.RelayFor]: buildRelayForFields,
     [editorKinds.Refable]: () => buildRefableFields(mode),
     [editorKinds.Requesty]: () => buildRequestyFields(mode),
+    [editorKinds.TrustedRouter]: () => buildTrustedRouterFields(mode),
     [editorKinds.VoApiV2]: buildVoApiV2Fields,
     [editorKinds.RightCode]: () => buildRightCodeFields(mode),
     [editorKinds.NameOnly]: () => ({

@@ -69,6 +69,7 @@ AI model platforms and relay services with independent account systems, dedicate
 | NofxOne | AI model API platform with points-based usage and developer integration tools. | [Website](https://nofxone.com/) |
 | WorkBuddy | Tencent’s AI assistant for documents, data analysis and routine office tasks. | [Website](https://www.workbuddy.cn/) |
 | APIONE | API gateway for chat, image and video models. Sign in to your personal workspace in the same browser. A temporary tab reads your personal USD balance, excluding plan allowances and team funds. Manage personal API keys, browse reference prices, copy invite links and read announcements. Save the full key when you create it. | [Website](https://apione.ai/) |
+| TrustedRouter | A model gateway that reaches multiple providers through one OpenAI-compatible API, with prepaid credits and key management. | [Website](https://trustedrouter.com/) / [Docs](https://trustedrouter.com/docs) |
 
 ## ❤️ Recommended Sponsored Sites
 

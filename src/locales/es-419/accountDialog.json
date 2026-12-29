@@ -428,6 +428,11 @@
         "guidanceTitle": "Usa una clave de API de TeamoRouter",
         "label": "Clave de API de TeamoRouter"
       },
+      "trustedrouter": {
+        "guidance": "Crea una clave nueva en la sección Management keys de la página API keys de TrustedRouter y cópiala de inmediato; luego pégala aquí. Las claves existentes no se pueden volver a mostrar.",
+        "guidanceTitle": "Usa una clave de administración de TrustedRouter",
+        "label": "Clave de administración de TrustedRouter"
+      },
       "vercel": {
         "accessToken": {
           "guidance": "Abre la página de tokens de tu cuenta de Vercel, crea un token para el equipo propietario de AI Gateway y pégalo aquí. Vercel puede pedir primero un código enviado a tu correo, y el token solo se muestra una vez.",

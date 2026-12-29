@@ -17,6 +17,22 @@ import { AuthTypeEnum } from "~/types"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
 
 describe("account dialog auto-detect draft mapping", () => {
+  it("fills the site's default exchange rate when detection has none", () => {
+    const recover = (exchangeRate: string) =>
+      mergeAutoDetectRecoveryIntoDraft({
+        draft: {
+          ...createEmptyAccountDialogDraft(SITE_TYPES.UNKNOWN),
+          exchangeRate,
+        },
+        recoveryData: {},
+        nextSiteType: SITE_TYPES.TRUSTED_ROUTER,
+        hasExplicitAuthType: false,
+        sub2apiRefreshTokenPreferenceChanged: false,
+      }).exchangeRate
+    expect(Number(recover(""))).toBeGreaterThan(0)
+    expect(recover("6.5")).toBe("6.5")
+  })
+
   it.each([SITE_TYPES.NEW_API, SITE_TYPES.SUB2API, SITE_TYPES.NOVITA])(
     "replaces only automatic names in complete and partial detection for %s",
     (siteType) => {

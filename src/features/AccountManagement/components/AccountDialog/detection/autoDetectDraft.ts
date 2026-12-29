@@ -138,7 +138,7 @@ export function mergeAutoDetectRecoveryIntoDraft(params: {
     aimlApiKey: recoverString(draft.aimlApiKey, recoveryData.aimlApiKey),
     exchangeRate: recoverString(
       draft.exchangeRate,
-      recoveryData.exchangeRate?.toString(),
+      (recoveryData.exchangeRate ?? policy.defaultExchangeRate)?.toString(),
     ),
     authType,
     cookieAuthSessionCookie: policy.allowCookieAuthSession

@@ -229,6 +229,7 @@ export const auditPackets = {
   nano: { public: catalog.nano },
   novita: { public: catalog.novita },
   requesty: { public: catalog.requesty },
+  trustedrouter: { public: catalog.trustedRouter },
   kimi: { markdown: catalog.kimi },
   global: { markdown: catalog.globalDoc },
   aihubmix: {

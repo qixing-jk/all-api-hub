@@ -62,6 +62,7 @@ const budgets = {
   [SITE_TYPES.RELAYFOR]: fallback,
   [SITE_TYPES.REQUESTY]: fallback,
   [SITE_TYPES.OPENROUTER]: fallback,
+  [SITE_TYPES.TRUSTED_ROUTER]: fallback,
   [SITE_TYPES.OMNIROUTE]: fallback,
   [SITE_TYPES.GPT_LOAD]: fallback,
   [SITE_TYPES.MAGPIE]: fallback,

@@ -767,6 +767,7 @@
         "edit": "Chỉnh sửa khóa API"
       },
       "totalQuotaUsd": "Tổng hạn mức (USD)",
+      "trustedRouterLimitHelp": "0 sẽ chặn chi tiêu; để trống nghĩa là không giới hạn. Giới hạn ngày, tuần và tháng đặt lại theo UTC, tuần bắt đầu từ thứ Hai. Để gỡ một giới hạn đã lưu, hãy dùng bảng điều khiển TrustedRouter.",
       "unlimitedCount": "Không giới hạn lượt gọi",
       "unlimitedCountHelp": "Khi tắt, khóa sẽ dừng khi hết số lượt còn lại; số lượt và số dư được tính riêng.",
       "unsaved": {
