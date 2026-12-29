@@ -23,7 +23,7 @@
 
 1. 点击同一张凭据卡片右下方的 **导出** 图标（向上箭头），在 **聊天客户端** 下选择 **在 Cherry Studio 中使用**。
 
-   ![API 凭据卡片的导出菜单，聊天客户端下的第一项是在 Cherry Studio 中使用](./static/image/export-to-cherry-studio/all-api-hub-export-menu-zh.webp)
+   ![API 凭据卡片的导出菜单，聊天客户端下的第一项是在 Cherry Studio 中使用](./static/image/export-to-cherry-studio/all-api-hub-export-menu.png)
 
 2. 如果浏览器询问是否打开 Cherry Studio，允许本次打开。
 3. 在 Cherry Studio 中核对 **服务商名称**、**服务商 ID** 和 **基础 URL**，确认密钥会发往预期地址后点击 **添加**。如果在浏览器或 Cherry Studio 中取消，可以回到凭据卡片重新导出。

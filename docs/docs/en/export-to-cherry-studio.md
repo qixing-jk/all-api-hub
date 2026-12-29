@@ -23,7 +23,7 @@ Only allow a trusted copy of Cherry Studio Desktop to open the import link. Keep
 
 1. Click the **Export** icon (up arrow) at the bottom right of the same credential card. Under **Chat clients**, select **Use in Cherry Studio**.
 
-   ![Credential card export menu with Use in Cherry Studio listed first under Chat clients](../static/image/en/export-to-cherry-studio/all-api-hub-export-menu-en.webp)
+   ![Credential card export menu with Use in Cherry Studio listed first under Chat clients](../static/image/en/export-to-cherry-studio/all-api-hub-export-menu.png)
 
 2. If your browser asks to open Cherry Studio, allow it for this attempt.
 3. In Cherry Studio, review the **Provider Name**, **Provider ID**, and **Base URL**. Verify where the key will be sent, then click **Add**. If you cancel in your browser or Cherry Studio, you can export again from the credential card.

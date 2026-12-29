@@ -5,7 +5,7 @@
 このガイドでは OpenAI Chat Completions に対応したサービスを例に、All API Hub 4.17.0 と Cherry Studio 2.2.12 の操作を紹介します。Lab Qwen はローカル環境のサンプルです。ご自身のサービスの Base URL と API キーを使用してください。API テスト、モデルチェック、チャットでクレジットを消費する場合があります。
 
 ::: tip スクリーンショットについて
-このページには英語 UI のスクリーンショットを使用しています。手順内の太字ラベルは Cherry Studio 2.2.12 の日本語リソースに基づきます。
+Cherry Studio のスクリーンショットは英語 UI です。手順内の太字ラベルは Cherry Studio 2.2.12 の日本語リソースに基づきます。
 :::
 
 ## 準備
@@ -27,7 +27,7 @@
 
 1. 同じ認証情報カードの右下にある上向き矢印の **エクスポート** をクリックします。**チャットクライアント** の **Cherry Studio で使う** を選択します。
 
-   ![英語 UI の認証情報カードにあるエクスポートメニュー。Chat clients の先頭に Use in Cherry Studio が表示されています。](../static/image/ja/export-to-cherry-studio/all-api-hub-export-menu-en.webp)
+   ![認証情報カードのエクスポートメニュー。「チャットクライアント」の先頭に「Cherry Studio で使う」が表示されています。](../static/image/ja/export-to-cherry-studio/all-api-hub-export-menu.png)
 
 2. ブラウザーが Cherry Studio を開くか確認した場合は、今回の起動を許可します。
 3. Cherry Studio で **プロバイダー名**、**プロバイダー ID**、**APIホスト** を確認します。API キーが想定したアドレスに送信されることを確かめて **追加** をクリックします。ブラウザーまたは Cherry Studio でキャンセルした場合は、認証情報カードからもう一度エクスポートできます。
