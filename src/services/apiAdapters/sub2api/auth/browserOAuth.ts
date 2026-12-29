@@ -95,6 +95,35 @@ export function createSub2ApiOAuthFlow(input: {
           }
         : { status: BROWSER_OAUTH_COMPLETION_STATUS.Invalid }
     },
+    ...(input.provider === "linuxdo"
+      ? {
+          authorizationInteraction: {
+            action: RuntimeActionIds.ContentApproveLinuxDoOAuth,
+            isInteractionUrl(current: URL, requested: URL) {
+              // The prepare response is the deployment's own exact start
+              // route. The browser then follows the server's redirect to
+              // LinuxDO. Bind that final page to the verified callback and
+              // required OAuth parameters; the backend owns client_id/state.
+              return (
+                requested.href ===
+                  buildSub2ApiOAuthStartUrl(
+                    input.origin,
+                    input.provider,
+                    input.requestId,
+                  ) &&
+                current.protocol === "https:" &&
+                current.origin === "https://connect.linux.do" &&
+                current.pathname === "/oauth2/authorize" &&
+                current.searchParams.get("response_type") === "code" &&
+                current.searchParams.get("redirect_uri") ===
+                  `${input.origin}/api/v1/auth/oauth/${input.provider}/callback` &&
+                Boolean(current.searchParams.get("client_id")) &&
+                Boolean(current.searchParams.get("state"))
+              )
+            },
+          },
+        }
+      : {}),
     isAuthorizationUrl(url) {
       // Only navigate to the site's selected backend start route. The backend
       // owns the subsequent IdP redirect, so no client ID/state is fabricated here.

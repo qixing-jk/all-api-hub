@@ -7,6 +7,7 @@ import {
   readIdentityStorageRecord,
   readIdentityStorageString,
 } from "~/services/accountBrowserSession/localIdentityState"
+import { LOXO_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
 import {
   clearSub2ApiBrowserSession,
   readSub2ApiBrowserToken,
@@ -92,6 +93,7 @@ async function requestApi(path: string, options: RequestInit = {}) {
   if (!response.ok) {
     throw BrowserOAuthRequestError.fromMutationRisk(
       response.status >= 500 && mutates,
+      response.status,
     )
   }
   let body: unknown
@@ -154,10 +156,41 @@ export function handlePrepareSub2ApiOAuth(
     const refreshToken = readIdentityStorageString(
       SUB2API_AUTH_STORAGE_KEYS.refreshToken,
     )
-    await requestApi(SUB2API_AUTH_LOGOUT_ENDPOINT, {
-      method: "POST",
-      body: JSON.stringify(refreshToken ? { refresh_token: refreshToken } : {}),
-    })
+    try {
+      await requestApi(SUB2API_AUTH_LOGOUT_ENDPOINT, {
+        method: "POST",
+        body: JSON.stringify(
+          refreshToken ? { refresh_token: refreshToken } : {},
+        ),
+      })
+    } catch (error) {
+      // The account page is already signed out. lOXO's deployed logout route
+      // can answer 502 for an anonymous request, while its public OAuth start
+      // still works and enforces the provider's own verification. Only ignore
+      // this exact no-credential case; an existing browser session must never
+      // proceed after an unconfirmed logout, and network loss stays uncertain.
+      const anonymous =
+        location.origin === LOXO_ORIGIN &&
+        provider === "linuxdo" &&
+        !refreshToken &&
+        !readSub2ApiBrowserToken().token &&
+        !readIdentityStorageString(SUB2API_AUTH_STORAGE_KEYS.authUser)
+      const confirmedServerFailure =
+        error instanceof BrowserOAuthRequestError &&
+        (error.reason === "request_failed" || error.reason === "uncertain") &&
+        typeof error.responseStatus === "number" &&
+        error.responseStatus >= 500
+      const confirmedClientFailure =
+        error instanceof BrowserOAuthRequestError &&
+        error.reason === "request_failed" &&
+        typeof error.responseStatus === "number"
+      // A lost transport response has no responseStatus and stays uncertain.
+      // Only an actually received failure for an already-anonymous browser
+      // may proceed to the site's public OAuth start. Any persisted token,
+      // refresh credential or session user keeps the original strict behavior.
+      if (!anonymous || !(confirmedServerFailure || confirmedClientFailure))
+        throw error
+    }
     clearSub2ApiBrowserSession()
     sessionStorage.removeItem(EMAIL_PROVIDER_KEY)
     // OAuthCallbackView.vue also supports provider callbacks arriving at the

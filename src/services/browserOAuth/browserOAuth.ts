@@ -160,6 +160,7 @@ async function waitForAuthorization<Evidence>(
   const { authorizationGuard: guard, authorizationInteraction: interaction } =
     flow
   let approvalSent = false
+  let interactionUrl: URL | undefined
   const timeout = await session.waitForProtectedRedirect({
     timeoutMs:
       input.attended === false ? UNATTENDED_TIMEOUT_MS : INTERACTIVE_TIMEOUT_MS,
@@ -172,10 +173,15 @@ async function waitForAuthorization<Evidence>(
     isComplete: (url) => flow.isCompletionUrl(url, input.origin),
     stageFor(url) {
       if (approvalSent) return
-      if (interaction)
-        return interaction.isInteractionUrl(url, authorizationUrl)
-          ? LOGIN_REDIRECT_STAGES.Provider
-          : undefined
+      if (interaction) {
+        interactionUrl = undefined
+        if (interaction.isInteractionUrl(url, authorizationUrl)) {
+          // Sub2API starts at the site and redirects to the bound provider URL.
+          interactionUrl = url
+          return LOGIN_REDIRECT_STAGES.Provider
+        }
+        if (!guard.isAuthorizationRedirect) return
+      }
       if (
         url.href === authorizationUrl.href ||
         guard.isAuthorizationRedirect?.(url)
@@ -185,15 +191,15 @@ async function waitForAuthorization<Evidence>(
           : LOGIN_REDIRECT_STAGES.Provider
     },
     async onReady(signal) {
-      if (!interaction || approvalSent) return
+      if (!interaction || !interactionUrl || approvalSent) return
       approvalSent = true
       try {
         const response = await session.sendAuthorizationAction(
           interaction.action,
-          authorizationUrl.href,
+          interactionUrl.href,
           signal,
           {
-            authorizationUrl: authorizationUrl.href,
+            authorizationUrl: interactionUrl.href,
           },
           guard.approvalMayCheckIn
             ? BROWSER_LOGIN_FAILURE_REASONS.AuthorizationUnconfirmed

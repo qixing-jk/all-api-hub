@@ -578,4 +578,59 @@ describe("Sub2API OAuth protocol", () => {
     expect(localStorage.getItem("auth_token")).toBe("another-tab-access")
     expect(sessionStorage.getItem(flowKey)).toBeNull()
   })
+
+  it("proceeds to public LinuxDO start on lOXO when logout returns HTTP 502 for an already-anonymous browser", async () => {
+    const loxoOrigin = "https://loxo.cc"
+    vi.stubGlobal("location", new URL("/login", loxoOrigin))
+    fetchMock
+      .mockReset()
+      .mockResolvedValueOnce(json(enabledSettings))
+      .mockResolvedValueOnce(new Response("Bad Gateway", { status: 502 }))
+
+    const prepared = await invoke(handlePrepareSub2ApiOAuth, {
+      origin: loxoOrigin,
+      loginProvider: "linuxdo",
+    })
+    expect(prepared).toMatchObject({
+      success: true,
+      authorizationUrl: expect.stringContaining(
+        "https://loxo.cc/api/v1/auth/oauth/linuxdo/start",
+      ),
+    })
+  })
+
+  it("retains logout uncertainty on lOXO when local credentials exist or the transport response is lost", async () => {
+    const loxoOrigin = "https://loxo.cc"
+    vi.stubGlobal("location", new URL("/login", loxoOrigin))
+
+    storeSession("existing-access")
+    fetchMock
+      .mockReset()
+      .mockResolvedValueOnce(json(enabledSettings))
+      .mockResolvedValueOnce(new Response("Bad Gateway", { status: 502 }))
+    expect(
+      await invoke(handlePrepareSub2ApiOAuth, {
+        origin: loxoOrigin,
+        loginProvider: "linuxdo",
+      }),
+    ).toEqual({
+      success: false,
+      reason: "uncertain",
+    })
+
+    localStorage.clear()
+    fetchMock
+      .mockReset()
+      .mockResolvedValueOnce(json(enabledSettings))
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+    expect(
+      await invoke(handlePrepareSub2ApiOAuth, {
+        origin: loxoOrigin,
+        loginProvider: "linuxdo",
+      }),
+    ).toEqual({
+      success: false,
+      reason: "uncertain",
+    })
+  })
 })
