@@ -1410,9 +1410,26 @@ for (const width of [320, 390, 1440]) {
               Math.min(...coreBoxes.map((box) => box!.y)),
             "Desktop balance, consumption and income retain their compact shared row",
           ).toBeLessThan(36)
-          const siteDayBox = await summary
-            .getByRole("group", { name: "Usage by site day", exact: true })
-            .boundingBox()
+          const siteDay = summary.getByRole("region", {
+            name: "Usage by site day",
+            exact: true,
+          })
+          const siteDayBox = await siteDay.boundingBox()
+          const filterRight = await page
+            .getByTestId("account-filter-disabled")
+            .evaluate((element) => element.getBoundingClientRect().right)
+          for (const target of [
+            siteDay,
+            siteDay.getByRole("listitem"),
+            siteDay.getByText("12 Credits", { exact: true }),
+          ]) {
+            const right = await target.evaluate(
+              (element) => element.getBoundingClientRect().right,
+            )
+            expect
+              .soft(right, `${target} aligns with the filters`)
+              .toBeCloseTo(filterRight, 0)
+          }
           expect(siteDayBox!.y).toBeGreaterThanOrEqual(
             Math.max(...coreBoxes.map((box) => box!.y + box!.height)),
           )

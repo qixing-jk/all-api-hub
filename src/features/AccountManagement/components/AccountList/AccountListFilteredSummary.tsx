@@ -41,7 +41,7 @@ export function AccountListFilteredSummary({
       aria-label={t("account:filter.summary", {
         count: sites.length,
       })}
-      className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-2 border-t border-border/60 bg-card px-3 py-1 text-xs text-muted-foreground sm:px-4 dark:bg-background [@container(min-width:40rem)]:grid-cols-[auto_minmax(0,1fr)_auto] [@container(min-width:56rem)]:grid-cols-[auto_auto_auto] [@container(min-width:56rem)]:items-baseline [@container(min-width:56rem)]:justify-start [@container(min-width:56rem)]:gap-x-3"
+      className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-2 border-t border-border/60 bg-card px-3 py-1 text-xs text-muted-foreground sm:px-4 dark:bg-background [@container(min-width:40rem)]:grid-cols-[auto_minmax(0,1fr)_auto] [@container(min-width:56rem)]:grid-cols-[auto_auto_1fr] [@container(min-width:56rem)]:items-baseline [@container(min-width:56rem)]:gap-x-3"
     >
       <span className="self-center [@container(min-width:56rem)]:self-baseline">
         {t("account:filter.summary", {
