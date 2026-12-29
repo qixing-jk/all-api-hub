@@ -6,11 +6,11 @@
 
 ## 开始之前
 
-在同一台电脑上[安装 All API Hub](../get-started.md)和 Cherry Studio 桌面端，并准备好服务商提供的 Base URL 和 API 密钥。
+在同一台电脑上[安装 All API Hub](./get-started.md)和 Cherry Studio 桌面端，并准备好服务商提供的 Base URL 和 API 密钥。
 
 ## 保存并测试 API 凭据
 
-1. 打开 All API Hub 设置，在左侧进入[**API 凭据库**](../api-credential-profiles.md)。已有凭据可以直接复用。需要新建时，点击 **添加 API 凭据**，填写名称，选择 **OpenAI 兼容**，输入 Base URL 和密钥后保存。
+1. 打开 All API Hub 设置，在左侧进入[**API 凭据库**](./api-credential-profiles.md)。已有凭据可以直接复用。需要新建时，点击 **添加 API 凭据**，填写名称，选择 **OpenAI 兼容**，输入 Base URL 和密钥后保存。
 2. 在凭据卡片上点击 **测试 API**。运行 **模型列表**，选中想用的模型，再运行 **文本生成**。记下能正常回复的模型，稍后在 Cherry Studio 中添加。
 
 如果返回 `401`，关闭测试窗口，编辑凭据，核对密钥、Base URL 和接口类型，保存后重试。
@@ -23,7 +23,7 @@
 
 1. 点击同一张凭据卡片右下方的 **导出** 图标（向上箭头），在 **聊天客户端** 下选择 **在 Cherry Studio 中使用**。
 
-   ![API 凭据卡片的导出菜单，聊天客户端下的第一项是在 Cherry Studio 中使用](../static/image/cherry-studio/all-api-hub-export-menu-zh.webp)
+   ![API 凭据卡片的导出菜单，聊天客户端下的第一项是在 Cherry Studio 中使用](./static/image/export-to-cherry-studio/all-api-hub-export-menu-zh.webp)
 
 2. 如果浏览器询问是否打开 Cherry Studio，允许本次打开。
 3. 在 Cherry Studio 中核对 **服务商名称**、**服务商 ID** 和 **基础 URL**，确认密钥会发往预期地址后点击 **添加**。如果在浏览器或 Cherry Studio 中取消，可以回到凭据卡片重新导出。
@@ -38,7 +38,7 @@
 
 1. 在 Cherry Studio 中打开 **设置 → 模型服务**，选择刚导入的服务商。新建服务商使用 OpenAI Chat Completions，密钥已保存，模型列表仍为空。
 
-   ![Cherry Studio 中的 Lab Qwen 服务商，密钥已保存，空的模型列表旁有同步模型按钮](../static/image/cherry-studio/all-api-hub-provider-zh.webp)
+   ![Cherry Studio 中的 Lab Qwen 服务商，密钥已保存，空的模型列表旁有同步模型按钮](./static/image/export-to-cherry-studio/all-api-hub-provider-zh.webp)
 
 2. 点击 **同步模型**，找到刚才测试过的模型，点击对应行的 **+**，然后关闭列表。如果服务商不提供模型列表，可点击 **同步模型** 旁的 **+**，根据表单填写服务商提供的模型 ID 等信息。
 3. 如果右上角的服务商开关仍处于关闭状态，打开它。点击 **检测**，核对模型后点击 **开始**，等待显示“连接成功”。
@@ -56,5 +56,5 @@
 
 ## 相关文档
 
-- [API 凭据库](../api-credential-profiles.md)
-- [快速导出站点配置](../quick-export.md)
+- [API 凭据库](./api-credential-profiles.md)
+- [快速导出站点配置](./quick-export.md)

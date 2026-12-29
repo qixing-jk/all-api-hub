@@ -68,7 +68,6 @@ export default defineUserConfig({
               '/account-management',
               '/service-guides',
               '/service-guides/suixiang',
-              '/service-guides/cherry-studio',
               '/api-credential-profiles',
               '/key-management',
               '/bookmark-management',
@@ -106,6 +105,7 @@ export default defineUserConfig({
               '/ldoh-site-lookup',
               '/supported-export-tools',
               '/quick-export',
+              '/export-to-cherry-studio',
             ]
           },
           {
@@ -168,7 +168,6 @@ export default defineUserConfig({
               '/en/account-management',
               '/en/service-guides',
               '/en/service-guides/suixiang',
-              '/en/service-guides/cherry-studio',
               '/en/api-credential-profiles',
               '/en/key-management',
               '/en/bookmark-management',
@@ -206,6 +205,7 @@ export default defineUserConfig({
               '/en/ldoh-site-lookup',
               '/en/supported-export-tools',
               '/en/quick-export',
+              '/en/export-to-cherry-studio',
             ]
           },
           {
@@ -305,6 +305,7 @@ export default defineUserConfig({
               '/ja/ldoh-site-lookup',
               '/ja/supported-export-tools',
               '/ja/quick-export',
+              '/ja/export-to-cherry-studio',
             ]
           },
           {
