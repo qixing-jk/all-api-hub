@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process"
-import { readFileSync } from "node:fs"
+import { readFileSync, realpathSync } from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { parseEnv } from "node:util"
@@ -108,7 +108,11 @@ export function findPrimaryWorktree(cwd) {
     const firstRecord = output.split("\0\0")[0].split("\0")
     if (firstRecord.includes("bare")) return null
     const worktree = firstRecord.find((line) => line.startsWith("worktree "))
-    return worktree ? path.resolve(worktree.slice("worktree ".length)) : null
+    if (!worktree) return null
+    const primary = path.resolve(worktree.slice("worktree ".length))
+    // Git resolves directory symlinks (for example macOS /var -> /private/var).
+    // The same checkout must not be loaded again as a shared credential source.
+    return realpathSync(primary) === realpathSync(cwd) ? cwd : primary
   } catch {
     // Archives, ordinary checkout copies and machines without Git remain usable.
     return null
