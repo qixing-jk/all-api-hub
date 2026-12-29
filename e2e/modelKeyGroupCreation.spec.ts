@@ -1,3 +1,5 @@
+import type { Locator } from "@playwright/test"
+
 import { SITE_TYPES } from "~/constants/siteType"
 import { KEY_MANAGEMENT_TEST_IDS as keys } from "~/features/KeyManagement/testIds"
 import { MODEL_LIST_TEST_IDS as ids } from "~/features/ModelList/testIds"
@@ -13,6 +15,8 @@ import {
   readClipboardWrites,
 } from "~~/e2e/utils/exportOutput"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 
 test.use({ isolatedProfile: true })
 test.describe.configure({ mode: "parallel" })
@@ -159,11 +163,23 @@ for (const scenario of scenarios) {
   const limits = "limits" in scenario ? scenario.limits : undefined
   test(`model keys on ${site} from ${entry} use the effective model group`, async ({
     context,
+    extensionDir,
     page,
     extensionId,
   }, testInfo) => {
+    const capturePanel = (panel: Locator, state: string) =>
+      captureVisualViews({
+        page,
+        extensionDir,
+        ready: panel,
+        captureTarget: panel,
+        id: `model-key-${site}-${entry.replaceAll(" ", "-")}-${state}`,
+        useConfiguredViews: !state.endsWith("-narrow"),
+      })
     const writes: (number | string)[] = []
     let personalReads = 0
+    let pendingPreparationIdentities = 0
+    const editorGroupsRead = createDeferred<void>()
     const events: string[] = []
     const rows: Record<string, unknown>[] = []
     const sub = site === SITE_TYPES.SUB2API
@@ -235,18 +251,17 @@ for (const scenario of scenarios) {
       }
       if (path === inventory + "/41") return reply(rows[0])
       if (path === "/api/me" || path === "/api/user/self") {
-        // The editor has read vip and requested its directory. The next
-        // identity check runs immediately before the inherited write.
+        if (pendingPreparationIdentities === 1) await editorGroupsRead.promise
+        const snapshot = { ...user }
+        if (pm) events.push(`identity=${snapshot.group}`)
         if (
-          entry === entries.DuringQuick &&
-          personalReads >= 2 &&
-          user.group === "vip"
+          pendingPreparationIdentities > 0 &&
+          --pendingPreparationIdentities === 0
         ) {
           user.group = "base"
           events.push("account changed before write")
         }
-        if (pm) events.push(`identity=${user.group}`)
-        return reply(user)
+        return reply(snapshot)
       }
       if (path === "/api/pricing") {
         if (pm)
@@ -291,6 +306,7 @@ for (const scenario of scenarios) {
           return reply(null)
         }
         events.push("editor groups=base,vip")
+        editorGroupsRead.resolve()
         return reply([
           { name: "base", ratio: 1 },
           { name: "vip", ratio: 2 },
@@ -344,10 +360,7 @@ for (const scenario of scenarios) {
     } else await card.click()
     await expect(quick).toBeEnabled()
     await expect(page.getByText("Model data loaded successfully")).toBeHidden()
-    await dialog.screenshot({
-      path: testInfo.outputPath("start.png"),
-      animations: "disabled",
-    })
+    await capturePanel(dialog, "start")
     if (candidateOnly || site === SITE_TYPES.NEW_API)
       await expect(dialog).toContainText("preselected group")
     if (entry === entries.BeforeOpening || entry === entries.BeforeQuick) {
@@ -355,6 +368,11 @@ for (const scenario of scenarios) {
       events.push("account changed before editor")
     }
     const custom = dialog.getByRole("button", { name: "Create custom key" })
+    if (entry === entries.DuringQuick) {
+      // PM-API checks identity for groups, models and inheritance in parallel.
+      // Snapshot vip for all three, independent of the directory response order.
+      pendingPreparationIdentities = 3
+    }
     if (
       limits?.custom ||
       entry === entries.NullCustom ||
@@ -371,10 +389,7 @@ for (const scenario of scenarios) {
         await expect(custom).toBeEnabled()
         expect(writes).toEqual([])
         events.push("quick rejected without a write or editor")
-        await dialog.screenshot({
-          path: testInfo.outputPath("quick-rejected.png"),
-          animations: "disabled",
-        })
+        await capturePanel(dialog, "quick-rejected")
         await expect(dialog.getByRole("alert")).toContainText(
           "Create custom key",
         )
@@ -386,19 +401,13 @@ for (const scenario of scenarios) {
       if (entry === entries.NullQuick) {
         await expect(dialog).toContainText("temporarily unavailable")
         await expect(dialog).not.toContainText("Create failed:")
-        await dialog.screenshot({
-          path: testInfo.outputPath("failed.png"),
-          animations: "disabled",
-        })
+        await capturePanel(dialog, "failed")
         expect(writes).toEqual([])
         await quick.click()
       }
       if (entry === entries.NullCustom || entry === entries.NullSecond) {
         await expect(editor).toContainText("temporarily unavailable")
-        await editor.screenshot({
-          path: testInfo.outputPath("failed.png"),
-          animations: "disabled",
-        })
+        await capturePanel(editor, "failed")
         expect(writes).toEqual([])
         expect(personalReads).toBe(entry === entries.NullCustom ? 1 : 2)
         await editor.getByRole("button", { name: /Retry|Try again/i }).click()
@@ -426,10 +435,7 @@ for (const scenario of scenarios) {
           editor.getByRole("combobox", { name: /Group/ }),
         ).toContainText("No options available")
         await expect(submit).toBeDisabled()
-        await editor.screenshot({
-          path: testInfo.outputPath("unavailable.png"),
-          animations: "disabled",
-        })
+        await capturePanel(editor, "unavailable")
         await editor.getByRole("button", { name: "Cancel" }).click()
         await expect(editor).toHaveCount(0)
         expect(writes).toEqual([])
@@ -443,10 +449,7 @@ for (const scenario of scenarios) {
         await expect(name).toHaveValue("default key (auto)")
       }
       expect(writes).toEqual([])
-      await editor.screenshot({
-        path: testInfo.outputPath("choose.png"),
-        animations: "disabled",
-      })
+      await capturePanel(editor, "choose")
       const captureNarrow = async (state: string) => {
         const viewport = page.viewportSize()!
         await page.setViewportSize({ width: 420, height: 844 })
@@ -463,10 +466,7 @@ for (const scenario of scenarios) {
             ),
           )
           .toBe(true)
-        await editor.screenshot({
-          path: testInfo.outputPath(`${state}-narrow.png`),
-          animations: "disabled",
-        })
+        await capturePanel(editor, `${state}-narrow`)
         await page.setViewportSize(viewport)
       }
       if (entry === entries.Changed || entry === entries.Card || sub)
@@ -493,10 +493,7 @@ for (const scenario of scenarios) {
       )
       await expect(submit).toBeEnabled()
       expect(writes).toEqual([])
-      await editor.screenshot({
-        path: testInfo.outputPath("chosen.png"),
-        animations: "disabled",
-      })
+      await capturePanel(editor, "chosen")
       if (limits) {
         await page.setViewportSize({ width: 1280, height: 720 })
         const toggle = editor.getByRole("switch", { name: /Model Limits/ })
@@ -529,10 +526,7 @@ for (const scenario of scenarios) {
           events.push(state + (excluded ? ": warning" : ": match"))
           await expect(submit).toBeInViewport({ ratio: 1 })
           await expect(toggle).toBeInViewport()
-          await editor.screenshot({
-            path: testInfo.outputPath(state + ".png"),
-            animations: "disabled",
-          })
+          await capturePanel(editor, state)
           if (entry === entries.LimitsAddTarget && state !== "empty")
             await captureNarrow(state)
         }
@@ -585,10 +579,7 @@ for (const scenario of scenarios) {
       await expect(quick).toBeEnabled()
       await expect(copy).toHaveCount(0)
       expect(writes).toEqual([target])
-      await dialog.screenshot({
-        path: testInfo.outputPath("excluded.png"),
-        animations: "disabled",
-      })
+      await capturePanel(dialog, "excluded")
       events.push("reopened without compatible key")
     } else {
       await expect(copy).toBeEnabled()
@@ -598,10 +589,7 @@ for (const scenario of scenarios) {
       await expect(
         dialog.getByRole("combobox", { name: "Compatible key" }),
       ).toContainText(String(target || "vip"))
-      await dialog.screenshot({
-        path: testInfo.outputPath("reopened.png"),
-        animations: "disabled",
-      })
+      await capturePanel(dialog, "reopened")
       await copy.click()
       await expect.poll(() => readClipboardWrites(page)).toEqual([secret])
       expect(writes).toEqual([target])

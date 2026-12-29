@@ -1849,6 +1849,60 @@ describe("ModelKeyDialog", () => {
     ).toBeInTheDocument()
   })
 
+  it.each([
+    [
+      new AccountKeyResourceError({ code: failureCodes.InheritedGroupChanged }),
+      "modelList:keyDialog.quickGroupChanged",
+    ],
+    [
+      new AccountKeyResourceError({ code: failureCodes.Unavailable }),
+      "keyManagement:native.editor.feedback.unavailable",
+    ],
+    [new Error(" "), "messages:errors.unknown"],
+  ] as const)(
+    "explains a rejected quick creation with %s",
+    async (error, message) => {
+      fetchAccountTokensMock.mockResolvedValueOnce([])
+      prepareCreationMock.mockRejectedValueOnce(error)
+      const user = userEvent.setup()
+      render(
+        <ModelKeyDialog
+          isOpen
+          onClose={vi.fn()}
+          account={ACCOUNT}
+          modelId="gpt-4"
+          modelEnableGroups={["default"]}
+        />,
+      )
+      await user.click(
+        await screen.findByRole("button", {
+          name: "modelList:keyDialog.createKey",
+        }),
+      )
+      expect(await screen.findByText(message)).toBeVisible()
+      expect(createKeyMock).not.toHaveBeenCalled()
+    },
+  )
+
+  it("does not promise group recovery without effective group checks", async () => {
+    fetchAccountTokensMock.mockResolvedValueOnce([])
+    render(
+      <ModelKeyDialog
+        isOpen
+        onClose={vi.fn()}
+        account={{ ...ACCOUNT, siteType: SITE_TYPES.AIHUBMIX }}
+        modelId="gpt-4"
+        compatibleGroups={["vip"]}
+      />,
+    )
+    expect(
+      await screen.findByText("modelList:availability.unknownHint"),
+    ).toBeVisible()
+    expect(
+      screen.queryByText("modelList:keyDialog.groupRecovery"),
+    ).not.toBeInTheDocument()
+  })
+
   it("shows a create error when native preparation rejects the request", async () => {
     fetchAccountTokensMock.mockResolvedValueOnce([])
     prepareCreationMock.mockRejectedValueOnce(

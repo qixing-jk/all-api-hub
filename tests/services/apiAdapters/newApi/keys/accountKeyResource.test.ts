@@ -436,6 +436,22 @@ describe("New API account key resources", () => {
     },
   )
 
+  it("rejects an out-of-scope draft even when One API has no group selector", async () => {
+    const session = await createNewApiAccountKeyResources(
+      SITE_TYPES.ONE_API,
+    ).open({
+      account: { id: "account-1", siteType: SITE_TYPES.ONE_API },
+      request,
+    })
+    const editor = await session.openCreateEditor("account", undefined, {
+      allowedGroups: ["default"],
+    })
+    const draft = { ...editor.initialValues, group: "vip" }
+    expect(editor.validate(draft).valid).toBe(false)
+    await expect(editor.submit(draft)).rejects.toThrow()
+    expect(mockCreateApiToken).not.toHaveBeenCalled()
+  })
+
   it("checks model support against personal choices before a default write and on reopening", async () => {
     const session = await createNewApiAccountKeyResources(
       SITE_TYPES.NEW_API,

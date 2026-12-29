@@ -62,6 +62,27 @@ describe("sub2api key editor create payload", () => {
       expect(editor.buildCommand(selected).create.group_id).toBe(7)
     }
   })
+  it("preselects only a unique allowed ID when there is no preference", () => {
+    const single = createSub2ApiKeyEditor(
+      request,
+      undefined,
+      { allowedGroups: ["7"] },
+      choices,
+    )
+    expect(single.buildCommand(single.initialValues).create.group_id).toBe(7)
+    const multiple = createSub2ApiKeyEditor(
+      request,
+      undefined,
+      { allowedGroups: ["7", "8"] },
+      choices,
+    )
+    expect(multiple.validate(multiple.initialValues).valid).toBe(false)
+    expect(
+      multiple.buildCommand({ ...multiple.initialValues, group_id: "8" }).create
+        .group_id,
+    ).toBe(8)
+  })
+
   it("matches a known key rate by ID even when a different group is named like the ID", () => {
     const intent = { preferredGroup: "7", allowedGroups: ["7"] }
     const editor = createSub2ApiKeyEditor(request, undefined, intent, choices)

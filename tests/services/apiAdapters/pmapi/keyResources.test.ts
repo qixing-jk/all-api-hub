@@ -179,6 +179,22 @@ describe("PM-API key resources", () => {
     },
   )
 
+  it("maps an unattributed 403 to the provider availability failure", async () => {
+    server.use(
+      http.post(origin + "/api/tokens", () =>
+        HttpResponse.json(
+          { success: false, message: "Forbidden" },
+          { status: 403 },
+        ),
+      ),
+    )
+    mockTokens([])
+    const editor = await (await openSession()).openCreateEditor("account")
+    await expect(editor.submit(editor.initialValues)).rejects.toMatchObject({
+      failure: { code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.Unavailable },
+    })
+  })
+
   it("rechecks the inherited group against identity immediately before posting", async () => {
     let group = "Free"
     let writes = 0
