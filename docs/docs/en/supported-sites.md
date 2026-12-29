@@ -131,17 +131,6 @@ If you are looking for stable, efficient, and highly compatible AI relay service
   <hr>
 
   <section class="sponsor-item">
-    <a class="sponsor-logo" href="https://88api.net/sign-up?aff=XcTj">
-      <img src="../../../resources/partners/88api.jpg" alt="88API Token Aggregation Platform">
-    </a>
-    <p>
-      <strong>88API Token Aggregation Platform</strong> A one-stop multi-model API platform operated by a Hong Kong company for developers, creators, and AI application users. Its unified API connects text, image, speech, and video models for AI coding, translation, content creation, voiceovers, image generation, and video generation. Add and switch providers directly in CC Switch, with major international payment methods, invoicing, and stable enterprise services. <a href="https://88api.net/sign-up?aff=XcTj">Register through the dedicated link to receive bonus credits!</a>
-    </p>
-  </section>
-
-  <hr>
-
-  <section class="sponsor-item">
     <a class="sponsor-logo" href="https://noonoo.ai/login?aff=Y3u6">
       <img src="../../../resources/partners/noonoo-ai.jpg" alt="noonoo.ai">
     </a>
