@@ -20,9 +20,10 @@ import {
 } from "~/features/Verification/api/VerificationRequestProfile"
 import { ApiCheckBaseUrlHistoryPicker } from "~/features/WebAiApiCheck/content/history/ApiCheckBaseUrlHistoryPicker"
 import { ApiCheckCandidateButtons } from "~/features/WebAiApiCheck/content/modal/ApiCheckCandidateButtons"
-import type {
-  ApiCheckModalActions,
-  ApiCheckModalViewModel,
+import {
+  BASE_URL_EDIT_SOURCES,
+  type ApiCheckModalActions,
+  type ApiCheckModalViewModel,
 } from "~/features/WebAiApiCheck/content/modal/apiCheckModalTypes"
 import { WEB_AI_API_CHECK_TEST_IDS } from "~/features/WebAiApiCheck/content/testIds"
 import {
@@ -138,7 +139,9 @@ export function ApiCheckRequestConfiguration({
             kind="baseUrl"
             candidates={view.extractionMetadata?.candidates.baseUrls ?? []}
             currentValue={view.baseUrl}
-            onSelect={actions.updateBaseUrl}
+            onSelect={(value) =>
+              actions.updateBaseUrl(value, BASE_URL_EDIT_SOURCES.Candidate)
+            }
           />
         </div>
 
