@@ -43,7 +43,7 @@ const os = require("os"),
         p.kill()
       } catch {}
     }
-    await childExit
+    return childExit
   }
   const base = "http://127.0.0.1:" + port
   let ready = false
@@ -78,6 +78,9 @@ const os = require("os"),
     rows.push(rec)
     return { r, text }
   }
+  let artifact
+  let workspaceRemoved = false
+  let childResult
   try {
     if (ready) {
       await call("GET", "/api/modern/groups")
@@ -97,8 +100,8 @@ const os = require("os"),
       await call("GET", "/api/groups")
     }
     const stoppedAt = new Date().toISOString()
-    await stopChild()
-    const artifact = {
+    childResult = await stopChild()
+    artifact = {
       version: "v1.4.14",
       release: "https://github.com/tbphp/gpt-load/releases/tag/v1.4.14",
       workspace: home,
@@ -117,11 +120,11 @@ const os = require("os"),
       ),
       JSON.stringify(artifact, null, 2),
     )
-    console.log(
-      JSON.stringify({ ...artifact, workspaceRemoved: true }, null, 2),
-    )
   } finally {
-    await stopChild()
+    childResult ??= await stopChild()
     await rm(home, { recursive: true, force: true })
+    workspaceRemoved = true
   }
+  if (childResult?.error) throw childResult.error
+  console.log(JSON.stringify({ ...artifact, workspaceRemoved }, null, 2))
 })()
