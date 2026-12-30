@@ -270,8 +270,8 @@ export const trustedRouterAccountKeyResources =
     openConfig: async (input) => ({
       account: input.account,
       request: input.request,
-      // Single-key responses do not say which key the account signs in with, so
-      // the last verified answer has to survive an edit.
+      // Single-key responses do not say which key the account signs in with, and
+      // an edit runs in a session of its own that never lists the keys.
       currentKey: { hash: null as string | null },
     }),
     // A management key only reaches its own workspace.
@@ -301,11 +301,17 @@ export const trustedRouterAccountKeyResources =
         total: keys.length,
       }
     },
-    get: async (config, _scope, hash, options) =>
-      toRow(
-        await fetchTrustedRouterKey(requestWith(config.request, options), hash),
-        config.currentKey.hash,
-      ),
+    get: async (config, _scope, hash, options) => {
+      const request = requestWith(config.request, options)
+      const [key, currentKeyHash] = await Promise.all([
+        fetchTrustedRouterKey(request, hash),
+        config.currentKey.hash ??
+          // Editing must keep working without the "this account's key" mark.
+          fetchTrustedRouterCurrentKeyHash(request).catch(() => null),
+      ])
+      config.currentKey.hash = currentKeyHash
+      return toRow(key, currentKeyHash)
+    },
     toListFacts: facts,
     toDetailFacts: facts,
     createEditor: async (_config, _scope, _options, _inventory, intent) =>

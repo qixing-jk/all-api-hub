@@ -400,27 +400,32 @@ describe("TrustedRouter keys", () => {
     expect(body).toEqual({ limit_weekly: 3 })
   })
 
-  it("still marks the account's own key after it is edited", async () => {
+  it.each([
+    ["still marks the account's own key after an edit", 200, "confirmed"],
+    ["can edit a key when the current key is unknown", 500, "unknown"],
+  ])("%s", async (_label, currentKeyStatus, identity) => {
     const saved = key({ hash: "account-key", management: true })
     const url = `${API}/keys/account-key`
     server.use(
-      http.get(`${API}/keys`, () => HttpResponse.json({ data: [saved] })),
       http.get(`${API}/key`, () =>
-        HttpResponse.json({ data: { hash: "account-key" } }),
+        currentKeyStatus === 200
+          ? HttpResponse.json({ data: { hash: "account-key" } })
+          : apiError(currentKeyStatus, "Unavailable"),
       ),
       http.get(url, () => HttpResponse.json({ data: saved })),
       http.patch(url, () => HttpResponse.json({ data: saved })),
     )
-    const session = await openKeys()
-    const { items } = await session.list()
-    const editor = await session.openEditEditor(atIndex(items, 0).ref)
+    // The app opens a new session for each edit, so nothing was listed in it.
+    const editor = await (
+      await openKeys()
+    ).openEditEditor({ ...keyRef, resourceId: "account-key" })
     const result = await editor.submit({
       ...editor.initialValues,
       limit_weekly: 3,
     })
     // Losing the mark would drop the warning shown before deleting this key.
     expect(result).toMatchObject({
-      facts: { accountCredentialIdentity: { status: "confirmed" } },
+      facts: { accountCredentialIdentity: { status: identity } },
     })
   })
 

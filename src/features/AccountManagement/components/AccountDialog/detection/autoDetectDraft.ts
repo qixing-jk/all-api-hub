@@ -128,8 +128,9 @@ export function mergeAutoDetectRecoveryIntoDraft(params: {
     !sub2apiRefreshTokenPreferenceChanged
   const usesDefaultExchangeRate =
     !draft.exchangeRate.trim() &&
-    recoveryData.exchangeRate == null &&
-    policy.defaultExchangeRate !== undefined
+    policy.defaultExchangeRate !== undefined &&
+    (recoveryData.exchangeRate ?? policy.defaultExchangeRate) ===
+      policy.defaultExchangeRate
   const nextDraft: AccountDialogDraft = {
     ...draft,
     siteType: nextSiteType,
@@ -251,7 +252,10 @@ export function buildDraftFromAutoDetectResult(params: {
           ? ""
           : draft.exchangeRate,
     ...(!keepsExchangeRate && resultData.exchangeRate
-      ? { exchangeRateAutomatic: false }
+      ? {
+          exchangeRateAutomatic:
+            resultData.exchangeRate === policy.defaultExchangeRate,
+        }
       : {}),
     siteType: nextSiteType,
     authType:
