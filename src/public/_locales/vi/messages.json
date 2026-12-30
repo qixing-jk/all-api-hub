@@ -1,9 +1,9 @@
 {
   "manifest_name": {
-    "message": "All API Hub - Trình quản lý tài sản AI tất cả trong một"
+    "message": "All API Hub - Quản lý tài khoản AI và khóa API"
   },
   "manifest_description": {
-    "message": "Quản lý số dư/mức sử dụng, tự động điểm danh, xuất key một lần nhập cho các client phổ biến, kiểm tra API ngay trong trang, đồng bộ và chuyển hướng kênh/mô hình"
+    "message": "Số dư/dùng, so giá, tự check-in, xuất khóa 1 chạm cho client phổ biến, thử API trên trang, đồng bộ và chuyển hướng kênh/model."
   },
   "manifest_commands_sidebar_action": {
     "message": "Mở All API Hub trong thanh bên"

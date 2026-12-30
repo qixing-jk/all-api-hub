@@ -5,6 +5,8 @@ import {
   POPUP_PAGE_PATH,
   SIDEPANEL_PAGE_PATH,
 } from "~/constants/extensionPages"
+import { CURRENCIES } from "~/constants/money"
+import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import {
   ACCOUNT_MANAGEMENT_TEST_IDS,
   getAccountManagementListItemTestId,
@@ -16,6 +18,15 @@ import {
 } from "~/services/accounts/balanceSnapshot"
 import { balancePosition } from "~/services/amounts/balance"
 import { budgetConstraint } from "~/services/amounts/budgets"
+import {
+  ASSET_KINDS,
+  EVIDENCE_KINDS,
+  FINANCIAL_COVERAGE,
+  FINANCIAL_SETTLEMENT_STATUSES,
+  INCOME_CLASSIFICATIONS,
+  OBSERVATION_STATUSES,
+  SCOPE_SELECTION_KINDS,
+} from "~/services/amounts/financialConstants"
 import type { FinancialIncomeFact } from "~/services/amounts/income"
 import type { FinancialConsumptionFact } from "~/services/amounts/usage"
 import { STORAGE_KEYS } from "~/services/core/storageKeys"
@@ -1014,6 +1025,97 @@ test("keeps native balance rows readable and uses available width without repeat
   }
 })
 
+test.describe("localized account periods", () => {
+  test.use({ locale: "en-US", timezoneId: "Asia/Singapore" })
+
+  test("uses the app language for full and partial days in filtered totals", async ({
+    page,
+    context,
+    extensionId,
+  }) => {
+    await stubLlmMetadataIndex(context)
+    await forceExtensionLanguage(page, "zh-CN")
+    const worker = await getServiceWorker(context)
+    const start = Date.parse("2026-12-30T00:00:00+08:00")
+    const now = Date.parse("2026-12-30T13:45:00+08:00")
+    const end = Date.parse("2026-12-31T00:00:00+08:00")
+    await page.clock.setFixedTime(now)
+    const scope = accountBalanceScope({
+      baseUrl: "https://period.invalid",
+      accountId: "period",
+    })
+    scope.keys =
+      scope.models =
+      scope.projects =
+      scope.groups =
+        { kind: SCOPE_SELECTION_KINDS.All }
+    const fact = {
+      scope,
+      asset: { kind: ASSET_KINDS.Currency, code: CURRENCIES.USD },
+      amount: {
+        status: OBSERVATION_STATUSES.Known,
+        value: "2.13",
+        observedAt: now,
+        source: {
+          adapter: "fixture",
+          operation: "daily",
+          contractVersion: "1",
+          kind: EVIDENCE_KINDS.Reported,
+        },
+      },
+      window: { start, end, timeZone: "Asia/Singapore" },
+      coverage: FINANCIAL_COVERAGE.Complete,
+    } as const
+    await seedStoredAccounts(worker, [
+      createStoredAccount({
+        id: "period",
+        site_name: "Period example",
+        site_url: scope.authority,
+        account_info: {
+          settledConsumption: [
+            { ...fact, settlement: FINANCIAL_SETTLEMENT_STATUSES.Settled },
+          ],
+          reportedIncome: [
+            {
+              ...fact,
+              amount: { ...fact.amount, value: "8.65" },
+              window: { ...fact.window, end: now },
+              classification: INCOME_CLASSIFICATIONS.Grant,
+            },
+          ],
+        },
+      }),
+    ])
+    await seedUserPreferences(worker, {
+      showTodayCashflow: true,
+      autoRefresh: false,
+      currencyType: CURRENCIES.USD,
+    })
+    await page.goto(
+      `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#${MENU_ITEM_IDS.ACCOUNT}`,
+    )
+    await waitForExtensionRoot(page)
+    await page
+      .getByRole("textbox", { name: "搜索站点或账号" })
+      .fill("Period example")
+    const summary = page.getByRole("region", {
+      name: "共 1 个账号",
+      exact: true,
+    })
+    for (const [amount, range] of [
+      ["2.13", "12月30日全天"],
+      ["8.65", "12月30日 00:00 至 13:45"],
+    ] as const) {
+      await summary.getByText(`USD ${amount}`, { exact: true }).hover()
+      const hint = page.getByRole("tooltip")
+      await expect(hint).toContainText(`${range}（本地时间）`)
+      await expect(hint).not.toContainText(/GMT|Asia\/|12\/3/)
+      await page.mouse.move(0, 0)
+      await expect(hint).toHaveCount(0)
+    }
+  })
+})
+
 const testInUtc = test.extend({
   timezoneId: "UTC",
   viewport: { width: 390, height: 850 },
@@ -1170,7 +1272,8 @@ testInUtc(
     await expect(details).not.toContainText("0.123456789012345678")
     await expect(details).toContainText("12 Credits")
     await expect(details).toContainText("25 Credits")
-    await expect(details).toContainText("UTC")
+    await expect(details).toContainText("local time")
+    await expect(details).toContainText("Europe/Paris")
     const bounds = await details.boundingBox()
     expect(bounds!.width).toBeCloseTo((await row.boundingBox())!.width, 0)
     expect(
@@ -1253,7 +1356,9 @@ testInUtc(
       .getByRole("button", { name: "View details", exact: true })
       .click()
     await expect(observation).toContainText("0.123456789012345678")
-    await expect(observation).toContainText(window.timeZone)
+    await expect(observation).toContainText(
+      "Jan 18, 2026 00:00 – 12:00 (local time)",
+    )
     await captureVisualViews({
       page,
       ready: details,

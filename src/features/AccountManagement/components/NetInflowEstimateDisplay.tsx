@@ -5,7 +5,6 @@ import { NET_INFLOW_STATUSES } from "~/services/history/dailyBalanceHistory/netI
 import type { DisplaySiteData } from "~/types"
 import {
   formatBalanceSource,
-  formatBalanceWindow,
   getBalanceRoleLabel,
 } from "~/utils/core/balancePresentation"
 import { formatBalanceAmount } from "~/utils/core/money"
@@ -13,6 +12,7 @@ import {
   getNetInflowAssetLabel,
   getNetInflowReasonLabel,
 } from "~/utils/core/netInflowPresentation"
+import { formatObservationWindow } from "~/utils/core/observationWindow"
 
 import {
   COMPACT_FINANCIAL_AMOUNT,
@@ -103,13 +103,15 @@ export function NetInflowEstimateDisplay({
           </p>
           {item.reason && <p className="text-warning-text">{item.reason}</p>}
           {item.available &&
-            formatBalanceWindow(item.available.window, t, i18n.language).map(
-              (line) => (
-                <p key={line} className="text-muted-foreground">
-                  {line}
-                </p>
-              ),
-            )}
+            formatObservationWindow(
+              item.available.window,
+              t,
+              i18n.language,
+            ).map((line) => (
+              <p key={line} className="text-muted-foreground">
+                {line}
+              </p>
+            ))}
           <p className="text-muted-foreground">
             {formatBalanceSource(
               item.available?.source ?? item.position.amount.source,

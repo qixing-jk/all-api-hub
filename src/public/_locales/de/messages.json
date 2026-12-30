@@ -1,9 +1,9 @@
 {
   "manifest_name": {
-    "message": "All API Hub – Ihr All-in-One-Manager für KI-Ressourcen"
+    "message": "All API Hub – KI-Konten und API-Schlüssel"
   },
   "manifest_description": {
-    "message": "Kontostand/Nutzung, Auto-Check-ins, Schlüsselexport für Clients, API-Tests auf Webseiten sowie Kanal-/Modellsync und -umleitung"
+    "message": "Saldo/Nutzung, Preisvergleich, Auto-Check-in, API-Test im Tab, Export per Klick an gängige Clients, Kanal/Modell abgleichen/umleiten"
   },
   "manifest_commands_sidebar_action": {
     "message": "All API Hub in der Seitenleiste öffnen"

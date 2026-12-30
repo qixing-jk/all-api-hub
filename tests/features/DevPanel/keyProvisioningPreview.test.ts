@@ -294,7 +294,8 @@ describe("key provisioning preview plans", () => {
     for (const entry of plan.entries) {
       expect(entry.editor).toBeUndefined()
       await expect(entry.create()).resolves.toMatchObject({
-        facts: { status: "enabled" },
+        ref: { resourceId: expect.stringMatching(/^preview-/) },
+        facts: null,
       })
     }
   })

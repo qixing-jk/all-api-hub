@@ -1,9 +1,9 @@
 {
   "manifest_name": {
-    "message": "All API Hub - Tu gestor integral de activos de IA"
+    "message": "All API Hub - Cuentas de IA y claves de API"
   },
   "manifest_description": {
-    "message": "saldo/uso, check-in automático, exportación de claves con un clic a clientes populares, comprobaciones de API en la página, sincronización de canales/modelos y redirección"
+    "message": "Saldo/uso, compara precios, check-in automático, test API web, exporta claves a apps en 1 clic, sincroniza/redirige canales/modelos"
   },
   "manifest_commands_sidebar_action": {
     "message": "Abrir All API Hub en la barra lateral"

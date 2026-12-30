@@ -25,12 +25,12 @@ import type {
 import {
   formatBalanceScope,
   formatBalanceSource,
-  formatBalanceWindow,
 } from "~/utils/core/balancePresentation"
 import {
   formatBudgetAmount,
   formatBudgetConstraint,
 } from "~/utils/core/budgetPresentation"
+import { formatObservationWindow } from "~/utils/core/observationWindow"
 
 import { getFinancialHistoryPresentation } from "./financialHistoryPresentation"
 import { historyLifecycleStatuses } from "./financialHistorySelection"
@@ -58,6 +58,11 @@ export function FinancialHistoryRecords({
   const latest = observations[0]
   const showCurrentConstraint =
     item.allowance && !historyLifecycleStatuses.has(latest?.status ?? "")
+  // The projected allowance window repeats the reset shown in the plan summary.
+  const reportingWindow =
+    showCurrentConstraint && position.window
+      ? { ...position.window, resetsAt: undefined }
+      : position.window
   const previousPlan = ({ allowance }: FinancialHistoryObservation) =>
     allowance?.label && allowance.label !== item.allowance?.label ? (
       <span className="block [overflow-wrap:anywhere] text-muted-foreground">
@@ -199,7 +204,7 @@ export function FinancialHistoryRecords({
                           {observation.netInflow.partial && (
                             <>{t("keyManagement:financial.partial")} · </>
                           )}
-                          {formatBalanceWindow(
+                          {formatObservationWindow(
                             observation.netInflow.window,
                             t,
                             i18n.language,
@@ -223,7 +228,12 @@ export function FinancialHistoryRecords({
       )}
       {showCurrentConstraint && item.allowance && (
         <p className="text-xs text-muted-foreground">
-          {formatBudgetConstraint(item.allowance.constraint, t, false)}
+          {formatBudgetConstraint(
+            item.allowance.constraint,
+            t,
+            false,
+            i18n.language,
+          )}
         </p>
       )}
       {item.allowance?.validity.kind === BALANCE_VALIDITY_KINDS.Expires && (
@@ -240,11 +250,13 @@ export function FinancialHistoryRecords({
           {line}
         </p>
       ))}
-      {formatBalanceWindow(position.window, t, i18n.language).map((line) => (
-        <p key={line} className="text-xs text-muted-foreground">
-          {line}
-        </p>
-      ))}
+      {formatObservationWindow(reportingWindow, t, i18n.language).map(
+        (line) => (
+          <p key={line} className="text-xs text-muted-foreground">
+            {line}
+          </p>
+        ),
+      )}
       <FinancialObservationDetails>
         {showCurrentConstraint && item.allowance && (
           <p>{formatBudgetConstraint(item.allowance.constraint, t)}</p>

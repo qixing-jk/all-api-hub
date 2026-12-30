@@ -9,6 +9,7 @@ interface SiteAnnouncementsListProps {
   records: SiteAnnouncementRecord[]
   failedSourceKeys?: ReadonlySet<string>
   expandedIds: Set<string>
+  isMarkingRead: (recordId: string) => boolean
   navigationTargetId?: string
   onToggleExpanded: (record: SiteAnnouncementRecord) => void
   onMarkRead: (recordId: string) => void | Promise<void>
@@ -30,6 +31,7 @@ export function SiteAnnouncementsList({
   records,
   failedSourceKeys = new Set(),
   expandedIds,
+  isMarkingRead,
   navigationTargetId,
   onToggleExpanded,
   onMarkRead,
@@ -43,6 +45,7 @@ export function SiteAnnouncementsList({
       record={record}
       isHistoricalCache={failedSourceKeys.has(record.siteKey)}
       expanded={expandedIds.has(record.id)}
+      markingRead={isMarkingRead(record.id)}
       onToggleExpanded={onToggleExpanded}
       onMarkRead={onMarkRead}
     />

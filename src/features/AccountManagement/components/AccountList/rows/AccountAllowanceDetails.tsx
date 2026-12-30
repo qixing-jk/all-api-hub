@@ -20,13 +20,13 @@ import {
 import {
   formatBalanceScope,
   formatBalanceSource,
-  formatBalanceWindow,
 } from "~/utils/core/balancePresentation"
 import {
   formatAllowanceLabel,
   formatBudgetRules,
   getBudgetMetricLabel,
 } from "~/utils/core/budgetPresentation"
+import { formatObservationWindow } from "~/utils/core/observationWindow"
 import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
 import { FinancialObservationDetails } from "../../FinancialObservationDetails"
@@ -66,6 +66,7 @@ export function AccountAllowanceDetails({
         const window = budget.window
         const rules = formatBudgetRules(budget, t, true, {
           showStatus: !sharesRemainingObservation(budget, observation),
+          resetLocale: i18n.language,
         })
         const secondaryMetrics = getSecondaryMetrics(budget)
         const remainingOnly =
@@ -174,7 +175,7 @@ export function AccountAllowanceDetails({
             )}
             {(window.kind === BUDGET_WINDOW_KINDS.Rolling ||
               window.kind === BUDGET_WINDOW_KINDS.Periodic) &&
-              formatBalanceWindow(window.observation, t, i18n.language).map(
+              formatObservationWindow(window.observation, t, i18n.language).map(
                 (line) => <dd key={line}>{line}</dd>,
               )}
             {entry.validity.kind === BALANCE_VALIDITY_KINDS.Expires && (

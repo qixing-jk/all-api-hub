@@ -35,6 +35,7 @@ import {
 import { toggleDevUnlocked } from "~/utils/core/devMode"
 import { buildFinancialPeriodFact } from "~~/tests/test-utils/accountTodayStats"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
+import { expectedPeriodZone } from "~~/tests/test-utils/financialPeriod"
 import { createResourceTestI18n, testI18n } from "~~/tests/test-utils/i18n"
 import { act, render, screen, within } from "~~/tests/test-utils/render"
 
@@ -43,6 +44,7 @@ const t = ((key: string) => key) as TFunction
 const renderCard = (
   siteType: AccountSiteType,
   overrides: Partial<SiteAccount> = {},
+  translate = t,
 ) => {
   const account = buildSiteAccount({
     site_type: siteType,
@@ -57,10 +59,10 @@ const renderCard = (
     ...overrides,
   })
 
-  renderAccountCard(account)
+  renderAccountCard(account, translate)
 }
 
-const renderAccountCard = (account: SiteAccount) => {
+const renderAccountCard = (account: SiteAccount, translate = t) => {
   render(
     <DedupeAccountCard
       account={account}
@@ -75,7 +77,7 @@ const renderAccountCard = (account: SiteAccount) => {
       pinnedAccountIds={[]}
       detailsOpenByAccountId={{ [account.id]: true }}
       isWorking={false}
-      t={t}
+      t={translate}
       onKeepChange={vi.fn()}
       onToggleDetails={vi.fn()}
     />,
@@ -215,8 +217,8 @@ describe("DedupeAccountCard today statistics", () => {
         })
       }
       expect(within(details).getByText(stateLabel)).toBeVisible()
-      expect(details).toHaveTextContent(enAccount.financial.window)
-      expect(details).toHaveTextContent("UTC")
+      expect(details).toHaveTextContent(enAccount.financial.period)
+      expect(details).toHaveTextContent(expectedPeriodZone("UTC"))
       if (state === "reset")
         expect(details).toHaveTextContent(enAccount.financial.lastKnown)
       expect(
@@ -367,6 +369,12 @@ describe("DedupeAccountCard today statistics", () => {
     expect(screen.getByText(/13.1234567/)).toBeVisible()
   })
   it("shows native balances and settled amounts with their units and intervals", async () => {
+    // São Paulo skipped midnight on this date.
+    vi.setSystemTime(new Date(2018, 10, 4, 12))
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const i18n = await createResourceTestI18n({ en: { account: enAccount } })
     const start = new Date()
     start.setHours(0, 0, 0, 0)
     const scope = {
@@ -397,50 +405,58 @@ describe("DedupeAccountCard today statistics", () => {
         displayScale: 1,
       },
     })
-    renderCard(SITE_TYPES.NEW_API, {
-      id: "one",
-      account_info: {
-        ...buildSiteAccount().account_info,
-        quota: 999999,
-        balance: accountBalanceSnapshot(
-          scope,
-          [position],
-          Date.now(),
-          FINANCIAL_COVERAGE.Complete,
-        ),
-        settledConsumption: [
-          {
+    renderCard(
+      SITE_TYPES.NEW_API,
+      {
+        id: "one",
+        account_info: {
+          ...buildSiteAccount().account_info,
+          quota: 999999,
+          balance: accountBalanceSnapshot(
             scope,
-            asset: { kind: ASSET_KINDS.Currency, code: CURRENCIES.CNY },
-            amount: {
-              status: OBSERVATION_STATUSES.Known,
-              value: "1.23456789",
-              observedAt: Date.now(),
-              source,
+            [position],
+            Date.now(),
+            FINANCIAL_COVERAGE.Complete,
+          ),
+          settledConsumption: [
+            {
+              scope,
+              asset: { kind: ASSET_KINDS.Currency, code: CURRENCIES.CNY },
+              amount: {
+                status: OBSERVATION_STATUSES.Known,
+                value: "1.23456789",
+                observedAt: Date.now(),
+                source,
+              },
+              window: {
+                start: start.getTime(),
+                end: start.getTime() + 1000,
+                timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+              },
+              settlement: FINANCIAL_SETTLEMENT_STATUSES.Settled,
+              coverage: FINANCIAL_COVERAGE.Complete,
             },
-            window: {
-              start: start.getTime(),
-              end: start.getTime() + 1000,
-              timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-            },
-            settlement: FINANCIAL_SETTLEMENT_STATUSES.Settled,
-            coverage: FINANCIAL_COVERAGE.Complete,
-          },
-        ],
+          ],
+        },
       },
-    })
+      i18n.t,
+    )
     const balance = (
-      await screen.findByText("account:financial.details")
+      await screen.findByText(enAccount.financial.details)
     ).closest("dt")!.parentElement
     expect(balance).toHaveTextContent("9,007,199,254,740,993 Token")
     expect(balance).not.toHaveTextContent("999999")
     const consumption = screen
-      .getByText("account:dedupe.details.todayConsumption")
+      .getByText(enAccount.dedupe.details.todayConsumption)
       .closest("dt")!.parentElement
     expect(consumption).toHaveTextContent(/CNY\s*1.23456789/)
-    expect(consumption).not.toHaveTextContent("account:financial.legacy")
+    expect(consumption).not.toHaveTextContent(enAccount.financial.legacy)
+    const clock = new Intl.DateTimeFormat("en", {
+      timeStyle: "medium",
+      hourCycle: "h23",
+    })
     expect(consumption).toHaveTextContent(
-      Intl.DateTimeFormat().resolvedOptions().timeZone,
+      `${clock.format(start)} – ${clock.format(start.getTime() + 1000)} (local time)`,
     )
   })
   it("renders an ordinary record's user id in a secret-free credential group", async () => {

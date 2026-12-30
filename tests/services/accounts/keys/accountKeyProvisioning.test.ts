@@ -713,14 +713,14 @@ describe("interactive account key provisioning plans", () => {
     expect(nativeEditor.submit).toHaveBeenCalledTimes(2)
   })
 
-  it("returns confirmed creation even when the detail read fails", async () => {
+  it("returns confirmed automatic creation without a blocking detail read", async () => {
     const { session } = setup()
-    session.openCollection.mockRejectedValue(new Error("detail unavailable"))
     const plan = await prepareAccountKeyProvisioning(account, "all-groups")
     await expect(plan.entries[0]!.create()).resolves.toEqual({
       ref,
       facts: null,
     })
+    expect(session.openCollection).not.toHaveBeenCalled()
   })
 
   it.each([false, true])(

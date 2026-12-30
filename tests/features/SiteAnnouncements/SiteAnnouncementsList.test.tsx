@@ -39,6 +39,7 @@ function createListView({
       <SiteAnnouncementsList
         records={records}
         expandedIds={new Set()}
+        isMarkingRead={() => false}
         navigationTargetId={navigationTargetId}
         onToggleExpanded={vi.fn()}
         onMarkRead={vi.fn()}

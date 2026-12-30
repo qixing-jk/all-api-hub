@@ -23,9 +23,12 @@ import type { AccountUsageSummary, DisplaySiteData } from "~/types"
 import {
   formatBalanceScope,
   formatBalanceSource,
-  formatBalanceWindow,
 } from "~/utils/core/balancePresentation"
 import { formatCompactAssetAmount } from "~/utils/core/money"
+import {
+  formatObservationWindow,
+  observationZoneLabel,
+} from "~/utils/core/observationWindow"
 
 import { FinancialObservationDetails } from "../../FinancialObservationDetails"
 import { FinancialObservationTime } from "../../FinancialObservationTime"
@@ -282,7 +285,9 @@ function ConsumptionObservationRow({
           </Badge>
         )}
         {cost.window?.timeZone && (
-          <span className="text-muted-foreground">{cost.window.timeZone}</span>
+          <span className="text-muted-foreground">
+            {observationZoneLabel(cost.window.timeZone, t)}
+          </span>
         )}
         <Button
           type="button"
@@ -317,9 +322,11 @@ function ConsumptionObservationRow({
             </dd>
           </dl>
           <div className="space-y-1 break-words">
-            {formatBalanceWindow(cost.window, t, i18n.language).map((line) => (
-              <p key={line}>{line}</p>
-            ))}
+            {formatObservationWindow(cost.window, t, i18n.language).map(
+              (line) => (
+                <p key={line}>{line}</p>
+              ),
+            )}
             {cost.scope &&
               formatBalanceScope(cost.scope, t).map((line, index) => (
                 <p key={index}>{line}</p>
