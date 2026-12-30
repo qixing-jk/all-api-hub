@@ -602,6 +602,13 @@ for (const trigger of ["paste", "pause", "blur", "Enter"] as const) {
       })
       await expect(heading).toBeVisible()
       await expect(dialog.accessTokenInput).toBeFocused()
+      if (trigger === "Enter") {
+        // Clock commands span the context, including the temporary detection tab.
+        const detectionPage = context
+          .pages()
+          .find((tab) => tab !== site && tab.url().startsWith(origin + "/"))
+        await detectionPage?.waitForEvent("close")
+      }
       await pauseTokenEntryClock(page)
       if (trigger === "paste") {
         await pasteAccessToken(dialog.accessTokenInput, token)

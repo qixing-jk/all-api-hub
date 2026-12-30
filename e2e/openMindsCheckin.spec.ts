@@ -19,6 +19,7 @@ import {
   forceExtensionLanguage,
   installExtensionPageGuards,
   seedStoredAccounts,
+  seedTodayDailyRunTarget,
   seedUserPreferences,
   stubLlmMetadataIndex,
 } from "~~/e2e/utils/commonUserFlows"
@@ -140,6 +141,8 @@ for (const scenario of Object.values(SCENARIO)) {
       `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#${MENU_ITEM_IDS.ACCOUNT}`,
     )
     await waitForExtensionRoot(page)
+    // Keep the random daily alarm out of the no-probe check when only the UI advances.
+    if (scenario === SCENARIO.NextDay) await seedTodayDailyRunTarget(page)
     const row = page.getByTestId(getAccountManagementListItemTestId(id))
     const edit = async () => {
       await row.hover()
