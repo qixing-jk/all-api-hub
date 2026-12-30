@@ -33,6 +33,7 @@ const {
   createAlarmMock,
   getAlarmMock,
   getEnabledAccountsMock,
+  getAllAccountsOrThrowMock,
   getAccountByIdMock,
   hasAlarmsAPIMock,
   getPreferencesMock,
@@ -48,6 +49,7 @@ const {
   createAlarmMock: vi.fn(),
   getAlarmMock: vi.fn(),
   getEnabledAccountsMock: vi.fn(),
+  getAllAccountsOrThrowMock: vi.fn(),
   getAccountByIdMock: vi.fn(),
   hasAlarmsAPIMock: vi.fn(() => true),
   getPreferencesMock: vi.fn(),
@@ -75,6 +77,7 @@ vi.mock("~/utils/browser/alarms", async (importOriginal) => ({
 vi.mock("~/services/accounts/accountStorage/accountQueries", () => ({
   accountQueries: {
     getEnabledAccounts: getEnabledAccountsMock,
+    getAllAccountsOrThrow: getAllAccountsOrThrowMock,
     getAccountById: getAccountByIdMock,
   },
 }))
@@ -199,6 +202,7 @@ describe("siteAnnouncementScheduler", () => {
     notifySiteAnnouncementsMock.mockResolvedValue({ success: true })
     getAccountByIdMock.mockResolvedValue(null)
     getEnabledAccountsMock.mockResolvedValue([])
+    getAllAccountsOrThrowMock.mockImplementation(() => getEnabledAccountsMock())
   })
 
   it("initializes a six-hour alarm from preferences", async () => {
@@ -1621,7 +1625,7 @@ describe("siteAnnouncementScheduler", () => {
     })
   })
 
-  it("returns cached announcement status when enabled-account discovery fails", async () => {
+  it("returns cached status without marking sources unavailable when account storage cannot be read", async () => {
     getPreferencesMock.mockResolvedValue({
       siteAnnouncementNotifications: { enabled: false },
     })
@@ -1633,7 +1637,9 @@ describe("siteAnnouncementScheduler", () => {
       baseUrl: "https://example.com",
     })
     const cached = await siteAnnouncementStorage.getStatus()
-    getEnabledAccountsMock.mockRejectedValue(new Error("account store offline"))
+    getAllAccountsOrThrowMock.mockRejectedValue(
+      new Error("account store offline"),
+    )
 
     await expect(resolveSiteAnnouncementsGetStatusMessage()).resolves.toEqual({
       success: true,

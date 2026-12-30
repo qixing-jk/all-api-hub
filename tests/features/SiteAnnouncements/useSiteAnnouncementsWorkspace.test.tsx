@@ -3,7 +3,10 @@ import { beforeEach, expect, it, vi } from "vitest"
 
 import { useSiteAnnouncementsWorkspace } from "~/features/SiteAnnouncements/useSiteAnnouncementsWorkspace"
 import { SiteAnnouncementsMessageTypes } from "~/services/runtimeMessaging/messageTypes"
-import type { SiteAnnouncementRecordView } from "~/types/siteAnnouncements"
+import type {
+  SiteAnnouncementRecordView,
+  SiteAnnouncementStatusView,
+} from "~/types/siteAnnouncements"
 
 const mocks = vi.hoisted(() => ({ send: vi.fn() }))
 beforeEach(() => mocks.send.mockReset())
@@ -108,4 +111,88 @@ it("accepts legacy mark-all replies without numeric counts and reloads records",
       ([type]) => type === SiteAnnouncementsMessageTypes.ListRecords,
     ),
   ).toHaveLength(2)
+})
+
+it("retains the complete selected site scope when grouped source order changes after a check", async () => {
+  const source = (siteKey: string, accountId: string) =>
+    ({
+      siteKey,
+      siteName: "Shared site",
+      siteType: "new-api",
+      baseUrl: "https://shared.example.com",
+      accountId,
+      sourceScope: siteKey === "account-a" ? "account" : "site",
+      status: "never",
+      records: [],
+    }) as SiteAnnouncementStatusView
+  const sources = [
+    source("site-z", "site-account"),
+    source("account-a", "account"),
+  ]
+  const records = sources.map(
+    (item) =>
+      ({
+        id: item.siteKey,
+        title: item.siteKey,
+        siteKey: item.siteKey,
+        siteType: item.siteType,
+        siteName: item.siteName,
+        baseUrl: item.baseUrl,
+        accountId: item.accountId,
+        sourceScope: item.sourceScope,
+        content: "Message",
+        fingerprint: item.siteKey,
+        firstSeenAt: 1,
+        lastSeenAt: 1,
+        read: false,
+        canSyncRead: false,
+      }) as SiteAnnouncementRecordView,
+  )
+  let statusReadCount = 0
+  mocks.send.mockImplementation(async (type: string) => {
+    if (type === SiteAnnouncementsMessageTypes.GetStatus) {
+      statusReadCount += 1
+      return {
+        success: true,
+        data: statusReadCount === 1 ? sources : [...sources].reverse(),
+      }
+    }
+    if (type === SiteAnnouncementsMessageTypes.CheckNow)
+      return {
+        success: true,
+        data: { checked: 1, failed: 0, unsupported: 0 },
+      }
+    return {
+      success: true,
+      data: type === SiteAnnouncementsMessageTypes.ListRecords ? records : [],
+    }
+  })
+
+  const { result } = renderHook(() =>
+    useSiteAnnouncementsWorkspace({ pollingEnabled: false }),
+  )
+  await waitFor(() => expect(result.current.status).toHaveLength(2))
+  await act(async () => {
+    result.current.setSiteKey("site-z")
+  })
+  await waitFor(() => expect(result.current.siteKey).toBe("account-a"))
+  expect(result.current.totalCount).toBe(2)
+
+  await act(async () => {
+    await result.current.handleCheckAccounts([sources[0]!])
+  })
+  expect(statusReadCount).toBe(2)
+  expect(result.current.siteKey).toBe("account-a")
+  expect(result.current.totalCount).toBe(2)
+  await act(async () => {
+    await result.current.handleMarkAllRead()
+  })
+  expect(mocks.send).toHaveBeenCalledWith(
+    SiteAnnouncementsMessageTypes.MarkAllRead,
+    { siteKey: "site-z" },
+  )
+  expect(mocks.send).toHaveBeenCalledWith(
+    SiteAnnouncementsMessageTypes.MarkAllRead,
+    { siteKey: "account-a" },
+  )
 })

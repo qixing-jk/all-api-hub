@@ -124,6 +124,25 @@ describe("SiteAnnouncementCard", () => {
     ).not.toBeInTheDocument()
     expect(screen.getByText("Full body")).toBeInTheDocument()
   })
+  it("marks an announcement as historical when its latest source check failed", () => {
+    render(
+      <SiteAnnouncementCard
+        record={record}
+        expanded={false}
+        isHistoricalCache
+        onToggleExpanded={vi.fn()}
+        onMarkRead={vi.fn()}
+      />,
+      {
+        withReleaseUpdateStatusProvider: false,
+        withThemeProvider: false,
+        withUserPreferencesProvider: false,
+      },
+    )
+    expect(
+      screen.getByText("siteAnnouncements:badges.historicalCache"),
+    ).toBeVisible()
+  })
   it("declares controlled analytics metadata for card actions", () => {
     render(
       <SiteAnnouncementCard

@@ -93,6 +93,13 @@ export function buildSiteOptions(
     }
   }
 
+  for (const option of map.values()) {
+    const sourceKeys = option.sourceKeys ?? [option.value]
+    sourceKeys.sort((a, b) => a.localeCompare(b))
+    option.value = sourceKeys[0]!
+    if (option.sourceKeys) option.sourceKeys = sourceKeys
+  }
+
   return [...map.values()].sort((a, b) => {
     if (a.announcementCount !== b.announcementCount) {
       return b.announcementCount - a.announcementCount

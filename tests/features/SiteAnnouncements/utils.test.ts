@@ -130,9 +130,9 @@ describe("SiteAnnouncements utils", () => {
     const options = buildSiteOptions([record, accountRecord], [])
     expect(options).toHaveLength(1)
     expect(options[0]).toMatchObject({
-      value: record.siteKey,
+      value: "account:site",
       announcementCount: 2,
-      sourceKeys: [record.siteKey, "account:site"],
+      sourceKeys: ["account:site", record.siteKey],
     })
     expect(
       filterSiteAnnouncements([record, accountRecord], {
@@ -142,6 +142,29 @@ describe("SiteAnnouncements utils", () => {
       }),
     ).toHaveLength(2)
   })
+
+  it("keeps a grouped site's selection value stable when source order changes", () => {
+    const sources = [
+      {
+        ...record,
+        id: "a",
+        siteKey: "site-account",
+        sourceScope: "site" as const,
+      },
+      {
+        ...record,
+        id: "b",
+        siteKey: "account-source",
+        sourceScope: "account" as const,
+      },
+    ]
+    const first = buildSiteOptions(sources, [])[0]!
+    const second = buildSiteOptions([...sources].reverse(), [])[0]!
+
+    expect(second.value).toBe(first.value)
+    expect(second.sourceKeys).toEqual(first.sourceKeys)
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
   })

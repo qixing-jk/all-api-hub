@@ -130,7 +130,7 @@ export async function resolveSiteAnnouncementsGetStatusMessage(): Promise<
     }
     const [cached, accounts] = await Promise.all([
       siteAnnouncementStorage.getStatus(),
-      accountQueries.getEnabledAccounts().catch((error) => {
+      accountQueries.getAllAccountsOrThrow().catch((error) => {
         logger.warn("Failed to discover site announcement sources", error)
         return null
       }),
@@ -142,7 +142,7 @@ export async function resolveSiteAnnouncementsGetStatusMessage(): Promise<
     // Source discovery is read-only: unscanned accounts must be selectable even
     // when polling is off and historical records already populate the page.
     for (const { account, handler, siteKey } of resolveAnnouncementSources(
-      accounts,
+      accounts.filter((account) => account.disabled !== true),
     )) {
       const current = states.get(siteKey)
       if (current) delete current.unavailable

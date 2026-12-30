@@ -16,6 +16,7 @@
     "viewSource": "サイト公告を表示"
   },
   "badges": {
+    "historicalCache": "確認失敗時のキャッシュ",
     "notified": "通知済み",
     "unread": "未読"
   },

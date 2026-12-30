@@ -30,6 +30,7 @@ interface SiteAnnouncementCardProps {
   expanded: boolean
   onToggleExpanded: (record: SiteAnnouncementRecord) => void
   onMarkRead: (recordId: string) => void | Promise<void>
+  isHistoricalCache?: boolean
 }
 
 const optionsEntrypoint = PRODUCT_ANALYTICS_ENTRYPOINTS.Options
@@ -79,6 +80,7 @@ export function SiteAnnouncementCard({
   expanded,
   onToggleExpanded,
   onMarkRead,
+  isHistoricalCache = false,
 }: SiteAnnouncementCardProps) {
   const { t } = useTranslation("siteAnnouncements")
   const display = buildAnnouncementDisplayText(record, {
@@ -147,6 +149,11 @@ export function SiteAnnouncementCard({
                       {record.notifiedAt && (
                         <Badge variant="success" size="sm">
                           {t("badges.notified")}
+                        </Badge>
+                      )}
+                      {isHistoricalCache && (
+                        <Badge variant="warning" size="sm">
+                          {t("badges.historicalCache")}
                         </Badge>
                       )}
                     </div>

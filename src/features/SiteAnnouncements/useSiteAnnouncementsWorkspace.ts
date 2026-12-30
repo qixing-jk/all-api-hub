@@ -174,11 +174,23 @@ export function useSiteAnnouncementsWorkspace({
     [records, status],
   )
 
+  // A grouped option keeps one stable value even when a status refresh changes
+  // which source arrives first. Reconcile an older source selection to that
+  // value before the selector can lose its visible selection.
+  useEffect(() => {
+    if (siteKey === ALL_ANNOUNCEMENT_SITES) return
+    const option = siteOptions.find(
+      (candidate) =>
+        candidate.value === siteKey || candidate.sourceKeys?.includes(siteKey),
+    )
+    if (option && option.value !== siteKey) setSiteKey(option.value)
+  }, [siteKey, siteOptions])
+
   const selectedSourceKeys = useMemo(
     () =>
-      siteOptions.find((option) => option.value === siteKey)?.sourceKeys ?? [
-        siteKey,
-      ],
+      siteOptions.find((option) => option.value === siteKey)?.sourceKeys ??
+      siteOptions.find((option) => option.sourceKeys?.includes(siteKey))
+        ?.sourceKeys ?? [siteKey],
     [siteOptions, siteKey],
   )
 

@@ -16,6 +16,7 @@
     "viewSource": "Xem thông báo trang web"
   },
   "badges": {
+    "historicalCache": "Bản lưu từ lần kiểm tra thất bại",
     "notified": "Đã thông báo",
     "unread": "Chưa đọc"
   },

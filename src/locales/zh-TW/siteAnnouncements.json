@@ -16,6 +16,7 @@
     "viewSource": "查看網站公告"
   },
   "badges": {
+    "historicalCache": "檢查失敗時的快取",
     "notified": "已通知",
     "unread": "未讀"
   },

@@ -7,6 +7,7 @@ import { SiteAnnouncementCard } from "./SiteAnnouncementCard"
 
 interface SiteAnnouncementsListProps {
   records: SiteAnnouncementRecord[]
+  failedSourceKeys?: ReadonlySet<string>
   expandedIds: Set<string>
   navigationTargetId?: string
   onToggleExpanded: (record: SiteAnnouncementRecord) => void
@@ -27,6 +28,7 @@ const ESTIMATED_CARD_HEIGHT = 140
  */
 export function SiteAnnouncementsList({
   records,
+  failedSourceKeys = new Set(),
   expandedIds,
   navigationTargetId,
   onToggleExpanded,
@@ -39,6 +41,7 @@ export function SiteAnnouncementsList({
   const renderCard = (record: SiteAnnouncementRecord) => (
     <SiteAnnouncementCard
       record={record}
+      isHistoricalCache={failedSourceKeys.has(record.siteKey)}
       expanded={expandedIds.has(record.id)}
       onToggleExpanded={onToggleExpanded}
       onMarkRead={onMarkRead}
