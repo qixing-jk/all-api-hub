@@ -130,7 +130,8 @@ export function describeObservationWindow(
   const startDay = date.format(start)
   const endDay = date.format(end)
   const sameDay = startDay === endDay
-  const startsAtBoundary = startDay !== date.format(start - 1)
+  const startsAtBoundary =
+    isValidInstant(start - 1) && startDay !== date.format(start - 1)
   const fullDay =
     startsAtBoundary && !sameDay && startDay === date.format(end - 1)
   const compact = time(false)

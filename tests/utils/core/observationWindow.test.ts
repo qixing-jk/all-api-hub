@@ -80,6 +80,20 @@ describe("observation window presentation", () => {
     },
   )
 
+  it("keeps the range readable when the instant before its start is outside Date", async () => {
+    const i18n = await createResourceTestI18n({
+      en: { account: accountLocale },
+    })
+    const start = -8640000000000000
+    const lines = formatObservationWindow(
+      { start, end: start + 3600000, timeZone: "UTC" },
+      i18n.t.bind(i18n),
+      "en-US",
+    )
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatch(/^Reporting period: .*00:00 – 01:00 /)
+  })
+
   it("skips an out-of-range reset while preserving the valid reporting period", async () => {
     const i18n = await createResourceTestI18n({
       en: { account: accountLocale },

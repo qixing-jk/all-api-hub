@@ -144,6 +144,7 @@ export function formatBudgetConstraint(
   budget: BudgetConstraint,
   t: TFunction,
   includeUnknown = true,
+  resetLocale?: string,
 ): string {
   const knownState = isKnownOrStaleObservation(budget.stateObservation)
   const parts = (
@@ -178,7 +179,10 @@ export function formatBudgetConstraint(
       budget.limitState === BUDGET_LIMIT_STATES.Unconfigured)
   )
     parts.unshift(formatBudgetAmount(budget, BUDGET_AMOUNT_FIELDS.Remaining, t))
-  return [...parts, ...formatBudgetRules(budget, t, includeUnknown)].join(" · ")
+  return [
+    ...parts,
+    ...formatBudgetRules(budget, t, includeUnknown, { resetLocale }),
+  ].join(" · ")
 }
 
 /** Window and enforcement facts, separated from amounts for aligned financial details. */
