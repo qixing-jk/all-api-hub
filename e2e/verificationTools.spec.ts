@@ -500,6 +500,7 @@ for (const source of ["profile", "account"] as const) {
           lastUpdated: verifiedAt,
           lastOrphanSweepAt: Date.now(),
           clearRevisions: {},
+          writeRevisions: {},
           drawingSummaries: targets.map((target) => ({
             target,
             targetKey: serializeVerificationHistoryTarget(target),

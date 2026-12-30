@@ -1778,9 +1778,11 @@ describe("verificationResultHistoryStorage", () => {
       API_VERIFICATION_PROBE_IDS.ToolCalling,
       API_VERIFICATION_PROBE_IDS.StructuredOutput,
     ]
+    const verifiedAt = Date.now()
     const base = createVerificationHistorySummary({
       target,
       apiType: API_TYPES.OPENAI,
+      verifiedAt,
       results: [
         {
           id: API_VERIFICATION_PROBE_IDS.Models,
@@ -1796,6 +1798,7 @@ describe("verificationResultHistoryStorage", () => {
     const failedText = createVerificationHistorySummary({
       target,
       apiType: API_TYPES.OPENAI,
+      verifiedAt,
       results: [
         {
           id: API_VERIFICATION_PROBE_IDS.TextGeneration,
@@ -1818,6 +1821,7 @@ describe("verificationResultHistoryStorage", () => {
     const ordinary = createVerificationHistorySummary({
       target,
       apiType: API_TYPES.OPENAI,
+      verifiedAt,
       results: [
         {
           id: API_VERIFICATION_PROBE_IDS.Models,
@@ -1826,9 +1830,15 @@ describe("verificationResultHistoryStorage", () => {
           summary: "Models",
         },
         {
+          id: API_VERIFICATION_PROBE_IDS.TextGeneration,
+          status: "fail",
+          latencyMs: 3,
+          summary: "Newer text failure",
+        },
+        {
           id: API_VERIFICATION_PROBE_IDS.ToolCalling,
           status: "pass",
-          latencyMs: 3,
+          latencyMs: 4,
           summary: "Tool calling",
         },
       ],
@@ -1838,6 +1848,7 @@ describe("verificationResultHistoryStorage", () => {
     const structured = createVerificationHistorySummary({
       target,
       apiType: API_TYPES.OPENAI,
+      verifiedAt,
       results: [
         {
           id: API_VERIFICATION_PROBE_IDS.StructuredOutput,
@@ -1858,7 +1869,7 @@ describe("verificationResultHistoryStorage", () => {
       status: "fail",
       probes: [
         { id: API_VERIFICATION_PROBE_IDS.Models },
-        { id: API_VERIFICATION_PROBE_IDS.TextGeneration },
+        { id: API_VERIFICATION_PROBE_IDS.TextGeneration, status: "fail" },
         { id: API_VERIFICATION_PROBE_IDS.ToolCalling },
         { id: API_VERIFICATION_PROBE_IDS.StructuredOutput },
       ],

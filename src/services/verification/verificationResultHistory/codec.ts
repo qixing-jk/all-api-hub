@@ -43,6 +43,7 @@ export const createDefaultConfig = (): ApiVerificationHistoryConfig => ({
   lastUpdated: Date.now(),
   lastOrphanSweepAt: 0,
   clearRevisions: {},
+  writeRevisions: {},
 })
 
 /**
@@ -369,6 +370,7 @@ export function sanitizeConfig(
     lastUpdated: normalizeTimestamp(value.lastUpdated),
     lastOrphanSweepAt: coercePositiveTimestamp(value.lastOrphanSweepAt),
     clearRevisions: coerceClearRevisions(value.clearRevisions),
+    writeRevisions: coerceClearRevisions(value.writeRevisions),
   }
 }
 
@@ -425,6 +427,7 @@ export function coerceTrustedConfig(
     lastUpdated: value.lastUpdated,
     lastOrphanSweepAt: coercePositiveTimestamp(value.lastOrphanSweepAt),
     clearRevisions: coerceClearRevisions(value.clearRevisions),
+    writeRevisions: coerceClearRevisions(value.writeRevisions),
   }
 }
 
