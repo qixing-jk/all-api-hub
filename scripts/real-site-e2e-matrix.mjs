@@ -144,6 +144,7 @@ const REAL_SITE_E2E_MATRIX = [
     kind: "managed-site",
     managed_site_target: "magpie",
     spec: "e2e/realSite/magpieProviders.spec.ts",
+    additional_spec: "e2e/realSite/magpieLinkedCleanup.spec.ts",
   },
   {
     id: "nutstore-webdav",
@@ -252,18 +253,22 @@ export function buildRealSiteE2eRuns(entries) {
   const runs = []
   let managedRun
   for (const entry of entries) {
+    const specs = entry.additional_spec
+      ? [entry.spec, entry.additional_spec]
+      : [entry.spec]
     if (entry.kind !== "managed-site") {
-      runs.push({ ...entry, specs: [entry.spec] })
+      runs.push({ ...entry, specs })
       continue
     }
     if (!managedRun) {
-      managedRun = { ...entry, specs: [entry.spec] }
+      managedRun = { ...entry, specs }
       runs.push(managedRun)
     } else {
       managedRun.label = "Managed Site / All configured gateways"
       delete managedRun.managed_site_target
-      if (!managedRun.specs.includes(entry.spec))
-        managedRun.specs.push(entry.spec)
+      for (const spec of specs) {
+        if (!managedRun.specs.includes(spec)) managedRun.specs.push(spec)
+      }
     }
   }
   return runs

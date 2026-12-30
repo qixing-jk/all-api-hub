@@ -4,6 +4,10 @@ import type { ManagedSiteType } from "~/constants/siteType"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { createAccountApiRequestFromStoredAccount } from "~/services/accounts/utils/apiServiceRequest"
 import {
+  formatOptionalSkPrefixSiteTokenAuthKey,
+  formatOptionalSkPrefixSiteTokenComparableKey,
+} from "~/services/accountTokens/apiTokenKey"
+import {
   ACCOUNT_KEY_RESOURCE_FAILURE_CODES,
   AccountKeyResourceError,
   type AccountKeyResourceRef,
@@ -11,6 +15,7 @@ import {
 import {
   MANAGED_RESOURCE_FAILURE_CODES,
   ManagedResourceError,
+  type ManagedResourceKeyCleanup,
   type ManagedResourceRef,
   type ManagedResourceWorkspace,
 } from "~/services/apiAdapters/contracts/managedResourceNative"
@@ -48,6 +53,8 @@ export type LinkedChannelCleanupTask = {
   source: Source
   baseUrl: string
   keyHash: string
+  /** Magpie hashes the literal key, including any prefix added on import. */
+  alternateKeyHash?: string
   siteType: ManagedSiteType
   targets: { ref: ManagedResourceRef; name: string }[]
   sourceDeleted: boolean
@@ -156,10 +163,24 @@ function matchesUrl(urls: readonly string[], baseUrl: string) {
 
 /** Find all matching credentials and reject unreadable inventory entries. */
 async function matchingIndices(
-  keys: readonly string[],
-  keyHash: string,
-  siteType: ManagedSiteType,
+  { keys, keyRefs }: ManagedResourceKeyCleanup,
+  { keyHash, alternateKeyHash, siteType }: LinkedChannelCleanupTask,
 ) {
+  if (keyRefs) {
+    if (
+      keyRefs.length !== keys.length ||
+      keyRefs.some((ref) => !/^[\da-f]{10}$/u.test(ref)) ||
+      new Set(keyRefs).size !== keyRefs.length
+    )
+      throw new ManagedResourceError({
+        code: MANAGED_RESOURCE_FAILURE_CODES.Unavailable,
+      })
+    return keyRefs.flatMap((ref, index) =>
+      keyHash.startsWith(ref) || alternateKeyHash?.startsWith(ref)
+        ? [index]
+        : [],
+    )
+  }
   if (!keys.length || keys.some((key) => !hasUsableManagedSiteChannelKey(key)))
     throw new ManagedResourceError({
       code: MANAGED_RESOURCE_FAILURE_CODES.Unavailable,
@@ -220,10 +241,24 @@ export async function prepareLinkedChannelCleanup(
       const credentials = await bounded((options) =>
         workspace.openKeyCleanup!(item.ref, options),
       )
-      if (
-        matchesUrl(credentials.baseUrls, input.baseUrl) &&
-        (await matchingIndices(credentials.keys, task.keyHash, siteType)).length
-      )
+      if (!matchesUrl(credentials.baseUrls, input.baseUrl)) continue
+      if (credentials.keyRefs?.length && !task.alternateKeyHash) {
+        const sourceType = input.source.ref?.siteType
+        const raw = formatOptionalSkPrefixSiteTokenComparableKey(
+          input.key,
+          sourceType,
+        )
+        const auth = formatOptionalSkPrefixSiteTokenAuthKey(
+          input.key,
+          sourceType,
+        )
+        if (raw && raw !== auth)
+          task.alternateKeyHash = await hashLinkedChannelKey(
+            input.key.trim() === raw ? auth : raw,
+            siteType,
+          )
+      }
+      if ((await matchingIndices(credentials, task)).length)
         task.targets.push({ ref: item.ref, name: item.displayName })
     }
     cursor = page.nextCursor
@@ -308,13 +343,12 @@ async function cleanTarget(
       throw new ManagedResourceError({
         code: MANAGED_RESOURCE_FAILURE_CODES.ResourceChanged,
       })
-    const indices = await matchingIndices(
-      current.keys,
-      task.keyHash,
-      task.siteType,
-    )
+    const indices = await matchingIndices(current, task)
     if (!indices.length) return
-    const removeWholeChannel = indices.length === current.keys.length
+    // Ref-based adapters decide between deleting the channel and removing
+    // keys from their final native inventory, never from this earlier snapshot.
+    const removeWholeChannel =
+      !current.keyRefs && indices.length === current.keys.length
     // Native adapters own success confirmation; only unresolved outcomes need readback.
     let failure: unknown
     try {
@@ -336,7 +370,7 @@ async function cleanTarget(
       )
       if (
         !matchesUrl(after.baseUrls, task.baseUrl) ||
-        (await matchingIndices(after.keys, task.keyHash, task.siteType)).length
+        (await matchingIndices(after, task)).length
       )
         throw (
           failure ??
