@@ -648,12 +648,13 @@ test.describe("GitHub check-in composer", () => {
           await editor.press("Control+z")
           await expect(editor).toHaveAttribute("data-input-type", "historyUndo")
         } else if (action.startsWith("paste")) {
+          // Linux Chrome 114/116 can paste the selection over a prior clipboard write.
+          await editor.press("Control+a")
           const clipboardValue = await tab.evaluate(async (value) => {
             await navigator.clipboard.writeText(value)
             return navigator.clipboard.readText()
           }, text)
           expect(clipboardValue).toBe(text)
-          await editor.press("Control+a")
           await editor.press("Control+v")
           await expect(editor).toHaveAttribute(
             "data-input-type",
