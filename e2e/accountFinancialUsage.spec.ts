@@ -1033,8 +1033,8 @@ test.describe("localized account periods", () => {
     context,
     extensionId,
   }) => {
-    await forceExtensionLanguage(page, "zh-CN")
     await stubLlmMetadataIndex(context)
+    await forceExtensionLanguage(page, "zh-CN")
     const worker = await getServiceWorker(context)
     const start = Date.parse("2026-12-30T00:00:00+08:00")
     const now = Date.parse("2026-12-30T13:45:00+08:00")

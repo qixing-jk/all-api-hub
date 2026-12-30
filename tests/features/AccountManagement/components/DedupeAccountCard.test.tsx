@@ -369,6 +369,11 @@ describe("DedupeAccountCard today statistics", () => {
     expect(screen.getByText(/13.1234567/)).toBeVisible()
   })
   it("shows native balances and settled amounts with their units and intervals", async () => {
+    // São Paulo skipped midnight on this date.
+    vi.setSystemTime(new Date(2018, 10, 4, 12))
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
     const i18n = await createResourceTestI18n({ en: { account: enAccount } })
     const start = new Date()
     start.setHours(0, 0, 0, 0)
@@ -446,7 +451,13 @@ describe("DedupeAccountCard today statistics", () => {
       .closest("dt")!.parentElement
     expect(consumption).toHaveTextContent(/CNY\s*1.23456789/)
     expect(consumption).not.toHaveTextContent(enAccount.financial.legacy)
-    expect(consumption).toHaveTextContent("00:00:00 – 00:00:01 (local time)")
+    const clock = new Intl.DateTimeFormat("en", {
+      timeStyle: "medium",
+      hourCycle: "h23",
+    })
+    expect(consumption).toHaveTextContent(
+      `${clock.format(start)} – ${clock.format(start.getTime() + 1000)} (local time)`,
+    )
   })
   it("renders an ordinary record's user id in a secret-free credential group", async () => {
     const account = buildSiteAccount({
