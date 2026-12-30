@@ -84,6 +84,8 @@ export interface AccountDialogDraft {
   novitaCredentialMode?: NovitaCredentialMode
   userId: string
   exchangeRate: string
+  /** The site's default filled the rate, so another site may replace it. */
+  exchangeRateAutomatic?: boolean
   manualBalanceUsd: string
   notes: string
   tagIds: string[]

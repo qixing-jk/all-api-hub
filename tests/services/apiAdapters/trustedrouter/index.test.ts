@@ -400,6 +400,30 @@ describe("TrustedRouter keys", () => {
     expect(body).toEqual({ limit_weekly: 3 })
   })
 
+  it("still marks the account's own key after it is edited", async () => {
+    const saved = key({ hash: "account-key", management: true })
+    const url = `${API}/keys/account-key`
+    server.use(
+      http.get(`${API}/keys`, () => HttpResponse.json({ data: [saved] })),
+      http.get(`${API}/key`, () =>
+        HttpResponse.json({ data: { hash: "account-key" } }),
+      ),
+      http.get(url, () => HttpResponse.json({ data: saved })),
+      http.patch(url, () => HttpResponse.json({ data: saved })),
+    )
+    const session = await openKeys()
+    const { items } = await session.list()
+    const editor = await session.openEditEditor(atIndex(items, 0).ref)
+    const result = await editor.submit({
+      ...editor.initialValues,
+      limit_weekly: 3,
+    })
+    // Losing the mark would drop the warning shown before deleting this key.
+    expect(result).toMatchObject({
+      facts: { accountCredentialIdentity: { status: "confirmed" } },
+    })
+  })
+
   it.each([
     ["disable", false],
     ["enable", true],

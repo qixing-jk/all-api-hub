@@ -1,7 +1,6 @@
 import { z } from "zod"
 
 import { TRUSTED_ROUTER_API_BASE_URL } from "~/services/accountSiteDefinitions/identifiers"
-import { TRUSTED_ROUTER_RESPONSE_ERRORS } from "~/services/apiService/trustedrouter/constants"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { fetchApiResponse } from "~/services/apiTransport/request"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
@@ -39,7 +38,10 @@ export type TrustedRouterPublicModel = z.infer<typeof publicModelSchema>
 export function parseTrustedRouterCatalog(
   body: unknown,
 ): TrustedRouterPublicModel[] {
-  if (!isRecord(body) || !Array.isArray(body.data)) {
+  const models = z
+    .array(publicModelSchema)
+    .safeParse(isRecord(body) ? body.data : undefined)
+  if (!models.success) {
     throw new ApiError(
       "Invalid TrustedRouter model catalog response",
       undefined,
@@ -47,8 +49,6 @@ export function parseTrustedRouterCatalog(
       API_ERROR_CODES.JSON_PARSE_ERROR,
     )
   }
-  const models = z.array(publicModelSchema).safeParse(body.data)
-  if (!models.success) throw new Error(TRUSTED_ROUTER_RESPONSE_ERRORS.Model)
   return models.data
 }
 

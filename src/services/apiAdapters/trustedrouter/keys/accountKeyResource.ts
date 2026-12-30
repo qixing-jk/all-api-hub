@@ -255,13 +255,11 @@ export const trustedRouterAccountKeyResources =
     siteType: SITE_TYPES.TRUSTED_ROUTER,
     statusActions: {
       enable: {
-        available: (item: TrustedRouterKeyRow | TrustedRouterKey) =>
-          ("key" in item ? item.key : item).disabled,
+        available: (row: TrustedRouterKeyRow) => row.key.disabled,
         buildCommand: () => ({ disabled: false }),
       },
       disable: {
-        available: (item: TrustedRouterKeyRow | TrustedRouterKey) =>
-          !("key" in item ? item.key : item).disabled,
+        available: (row: TrustedRouterKeyRow) => !row.key.disabled,
         buildCommand: () => ({ disabled: true }),
       },
     },
@@ -272,6 +270,9 @@ export const trustedRouterAccountKeyResources =
     openConfig: async (input) => ({
       account: input.account,
       request: input.request,
+      // Single-key responses do not say which key the account signs in with, so
+      // the last verified answer has to survive an edit.
+      currentKey: { hash: null as string | null },
     }),
     // A management key only reaches its own workspace.
     listScopes: async () => [
@@ -286,7 +287,7 @@ export const trustedRouterAccountKeyResources =
     encodeLocator: (hash: string) => hash,
     decodeLocator: (hash: string) => hash,
     locatorFromListItem: (row: TrustedRouterKeyRow) => row.key.hash,
-    locatorFromDetail: (key: TrustedRouterKey) => key.hash,
+    locatorFromDetail: (row: TrustedRouterKeyRow) => row.key.hash,
     list: async (config, _scope, _query, options) => {
       const request = requestWith(config.request, options)
       const [keys, currentKeyHash] = await Promise.all([
@@ -294,19 +295,23 @@ export const trustedRouterAccountKeyResources =
         // The inventory is still useful without the "this account's key" mark.
         fetchTrustedRouterCurrentKeyHash(request).catch(() => null),
       ])
+      config.currentKey.hash = currentKeyHash
       return {
         items: keys.map((key) => toRow(key, currentKeyHash)),
         total: keys.length,
       }
     },
-    get: (config, _scope, hash, options) =>
-      fetchTrustedRouterKey(requestWith(config.request, options), hash),
+    get: async (config, _scope, hash, options) =>
+      toRow(
+        await fetchTrustedRouterKey(requestWith(config.request, options), hash),
+        config.currentKey.hash,
+      ),
     toListFacts: facts,
-    toDetailFacts: (key, ref, context) => facts(toRow(key, null), ref, context),
+    toDetailFacts: facts,
     createEditor: async (_config, _scope, _options, _inventory, intent) =>
       createTrustedRouterKeyEditor(intent?.nameHint),
-    editEditor: (_config, _scope, detail: TrustedRouterKey) =>
-      editTrustedRouterKeyEditor(detail),
+    editEditor: (_config, _scope, detail: TrustedRouterKeyRow) =>
+      editTrustedRouterKeyEditor(detail.key),
     create: async (config, scope, command, options) => {
       try {
         const { key, secret } = await createTrustedRouterKey(
@@ -316,7 +321,7 @@ export const trustedRouterAccountKeyResources =
         return {
           certainty: NATIVE_RESOURCE_MUTATION_CERTAINTIES.Applied,
           value: {
-            detail: key,
+            detail: toRow(key, config.currentKey.hash),
             createdSecret: createdSecret(
               config.account,
               scope.scopeKey,
@@ -340,15 +345,18 @@ export const trustedRouterAccountKeyResources =
         const request = requestWith(config.request, options)
         const updated = await updateTrustedRouterKey(
           request,
-          state.current.hash,
+          state.current.key.hash,
           command,
         )
         return {
           certainty: NATIVE_RESOURCE_MUTATION_CERTAINTIES.Applied,
           // The update response can carry older usage than the detail route. The
           // change is already saved, so a failed read must not report otherwise.
-          value: await fetchTrustedRouterKey(request, updated.hash).catch(
-            () => updated,
+          value: toRow(
+            await fetchTrustedRouterKey(request, updated.hash).catch(
+              () => updated,
+            ),
+            config.currentKey.hash,
           ),
         }
       } catch (error) {

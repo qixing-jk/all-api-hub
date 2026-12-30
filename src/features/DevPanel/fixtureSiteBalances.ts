@@ -427,10 +427,26 @@ export function buildDevSiteFinancialScenarios(
           break
         case SITE_TYPES.TRUSTED_ROUTER:
           positions = [
-            position("available", "12.34"),
-            position("ledger", "12.40", { role: BALANCE_ROLES.Ledger }),
-            position("reserved", "0.06", { role: BALANCE_ROLES.Reserved }),
+            position("available", "12.34", {
+              collectionKey: WALLET_BALANCE_COLLECTION_KEY,
+              nature: BALANCE_NATURES.Prepaid,
+            }),
+            position("ledger", "12.40", {
+              collectionKey: WALLET_BALANCE_COLLECTION_KEY,
+              role: BALANCE_ROLES.Ledger,
+              nature: BALANCE_NATURES.Prepaid,
+            }),
+            position("reserved", "0.06", {
+              collectionKey: WALLET_BALANCE_COLLECTION_KEY,
+              role: BALANCE_ROLES.Reserved,
+              nature: BALANCE_NATURES.Prepaid,
+            }),
           ]
+          // The adapter computes the ledger as purchases minus usage.
+          positions[1]!.amount.source = {
+            ...source,
+            kind: EVIDENCE_KINDS.Derived,
+          }
           break
         case SITE_TYPES.OPENROUTER:
           positions = [

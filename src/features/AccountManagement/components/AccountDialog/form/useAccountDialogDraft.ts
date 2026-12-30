@@ -83,7 +83,11 @@ export function useAccountDialogDraft({
   )
   const setExchangeRate = useCallback(
     (value: string) => {
-      updateDraft((prev) => ({ ...prev, exchangeRate: value }))
+      updateDraft((prev) => ({
+        ...prev,
+        exchangeRate: value,
+        exchangeRateAutomatic: false,
+      }))
     },
     [updateDraft],
   )
@@ -191,9 +195,7 @@ export function useAccountDialogDraft({
             prev.siteName === previousPolicy.defaultSiteName)
         const shouldApplyDefaultExchangeRate =
           prev.siteType !== nextSiteType &&
-          (!prev.exchangeRate.trim() ||
-            prev.exchangeRate ===
-              previousPolicy.defaultExchangeRate?.toString())
+          (!prev.exchangeRate.trim() || prev.exchangeRateAutomatic === true)
         const shouldClearCredentialIdentity =
           prev.siteType !== nextSiteType &&
           usesAccountCredentialIdentity(prev.siteType)
@@ -215,6 +217,8 @@ export function useAccountDialogDraft({
               ? {
                   exchangeRate:
                     nextPolicy.defaultExchangeRate?.toString() ?? "",
+                  exchangeRateAutomatic:
+                    nextPolicy.defaultExchangeRate !== undefined,
                 }
               : {}),
           },

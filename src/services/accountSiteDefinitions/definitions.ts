@@ -1737,6 +1737,7 @@ const ACCOUNT_SITE_DEFINITIONS = [
         fixedSiteUrl: TRUSTED_ROUTER_WEB_ORIGIN,
         defaultSiteName: TRUSTED_ROUTER_DISPLAY_NAME,
         defaultExchangeRate: DEFAULT_USD_TO_CNY_RATE,
+        preserveUserExchangeRateOnDetection: true,
         accessTokenLabelKey: "form.credentials.trustedrouter.label",
         accessTokenGuidanceTitleKey:
           "form.credentials.trustedrouter.guidanceTitle",

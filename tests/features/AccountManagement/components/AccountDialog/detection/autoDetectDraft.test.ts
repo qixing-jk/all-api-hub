@@ -366,6 +366,36 @@ describe("account dialog auto-detect draft mapping", () => {
     expect(merged.exchangeRate).toBe("7.5")
   })
 
+  it("keeps a typed TrustedRouter rate when the account is detected again", () => {
+    const draft = {
+      ...createEmptyAccountDialogDraft(SITE_TYPES.TRUSTED_ROUTER),
+      exchangeRate: "7.5",
+    }
+    const policy = getAccountDialogSitePolicy(SITE_TYPES.TRUSTED_ROUTER)
+
+    const merged = buildDraftFromAutoDetectResult({
+      draft,
+      resultData: {
+        username: "detected-user",
+        siteName: "Detected site",
+        accessToken: "detected-token",
+        userId: "7",
+        exchangeRate: null,
+        authType: AuthTypeEnum.AccessToken,
+        checkIn: buildCheckInConfig(),
+        siteType: SITE_TYPES.TRUSTED_ROUTER,
+      },
+      nextSiteType: SITE_TYPES.TRUSTED_ROUTER,
+      nextCheckIn: buildCheckInConfig(),
+      preserveExistingCheckIn: true,
+      automaticExecutionPreferenceChanged: false,
+      mode: DIALOG_MODES.ADD,
+      policy,
+    })
+
+    expect(merged.exchangeRate).toBe("7.5")
+  })
+
   it("recovers kimiOpenPlatformAuth into the draft", () => {
     const draft = createEmptyAccountDialogDraft(SITE_TYPES.KIMI_GLOBAL)
     const merged = mergeAutoDetectRecoveryIntoDraft({

@@ -214,7 +214,7 @@ async function createPreviewSession(
     if (id === SCENARIO.MIXED) {
       const count = preview.getByRole("status")
       await expect(count).toContainText(
-        "66/66 scenarios loaded · 81 cards · 50/50 applicable sites · 0 missing · 0 failed · 10 not applicable",
+        "67/67 scenarios loaded · 83 cards · 51/51 applicable sites · 0 missing · 0 failed · 10 not applicable",
       )
     }
   }
@@ -1023,9 +1023,9 @@ test("checks pricing shapes and isolates mock management actions", async ({
     await expect(card).not.toContainText(/[$¥]|Lowest price/)
   await captureSample("shape-09", preview)
   await shape("06")
-  await expect(cards).toHaveCount(13)
+  await expect(cards).toHaveCount(15)
   await expect(preview.getByRole("status")).toContainText(
-    "7/7 applicable sites · 0 missing · 0 failed",
+    "8/8 applicable sites · 0 missing · 0 failed",
   )
   const specs = sample("specs").first().locator('[data-slot="card"]')
   await expect(
@@ -1280,7 +1280,7 @@ test("browses model card workbench", async ({
   await expect(sample("six-groups")).toBeVisible()
   await capture("start", search)
   await preview.getByRole("button", { name: "All sites", exact: true }).click()
-  await expect(preview.getByRole("status")).toContainText("81 cards")
+  await expect(preview.getByRole("status")).toContainText("83 cards")
   await expect(directory.locator("summary").first()).toContainText(
     "Common ratios",
   )
@@ -1510,7 +1510,7 @@ test("navigates and searches the workbench across canvas widths", async ({
   const canvas = toolbar.locator("..")
   await expect(sample("route")).toBeVisible()
   await expect(
-    directory.getByRole("button", { name: "All (60)" }),
+    directory.getByRole("button", { name: "All (61)" }),
   ).toHaveAttribute("aria-pressed", "false")
   await capture("preset", search)
   const heading = sample("route").getByRole("heading", { level: 2 })

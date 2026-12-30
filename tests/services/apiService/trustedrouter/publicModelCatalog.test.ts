@@ -37,7 +37,10 @@ describe("TrustedRouter public model catalog", () => {
     ["a row without pricing", { data: [{ id: "vendor/model" }] }],
   ])("rejects a response with %s", async (_label, body) => {
     server.use(http.get(CATALOG_URL, () => HttpResponse.json(body)))
-    await expect(fetchTrustedRouterPublicModelCatalog()).rejects.toThrow()
+    await expect(fetchTrustedRouterPublicModelCatalog()).rejects.toMatchObject({
+      code: "JSON_PARSE_ERROR",
+      endpoint: "/models",
+    })
   })
 
   it("reports a failed request with its status", async () => {

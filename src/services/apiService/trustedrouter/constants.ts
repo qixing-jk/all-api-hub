@@ -21,7 +21,6 @@ export const TRUSTED_ROUTER_RESPONSE_ERRORS = {
   KeyList: "invalid_trustedrouter_key_list",
   Key: "invalid_trustedrouter_key",
   CreatedKey: "invalid_trustedrouter_created_key",
-  Model: "invalid_trustedrouter_model",
 } as const
 
 /** Integer money fields are millionths of a USD. */

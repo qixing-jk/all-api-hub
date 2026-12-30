@@ -163,6 +163,9 @@ function normalizeRecoveryState(
   if (typeof rawDraft.siteNameEdited === "boolean") {
     draft.siteNameEdited = rawDraft.siteNameEdited
   }
+  if (typeof rawDraft.exchangeRateAutomatic === "boolean") {
+    draft.exchangeRateAutomatic = rawDraft.exchangeRateAutomatic
+  }
   if (
     recoveryAction === ACCOUNT_DIALOG_RECOVERY_ACTIONS.Sub2ApiLogin &&
     (draft.authType !== AuthTypeEnum.AccessToken ||

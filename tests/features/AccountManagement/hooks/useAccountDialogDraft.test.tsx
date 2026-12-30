@@ -70,6 +70,17 @@ it("fills a site's default exchange rate without keeping it for another site", (
   expect(rate()).toBe("6.5")
 })
 
+it("keeps a typed exchange rate that happens to match the site's default", () => {
+  const { result } = renderHook(() =>
+    useAccountDialogDraft({ mode: DIALOG_MODES.ADD, url: "" }),
+  )
+  act(() => result.current.changeSiteTypeDraft(SITE_TYPES.TRUSTED_ROUTER))
+  const defaultRate = result.current.draft.exchangeRate
+  act(() => result.current.setExchangeRate(defaultRate))
+  act(() => result.current.changeSiteTypeDraft(SITE_TYPES.NEW_API))
+  expect(result.current.draft.exchangeRate).toBe(defaultRate)
+})
+
 it("clears NanoGPT paired credentials when switching to a different provider", () => {
   const { result } = renderHook(() =>
     useAccountDialogDraft({ mode: DIALOG_MODES.ADD, url: "" }),
