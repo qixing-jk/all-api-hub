@@ -332,7 +332,7 @@ describe("key budget presentation", () => {
     })
     expect(
       formatBudgetRules(budget, t, true, { resetLocale: "en-US" }),
-    ).not.toContain(expect.stringMatching(/^reset: /))
+    ).toEqual(["day"])
   })
 
   it("labels unverified enforcement only in detailed budget rules", () => {

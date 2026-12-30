@@ -6,6 +6,7 @@ import {
   formatObservationReset,
   formatObservationWindow,
 } from "~/utils/core/observationWindow"
+import { expectedPeriodZone } from "~~/tests/test-utils/financialPeriod"
 import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
 
 describe("observation window presentation", () => {
@@ -97,6 +98,35 @@ describe("observation window presentation", () => {
     expect(lines[0]).toMatch(/^Reporting period: Dec 30, 2026, all day /)
     expect(lines[0]).not.toContain("GMT")
   })
+
+  it.each([
+    ["05:15", "05:45", "01:15 – 01:45", ", GMT-4"],
+    ["06:15", "06:45", "01:15 – 01:45", ", GMT-5"],
+    ["04:30", "05:15", "00:30 – 01:15", ", GMT-4"],
+    ["06:45", "07:15", "01:45 – 02:15", ", GMT-5"],
+    ["07:15", "07:45", "02:15 – 02:45", ""],
+  ])(
+    "clarifies only ambiguous times in the details for %s–%s UTC on rollback day",
+    async (start, end, summary, suffix) => {
+      const i18n = await createResourceTestI18n({
+        en: { account: accountLocale },
+      })
+      const timeZone = "America/New_York"
+      const result = describeObservationWindow(
+        {
+          start: Date.parse(`2026-11-01T${start}:00Z`),
+          end: Date.parse(`2026-11-01T${end}:00Z`),
+          timeZone,
+        },
+        i18n.t.bind(i18n),
+        "en-US",
+      )
+      expect(result.summary).toBe(summary)
+      expect(result.range).toBe(
+        `Nov 1, 2026 ${summary} (${expectedPeriodZone(timeZone)}${suffix})`,
+      )
+    },
+  )
 
   it("adds offsets to interval endpoints when a clock repeats a wall time", async () => {
     const i18n = await createResourceTestI18n({

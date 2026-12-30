@@ -72,8 +72,7 @@ function observationClock(
       hourCycle: "h23",
       timeZone: resolved.timeZone,
     })
-  const ambiguousOffset = (at: number) => {
-    const currentOffset = offset(at)
+  const ambiguousOffset = (at: number, currentOffset = offset(at)) => {
     // Try the offsets on either side of a possible rollback. The shift need
     // not be an hour. Only annotate a second instant with the same wall time.
     for (const sample of [at - OFFSET_SAMPLE_MS, at + OFFSET_SAMPLE_MS]) {
@@ -106,7 +105,7 @@ function observationClock(
       ambiguousOffset(at),
     )
   }
-  return { date, time, reset, withZone, offset }
+  return { date, time, reset, withZone, offset, ambiguousOffset }
 }
 
 /** Account allowance reset times follow the plan's zone when one was supplied. */
@@ -126,11 +125,8 @@ export function describeObservationWindow(
   locale: string,
   today = false,
 ) {
-  const { date, time, reset, withZone, offset } = observationClock(
-    timeZone,
-    locale,
-    t,
-  )
+  const { date, time, reset, withZone, offset, ambiguousOffset } =
+    observationClock(timeZone, locale, t)
   const startDay = date.format(start)
   const endDay = date.format(end)
   const sameDay = startDay === endDay
@@ -148,6 +144,12 @@ export function describeObservationWindow(
   const startOffset = offset(start)
   const endOffset = offset(end)
   const changed = startOffset !== endOffset
+  // A period can lie entirely within either occurrence of a repeated hour.
+  // Show its shared offset once in the details, keeping the summary compact.
+  const sharedOffset =
+    fullDay || changed
+      ? undefined
+      : (ambiguousOffset(start, startOffset) ?? ambiguousOffset(end, endOffset))
   const from = detailTime.format(start) + (changed ? ` ${startOffset}` : "")
   const to = detailTime.format(end) + (changed ? ` ${endOffset}` : "")
   const range = fullDay
@@ -169,7 +171,7 @@ export function describeObservationWindow(
     summary = `${startDay} ${compact.format(start)} – ${endDay} ${compact.format(end)}`
   return {
     summary,
-    range: withZone(range),
+    range: withZone(range, sharedOffset),
     reset: reset(resetsAt),
   }
 }
