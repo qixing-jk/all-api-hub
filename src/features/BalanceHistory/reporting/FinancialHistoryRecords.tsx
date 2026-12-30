@@ -25,12 +25,12 @@ import type {
 import {
   formatBalanceScope,
   formatBalanceSource,
-  formatBalanceWindow,
 } from "~/utils/core/balancePresentation"
 import {
   formatBudgetAmount,
   formatBudgetConstraint,
 } from "~/utils/core/budgetPresentation"
+import { formatObservationWindow } from "~/utils/core/observationWindow"
 
 import { getFinancialHistoryPresentation } from "./financialHistoryPresentation"
 import { historyLifecycleStatuses } from "./financialHistorySelection"
@@ -199,7 +199,7 @@ export function FinancialHistoryRecords({
                           {observation.netInflow.partial && (
                             <>{t("keyManagement:financial.partial")} · </>
                           )}
-                          {formatBalanceWindow(
+                          {formatObservationWindow(
                             observation.netInflow.window,
                             t,
                             i18n.language,
@@ -240,11 +240,13 @@ export function FinancialHistoryRecords({
           {line}
         </p>
       ))}
-      {formatBalanceWindow(position.window, t, i18n.language).map((line) => (
-        <p key={line} className="text-xs text-muted-foreground">
-          {line}
-        </p>
-      ))}
+      {formatObservationWindow(position.window, t, i18n.language).map(
+        (line) => (
+          <p key={line} className="text-xs text-muted-foreground">
+            {line}
+          </p>
+        ),
+      )}
       <FinancialObservationDetails>
         {showCurrentConstraint && item.allowance && (
           <p>{formatBudgetConstraint(item.allowance.constraint, t)}</p>

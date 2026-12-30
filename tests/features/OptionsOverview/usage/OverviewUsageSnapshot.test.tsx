@@ -1,5 +1,6 @@
 import userEvent from "@testing-library/user-event"
 import type { TFunction } from "i18next"
+import { I18nextProvider } from "react-i18next"
 import { afterEach, expect, it, vi } from "vitest"
 
 import { ACCOUNT_USAGE_SCOPES } from "~/constants/accountUsage"
@@ -7,6 +8,7 @@ import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { SITE_TYPES } from "~/constants/siteType"
 import { OverviewUsageSnapshot } from "~/features/OptionsOverview/usage/OverviewUsageSnapshot"
 import { buildUsageSnapshot } from "~/features/OptionsOverview/usage/usageSnapshot"
+import enAccount from "~/locales/en/account.json"
 import { calculateAccountStats } from "~/services/accounts/accountStorage/accountStatistics"
 import { observeAmount } from "~/services/amounts/balance"
 import {
@@ -20,6 +22,8 @@ import {
   buildFinancialPeriodFact,
 } from "~~/tests/test-utils/accountTodayStats"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
+import { expectedPeriodZone } from "~~/tests/test-utils/financialPeriod"
+import { testI18n } from "~~/tests/test-utils/i18n"
 import { render, screen, within } from "~~/tests/test-utils/render"
 
 // Hoisted fixtures load dependency-free runtime values before component imports.
@@ -357,12 +361,16 @@ it("keeps the site reporting day and window through statistics without calling o
     accounts: {},
   })
   const user = userEvent.setup()
+  const i18n = testI18n.cloneInstance({ forkResourceStore: true })
+  i18n.addResourceBundle("en", "account", { financial: enAccount.financial })
   render(
-    <OverviewUsageSnapshot
-      t={((key: string) => key) as TFunction}
-      onNavigate={vi.fn()}
-      snapshot={snapshot}
-    />,
+    <I18nextProvider i18n={i18n}>
+      <OverviewUsageSnapshot
+        t={((key: string) => key) as TFunction}
+        onNavigate={vi.fn()}
+        snapshot={snapshot}
+      />
+    </I18nextProvider>,
   )
   const siteDay = await screen.findByRole("region", {
     name: "optionsOverview:usage.siteDay",
@@ -381,11 +389,13 @@ it("keeps the site reporting day and window through statistics without calling o
   ).not.toBeInTheDocument()
   await user.click(
     within(siteDay).getByRole("button", {
-      name: /Observation window|account:financial.window/,
+      name: /Reporting period/,
     }),
   )
   expect(await screen.findByRole("tooltip")).toHaveTextContent("Nov 17, 2026")
-  expect(screen.getByRole("tooltip")).toHaveTextContent("UTC")
+  expect(screen.getByRole("tooltip")).toHaveTextContent(
+    expectedPeriodZone("UTC"),
+  )
 })
 
 it("shows the original site-day observation time when no reporting day or window was supplied", async () => {
@@ -516,9 +526,11 @@ it.each([false, true])(
       eligibleCount: 1,
       legacyUnclassifiedCount: 0,
     } as const
+    const i18n = testI18n.cloneInstance({ forkResourceStore: true })
+    i18n.addResourceBundle("en", "account", { financial: enAccount.financial })
     render(
       <OverviewUsageSnapshot
-        t={((key: string) => key) as TFunction}
+        t={i18n.t}
         onNavigate={vi.fn()}
         snapshot={{
           todayRequests: 0,
@@ -569,7 +581,9 @@ it.each([false, true])(
     )
     expect(await screen.findByText(/CNY\s*1\.23/)).toBeVisible()
     expect(screen.getByText(/USD\s*2\b/)).toBeVisible()
-    expect(screen.getAllByText(/UTC/)).toHaveLength(2)
+    expect(
+      screen.getAllByText(/Reporting period: Nov 11, 2026 00:00 – 0[12]:00/),
+    ).toHaveLength(2)
     expect(
       screen.getByLabelText(/account:todayMetricAvailability.partial/),
     ).toBeVisible()

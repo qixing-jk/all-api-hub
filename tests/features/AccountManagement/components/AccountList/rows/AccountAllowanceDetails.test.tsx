@@ -41,6 +41,7 @@ import {
   SCOPE_SELECTION_KINDS,
 } from "~/services/amounts/financialConstants"
 import { toggleDevUnlocked } from "~/utils/core/devMode"
+import { expectedPeriodZone } from "~~/tests/test-utils/financialPeriod"
 import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
 import { render as renderApp, screen, within } from "~~/tests/test-utils/render"
 
@@ -715,6 +716,7 @@ it("keeps an allowance's provider window and reported timing visible", async () 
               window: {
                 kind: BUDGET_WINDOW_KINDS.Periodic,
                 period: BUDGET_PERIODS.Day,
+                timeZone: "UTC",
                 observation: {
                   start: Date.parse("2026-11-18T00:00:00Z"),
                   end: Date.parse("2026-11-18T12:00:00Z"),
@@ -733,7 +735,11 @@ it("keeps an allowance's provider window and reported timing visible", async () 
       />
     </I18nextProvider>,
   )
-  expect(screen.getByText(/UTC/)).toBeVisible()
+  expect(
+    screen.getByText(
+      `Reporting period: Nov 18, 2026 00:00 – 12:00 (${expectedPeriodZone("UTC")})`,
+    ),
+  ).toBeVisible()
   expect(screen.getByText(/2026-11-18/)).toBeVisible()
   expect(screen.getByText(/2026-11-19/)).toBeVisible()
   expect(screen.getByText(/USD\s8/)).toBeVisible()

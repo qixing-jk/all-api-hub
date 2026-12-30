@@ -382,10 +382,12 @@
     "filteredSubtotal": "Subtotais filtrados",
     "financialDetails": "Detalhes financeiros",
     "fullDay": "Dia inteiro",
+    "fullDayOn": "{{date}}, dia inteiro",
     "granted": "Concedido",
     "lastKnown": "Último valor conhecido",
     "ledger": "Saldo contábil",
     "legacy": "Registro anterior; atualize para confirmar",
+    "localTime": "hora local",
     "manual": "Saldo manual",
     "manualContribution": "Inclui saldos manuais",
     "manualSelection": "Saldo manual selecionado; os valores do provedor são mantidos abaixo.",
@@ -408,6 +410,7 @@
     "observedThrough": "Até {{time}}",
     "olderRecord": "Registrado por uma versão anterior",
     "pendingCharge": "Cobranças pendentes",
+    "period": "Período",
     "permanentBalance": "Crédito permanente",
     "planBase": "Plano básico",
     "planBonus": "Bônus do plano",
@@ -441,6 +444,7 @@
     "summaryDetails": "Detalhes",
     "technicalDetails": "Detalhes técnicos (depuração)",
     "timedBalance": "Crédito temporário",
+    "timeRange": "{{start}} a {{end}}",
     "timingUnknown": "Limite temporal ou fuso horário desconhecido",
     "today": "Hoje",
     "totalTokens": "Total de tokens",
@@ -451,7 +455,8 @@
     "usagePeriod": "Consumo do período",
     "validityUnknown": "Validade não verificada",
     "voucher": "Crédito de cupom",
-    "window": "Período de observação"
+    "window": "Período de observação",
+    "zonedTime": "{{time}} ({{zone}})"
   },
   "healthStatus": {
     "apiError": "Erro de API",

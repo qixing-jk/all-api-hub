@@ -14,6 +14,7 @@ import {
   OBSERVATION_STATUSES,
 } from "~/services/amounts/financialConstants"
 import { formatAssetAmount, formatCompactAssetAmount } from "~/utils/core/money"
+import { formatObservationReset } from "~/utils/core/observationWindow"
 
 type BudgetAmountFormatOptions = {
   showStatus?: boolean
@@ -219,7 +220,9 @@ export function formatBudgetRules(
   budget: BudgetConstraint,
   t: TFunction,
   includeUnknown = true,
-  options: Pick<BudgetAmountFormatOptions, "showStatus"> = {},
+  options: Pick<BudgetAmountFormatOptions, "showStatus"> & {
+    resetLocale?: string
+  } = {},
 ): string[] {
   const parts: string[] = []
   const window = budget.window
@@ -237,10 +240,22 @@ export function formatBudgetRules(
     (window.kind === BUDGET_WINDOW_KINDS.Periodic ||
       window.kind === BUDGET_WINDOW_KINDS.Rolling) &&
     window.resetsAt !== undefined
-  )
-    parts.push(
-      `${t("keyManagement:financial.reset")}: ${new Date(window.resetsAt).toLocaleString(undefined, { ...(window.kind === BUDGET_WINDOW_KINDS.Periodic && window.timeZone ? { timeZone: window.timeZone } : {}), timeZoneName: "short" })}`,
-    )
+  ) {
+    const timeZone =
+      window.kind === BUDGET_WINDOW_KINDS.Periodic ? window.timeZone : undefined
+    const reset = options.resetLocale
+      ? formatObservationReset(
+          window.resetsAt,
+          timeZone,
+          options.resetLocale,
+          t,
+        )
+      : new Date(window.resetsAt).toLocaleString(undefined, {
+          timeZone,
+          timeZoneName: "short",
+        })
+    if (reset) parts.push(`${t("keyManagement:financial.reset")}: ${reset}`)
+  }
   if (
     budget.enabled.status === OBSERVATION_STATUSES.Known &&
     !budget.enabled.value

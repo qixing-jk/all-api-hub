@@ -404,10 +404,12 @@
     "filteredSubtotal": "Отфильтрованные промежуточные итоги",
     "financialDetails": "Финансовые сведения",
     "fullDay": "Весь день",
+    "fullDayOn": "{{date}}, весь день",
     "granted": "Предоставлено",
     "lastKnown": "Последнее известное значение",
     "ledger": "Учётный баланс",
     "legacy": "Старая запись; обновите для подтверждения",
+    "localTime": "местное время",
     "manual": "Баланс, заданный вручную",
     "manualContribution": "Включает ручные балансы",
     "manualSelection": "Выбран ручной баланс; Значения, сообщенные поставщиком, сохранены ниже.",
@@ -430,6 +432,7 @@
     "observedThrough": "По состоянию на {{time}}",
     "olderRecord": "Записано старой версией",
     "pendingCharge": "Ожидаемые платежи",
+    "period": "Период",
     "permanentBalance": "Бессрочные средства",
     "planBase": "Базовый тариф",
     "planBonus": "Бонус тарифа",
@@ -464,6 +467,7 @@
     "summaryDetails": "Подробности",
     "technicalDetails": "Технические подробности (отладка)",
     "timedBalance": "Средства со сроком действия",
+    "timeRange": "{{start}} – {{end}}",
     "timingUnknown": "Временная граница или часовой пояс неизвестны.",
     "today": "Сегодня",
     "totalTokens": "Всего токенов",
@@ -474,7 +478,8 @@
     "usagePeriod": "Расходы за период",
     "validityUnknown": "Срок действия не проверен",
     "voucher": "Средства по ваучеру",
-    "window": "Окно наблюдения"
+    "window": "Окно наблюдения",
+    "zonedTime": "{{time}} ({{zone}})"
   },
   "healthStatus": {
     "apiError": "Ошибка API",

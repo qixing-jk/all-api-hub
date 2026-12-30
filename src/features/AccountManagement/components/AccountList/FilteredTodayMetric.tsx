@@ -1,5 +1,6 @@
 import type { TFunction } from "i18next"
 import { Info } from "lucide-react"
+import { useTranslation } from "react-i18next"
 
 import Tooltip from "~/components/Tooltip"
 import { CURRENCIES } from "~/constants/money"
@@ -12,8 +13,8 @@ import {
 } from "~/services/accounts/metrics/consumptionProjection"
 import { getDisplayCurrency } from "~/services/preferences/currencyDisplay"
 import { ACCOUNT_TODAY_METRIC_STATUSES } from "~/types/accountTodayStats"
-import { formatBalanceWindow } from "~/utils/core/balancePresentation"
 import { formatAssetAmount, formatCompactAssetAmount } from "~/utils/core/money"
+import { formatObservationWindow } from "~/utils/core/observationWindow"
 
 import { formatAccountMetricCoverage } from "../accountMetricCoverage"
 
@@ -29,6 +30,7 @@ export function FilteredTodayMetric({
   t: TFunction
   compact?: boolean
 }) {
+  const { i18n } = useTranslation("account")
   const { currencyType, currencyDisplay = currencyType } =
     useUserPreferencesContext()
   const displayCurrency = getDisplayCurrency(currencyDisplay, currencyType)
@@ -71,7 +73,7 @@ export function FilteredTodayMetric({
             )
             const help = [
               formatAssetAmount(group.amount),
-              ...formatBalanceWindow(group.window, t),
+              ...formatObservationWindow(group.window, t, i18n.language),
               ...(partial ? [coverage] : []),
             ].join(" · ")
             return (

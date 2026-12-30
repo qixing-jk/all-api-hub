@@ -39,6 +39,7 @@ import {
 import { DAILY_BALANCE_HISTORY_CAPTURE_SOURCES } from "~/types/dailyBalanceHistory"
 import { formatAllowanceLabel } from "~/utils/core/budgetPresentation"
 import { toggleDevUnlocked } from "~/utils/core/devMode"
+import { expectedPeriodZone } from "~~/tests/test-utils/financialPeriod"
 import { createResourceTestI18n, testI18n } from "~~/tests/test-utils/i18n"
 import {
   buildNetInflow,
@@ -534,37 +535,56 @@ describe("financial history interval disclosure", () => {
     ).toBeVisible()
   })
 
-  it.each(["UTC", "Asia/Shanghai"])(
-    "shows the net inflow billing timezone %s",
-    async (timeZone) => {
+  it.each([
+    ["UTC", "00:00 – 01:00"],
+    ["Asia/Shanghai", "08:00 – 09:00"],
+  ])(
+    "shows readable balance and net inflow periods in the billing zone %s",
+    async (timeZone, hours) => {
+      const i18n = await createResourceTestI18n({
+        en: { account: accountLocale },
+      })
       const estimate = buildNetInflow()
       estimate.window.timeZone = timeZone
       const item = buildNetInflowItem(estimate)
+      const zone = expectedPeriodZone(timeZone)
+      const balanceWindow = {
+        start: Date.parse("2026-01-01T00:00:00Z"),
+        end: Date.parse("2026-01-02T00:00:00Z"),
+        timeZone: "UTC",
+      }
       render(
-        <RecordsFixture
-          showNetInflow
-          series={[
-            {
-              key: item.seriesKey,
-              accountId: "account",
-              position: item.position,
-              values: ["50"],
-              observations: [
-                {
-                  at: estimate.window.end,
-                  observedAt: estimate.window.end,
-                  value: "50",
-                  status: OBSERVATION_STATUSES.Known,
-                  netInflow: estimate,
-                },
-              ],
-            },
-          ]}
-        />,
+        <I18nextProvider i18n={i18n}>
+          <RecordsFixture
+            showNetInflow
+            series={[
+              {
+                key: item.seriesKey,
+                accountId: "account",
+                position: { ...item.position, window: balanceWindow },
+                values: ["50"],
+                observations: [
+                  {
+                    at: estimate.window.end,
+                    observedAt: estimate.window.end,
+                    value: "50",
+                    status: OBSERVATION_STATUSES.Known,
+                    netInflow: estimate,
+                  },
+                ],
+              },
+            ]}
+          />
+        </I18nextProvider>,
       )
       expect(
         await screen.findByRole("cell", { name: /-5 CNY/ }),
-      ).toHaveTextContent(timeZone)
+      ).toHaveTextContent(`Reporting period: Jan 1, 2026 ${hours} (${zone})`)
+      expect(
+        screen.getByText(
+          `Reporting period: Jan 1, 2026, all day (${expectedPeriodZone("UTC")})`,
+        ),
+      ).toBeVisible()
     },
   )
 })
