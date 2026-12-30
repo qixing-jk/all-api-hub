@@ -100,6 +100,8 @@ Click **`Edit Key`** to modify the name, quota, expiration, group, model restric
 2. Select linked-channel cleanup if you also want to clean up the currently managed site. Multi-key channels retain their other keys; a channel is deleted only when no keys remain.
 3. Confirm deletion and review the result. Refresh first if the result is uncertain, or retry unfinished channel cleanup as prompted.
 
+For GPT Load pools with many credentials, site rate limits can make cleanup take several minutes. When the operation may delete the whole channel, wait for it to finish before adding credentials to that channel from another window or tool, so a newly added credential is not removed with the channel.
+
 > Bulk deletion and bulk enable/disable are not available.
 
 ### 7. Key Check (Repair)
