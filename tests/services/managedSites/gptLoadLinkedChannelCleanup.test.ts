@@ -105,6 +105,160 @@ it("deletes only matching groups or native pool rows after deleting the source",
   expect(await getLinkedChannelCleanupTasks()).toEqual([])
 })
 
+it.each(["default", "explicit", "override", "moved during reveal"])(
+  "checks the current OpenRouter address for %s settings",
+  async (mode) => {
+    const endpoint = "https://openrouter.ai/api"
+    const pool = new Map([
+      [11, "keep"],
+      [12, "target"],
+    ])
+    groups.set(1, pool)
+    let changed = false
+    const row = { id: 1, name: "Router", channel_id: "openrouter" }
+    server.use(
+      http.get(root + "/api/modern/groups", () =>
+        envelope({ items: [{ ...row, endpoint }] }),
+      ),
+      http.get(root + "/api/groups/1/settings", () =>
+        envelope({
+          ...row,
+          params:
+            changed || mode === "override"
+              ? { base_url: upstream }
+              : mode === "explicit"
+                ? { base_url: endpoint }
+                : {},
+        }),
+      ),
+      http.post(root + "/api/groups/1/credentials/11/reveal", () => {
+        if (mode === "moved during reveal" && writes.length) changed = true
+        return envelope({ credential: { api_key: "keep" } })
+      }),
+    )
+    await deleteWithLinkedChannelCleanup(
+      { ...input, baseUrl: endpoint },
+      removeSource,
+    )
+    const matches = mode === "default" || mode === "explicit"
+    expect(writes).toEqual(matches ? ["source", "row 1/12"] : ["source"])
+    expect(pool.get(11)).toBe("keep")
+    expect(await getLinkedChannelCleanupTasks()).toHaveLength(
+      mode === "moved during reveal" ? 1 : 0,
+    )
+  },
+)
+
+it("rejects a reveal for another credential before and after source deletion", async () => {
+  const pool = new Map([
+    [11, "keep"],
+    [12, "target"],
+  ])
+  groups.set(1, pool)
+  let phase: "before" | "after" | "recovered" = "before"
+  server.use(
+    http.post(root + "/api/groups/1/credentials/11/reveal", () => {
+      const id =
+        phase === "before" || (phase === "after" && writes.length) ? 12 : 11
+      return envelope({
+        credential_id: id,
+        credential: { api_key: pool.get(id) },
+      })
+    }),
+  )
+  await expect(
+    deleteWithLinkedChannelCleanup(input, removeSource),
+  ).rejects.toBeDefined()
+  expect(writes).toEqual([])
+  phase = "after"
+  await deleteWithLinkedChannelCleanup(input, removeSource)
+  expect(writes).toEqual(["source"])
+  const tasks = await getLinkedChannelCleanupTasks()
+  expect(tasks).toMatchObject([
+    { sourceDeleted: true, targets: [{ ref: { resourceId: "1" } }] },
+  ])
+  phase = "recovered"
+  await runLinkedChannelCleanup(tasks[0]!)
+  expect(writes).toEqual(["source", "row 1/12"])
+  expect([...pool]).toEqual([[11, "keep"]])
+  expect(await getLinkedChannelCleanupTasks()).toEqual([])
+})
+
+it.each([
+  ["models", 404],
+  ["credentials", 404],
+  ["settings", 404],
+  ["models", 403],
+  ["credentials", 403],
+] as const)(
+  "keeps cleanup retryable when only %s returns %i",
+  async (route, status) => {
+    const pool = new Map([
+      [11, "keep"],
+      [12, "target"],
+    ])
+    groups.set(1, pool)
+    await deleteWithLinkedChannelCleanup(input, async () => {
+      await removeSource()
+      server.use(
+        http.get(
+          root + "/api/groups/1/" + route,
+          () => new HttpResponse(null, { status }),
+          { once: true },
+        ),
+      )
+    })
+    expect(writes).toEqual(["source"])
+    const tasks = await getLinkedChannelCleanupTasks()
+    expect(tasks).toMatchObject([
+      { sourceDeleted: true, targets: [{ ref: { resourceId: "1" } }] },
+    ])
+    await runLinkedChannelCleanup(tasks[0]!)
+    expect(writes).toEqual(["source", "row 1/12"])
+    expect([...pool]).toEqual([[11, "keep"]])
+    expect(await getLinkedChannelCleanupTasks()).toEqual([])
+  },
+)
+
+it.each(["gone", "inventory unavailable", "still listed"])(
+  "confirms group absence after a failed write and a 404 readback: %s",
+  async (state) => {
+    groups.set(1, new Map([[11, "target"]]))
+    groups.set(2, new Map([[21, "keep"]]))
+    server.use(
+      http.delete(root + "/api/groups/1", () => {
+        writes.push("attempt")
+        server.use(
+          http.get(
+            root + "/api/groups/1/models",
+            () => new HttpResponse(null, { status: 404 }),
+          ),
+          http.get(root + "/api/modern/groups", () =>
+            state === "inventory unavailable"
+              ? new HttpResponse(null, { status: 404 })
+              : envelope({
+                  items: (state === "gone" ? [2] : [1, 2]).map((id) => ({
+                    id,
+                    name: "Relay",
+                  })),
+                }),
+          ),
+          http.get(
+            root + "/api/groups",
+            () => new HttpResponse(null, { status: 404 }),
+          ),
+        )
+        return HttpResponse.error()
+      }),
+    )
+    await deleteWithLinkedChannelCleanup(input, removeSource)
+    expect(writes).toEqual(["source", "attempt"])
+    expect(await getLinkedChannelCleanupTasks()).toHaveLength(
+      state === "gone" ? 0 : 1,
+    )
+  },
+)
+
 it("matches the imported sk- form only for sources with optional prefix semantics", async () => {
   groups.set(1, new Map([[11, "sk-target"]]))
   await deleteWithLinkedChannelCleanup(

@@ -556,6 +556,17 @@ export async function revealGptLoadGroupCredential(
     }),
   )
 
+  // The ID is optional. Never bind another row's secret to a DELETE.
+  if (
+    options?.linkedKeyCleanup &&
+    payload?.credential_id != null &&
+    payload.credential_id !== credentialId
+  ) {
+    throw new GptLoadApiError(
+      "gpt-load returned a different credential ID",
+      200,
+    )
+  }
   const credential = payload?.credential
   if (credential) {
     for (const value of Object.values(credential)) {
