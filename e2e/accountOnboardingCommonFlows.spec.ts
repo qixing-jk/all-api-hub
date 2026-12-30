@@ -1415,14 +1415,15 @@ test("retains a one-time key after closing the account page during creation", as
   expect(profiles?.links).toHaveLength(1)
   const popup = await context.newPage()
   await forceExtensionLanguage(popup, "en")
-  await popup.setViewportSize({ width: 400, height: 600 })
+  // Use the final short viewport before navigation. Older Chrome builds can
+  // report stale geometry when a headless popup is resized after mounting.
+  await popup.setViewportSize({ width: 400, height: 510 })
   await popup.goto(`chrome-extension://${extensionId}/popup.html`)
   const notice = popup.locator(
     `[data-provisioning-status="${ADD_JOB_STATUSES.Saved}"]`,
   )
   await expect(notice).toContainText("API credential")
   // A short popup should still leave room below the result when scrolled into view.
-  await popup.setViewportSize({ width: 400, height: 510 })
   await notice.evaluate((element) =>
     element.scrollIntoView({ block: "nearest" }),
   )

@@ -582,6 +582,9 @@ test.describe("GitHub check-in composer", () => {
     installExtensionPageGuards(page)
     await forceExtensionLanguage(page, "zh-CN")
     await stubLlmMetadataIndex(context)
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], {
+      origin: "https://github.com",
+    })
     const worker = await getServiceWorker(context)
     const copy = zh.checkInFeedback
     const report = "A".repeat(4316) + "删" + "B".repeat(4316)
@@ -645,10 +648,11 @@ test.describe("GitHub check-in composer", () => {
           await editor.press("Control+z")
           await expect(editor).toHaveAttribute("data-input-type", "historyUndo")
         } else if (action.startsWith("paste")) {
-          await tab.evaluate(
-            (value) => navigator.clipboard.writeText(value),
-            text,
-          )
+          const clipboardValue = await tab.evaluate(async (value) => {
+            await navigator.clipboard.writeText(value)
+            return navigator.clipboard.readText()
+          }, text)
+          expect(clipboardValue).toBe(text)
           await editor.press("Control+a")
           await editor.press("Control+v")
           await expect(editor).toHaveAttribute(
