@@ -19,6 +19,32 @@
     "notified": "Уведомлено",
     "unread": "Непрочитано"
   },
+  "checkResults": {
+    "authShort": "needs login",
+    "cached": "{{number}} cached announcements",
+    "cached_few": "checkResults.cached",
+    "categories": {
+      "auth": "needs login",
+      "retry": "retryable"
+    },
+    "failed": "check failed",
+    "healthy": "healthy",
+    "railLabel": "site announcement check status",
+    "relogin": "re-sign in",
+    "retry": "retry",
+    "retryHint": "{{number}} sites may recover with a retry.",
+    "retryHint_few": "checkResults.retryHint",
+    "retryRecoverable": "Retry recoverable ({{number}})",
+    "retryRecoverable_few": "checkResults.retryRecoverable",
+    "retryShort": "retryable",
+    "subtitle": "{{number}} sources · choose a status for details",
+    "subtitle_few": "checkResults.subtitle",
+    "title": "Site check results",
+    "unsupported": "unsupported",
+    "unsupportedHint": "These sites do not provide an announcement interface. No retry is needed.",
+    "viewHistory": "view cached history",
+    "viewResults": "view check results"
+  },
   "description": {
     "disabledSummary": "Читайте объявления сайта и управляйте непрочитанными элементами. Автоматические проверки отключены; ручные проверки остаются доступными.",
     "enabledInterval": "Проверки выполняются каждые {{intervalMinutes}} минут.",
@@ -69,8 +95,6 @@
     "resultCount_other": "{{count}} результата"
   },
   "status": {
-    "aggregateIssues": "Сайты {{failed}} не работают и {{unsupported}} не поддерживают проверку объявлений. Выберите сайт, чтобы просмотреть подробную информацию и повторить неудачные попытки.",
-    "aggregateIssuesTitle": "Некоторые сайты требуют внимания",
     "failed": "Последняя проверка объявления не удалась: {{error}}",
     "failedTitle": "Проверка не удалась",
     "lastChecked": "Последняя проверка: {{time}}",

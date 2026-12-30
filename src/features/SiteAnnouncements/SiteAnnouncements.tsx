@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next"
 
 import { OptionsPageSettingsTitleAction } from "~/components/OptionsPageSettingsTitleAction"
 import { PageHeader } from "~/components/PageHeader"
-import { Button, InlineMessage } from "~/components/ui"
+import { Button } from "~/components/ui"
 import { EmptyState } from "~/components/ui/EmptyState"
 import { BASIC_SETTINGS_TAB_IDS } from "~/constants/basicSettingsTabs"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
@@ -20,11 +20,11 @@ import {
 import { openSettingsTab } from "~/utils/navigation"
 import { pushWithinOptionsPage } from "~/utils/navigation/optionsPage"
 
+import { SiteAnnouncementsCheckStatus } from "./components/SiteAnnouncementsCheckStatus"
 import { SiteAnnouncementsList } from "./components/SiteAnnouncementsList"
 import { SiteAnnouncementsOverviewCard } from "./components/SiteAnnouncementsOverviewCard"
 import { SiteAnnouncementsSearchBar } from "./components/SiteAnnouncementsSearchBar"
-import { SiteAnnouncementsStatusAlert } from "./components/SiteAnnouncementsStatusAlert"
-import { ALL_ANNOUNCEMENT_SITES } from "./types"
+import { ANNOUNCEMENT_READ_FILTERS } from "./types"
 
 interface SiteAnnouncementsPageProps {
   routeParams?: Record<string, string>
@@ -45,6 +45,7 @@ export default function SiteAnnouncementsPage({
   const { siteAnnouncementNotifications } = useUserPreferencesContext()
   const {
     records,
+    status,
     isLoading,
     isChecking,
     siteKey,
@@ -56,10 +57,6 @@ export default function SiteAnnouncementsPage({
     expandedIds,
     loadError,
     siteOptions,
-    selectedStatus,
-    aggregateFailedSiteCount,
-    aggregateUnsupportedSiteCount,
-    hasAggregateIssues,
     canRunManualCheck,
     totalCount,
     unreadCount,
@@ -68,6 +65,7 @@ export default function SiteAnnouncementsPage({
     showNoAccountsSetup,
     showFilteredEmptyState,
     handleCheckNow,
+    handleCheckAccounts,
     handleMarkRead,
     handleMarkAllRead,
     toggleExpanded,
@@ -185,27 +183,18 @@ export default function SiteAnnouncementsPage({
         onChange={setSearchQuery}
       />
 
-      {siteKey === ALL_ANNOUNCEMENT_SITES && hasAggregateIssues ? (
-        <InlineMessage
-          tone="warning"
-          aria-label={t("status.aggregateIssuesTitle")}
-          className="mb-density-4"
-          role="status"
-          size="sm"
-        >
-          <p>{t("status.aggregateIssuesTitle")}</p>
-          <p>
-            {t("status.aggregateIssues", {
-              failed: aggregateFailedSiteCount,
-              unsupported: aggregateUnsupportedSiteCount,
-            })}
-          </p>
-        </InlineMessage>
-      ) : null}
-
-      {selectedStatus && (
-        <SiteAnnouncementsStatusAlert status={selectedStatus} />
-      )}
+      <SiteAnnouncementsCheckStatus
+        status={status}
+        records={records}
+        isChecking={isChecking}
+        onRetryAccounts={async (accountIds) => {
+          await handleCheckAccounts(accountIds)
+        }}
+        onViewHistory={(nextSiteKey) => {
+          setSiteKey(nextSiteKey)
+          setUnreadFilter(ANNOUNCEMENT_READ_FILTERS.All)
+        }}
+      />
 
       {isLoading ? (
         <EmptyState

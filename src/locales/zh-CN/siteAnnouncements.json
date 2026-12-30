@@ -19,6 +19,28 @@
     "notified": "已通知",
     "unread": "未读"
   },
+  "checkResults": {
+    "authShort": "需重新登录",
+    "cached": "缓存 {{number}} 条公告",
+    "categories": {
+      "auth": "需重新登录",
+      "retry": "可重试"
+    },
+    "failed": "检查失败",
+    "healthy": "正常",
+    "railLabel": "站点公告检查状态",
+    "relogin": "去重新登录",
+    "retry": "重试",
+    "retryHint": "其中 {{number}} 个站点可先重试。",
+    "retryRecoverable": "重试可恢复（{{number}}）",
+    "retryShort": "可重试",
+    "subtitle": "共 {{number}} 个来源 · 请选择状态查看详情",
+    "title": "站点检查结果",
+    "unsupported": "暂不支持",
+    "unsupportedHint": "这些站点暂未提供公告接口，无需重试。",
+    "viewHistory": "查看缓存历史",
+    "viewResults": "查看检查结果"
+  },
   "description": {
     "disabledSummary": "查看站点公告、管理未读状态，自动检查已关闭，仍可手动检查。",
     "enabledInterval": "每 {{intervalMinutes}} 分钟检查一次。",
@@ -63,8 +85,6 @@
     "resultCount": "{{count}} 条"
   },
   "status": {
-    "aggregateIssues": "{{failed}} 个站点检查失败，{{unsupported}} 个站点不支持公告检查。请选择站点查看详情并重试失败项。",
-    "aggregateIssuesTitle": "部分站点需要处理",
     "failed": "该站点最近一次公告检查失败：{{error}}",
     "failedTitle": "检查失败",
     "lastChecked": "最近检查：{{time}}",

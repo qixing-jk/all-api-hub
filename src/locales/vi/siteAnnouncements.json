@@ -19,6 +19,28 @@
     "notified": "Đã thông báo",
     "unread": "Chưa đọc"
   },
+  "checkResults": {
+    "authShort": "needs login",
+    "cached": "{{number}} cached announcements",
+    "categories": {
+      "auth": "needs login",
+      "retry": "retryable"
+    },
+    "failed": "check failed",
+    "healthy": "healthy",
+    "railLabel": "site announcement check status",
+    "relogin": "re-sign in",
+    "retry": "retry",
+    "retryHint": "{{number}} sites may recover with a retry.",
+    "retryRecoverable": "Retry recoverable ({{number}})",
+    "retryShort": "retryable",
+    "subtitle": "{{number}} sources · choose a status for details",
+    "title": "Site check results",
+    "unsupported": "unsupported",
+    "unsupportedHint": "These sites do not provide an announcement interface. No retry is needed.",
+    "viewHistory": "view cached history",
+    "viewResults": "view check results"
+  },
   "description": {
     "disabledSummary": "Đọc thông báo trang web và quản lý trạng thái chưa đọc. Kiểm tra tự động đang tắt; vẫn có thể kiểm tra thủ công.",
     "enabledInterval": "Kiểm tra mỗi {{intervalMinutes}} phút.",
@@ -63,8 +85,6 @@
     "resultCount_other": "{{count}} kết quả"
   },
   "status": {
-    "aggregateIssues": "{{failed}} trang thất bại và {{unsupported}} trang không hỗ trợ kiểm tra thông báo. Hãy chọn trang để xem chi tiết và thử lại.",
-    "aggregateIssuesTitle": "Một số trang cần được xử lý",
     "failed": "Lần kiểm tra thông báo gần nhất của trang web này đã thất bại: {{error}}",
     "failedTitle": "Kiểm tra thất bại",
     "lastChecked": "Lần kiểm tra gần nhất: {{time}}",

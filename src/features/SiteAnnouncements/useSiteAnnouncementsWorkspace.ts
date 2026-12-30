@@ -262,7 +262,10 @@ export function useSiteAnnouncementsWorkspace({
     filteredRecords.length === 0 &&
     (hasSearchQuery || hasActiveFilters)
 
-  const handleCheckNow = async (surfaceId: ProductAnalyticsSurfaceId) => {
+  const handleCheckNow = async (
+    surfaceId: ProductAnalyticsSurfaceId,
+    accountIdsOverride?: string[],
+  ) => {
     if (!canRunManualCheck || isChecking) return
     const tracker = startProductAnalyticsAction({
       featureId: PRODUCT_ANALYTICS_FEATURE_IDS.SiteAnnouncements,
@@ -272,10 +275,13 @@ export function useSiteAnnouncementsWorkspace({
     })
     setIsChecking(true)
     try {
+      const scopedAccountIds = accountIdsOverride
+        ? [...new Set(accountIdsOverride)]
+        : manualCheckAccountIds
       const response = await sendSiteAnnouncementsMessage(
         SiteAnnouncementsMessageTypes.CheckNow,
-        shouldScopeManualCheck
-          ? { accountIds: manualCheckAccountIds }
+        accountIdsOverride || shouldScopeManualCheck
+          ? { accountIds: scopedAccountIds }
           : undefined,
       )
       const success = response?.success === true
@@ -363,6 +369,12 @@ export function useSiteAnnouncementsWorkspace({
       setIsChecking(false)
     }
   }
+
+  const handleCheckAccounts = (accountIds: string[]) =>
+    handleCheckNow(
+      PRODUCT_ANALYTICS_SURFACE_IDS.OptionsSiteAnnouncementsPage,
+      accountIds,
+    )
 
   const handleMarkRead = async (recordId: string) => {
     const tracker = startProductAnalyticsAction({
@@ -490,6 +502,7 @@ export function useSiteAnnouncementsWorkspace({
 
   return {
     records,
+    status,
     isLoading,
     isChecking,
     siteKey,
@@ -513,6 +526,7 @@ export function useSiteAnnouncementsWorkspace({
     showNoAccountsSetup,
     showFilteredEmptyState,
     handleCheckNow,
+    handleCheckAccounts,
     handleMarkRead,
     handleMarkAllRead,
     toggleExpanded,

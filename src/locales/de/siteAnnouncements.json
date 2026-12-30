@@ -19,6 +19,28 @@
     "notified": "Benachrichtigt",
     "unread": "Ungelesen"
   },
+  "checkResults": {
+    "authShort": "needs login",
+    "cached": "{{number}} cached announcements",
+    "categories": {
+      "auth": "needs login",
+      "retry": "retryable"
+    },
+    "failed": "check failed",
+    "healthy": "healthy",
+    "railLabel": "site announcement check status",
+    "relogin": "re-sign in",
+    "retry": "retry",
+    "retryHint": "{{number}} sites may recover with a retry.",
+    "retryRecoverable": "Retry recoverable ({{number}})",
+    "retryShort": "retryable",
+    "subtitle": "{{number}} sources · choose a status for details",
+    "title": "Site check results",
+    "unsupported": "unsupported",
+    "unsupportedHint": "These sites do not provide an announcement interface. No retry is needed.",
+    "viewHistory": "view cached history",
+    "viewResults": "view check results"
+  },
   "description": {
     "disabledSummary": "Website-Mitteilungen lesen und den Ungelesen-Status verwalten. Automatische Prüfungen sind aus; manuelle Prüfungen bleiben möglich.",
     "enabledInterval": "Prüfung alle {{intervalMinutes}} Minuten.",
@@ -65,8 +87,6 @@
     "resultCount_other": "{{count}} Ergebnisse"
   },
   "status": {
-    "aggregateIssues": "{{failed}} Website(s) sind fehlgeschlagen und {{unsupported}} unterstützen keine Ankündigungsprüfung. Wählen Sie eine Website für Details und Wiederholung.",
-    "aggregateIssuesTitle": "Einige Websites benötigen Aufmerksamkeit",
     "failed": "Die letzte Ankündigungsprüfung ist fehlgeschlagen: {{error}}",
     "failedTitle": "Prüfung fehlgeschlagen",
     "lastChecked": "Zuletzt überprüft: {{time}}",

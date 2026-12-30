@@ -19,6 +19,28 @@
     "notified": "Notified",
     "unread": "Unread"
   },
+  "checkResults": {
+    "authShort": "needs login",
+    "cached": "{{number}} cached announcements",
+    "categories": {
+      "auth": "needs login",
+      "retry": "retryable"
+    },
+    "failed": "check failed",
+    "healthy": "healthy",
+    "railLabel": "site announcement check status",
+    "relogin": "re-sign in",
+    "retry": "retry",
+    "retryHint": "{{number}} sites may recover with a retry.",
+    "retryRecoverable": "Retry recoverable ({{number}})",
+    "retryShort": "retryable",
+    "subtitle": "{{number}} sources · choose a status for details",
+    "title": "Site check results",
+    "unsupported": "unsupported",
+    "unsupportedHint": "These sites do not provide an announcement interface. No retry is needed.",
+    "viewHistory": "view cached history",
+    "viewResults": "view check results"
+  },
   "description": {
     "disabledSummary": "Read site announcements and manage unread items. Automatic checks are off; manual checks remain available.",
     "enabledInterval": "Checks run every {{intervalMinutes}} minutes.",
@@ -65,8 +87,6 @@
     "resultCount_other": "{{count}} results"
   },
   "status": {
-    "aggregateIssues": "{{failed}} site(s) failed and {{unsupported}} do not support announcement checks. Select a site to view details and retry failures.",
-    "aggregateIssuesTitle": "Some sites need attention",
     "failed": "The latest announcement check failed: {{error}}",
     "failedTitle": "Check failed",
     "lastChecked": "Last checked: {{time}}",

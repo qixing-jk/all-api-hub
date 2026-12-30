@@ -1081,14 +1081,18 @@ describe("SiteAnnouncementsPage", () => {
     )
   })
 
-  it("shows aggregate failure and unsupported status in the all-sites view", async () => {
+  it("shows the status rail for failed and unsupported sites", async () => {
     render(<SiteAnnouncementsPage />)
 
     expect(
-      await screen.findByText("siteAnnouncements:status.aggregateIssuesTitle"),
+      await screen.findByRole("status", {
+        name: "siteAnnouncements:checkResults.railLabel",
+      }),
     ).toBeVisible()
     expect(
-      screen.getByText("siteAnnouncements:status.aggregateIssues"),
+      screen.getByRole("button", {
+        name: /siteAnnouncements:checkResults.failed/,
+      }),
     ).toBeVisible()
   })
 
@@ -1112,12 +1116,12 @@ describe("SiteAnnouncementsPage", () => {
     })
   })
 
-  it("separates the aggregate issues notice from the announcement list", async () => {
+  it("keeps the status rail separate from the announcement list", async () => {
     render(<SiteAnnouncementsPage />)
 
-    const notice = (
-      await screen.findByText("siteAnnouncements:status.aggregateIssuesTitle")
-    ).closest("[data-tone]")
+    const notice = await screen.findByRole("status", {
+      name: "siteAnnouncements:checkResults.railLabel",
+    })
 
     expect(notice).toHaveClass("mb-density-4")
     expect(notice?.nextElementSibling).toHaveClass("space-y-density-4")
