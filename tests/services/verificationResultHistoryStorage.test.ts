@@ -1869,7 +1869,253 @@ describe("verificationResultHistoryStorage", () => {
       status: "fail",
       probes: [
         { id: API_VERIFICATION_PROBE_IDS.Models },
-        { id: API_VERIFICATION_PROBE_IDS.TextGeneration, status: "fail" },
+        {
+          id: API_VERIFICATION_PROBE_IDS.TextGeneration,
+          status: "fail",
+          latencyMs: 3,
+          summary: "Newer text failure",
+        },
+        { id: API_VERIFICATION_PROBE_IDS.ToolCalling },
+        { id: API_VERIFICATION_PROBE_IDS.StructuredOutput },
+      ],
+    })
+  })
+
+  it("keeps a draft sibling when an ordinary write omits that probe", async () => {
+    const target = createProfileModelVerificationHistoryTarget(
+      "ordinary-write-omits-text",
+      "model",
+    )!
+    const order = [
+      API_VERIFICATION_PROBE_IDS.Models,
+      API_VERIFICATION_PROBE_IDS.TextGeneration,
+      API_VERIFICATION_PROBE_IDS.ToolCalling,
+      API_VERIFICATION_PROBE_IDS.StructuredOutput,
+    ]
+    const verifiedAt = Date.now()
+    const base = createVerificationHistorySummary({
+      target,
+      apiType: API_TYPES.OPENAI,
+      verifiedAt,
+      results: [
+        {
+          id: API_VERIFICATION_PROBE_IDS.Models,
+          status: "pass",
+          latencyMs: 1,
+          summary: "Models",
+        },
+        {
+          id: API_VERIFICATION_PROBE_IDS.TextGeneration,
+          status: "pass",
+          latencyMs: 2,
+          summary: "Old text",
+        },
+      ],
+    })!
+    await verificationResultHistoryStorage.upsertLatestSummary(base)
+
+    const draft = { replace: false }
+    const failedText = createVerificationHistorySummary({
+      target,
+      apiType: API_TYPES.OPENAI,
+      verifiedAt,
+      results: [
+        {
+          id: API_VERIFICATION_PROBE_IDS.TextGeneration,
+          status: "fail",
+          latencyMs: 3,
+          summary: "Text failed",
+        },
+      ],
+    })!
+    const setSpy = vi.spyOn(browser.storage.local, "set")
+    setSpy.mockRejectedValueOnce(new Error("save failed"))
+    await expect(
+      verificationResultHistoryStorage.recoverLatestSummary(failedText, {
+        draft,
+        mergeInOrder: order,
+      }),
+    ).rejects.toThrow("save failed")
+    setSpy.mockRestore()
+
+    const toolOnly = createVerificationHistorySummary({
+      target,
+      apiType: API_TYPES.OPENAI,
+      verifiedAt,
+      results: [
+        {
+          id: API_VERIFICATION_PROBE_IDS.Models,
+          status: "pass",
+          latencyMs: 1,
+          summary: "Models",
+        },
+        {
+          id: API_VERIFICATION_PROBE_IDS.ToolCalling,
+          status: "pass",
+          latencyMs: 4,
+          summary: "Tool calling",
+        },
+      ],
+    })!
+    await verificationResultHistoryStorage.upsertLatestSummary(toolOnly)
+
+    const structured = createVerificationHistorySummary({
+      target,
+      apiType: API_TYPES.OPENAI,
+      verifiedAt,
+      results: [
+        {
+          id: API_VERIFICATION_PROBE_IDS.StructuredOutput,
+          status: "pass",
+          latencyMs: 5,
+          summary: "Structured output",
+        },
+      ],
+    })!
+    await verificationResultHistoryStorage.recoverLatestSummary(structured, {
+      draft,
+      mergeInOrder: order,
+    })
+
+    await expect(
+      verificationResultHistoryStorage.getLatestSummary(target),
+    ).resolves.toMatchObject({
+      status: "fail",
+      probes: [
+        { id: API_VERIFICATION_PROBE_IDS.Models },
+        {
+          id: API_VERIFICATION_PROBE_IDS.TextGeneration,
+          status: "fail",
+          latencyMs: 3,
+          summary: "Text failed",
+        },
+        { id: API_VERIFICATION_PROBE_IDS.ToolCalling },
+        { id: API_VERIFICATION_PROBE_IDS.StructuredOutput },
+      ],
+    })
+  })
+
+  it("keeps a newer probe row after a later draft write fails", async () => {
+    const target = createProfileModelVerificationHistoryTarget(
+      "ordinary-write-second-failure",
+      "model",
+    )!
+    const order = [
+      API_VERIFICATION_PROBE_IDS.Models,
+      API_VERIFICATION_PROBE_IDS.TextGeneration,
+      API_VERIFICATION_PROBE_IDS.ToolCalling,
+      API_VERIFICATION_PROBE_IDS.StructuredOutput,
+    ]
+    const verifiedAt = Date.now()
+    const base = createVerificationHistorySummary({
+      target,
+      apiType: API_TYPES.OPENAI,
+      verifiedAt,
+      results: [
+        {
+          id: API_VERIFICATION_PROBE_IDS.TextGeneration,
+          status: "pass",
+          latencyMs: 1,
+          summary: "Old text",
+        },
+      ],
+    })!
+    await verificationResultHistoryStorage.upsertLatestSummary(base)
+
+    const draft = { replace: false }
+    const failedText = createVerificationHistorySummary({
+      target,
+      apiType: API_TYPES.OPENAI,
+      verifiedAt,
+      results: [
+        {
+          id: API_VERIFICATION_PROBE_IDS.TextGeneration,
+          status: "fail",
+          latencyMs: 2,
+          summary: "Draft text failure",
+        },
+      ],
+    })!
+    const setSpy = vi.spyOn(browser.storage.local, "set")
+    setSpy.mockRejectedValueOnce(new Error("first save failed"))
+    await expect(
+      verificationResultHistoryStorage.recoverLatestSummary(failedText, {
+        draft,
+        mergeInOrder: order,
+      }),
+    ).rejects.toThrow("first save failed")
+    setSpy.mockRestore()
+
+    const newerText = createVerificationHistorySummary({
+      target,
+      apiType: API_TYPES.OPENAI,
+      verifiedAt,
+      results: [
+        {
+          id: API_VERIFICATION_PROBE_IDS.TextGeneration,
+          status: "fail",
+          latencyMs: 3,
+          summary: "Committed text failure",
+        },
+      ],
+    })!
+    await verificationResultHistoryStorage.recoverLatestSummary(newerText, {
+      draft: { replace: false },
+      mergeInOrder: order,
+    })
+
+    const tool = createVerificationHistorySummary({
+      target,
+      apiType: API_TYPES.OPENAI,
+      verifiedAt,
+      results: [
+        {
+          id: API_VERIFICATION_PROBE_IDS.ToolCalling,
+          status: "pass",
+          latencyMs: 4,
+          summary: "Tool calling",
+        },
+      ],
+    })!
+    const secondSetSpy = vi.spyOn(browser.storage.local, "set")
+    secondSetSpy.mockRejectedValueOnce(new Error("second save failed"))
+    await expect(
+      verificationResultHistoryStorage.recoverLatestSummary(tool, {
+        draft,
+        mergeInOrder: order,
+      }),
+    ).rejects.toThrow("second save failed")
+    secondSetSpy.mockRestore()
+
+    const structured = createVerificationHistorySummary({
+      target,
+      apiType: API_TYPES.OPENAI,
+      verifiedAt,
+      results: [
+        {
+          id: API_VERIFICATION_PROBE_IDS.StructuredOutput,
+          status: "pass",
+          latencyMs: 5,
+          summary: "Structured output",
+        },
+      ],
+    })!
+    await verificationResultHistoryStorage.recoverLatestSummary(structured, {
+      draft,
+      mergeInOrder: order,
+    })
+
+    await expect(
+      verificationResultHistoryStorage.getLatestSummary(target),
+    ).resolves.toMatchObject({
+      status: "fail",
+      probes: [
+        {
+          id: API_VERIFICATION_PROBE_IDS.TextGeneration,
+          status: "fail",
+          latencyMs: 3,
+          summary: "Committed text failure",
+        },
         { id: API_VERIFICATION_PROBE_IDS.ToolCalling },
         { id: API_VERIFICATION_PROBE_IDS.StructuredOutput },
       ],

@@ -120,6 +120,18 @@ function coerceClearRevisions(input: unknown): Record<string, number> {
   )
 }
 
+/** Decode per-target, per-probe write ordering markers. */
+function coerceWriteRevisions(
+  input: unknown,
+): Record<string, Record<string, number>> {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return {}
+  return Object.fromEntries(
+    Object.entries(input as Record<string, unknown>).map(
+      ([targetKey, revisions]) => [targetKey, coerceClearRevisions(revisions)],
+    ),
+  )
+}
+
 /**
  * Narrow persisted aggregate status values to the supported stored variants.
  */
@@ -370,7 +382,7 @@ export function sanitizeConfig(
     lastUpdated: normalizeTimestamp(value.lastUpdated),
     lastOrphanSweepAt: coercePositiveTimestamp(value.lastOrphanSweepAt),
     clearRevisions: coerceClearRevisions(value.clearRevisions),
-    writeRevisions: coerceClearRevisions(value.writeRevisions),
+    writeRevisions: coerceWriteRevisions(value.writeRevisions),
   }
 }
 
@@ -427,7 +439,7 @@ export function coerceTrustedConfig(
     lastUpdated: value.lastUpdated,
     lastOrphanSweepAt: coercePositiveTimestamp(value.lastOrphanSweepAt),
     clearRevisions: coerceClearRevisions(value.clearRevisions),
-    writeRevisions: coerceClearRevisions(value.writeRevisions),
+    writeRevisions: coerceWriteRevisions(value.writeRevisions),
   }
 }
 

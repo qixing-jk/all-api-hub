@@ -124,7 +124,7 @@ export type ApiVerificationHistoryConfig = {
   /** Monotonic per-target revisions used to invalidate pre-clear retries. */
   clearRevisions: Record<string, number>
   /** Monotonic per-target revisions used to order committed sibling writes. */
-  writeRevisions: Record<string, number>
+  writeRevisions: Record<string, Record<string, number>>
 }
 
 /** Persisted diagnostic values; keep these literals stable across readers and writers. */

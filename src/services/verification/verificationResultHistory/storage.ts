@@ -98,8 +98,8 @@ export type VerificationHistoryDraft = {
   unsaved?: ApiVerificationHistorySummary
   /** Clear revision seen before a failed merge, used to reject pre-clear rows. */
   failedBaseClearRevision?: number
-  /** Write revision seen before a failed merge, used to order same-probe rows. */
-  failedBaseWriteRevision?: number
+  /** Write revisions seen before a failed merge, keyed by probe id. */
+  failedBaseWriteRevisions?: Record<string, number>
   /** A save can finish housekeeping after a later write or clear commits. */
   committed?: ApiVerificationHistorySummary
 }
@@ -117,7 +117,7 @@ function commitDraft(
   draft.replace = false
   delete draft.unsaved
   delete draft.failedBaseClearRevision
-  delete draft.failedBaseWriteRevision
+  delete draft.failedBaseWriteRevisions
   draft.committed = summary
 }
 
@@ -127,7 +127,7 @@ function mergeProbeRows(
   fresh: ApiVerificationHistorySummary,
   order: ApiVerificationProbeId[],
   preserved?: ApiVerificationHistorySummary | null,
-  preservedWins = false,
+  preservedWins?: ReadonlySet<ApiVerificationProbeId>,
 ) {
   const compatible = (summary?: ApiVerificationHistorySummary | null) =>
     summary?.apiType === fresh.apiType && summary.targetKey === fresh.targetKey
@@ -142,7 +142,8 @@ function mergeProbeRows(
   // draft and remains authoritative.
   if (compatible(preserved)) {
     for (const probe of preserved?.probes ?? []) {
-      if (preservedWins || !byId.has(probe.id)) byId.set(probe.id, probe)
+      if (preservedWins?.has(probe.id) || !byId.has(probe.id))
+        byId.set(probe.id, probe)
     }
   }
   // The probe completing in this write is newest and must replace either base.
@@ -383,7 +384,7 @@ class VerificationResultHistoryStorageService {
       write && "mergeInOrder" in write ? write.mergeInOrder : undefined
     const fresh = batchNewestFirst[0]!
     let failedBaseClearRevision: number | undefined
-    let failedBaseWriteRevision: number | undefined
+    let failedBaseWriteRevisions: Record<string, number> | undefined
     const { sweepDue } = await this.mutateConfig(
       (config) => {
         if (probeOrder) {
@@ -402,18 +403,28 @@ class VerificationResultHistoryStorageService {
             delete draft.failedBaseClearRevision
           }
           const saved = draft?.replace ? null : current
-          const writeRevision = config.writeRevisions[fresh.targetKey] ?? 0
-          const currentIsNewer =
-            draft?.failedBaseWriteRevision !== undefined &&
-            writeRevision > draft.failedBaseWriteRevision
+          const currentWriteRevisions =
+            config.writeRevisions[fresh.targetKey] ?? {}
+          const draftWriteRevisions = draft?.failedBaseWriteRevisions
+          const preservedWins = new Set<ApiVerificationProbeId>()
+          for (const probe of draft?.unsaved?.probes ?? []) {
+            const failedRevision = draftWriteRevisions?.[probe.id]
+            const currentRevision = currentWriteRevisions[probe.id] ?? 0
+            if (
+              failedRevision === undefined ||
+              currentRevision <= failedRevision
+            ) {
+              preservedWins.add(probe.id)
+            }
+          }
           failedBaseClearRevision = clearRevision
-          failedBaseWriteRevision = writeRevision
+          failedBaseWriteRevisions = currentWriteRevisions
           batchNewestFirst[0] = mergeProbeRows(
             saved,
             fresh,
             probeOrder,
             draft?.unsaved,
-            !currentIsNewer,
+            preservedWins,
           )
         }
         const merged = [
@@ -424,8 +435,13 @@ class VerificationResultHistoryStorageService {
         ]
         const retention = applyVerificationRetention(merged, { now })
         const writeRevisions = { ...config.writeRevisions }
-        for (const targetKey of batchKeys) {
-          writeRevisions[targetKey] = (writeRevisions[targetKey] ?? 0) + 1
+        const tracked = probeOrder ? [fresh] : batchNewestFirst
+        for (const summary of tracked) {
+          const revisions = { ...(writeRevisions[summary.targetKey] ?? {}) }
+          for (const probe of summary.probes) {
+            revisions[probe.id] = (revisions[probe.id] ?? 0) + 1
+          }
+          writeRevisions[summary.targetKey] = revisions
         }
 
         return {
@@ -448,13 +464,19 @@ class VerificationResultHistoryStorageService {
         onCommit: () => commitDraft(draft, batchNewestFirst[0]),
         onFailure: () => {
           if (!draft) return
-          if (probeOrder)
-            draft.unsaved = mergeProbeRows(draft.unsaved, fresh, probeOrder)
+          if (probeOrder) draft.unsaved = batchNewestFirst[0]
           else draft.unsaved = fresh
           if (probeOrder && failedBaseClearRevision !== undefined)
             draft.failedBaseClearRevision = failedBaseClearRevision
-          if (probeOrder && failedBaseWriteRevision !== undefined)
-            draft.failedBaseWriteRevision = failedBaseWriteRevision
+          if (probeOrder && failedBaseWriteRevisions !== undefined) {
+            const baseWriteRevisions = failedBaseWriteRevisions
+            draft.failedBaseWriteRevisions = Object.fromEntries(
+              (batchNewestFirst[0]?.probes ?? []).map((probe) => [
+                probe.id,
+                baseWriteRevisions[probe.id] ?? 0,
+              ]),
+            )
+          }
           if (!probeOrder) draft.replace = true
         },
       },
