@@ -181,6 +181,8 @@
       "clear": "履歴をクリア",
       "lastVerified": "最終テスト",
       "previousResult": "前回：{{result}}",
+      "previousTargetError": "別のモデルまたはキーで発生したエラー",
+      "sharedAcrossKeys": "同じモデルの履歴はすべてのキーで共有されます。",
       "storage": {
         "context": "履歴には測定結果が保存され、各リクエストの詳細は保存されません。",
         "drawing": "履歴には作品や実行の詳細は保存されません。",

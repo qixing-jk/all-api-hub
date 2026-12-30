@@ -129,7 +129,7 @@ AAH_E2E_REAL_SITE_CATEGORY=managed-site AAH_E2E_MANAGED_SITE_TARGET=gpt-load pnp
 
 ## Magpie managed gateway
 
-`magpie-managed-site` runs `magpieProviders.spec.ts`. The four scenarios share their UI and native-readback implementation with `pnpm e2e:cdp:magpie` under `scripts/suites/magpie/`. Required deployment configuration:
+`magpie-managed-site` runs `magpieProviders.spec.ts` and `magpieLinkedCleanup.spec.ts`. The four provider scenarios share their UI and native-readback implementation with `pnpm e2e:cdp:magpie` under `scripts/suites/magpie/`. The cleanup scenarios exercise both checkbox states, pooled keys, and retry after rejection. Their API routes preserve the configured path prefix when the management URL includes one. Required deployment configuration:
 
 ```env
 AAH_E2E_MAGPIE_BASE_URL=http://127.0.0.1:3430

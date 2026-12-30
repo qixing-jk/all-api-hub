@@ -18,6 +18,7 @@ import {
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
 const mocks = vi.hoisted(() => ({
+  siteType: "new-api",
   stored: new Map<string, unknown>(),
   list: vi.fn(),
   openKeys: vi.fn(),
@@ -71,7 +72,7 @@ vi.mock("~/services/apiAdapters/registry", () => ({
   }),
 }))
 vi.mock("~/services/managedSites/configuration/runtimeConfig", () => ({
-  getCurrentManagedSiteType: async () => "new-api",
+  getCurrentManagedSiteType: async () => mocks.siteType,
 }))
 vi.mock("~/services/apiAdapters/managedResources/registry", () => ({
   getManagedResourceRegistration: () => ({
@@ -101,6 +102,7 @@ const input = {
 const prepare = () => prepareLinkedChannelCleanup(input)
 
 beforeEach(() => {
+  mocks.siteType = SITE_TYPES.NEW_API
   vi.clearAllMocks()
   vi.stubGlobal("crypto", webcrypto)
   mocks.stored.clear()
@@ -484,6 +486,156 @@ describe("linked channel cleanup", () => {
       expect(await getLinkedChannelCleanupTasks()).toEqual([])
     },
   )
+  it.each(
+    [["9da9e8325a"], ["9da9e8325a", "21849da930"]].map((keys) => ({ keys })),
+  )(
+    "keeps rejected native cleanup retryable while the source ref remains in $keys",
+    async ({ keys }) => {
+      mocks.list.mockResolvedValue({
+        items: [{ ref: ref("relay"), displayName: "Relay" }],
+      })
+      const remove = vi.fn().mockRejectedValue(new Error("denied"))
+      mocks.removeChannel.mockImplementation(remove)
+      mocks.openKeys.mockImplementation(async () => ({
+        baseUrls: [sourceUrl],
+        keys,
+        keyRefs: keys,
+        remove,
+      }))
+      await finishLinkedChannelCleanup(await prepare())
+      const pending = await getPendingLinkedChannelCleanupTasks()
+      expect(pending).toHaveLength(1)
+      expect(remove).toHaveBeenCalledOnce()
+      remove.mockResolvedValue({ outcome: "succeeded" })
+      await runLinkedChannelCleanup(atIndex(pending, 0))
+      expect(remove).toHaveBeenCalledTimes(2)
+      expect(await getLinkedChannelCleanupTasks()).toEqual([])
+    },
+  )
+
+  it.each([
+    { reason: "missing", refs: [] },
+    { reason: "invalid", refs: ["broken"] },
+    { reason: "duplicate", refs: ["59dfc7686e", "59dfc7686e"] },
+  ])("preserves the source when native refs are $reason", async ({ refs }) => {
+    mocks.siteType = SITE_TYPES.MAGPIE
+    const deleteSource = vi.fn()
+    mocks.list.mockResolvedValue({
+      items: [
+        {
+          ref: { ...ref("relay"), siteType: SITE_TYPES.MAGPIE },
+          displayName: "Relay",
+        },
+      ],
+    })
+    mocks.openKeys.mockResolvedValue({
+      baseUrls: [sourceUrl],
+      keys: refs.length ? refs : ["59dfc7686e"],
+      keyRefs: refs,
+    })
+    await expect(
+      deleteWithLinkedChannelCleanup(input, deleteSource),
+    ).rejects.toMatchObject({
+      failure: { code: "unavailable" },
+    })
+    expect(deleteSource).not.toHaveBeenCalled()
+    expect(await getLinkedChannelCleanupTasks()).toEqual([])
+  })
+
+  it.each([
+    {
+      sourceType: SITE_TYPES.NEW_API,
+      key: "target-secret",
+      nativeRef: "59dfc7686e",
+      matches: true,
+    },
+    {
+      sourceType: SITE_TYPES.NEW_API,
+      key: "sk-target-secret",
+      nativeRef: "9da9e8325a",
+      matches: true,
+    },
+    {
+      sourceType: SITE_TYPES.SUB2API,
+      key: "target-secret",
+      nativeRef: "59dfc7686e",
+      matches: false,
+    },
+  ])(
+    "matches Magpie import formatting only for optional-prefix sources ($sourceType, $nativeRef)",
+    async ({ sourceType, key, nativeRef, matches }) => {
+      mocks.siteType = SITE_TYPES.MAGPIE
+      mocks.list.mockResolvedValue({
+        items: [
+          {
+            ref: { ...ref("relay"), siteType: SITE_TYPES.MAGPIE },
+            displayName: "Relay",
+          },
+        ],
+      })
+      const keyRefs = [nativeRef]
+      const remove = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("denied"))
+        .mockResolvedValue({ outcome: "succeeded" })
+      mocks.openKeys.mockResolvedValue({
+        baseUrls: [sourceUrl],
+        keys: keyRefs,
+        keyRefs,
+        remove,
+      })
+      const task = await prepareLinkedChannelCleanup({
+        ...input,
+        key,
+        source: {
+          accountId: "account",
+          ref: {
+            accountId: "account",
+            siteType: sourceType,
+            scopeKey: "keys",
+            resourceId: "7",
+          },
+        },
+      })
+      expect(Boolean(task)).toBe(matches)
+      if (!matches) return
+      await finishLinkedChannelCleanup(task)
+      const pending = await getPendingLinkedChannelCleanupTasks()
+      expect(pending).toHaveLength(1)
+      expect(JSON.stringify(pending)).not.toContain("target-secret")
+      await runLinkedChannelCleanup(atIndex(pending, 0))
+      expect(remove).toHaveBeenCalledTimes(2)
+      expect(await getPendingLinkedChannelCleanupTasks()).toEqual([])
+    },
+  )
+  it("matches and removes Magpie-native refs without re-reading ambiguous secrets", async () => {
+    channels = new Map([
+      ["multi", { keys: ["opaque-key-ref", "retained-ref"], url: sourceUrl }],
+    ])
+    mocks.list.mockResolvedValue({
+      items: [{ ref: ref("multi"), displayName: "Relay" }],
+      total: 1,
+    })
+    mocks.openKeys.mockImplementation(async (reference: ManagedResourceRef) => {
+      const current = channels.get(reference.resourceId)!
+      return {
+        baseUrls: [current.url],
+        keys: [...current.keys],
+        keyRefs: ["9da9e8325a", "21849da930"],
+        remove: async (indices: readonly number[]) => {
+          current.keys = current.keys.filter(
+            (_, index) => !indices.includes(index),
+          )
+          return { outcome: "succeeded" }
+        },
+      }
+    })
+    await finishLinkedChannelCleanup(await prepare())
+    expect(channels.get("multi")?.keys).toEqual(["retained-ref"])
+    expect(mocks.removeChannel).not.toHaveBeenCalled()
+    expect(await getLinkedChannelCleanupTasks()).toEqual([])
+  })
+
   it("keeps only failed targets and retries using durable fingerprints after source deletion", async () => {
     const task = await prepare()
     channels.get("multi")!.fail = true

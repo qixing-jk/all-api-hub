@@ -186,6 +186,8 @@
       "clear": "Borrar historial",
       "lastVerified": "Última prueba",
       "previousResult": "Anterior: {{result}}",
+      "previousTargetError": "Error de otro modelo o clave",
+      "sharedAcrossKeys": "Las claves comparten el historial de este modelo.",
       "storage": {
         "context": "El historial conserva las mediciones, sin detalles de cada solicitud.",
         "drawing": "El historial no conserva el dibujo ni los detalles de ejecución.",

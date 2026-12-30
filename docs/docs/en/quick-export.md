@@ -7,7 +7,7 @@
 | Category                   | Target               | Method                                                                      |
 | -------------------------- | -------------------- | --------------------------------------------------------------------------- |
 | Priority action            | Self-hosted site     | Calls the configured backend management API to create a channel or provider   |
-| Chat clients               | Cherry Studio        | Launches the client through its local protocol and fills in API information |
+| Chat clients               | [Cherry Studio](./export-to-cherry-studio.md) | Launches the client through its local protocol and fills in API information |
 | Chat clients               | Kelivo               | Generates a mobile import code and QR code; desktop requires manual entry   |
 | Coding agents              | CC Switch            | Generates and opens an import link for the selected target application      |
 | Coding agents              | Kilo Code / Roo Code | Copies a configuration fragment or downloads an importable settings file    |

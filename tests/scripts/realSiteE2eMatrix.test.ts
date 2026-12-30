@@ -127,6 +127,7 @@ describe("GitHub real-site E2E matrix selection", () => {
       "e2e/realSite/cliProxyApiProviders.spec.ts",
       "e2e/realSite/gptLoadGroups.spec.ts",
       "e2e/realSite/magpieProviders.spec.ts",
+      "e2e/realSite/magpieLinkedCleanup.spec.ts",
     ])
     expect(runs[0]).not.toHaveProperty("managed_site_target")
   })
@@ -161,6 +162,7 @@ describe("GitHub real-site E2E matrix selection", () => {
         env_prefix: "MAGPIE",
         managed_site_target: "magpie",
         spec: "e2e/realSite/magpieProviders.spec.ts",
+        additional_spec: "e2e/realSite/magpieLinkedCleanup.spec.ts",
       }),
     ])
     const output = runMatrixWithOutput("managed-site", "magpie-managed-site")

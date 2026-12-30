@@ -27,7 +27,7 @@ import type { NeedleResult } from "~/services/verification/modelQuality/needleRu
  * decoded on every read; adding optional capacity metadata does not rely on
  * this primary-summary fast path.
  */
-export const API_VERIFICATION_RESULT_HISTORY_CONFIG_VERSION = 6
+export const API_VERIFICATION_RESULT_HISTORY_CONFIG_VERSION = 8
 
 export const API_VERIFICATION_HISTORY_STATUSES = {
   Pass: API_VERIFICATION_PROBE_STATUSES.Pass,
@@ -121,6 +121,10 @@ export type ApiVerificationHistoryConfig = {
    * keeps sweeps enabled for payloads written before this field existed.
    */
   lastOrphanSweepAt: number
+  /** Monotonic per-target revisions used to invalidate pre-clear retries. */
+  clearRevisions: Record<string, number>
+  /** Monotonic per-target revisions used to order committed sibling writes. */
+  writeRevisions: Record<string, Record<string, number>>
 }
 
 /** Persisted diagnostic values; keep these literals stable across readers and writers. */

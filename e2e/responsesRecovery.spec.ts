@@ -85,9 +85,14 @@ test("account Responses recovery follows the failed model and runtime key", asyn
   await expect(change).toBeEnabled()
   const model = page.getByRole("textbox", { name: "Model", exact: true })
   const checkStale = async (name: string) => {
-    await expect(
-      page.getByRole("alert").filter({ hasText: exclusive }),
-    ).toBeVisible()
+    await expect(probe.locator("[data-verification-summary]")).toContainText(
+      en.verifyDialog.status.pending,
+    )
+    const diagnostic = page.getByRole("alert").filter({ hasText: exclusive })
+    await expect(diagnostic).toBeVisible()
+    await expect(diagnostic).toContainText(
+      en.verifyDialog.history.previousTargetError,
+    )
     await expect(change, name).toHaveCount(0)
     await expect(
       page.getByText(en.verifyDialog.responsesOnly.title),
@@ -99,16 +104,19 @@ test("account Responses recovery follows the failed model and runtime key", asyn
       page,
       extensionDir,
       id: name,
-      ready: page.getByRole("alert").filter({ hasText: exclusive }),
+      ready: diagnostic,
       captureTarget: page.locator('[data-slot="modal-panel"]'),
     })
   }
   await model.fill("gpt-next")
   await checkStale("account-model")
+  const header = page.getByTestId("verification-header")
+  await expect(header).not.toContainText(en.verifyDialog.status.fail)
   await model.fill("gpt-first")
   await expect(change).toBeEnabled()
   await selectKey(2)
   await checkStale("account-key")
+  await expect(header).toContainText(en.verifyDialog.history.sharedAcrossKeys)
   await selectKey(1)
   await change.click()
   await expect(

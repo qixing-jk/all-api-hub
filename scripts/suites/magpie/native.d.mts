@@ -4,6 +4,7 @@ export type MagpieTestConfig = { baseUrl: string; webKey: string }
 export type MagpieTestProvider = {
   id: string
   name: string
+  keyList?: { id: string; active: boolean }[] | null
   [key: string]: unknown
 }
 export type MagpieNativeClient = {
