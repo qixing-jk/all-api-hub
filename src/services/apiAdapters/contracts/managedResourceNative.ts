@@ -2,12 +2,12 @@ import type { ManagedSiteType } from "~/constants/siteType"
 import type { ManagedResourceKind } from "~/services/accountSiteDefinitions/contracts"
 import {
   type EditableResourceProjection,
+  type ResourceOperationOptions as NativeOperationOptions,
   type ResourceDisplayFact,
   type ResourceFailure,
   type ResourceFieldDescriptor,
   type ResourceFieldOption,
   type ResourceListQuery,
-  type ResourceOperationOptions,
   type ResourceValidationResult,
 } from "~/services/apiAdapters/contracts/resourceNative"
 import type { ManagedSiteMutationResult } from "~/services/managedSites/mutations/contracts"
@@ -32,12 +32,16 @@ export type {
   ResourceFieldOption,
   ResourceFieldValue,
   ResourceListQuery,
-  ResourceOperationOptions,
   ResourceSecretReplacementBlockReason,
   ResourceSecretState,
   ResourceValidationResult,
   SecretEditIntent,
 } from "~/services/apiAdapters/contracts/resourceNative"
+
+export type ResourceOperationOptions = NativeOperationOptions & {
+  /** Linked cleanup only. Each native request gets its own admission deadline. */
+  linkedKeyCleanup?: { queueTimeoutMs: number }
+}
 
 export type ManagedResourceRef = {
   siteType: ManagedSiteType
@@ -175,6 +179,10 @@ export interface ResourceEditor {
 }
 
 export interface ManagedResourceWorkspace {
+  /** Imported credentials may use the source's auth form instead of its stored value. */
+  readonly cleanupKeyComparison?: "source"
+  /** Opt in only when every native cleanup request bounds queue admission and transport. */
+  readonly cleanupTimeout?: "per-request"
   appendImportCredentials?(
     ref: ManagedResourceRef,
     seed: ManagedChannelImportCreateSeed,
@@ -213,10 +221,15 @@ export interface ManagedResourceWorkspace {
 }
 
 export interface ManagedResourceKeyCleanup {
-  baseUrls: readonly string[]
+  /** null means the resource exists but its endpoint could not be resolved. */
+  baseUrls: readonly string[] | null
   keys: readonly string[]
   /** Native fingerprints. When present, remove also owns the last-key decision. */
   keyRefs?: readonly string[]
+  /** An authoritative empty pool has no matches, unlike an unreadable secret. */
+  confirmedEmpty?: boolean
+  /** Native pools can remove their final credential while retaining the resource. */
+  removeWholeChannel?: boolean
   /** Removes selected entries while preserving all other native attributes. */
   remove(
     indices: readonly number[],

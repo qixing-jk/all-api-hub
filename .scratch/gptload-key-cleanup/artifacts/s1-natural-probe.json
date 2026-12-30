@@ -1,0 +1,62 @@
+{
+  "version": "v1.4.14",
+  "release": "https://github.com/tbphp/gpt-load/releases/tag/v1.4.14",
+  "workspace": "G:\\DevSpace\\Temp\\aah-gptload-natural-PdfKuF",
+  "configDir": "G:\\DevSpace\\Temp\\aah-gptload-natural-PdfKuF",
+  "start": "2026-12-30T04:43:08.282Z",
+  "stopped": "2026-12-30T04:43:08.867Z",
+  "pid": 357956,
+  "port": 39631,
+  "ready": true,
+  "rows": [
+    {
+      "at": "2026-12-30T04:43:08.834Z",
+      "method": "GET",
+      "url": "/api/modern/groups",
+      "status": 404,
+      "body": "{\"error\":\"Not Found\"}"
+    },
+    {
+      "at": "2026-12-30T04:43:08.836Z",
+      "method": "GET",
+      "url": "/api/groups",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"操作成功\",\"data\":[]}"
+    },
+    {
+      "at": "2026-12-30T04:43:08.850Z",
+      "method": "POST",
+      "url": "/api/groups",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"操作成功\",\"data\":{\"id\":1,\"name\":\"natural-proof-disposable\",\"endpoint\":\"http://127.0.0.1:39631/proxy/natural-proof-disposable\",\"display_name\":\"\",\"description\":\"\",\"group_type\":\"standard\",\"upstreams\":[{\"url\":\"https://openrouter.ai/api\",\"weight\":1}],\"channel_type\":\"openai\",\"sort\":0,\"test_model\":\"gpt-4o\",\"validation_endpoint\":\"/v1/models\",\"param_overrides\":null,\"model_redirect_rules\":{},\"model_redirect_strict\":false,\"config\":null,\"header_rules\":[],\"proxy_keys\":\"\",\"last_validated_at\":null,\"created_at\":\"2026-12-30T12:43:08.8384573+08:00\",\"updated_at\":\"2026-12-30T12:43:08.8384573+08:00\"}}"
+    },
+    {
+      "at": "2026-12-30T04:43:08.851Z",
+      "method": "GET",
+      "url": "/api/modern/groups",
+      "status": 404,
+      "body": "{\"error\":\"Not Found\"}"
+    },
+    {
+      "at": "2026-12-30T04:43:08.852Z",
+      "method": "GET",
+      "url": "/api/groups",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"操作成功\",\"data\":[{\"id\":1,\"name\":\"natural-proof-disposable\",\"endpoint\":\"http://127.0.0.1:39631/proxy/natural-proof-disposable\",\"display_name\":\"\",\"description\":\"\",\"group_type\":\"standard\",\"upstreams\":[{\"url\":\"https://openrouter.ai/api\",\"weight\":1}],\"channel_type\":\"openai\",\"sort\":0,\"test_model\":\"gpt-4o\",\"validation_endpoint\":\"/v1/models\",\"param_overrides\":null,\"model_redirect_rules\":{},\"model_redirect_strict\":false,\"config\":null,\"header_rules\":[],\"proxy_keys\":\"\",\"last_validated_at\":null,\"created_at\":\"2026-12-30T12:43:08.8384573+08:00\",\"updated_at\":\"2026-12-30T12:43:08.8384573+08:00\"}]}"
+    },
+    {
+      "at": "2026-12-30T04:43:08.866Z",
+      "method": "DELETE",
+      "url": "/api/groups/1",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"分组及相关密钥删除成功\"}"
+    },
+    {
+      "at": "2026-12-30T04:43:08.867Z",
+      "method": "GET",
+      "url": "/api/groups",
+      "status": 200,
+      "body": "{\"code\":0,\"message\":\"操作成功\",\"data\":[]}"
+    }
+  ]
+}

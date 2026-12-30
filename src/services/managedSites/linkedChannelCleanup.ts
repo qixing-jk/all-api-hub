@@ -1,6 +1,6 @@
 import { Storage } from "@plasmohq/storage"
 
-import type { ManagedSiteType } from "~/constants/siteType"
+import type { AccountSiteType, ManagedSiteType } from "~/constants/siteType"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { createAccountApiRequestFromStoredAccount } from "~/services/accounts/utils/apiServiceRequest"
 import {
@@ -18,6 +18,7 @@ import {
   type ManagedResourceKeyCleanup,
   type ManagedResourceRef,
   type ManagedResourceWorkspace,
+  type ResourceOperationOptions,
 } from "~/services/apiAdapters/contracts/managedResourceNative"
 import { getManagedResourceRegistration } from "~/services/apiAdapters/managedResources/registry"
 import { collectAccountKeyResourceInventory } from "~/services/apiAdapters/nativeResources/accountKeyResourceInventory"
@@ -38,9 +39,26 @@ import {
 } from "~/services/managedSites/utils/channelMatching"
 
 const storage = new Storage({ area: "local" })
+const CLEANUP_OPERATION_TIMEOUT_MS = 30_000
 const bounded = <T>(
   action: (options: { signal?: AbortSignal }) => Promise<T>,
-) => runAbortableTask((signal) => action({ signal }), { timeoutMs: 30_000 })
+) =>
+  runAbortableTask((signal) => action({ signal }), {
+    timeoutMs: CLEANUP_OPERATION_TIMEOUT_MS,
+  })
+
+/** A GPT Load pool needs one queued reveal per key, plus paginated reads. */
+function runCleanupOperation<T>(
+  workspace: ManagedResourceWorkspace,
+  action: (options: ResourceOperationOptions) => Promise<T>,
+) {
+  return workspace.cleanupTimeout === "per-request"
+    ? action({
+        linkedKeyCleanup: { queueTimeoutMs: CLEANUP_OPERATION_TIMEOUT_MS },
+      })
+    : bounded(action)
+}
+
 type Source = {
   accountId: string
   /** Browser/account origin at deletion time; the gateway URL may differ. */
@@ -135,8 +153,22 @@ async function saveTask(task: LinkedChannelCleanupTask, remove = false) {
   )
 }
 
+/** Selects the source or managed-site key identity contract. */
+function cleanupComparisonType(
+  workspace: ManagedResourceWorkspace,
+  siteType: ManagedSiteType,
+  source: Source,
+) {
+  return workspace.cleanupKeyComparison === "source"
+    ? (source.ref?.siteType ?? siteType)
+    : siteType
+}
+
 /** Hash provider-normalized key identity without storing the credential. */
-async function hashLinkedChannelKey(key: string, siteType: ManagedSiteType) {
+async function hashLinkedChannelKey(
+  key: string,
+  siteType: ManagedSiteType | AccountSiteType,
+) {
   let comparable = key.trim()
   if (
     getManagedSiteChannelKeyComparisonMode(siteType) === "optional-sk-prefix" &&
@@ -153,7 +185,8 @@ async function hashLinkedChannelKey(key: string, siteType: ManagedSiteType) {
 }
 
 /** Compare source endpoints with the same URL normalization used by key checks. */
-function matchesUrl(urls: readonly string[], baseUrl: string) {
+function matchesUrl(urls: readonly string[] | null, baseUrl: string) {
+  if (!urls) return false
   return urls.some(
     (url) =>
       normalizeManagedSiteChannelBaseUrl(url) ===
@@ -163,8 +196,9 @@ function matchesUrl(urls: readonly string[], baseUrl: string) {
 
 /** Find all matching credentials and reject unreadable inventory entries. */
 async function matchingIndices(
-  { keys, keyRefs }: ManagedResourceKeyCleanup,
-  { keyHash, alternateKeyHash, siteType }: LinkedChannelCleanupTask,
+  { keys, keyRefs, confirmedEmpty }: ManagedResourceKeyCleanup,
+  { keyHash, alternateKeyHash }: LinkedChannelCleanupTask,
+  siteType: ManagedSiteType | AccountSiteType,
 ) {
   if (keyRefs) {
     if (
@@ -181,6 +215,7 @@ async function matchingIndices(
         : [],
     )
   }
+  if (!keys.length && confirmedEmpty) return []
   if (!keys.length || keys.some((key) => !hasUsableManagedSiteChannelKey(key)))
     throw new ManagedResourceError({
       code: MANAGED_RESOURCE_FAILURE_CODES.Unavailable,
@@ -215,11 +250,16 @@ export async function prepareLinkedChannelCleanup(
     throw new ManagedResourceError({
       code: MANAGED_RESOURCE_FAILURE_CODES.Unavailable,
     })
+  const comparisonType = cleanupComparisonType(
+    workspace,
+    siteType,
+    input.source,
+  )
   const task: LinkedChannelCleanupTask = {
     id,
     source: input.source,
     baseUrl: input.baseUrl,
-    keyHash: await hashLinkedChannelKey(input.key, siteType),
+    keyHash: await hashLinkedChannelKey(input.key, comparisonType),
     siteType,
     targets: [],
     sourceDeleted: false,
@@ -229,7 +269,9 @@ export async function prepareLinkedChannelCleanup(
   const seen = new Set<string>()
   let received = 0
   do {
-    const page = await bounded((options) => workspace.list({ cursor }, options))
+    const page = await runCleanupOperation(workspace, (options) =>
+      workspace.list({ cursor }, options),
+    )
     received += page.items.length
     for (const item of page.items) {
       const urls = item.keyCleanupBaseUrls ?? []
@@ -238,10 +280,14 @@ export async function prepareLinkedChannelCleanup(
       const identity = getManagedResourceRefKey(item.ref)
       if (seen.has(identity)) continue
       seen.add(identity)
-      const credentials = await bounded((options) =>
+      const credentials = await runCleanupOperation(workspace, (options) =>
         workspace.openKeyCleanup!(item.ref, options),
       )
-      if (!matchesUrl(credentials.baseUrls, input.baseUrl)) continue
+      if (
+        credentials.baseUrls &&
+        !matchesUrl(credentials.baseUrls, input.baseUrl)
+      )
+        continue
       if (credentials.keyRefs?.length && !task.alternateKeyHash) {
         const sourceType = input.source.ref?.siteType
         const raw = formatOptionalSkPrefixSiteTokenComparableKey(
@@ -258,8 +304,14 @@ export async function prepareLinkedChannelCleanup(
             siteType,
           )
       }
-      if ((await matchingIndices(credentials, task)).length)
-        task.targets.push({ ref: item.ref, name: item.displayName })
+      if (!(await matchingIndices(credentials, task, comparisonType)).length)
+        continue
+      // An unresolved endpoint matters only if this pool contains the source key.
+      if (!credentials.baseUrls)
+        throw new ManagedResourceError({
+          code: MANAGED_RESOURCE_FAILURE_CODES.Unavailable,
+        })
+      task.targets.push({ ref: item.ref, name: item.displayName })
     }
     cursor = page.nextCursor
     if (cursor && cursors.has(cursor))
@@ -336,23 +388,29 @@ async function cleanTarget(
   ref: ManagedResourceRef,
 ) {
   try {
-    const current = await bounded((options) =>
+    const current = await runCleanupOperation(workspace, (options) =>
       workspace.openKeyCleanup!(ref, options),
     )
     if (!matchesUrl(current.baseUrls, task.baseUrl))
       throw new ManagedResourceError({
         code: MANAGED_RESOURCE_FAILURE_CODES.ResourceChanged,
       })
-    const indices = await matchingIndices(current, task)
+    const comparisonType = cleanupComparisonType(
+      workspace,
+      task.siteType,
+      task.source,
+    )
+    const indices = await matchingIndices(current, task, comparisonType)
     if (!indices.length) return
     // Ref-based adapters decide between deleting the channel and removing
     // keys from their final native inventory, never from this earlier snapshot.
     const removeWholeChannel =
-      !current.keyRefs && indices.length === current.keys.length
+      !current.keyRefs &&
+      (current.removeWholeChannel ?? indices.length === current.keys.length)
     // Native adapters own success confirmation; only unresolved outcomes need readback.
     let failure: unknown
     try {
-      const result = await bounded((options) =>
+      const result = await runCleanupOperation(workspace, (options) =>
         removeWholeChannel
           ? workspace.delete(ref, options)
           : current.remove(indices, options),
@@ -365,12 +423,12 @@ async function cleanTarget(
       failure = error
     }
     try {
-      const after = await bounded((options) =>
+      const after = await runCleanupOperation(workspace, (options) =>
         workspace.openKeyCleanup!(ref, options),
       )
       if (
         !matchesUrl(after.baseUrls, task.baseUrl) ||
-        (await matchingIndices(after, task)).length
+        (await matchingIndices(after, task, comparisonType)).length
       )
         throw (
           failure ??
