@@ -748,7 +748,7 @@ describe("i18n locale validation", () => {
     expect(portugalPortugueseManifest).not.toEqual(brazilianPortugueseManifest)
   })
 
-  it.each(["de", "ru"])(
+  it.each(["de", "en", "es", "es_419", "ja", "ru", "vi", "zh_CN", "zh_TW"])(
     "provides a complete %s manifest locale",
     async (language) => {
       const englishManifest = JSON.parse(
