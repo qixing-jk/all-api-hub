@@ -27,6 +27,24 @@ const os = require("os"),
       USERPROFILE: home,
     },
   })
+  const childExit = new Promise((resolve) => {
+    let settled = false
+    const finish = (result) => {
+      if (settled) return
+      settled = true
+      resolve(result)
+    }
+    p.once("error", (error) => finish({ error }))
+    p.once("exit", (code, signal) => finish({ code, signal }))
+  })
+  async function stopChild() {
+    if (p.exitCode === null && p.signalCode === null && !p.killed) {
+      try {
+        p.kill()
+      } catch {}
+    }
+    await childExit
+  }
   const base = "http://127.0.0.1:" + port
   let ready = false
   for (let i = 0; i < 120; i++) {
@@ -60,45 +78,50 @@ const os = require("os"),
     rows.push(rec)
     return { r, text }
   }
-  if (ready) {
-    await call("GET", "/api/modern/groups")
-    await call("GET", "/api/groups")
-    const created = await call("POST", "/api/groups", {
-      name: "natural-proof-disposable",
-      group_type: "standard",
-      channel_type: "openai",
-      test_model: "gpt-4o",
-      validation_endpoint: "/v1/models",
-      upstreams: [{ url: "https://openrouter.ai/api", weight: 1 }],
-    })
-    const id = JSON.parse(created.text).data.id
-    await call("GET", "/api/modern/groups")
-    await call("GET", "/api/groups")
-    await call("DELETE", "/api/groups/" + id, {})
-    await call("GET", "/api/groups")
+  try {
+    if (ready) {
+      await call("GET", "/api/modern/groups")
+      await call("GET", "/api/groups")
+      const created = await call("POST", "/api/groups", {
+        name: "natural-proof-disposable",
+        group_type: "standard",
+        channel_type: "openai",
+        test_model: "gpt-4o",
+        validation_endpoint: "/v1/models",
+        upstreams: [{ url: "https://openrouter.ai/api", weight: 1 }],
+      })
+      const id = JSON.parse(created.text).data.id
+      await call("GET", "/api/modern/groups")
+      await call("GET", "/api/groups")
+      await call("DELETE", "/api/groups/" + id, {})
+      await call("GET", "/api/groups")
+    }
+    const stoppedAt = new Date().toISOString()
+    await stopChild()
+    const artifact = {
+      version: "v1.4.14",
+      release: "https://github.com/tbphp/gpt-load/releases/tag/v1.4.14",
+      workspace: home,
+      configDir: home,
+      start: started,
+      stopped: stoppedAt,
+      pid: p.pid,
+      port,
+      ready,
+      rows,
+    }
+    fs.writeFileSync(
+      path.join(
+        process.cwd(),
+        ".scratch/gptload-key-cleanup/artifacts/s1-natural-probe.json",
+      ),
+      JSON.stringify(artifact, null, 2),
+    )
+    console.log(
+      JSON.stringify({ ...artifact, workspaceRemoved: true }, null, 2),
+    )
+  } finally {
+    await stopChild()
+    await rm(home, { recursive: true, force: true })
   }
-  const stoppedAt = new Date().toISOString()
-  p.kill()
-  await new Promise((r) => p.once("exit", r))
-  const artifact = {
-    version: "v1.4.14",
-    release: "https://github.com/tbphp/gpt-load/releases/tag/v1.4.14",
-    workspace: home,
-    configDir: home,
-    start: started,
-    stopped: stoppedAt,
-    pid: p.pid,
-    port,
-    ready,
-    rows,
-  }
-  fs.writeFileSync(
-    path.join(
-      process.cwd(),
-      ".scratch/gptload-key-cleanup/artifacts/s1-natural-probe.json",
-    ),
-    JSON.stringify(artifact, null, 2),
-  )
-  await rm(home, { recursive: true, force: true })
-  console.log(JSON.stringify({ ...artifact, workspaceRemoved: true }, null, 2))
 })()
