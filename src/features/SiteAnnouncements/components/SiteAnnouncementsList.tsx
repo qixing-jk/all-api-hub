@@ -8,6 +8,7 @@ import { SiteAnnouncementCard } from "./SiteAnnouncementCard"
 interface SiteAnnouncementsListProps {
   records: SiteAnnouncementRecord[]
   expandedIds: Set<string>
+  isMarkingRead: (recordId: string) => boolean
   navigationTargetId?: string
   onToggleExpanded: (record: SiteAnnouncementRecord) => void
   onMarkRead: (recordId: string) => void | Promise<void>
@@ -28,6 +29,7 @@ const ESTIMATED_CARD_HEIGHT = 140
 export function SiteAnnouncementsList({
   records,
   expandedIds,
+  isMarkingRead,
   navigationTargetId,
   onToggleExpanded,
   onMarkRead,
@@ -40,6 +42,7 @@ export function SiteAnnouncementsList({
     <SiteAnnouncementCard
       record={record}
       expanded={expandedIds.has(record.id)}
+      markingRead={isMarkingRead(record.id)}
       onToggleExpanded={onToggleExpanded}
       onMarkRead={onMarkRead}
     />

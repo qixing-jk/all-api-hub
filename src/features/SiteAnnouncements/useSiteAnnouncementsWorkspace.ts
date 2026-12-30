@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { useRegisterDevPanelSection } from "~/features/DevPanel"
+import { useSingleFlightActions } from "~/hooks/useSingleFlightActions"
 import notify from "~/lib/notify"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { startProductAnalyticsAction } from "~/services/productAnalytics/actions"
@@ -80,6 +81,10 @@ export function useSiteAnnouncementsWorkspace({
   const [status, setStatus] = useState<SiteAnnouncementSiteState[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isChecking, setIsChecking] = useState(false)
+  const readActions = useSingleFlightActions<string>()
+  // A manual check can fetch its list before a read succeeds but finish later
+  // while waiting for status. Only replay confirmations that overlap that load.
+  const readsDuringLoads = useRef(new Set<Set<string>>())
   const [siteKey, setSiteKey] = useState(ALL_ANNOUNCEMENT_SITES)
   const [searchQuery, setSearchQuery] = useState("")
   const [unreadFilter, setUnreadFilter] = useState<UnreadFilter>(
@@ -97,6 +102,8 @@ export function useSiteAnnouncementsWorkspace({
   )
 
   const loadData = useCallback(async () => {
+    const confirmedReads = new Set<string>()
+    readsDuringLoads.current.add(confirmedReads)
     setIsLoading(true)
     setHasLoadError(false)
     try {
@@ -136,7 +143,15 @@ export function useSiteAnnouncementsWorkspace({
         return
       }
 
-      setRecords(recordsResponse.data)
+      setRecords(
+        confirmedReads.size
+          ? recordsResponse.data.map((record) =>
+              confirmedReads.has(record.id)
+                ? { ...record, read: true }
+                : record,
+            )
+          : recordsResponse.data,
+      )
       setStatus(statusResponse.data)
     } catch (error) {
       setHasLoadError(true)
@@ -146,6 +161,7 @@ export function useSiteAnnouncementsWorkspace({
         errorFallback: i18nT("siteAnnouncements:messages.loadFailed"),
       })
     } finally {
+      readsDuringLoads.current.delete(confirmedReads)
       setIsLoading(false)
     }
   }, [i18nT])
@@ -364,7 +380,7 @@ export function useSiteAnnouncementsWorkspace({
     }
   }
 
-  const handleMarkRead = async (recordId: string) => {
+  const markRead = async (recordId: string) => {
     const tracker = startProductAnalyticsAction({
       featureId: PRODUCT_ANALYTICS_FEATURE_IDS.SiteAnnouncements,
       actionId: PRODUCT_ANALYTICS_ACTION_IDS.MarkAnnouncementRead,
@@ -380,7 +396,12 @@ export function useSiteAnnouncementsWorkspace({
       )
       if (response?.success) {
         tracker.complete(PRODUCT_ANALYTICS_RESULTS.Success)
-        await loadData()
+        for (const reads of readsDuringLoads.current) reads.add(recordId)
+        setRecords((current) =>
+          current.map((record) =>
+            record.id === recordId ? { ...record, read: true } : record,
+          ),
+        )
       } else {
         tracker.complete(PRODUCT_ANALYTICS_RESULTS.Failure, {
           errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown,
@@ -402,6 +423,9 @@ export function useSiteAnnouncementsWorkspace({
       })
     }
   }
+
+  const handleMarkRead = (recordId: string) =>
+    readActions.run(recordId, () => markRead(recordId))
 
   const handleMarkAllRead = async () => {
     const tracker = startProductAnalyticsAction({
@@ -514,6 +538,7 @@ export function useSiteAnnouncementsWorkspace({
     showFilteredEmptyState,
     handleCheckNow,
     handleMarkRead,
+    isMarkingRead: readActions.isPending,
     handleMarkAllRead,
     toggleExpanded,
     filteredRecords,
