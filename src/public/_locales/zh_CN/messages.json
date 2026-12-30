@@ -1,9 +1,9 @@
 {
   "manifest_name": {
-    "message": "All API Hub - 你的全能 AI 资产管家"
+    "message": "All API Hub - AI 中转站账号与 API 密钥管理"
   },
   "manifest_description": {
-    "message": "一站式管理 New API 兼容中转站账号：余额/用量看板、自动签到、密钥一键导出到常用应用、网页内 API 可用性测试、渠道与模型同步/重定向"
+    "message": "管理多个 AI 中转站账号：余额用量、模型比价、自动签到、网页内 API 测试、密钥一键导出到常用客户端、网关渠道同步与模型重定向。"
   },
   "manifest_commands_sidebar_action": {
     "message": "在侧边栏中打开 All API Hub"

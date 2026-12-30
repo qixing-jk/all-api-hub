@@ -1,9 +1,9 @@
 {
   "manifest_name": {
-    "message": "All API Hub - あなたの万能 AI 資産マネージャー"
+    "message": "All API Hub - AI サービスのアカウントと API キーを一括管理"
   },
   "manifest_description": {
-    "message": "残高 / 使用量、自動チェックイン、主要クライアント向けキーのワンクリック書き出し、ページ内 API テスト、チャネル / モデル同期とリダイレクト"
+    "message": "残高/使用量、料金比較、自動チェックイン、キーを1クリックで主要クライアントへ書き出し、ページ内APIテスト、チャネル/モデル同期・リダイレクト。"
   },
   "manifest_commands_sidebar_action": {
     "message": "サイドバーで All API Hub を開く"
