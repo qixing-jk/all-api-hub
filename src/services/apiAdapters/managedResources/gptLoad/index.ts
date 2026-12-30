@@ -160,6 +160,7 @@ const definition = {
     options?: ResourceOperationOptions,
   ) => await operations.delete(locator, options),
   cleanupKeyComparison: "source" as const,
+  cleanupTimeout: "per-request" as const,
   keyCleanup: openKeyCleanup,
   mapFailure,
 }

@@ -21,14 +21,11 @@ import type {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
-const readItems = (payload: unknown): unknown[] => {
-  if (Array.isArray(payload)) return payload
-  if (isRecord(payload) && Array.isArray(payload.items)) return payload.items
-  return []
-}
+const readItems = (payload: unknown): unknown[] =>
+  readGptLoadCollectionItems(payload) ?? []
 
-/** Keeps malformed credential collections distinguishable from an empty pool. */
-export function readGptLoadCredentialItems(payload: unknown): unknown[] | null {
+/** Inventory walks must distinguish missing data from an explicit empty array. */
+export function readGptLoadCollectionItems(payload: unknown): unknown[] | null {
   if (Array.isArray(payload)) return payload
   if (isRecord(payload) && Array.isArray(payload.items)) return payload.items
   return null
@@ -78,7 +75,7 @@ export function readGptLoadChannelCatalog(
 
 /** Reads a credential page from `GET /api/groups/:id/credentials`. */
 export function readGptLoadCredentials(payload: unknown): GptLoadCredential[] {
-  return (readGptLoadCredentialItems(payload) ?? []).filter(
+  return readItems(payload).filter(
     (value): value is GptLoadCredential =>
       isRecord(value) &&
       typeof value.credential_id === "number" &&

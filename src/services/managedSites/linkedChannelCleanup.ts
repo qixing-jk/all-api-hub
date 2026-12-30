@@ -18,6 +18,7 @@ import {
   type ManagedResourceKeyCleanup,
   type ManagedResourceRef,
   type ManagedResourceWorkspace,
+  type ResourceOperationOptions,
 } from "~/services/apiAdapters/contracts/managedResourceNative"
 import { getManagedResourceRegistration } from "~/services/apiAdapters/managedResources/registry"
 import { collectAccountKeyResourceInventory } from "~/services/apiAdapters/nativeResources/accountKeyResourceInventory"
@@ -38,14 +39,26 @@ import {
 } from "~/services/managedSites/utils/channelMatching"
 
 const storage = new Storage({ area: "local" })
-// Covers legitimate same-origin queue admission for larger credential pools.
-const CLEANUP_OPERATION_TIMEOUT_MS = 120_000
+const CLEANUP_OPERATION_TIMEOUT_MS = 30_000
 const bounded = <T>(
   action: (options: { signal?: AbortSignal }) => Promise<T>,
 ) =>
   runAbortableTask((signal) => action({ signal }), {
     timeoutMs: CLEANUP_OPERATION_TIMEOUT_MS,
   })
+
+/** A GPT Load pool needs one queued reveal per key, plus paginated reads. */
+function runCleanupOperation<T>(
+  workspace: ManagedResourceWorkspace,
+  action: (options: ResourceOperationOptions) => Promise<T>,
+) {
+  return workspace.cleanupTimeout === "per-request"
+    ? action({
+        linkedKeyCleanup: { queueTimeoutMs: CLEANUP_OPERATION_TIMEOUT_MS },
+      })
+    : bounded(action)
+}
+
 type Source = {
   accountId: string
   /** Browser/account origin at deletion time; the gateway URL may differ. */
@@ -255,7 +268,9 @@ export async function prepareLinkedChannelCleanup(
   const seen = new Set<string>()
   let received = 0
   do {
-    const page = await bounded((options) => workspace.list({ cursor }, options))
+    const page = await runCleanupOperation(workspace, (options) =>
+      workspace.list({ cursor }, options),
+    )
     received += page.items.length
     for (const item of page.items) {
       const urls = item.keyCleanupBaseUrls ?? []
@@ -264,7 +279,7 @@ export async function prepareLinkedChannelCleanup(
       const identity = getManagedResourceRefKey(item.ref)
       if (seen.has(identity)) continue
       seen.add(identity)
-      const credentials = await bounded((options) =>
+      const credentials = await runCleanupOperation(workspace, (options) =>
         workspace.openKeyCleanup!(item.ref, options),
       )
       if (!matchesUrl(credentials.baseUrls, input.baseUrl)) continue
@@ -362,7 +377,7 @@ async function cleanTarget(
   ref: ManagedResourceRef,
 ) {
   try {
-    const current = await bounded((options) =>
+    const current = await runCleanupOperation(workspace, (options) =>
       workspace.openKeyCleanup!(ref, options),
     )
     if (!matchesUrl(current.baseUrls, task.baseUrl))
@@ -384,7 +399,7 @@ async function cleanTarget(
     // Native adapters own success confirmation; only unresolved outcomes need readback.
     let failure: unknown
     try {
-      const result = await bounded((options) =>
+      const result = await runCleanupOperation(workspace, (options) =>
         removeWholeChannel
           ? workspace.delete(ref, options)
           : current.remove(indices, options),
@@ -397,7 +412,7 @@ async function cleanTarget(
       failure = error
     }
     try {
-      const after = await bounded((options) =>
+      const after = await runCleanupOperation(workspace, (options) =>
         workspace.openKeyCleanup!(ref, options),
       )
       if (
