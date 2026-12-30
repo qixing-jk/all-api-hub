@@ -6,7 +6,9 @@ fix: clean linked GPT Load credentials by native id
 
 ## 建议状态
 
-Ready for review after the local handoff is independently reviewed. This is a local copy-ready proposal only. The current task authorizes neither push nor PR creation.
+Ready for independent review of the local handoff. This is a local copy-ready proposal only. The current task authorizes neither push nor PR creation. The final acceptance entry point is [acceptance-s3.md](artifacts/acceptance-s3.md).
+
+The implementation range is 52ad182613..463d7010d7 on base e783e0fe56 and contains nine task commits covering S1, R4/R5 repairs, R6 classic fallback handling and the natural fallback probe record. The current local handoff adds only this proposal and spec wording.
 
 ## Summary
 
@@ -29,7 +31,16 @@ This change reads GPT Load's native credential rows and removes matching rows by
 - Production build passed with 394 files
 - Chromium used the production build with temporary GPT Load and New API services and isolated temporary accounts. OpenRouter address matching used a locally routed source. Response faults were injected.
 
-The evidence does not claim a natural external rate-limit rejection or a frozen-version E2E hash comparison. The local artifacts directory is ignored and remains available for independent review.
+The evidence does not claim a natural external rate-limit rejection or a frozen-version E2E hash comparison. The v1.4.14 probe establishes a natural classic fallback, but that release lacks the credential routes required for this cleanup. The rc.71 and rc.72 instances expose the credential routes but do not naturally fall back. The classic fallback conclusion therefore remains controlled evidence, which the owner accepted for this handoff. The local artifacts directory is ignored and remains available for independent review.
+
+## Owner-accepted boundaries
+
+- Whole-channel deletion has a final read-to-write concurrency window. A credential added by another client in that window can be removed with the channel. The owner accepted this boundary and the user-facing guide now tells users to wait for completion before adding credentials from another window or tool.
+- Classic fallback is supported by controlled evidence only. The owner accepted the missing same-version natural combination because v1.4.14 falls back without the credential API, while rc.71 and rc.72 expose the API without naturally falling back.
+
+## Independent recommendation
+
+The range is worth opening as a PR for independent review. The user-visible failure is fixed, matching rows are removed by native ID, incomplete or failed cleanup remains retryable, and the accepted boundaries are explicit in the implementation and guide. The publication decision is intentionally left for the owner to make separately.
 
 ## Related issues
 

@@ -2,7 +2,7 @@
 
 初始基线为 `96409275d03350ba6f1bf64f1284b1ae6ca7c094`，后同步到 `e783e0fe56`。事项 394 报告在 Magpie 勾选关联清理后无法删除密钥，本项处理 GPT Load 的同类问题。目标为已配置 GPT Load、已保存来源账户的勾选删除。普通删除与无效钥修复删除共用 deleteWithLinkedChannelCleanup，重试走 runLinkedChannelCleanup。UI、安装、授权流程和任务存储结构不改。
 
-[PR 提案](pr-proposal.md)随分支保留。验收报告和原始证据仅保留在实施工作树的 `artifacts/acceptance.md` 及其同级目录。
+[PR 提案](pr-proposal.md)随分支保留。最终验收入口为 [S3 验收报告](artifacts/acceptance-s3.md)。验收报告和原始证据仅保留在实施工作树的 `artifacts/` 目录。
 
 ## R6 清单降级
 
