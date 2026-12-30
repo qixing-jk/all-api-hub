@@ -31,6 +31,7 @@ import type { GptLoadConfig } from "~/types/gptLoadConfig"
 import { newGptLoadIdempotencyKey } from "./idempotency"
 import {
   readGptLoadChannelCatalog,
+  readGptLoadCollectionItems,
   readGptLoadCredentialReveal,
   readGptLoadCredentials,
   readGptLoadGroup,
@@ -78,6 +79,18 @@ export interface GptLoadGroupListPage {
   total: number | null
 }
 
+/** Display readers may skip malformed rows. Cleanup must not infer absence from them. */
+function readGroupInventory(payload: unknown, options?: GptLoadRequestOptions) {
+  const groups = readGptLoadGroups(payload)
+  if (
+    options?.linkedKeyCleanup &&
+    readGptLoadCollectionItems(payload)?.length !== groups.length
+  ) {
+    throw new GptLoadApiError("gpt-load returned an unreadable group inventory")
+  }
+  return groups
+}
+
 /** Reads one page of the group inventory (classic route, which carries params). */
 export async function listGptLoadGroups(
   config: GptLoadConfig,
@@ -98,7 +111,7 @@ export async function listGptLoadGroups(
     options,
   })
 
-  const groups = readGptLoadGroups(payload)
+  const groups = readGroupInventory(payload, options)
   const total =
     typeof payload === "object" &&
     payload !== null &&
@@ -128,15 +141,17 @@ async function listGptLoadModernGroups(
   config: GptLoadConfig,
   options?: GptLoadRequestOptions,
 ): Promise<GptLoadGroup[]> {
-  return readGptLoadGroups(
-    await callGptLoad<unknown>({
-      baseUrl: config.baseUrl,
-      path: "/api/modern/groups",
-      method: "GET",
-      managementKey: config.managementKey,
-      options,
-    }),
-  )
+  const payload = await callGptLoad<unknown>({
+    baseUrl: config.baseUrl,
+    path: "/api/modern/groups",
+    method: "GET",
+    managementKey: config.managementKey,
+    options,
+  })
+  // A missing modern view still permits the authoritative classic walk.
+  return readGptLoadCollectionItems(payload) === null
+    ? []
+    : readGroupInventory(payload, options)
 }
 
 /** Walks the full group inventory for a complete local projection. */
@@ -223,7 +238,7 @@ export async function listGptLoadModelIds(
       typeof payload === "object" &&
       payload !== null &&
       Array.isArray((payload as { items?: unknown }).items)
-        ? (payload as { items: unknown[] }).items ?? []
+        ? ((payload as { items: unknown[] }).items ?? [])
         : []
     for (const item of items) {
       if (typeof item !== "object" || item === null) continue
@@ -450,7 +465,24 @@ export async function listGptLoadGroupCredentials(
       searchParams,
       options,
     })
-    const credentials = readGptLoadCredentials(payload)
+    const credentialItems = readGptLoadCollectionItems(payload)
+    const credentials = readGptLoadCredentials(credentialItems)
+    if (
+      credentialItems === null ||
+      (options?.linkedKeyCleanup &&
+        credentials.length !== credentialItems.length)
+    ) {
+      throw new GptLoadApiError(
+        "gpt-load returned an unreadable credential pool",
+        200,
+        {
+          dispatch: "dispatched",
+          responseReceived: true,
+          confirmedNonApplication: false,
+          raw: payload,
+        },
+      )
+    }
     let added = 0
     for (const credential of credentials) {
       if (seen.has(credential.credential_id)) continue
@@ -524,6 +556,17 @@ export async function revealGptLoadGroupCredential(
     }),
   )
 
+  // The ID is optional. Never bind another row's secret to a DELETE.
+  if (
+    options?.linkedKeyCleanup &&
+    payload?.credential_id != null &&
+    payload.credential_id !== credentialId
+  ) {
+    throw new GptLoadApiError(
+      "gpt-load returned a different credential ID",
+      200,
+    )
+  }
   const credential = payload?.credential
   if (credential) {
     for (const value of Object.values(credential)) {
