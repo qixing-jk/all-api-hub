@@ -1,10 +1,16 @@
-# GPT Load 关联渠道清理 [验收](acceptance.md) · [PR 提案](pr-proposal.md) · [R4 退修](artifacts/r4-acceptance.md)
+# GPT Load 关联渠道清理
 
-基线 96409275d03350ba6f1bf64f1284b1ae6ca7c094，fetch 后与 origin/main 一致。v4.17.0 的 GPT Load 已有 scalarKeyCleanup 单值声明，共用任务保存 keyHash、source、sourceDeleted、targets 等。保持原存储结构。原话和指派范围见事项 394 的 [独审](../../../magpie-delete-key/.scratch/magpie-delete-key/artifacts/repair/review-round1.md)。目标为已配置 GPT Load、已保存来源账户的勾选删除。普通删除与无效钥修复删除共用 deleteWithLinkedChannelCleanup，重试走 runLinkedChannelCleanup。UI、安装和授权流程不改。
+初始基线为 `96409275d03350ba6f1bf64f1284b1ae6ca7c094`，后同步到 `e783e0fe56`。事项 394 报告在 Magpie 勾选关联清理后无法删除密钥，本项处理 GPT Load 的同类问题。目标为已配置 GPT Load、已保存来源账户的勾选删除。普通删除与无效钥修复删除共用 deleteWithLinkedChannelCleanup，重试走 runLinkedChannelCleanup。UI、安装、授权流程和任务存储结构不改。
+
+[PR 提案](pr-proposal.md)随分支保留。验收报告和原始证据仅保留在实施工作树的 `artifacts/acceptance.md` 及其同级目录。
+
+## R5 复审补充
+
+GPT Load v2.0.0-rc.72 的 OpenRouter 组未显式改址时，settings.params 为空，modern/groups 的 endpoint 仍返回解析地址。按组 ID 读取当前清单可兼容部署差异，也能避开预检地址在改址后失效的问题。显式 base_url 优先。reveal 返回的 credential_id 与请求行矛盾时不可据此删行。子接口的 404 只有在完整清单确认组已消失时才表示清理完成。回归场景见[关联清理测试](../../tests/services/managedSites/gptLoadLinkedChannelCleanup.test.ts)。
 
 ## R4 复审补充
 
-退修范围限于 GPT Load 逐请求预算、清单可信度和 DELETE 业务错误。R4 增量通过。整组删除最后读回与实际写入间的并发窗口此前使整项验收暂缓；主人已明确接受为已知边界，按 Magpie 同样处理。整项验收结论与证据范围见 [最终验收](acceptance.md)。
+R4 覆盖 GPT Load 逐请求预算、清单可信度和 DELETE 业务错误。整组删除最后读回与实际写入间的并发窗口已明确接受为已知边界，按 Magpie 同样处理。
 
 ## 动手前的测试边界和比较
 
