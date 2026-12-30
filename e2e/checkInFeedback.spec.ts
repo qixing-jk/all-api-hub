@@ -173,7 +173,13 @@ for (const { width, language } of [
         .getByTestId("checkin-feedback-preview")
         .getByRole("heading", { name: copy.reportProblem }),
     ).toBeVisible()
-    const report = await feedback.getByLabel(copy.fullReport).inputValue()
+    const reportField = feedback.getByLabel(copy.fullReport)
+    await expect
+      .poll(() => reportField.inputValue(), {
+        timeout: CHECK_IN_EVIDENCE_SCAN_SESSION_TIMEOUT_MS + 1000,
+      })
+      .toContain("route_hint: /custom/checkin")
+    const report = await reportField.inputValue()
     await writeFile(testInfo.outputPath("feedback-report.md"), report, "utf8")
     expect(report).toContain("route_hint: /custom/checkin")
     expect(pageNavigations).toContain("/console/personal")

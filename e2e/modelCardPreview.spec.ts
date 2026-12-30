@@ -1479,15 +1479,25 @@ test("navigates and searches the workbench across canvas widths", async ({
 }) => {
   const { preview, sample, directory } = previewSession
   const panel = page.getByTestId("dev-panel")
-  const capture = (id: string, ready: Locator, captureTarget?: Locator) =>
-    captureVisualViews({
+  const capture = (id: string, ready: Locator, captureTarget?: Locator) => {
+    const viewport = page.viewportSize() ?? { width: 1536, height: 1550 }
+    return captureVisualViews({
       page,
       extensionDir,
       id,
       ready,
       captureTarget,
-      views: workbenchViews,
+      // Keep this responsive workflow's visual checkpoints at its active
+      // canvas size. The assertions below still exercise every width, while
+      // avoiding repeated full-matrix screenshots in each viewport loop.
+      useConfiguredViews: false,
+      views: (["light", "dark"] as const).map((theme) => ({
+        id: theme,
+        theme,
+        ...viewport,
+      })),
     })
+  }
   await page.getByTestId("dev-panel-trigger").click()
   await expect(
     panel.getByRole("button", { name: "Groups & routes" }),
@@ -1535,6 +1545,7 @@ test("navigates and searches the workbench across canvas widths", async ({
         theme,
         id: theme,
       })),
+      useConfiguredViews: false,
       beforeCapture: scroll,
     })
     await scroll()
