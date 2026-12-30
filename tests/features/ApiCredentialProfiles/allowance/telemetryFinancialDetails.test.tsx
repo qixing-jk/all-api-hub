@@ -211,6 +211,46 @@ describe("credential financial details", () => {
       within(screen.getByText("Last refresh")).getByRole("time"),
     ).toHaveAttribute("datetime", "1970-01-01T00:00:02.000Z")
   })
+  it("visibly marks retained balance and spending even without an observation time", async () => {
+    const i18n = await createResourceTestI18n({
+      en: { apiCredentialProfiles: en },
+    })
+    render(
+      <I18nextProvider i18n={i18n}>
+        <ApiCredentialProfileTelemetryDetails
+          snapshot={{
+            lastSyncTime: 2000,
+            health: { status: SiteHealthStatus.Warning },
+            attempts: [],
+            facts: {
+              balances: [
+                {
+                  amount: 3,
+                  unit: { kind: "money", currency: "CNY", decimalPlaces: 2 },
+                  semantics: "cash",
+                  status: OBSERVATION_STATUSES.Stale,
+                },
+              ],
+              usage: {
+                todayCost: {
+                  value: "3",
+                  unit: { kind: "money", currency: "CNY", decimalPlaces: 2 },
+                  status: OBSERVATION_STATUSES.Stale,
+                },
+              },
+            },
+          }}
+          missingTelemetryValue="-"
+        />
+      </I18nextProvider>,
+    )
+    const notices = await screen.findAllByRole("group", { name: "Last known" })
+    expect(notices).toHaveLength(2)
+    for (const notice of notices) {
+      expect(within(notice).getByText("Last known")).toBeVisible()
+      expect(within(notice).queryByRole("time")).not.toBeInTheDocument()
+    }
+  })
   it("formats spending from its original decimal string", async () => {
     const i18n = await createResourceTestI18n({
       en: { apiCredentialProfiles: en },

@@ -312,15 +312,15 @@ export const DEV_ALLOWANCE_FIXTURES: readonly DevAllowanceFixtureDefinition[] =
                 ],
               },
               usage: {
-                todayCost: staleObservation({
-                  status: OBSERVATION_STATUSES.Known,
+                todayCost: {
+                  status: OBSERVATION_STATUSES.Stale,
                   value: "10322.197392",
                   unit: USD,
                   observedAt,
                   source: evidence,
                   scope,
                   coverage: FINANCIAL_COVERAGE.Complete,
-                }),
+                },
                 todayRequests: { value: 58_741, unit: REQUESTS },
               },
             },

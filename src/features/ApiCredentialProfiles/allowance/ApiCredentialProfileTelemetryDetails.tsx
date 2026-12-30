@@ -16,6 +16,7 @@ import {
   getBalanceSemanticsLabel,
 } from "~/features/ApiCredentialProfiles/allowance/apiCredentialTelemetryFormatting"
 import { API_CREDENTIAL_PROFILES_TEST_IDS } from "~/features/ApiCredentialProfiles/testIds"
+import { cn } from "~/lib/utils"
 import {
   BALANCE_CASH_CLASSIFICATIONS,
   BALANCE_FUNDING,
@@ -60,12 +61,14 @@ function getBalanceRunwayHint(t: TFunction, days: number): string {
   })
 }
 
-/** Renders one provider balance with its semantics label when it has one. */
+/** Marks a retained amount with its observation time or a visible label. */
 function BalanceObservationNotice({
   balance,
+  className,
   t,
 }: {
   balance: Pick<ApiCredentialTelemetryBalanceFact, "status" | "observedAt">
+  className?: string
   t: TFunction
 }) {
   if (balance.status !== OBSERVATION_STATUSES.Stale) return null
@@ -75,7 +78,10 @@ function BalanceObservationNotice({
       role="group"
       aria-label={staleLabel}
       title={staleLabel}
-      className="inline-flex items-center gap-1 text-3xs text-warning-text"
+      className={cn(
+        "inline-flex items-center gap-1 text-3xs text-warning-text",
+        className,
+      )}
     >
       <History aria-hidden="true" className="size-3 shrink-0" />
       {balance.observedAt !== undefined ? (
@@ -85,7 +91,9 @@ function BalanceObservationNotice({
           label={staleLabel}
           className="text-3xs font-normal text-warning-text"
         />
-      ) : null}
+      ) : (
+        <span>{staleLabel}</span>
+      )}
     </span>
   )
 }
@@ -111,7 +119,13 @@ function ProviderBalanceValue({
             {semanticsLabel}
           </span>
         ) : null}
-        <BalanceObservationNotice balance={balance} t={t} />
+      </div>
+      <div className="leading-none empty:hidden">
+        <BalanceObservationNotice
+          balance={balance}
+          t={t}
+          className="mt-density-1 leading-normal"
+        />
       </div>
       {balance.components?.length ? (
         <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
@@ -216,7 +230,13 @@ export function ApiCredentialProfileTelemetryDetails({
                 : missingTelemetryValue}
             </div>
             {facts?.usage?.todayCost ? (
-              <BalanceObservationNotice balance={facts.usage.todayCost} t={t} />
+              <div className="leading-none empty:hidden">
+                <BalanceObservationNotice
+                  balance={facts.usage.todayCost}
+                  t={t}
+                  className="mt-density-1 leading-normal"
+                />
+              </div>
             ) : null}
           </section>
           <section className="min-w-0">
