@@ -12,7 +12,7 @@ Ready for review after the local handoff is independently reviewed. This is a lo
 
 When deleting an account key with linked-channel cleanup enabled, GPT Load could report that the key could not be deleted and leave the source account key in place. The cleanup adapter treated a credential pool as a scalar key and could not safely complete the linked cleanup.
 
-This change reads GPT Load's native credential rows and removes matching rows by native credential ID. It preserves unrelated credentials and channels, deletes a whole channel only when the current matching pool is complete, and keeps incomplete reads or failed writes retryable. GPT Load cleanup requests use a bounded queue deadline so large pools can finish under the existing rate limiter without changing other providers' cleanup budget.
+This change reads GPT Load's native credential rows and removes matching rows by native credential ID. It preserves unrelated credentials and channels, deletes a whole channel only when the current matching pool is complete, and keeps incomplete reads or failed writes retryable. If a group contains the same key but its current endpoint cannot be resolved, the extension keeps the source key or retains a retry task if deletion already succeeded. GPT Load cleanup requests use a bounded queue deadline so large pools can finish under the existing rate limiter without changing other providers' cleanup budget.
 
 ## Explainer
 
@@ -24,7 +24,7 @@ This change reads GPT Load's native credential rows and removes matching rows by
 
 ## Validation
 
-- 23 affected Vitest files, 433 tests passed
+- 25 affected Vitest files, 655 tests passed
 - TypeScript type check passed
 - Production build passed with 394 files
 - Chromium used the production build with temporary GPT Load and New API services and isolated temporary accounts. OpenRouter address matching used a locally routed source. Response faults were injected.

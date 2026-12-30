@@ -4,6 +4,12 @@
 
 [PR 提案](pr-proposal.md)随分支保留。验收报告和原始证据仅保留在实施工作树的 `artifacts/acceptance.md` 及其同级目录。
 
+## R6 清单降级
+
+在 GPT Load v2.0.0-rc.72 的临时实例上，OpenRouter 默认组在 classic 清单中仍有 ID，但 params 为空，缺少 modern 返回的 endpoint。受控地让第二次 modern 请求返回 404 后，旧版会跳过同钥组，只删除来源且没有待办。预检现在区分组消失、地址不同和地址未知。只有现存且地址未知的组需要继续核对密钥，异钥和空池不阻断。若匹配则保留来源，恢复后可在原确认框重试。若删源后才无法解析，保留待办供刷新后重试。
+
+复用旧地址会漏掉期间的改址。先删来源再一律保留待办，则可能为后来证实异址的组留下无法完成的任务。仍按 ID 读取当前清单，保留一次有界快照复核。仅有 classic 且没有默认地址的部署可在核实后显式配置正确地址。若详情今后直接提供解析地址，再评估省略清单复读。
+
 ## R5 复审补充
 
 GPT Load v2.0.0-rc.72 的 OpenRouter 组未显式改址时，settings.params 为空，modern/groups 的 endpoint 仍返回解析地址。按组 ID 读取当前清单可兼容部署差异，也能避开预检地址在改址后失效的问题。显式 base_url 优先。reveal 返回的 credential_id 与请求行矛盾时不可据此删行。子接口的 404 只有在完整清单确认组已消失时才表示清理完成。回归场景见[关联清理测试](../../tests/services/managedSites/gptLoadLinkedChannelCleanup.test.ts)。
