@@ -45,6 +45,18 @@ async function readCleanupGroup(
   }
 }
 
+/** Classic inventory can confirm membership without resolving a driver default. */
+async function readCleanupBaseUrls(
+  operations: GptLoadNativeResourceOperations,
+  group: GptLoadGroupDetail["group"],
+  options?: ResourceOperationOptions,
+) {
+  if (group.baseUrl) return [group.baseUrl]
+  const listed = await readCleanupGroup(operations, group.id, options)
+  if (!listed) return []
+  return listed.baseUrl ? [listed.baseUrl] : null
+}
+
 /** A 404 from settings, models or credentials alone cannot complete a task. */
 async function getGroupDetail(
   operations: GptLoadNativeResourceOperations,
@@ -102,11 +114,7 @@ async function openKeyCleanup(
     ) {
       const pool = records
       return {
-        baseUrls: [
-          latest.group.baseUrl ||
-            (await readCleanupGroup(operations, id, options))?.baseUrl ||
-            "",
-        ],
+        baseUrls: await readCleanupBaseUrls(operations, latest.group, options),
         keys: pool.map((record) => record.key),
         confirmedEmpty: pool.length === 0,
         removeWholeChannel: pool.length <= 1,

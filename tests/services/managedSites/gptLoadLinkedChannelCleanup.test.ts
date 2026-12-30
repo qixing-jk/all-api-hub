@@ -149,6 +149,100 @@ it.each(["default", "explicit", "override", "moved during reveal"])(
   },
 )
 
+it("protects a matching default group when the current inventory falls back to classic", async () => {
+  const endpoint = "https://openrouter.ai/api"
+  const source = { ...input, baseUrl: endpoint }
+  const pool = new Map([
+    [11, "keep"],
+    [12, "sk-target"],
+  ])
+  groups.set(1, pool)
+  const group = { id: 1, name: "Router", channel_id: "openrouter" }
+  const events: string[] = []
+  let failAt = 2
+  let reads = 0
+  server.use(
+    http.get(root + "/api/modern/groups", () => {
+      if (++reads === failAt) {
+        events.push("404")
+        return new HttpResponse(null, { status: 404 })
+      }
+      events.push("modern")
+      return envelope({ items: [{ ...group, endpoint }] })
+    }),
+    http.get(root + "/api/groups", () => {
+      events.push("classic")
+      return envelope({ items: [{ ...group, params: {} }] })
+    }),
+    http.get(root + "/api/groups/1/settings", () =>
+      envelope({ ...group, params: {} }),
+    ),
+  )
+  const remove = async () => {
+    events.push("source")
+    await removeSource()
+  }
+  await expect(
+    deleteWithLinkedChannelCleanup(source, remove),
+  ).rejects.toBeDefined()
+  expect(events).toEqual(["modern", "404", "classic"])
+  expect(writes).toEqual([])
+  expect(await getLinkedChannelCleanupTasks()).toEqual([])
+
+  events.length = 0
+  reads = 0
+  failAt = 3
+  await deleteWithLinkedChannelCleanup(source, remove)
+  expect(events).toEqual(["modern", "modern", "source", "404", "classic"])
+  expect(writes).toEqual(["source"])
+  const tasks = await getLinkedChannelCleanupTasks()
+  expect(tasks).toMatchObject([
+    { sourceDeleted: true, targets: [{ ref: { resourceId: "1" } }] },
+  ])
+  await runLinkedChannelCleanup(tasks[0]!)
+  expect(writes).toEqual(["source", "row 1/12"])
+  expect([...pool]).toEqual([[11, "keep"]])
+  expect(await getLinkedChannelCleanupTasks()).toEqual([])
+})
+
+it.each(["different key", "empty pool", "gone", "explicit", "other address"])(
+  "keeps classic cleanup selective: %s",
+  async (mode) => {
+    const endpoint = "https://openrouter.ai/api"
+    const pool = new Map([[11, "keep"]])
+    if (mode === "empty pool") pool.clear()
+    else if (mode !== "different key") pool.set(12, "target")
+    groups.set(1, pool)
+    const group = { id: 1, name: "Router", channel_id: "openrouter" }
+    const params =
+      mode === "explicit" || mode === "other address"
+        ? { base_url: mode === "explicit" ? endpoint : upstream }
+        : {}
+    let listed = true
+    server.use(
+      http.get(
+        root + "/api/modern/groups",
+        () => new HttpResponse(null, { status: 404 }),
+      ),
+      http.get(root + "/api/groups", () =>
+        envelope({ items: listed ? [{ ...group, params }] : [] }),
+      ),
+      http.get(root + "/api/groups/1/settings", () => {
+        if (mode === "gone") listed = false
+        return envelope({ ...group, params })
+      }),
+    )
+    await deleteWithLinkedChannelCleanup(
+      { ...input, baseUrl: endpoint },
+      removeSource,
+    )
+    expect(writes).toEqual(
+      mode === "explicit" ? ["source", "row 1/12"] : ["source"],
+    )
+    expect(await getLinkedChannelCleanupTasks()).toEqual([])
+  },
+)
+
 it("rejects a reveal for another credential before and after source deletion", async () => {
   const pool = new Map([
     [11, "keep"],

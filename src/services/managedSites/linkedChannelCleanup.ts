@@ -185,7 +185,8 @@ async function hashLinkedChannelKey(
 }
 
 /** Compare source endpoints with the same URL normalization used by key checks. */
-function matchesUrl(urls: readonly string[], baseUrl: string) {
+function matchesUrl(urls: readonly string[] | null, baseUrl: string) {
+  if (!urls) return false
   return urls.some(
     (url) =>
       normalizeManagedSiteChannelBaseUrl(url) ===
@@ -282,7 +283,11 @@ export async function prepareLinkedChannelCleanup(
       const credentials = await runCleanupOperation(workspace, (options) =>
         workspace.openKeyCleanup!(item.ref, options),
       )
-      if (!matchesUrl(credentials.baseUrls, input.baseUrl)) continue
+      if (
+        credentials.baseUrls &&
+        !matchesUrl(credentials.baseUrls, input.baseUrl)
+      )
+        continue
       if (credentials.keyRefs?.length && !task.alternateKeyHash) {
         const sourceType = input.source.ref?.siteType
         const raw = formatOptionalSkPrefixSiteTokenComparableKey(
@@ -299,8 +304,14 @@ export async function prepareLinkedChannelCleanup(
             siteType,
           )
       }
-      if ((await matchingIndices(credentials, task, comparisonType)).length)
-        task.targets.push({ ref: item.ref, name: item.displayName })
+      if (!(await matchingIndices(credentials, task, comparisonType)).length)
+        continue
+      // An unresolved endpoint matters only if this pool contains the source key.
+      if (!credentials.baseUrls)
+        throw new ManagedResourceError({
+          code: MANAGED_RESOURCE_FAILURE_CODES.Unavailable,
+        })
+      task.targets.push({ ref: item.ref, name: item.displayName })
     }
     cursor = page.nextCursor
     if (cursor && cursors.has(cursor))

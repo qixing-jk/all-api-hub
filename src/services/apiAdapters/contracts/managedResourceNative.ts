@@ -221,7 +221,8 @@ export interface ManagedResourceWorkspace {
 }
 
 export interface ManagedResourceKeyCleanup {
-  baseUrls: readonly string[]
+  /** null means the resource exists but its endpoint could not be resolved. */
+  baseUrls: readonly string[] | null
   keys: readonly string[]
   /** Native fingerprints. When present, remove also owns the last-key decision. */
   keyRefs?: readonly string[]
