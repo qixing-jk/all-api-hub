@@ -37,9 +37,20 @@ export function getAnnouncementTimestamp(record: SiteAnnouncementRecord) {
 }
 
 /**
- * Returns the normal site UI surface where the cached announcement can be inspected.
+ * Returns a readable host label for an announcement source.
  */
-export function getAnnouncementSourceUrl(record: SiteAnnouncementRecord) {
+export function announcementHost(baseUrl: string) {
+  try {
+    return new URL(baseUrl).host
+  } catch {
+    return baseUrl
+  }
+}
+
+/** Route a status or record through the site's configured announcement surface. */
+export function getAnnouncementSourceUrl(
+  record: Pick<SiteAnnouncementRecord, "siteType" | "baseUrl">,
+) {
   return getStaticAccountSiteRouteUrl(
     record,
     SITE_ROUTE_KINDS.SiteAnnouncements,

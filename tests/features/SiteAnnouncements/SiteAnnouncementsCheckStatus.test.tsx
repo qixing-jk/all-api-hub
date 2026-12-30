@@ -58,6 +58,29 @@ const sites: SiteAnnouncementSiteState[] = [
 ]
 
 describe("SiteAnnouncementsCheckStatus", () => {
+  it("keeps never checked separate and leaves healthy results accessible after recovery", async () => {
+    const user = userEvent.setup()
+    render(
+      <SiteAnnouncementsCheckStatus
+        status={[sites[3]!, { ...sites[0]!, status: "never" }]}
+        records={[]}
+        isChecking={false}
+        onRetryAccounts={vi.fn()}
+        onViewHistory={vi.fn()}
+      />,
+    )
+    expect(
+      screen.queryByRole("button", { name: /checkResults.failed/ }),
+    ).toBeNull()
+    expect(
+      await screen.findByRole("button", { name: /checkResults.healthy/ }),
+    ).toHaveTextContent("1")
+    await user.click(screen.getByRole("button", { name: /checkResults.never/ }))
+    expect(
+      screen.getByRole("button", { name: /actions.checkNow/ }),
+    ).toBeEnabled()
+  })
+
   it("opens the three-tab drawer, keeps unsupported calm, and retries only recoverable rows", async () => {
     const user = userEvent.setup()
     const onRetryAccounts = vi.fn(async () => {})
@@ -94,10 +117,19 @@ describe("SiteAnnouncementsCheckStatus", () => {
       screen.getByTestId("site-announcements-check-drawer"),
     ).toHaveTextContent("api.zzzcoding.org")
 
+    expect(
+      screen.getAllByRole("button", { name: /checkResults.retry$/ }),
+    ).toHaveLength(2)
+    await user.type(screen.getByRole("searchbox"), "api.zzz")
+    expect(screen.queryByText(/api666/)).toBeNull()
     await user.click(
-      screen.getByRole("button", { name: /checkResults.retry$/ }),
+      screen.getByRole("button", { name: /checkResults.retryVisible/ }),
     )
-    expect(onRetryAccounts).toHaveBeenCalledWith(["a2"])
+    expect(onRetryAccounts).toHaveBeenCalledWith([sites[1]])
+    await user.click(
+      screen.getByRole("button", { name: /checkResults.retryAll/ }),
+    )
+    expect(onRetryAccounts).toHaveBeenCalledWith(sites.slice(0, 2))
 
     await user.click(
       screen.getByRole("tab", { name: /checkResults.unsupported/ }),
@@ -109,9 +141,11 @@ describe("SiteAnnouncementsCheckStatus", () => {
         .querySelectorAll("button").length,
     ).toBeGreaterThan(0)
     expect(
-      screen
-        .getByTestId("site-announcements-check-drawer")
-        .querySelector('button[data-variant="outline"]'),
+      screen.queryByRole("button", { name: /checkResults.retry/ }),
     ).toBeNull()
+    expect(screen.getByRole("link")).toHaveAttribute(
+      "href",
+      expect.stringContaining("openrouter.ai"),
+    )
   })
 })

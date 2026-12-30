@@ -24,7 +24,7 @@ import { SiteAnnouncementsCheckStatus } from "./components/SiteAnnouncementsChec
 import { SiteAnnouncementsList } from "./components/SiteAnnouncementsList"
 import { SiteAnnouncementsOverviewCard } from "./components/SiteAnnouncementsOverviewCard"
 import { SiteAnnouncementsSearchBar } from "./components/SiteAnnouncementsSearchBar"
-import { ANNOUNCEMENT_READ_FILTERS } from "./types"
+import { ALL_ANNOUNCEMENT_SITES, ANNOUNCEMENT_READ_FILTERS } from "./types"
 
 interface SiteAnnouncementsPageProps {
   routeParams?: Record<string, string>
@@ -57,6 +57,10 @@ export default function SiteAnnouncementsPage({
     expandedIds,
     loadError,
     siteOptions,
+    selectedSites,
+    onlyUnsupported,
+    checkingKeys,
+    checkFeedback,
     canRunManualCheck,
     totalCount,
     unreadCount,
@@ -148,20 +152,24 @@ export default function SiteAnnouncementsPage({
             >
               {t("actions.markAllRead")}
             </Button>
-            <Button
-              size="sm"
-              type="button"
-              loading={isChecking}
-              disabled={!canRunManualCheck}
-              onClick={() =>
-                void handleCheckNow(
-                  PRODUCT_ANALYTICS_SURFACE_IDS.OptionsSiteAnnouncementsPage,
-                )
-              }
-              leftIcon={<RefreshCw className="h-4 w-4" />}
-            >
-              {isChecking ? t("common:status.checking") : t("actions.checkNow")}
-            </Button>
+            {!onlyUnsupported && (
+              <Button
+                size="sm"
+                type="button"
+                loading={isChecking && !checkingKeys?.length}
+                disabled={!canRunManualCheck || isChecking}
+                onClick={() =>
+                  void handleCheckNow(
+                    PRODUCT_ANALYTICS_SURFACE_IDS.OptionsSiteAnnouncementsPage,
+                  )
+                }
+                leftIcon={<RefreshCw className="h-4 w-4" />}
+              >
+                {isChecking
+                  ? t("common:status.checking")
+                  : t("actions.checkNow")}
+              </Button>
+            )}
           </ProductAnalyticsScope>
         }
       />
@@ -170,6 +178,7 @@ export default function SiteAnnouncementsPage({
         siteKey={siteKey}
         unreadFilter={unreadFilter}
         siteOptions={siteOptions}
+        status={status}
         allSitesCount={records.length}
         totalCount={totalCount}
         unreadCount={unreadCount}
@@ -186,12 +195,15 @@ export default function SiteAnnouncementsPage({
       <SiteAnnouncementsCheckStatus
         status={status}
         records={records}
-        isChecking={isChecking}
-        onRetryAccounts={async (accountIds) => {
-          await handleCheckAccounts(accountIds)
-        }}
+        isChecking={isChecking || isLoading}
+        checkingKeys={checkingKeys}
+        feedback={checkFeedback}
+        selectedSites={selectedSites}
+        onBack={() => setSiteKey(ALL_ANNOUNCEMENT_SITES)}
+        onRetryAccounts={handleCheckAccounts}
         onViewHistory={(nextSiteKey) => {
           setSiteKey(nextSiteKey)
+          setSearchQuery("")
           setUnreadFilter(ANNOUNCEMENT_READ_FILTERS.All)
         }}
       />
@@ -228,14 +240,18 @@ export default function SiteAnnouncementsPage({
           <EmptyState
             icon={<Megaphone className="h-10 w-10" />}
             title={
-              showNoAccountsSetup
-                ? t("empty.noAccounts")
-                : showFilteredEmptyState
-                  ? t("empty.filtered")
-                  : t("empty.title")
+              onlyUnsupported
+                ? t("status.unsupportedTitle")
+                : showNoAccountsSetup
+                  ? t("empty.noAccounts")
+                  : showFilteredEmptyState
+                    ? t("empty.filtered")
+                    : t("empty.title")
             }
             description={
-              showNoAccountsSetup ? (
+              onlyUnsupported ? (
+                t("checkResults.unsupportedHint")
+              ) : showNoAccountsSetup ? (
                 t("empty.noAccountsDesc")
               ) : !hasCachedRecords ? (
                 isPollingDisabled ? (
@@ -254,25 +270,29 @@ export default function SiteAnnouncementsPage({
                 )
               ) : null
             }
-            action={{
-              label: showNoAccountsSetup
-                ? t("empty.addAccount")
-                : t("actions.checkNow"),
-              loadingLabel: showNoAccountsSetup
+            action={
+              onlyUnsupported
                 ? undefined
-                : t("common:status.checking"),
-              onClick: showNoAccountsSetup
-                ? handleOpenAccountManagement
-                : () =>
-                    void handleCheckNow(
-                      PRODUCT_ANALYTICS_SURFACE_IDS.OptionsSiteAnnouncementsEmptyState,
+                : {
+                    label: showNoAccountsSetup
+                      ? t("empty.addAccount")
+                      : t("actions.checkNow"),
+                    loadingLabel: showNoAccountsSetup
+                      ? undefined
+                      : t("common:status.checking"),
+                    onClick: showNoAccountsSetup
+                      ? handleOpenAccountManagement
+                      : () =>
+                          void handleCheckNow(
+                            PRODUCT_ANALYTICS_SURFACE_IDS.OptionsSiteAnnouncementsEmptyState,
+                          ),
+                    disabled: showNoAccountsSetup ? false : !canRunManualCheck,
+                    loading: showNoAccountsSetup ? false : isChecking,
+                    leftIcon: showNoAccountsSetup ? undefined : (
+                      <RefreshCw className="h-4 w-4" />
                     ),
-              disabled: showNoAccountsSetup ? false : !canRunManualCheck,
-              loading: showNoAccountsSetup ? false : isChecking,
-              leftIcon: showNoAccountsSetup ? undefined : (
-                <RefreshCw className="h-4 w-4" />
-              ),
-            }}
+                  }
+            }
           />
         </ProductAnalyticsScope>
       ) : (

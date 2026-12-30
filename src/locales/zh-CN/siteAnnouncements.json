@@ -20,25 +20,45 @@
     "unread": "未读"
   },
   "checkResults": {
-    "authShort": "需重新登录",
-    "cached": "缓存 {{number}} 条公告",
+    "all": "全部失败",
+    "back": "返回全部站点",
+    "busy": "检查可能正在进行或已中断，请稍后重试。",
+    "cached": "本站缓存 {{count}} 条公告",
     "categories": {
       "auth": "需重新登录",
-      "retry": "可重试"
+      "retry": "可重试",
+      "unknown": "其他"
     },
+    "checking": "正在检查 {{count}} 个来源…",
+    "empty": "此状态下暂无来源。",
     "failed": "检查失败",
     "healthy": "正常",
+    "never": "尚未检查",
+    "noMatches": "没有匹配的来源，请清除搜索或切换筛选。",
+    "openSite": "原站查看",
     "railLabel": "站点公告检查状态",
+    "raw": "原始错误",
+    "reasons": {
+      "expired": "登录已过期，请重新登录后重试。",
+      "gateway": "站点网关暂时不可用，请稍后重试。",
+      "login": "请先登录该账号，再重试。",
+      "refresh": "登录状态刷新失败，可先重试。",
+      "unknown": "检查未成功，请查看原始错误。"
+    },
     "relogin": "去重新登录",
+    "result": "本次正常 {{ok}} · 仍失败 {{failed}} · 不支持 {{unsupported}} · 未执行 {{skipped}}",
     "retry": "重试",
-    "retryHint": "其中 {{number}} 个站点可先重试。",
-    "retryRecoverable": "重试可恢复（{{number}}）",
-    "retryShort": "可重试",
-    "subtitle": "共 {{number}} 个来源 · 请选择状态查看详情",
+    "retryAll": "重试全部失败",
+    "retryHint": "{{count}} 个来源可先重试，其他失败项可逐一处理。",
+    "retryRecoverable": "重试可恢复",
+    "retryVisible": "重试筛选结果",
+    "search": "搜索站点名或域名",
+    "subtitle": "共 {{count}} 个来源 · 选择状态查看详情",
     "title": "站点检查结果",
+    "unavailable": "来源已变更或账号不可用，无法检查。",
     "unsupported": "暂不支持",
-    "unsupportedHint": "这些站点暂未提供公告接口，无需重试。",
-    "viewHistory": "查看缓存历史",
+    "unsupportedHint": "暂不支持自动获取这些公告，可前往原站查看。",
+    "viewHistory": "查看本站缓存",
     "viewResults": "查看检查结果"
   },
   "description": {
@@ -65,7 +85,7 @@
   "loading": "正在加载公告...",
   "messages": {
     "checkCompleted": "公告检查已完成",
-    "checkCompletedWithIssues": "检查已完成：{{failed}} 个站点失败，{{unsupported}} 个站点不支持。请选择站点查看详情。",
+    "checkCompletedWithIssues": "仍失败 {{failed}} · 不支持 {{unsupported}}",
     "checkFailed": "公告检查失败",
     "loadFailed": "加载公告失败",
     "markAllReadFailed": "批量标记公告已读失败",

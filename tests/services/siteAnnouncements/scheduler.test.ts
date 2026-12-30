@@ -621,6 +621,18 @@ describe("siteAnnouncementScheduler", () => {
     nowSpy.mockRestore()
   })
 
+  it("never widens an explicit retry to a moved account or another source", async () => {
+    getAccountByIdMock.mockResolvedValue(
+      createAccount({ id: "same", site_url: "https://new.example" }),
+    )
+    const result = await resolveSiteAnnouncementsCheckNowMessage({
+      accountIds: ["same"],
+      siteKeys: ["site:new-api:https://old.example"],
+    })
+    expect(handlerFetchMock).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ success: true, data: { checked: 0 } })
+  })
+
   it("filters explicit account ids down to existing enabled accounts", async () => {
     handlerFetchMock.mockResolvedValue({
       sourceScope: ANNOUNCEMENT_SOURCE_SCOPES.Site,
@@ -753,6 +765,45 @@ describe("siteAnnouncementScheduler", () => {
       success: true,
       data: { created: 0, notified: 0 },
     })
+  })
+
+  it("continues an explicit batch when one account is missing a credential", async () => {
+    const valid = createAccount({
+      id: "valid",
+      site_url: "https://valid.example",
+    })
+    const invalid = createAccount({
+      id: "invalid",
+      site_url: "https://invalid.example",
+    })
+    invalid.account_info.access_token = ""
+    getAccountByIdMock.mockImplementation(async (id: string) =>
+      id === valid.id ? valid : invalid,
+    )
+    handlerFetchMock.mockImplementation((request: any) =>
+      Promise.resolve({
+        sourceScope: request.sourceScope,
+        siteKey: "site:new-api:" + request.baseUrl,
+        status: "success",
+        announcements: [],
+      }),
+    )
+
+    const response = await resolveSiteAnnouncementsCheckNowMessage({
+      accountIds: [invalid.id, valid.id],
+      siteKeys: [
+        "site:new-api:https://invalid.example",
+        "site:new-api:https://valid.example",
+      ],
+    })
+
+    expect(response).toMatchObject({
+      success: true,
+      data: { checked: 2, failed: 1 },
+    })
+    expect(handlerFetchMock).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ accountId: valid.id }),
+    )
   })
 
   it("uses the stored-account API context for provider requests", async () => {
@@ -1617,6 +1668,7 @@ describe("siteAnnouncementScheduler", () => {
       data: expect.arrayContaining([
         expect.objectContaining({
           siteKey: "site:new-api:https://old.example",
+          unavailable: true,
           status: "success",
         }),
         expect.objectContaining({

@@ -233,6 +233,11 @@ export interface SiteAnnouncementSiteState {
   records: SiteAnnouncementRecord[]
 }
 
+/** Read-only projection for the workspace. Historical sources keep their cache. */
+export interface SiteAnnouncementStatusView extends SiteAnnouncementSiteState {
+  unavailable?: boolean
+}
+
 export interface SiteAnnouncementIdentityMarker {
   firstSeenAt: number
   lastSeenAt: number

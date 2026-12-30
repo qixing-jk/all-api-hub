@@ -402,7 +402,7 @@ describe("SiteAnnouncementsPage", () => {
         name: "siteAnnouncements:filters.site",
       }),
     )
-    await user.click(screen.getByRole("option", { name: "Alpha API" }))
+    await user.click(screen.getByRole("option", { name: /Alpha API/ }))
 
     // Alpha API holds one unread announcement of the two cached records.
     expect(getOverviewCounter("summary.total")).toHaveTextContent("1")
@@ -439,7 +439,7 @@ describe("SiteAnnouncementsPage", () => {
     )
 
     // Beta API holds only a read announcement, so its unread count is zero.
-    await user.click(screen.getByRole("option", { name: "Beta API" }))
+    await user.click(screen.getByRole("option", { name: /Beta API/ }))
 
     expect(getOverviewCounter("summary.total")).toHaveTextContent("1")
     expect(getOverviewCounter("summary.unread")).toHaveTextContent("0")
@@ -534,7 +534,7 @@ describe("SiteAnnouncementsPage", () => {
         name: "siteAnnouncements:filters.site",
       }),
     )
-    await user.click(screen.getByRole("option", { name: "Beta API" }))
+    await user.click(screen.getByRole("option", { name: /Beta API/ }))
 
     expect(
       screen.getByRole("heading", { name: "Shared maintenance notice" }),
@@ -1179,7 +1179,7 @@ describe("SiteAnnouncementsPage", () => {
         name: "siteAnnouncements:filters.site",
       }),
     )
-    await user.click(screen.getByRole("option", { name: "LaoZhang API" }))
+    await user.click(screen.getByRole("option", { name: /LaoZhang API/ }))
     await user.click(
       screen.getByRole("button", {
         name: "siteAnnouncements:actions.checkNow",
@@ -1187,7 +1187,7 @@ describe("SiteAnnouncementsPage", () => {
     )
     expect(sendSiteAnnouncementsMessageMock).toHaveBeenCalledWith(
       SiteAnnouncementsMessageTypes.CheckNow,
-      { accountIds: ["lz-account"] },
+      { accountIds: ["lz-account"], siteKeys: ["lz-site"] },
     )
   })
 
@@ -1223,7 +1223,7 @@ describe("SiteAnnouncementsPage", () => {
         name: "siteAnnouncements:filters.site",
       }),
     )
-    await user.click(screen.getByRole("option", { name: "LaoZhang API" }))
+    await user.click(screen.getByRole("option", { name: /LaoZhang API/ }))
 
     const buttons = screen.getAllByRole("button", {
       name: "siteAnnouncements:actions.checkNow",
@@ -1232,7 +1232,7 @@ describe("SiteAnnouncementsPage", () => {
     await user.click(buttons[0]!)
     expect(sendSiteAnnouncementsMessageMock).toHaveBeenCalledWith(
       SiteAnnouncementsMessageTypes.CheckNow,
-      { accountIds: ["lz-account"] },
+      { accountIds: ["lz-account"], siteKeys: ["lz-site"] },
     )
   })
 
@@ -1247,7 +1247,7 @@ describe("SiteAnnouncementsPage", () => {
         name: "siteAnnouncements:filters.site",
       }),
     )
-    await user.click(screen.getByRole("option", { name: "Alpha API" }))
+    await user.click(screen.getByRole("option", { name: /Alpha API/ }))
     await user.click(
       screen.getByRole("button", {
         name: "siteAnnouncements:actions.checkNow",
@@ -1257,7 +1257,7 @@ describe("SiteAnnouncementsPage", () => {
     await waitFor(() => {
       expect(sendSiteAnnouncementsMessage).toHaveBeenCalledWith(
         SiteAnnouncementsMessageTypes.CheckNow,
-        { accountIds: ["account-1"] },
+        { accountIds: ["account-1"], siteKeys: ["site-1"] },
       )
     })
   })
@@ -1285,6 +1285,48 @@ describe("SiteAnnouncementsPage", () => {
         accountIds: ["account-1"],
       })
     })
+  })
+
+  it("retries explicit sources despite an empty unread scope and reports a busy background without replay", async () => {
+    const user = userEvent.setup()
+    const previous = sendSiteAnnouncementsMessageMock.getMockImplementation()!
+    sendSiteAnnouncementsMessageMock.mockImplementation(
+      async (type: string) => {
+        if (type === SiteAnnouncementsMessageTypes.GetStatus)
+          return {
+            success: true,
+            data: [{ ...status[0], lastError: "521" }, status[1]],
+          }
+        if (type === SiteAnnouncementsMessageTypes.CheckNow)
+          return { success: true, data: null }
+        return previous(type)
+      },
+    )
+    render(<SiteAnnouncementsPage />)
+    await user.click(await screen.findByRole("combobox"))
+    await user.click(screen.getByRole("option", { name: /Beta API/ }))
+    await user.click(getOverviewCounter("summary.unread"))
+    expect(
+      screen.getAllByRole("button", { name: /actions.checkNow/ })[0],
+    ).toBeDisabled()
+    await user.click(
+      screen.getByRole("button", { name: /checkResults.retryRecoverable/ }),
+    )
+    expect(
+      sendSiteAnnouncementsMessageMock.mock.calls.filter(
+        ([type]) => type === SiteAnnouncementsMessageTypes.CheckNow,
+      ),
+    ).toEqual([
+      [
+        SiteAnnouncementsMessageTypes.CheckNow,
+        { accountIds: ["account-1"], siteKeys: ["site-1"] },
+      ],
+    ])
+    expect(await screen.findByText(/checkResults.busy/)).toBeVisible()
+    expect(completeProductAnalyticsActionMock).toHaveBeenCalledWith(
+      PRODUCT_ANALYTICS_RESULTS.Failure,
+      expect.anything(),
+    )
   })
 
   it("disables manual checks when read-state filters leave no visible announcements", async () => {
@@ -1326,7 +1368,7 @@ describe("SiteAnnouncementsPage", () => {
         name: "siteAnnouncements:filters.site",
       }),
     )
-    await user.click(screen.getByRole("option", { name: "Gamma API" }))
+    await user.click(screen.getByRole("option", { name: /Gamma API/ }))
 
     await user.click(getOverviewCounter("summary.unread"))
 
@@ -1385,7 +1427,7 @@ describe("SiteAnnouncementsPage", () => {
         name: "siteAnnouncements:filters.site",
       }),
     )
-    await user.click(screen.getByRole("option", { name: "Gamma API" }))
+    await user.click(screen.getByRole("option", { name: /Gamma API/ }))
 
     expect(
       await screen.findByText("siteAnnouncements:empty.filtered"),
@@ -1627,7 +1669,7 @@ describe("SiteAnnouncementsPage", () => {
           name: "siteAnnouncements:filters.site",
         }),
       )
-      await user.click(screen.getByRole("option", { name: "Alpha API" }))
+      await user.click(screen.getByRole("option", { name: /Alpha API/ }))
       await user.click(
         screen.getByRole("button", {
           name: "siteAnnouncements:actions.markAllRead",
@@ -1761,6 +1803,18 @@ describe("SiteAnnouncementsPage", () => {
             return { success: true, data: [] }
           case SiteAnnouncementsMessageTypes.GetStatus:
             return { success: true, data: [] }
+          case SiteAnnouncementsMessageTypes.CheckNow:
+            return {
+              success: true,
+              data: {
+                checked: 1,
+                created: 0,
+                notified: 0,
+                failed: 0,
+                unsupported: 0,
+                records: [],
+              },
+            }
           default:
             return { success: true }
         }
@@ -1806,6 +1860,9 @@ describe("SiteAnnouncementsPage", () => {
     await waitFor(() => {
       expect(completeProductAnalyticsActionMock).toHaveBeenCalledWith(
         PRODUCT_ANALYTICS_RESULTS.Success,
+        expect.objectContaining({
+          insights: { itemCount: 1, successCount: 1, failureCount: 0 },
+        }),
       )
     })
     await waitFor(() => {
