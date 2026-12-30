@@ -29,7 +29,7 @@ Only allow a trusted copy of Cherry Studio Desktop to open the import link. Keep
 3. In Cherry Studio, review the **Provider Name**, **Provider ID**, and **Base URL**. Verify where the key will be sent, then click **Add**. If you cancel in your browser or Cherry Studio, you can export again from the credential card.
 
 ::: tip If the provider ID already exists
-**Merge** is selected by default. It adds the API key and keeps the existing name and endpoint. **Replace** overwrites the name and endpoint with the imported values. To create a separate provider, change the **Provider ID**. Then click **Confirm**.
+**Merge** is selected by default. It adds the API key and keeps the existing name and endpoint. **Replace** overwrites the name and endpoint with the imported values. To create a separate provider, change the **Provider ID**. Click **Add** if you use a new API key or a new provider ID. If the provider already has the same key, click **Confirm**.
 
 If the same key already exists and **Confirm** is disabled, click **Cancel** and use the existing provider.
 :::
