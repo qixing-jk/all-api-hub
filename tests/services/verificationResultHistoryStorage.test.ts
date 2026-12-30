@@ -12,7 +12,10 @@ import {
   STORAGE_LOCKS,
 } from "~/services/core/storageKeys"
 import { withExtensionStorageWriteLock } from "~/services/core/storageWriteLock"
-import { API_TYPES } from "~/services/verification/aiApiVerification"
+import {
+  API_TYPES,
+  API_VERIFICATION_PROBE_IDS,
+} from "~/services/verification/aiApiVerification"
 import { API_VERIFICATION_REQUEST_PROFILES } from "~/services/verification/aiApiVerification/types"
 import {
   DRAWING_VERIFICATION_OUTCOMES,
@@ -1762,5 +1765,103 @@ describe("verificationResultHistoryStorage", () => {
     await expect(
       verificationResultHistoryStorage.getLatestSummary(target),
     ).resolves.toEqual(summary)
+  })
+
+  it("preserves unsaved siblings after an ordinary write", async () => {
+    const target = createProfileModelVerificationHistoryTarget(
+      "ordinary-write-profile",
+      "model",
+    )!
+    const order = [
+      API_VERIFICATION_PROBE_IDS.Models,
+      API_VERIFICATION_PROBE_IDS.TextGeneration,
+      API_VERIFICATION_PROBE_IDS.ToolCalling,
+      API_VERIFICATION_PROBE_IDS.StructuredOutput,
+    ]
+    const base = createVerificationHistorySummary({
+      target,
+      apiType: API_TYPES.OPENAI,
+      results: [
+        {
+          id: API_VERIFICATION_PROBE_IDS.Models,
+          status: "pass",
+          latencyMs: 1,
+          summary: "Models",
+        },
+      ],
+    })!
+    await verificationResultHistoryStorage.upsertLatestSummary(base)
+
+    const draft = { replace: false }
+    const failedText = createVerificationHistorySummary({
+      target,
+      apiType: API_TYPES.OPENAI,
+      results: [
+        {
+          id: API_VERIFICATION_PROBE_IDS.TextGeneration,
+          status: "fail",
+          latencyMs: 2,
+          summary: "Text failed",
+        },
+      ],
+    })!
+    const setSpy = vi.spyOn(browser.storage.local, "set")
+    setSpy.mockRejectedValueOnce(new Error("save failed"))
+    await expect(
+      verificationResultHistoryStorage.recoverLatestSummary(failedText, {
+        draft,
+        mergeInOrder: order,
+      }),
+    ).rejects.toThrow("save failed")
+    setSpy.mockRestore()
+
+    const ordinary = createVerificationHistorySummary({
+      target,
+      apiType: API_TYPES.OPENAI,
+      results: [
+        {
+          id: API_VERIFICATION_PROBE_IDS.Models,
+          status: "pass",
+          latencyMs: 1,
+          summary: "Models",
+        },
+        {
+          id: API_VERIFICATION_PROBE_IDS.ToolCalling,
+          status: "pass",
+          latencyMs: 3,
+          summary: "Tool calling",
+        },
+      ],
+    })!
+    await verificationResultHistoryStorage.upsertLatestSummary(ordinary)
+
+    const structured = createVerificationHistorySummary({
+      target,
+      apiType: API_TYPES.OPENAI,
+      results: [
+        {
+          id: API_VERIFICATION_PROBE_IDS.StructuredOutput,
+          status: "pass",
+          latencyMs: 4,
+          summary: "Structured output",
+        },
+      ],
+    })!
+    await verificationResultHistoryStorage.recoverLatestSummary(structured, {
+      draft,
+      mergeInOrder: order,
+    })
+
+    await expect(
+      verificationResultHistoryStorage.getLatestSummary(target),
+    ).resolves.toMatchObject({
+      status: "fail",
+      probes: [
+        { id: API_VERIFICATION_PROBE_IDS.Models },
+        { id: API_VERIFICATION_PROBE_IDS.TextGeneration },
+        { id: API_VERIFICATION_PROBE_IDS.ToolCalling },
+        { id: API_VERIFICATION_PROBE_IDS.StructuredOutput },
+      ],
+    })
   })
 })

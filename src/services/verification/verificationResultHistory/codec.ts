@@ -42,6 +42,7 @@ export const createDefaultConfig = (): ApiVerificationHistoryConfig => ({
   summaries: [],
   lastUpdated: Date.now(),
   lastOrphanSweepAt: 0,
+  clearRevisions: {},
 })
 
 /**
@@ -98,6 +99,24 @@ function normalizeTimestamp(input: unknown) {
     return Math.round(input)
   }
   return Date.now()
+}
+
+/** Keep clear invalidation markers bounded to finite non-negative integers. */
+function coerceClearRevisions(input: unknown): Record<string, number> {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return {}
+  return Object.fromEntries(
+    Object.entries(input as Record<string, unknown>).flatMap(
+      ([targetKey, revision]) => {
+        if (
+          typeof revision !== "number" ||
+          !Number.isFinite(revision) ||
+          revision < 0
+        )
+          return []
+        return [[targetKey, Math.round(revision)]]
+      },
+    ),
+  )
 }
 
 /**
@@ -349,6 +368,7 @@ export function sanitizeConfig(
       : {}),
     lastUpdated: normalizeTimestamp(value.lastUpdated),
     lastOrphanSweepAt: coercePositiveTimestamp(value.lastOrphanSweepAt),
+    clearRevisions: coerceClearRevisions(value.clearRevisions),
   }
 }
 
@@ -404,6 +424,7 @@ export function coerceTrustedConfig(
       : {}),
     lastUpdated: value.lastUpdated,
     lastOrphanSweepAt: coercePositiveTimestamp(value.lastOrphanSweepAt),
+    clearRevisions: coerceClearRevisions(value.clearRevisions),
   }
 }
 

@@ -96,8 +96,8 @@ type RawConfigRead = {
 export type VerificationHistoryDraft = {
   replace: boolean
   unsaved?: ApiVerificationHistorySummary
-  /** Base summary seen before a failed merge, used to reject pre-clear rows. */
-  failedBaseVerifiedAt?: number
+  /** Clear revision seen before a failed merge, used to reject pre-clear rows. */
+  failedBaseClearRevision?: number
   /** A save can finish housekeeping after a later write or clear commits. */
   committed?: ApiVerificationHistorySummary
 }
@@ -114,7 +114,7 @@ function commitDraft(
   if (!draft) return
   draft.replace = false
   delete draft.unsaved
-  delete draft.failedBaseVerifiedAt
+  delete draft.failedBaseClearRevision
   draft.committed = summary
 }
 
@@ -364,7 +364,7 @@ class VerificationResultHistoryStorageService {
     const probeOrder =
       write && "mergeInOrder" in write ? write.mergeInOrder : undefined
     const fresh = batchNewestFirst[0]!
-    let failedBaseVerifiedAt: number | undefined
+    let failedBaseClearRevision: number | undefined
     // Never carry the stored base into a retry. Another writer may have
     // replaced or cleared those rows since this attempt.
     const delta = () =>
@@ -375,18 +375,19 @@ class VerificationResultHistoryStorageService {
           const current = compatibleModelSummary(
             selectLatestVerificationSummary(config.summaries, fresh.targetKey),
           )
+          const clearRevision = config.clearRevisions[fresh.targetKey] ?? 0
           // A failed merge can retain rows from a previous summary in memory.
-          // If that base disappeared or was replaced before the retry, discard
-          // the pre-clear draft and merge only the current probe.
+          // Only an actual clear invalidates those rows. Ordinary sibling writes
+          // may have a newer timestamp and must still merge with the draft.
           if (
-            draft?.failedBaseVerifiedAt !== undefined &&
-            (!current || current.verifiedAt > draft.failedBaseVerifiedAt)
+            draft?.failedBaseClearRevision !== undefined &&
+            clearRevision > draft.failedBaseClearRevision
           ) {
             delete draft.unsaved
-            delete draft.failedBaseVerifiedAt
+            delete draft.failedBaseClearRevision
           }
           const saved = draft?.replace ? null : current
-          failedBaseVerifiedAt = saved?.verifiedAt
+          failedBaseClearRevision = clearRevision
           batchNewestFirst[0] = mergeProbeRows(saved, delta(), probeOrder)
         }
         const merged = [
@@ -417,8 +418,8 @@ class VerificationResultHistoryStorageService {
         onFailure: () => {
           if (!draft) return
           draft.unsaved = delta()
-          if (probeOrder && failedBaseVerifiedAt !== undefined)
-            draft.failedBaseVerifiedAt = failedBaseVerifiedAt
+          if (probeOrder && failedBaseClearRevision !== undefined)
+            draft.failedBaseClearRevision = failedBaseClearRevision
           if (!probeOrder) draft.replace = true
         },
       },
@@ -661,22 +662,28 @@ class VerificationResultHistoryStorageService {
         const contextSummaries = config.contextSummaries?.filter(
           (item) => item.targetKey !== targetKey,
         )
-        const changed =
+        const removed =
           needleSummaries?.length !== config.needleSummaries?.length ||
           contextSummaries?.length !== config.contextSummaries?.length ||
           summaries.length !== config.summaries.length ||
           drawingSummaries?.length !== config.drawingSummaries?.length
         return {
-          result: changed,
+          result: removed,
           next: {
             ...config,
             summaries,
             ...(contextSummaries ? { contextSummaries } : {}),
             ...(needleSummaries ? { needleSummaries } : {}),
             ...(drawingSummaries ? { drawingSummaries } : {}),
+            clearRevisions: {
+              ...config.clearRevisions,
+              [targetKey]: (config.clearRevisions[targetKey] ?? 0) + 1,
+            },
             lastUpdated: Date.now(),
           },
-          changed,
+          // Persist the revision even when no rows were present. A clear from
+          // another dialog must invalidate a retained failed draft.
+          changed: true,
         }
       },
       { onCommit: () => commitDraft(draft) },

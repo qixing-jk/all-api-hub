@@ -499,6 +499,7 @@ for (const source of ["profile", "account"] as const) {
           version: API_VERIFICATION_RESULT_HISTORY_CONFIG_VERSION,
           lastUpdated: verifiedAt,
           lastOrphanSweepAt: Date.now(),
+          clearRevisions: {},
           drawingSummaries: targets.map((target) => ({
             target,
             targetKey: serializeVerificationHistoryTarget(target),
