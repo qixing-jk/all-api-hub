@@ -28,6 +28,7 @@ import { getAnnouncementSourceUrl, getAnnouncementTimestamp } from "../utils"
 interface SiteAnnouncementCardProps {
   record: SiteAnnouncementRecord
   expanded: boolean
+  markingRead?: boolean
   onToggleExpanded: (record: SiteAnnouncementRecord) => void
   onMarkRead: (recordId: string) => void | Promise<void>
 }
@@ -77,6 +78,7 @@ function AnnouncementSourceLink({
 export function SiteAnnouncementCard({
   record,
   expanded,
+  markingRead,
   onToggleExpanded,
   onMarkRead,
 }: SiteAnnouncementCardProps) {
@@ -173,12 +175,12 @@ export function SiteAnnouncementCard({
                       type="button"
                       size="icon-sm"
                       variant="ghost"
-                      className="h-(--density-control-sm) w-(--density-control-sm) text-faint-foreground hover:bg-theme-50 hover:text-theme-600 dark:hover:bg-theme-400/10 dark:hover:text-theme-400"
+                      className="h-(--density-control-sm) w-(--density-control-sm) text-faint-foreground hover:bg-theme-50 hover:text-theme-600 disabled:pointer-events-auto dark:hover:bg-theme-400/10 dark:hover:text-theme-400"
                       onClick={handleMarkRead}
+                      loading={markingRead}
+                      leftIcon={<CircleCheck className="h-5 w-5" />}
                       title={t("actions.markRead")}
-                    >
-                      <CircleCheck className="h-5 w-5" />
-                    </Button>
+                    />
                   )}
                   <Button
                     type="button"
@@ -252,6 +254,7 @@ export function SiteAnnouncementCard({
                     size="sm"
                     variant="outline"
                     onClick={handleMarkRead}
+                    loading={markingRead}
                     leftIcon={<CircleCheck className="h-4 w-4" />}
                   >
                     {t("actions.markRead")}
@@ -292,6 +295,7 @@ export function SiteAnnouncementCard({
                 variant="ghost"
                 className="min-h-(--density-control-tight) text-xs text-theme-600 hover:bg-theme-50 dark:text-theme-400 dark:hover:bg-theme-400/10"
                 onClick={handleMarkRead}
+                loading={markingRead}
                 leftIcon={<CircleCheck className="h-3.5 w-3.5" />}
               >
                 {t("actions.markRead")}
