@@ -199,11 +199,16 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
         <VerificationDialogHeader
           title={t("verifyDialog.title")}
           subtitle={
-            <VerificationSourceSubtitle
-              sourceKind={VERIFICATION_SOURCE_KINDS.Account}
-              baseUrl={account.baseUrl}
-              name={account.name}
-            />
+            <>
+              <VerificationSourceSubtitle
+                sourceKind={VERIFICATION_SOURCE_KINDS.Account}
+                baseUrl={account.baseUrl}
+                name={account.name}
+              />
+              {persistedSummary && controller.accountRuntimeKeys.length > 1 && (
+                <span>{t("verifyDialog.history.sharedAcrossKeys")}</span>
+              )}
+            </>
           }
           historySummary={persistedSummary}
         />
@@ -301,6 +306,7 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
                   progress={probe.progress}
                   startedAt={probe.startedAt}
                   historical={probe.historical}
+                  previousTargetError={probe.previousTargetError}
                   isRunning={probe.isRunning}
                   controller={tools}
                   probeId={probe.definition.id}

@@ -37,6 +37,8 @@ export type ProbeItemState = {
   historyResult?: ApiVerificationProbeResult
   attempts: number
   result: ApiVerificationProbeResult | null
+  /** Display-only message. Never use another target's verdict or request. */
+  previousTargetError?: string
   /** Local selection at execution time, never part of request details or history. */
   targetKey?: string
   /** Model owning this live row, independent of the currently selected key. */

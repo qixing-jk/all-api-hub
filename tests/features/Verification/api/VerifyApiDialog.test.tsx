@@ -4595,24 +4595,101 @@ describe("VerifyApiDialog", () => {
       ).toEqual([empty])
     })
 
-    it("keeps an unowned live failure visible so its original alert is preserved", () => {
-      const empty = createIdleProbe({ id: text, requiresModelId: true })
-      const failure = {
-        ...empty,
-        result: { ...fail, input: { modelId: a } },
-        targetKey: "previous-key",
-        targetModelId: a,
-      }
-      expect(
-        projectAccountProbes({
-          rows: [empty],
-          storedProbes: [failure],
-          probeTargetKey: "selected-key",
-          effectiveModelId: b,
-          selectedRuntimeKeyId: "selected-key",
-        }),
-      ).toEqual([failure])
-    })
+    it.each(["before", "after"])(
+      "keeps the selected model's saved pass when another model fails %s switching",
+      async (order) => {
+        const account = buildDisplaySiteData()
+        const target = requireHistoryTarget(
+          createAccountModelVerificationHistoryTarget(account.id, b),
+        )
+        const saved =
+          await verificationResultHistoryStorage.upsertLatestSummary(
+            createVerificationHistorySummary({
+              target,
+              apiType: API_TYPES.OPENAI_COMPATIBLE,
+              results: [pass],
+            })!,
+          )
+        const request = createDeferred<ApiVerificationProbeResult>()
+        mockFetchAccountTokens.mockResolvedValue([buildNewApiToken()])
+        mockRunApiVerificationProbe.mockReturnValueOnce(request.promise)
+        const i18n = await createResourceTestI18n({
+          en: { aiApiVerification: enVerification, common: enCommon },
+        })
+        render(
+          <I18nextProvider i18n={i18n}>
+            <VerifyApiDialog
+              isOpen
+              onClose={vi.fn()}
+              account={account}
+              initialModelId={a}
+            />
+          </I18nextProvider>,
+        )
+        const row = await screen.findByTestId(`verify-probe-${text}`)
+        const header = screen.getByTestId("verification-header")
+        const field = screen.getByRole("textbox", { name: "Model" })
+        const user = userEvent.setup()
+        const run = within(row).getByRole("button", { name: "Run" })
+        await waitFor(() => expect(run).toBeEnabled())
+        await user.click(run)
+        await user.click(
+          within(row).getByRole("button", { name: "Text generation" }),
+        )
+        await waitFor(() =>
+          expect(mockRunApiVerificationProbe).toHaveBeenCalledOnce(),
+        )
+        const finish = async () => {
+          await act(async () =>
+            request.resolve({ ...fail, input: { modelId: a } }),
+          )
+        }
+        if (order === "before") await finish()
+        fireEvent.change(field, { target: { value: b } })
+        if (order === "after") await finish()
+        await waitFor(() => expect(row).toHaveTextContent("Previously: Pass"))
+        expect(header).toHaveTextContent("Pass")
+        expect(header).not.toHaveTextContent("Fail")
+        expect(await screen.findByRole("alert")).toHaveTextContent(fail.summary)
+        expect(
+          await verificationResultHistoryStorage.getLatestSummary(target),
+        ).toEqual(saved)
+        fireEvent.change(field, { target: { value: a } })
+        await waitFor(() => expect(header).toHaveTextContent("Fail"))
+        expect(row).toHaveTextContent("Fail")
+        expect(mockRunApiVerificationProbe).toHaveBeenCalledOnce()
+      },
+    )
+
+    it.each(["before", "after"])(
+      "isolates the other key's failure %s switching without hiding distinct saved history",
+      async (order) => {
+        const { result, saved, start, row } = await reopenWithHistory(pass, [
+          buildNewApiToken({ name: "Bravo" }),
+          buildNewApiToken({ id: 2, name: "Alpha", key: "other-key" }),
+        ])
+        const [original, other] = result.current.accountRuntimeKeys
+        if (!original || !other) throw new Error("Expected both runtime keys")
+        const previous = await saved(a)
+        const finish = await start()
+        const reject = delayNextWrite(true)
+        const settle = async () => {
+          await finish({ ...fail, input: { modelId: a } })
+          await act(async () => reject.resolve())
+        }
+        if (order === "before") await settle()
+        act(() => result.current.setSelectedRuntimeKeyId(other.id))
+        if (order === "after") await settle()
+        expect(row()?.result?.status).toBe(STATUS.Pass)
+        expect(row()?.historical).toBe(true)
+        expect(row()?.previousTargetError).toBe(fail.summary)
+        expect(result.current.persistedSummary).toEqual(previous)
+        expect(await saved(a)).toEqual(previous)
+        act(() => result.current.setSelectedRuntimeKeyId(original.id))
+        expect(row()?.result?.status).toBe(STATUS.Fail)
+        expect(row()?.previousTargetError).toBeUndefined()
+      },
+    )
 
     async function open(
       initialModelId = a,

@@ -40,6 +40,7 @@ export function VerificationProbeRow({
   onCliRetry,
   probeId,
   result,
+  previousTargetError,
   summary,
   runButtonProps,
   isRunning = false,
@@ -54,6 +55,7 @@ export function VerificationProbeRow({
   controller?: VerificationToolsController
   probeId: ApiVerificationProbeId
   result: ApiVerificationProbeResult | null
+  previousTargetError?: string
   summary?: string | null
   runButtonProps: ComponentProps<typeof VerificationRunButton> & {
     "data-testid"?: string
@@ -253,6 +255,20 @@ export function VerificationProbeRow({
         ) : null
       }
     >
+      {previousTargetError && (
+        <VerificationResultMessage
+          role="alert"
+          tone="warning"
+          message={t("verifyDialog.history.previousTargetError")}
+        >
+          <p
+            dir="auto"
+            className="mt-1 [overflow-wrap:anywhere] whitespace-pre-line"
+          >
+            {previousTargetError}
+          </p>
+        </VerificationResultMessage>
+      )}
       {cliRetry && protocol && (
         <CliRetryComparison retry={cliRetry} apiType={protocol.apiType} />
       )}

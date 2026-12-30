@@ -176,6 +176,8 @@
       "clear": "清除历史",
       "lastVerified": "最近测试",
       "previousResult": "上次{{result}}",
+      "previousTargetError": "其他模型或密钥返回的错误",
+      "sharedAcrossKeys": "同一模型的历史记录由各密钥共享。",
       "storage": {
         "context": "历史记录保留测量结果，未保存逐次请求明细。",
         "drawing": "历史记录未保存作品和执行明细。",

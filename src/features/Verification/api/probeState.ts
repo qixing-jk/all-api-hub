@@ -9,7 +9,10 @@ import {
   type ApiVerificationProbeResult,
   type ModelProbeScope,
 } from "~/services/verification/aiApiVerification"
-import type { ApiVerificationHistorySummary } from "~/services/verification/verificationResultHistory"
+import {
+  toPersistedProbeSummary,
+  type ApiVerificationHistorySummary,
+} from "~/services/verification/verificationResultHistory"
 
 /** Start a probe without carrying over a previous key's result or progress. */
 export function createIdleProbe(
@@ -60,8 +63,21 @@ export function buildProbeState(
 }
 
 /** A one-off CLI comparison belongs to the original request's history. */
-export function getProbeHistoryResult(probe: ProbeItemState) {
+function getProbeHistoryResult(probe: ProbeItemState) {
   return probe.cliRetry?.original ?? probe.historyResult ?? probe.result
+}
+
+/** Compare only the fields that survive a history round trip. */
+export function matchesSavedProbe(live: ProbeItemState, saved: ProbeItemState) {
+  // Only a CLI comparison represents its original request. A cancelled
+  // ordinary rerun can carry a write fallback, but did not produce that result.
+  const result = live.cliRetry ? getProbeHistoryResult(live) : live.result
+  return (
+    result &&
+    saved.result &&
+    JSON.stringify(toPersistedProbeSummary(result)) ===
+      JSON.stringify(toPersistedProbeSummary(saved.result))
+  )
 }
 
 /** Flatten completed probe results for persistence. */
@@ -144,22 +160,26 @@ export function projectAccountProbes({
     } else if (probe.targetKey === probeTargetKey) return probe
 
     if (probe.isRunning) return runningPlaceholder(probe)
-    // Preserve the original failure while the user edits another target. The
-    // result remains tied to its old target, so callers can keep recovery
-    // actions disabled while still showing the provider's diagnostic.
+    // History spans keys. Hide a just-saved copy of the other key's failure,
+    // but keep a distinct historical result if the live save was rejected.
+    const otherKey = probe.targetModelId === effectiveModelId && probe.targetKey
+    const selected = row.historical ? row : createIdleProbe(row.definition)
+    // Only the provider's message crosses targets. Keep the live failure
+    // intact for switching back, including its original recovery actions.
     if (
       probe.result?.status === API_VERIFICATION_PROBE_STATUSES.Fail &&
       probe.result.input &&
       typeof probe.result.input === "object" &&
       "modelId" in probe.result.input &&
       typeof probe.result.input.modelId === "string"
-    )
-      return probe
-    // A different key on the same model must not expose a just-saved
-    // result as a replacement for the hidden live response.
-    if (probe.targetModelId === effectiveModelId && probe.targetKey)
-      return createIdleProbe(row.definition)
-    return row.historical ? row : createIdleProbe(row.definition)
+    ) {
+      const verdict =
+        otherKey && matchesSavedProbe(probe, selected)
+          ? createIdleProbe(row.definition)
+          : selected
+      return { ...verdict, previousTargetError: probe.result.summary }
+    }
+    return otherKey ? createIdleProbe(row.definition) : selected
   })
   for (const probe of live.values()) {
     if (probe.isRunning) visible.push(runningPlaceholder(probe))

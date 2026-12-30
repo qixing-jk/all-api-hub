@@ -11,7 +11,7 @@ import {
   buildProbeState,
   createIdleProbe,
   extractProbeResults,
-  getProbeHistoryResult,
+  matchesSavedProbe,
 } from "~/features/Verification/api/probeState"
 import type { ProbeItemState } from "~/features/Verification/api/types"
 import {
@@ -24,7 +24,6 @@ import {
 import {
   createVerificationHistorySummary,
   serializeVerificationHistoryTarget,
-  toPersistedProbeSummary,
   verificationResultHistoryStorage,
   type ApiVerificationHistorySummary,
   type ApiVerificationHistoryTarget,
@@ -34,19 +33,6 @@ import type { VerificationHistoryDraft } from "~/services/verification/verificat
 import { createLogger } from "~/utils/core/logger"
 
 const logger = createLogger("VerificationDialogState")
-
-/** Compare only the fields that survive a history round trip. */
-function matchesSavedProbe(live: ProbeItemState, saved: ProbeItemState) {
-  // Only a CLI comparison represents its original request. A cancelled
-  // ordinary rerun can carry a write fallback, but did not produce that result.
-  const result = live.cliRetry ? getProbeHistoryResult(live) : live.result
-  return (
-    result &&
-    saved.result &&
-    JSON.stringify(toPersistedProbeSummary(result)) ===
-      JSON.stringify(toPersistedProbeSummary(saved.result))
-  )
-}
 
 /** Keep current work and the key's inventory when rolling back a failed clear. */
 function restoreMissingRows(
