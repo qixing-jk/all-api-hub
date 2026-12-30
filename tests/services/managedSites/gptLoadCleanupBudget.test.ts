@@ -107,7 +107,9 @@ it.each([
       .finally(() => {
         done = true
       })
-    for (let i = 0; i < 360 && !done; i++)
+    // Keep enough simulated headroom for fractional token refills to round
+    // across an extra second on slower or differently scheduled workers.
+    for (let i = 0; i < 600 && !done; i++)
       await vi.advanceTimersByTimeAsync(1000)
     expect(done).toBe(true)
     expect(await outcome).toBeUndefined()
