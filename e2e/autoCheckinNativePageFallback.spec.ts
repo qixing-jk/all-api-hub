@@ -408,7 +408,10 @@ async function createNativeCheckinFixture(
         url.pathname === "/")
     ) {
       counts.discoveryPageRequests += 1
-      response.writeHead(200, { "content-type": "text/html" })
+      // Let end(body) send the script document with its length instead of
+      // committing a chunked response before the browser can see the script.
+      if (usesScript) response.setHeader("content-type", "text/html")
+      else response.writeHead(200, { "content-type": "text/html" })
       const evidence = usesScript
         ? `<script src="${DISCOVERY_SCRIPT_PATH}"></script>`
         : `<nav><a href="${nativePagePath}">Daily rewards</a><a href="https://elsewhere.invalid/rewards">External rewards</a></nav>`

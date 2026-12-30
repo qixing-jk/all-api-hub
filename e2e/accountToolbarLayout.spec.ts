@@ -76,13 +76,14 @@ test("keeps bulk selection review and actions usable across widths and themes", 
     .fill("Beta")
   await expect(toolbar).toContainText("2 hidden accounts also included.")
   await checkSelectionDock(toolbar, extensionDir, "account-hidden")
-  for (const theme of ["light", "dark"]) {
-    await page.evaluate(
-      (dark) => document.documentElement.classList.toggle("dark", dark),
-      theme === "dark",
-    )
-    for (const width of [1280, 960, 480, 320]) {
-      await page.setViewportSize({ width, height: 900 })
+  // Exercise both themes at each size without a second Chromium resize pass.
+  for (const width of [1280, 960, 480, 320]) {
+    await page.setViewportSize({ width, height: 900 })
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate(
+        (dark) => document.documentElement.classList.toggle("dark", dark),
+        theme === "dark",
+      )
       await expect(toolbar).toBeVisible()
       await page.mouse.move(0, 0)
       const directCopy = toolbar.getByRole("button", {
