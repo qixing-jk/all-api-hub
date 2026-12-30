@@ -543,6 +543,97 @@ describe("execution/statusVerification", () => {
 
   it.each([
     {
+      status: CHECKIN_RESULT_STATUS.SKIPPED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.ALREADY_CHECKED_TODAY,
+      checked: true,
+      expected: CHECKIN_RESULT_STATUS.ALREADY_CHECKED,
+    },
+    {
+      status: CHECKIN_RESULT_STATUS.SKIPPED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.ALREADY_CHECKED_TODAY,
+      checked: true,
+      methodOmitted: true,
+      expected: CHECKIN_RESULT_STATUS.ALREADY_CHECKED,
+    },
+    {
+      status: CHECKIN_RESULT_STATUS.ALREADY_CHECKED,
+      checked: true,
+      expected: CHECKIN_RESULT_STATUS.ALREADY_CHECKED,
+    },
+    {
+      status: CHECKIN_RESULT_STATUS.SUCCESS,
+      checked: true,
+      expected: CHECKIN_RESULT_STATUS.SUCCESS,
+    },
+    {
+      status: CHECKIN_RESULT_STATUS.SKIPPED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.AUTO_CHECKIN_DISABLED,
+      checked: false,
+      expected: CHECKIN_RESULT_STATUS.SKIPPED,
+    },
+    { status: undefined, checked: false, expected: undefined },
+  ])(
+    "classifies a read-only verification of an existing result: %j",
+    async ({ status, reasonCode, checked, methodOmitted, expected }) => {
+      const account = verificationAccount
+      const observedAt = Date.now()
+      const methodId = AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn
+      const result = status && {
+        accountId: account.id,
+        accountName: "Verify Account",
+        ...(methodOmitted ? {} : { methodId }),
+        status,
+        reasonCode,
+        timestamp: observedAt - 1000,
+      }
+      schedulerTestState.storedStatus = {
+        perAccount: result ? { [account.id]: result } : {},
+      }
+      mockedAccountStorage.getAccountById.mockResolvedValue(account)
+      mockedAccountStorage.getAllAccounts.mockResolvedValue([account])
+      mockedAccountStorage.prepareAccountForSelectedCheckIn.mockResolvedValue(
+        account,
+      )
+      mockedRefreshSelectedStatus.mockImplementation(
+        async ({ onOutcome, config }: any) => {
+          onOutcome(CHECK_IN_STATUS_REFRESH_OUTCOMES.Read)
+          return config
+        },
+      )
+      const today = checked
+        ? CHECK_IN_METHOD_TODAY_STATUSES.Checked
+        : CHECK_IN_METHOD_TODAY_STATUSES.NotChecked
+      mockedInspection.getSelectedCheckInStatus.mockReturnValue({
+        outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
+        today,
+        evidence: { source: "probe", observedAt },
+      })
+
+      await expect(
+        autoCheckinScheduler.verifyAccountStatus(account.id),
+      ).resolves.toMatchObject({ outcome: "verified", verifiedStatus: today })
+      expect(mockedMethods.executeSelectedCheckIn).not.toHaveBeenCalled()
+      const stored = schedulerTestState.storedStatus
+      expect(stored.perAccount[account.id]?.status).toBe(expected)
+      if (checked) {
+        expect(stored.summary).toMatchObject({
+          successCount: 1,
+          failedCount: 0,
+          skippedCount: 0,
+        })
+        expect(stored.summary.alreadyCheckedCount ?? 0).toBe(
+          expected === CHECKIN_RESULT_STATUS.ALREADY_CHECKED ? 1 : 0,
+        )
+      } else {
+        expect(stored.perAccount[account.id]).toEqual(result)
+        expect(stored.summary).toBeUndefined()
+        expect(stored.retryState).toBeUndefined()
+      }
+    },
+  )
+
+  it.each([
+    {
       status: CHECKIN_RESULT_STATUS.SUCCESS,
       sameDay: true,
       checked: true,
