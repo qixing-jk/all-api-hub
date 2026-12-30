@@ -32,6 +32,7 @@ vi.mock("~/services/preferences/userPreferences", async (original) => ({
 }))
 
 afterEach(() => {
+  vi.clearAllTimers()
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
@@ -107,10 +108,10 @@ it.each([
       .finally(() => {
         done = true
       })
-    // Keep enough simulated headroom for fractional token refills to round
-    // across an extra second on slower or differently scheduled workers.
-    for (let i = 0; i < 600 && !done; i++)
-      await vi.advanceTimersByTimeAsync(1000)
+    // Advance by one full refill interval so fractional token values do not
+    // accumulate rounding drift across hundreds of one-second turns.
+    for (let i = 0; i < 300 && !done; i++)
+      await vi.advanceTimersByTimeAsync(2000)
     expect(done).toBe(true)
     expect(await outcome).toBeUndefined()
     expect(writes).toEqual(["source", "/api/groups/1/credentials/" + size])
