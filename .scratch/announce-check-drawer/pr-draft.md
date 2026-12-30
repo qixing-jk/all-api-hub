@@ -21,26 +21,29 @@ Site announcements → View results
 ## Explainer
 
 - Users can distinguish sites with the same name, open account settings when sign-in is needed and see which cached announcements came from a failed check.
-- Manual retries target the requested sources. A site with multiple sources keeps its selection and mark-all-read scope after a refresh. If account lookup fails, the extension keeps cached status instead of flagging every source as unavailable.
+- Manual retries target the requested sources. A site with multiple sources keeps its selection and mark-all-read scope after a refresh. If account lookup fails, cached status remains instead of marking every source unavailable.
+- Main now includes #2266. Marking one announcement read updates that card in place, retains its position and preserves the confirmed read state through an overlapping stale-list load.
 
 ## Evidence
 
-**Live coverage.** Opening `api.zzzcoding.org` in Edge returned `net::ERR_CONNECTION_CLOSED`. On 2026-12-31, curl could not complete TLS handshakes for that host or `api666.zzzcoding.org`. The cause is unknown. No usable live account was available. Live announcement retrieval, retry after returning from sign-in and live request ordering were untested.
+**Local revision.** Merge commit `c3c0c5c5b22585c6d0f320b07c6044d443e058ab` integrates `origin/main` `37a0c86056` into `qixing-jk/announce-check-drawer`. A later local commit changes only proposal and acceptance Markdown. The hook conflict retained scoped retry feedback and combined it with #2266's per-record read behavior. The final merged hook and its integration still need independent code review.
 
-**Local verification.** Code `e377ed68b6` and evidence revision `cafaaa6b23` have identical application and test files. The final code review found all three prior issues resolved. The visual review passed the updated UI. Browser tests and retry scenarios used controlled data. Before and after screenshots are available only in the local review workspace. Remote CI is unverified.
+**Live coverage.** Opening `api.zzzcoding.org` in Edge returned `net::ERR_CONNECTION_CLOSED`. The isolated fixture has an empty token and no usable live account was available, so live announcement retrieval and sign-in return/retry remain untested. This is a live-site boundary. Controlled checks do not establish a live-site result.
+
+**Local verification.** Application and test revision `c3c0c5c5b22585c6d0f320b07c6044d443e058ab` passed 291 announcement-related Vitest cases, compile, i18n extraction and production build. Chromium announcement E2E passed 12/12. Controlled extension UI tests verified batch recovery (12 of 13, then 13 of 13), single-target retry, alarm/manual overlap in both orders, and a single mark-read action with the card still mounted and the read state retained after reopen. The latest branch head contains documentation-only updates. Expanded evidence and logs remain local in `.scratch/announce-check-drawer/artifacts/s3/` and are linked from `final-acceptance.md`.
 
 | Check | Result |
 | --- | --- |
-| `pnpm exec vitest run tests/features/SiteAnnouncements tests/services/siteAnnouncements` | 243 tests passed across 21 files |
+| `pnpm exec vitest run tests/features/SiteAnnouncements tests/services/siteAnnouncements tests/entrypoints/options/SiteAnnouncementsPage.test.tsx` | 291 passed across 22 files |
 | `pnpm compile`, `pnpm i18n:extract:ci` and `pnpm build` | Passed |
-| `pnpm exec playwright test e2e/siteAnnouncementsUserFlows.spec.ts --project=chromium --workers=1` | Earlier run had 9 passes and 3 failures. Final run passed 12/12 including setup and 11 Chromium tests. |
-| Controlled UI review | Verified the results tabs, same-name domains, failed-cache labels, single-site banners and narrow dark layout. |
-| Controlled recovery | An injected 522 left 1 of 13 sources failed. Retrying that source brought the total to 13 successes, which persisted after reopening. A separate single retry contacted only its target. |
-| Overlapping checks | When the alarm ran first, a manual check showed a busy message and a later retry succeeded. When the manual check started first, only one request ran. Both orders retained success after reopening. |
+| `pnpm exec playwright test e2e/siteAnnouncementsUserFlows.spec.ts --project=chromium --workers=1 --output=.scratch/announce-check-drawer/artifacts/s3/e2e-results` | 12/12 passed |
+| Controlled extension workflow | Retried all failures and one specific source. Verified both scheduler/manual overlap orders and #2266 single-record read behavior with storage readback. |
+| Review status | R3 code and visual reviews cover earlier code/evidence revisions. The combined final hook and S3 integration need independent review. |
+| Live provider | Not tested. The recorded host connection closed and no usable account was available. |
 
 ## Merge Danger
 
-**Door** — Two-way. Reverting the change restores the prior UI and check handling. No storage migration is required.
+**Door** — Two-way. Reverting the feature restores the prior UI and check handling. No storage migration is required.
 
-**Blast radius** — Site announcements. Review source selection, cached status and interactions between manual retries and scheduled checks. Polling defaults and extension permissions are unchanged.
+**Blast radius** — Site announcements. Review source selection, cached status, per-record read updates and interactions between manual retries and scheduled checks. Polling defaults and extension permissions are unchanged.
 ````

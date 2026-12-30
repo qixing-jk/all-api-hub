@@ -1,18 +1,14 @@
-# Local proposal for site announcement checks
+# 站点公告检查 · S3 本地提案
 
-**Local acceptance passed.** [Copy the PR title and body](pr-draft.md) or [inspect the acceptance evidence](final-acceptance.md). The proposed change lets users go from a warning about 13 failures and 4 unsupported sites to specific reasons, filtered retries and links to the relevant account or site.
+**本地受控工作流验收通过，最终合并代码待独立复审。** 合并提交是 `c3c0c5c5b22585c6d0f320b07c6044d443e058ab`，由 `origin/main` `37a0c86056` 合入本分支。后续本地收尾提交仅更新提案和验收 Markdown。设计保留主人已选择的方案 B，用户可从状态栏打开结果抽屉，辨认失败和不支持来源、查看原因，并按目标重试或进入登录/原站。
 
-## Live-site coverage
+合并冲突在工作区 hook。整合保留方案 B 的目标来源检查和失败反馈，并保留 #2266 的单条已读行为：成功后就地消除未读状态，不重新加载整份列表。新 HEAD 测试观察到仅发送目标记录的已读操作，列表节点保持连接，已读状态在重新打开后持续存在，原失败缓存标识也继续显示。
 
-The [Edge visit](r2/handoff.md) to `api.zzzcoding.org` ended with `net::ERR_CONNECTION_CLOSED`. The coordinator’s curl recheck on 2026-12-31 did not complete TLS handshakes for `api.zzzcoding.org` or `api666.zzzcoding.org`. The cause is unknown. No usable live test account was available. Live outbound retrieval, sign-in return and retry, and live request ordering were untested.
+## 验收结果
 
-## Basis for acceptance
+- 公告入口、相关组件和服务测试通过 291 项。构建、类型编译、i18n 提取检查通过。公告 Chromium E2E 通过 12/12。
+- 新 HEAD 受控 UI 再捕获了站点状态栏、抽屉、同名来源、单站失败/不支持、健康列表、窄屏深色，以及单条已读。批量恢复 13/13、指定来源恢复、alarm/manual 双次序都在隔离扩展中验证。
+- 实站未测。`api.zzzcoding.org` 的只读 Edge 访问返回 `net::ERR_CONNECTION_CLOSED`，夹具 token 为空且无可用实站账号。未将受控结果描述为实站成功。
+- #2266 已读实现有主线变更与对应行为测试，但冲突后的综合 hook 仍待独立代码复审。R3 旧视觉复审不覆盖新合并头，因此未声称新头已独立复审通过。
 
-The [R3 code review](reviews/s2-code-review-r3.md) found all three fixes complete. The [R3 visual review](reviews/s2-visual-review-r3.md) passed the UI increment. The [final Playwright run](r3/e2e-final-head.log) passed 12/12. Controlled retries preserved the results after reopening. Under the 2026-12-31 guidance, the live coverage limit leaves the local PASS unchanged.
-
-## Branch and publication
-
-- Branch — `qixing-jk/announce-check-drawer` from `5b5b87f34b5fa4f90703acd5a42eff74442d952e`
-- Final code — `e377ed68b6e0f2027a9ba7dca4fbc0dff46038d6`
-- Evidence revision — `cafaaa6b23ce00bc68368c84a15305dc383a937b`. Later handoffs `18d0d1d2ef` and `82759c26e4` changed only local documentation.
-- The owner decides whether to publish. No push, PR creation or merge was authorized or performed. No issue-closing reference was identified.
+详细场景、命令、截图和本地日志见 [S3 整项验收](final-acceptance.md)。原始方案及 R1–R3 复审材料保留在 `reviews/`，最新运行材料保留在 `artifacts/s3/` 和 `r3/`。没有 `docs/docs/` 中文改动，因此无对应英日页面待补。未推送、未开 PR、未执行远程合并。
