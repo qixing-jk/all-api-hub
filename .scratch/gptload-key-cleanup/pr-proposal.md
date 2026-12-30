@@ -6,7 +6,7 @@ fix: clean linked GPT Load credentials by native id
 
 ## 建议状态
 
-Ready for independent review of the local handoff. This is a local copy-ready proposal only. The current task authorizes neither push nor PR creation. The final acceptance entry point is [acceptance-s3.md](artifacts/acceptance-s3.md).
+Ready for independent review in PR #2269. The owner authorized pushing qixing-jk/gptload-key-cleanup and opening the Ready PR. The final acceptance entry point is [acceptance-s3.md](artifacts/acceptance-s3.md).
 
 The implementation range is 52ad182613..463d7010d7 on base e783e0fe56 and contains nine task commits covering S1, R4/R5 repairs, R6 classic fallback handling and the natural fallback probe record. The current local handoff adds only this proposal and spec wording.
 
@@ -45,3 +45,4 @@ The range is worth opening as a PR for independent review. The user-visible fail
 ## Related issues
 
 No verified hosted issue link was available in the local task materials. The original symptom and the accepted scope are recorded in [spec.md](spec.md).
+
