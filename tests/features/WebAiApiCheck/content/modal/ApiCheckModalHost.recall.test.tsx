@@ -649,9 +649,7 @@ describe("page API check session", () => {
       ).toHaveValue(suggestion)
       // The candidate button records a choice even when its URL is already displayed.
       if (explicit)
-        await user.click(
-          screen.getByRole("button", { name: suggestion, exact: true }),
-        )
+        await user.click(screen.getByRole("button", { name: suggestion }))
       await user.type(await showNotes(), "chosen")
       await user.click(
         screen.getByRole("button", { name: "common:actions.close" }),

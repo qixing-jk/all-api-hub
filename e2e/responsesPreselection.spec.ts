@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test"
+import type { Locator, Page, Worker } from "@playwright/test"
 
 import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
@@ -6,6 +6,7 @@ import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { CONTENT_UI_HOST_TAG } from "~/entrypoints/content/shared/contentUi"
 import { API_CREDENTIAL_PROFILES_TEST_IDS } from "~/features/ApiCredentialProfiles/testIds"
 import { WEB_AI_API_CHECK_TEST_IDS } from "~/features/WebAiApiCheck/content/testIds"
+import { WEB_AI_API_CHECK_STORAGE_KEYS } from "~/services/core/storageKeys"
 import { API_TYPES } from "~/services/verification/aiApiVerification/types"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import {
@@ -23,6 +24,7 @@ import {
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
 import { showVerificationSettings } from "~~/e2e/utils/verificationWorkspace"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 
 /**
  * A new webpage test and a new credential profile start on OpenAI only when the
@@ -42,6 +44,9 @@ const API_KEY = "sk-preselection-fixture"
 
 const historyTestTitle = (width: number) =>
   "history supplies only a gateway at " + width + "px"
+
+const delayedHistoryTitle = (width: number, order: string) =>
+  `manual protocol ${order} delayed history prefill at ${width}px`
 
 function apiTypeCombobox(scope: Page | Locator) {
   return scope.getByRole("combobox", { name: "API type", exact: true })
@@ -88,13 +93,46 @@ async function openWebCheck(
     .locator(CONTENT_UI_HOST_TAG)
     .getByTestId(WEB_AI_API_CHECK_TEST_IDS.modal)
   await expect(modal).toBeVisible()
-  if (!baseUrl) await showVerificationSettings(page)
+  if (!baseUrl && expectedBaseUrl) await showVerificationSettings(page)
   // The stored base URL never keeps the operation path or the version segment,
   // which is why the endpoint has to be read before normalization.
   await expect(modal.getByLabel("Base URL", { exact: true })).toHaveValue(
     expectedBaseUrl,
   )
   return modal
+}
+
+/** Hold the actual history lookup until the test has observed the empty field. */
+function holdHistoryRead(worker: Worker) {
+  return worker.evaluateHandle((historyKey) => {
+    const area = chrome.storage.local
+    const original = area.get
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let waiting = false
+    area.get = new Proxy(original, {
+      apply(target, receiver, args) {
+        const keys = args[0]
+        if (
+          keys === historyKey ||
+          (Array.isArray(keys) && keys.includes(historyKey))
+        ) {
+          waiting = true
+          return gate.then(() => Reflect.apply(target, receiver, args))
+        }
+        return Reflect.apply(target, receiver, args)
+      },
+    })
+    return {
+      waiting: () => waiting,
+      restore: () => {
+        area.get = original
+        release()
+      },
+    }
+  }, WEB_AI_API_CHECK_STORAGE_KEYS.BASE_URL_HISTORY)
 }
 
 async function openNewCredential(
@@ -119,7 +157,11 @@ test.beforeEach(async ({ context, page }) => {
   await stubLlmMetadataIndex(context)
   installExtensionPageGuards(
     page,
-    test.info().title === historyTestTitle(NARROW_WIDTH)
+    [
+      historyTestTitle(NARROW_WIDTH),
+      delayedHistoryTitle(NARROW_WIDTH, "before"),
+      delayedHistoryTitle(NARROW_WIDTH, "after"),
+    ].includes(test.info().title)
       ? {
           // The settings sheet title lives inside the content script shadow root.
           ignoreConsoleErrorPatterns: [
@@ -255,59 +297,109 @@ test("new credential preselects OpenAI after a Responses address is typed", asyn
 })
 
 for (const width of [DESKTOP_WIDTH, NARROW_WIDTH]) {
-  test(historyTestTitle(width), async ({ page, context, extensionDir }) => {
-    const requests: string[] = []
-    await context.route(
-      (url) =>
-        url.hostname === "gateway.example.test" &&
-        url.pathname.endsWith("/models"),
-      (route) => {
-        requests.push(route.request().method())
-        return route.fulfill({ json: { data: [{ id: "gpt-4o-mini" }] } })
-      },
-    )
-    const modal = await openWebCheck(page, RESPONSES_ENDPOINT)
-    await expect(apiTypeCombobox(page)).toHaveText("OpenAI")
-    await expect(
-      modal.getByRole("button", { name: "Choose from Base URL history" }),
-    ).toBeEnabled()
-    await modal.getByTestId(WEB_AI_API_CHECK_TEST_IDS.closeButton).click()
-    await expect(modal).toBeHidden()
-    expect(requests).toEqual(["GET"])
-    await page.setViewportSize({ width, height: HEIGHT })
-    await openWebCheck(page, "")
-    const protocol = apiTypeCombobox(page)
-    await captureVisualViews({
-      page,
-      ready: protocol,
-      id: `history-${width}`,
-      extensionDir,
+  for (const order of ["normal", "before", "after"]) {
+    const title =
+      order === "normal"
+        ? historyTestTitle(width)
+        : delayedHistoryTitle(width, order)
+    test(title, async ({ page, context, extensionDir }) => {
+      const requests: string[] = []
+      await context.route(
+        (url) =>
+          url.hostname === "gateway.example.test" &&
+          url.pathname.endsWith("/models"),
+        (route) => {
+          requests.push(route.request().method())
+          return route.fulfill({ json: { data: [{ id: "gpt-4o-mini" }] } })
+        },
+      )
+      const modal = await openWebCheck(page, RESPONSES_ENDPOINT)
+      await expect(apiTypeCombobox(page)).toHaveText("OpenAI")
+      await expect(
+        modal.getByRole("button", { name: "Choose from Base URL history" }),
+      ).toBeEnabled()
+      await modal.getByTestId(WEB_AI_API_CHECK_TEST_IDS.closeButton).click()
+      await expect(modal).toBeHidden()
+      expect(requests).toEqual(["GET"])
+      await page.setViewportSize({ width, height: HEIGHT })
+      const protocol = apiTypeCombobox(page)
+      const address = modal.getByLabel("Base URL", { exact: true })
+      const choose = async () => {
+        await protocol.click()
+        await page
+          .getByRole("option", { name: "Anthropic", exact: true })
+          .click()
+        await expect(protocol).toHaveText("Anthropic")
+      }
+      const capture = (state: string, ready = protocol) =>
+        captureVisualViews({
+          page,
+          ready,
+          id:
+            order === "normal"
+              ? `${state}-${width}`
+              : `delay-${order}-${state}-${width}`,
+          extensionDir,
+        })
+
+      if (order === "normal") {
+        await openWebCheck(page, "")
+      } else {
+        // With only a key, the initial setup hides the protocol selector.
+        // Hold discovery for the temporary address so it cannot seed history.
+        const temporary = `${GATEWAY}/temporary`
+        const discovery = createDeferred<void>()
+        await context.route(`${temporary}/**`, async (route) => {
+          await discovery.promise
+          await route.fulfill({ json: { data: [] } })
+        })
+        const read = await holdHistoryRead(await getServiceWorker(context))
+        try {
+          await openWebCheck(page, "", "")
+          await expect
+            .poll(() => read.evaluate((gate) => gate.waiting()))
+            .toBe(true)
+          await address.fill(`${temporary}/v1/responses`)
+          await showVerificationSettings(page)
+          await expect(protocol).toHaveText("OpenAI")
+          if (order === "before") await choose()
+          await capture("opening")
+          await address.clear()
+          await expect(address).toHaveValue("")
+          await capture("waiting", address)
+        } finally {
+          discovery.resolve()
+          await read.evaluate((gate) => gate.restore())
+          await read.dispose()
+        }
+        await showVerificationSettings(page)
+        await expect(address).toHaveValue(GATEWAY)
+      }
+      if (order !== "before") {
+        await expect(protocol).toHaveText("OpenAI-compatible")
+        await capture("history")
+        await choose()
+      }
+      await expect(protocol).toHaveText("Anthropic")
+      if (order !== "normal") await capture("selected")
+      if (width === NARROW_WIDTH) await page.keyboard.press("Escape")
+      await modal.getByTestId(WEB_AI_API_CHECK_TEST_IDS.closeButton).click()
+      await expect(modal).toBeHidden()
+      await openWebCheck(page, "")
+      await expect(protocol).toHaveText("Anthropic")
+      await expect(modal).toContainText("Restored the unsaved draft")
+      await capture("restored")
+      expect(requests).toEqual(["GET"])
+      await modal
+        .getByRole("button", { name: "Choose from Base URL history" })
+        .click()
+      await page
+        .getByRole("list", { name: "Recent Base URLs" })
+        .getByRole("button", { name: GATEWAY, exact: true })
+        .click()
+      await expect.poll(() => requests).toEqual(["GET", "GET"])
     })
-    expect.soft(await protocol.textContent()).toBe("OpenAI-compatible")
-    await protocol.click()
-    await page.getByRole("option", { name: "Anthropic", exact: true }).click()
-    if (width === NARROW_WIDTH) await page.keyboard.press("Escape")
-    await modal.getByTestId(WEB_AI_API_CHECK_TEST_IDS.closeButton).click()
-    await expect(modal).toBeHidden()
-    await openWebCheck(page, "")
-    await expect(protocol).toHaveText("Anthropic")
-    await expect(modal).toContainText("Restored the unsaved draft")
-    await captureVisualViews({
-      page,
-      ready: protocol,
-      id: `restored-${width}`,
-      extensionDir,
-    })
-    expect(requests).toEqual(["GET"])
-    await modal
-      .getByRole("button", { name: "Choose from Base URL history" })
-      .click()
-    await page
-      .getByRole("list", { name: "Recent Base URLs" })
-      .getByRole("button", { name: GATEWAY, exact: true })
-      .click()
-    await expect.poll(() => requests).toEqual(["GET", "GET"])
-  })
+  }
 
   for (const prefix of ["responses", "other"]) {
     test(`group root /${prefix} is not a literal endpoint at ${width}px`, async ({
