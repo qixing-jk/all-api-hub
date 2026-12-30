@@ -28,6 +28,7 @@ import {
   ORPHAN_SWEEP_INTERVAL_MS,
 } from "~/services/verification/verificationResultHistory/retention"
 import {
+  compatibleModelSummary,
   selectLatestProfileVerificationSummaries,
   selectLatestVerificationSummaries,
   selectLatestVerificationSummary,
@@ -91,6 +92,66 @@ type RawConfigRead = {
   needsPersist: boolean
 }
 
+/** In-memory results for one dialog target since its last settings reset. */
+export type VerificationHistoryDraft = {
+  replace: boolean
+  unsaved?: ApiVerificationHistorySummary
+  /** Clear revision seen before a failed merge, used to reject pre-clear rows. */
+  failedBaseClearRevision?: number
+  /** Write revisions seen before a failed merge, keyed by probe id. */
+  failedBaseWriteRevisions?: Record<string, number>
+  /** A save can finish housekeeping after a later write or clear commits. */
+  committed?: ApiVerificationHistorySummary
+}
+
+type ProbeWrite =
+  | { replace: true; draft?: VerificationHistoryDraft }
+  | { mergeInOrder: ApiVerificationProbeId[]; draft?: VerificationHistoryDraft }
+
+/** A committed save or clear consumes the draft before the lock is released. */
+function commitDraft(
+  draft?: VerificationHistoryDraft,
+  summary?: ApiVerificationHistorySummary,
+) {
+  if (!draft) return
+  draft.replace = false
+  delete draft.unsaved
+  delete draft.failedBaseClearRevision
+  delete draft.failedBaseWriteRevisions
+  draft.committed = summary
+}
+
+/** Use the latest result per probe, ordered by the current test list. */
+function mergeProbeRows(
+  saved: ApiVerificationHistorySummary | null | undefined,
+  fresh: ApiVerificationHistorySummary,
+  order: ApiVerificationProbeId[],
+  preserved?: ApiVerificationHistorySummary | null,
+  preservedWins?: ReadonlySet<ApiVerificationProbeId>,
+) {
+  const compatible = (summary?: ApiVerificationHistorySummary | null) =>
+    summary?.apiType === fresh.apiType && summary.targetKey === fresh.targetKey
+  const byId = new Map(
+    (compatible(saved) && saved ? saved.probes : []).map((probe) => [
+      probe.id,
+      probe,
+    ]),
+  )
+  // Keep unsaved siblings that the current stored summary did not replace.
+  // When both contain a probe, the current stored row is newer than the failed
+  // draft and remains authoritative.
+  if (compatible(preserved)) {
+    for (const probe of preserved?.probes ?? []) {
+      if (preservedWins?.has(probe.id) || !byId.has(probe.id))
+        byId.set(probe.id, probe)
+    }
+  }
+  // The probe completing in this write is newest and must replace either base.
+  for (const probe of fresh.probes) byId.set(probe.id, probe)
+  const probes = order.flatMap((id) => byId.get(id) ?? [])
+  return { ...fresh, probes, status: deriveVerificationHistoryStatus(probes) }
+}
+
 class VerificationResultHistoryStorageService {
   private storage: Storage
 
@@ -149,22 +210,31 @@ class VerificationResultHistoryStorageService {
       next: ApiVerificationHistoryConfig
       changed: boolean
     },
-    validateOwner?: () => Promise<void>,
-    retryRead = false,
+    options: {
+      validateOwner?: () => Promise<void>
+      retryRead?: boolean
+      onCommit?: () => void
+      onFailure?: () => void
+    } = {},
   ): Promise<T> {
     return this.withStorageWriteLock(async () => {
       this.storeLockHeld = true
       try {
         // Retry only a recovery read while retaining our place in the lock.
-        const { config, needsPersist } = await (retryRead
+        const { config, needsPersist } = await (options.retryRead
           ? this.readRawConfig().catch(() => this.readRawConfig())
           : this.readRawConfig())
-        if (validateOwner) await validateOwner()
+        if (options.validateOwner) await options.validateOwner()
         const { result, next, changed } = mutation(cloneConfig(config))
         if (changed || needsPersist) {
           await this.saveConfig(next)
         }
+        // Settle the draft before the next queued write or clear takes the lock.
+        options.onCommit?.()
         return result
+      } catch (error) {
+        options.onFailure?.()
+        throw error
       } finally {
         this.storeLockHeld = false
       }
@@ -276,20 +346,20 @@ class VerificationResultHistoryStorageService {
 
   /**
    * Reserve the write as soon as a probe finishes. Under the same lock as
-   * deletion, merge that one row into whatever survived for this protocol.
+   * deletion, merge only surviving rows and unsaved results in probe order.
    */
   async recoverLatestSummary(
     summary: ApiVerificationHistorySummary,
-    probeOrder: ApiVerificationProbeId[],
+    write: ProbeWrite,
   ) {
-    const [stored] = await this.storeSummaries([summary], undefined, probeOrder)
+    const [stored] = await this.storeSummaries([summary], undefined, write)
     return stored ?? null
   }
 
   private async storeSummaries(
     summaries: ApiVerificationHistorySummary[],
     validateOwner?: () => Promise<void>,
-    probeOrder?: ApiVerificationProbeId[],
+    write?: ProbeWrite,
   ) {
     const incoming = summaries
       .map((summary) => coerceHistorySummary(summary))
@@ -309,28 +379,53 @@ class VerificationResultHistoryStorageService {
       batchNewestFirst.push(summary)
     }
 
+    const draft = write?.draft
+    const probeOrder =
+      write && "mergeInOrder" in write ? write.mergeInOrder : undefined
+    const fresh = batchNewestFirst[0]!
+    let failedBaseClearRevision: number | undefined
+    let failedBaseWriteRevisions: Record<string, number> | undefined
     const { sweepDue } = await this.mutateConfig(
       (config) => {
         if (probeOrder) {
-          const fresh = batchNewestFirst[0]!
-          const saved = selectLatestVerificationSummary(
-            config.summaries,
-            fresh.targetKey,
+          const current = compatibleModelSummary(
+            selectLatestVerificationSummary(config.summaries, fresh.targetKey),
           )
-          if (saved?.apiType === fresh.apiType) {
-            const byId = new Map(
-              [...saved.probes, ...fresh.probes].map((probe) => [
-                probe.id,
-                probe,
-              ]),
-            )
-            const probes = probeOrder.flatMap((id) => byId.get(id) ?? [])
-            batchNewestFirst[0] = {
-              ...fresh,
-              probes,
-              status: deriveVerificationHistoryStatus(probes),
+          const clearRevision = config.clearRevisions[fresh.targetKey] ?? 0
+          // A failed merge can retain rows from a previous summary in memory.
+          // Only an actual clear invalidates those rows. Ordinary sibling writes
+          // may have a newer timestamp and must still merge with the draft.
+          if (
+            draft?.failedBaseClearRevision !== undefined &&
+            clearRevision > draft.failedBaseClearRevision
+          ) {
+            delete draft.unsaved
+            delete draft.failedBaseClearRevision
+          }
+          const saved = draft?.replace ? null : current
+          const currentWriteRevisions =
+            config.writeRevisions[fresh.targetKey] ?? {}
+          const draftWriteRevisions = draft?.failedBaseWriteRevisions
+          const preservedWins = new Set<ApiVerificationProbeId>()
+          for (const probe of draft?.unsaved?.probes ?? []) {
+            const failedRevision = draftWriteRevisions?.[probe.id]
+            const currentRevision = currentWriteRevisions[probe.id] ?? 0
+            if (
+              failedRevision === undefined ||
+              currentRevision <= failedRevision
+            ) {
+              preservedWins.add(probe.id)
             }
           }
+          failedBaseClearRevision = clearRevision
+          failedBaseWriteRevisions = currentWriteRevisions
+          batchNewestFirst[0] = mergeProbeRows(
+            saved,
+            fresh,
+            probeOrder,
+            draft?.unsaved,
+            preservedWins,
+          )
         }
         const merged = [
           ...batchNewestFirst,
@@ -339,6 +434,15 @@ class VerificationResultHistoryStorageService {
           ),
         ]
         const retention = applyVerificationRetention(merged, { now })
+        const writeRevisions = { ...config.writeRevisions }
+        const tracked = probeOrder ? [fresh] : batchNewestFirst
+        for (const summary of tracked) {
+          const revisions = { ...(writeRevisions[summary.targetKey] ?? {}) }
+          for (const probe of summary.probes) {
+            revisions[probe.id] = (revisions[probe.id] ?? 0) + 1
+          }
+          writeRevisions[summary.targetKey] = revisions
+        }
 
         return {
           result: {
@@ -348,17 +452,46 @@ class VerificationResultHistoryStorageService {
           next: {
             ...config,
             summaries: retention.summaries,
+            writeRevisions,
             lastUpdated: now,
           },
           changed: true,
         }
       },
-      validateOwner,
-      Boolean(probeOrder),
+      {
+        validateOwner,
+        retryRead: Boolean(probeOrder),
+        onCommit: () => commitDraft(draft, batchNewestFirst[0]),
+        onFailure: () => {
+          if (!draft) return
+          if (probeOrder) draft.unsaved = batchNewestFirst[0]
+          else draft.unsaved = fresh
+          if (probeOrder && failedBaseClearRevision !== undefined)
+            draft.failedBaseClearRevision = failedBaseClearRevision
+          if (probeOrder && failedBaseWriteRevisions !== undefined) {
+            const baseWriteRevisions = failedBaseWriteRevisions
+            draft.failedBaseWriteRevisions = Object.fromEntries(
+              (batchNewestFirst[0]?.probes ?? []).map((probe) => [
+                probe.id,
+                baseWriteRevisions[probe.id] ?? 0,
+              ]),
+            )
+          }
+          if (!probeOrder) draft.replace = true
+        },
+      },
     )
 
     if (sweepDue) {
-      await this.sweepOrphansInternal(now)
+      try {
+        await this.sweepOrphansInternal(now)
+      } catch (error) {
+        // The summary write already committed. Cleanup is best effort and must
+        // not make callers discard the committed result or keep stale UI state.
+        logger.error("Failed to sweep verification history after commit", {
+          error,
+        })
+      }
     }
 
     return batchNewestFirst
@@ -566,40 +699,52 @@ class VerificationResultHistoryStorageService {
     await this.sweepOrphans()
   }
 
-  async clearTarget(target: ApiVerificationHistoryTarget): Promise<boolean> {
+  async clearTarget(
+    target: ApiVerificationHistoryTarget,
+    draft?: VerificationHistoryDraft,
+  ): Promise<boolean> {
     const targetKey = serializeVerificationHistoryTarget(target)
 
-    return this.mutateConfig((config) => {
-      const summaries = config.summaries.filter(
-        (summary) => summary.targetKey !== targetKey,
-      )
-      const drawingSummaries = config.drawingSummaries?.filter(
-        (item) => item.targetKey !== targetKey,
-      )
-      const needleSummaries = config.needleSummaries?.filter(
-        (item) => item.targetKey !== targetKey,
-      )
-      const contextSummaries = config.contextSummaries?.filter(
-        (item) => item.targetKey !== targetKey,
-      )
-      const changed =
-        needleSummaries?.length !== config.needleSummaries?.length ||
-        contextSummaries?.length !== config.contextSummaries?.length ||
-        summaries.length !== config.summaries.length ||
-        drawingSummaries?.length !== config.drawingSummaries?.length
-      return {
-        result: changed,
-        next: {
-          ...config,
-          summaries,
-          ...(contextSummaries ? { contextSummaries } : {}),
-          ...(needleSummaries ? { needleSummaries } : {}),
-          ...(drawingSummaries ? { drawingSummaries } : {}),
-          lastUpdated: Date.now(),
-        },
-        changed,
-      }
-    })
+    return this.mutateConfig(
+      (config) => {
+        const summaries = config.summaries.filter(
+          (summary) => summary.targetKey !== targetKey,
+        )
+        const drawingSummaries = config.drawingSummaries?.filter(
+          (item) => item.targetKey !== targetKey,
+        )
+        const needleSummaries = config.needleSummaries?.filter(
+          (item) => item.targetKey !== targetKey,
+        )
+        const contextSummaries = config.contextSummaries?.filter(
+          (item) => item.targetKey !== targetKey,
+        )
+        const removed =
+          needleSummaries?.length !== config.needleSummaries?.length ||
+          contextSummaries?.length !== config.contextSummaries?.length ||
+          summaries.length !== config.summaries.length ||
+          drawingSummaries?.length !== config.drawingSummaries?.length
+        return {
+          result: removed,
+          next: {
+            ...config,
+            summaries,
+            ...(contextSummaries ? { contextSummaries } : {}),
+            ...(needleSummaries ? { needleSummaries } : {}),
+            ...(drawingSummaries ? { drawingSummaries } : {}),
+            clearRevisions: {
+              ...config.clearRevisions,
+              [targetKey]: (config.clearRevisions[targetKey] ?? 0) + 1,
+            },
+            lastUpdated: Date.now(),
+          },
+          // Persist the revision even when no rows were present. A clear from
+          // another dialog must invalidate a retained failed draft.
+          changed: true,
+        }
+      },
+      { onCommit: () => commitDraft(draft) },
+    )
   }
 
   /**

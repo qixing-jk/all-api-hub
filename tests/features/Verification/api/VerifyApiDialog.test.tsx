@@ -10,6 +10,10 @@ import { createAccountSource } from "~/features/ModelList/catalog/modelManagemen
 import { useBatchVerificationHistory } from "~/features/ModelList/verification/useBatchVerificationHistory"
 import { VerifyApiDialog } from "~/features/Verification/api"
 import { getCliRetries } from "~/features/Verification/api/cliRetry"
+import {
+  createIdleProbe,
+  projectAccountProbes,
+} from "~/features/Verification/api/probeState"
 import { useAccountVerificationRuntimeKeys } from "~/features/Verification/api/useAccountVerificationRuntimeKeys"
 import { useVerifyApiDialogViewModel } from "~/features/Verification/api/useVerifyApiDialogViewModel"
 import enVerification from "~/locales/en/aiApiVerification.json"
@@ -2507,60 +2511,66 @@ describe("VerifyApiDialog", () => {
     },
   )
 
-  it("keeps OpenAI history out of APIONE Claude probe rows and subsequent saves", async () => {
-    const { account } = setupApione()
-    const initialModelId = "deepseek-v4-flash"
-    const target = requireHistoryTarget(
-      createAccountModelVerificationHistoryTarget(account.id, initialModelId),
-    )
-    const summary = createVerificationHistorySummary({
-      target,
-      apiType: API_TYPES.OPENAI_COMPATIBLE,
-      preferredModelId: initialModelId,
-      results: [
-        {
-          id: PROBE.TextGeneration,
-          status: STATUS.Pass,
-          latencyMs: 20,
-          summary: "OpenAI response",
+  it.each([true, false])(
+    "keeps OpenAI history out of Claude rows and subsequent saves (catalog %s)",
+    async (catalog) => {
+      const { account } = setupApione()
+      const initialModelId = "deepseek-v4-flash"
+      const target = requireHistoryTarget(
+        createAccountModelVerificationHistoryTarget(account.id, initialModelId),
+      )
+      const summary = createVerificationHistorySummary({
+        target,
+        apiType: API_TYPES.OPENAI_COMPATIBLE,
+        preferredModelId: initialModelId,
+        results: [
+          {
+            id: PROBE.TextGeneration,
+            status: STATUS.Pass,
+            latencyMs: 20,
+            summary: "OpenAI response",
+          },
+        ],
+      })
+      if (!summary) throw new Error("Expected model history")
+      await verificationResultHistoryStorage.upsertLatestSummary(summary)
+      const read = vi.spyOn(
+        verificationResultHistoryStorage,
+        "getLatestSummary",
+      )
+      const { result } = renderHook(useVerifyApiDialogViewModel, {
+        initialProps: {
+          isOpen: true,
+          account,
+          initialModelId,
+          modelCatalog: catalog ? apioneModels : undefined,
+          initialRequestProfile: API_VERIFICATION_REQUEST_PROFILES.Claude,
         },
-      ],
-    })
-    if (!summary) throw new Error("Expected model history")
-    await verificationResultHistoryStorage.upsertLatestSummary(summary)
-    const read = vi.spyOn(verificationResultHistoryStorage, "getLatestSummary")
-    const { result } = renderHook(useVerifyApiDialogViewModel, {
-      initialProps: {
-        isOpen: true,
-        account,
-        initialModelId,
-        modelCatalog: apioneModels,
-        initialRequestProfile: API_VERIFICATION_REQUEST_PROFILES.Claude,
-      },
-    })
-    expect(read).toHaveBeenCalledWith(target)
-    await act(async () => {
-      await read.mock.results[0]?.value
-    })
-    expect(result.current.apiType).toBe(API_TYPES.ANTHROPIC)
-    expect(result.current.persistedSummary).toBeNull()
-    expect(result.current.hasAnyResult).toBe(false)
-    mockRunApiVerificationProbe.mockResolvedValueOnce({
-      id: PROBE.ToolCalling,
-      status: STATUS.Pass,
-      latencyMs: 8,
-      summary: "Claude tools",
-    })
-    act(() => result.current.runSingleProbe(PROBE.ToolCalling))
-    await waitFor(() =>
-      expect(result.current.persistedSummary?.apiType).toBe(
-        API_TYPES.ANTHROPIC,
-      ),
-    )
-    expect(
-      result.current.persistedSummary?.probes.map((probe) => probe.id),
-    ).toEqual([PROBE.ToolCalling])
-  })
+      })
+      expect(read).toHaveBeenCalledWith(target)
+      await act(async () => {
+        await read.mock.results[0]?.value
+      })
+      expect(result.current.apiType).toBe(API_TYPES.ANTHROPIC)
+      expect(result.current.persistedSummary).toBeNull()
+      expect(result.current.hasAnyResult).toBe(false)
+      mockRunApiVerificationProbe.mockResolvedValueOnce({
+        id: PROBE.ToolCalling,
+        status: STATUS.Pass,
+        latencyMs: 8,
+        summary: "Claude tools",
+      })
+      act(() => result.current.runSingleProbe(PROBE.ToolCalling))
+      await waitFor(() =>
+        expect(result.current.persistedSummary?.apiType).toBe(
+          API_TYPES.ANTHROPIC,
+        ),
+      )
+      expect(
+        result.current.persistedSummary?.probes.map((probe) => probe.id),
+      ).toEqual([PROBE.ToolCalling])
+    },
+  )
 
   it.each([true, false])(
     "keeps the CLI enhancement choice (%s) across an APIONE media model",
@@ -4498,6 +4508,1378 @@ describe("VerifyApiDialog", () => {
     ).toBeInTheDocument()
   })
 
+  it.each([API_VERIFICATION_REQUEST_PROFILES.Claude, undefined])(
+    "restores the original Claude failure when reopened with profile %s",
+    async (initialRequestProfile) => {
+      const account = buildDisplaySiteData()
+      const initialModelId = "claude-sonnet-4-6"
+      const target = requireHistoryTarget(
+        createAccountModelVerificationHistoryTarget(account.id, initialModelId),
+      )
+      const summary = createVerificationHistorySummary({
+        target,
+        apiType: API_TYPES.ANTHROPIC,
+        results: [
+          {
+            id: PROBE.TextGeneration,
+            status: STATUS.Fail,
+            mode: MODE.Streaming,
+            requestProfile: API_VERIFICATION_REQUEST_PROFILES.Claude,
+            latencyMs: 2,
+            summary: "Original failure",
+          },
+        ],
+      })
+      if (!summary) throw new Error("Expected Claude history")
+      await verificationResultHistoryStorage.upsertLatestSummary(summary)
+      mockFetchAccountTokens.mockResolvedValue([buildNewApiToken()])
+      const i18n = await createResourceTestI18n({
+        en: { aiApiVerification: enVerification, common: enCommon },
+      })
+      render(
+        <I18nextProvider i18n={i18n}>
+          <VerifyApiDialog
+            isOpen
+            onClose={vi.fn()}
+            account={account}
+            initialModelId={initialModelId}
+            initialRequestProfile={initialRequestProfile}
+          />
+        </I18nextProvider>,
+      )
+      const row = await screen.findByTestId(
+        `verify-probe-${PROBE.TextGeneration}`,
+      )
+      await waitFor(() => expect(row).toHaveTextContent("Previously: Fail"))
+      expect(screen.getByTestId("verification-header")).toHaveTextContent(
+        "Fail",
+      )
+      const field = screen.getByRole("textbox", { name: "Model" })
+      fireEvent.change(field, { target: { value: "gpt-4o" } })
+      expect(row).toHaveTextContent("Pending")
+      expect(screen.getByTestId("verification-header")).not.toHaveTextContent(
+        "Fail",
+      )
+      fireEvent.change(field, { target: { value: initialModelId } })
+      expect(row).toHaveTextContent("Previously: Fail")
+      expect(mockRunApiVerificationProbe).not.toHaveBeenCalled()
+    },
+  )
+
+  describe("edited model history", () => {
+    const a = "gpt-4o"
+    const b = "gpt-4o-mini"
+    const text = PROBE.TextGeneration
+    const fail = {
+      id: text,
+      status: STATUS.Fail,
+      latencyMs: 1,
+      summary: "A failed",
+    }
+    const pass = {
+      id: text,
+      status: STATUS.Pass,
+      latencyMs: 2,
+      summary: "B passed",
+    }
+
+    it("never shows an unowned live verdict for a model", () => {
+      const empty = createIdleProbe({ id: text, requiresModelId: true })
+      expect(
+        projectAccountProbes({
+          rows: [empty],
+          storedProbes: [{ ...empty, result: pass }],
+          probeTargetKey: "selected",
+          effectiveModelId: a,
+        }),
+      ).toEqual([empty])
+    })
+
+    it.each(["before", "after"])(
+      "keeps the selected model's saved pass when another model fails %s switching",
+      async (order) => {
+        const account = buildDisplaySiteData()
+        const target = requireHistoryTarget(
+          createAccountModelVerificationHistoryTarget(account.id, b),
+        )
+        const saved =
+          await verificationResultHistoryStorage.upsertLatestSummary(
+            createVerificationHistorySummary({
+              target,
+              apiType: API_TYPES.OPENAI_COMPATIBLE,
+              results: [pass],
+            })!,
+          )
+        const request = createDeferred<ApiVerificationProbeResult>()
+        mockFetchAccountTokens.mockResolvedValue([buildNewApiToken()])
+        mockRunApiVerificationProbe.mockReturnValueOnce(request.promise)
+        const i18n = await createResourceTestI18n({
+          en: { aiApiVerification: enVerification, common: enCommon },
+        })
+        render(
+          <I18nextProvider i18n={i18n}>
+            <VerifyApiDialog
+              isOpen
+              onClose={vi.fn()}
+              account={account}
+              initialModelId={a}
+            />
+          </I18nextProvider>,
+        )
+        const row = await screen.findByTestId(`verify-probe-${text}`)
+        const header = screen.getByTestId("verification-header")
+        const field = screen.getByRole("textbox", { name: "Model" })
+        const user = userEvent.setup()
+        const run = within(row).getByRole("button", { name: "Run" })
+        await waitFor(() => expect(run).toBeEnabled())
+        await user.click(run)
+        await user.click(
+          within(row).getByRole("button", { name: "Text generation" }),
+        )
+        await waitFor(() =>
+          expect(mockRunApiVerificationProbe).toHaveBeenCalledOnce(),
+        )
+        const finish = async () => {
+          await act(async () =>
+            request.resolve({ ...fail, input: { modelId: a } }),
+          )
+        }
+        if (order === "before") await finish()
+        fireEvent.change(field, { target: { value: b } })
+        if (order === "after") await finish()
+        await waitFor(() => expect(row).toHaveTextContent("Previously: Pass"))
+        expect(header).toHaveTextContent("Pass")
+        expect(header).not.toHaveTextContent("Fail")
+        expect(await screen.findByRole("alert")).toHaveTextContent(fail.summary)
+        expect(
+          await verificationResultHistoryStorage.getLatestSummary(target),
+        ).toEqual(saved)
+        fireEvent.change(field, { target: { value: a } })
+        await waitFor(() => expect(header).toHaveTextContent("Fail"))
+        expect(row).toHaveTextContent("Fail")
+        expect(mockRunApiVerificationProbe).toHaveBeenCalledOnce()
+      },
+    )
+
+    it.each(["before", "after"])(
+      "isolates the other key's failure %s switching without hiding distinct saved history",
+      async (order) => {
+        const { result, saved, start, row } = await reopenWithHistory(pass, [
+          buildNewApiToken({ name: "Bravo" }),
+          buildNewApiToken({ id: 2, name: "Alpha", key: "other-key" }),
+        ])
+        const [original, other] = result.current.accountRuntimeKeys
+        if (!original || !other) throw new Error("Expected both runtime keys")
+        const previous = await saved(a)
+        const finish = await start()
+        const reject = delayNextWrite(true)
+        const settle = async () => {
+          await finish({ ...fail, input: { modelId: a } })
+          await act(async () => reject.resolve())
+        }
+        if (order === "before") await settle()
+        act(() => result.current.setSelectedRuntimeKeyId(other.id))
+        if (order === "after") await settle()
+        expect(row()?.result?.status).toBe(STATUS.Pass)
+        expect(row()?.historical).toBe(true)
+        expect(row()?.previousTargetError).toBe(fail.summary)
+        expect(result.current.persistedSummary).toEqual(previous)
+        expect(await saved(a)).toEqual(previous)
+        act(() => result.current.setSelectedRuntimeKeyId(original.id))
+        expect(row()?.result?.status).toBe(STATUS.Fail)
+        expect(row()?.previousTargetError).toBeUndefined()
+      },
+    )
+
+    async function open(
+      initialModelId = a,
+      account = buildDisplaySiteData(),
+      initialRequestProfile?: ApiVerificationProbeResult["requestProfile"],
+      tokens = [buildNewApiToken()],
+    ) {
+      mockFetchAccountTokens.mockResolvedValue(tokens)
+      const { result, unmount } = renderHook(useVerifyApiDialogViewModel, {
+        initialProps: {
+          isOpen: true,
+          account,
+          initialModelId,
+          initialRequestProfile,
+        },
+      })
+      await waitFor(() =>
+        expect(result.current.selectedRuntimeKey).toBeTruthy(),
+      )
+      const select = (id: string) => act(() => result.current.setModelId(id))
+      const saved = (id: string) =>
+        verificationResultHistoryStorage.getLatestSummary(
+          requireHistoryTarget(
+            createAccountModelVerificationHistoryTarget(account.id, id),
+          ),
+        )
+      const row = (id: ApiVerificationProbeResult["id"] = text) =>
+        result.current.probes.find((p) => p.definition.id === id)
+      const start = async (id: ApiVerificationProbeResult["id"] = text) => {
+        const request = createDeferred<ApiVerificationProbeResult>()
+        mockRunApiVerificationProbe.mockReturnValueOnce(request.promise)
+        act(() => result.current.runSingleProbe(id))
+        await waitFor(() => expect(row(id)?.isRunning).toBe(true))
+        return async (response: ApiVerificationProbeResult) => {
+          await act(async () => request.resolve(response))
+          await waitFor(() => expect(result.current.canClose).toBe(true))
+        }
+      }
+      return { result, select, saved, row, start, unmount }
+    }
+
+    /** Reopen with only the persisted row, without its live counterpart. */
+    async function reopenWithHistory(
+      response: ApiVerificationProbeResult,
+      tokens?: ReturnType<typeof buildNewApiToken>[],
+    ) {
+      const account = buildDisplaySiteData()
+      const first = await open(a, account, undefined, tokens)
+      const finish = await first.start(response.id)
+      await finish(response)
+      await waitFor(() =>
+        expect(first.result.current.persistedSummary?.status).toBe(
+          response.status,
+        ),
+      )
+      first.unmount()
+      const reopened = await open(a, account, undefined, tokens)
+      await waitFor(() =>
+        expect(reopened.row(response.id)?.historical).toBe(true),
+      )
+      return { ...reopened, account }
+    }
+
+    const embedding = "text-embedding-3-small"
+    const responseOrders = ["before", "during", "after"] as const
+    const models = { ...pass, id: PROBE.Models, summary: "Fetched 3 models" }
+    const failedModels = { ...fail, id: PROBE.Models }
+
+    const claudeModel = "claude-sonnet-4-6"
+    const claudeProfile = API_VERIFICATION_REQUEST_PROFILES.Claude
+
+    async function reopenWithDelayedCliHistory() {
+      const account = buildDisplaySiteData()
+      const first = await open(claudeModel, account, claudeProfile)
+      const finish = await first.start()
+      await finish(fail)
+      await waitFor(() =>
+        expect(first.result.current.persistedSummary?.status).toBe(STATUS.Fail),
+      )
+      first.unmount()
+      const summary = await first.saved(claudeModel)
+      const gate = createDeferred<void>()
+      vi.spyOn(
+        verificationResultHistoryStorage,
+        "getLatestSummary",
+      ).mockReturnValueOnce(gate.promise.then(() => summary))
+      const reopened = await open(claudeModel, account, claudeProfile)
+      return { ...reopened, summary, gate }
+    }
+
+    describe.each([true, false])("CLI clear rejected: %s", (reject) => {
+      it.each(responseOrders)(
+        "settles the initial CLI read %s a clear on reopen",
+        async (order) => {
+          const { result, row, gate, summary, saved } =
+            await reopenWithDelayedCliHistory()
+          const release = () => act(async () => gate.resolve())
+          const write = delayNextWrite(reject)
+          if (order === "before") await release()
+          let clearing!: Promise<void>
+          act(() => {
+            clearing = result.current.clearHistory()
+          })
+          await waitFor(() =>
+            expect(browser.storage.local.set).toHaveBeenCalledOnce(),
+          )
+          if (order === "during") await release()
+          await act(async () => {
+            write.resolve()
+            if (reject) await expect(clearing).rejects.toThrow("Write failed")
+            else await clearing
+          })
+          if (order === "after") await release()
+          expect(result.current.isClearingHistory).toBe(false)
+          expect(await saved(claudeModel)).toEqual(reject ? summary : null)
+          expect(result.current.persistedSummary).toEqual(
+            reject ? summary : null,
+          )
+          expect(row()?.result?.status).toBe(reject ? STATUS.Fail : undefined)
+          if (reject) expect(row()?.historical).toBe(true)
+          expect(mockRunApiVerificationProbe).toHaveBeenCalledOnce()
+        },
+      )
+    })
+
+    it.each(responseOrders)(
+      "keeps the initial CLI read %s a stopped suite on reopen",
+      async (order) => {
+        const { result, row, gate, summary, saved } =
+          await reopenWithDelayedCliHistory()
+        const release = () => act(async () => gate.resolve())
+        const request = createDeferred<ApiVerificationProbeResult>()
+        mockRunApiVerificationProbe.mockReturnValueOnce(request.promise)
+        expect(result.current.concurrency.value).toBe(1)
+        if (order === "before") await release()
+        let suite!: Promise<void>
+        act(() => {
+          suite = result.current.runAll()
+        })
+        await waitFor(() => expect(row(PROBE.Models)?.isRunning).toBe(true))
+        await waitFor(() =>
+          expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(2),
+        )
+        if (order === "during") await release()
+        act(() => result.current.stopRun())
+        await act(async () => {
+          request.resolve(models)
+          await suite
+        })
+        if (order === "after") await release()
+        expect(result.current.canClose).toBe(true)
+        for (const probe of result.current.probes) {
+          expect(probe.result?.summary).toBe("Stopped")
+          expect(probe.historical).toBe(false)
+        }
+        expect(await saved(claudeModel)).toEqual(summary)
+        expect(result.current.persistedSummary).toEqual(summary)
+        expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(2)
+      },
+    )
+
+    it.each(responseOrders)(
+      "restores CLI history read %s a protocol round trip on reopen",
+      async (order) => {
+        const { result, row, summary, gate } =
+          await reopenWithDelayedCliHistory()
+        const release = () => act(async () => gate.resolve())
+        expect(row()?.result).toBeNull()
+        if (order === "before") await release()
+        act(() => result.current.setApiType(API_TYPES.OPENAI))
+        if (order === "during") await release()
+        expect(result.current.persistedSummary).toBeNull()
+        expect(row()?.result).toBeNull()
+        act(() => result.current.setApiType(API_TYPES.ANTHROPIC))
+        if (order === "after") await release()
+        expect(result.current.persistedSummary).toEqual(summary)
+        expect(row()?.historical).toBe(true)
+        expect(row()?.result?.status).toBe(STATUS.Fail)
+        expect(mockRunApiVerificationProbe).toHaveBeenCalledOnce()
+      },
+    )
+
+    it.each([
+      "save",
+      "clear",
+      "settings reset",
+      "model switch",
+      "read failure",
+    ])("does not restore stale CLI history after %s", async (action) => {
+      const { result, row, saved, start, select, gate } =
+        await reopenWithDelayedCliHistory()
+      if (action === "save") {
+        const finish = await start()
+        await finish(pass)
+        await waitFor(() =>
+          expect(result.current.persistedSummary?.status).toBe(STATUS.Pass),
+        )
+      } else if (action === "clear") {
+        await act(async () => result.current.clearHistory())
+      } else if (action === "settings reset") {
+        act(() => result.current.setRequestProfileEnhanced(false))
+      } else if (action === "model switch") {
+        select("claude-sonnet-4-5")
+      }
+      await act(async () => {
+        if (action === "read failure") gate.reject(new Error("Offline"))
+        else gate.resolve()
+      })
+      const committed = await saved(claudeModel)
+      if (action === "save") {
+        expect(committed?.status).toBe(STATUS.Pass)
+        expect(result.current.persistedSummary).toEqual(committed)
+        expect(row()?.result?.status).toBe(STATUS.Pass)
+      } else {
+        expect(committed?.status).toBe(
+          action === "clear" ? undefined : STATUS.Fail,
+        )
+        expect(result.current.persistedSummary).toBeNull()
+        expect(row()?.result).toBeNull()
+      }
+      expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(
+        action === "save" ? 2 : 1,
+      )
+    })
+
+    describe.each([true, false])(
+      "CLI reopen with tool write rejected: %s",
+      (reject) => {
+        it.each(responseOrders)(
+          "restores text saved by the previous dialog %s a tool probe",
+          async (order) => {
+            const account = buildDisplaySiteData()
+            const first = await open(claudeModel, account, claudeProfile)
+            const write = delayNextWrite()
+            const finishText = await first.start()
+            await finishText(fail)
+            await waitFor(() =>
+              expect(browser.storage.local.set).toHaveBeenCalledOnce(),
+            )
+            first.unmount()
+
+            const { result, row, start, saved } = await open(
+              claudeModel,
+              account,
+              claudeProfile,
+            )
+            const second = delayNextWrite(reject)
+            const commit = () => act(async () => write.resolve())
+            if (order === "before") await commit()
+            const finish = await start(PROBE.ToolCalling)
+            if (order === "during") await commit()
+            await finish({ ...pass, id: PROBE.ToolCalling })
+            if (order === "after") await commit()
+            await act(async () => second.resolve())
+
+            const summary = await saved(claudeModel)
+            expect(summary?.status).toBe(STATUS.Fail)
+            expect(summary?.probes.map((p) => p.id)).toEqual(
+              reject ? [text] : [text, PROBE.ToolCalling],
+            )
+            expect(row(PROBE.ToolCalling)?.result?.status).toBe(STATUS.Pass)
+            expect(result.current.persistedSummary).toEqual(summary)
+            expect(row()?.historical).toBe(true)
+            expect(row()?.result?.status).toBe(STATUS.Fail)
+            expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(2)
+          },
+        )
+      },
+    )
+
+    it.each(responseOrders)(
+      "shows the committed Models failure saved %s a protocol round trip",
+      async (order) => {
+        const { result, start, row, saved } = await reopenWithHistory(pass)
+        const write = delayNextWrite()
+        const finish = await start(PROBE.Models)
+        await finish(failedModels)
+        await waitFor(() =>
+          expect(browser.storage.local.set).toHaveBeenCalledTimes(1),
+        )
+        const commit = () => act(async () => write.resolve())
+        if (order === "before") await commit()
+        act(() => result.current.setApiType(API_TYPES.OPENAI))
+        if (order === "during") await commit()
+        expect(result.current.persistedSummary).toBeNull()
+        expect(row(PROBE.Models)?.result).toBeNull()
+        expect(row()?.result).toBeNull()
+        act(() => result.current.setApiType(API_TYPES.OPENAI_COMPATIBLE))
+        if (order === "after") await commit()
+        const summary = await saved(a)
+        expect(summary?.status).toBe(STATUS.Fail)
+        expect(row()?.result?.status).toBe(STATUS.Pass)
+        expect(row(PROBE.Models)?.result?.status).toBe(STATUS.Fail)
+        expect(result.current.persistedSummary).toEqual(summary)
+      },
+    )
+
+    // Two same-target completions exercise FIFO save and reject ordering.
+    describe.each([
+      {
+        initial: pass,
+        failure: failedModels,
+        next: { ...pass, id: PROBE.ToolCalling },
+      },
+      { initial: models, failure: fail, next: models },
+    ])("after restoring $initial.id", ({ initial, failure, next }) => {
+      it.each(responseOrders)(
+        "keeps the failure saved %s another probe whose write fails",
+        async (order) => {
+          const { result, start, row, saved } = await reopenWithHistory(initial)
+          const write = delayNextWrite()
+          const finish = await start(failure.id)
+          await finish(failure)
+          await waitFor(() =>
+            expect(browser.storage.local.set).toHaveBeenCalledTimes(1),
+          )
+          const rejected = delayNextWrite(true)
+          const commit = () => act(async () => write.resolve())
+          if (order === "before") await commit()
+          const finishNext = await start(next.id)
+          if (order === "during") await commit()
+          await finishNext(next)
+          if (order === "after") await commit()
+          await act(async () => rejected.resolve())
+          expect(browser.storage.local.set).toHaveBeenCalledTimes(2)
+          const summary = await saved(a)
+          expect(summary?.status).toBe(STATUS.Fail)
+          expect(row(failure.id)?.result?.status).toBe(STATUS.Fail)
+          expect(row(next.id)?.result?.status).toBe(STATUS.Pass)
+          expect(result.current.persistedSummary).toEqual(summary)
+        },
+      )
+    })
+
+    it.each([false, true])(
+      "settles a clear queued behind a committed failure (clear fails: %s)",
+      async (rejectClear) => {
+        const { result, start, row, saved } = await reopenWithHistory(pass)
+        const write = delayNextWrite()
+        const finish = await start(PROBE.Models)
+        await finish(failedModels)
+        const clear = delayNextWrite(rejectClear)
+        let clearing!: Promise<void>
+        act(() => {
+          clearing = result.current.clearHistory()
+        })
+        await act(async () => {
+          write.resolve()
+          clear.resolve()
+          if (rejectClear)
+            await expect(clearing).rejects.toThrow("Write failed")
+          else await clearing
+        })
+        const summary = await saved(a)
+        expect(summary?.status).toBe(rejectClear ? STATUS.Fail : undefined)
+        expect(row(PROBE.Models)?.result?.status).toBe(summary?.status)
+        expect(result.current.persistedSummary).toEqual(summary)
+      },
+    )
+
+    it.each(responseOrders)(
+      "keeps saved text when Models succeeds %s a model and key switch",
+      async (order) => {
+        const { start, select, result, saved, row } = await reopenWithHistory(
+          fail,
+          [
+            buildNewApiToken({ name: "Bravo" }),
+            buildNewApiToken({ id: 2, name: "Alpha", key: "other-key" }),
+          ],
+        )
+        const [bravo, alpha] = result.current.accountRuntimeKeys
+        if (!bravo || !alpha) throw new Error("Expected both runtime keys")
+        expect(result.current.selectedRuntimeKeyId).toBe(bravo.id)
+        const finish = await start(PROBE.Models)
+        if (order === "before") await finish(models)
+        select(embedding)
+        act(() => result.current.setSelectedRuntimeKeyId(alpha.id))
+        expect(result.current.selectedRuntimeKeyId).toBe(alpha.id)
+        if (order === "during") await finish(models)
+        expect(row(PROBE.Models)?.result).toBeNull()
+        await act(async () => select(a))
+        act(() => result.current.setSelectedRuntimeKeyId(bravo.id))
+        if (order === "after") await finish(models)
+        expect((await saved(a))?.probes.map((p) => [p.id, p.status])).toEqual([
+          [PROBE.Models, STATUS.Pass],
+          [text, STATUS.Fail],
+        ])
+        await waitFor(() => expect(row()?.result?.status).toBe(STATUS.Fail))
+        expect(result.current.persistedSummary?.status).toBe(STATUS.Fail)
+        expect(await saved(embedding)).toBeNull()
+      },
+    )
+
+    it.each(responseOrders)(
+      "keeps saved text across an empty Models response %s a model switch and a manual retry",
+      async (order) => {
+        const { start, select, result, saved, row } =
+          await reopenWithHistory(fail)
+        const finish = await start(PROBE.Models)
+        const empty = {
+          ...fail,
+          id: PROBE.Models,
+          summary: "No models returned",
+        }
+        if (order === "before") await finish(empty)
+        select(embedding)
+        if (order === "during") await finish(empty)
+        await act(async () => select(a))
+        if (order === "after") await finish(empty)
+        expect((await saved(a))?.probes.map((p) => [p.id, p.status])).toEqual([
+          [PROBE.Models, STATUS.Fail],
+          [text, STATUS.Fail],
+        ])
+        await waitFor(() => expect(row()?.result?.status).toBe(STATUS.Fail))
+        const retry = await start(PROBE.Models)
+        await retry(models)
+        expect((await saved(a))?.probes.map((p) => [p.id, p.status])).toEqual([
+          [PROBE.Models, STATUS.Pass],
+          [text, STATUS.Fail],
+        ])
+        expect(result.current.persistedSummary?.status).toBe(STATUS.Fail)
+        expect(await saved(embedding)).toBeNull()
+      },
+    )
+
+    it("merges a successful Models response into the newly selected model on the same key", async () => {
+      const account = buildDisplaySiteData()
+      const first = await open(embedding, account)
+      const saveEmbedding = await first.start(PROBE.Embedding)
+      await saveEmbedding({ ...fail, id: PROBE.Embedding })
+      first.unmount()
+      const { start, select, saved, result } = await open(a, account)
+      const finish = await start(PROBE.Models)
+      select(embedding)
+      await finish(models)
+      expect(
+        (await saved(embedding))?.probes.map((p) => [p.id, p.status]),
+      ).toEqual([
+        [PROBE.Models, STATUS.Pass],
+        [PROBE.Embedding, STATUS.Fail],
+      ])
+      expect(result.current.persistedSummary?.status).toBe(STATUS.Fail)
+      expect(await saved(a)).toBeNull()
+    })
+
+    it.each(responseOrders)(
+      "keeps saved text when a tool finishes %s a switch to embeddings",
+      async (order) => {
+        const { account, start, select, result, saved, row } =
+          await reopenWithHistory(fail)
+        const finish = await start(PROBE.ToolCalling)
+        const tool = { ...pass, id: PROBE.ToolCalling }
+        if (order === "before") await finish(tool)
+        select(embedding)
+        if (order === "during") await finish(tool)
+        expect(row(PROBE.Embedding)?.result).toBeNull()
+        expect(result.current.persistedSummary).toBeNull()
+        await act(async () => select(a))
+        if (order === "after") await finish(tool)
+        await waitFor(() =>
+          expect(result.current.persistedSummary?.probes.at(-1)?.id).toBe(
+            PROBE.ToolCalling,
+          ),
+        )
+        expect(await saved(embedding)).toBeNull()
+        const summary = await saved(a)
+        expect(summary?.probes.map((p) => [p.id, p.status])).toEqual([
+          [text, STATUS.Fail],
+          [PROBE.ToolCalling, STATUS.Pass],
+        ])
+        expect(summary?.status).toBe(STATUS.Fail)
+        expect(result.current.persistedSummary).toEqual(summary)
+        expect(row()?.result?.status).toBe(STATUS.Fail)
+        const reopened = await open(a, account)
+        await waitFor(() =>
+          expect(reopened.result.current.persistedSummary).toEqual(summary),
+        )
+        expect(reopened.row()?.result?.status).toBe(STATUS.Fail)
+        expect(reopened.row(PROBE.ToolCalling)?.result?.status).toBe(
+          STATUS.Pass,
+        )
+      },
+    )
+
+    it.each([b, a, undefined])(
+      "uses legacy account history only for a compatible model (resolved %s)",
+      async (resolved) => {
+        const account = buildDisplaySiteData()
+        const target = requireHistoryTarget(
+          createAccountModelVerificationHistoryTarget(account.id, a),
+        )
+        const summary = createVerificationHistorySummary({
+          target,
+          apiType: API_TYPES.OPENAI_COMPATIBLE,
+          preferredModelId: resolved,
+          results: [pass],
+        })
+        if (!summary) throw new Error("Expected model history")
+        const storage = verificationResultHistoryStorage
+        await storage.upsertLatestSummary(summary)
+        const { select, result, row, start, saved } = await open(b, account)
+        const compatible = resolved !== b
+        await act(async () => select(a))
+        const cards = await storage.getLatestSummaries([target])
+        expect
+          .soft(cards[summary.targetKey]?.status)
+          .toBe(compatible ? STATUS.Pass : undefined)
+        expect
+          .soft(result.current.persistedSummary?.status)
+          .toBe(compatible ? STATUS.Pass : undefined)
+        expect
+          .soft(row()?.result?.status)
+          .toBe(compatible ? STATUS.Pass : undefined)
+        expect(await storage.listSummaries()).toEqual([summary])
+        await (
+          await start(PROBE.ToolCalling)
+        )({ ...pass, id: PROBE.ToolCalling })
+        await waitFor(async () =>
+          expect((await saved(a))?.probes.map((p) => p.id)).toEqual(
+            compatible ? [text, PROBE.ToolCalling] : [PROBE.ToolCalling],
+          ),
+        )
+        expect((await saved(a))?.resolvedModelId).toBe(a)
+        expect(await saved(b)).toBeNull()
+      },
+    )
+
+    function delayNextWrite(reject = false) {
+      const gate = createDeferred<void>()
+      const set = browser.storage.local.set.bind(browser.storage.local)
+      vi.spyOn(browser.storage.local, "set").mockImplementationOnce(
+        async (items) => {
+          await gate.promise
+          if (reject) throw new Error("Write failed")
+          return set(items)
+        },
+      )
+      return gate
+    }
+
+    it.each([false, true])(
+      "drops cleared history even if the next tool save fails (clear pending: %s)",
+      async (pending) => {
+        const { account, result, row, saved, start } =
+          await reopenWithHistory(fail)
+        const gate = delayNextWrite()
+        const rejected = delayNextWrite(true)
+        let clearing!: Promise<void>
+        act(() => {
+          clearing = result.current.clearHistory()
+        })
+        const completeClear = async () => {
+          await act(async () => {
+            gate.resolve()
+            await clearing
+          })
+        }
+        if (!pending) await completeClear()
+        await (
+          await start(PROBE.ToolCalling)
+        )({ ...pass, id: PROBE.ToolCalling })
+        if (pending) await completeClear()
+        await act(async () => rejected.resolve())
+        expect(await saved(a)).toBeNull()
+        expect(row(PROBE.ToolCalling)?.result?.status).toBe(STATUS.Pass)
+        expect.soft(row()?.result).toBeNull()
+        expect.soft(result.current.persistedSummary).toBeNull()
+        const reopened = await open(a, account)
+        expect(reopened.result.current.persistedSummary).toBeNull()
+        expect(reopened.row()?.result).toBeNull()
+        expect(reopened.row(PROBE.ToolCalling)?.result).toBeNull()
+      },
+    )
+
+    it.each([
+      ["off", false],
+      ["ordinary", false],
+      ["keep", false],
+      ["off", true],
+      ["ordinary", true],
+      ["keep", true],
+    ] as const)(
+      "respects explicit settings resets (%s, pending save %s)",
+      async (change, delayed) => {
+        const model = "claude-sonnet-4-6"
+        const account = buildDisplaySiteData()
+        const profile = API_VERIFICATION_REQUEST_PROFILES.Claude
+        const { start, result, row, saved } = await open(
+          model,
+          account,
+          profile,
+        )
+        const gate = delayed ? delayNextWrite() : undefined
+        await (
+          await start()
+        )({ ...fail, requestProfile: profile, requestProfileEnhanced: true })
+        if (!delayed)
+          await waitFor(() =>
+            expect(result.current.persistedSummary?.status).toBe(STATUS.Fail),
+          )
+        const keep = change === "keep"
+        if (change === "off")
+          act(() => result.current.setRequestProfileEnhanced(false))
+        if (change === "ordinary")
+          act(() =>
+            result.current.setRequestProfile(
+              API_VERIFICATION_REQUEST_PROFILES.Default,
+            ),
+          )
+        expect(result.current.apiType).toBe(API_TYPES.ANTHROPIC)
+        expect(row()?.result?.status).toBe(keep ? STATUS.Fail : undefined)
+        expect((await saved(model))?.status).toBe(
+          delayed ? undefined : STATUS.Fail,
+        )
+        await (
+          await start(PROBE.ToolCalling)
+        )({
+          ...pass,
+          id: PROBE.ToolCalling,
+          requestProfile: result.current.requestProfile,
+          requestProfileEnhanced: result.current.requestProfileEnhanced,
+        })
+        await act(async () => gate?.resolve())
+        await waitFor(() =>
+          expect(result.current.persistedSummary?.probes.at(-1)?.id).toBe(
+            PROBE.ToolCalling,
+          ),
+        )
+        const summary = await saved(model)
+        expect.soft(row()?.result?.status).toBe(keep ? STATUS.Fail : undefined)
+        expect
+          .soft(summary?.probes.map((p) => p.id))
+          .toEqual(keep ? [text, PROBE.ToolCalling] : [PROBE.ToolCalling])
+        expect.soft(summary?.status).toBe(keep ? STATUS.Fail : STATUS.Pass)
+        expect(result.current.persistedSummary).toEqual(summary)
+        const reopened = await open(model, account)
+        await waitFor(() =>
+          expect(reopened.result.current.persistedSummary).toEqual(summary),
+        )
+        expect(reopened.row()?.result?.status).toBe(
+          keep ? STATUS.Fail : undefined,
+        )
+      },
+    )
+
+    it.each([true, false])(
+      "keeps only new siblings across overlapping post-reset writes (first fails %s)",
+      async (rejectFirst) => {
+        const { start, result, select, saved, row } = await open(
+          a,
+          undefined,
+          API_VERIFICATION_REQUEST_PROFILES.Claude,
+        )
+        await (
+          await start()
+        )(fail)
+        await waitFor(() =>
+          expect(result.current.persistedSummary?.status).toBe(STATUS.Fail),
+        )
+        act(() =>
+          result.current.setRequestProfile(
+            API_VERIFICATION_REQUEST_PROFILES.Default,
+          ),
+        )
+        select(b)
+        await act(async () => select(a))
+        expect(row()?.result).toBeNull()
+        expect((await saved(a))?.status).toBe(STATUS.Fail)
+
+        const gate = delayNextWrite(rejectFirst)
+        await (
+          await start(PROBE.ToolCalling)
+        )({ ...pass, id: PROBE.ToolCalling })
+        await (
+          await start(PROBE.StructuredOutput)
+        )({ ...pass, id: PROBE.StructuredOutput })
+        await act(async () => gate.resolve())
+        await waitFor(() =>
+          expect(result.current.persistedSummary?.status).toBe(STATUS.Pass),
+        )
+        expect((await saved(a))?.probes.map((p) => p.id)).toEqual([
+          PROBE.ToolCalling,
+          PROBE.StructuredOutput,
+        ])
+        expect(row()?.result).toBeNull()
+      },
+    )
+
+    it.each([
+      ["clear", false],
+      ["clear", true],
+      ["switch", false],
+      ["switch", true],
+      ["reject", false],
+      ["reject", true],
+    ] as const)(
+      "saves the right siblings after %s (text write pending at tool completion: %s)",
+      async (action, delayed) => {
+        const rejected = action === "reject"
+        const model = rejected ? a : "claude-sonnet-4-6"
+        const other = "claude-sonnet-4-5"
+        const account = buildDisplaySiteData()
+        const profile = rejected
+          ? undefined
+          : API_VERIFICATION_REQUEST_PROFILES.Claude
+        const { result, start, saved, select, row } = await open(
+          model,
+          account,
+          profile,
+        )
+        if (rejected) {
+          await (
+            await start()
+          )(pass)
+          await waitFor(() =>
+            expect(result.current.persistedSummary?.status).toBe(STATUS.Pass),
+          )
+        } else {
+          act(() => result.current.setRequestProfileEnhanced(false))
+        }
+
+        const gate = delayNextWrite(rejected)
+        await (
+          await start()
+        )(fail)
+        expect(row()?.result?.status).toBe(STATUS.Fail)
+        if (!delayed) await act(async () => gate.resolve())
+        expect((await saved(model))?.status).toBe(
+          rejected ? STATUS.Pass : delayed ? undefined : STATUS.Fail,
+        )
+        let clearing: Promise<void> | undefined
+        if (action === "clear") {
+          act(() => {
+            clearing = result.current.clearHistory()
+          })
+          if (!delayed) await act(async () => clearing)
+        } else if (action === "switch") {
+          select(other)
+          await (
+            await start()
+          )(pass)
+          await act(async () => select(model))
+        }
+        await (
+          await start(PROBE.ToolCalling)
+        )({ ...pass, id: PROBE.ToolCalling })
+        await act(async () => {
+          gate.resolve()
+          await clearing
+        })
+        await waitFor(() =>
+          expect(result.current.persistedSummary?.probes.at(-1)?.id).toBe(
+            PROBE.ToolCalling,
+          ),
+        )
+        const summary = await saved(model)
+        const cleared = action === "clear"
+        const expected = cleared ? undefined : STATUS.Fail
+        expect
+          .soft(summary?.probes.map((p) => [p.id, p.status]))
+          .toEqual([
+            ...(cleared ? [] : [[text, STATUS.Fail]]),
+            [PROBE.ToolCalling, STATUS.Pass],
+          ])
+        expect.soft(summary?.status).toBe(cleared ? STATUS.Pass : STATUS.Fail)
+        expect.soft(row()?.result?.status).toBe(expected)
+        expect(result.current.persistedSummary).toEqual(summary)
+        if (action === "switch")
+          expect((await saved(other))?.status).toBe(STATUS.Pass)
+        const reopened = await open(model, account, profile)
+        await waitFor(() =>
+          expect(reopened.result.current.persistedSummary).toEqual(summary),
+        )
+        expect(reopened.row()?.result?.status).toBe(expected)
+      },
+    )
+
+    it.each([true, false])(
+      "discards an unsaved failure only if clearing succeeds (clear fails: %s)",
+      async (rejectClear) => {
+        const { result, start, saved } = await open()
+        await (
+          await start()
+        )(pass)
+        await waitFor(() =>
+          expect(result.current.persistedSummary?.status).toBe(STATUS.Pass),
+        )
+        const rejected = delayNextWrite(true)
+        await (
+          await start()
+        )(fail)
+        await act(async () => rejected.resolve())
+        const gate = delayNextWrite(rejectClear)
+        let clearing!: Promise<void>
+        act(() => {
+          clearing = result.current.clearHistory()
+        })
+        await (
+          await start(PROBE.ToolCalling)
+        )({ ...pass, id: PROBE.ToolCalling })
+        await act(async () => {
+          gate.resolve()
+          if (rejectClear)
+            await expect(clearing).rejects.toThrow("Write failed")
+          else await clearing
+        })
+        await waitFor(() =>
+          expect(result.current.persistedSummary?.probes.at(-1)?.id).toBe(
+            PROBE.ToolCalling,
+          ),
+        )
+        expect((await saved(a))?.status).toBe(
+          rejectClear ? STATUS.Fail : STATUS.Pass,
+        )
+        expect((await saved(a))?.probes.map((p) => p.id)).toEqual(
+          rejectClear ? [text, PROBE.ToolCalling] : [PROBE.ToolCalling],
+        )
+      },
+    )
+
+    it("respects an independent clear between queued post-reset saves", async () => {
+      const { result, start, saved } = await open(
+        a,
+        undefined,
+        API_VERIFICATION_REQUEST_PROFILES.Claude,
+      )
+      act(() => result.current.setRequestProfileEnhanced(false))
+      const gate = delayNextWrite()
+      await (
+        await start()
+      )(fail)
+      const clearing = verificationResultHistoryStorage.clearTarget(
+        requireHistoryTarget(result.current.historyTarget),
+      )
+      await (
+        await start(PROBE.ToolCalling)
+      )({ ...pass, id: PROBE.ToolCalling })
+      await act(async () => {
+        gate.resolve()
+        await clearing
+      })
+      await waitFor(() =>
+        expect(result.current.persistedSummary?.status).toBe(STATUS.Pass),
+      )
+      expect((await saved(a))?.probes.map((p) => p.id)).toEqual([
+        PROBE.ToolCalling,
+      ])
+    })
+
+    it("does not resurrect a failed draft after an independent clear", async () => {
+      const { result, start, saved } = await open(
+        a,
+        undefined,
+        API_VERIFICATION_REQUEST_PROFILES.Claude,
+      )
+      await (
+        await start()
+      )(pass)
+      await waitFor(() =>
+        expect(result.current.persistedSummary?.status).toBe(STATUS.Pass),
+      )
+
+      const rejected = delayNextWrite(true)
+      await (
+        await start()
+      )(fail)
+      await act(async () => rejected.resolve())
+
+      const target = requireHistoryTarget(result.current.historyTarget)
+      await verificationResultHistoryStorage.clearTarget(target)
+      await verificationResultHistoryStorage.upsertLatestSummary(
+        createVerificationHistorySummary({
+          target,
+          apiType: API_TYPES.ANTHROPIC,
+          results: [
+            {
+              id: PROBE.Models,
+              status: STATUS.Pass,
+              latencyMs: 2,
+              summary: "Admitted after clear",
+            },
+          ],
+        })!,
+      )
+      await (
+        await start(PROBE.ToolCalling)
+      )({
+        ...pass,
+        id: PROBE.ToolCalling,
+      })
+
+      expect((await saved(a))?.probes.map((p) => p.id)).toEqual([
+        PROBE.Models,
+        PROBE.ToolCalling,
+      ])
+    })
+
+    it("retains a key inventory result when returning to a reset model", async () => {
+      const { start, result, select, saved } = await open(
+        a,
+        undefined,
+        API_VERIFICATION_REQUEST_PROFILES.Claude,
+      )
+      act(() =>
+        result.current.setRequestProfile(
+          API_VERIFICATION_REQUEST_PROFILES.Default,
+        ),
+      )
+      select(b)
+      await (
+        await start()
+      )(fail)
+      const finish = await start(PROBE.Models)
+      select(a)
+      await finish({ ...pass, id: PROBE.Models })
+      await waitFor(() =>
+        expect(result.current.persistedSummary?.status).toBe(STATUS.Pass),
+      )
+      expect((await saved(a))?.probes.map((p) => p.id)).toEqual([PROBE.Models])
+      expect((await saved(b))?.status).toBe(STATUS.Fail)
+    })
+
+    it.each(["before", "after", "only B"])(
+      "keeps separate saves when returning to A %s",
+      async (order) => {
+        const { result, select, saved, row, start } = await open()
+        if (order !== "only B") {
+          await (
+            await start()
+          )(fail)
+          await waitFor(() =>
+            expect(result.current.persistedSummary?.status).toBe(STATUS.Fail),
+          )
+        }
+        const original = await saved(a)
+        select(b)
+        const finish = await start()
+        expect.soft(row()?.result).toBeNull()
+        if (order === "before") select(a)
+        await finish(pass)
+        if (order !== "before") select(a)
+        await waitFor(async () =>
+          expect((await saved(b))?.status).toBe(STATUS.Pass),
+        )
+        expect(await saved(a)).toEqual(original)
+        await waitFor(() =>
+          expect(result.current.persistedSummary).toEqual(original),
+        )
+        expect(row()?.result?.status).toBe(original?.status)
+        select(b)
+        await waitFor(() =>
+          expect(result.current.persistedSummary?.status).toBe(STATUS.Pass),
+        )
+        await act(async () => result.current.clearHistory())
+        expect(await saved(b)).toBeNull()
+        select(a)
+        await waitFor(() =>
+          expect(row()?.result?.status).toBe(original?.status),
+        )
+        expect(await saved(a)).toEqual(original)
+      },
+    )
+
+    it.each(["before", "during", "after", "stop"])(
+      "keeps the original run when crossing modalities (%s)",
+      async (order) => {
+        const { result, select, saved, row, start } = await open()
+        const finish = await start()
+        if (order === "before") await finish(fail)
+        select("text-embedding-3-small")
+        if (order !== "before") {
+          expect.soft(result.current.canClose).toBe(false)
+          expect.soft(row()?.isRunning).toBe(true)
+        }
+        if (order === "stop") act(() => result.current.stopProbe(text))
+        if (order === "during" || order === "stop") await finish(fail)
+        select(b)
+        if (order === "after") await finish(fail)
+        expect.soft(row()?.result).toBeNull()
+        expect.soft(result.current.persistedSummary).toBeNull()
+        select(a)
+        if (order === "stop") {
+          expect(row()?.result?.summaryKey).toBe(
+            "verifyDialog.summaries.stopped",
+          )
+          expect(await saved(a)).toBeNull()
+        } else {
+          await waitFor(() => expect(row()?.result?.summary).toBe(fail.summary))
+          await waitFor(async () =>
+            expect((await saved(a))?.status).toBe(STATUS.Fail),
+          )
+        }
+        expect(await saved(b)).toBeNull()
+      },
+    )
+
+    it.each([
+      { success: true, runB: false },
+      { success: true, runB: true },
+      { success: false, runB: true },
+    ])(
+      "keeps a pending clear scoped to A on switch (%j)",
+      async ({ success, runB }) => {
+        const { result, select, row, saved, start } = await open()
+        await (
+          await start()
+        )(fail)
+        await waitFor(() =>
+          expect(result.current.persistedSummary?.status).toBe(STATUS.Fail),
+        )
+        const gate = createDeferred<void>()
+        const storage = verificationResultHistoryStorage
+        const clear = storage.clearTarget.bind(storage)
+        vi.spyOn(storage, "clearTarget").mockImplementationOnce(
+          async (target) => {
+            await gate.promise
+            return clear(target)
+          },
+        )
+        let pending!: Promise<void>
+        act(() => {
+          pending = result.current.clearHistory()
+        })
+        select(b)
+        if (runB) {
+          await (
+            await start()
+          )(pass)
+          await waitFor(() =>
+            expect(result.current.persistedSummary?.status).toBe(STATUS.Pass),
+          )
+        }
+        await act(async () => {
+          if (success) {
+            gate.resolve()
+            await pending
+          } else {
+            gate.reject(new Error("offline"))
+            await expect(pending).rejects.toThrow("offline")
+          }
+        })
+        const expectedB = runB ? STATUS.Pass : undefined
+        expect(row()?.result?.status).toBe(expectedB)
+        expect((await saved(b))?.status).toBe(expectedB)
+        select(a)
+        const expectedA = success ? undefined : STATUS.Fail
+        await waitFor(() => expect(row()?.result?.status).toBe(expectedA))
+        expect((await saved(a))?.status).toBe(expectedA)
+      },
+    )
+
+    it("merges only sibling rows of the executing model", async () => {
+      const { select, saved, start } = await open()
+      await (
+        await start(PROBE.ToolCalling)
+      )({ ...fail, id: PROBE.ToolCalling })
+      select(b)
+      await (
+        await start()
+      )(pass)
+      await waitFor(async () =>
+        expect((await saved(b))?.probes.map((p) => p.id)).toEqual([text]),
+      )
+      select(a)
+      await (
+        await start()
+      )({ ...pass, summary: "A text" })
+      await waitFor(async () =>
+        expect((await saved(a))?.probes.map((p) => p.id)).toEqual([
+          text,
+          PROBE.ToolCalling,
+        ]),
+      )
+    })
+  })
+
+  it.each(["before", "after", "embedding before", "embedding after"])(
+    "shows a CLI comparison only on its original key and model when switching %s completion",
+    async (order) => {
+      const user = userEvent.setup()
+      const model = "claude-sonnet-4-6"
+      mockFetchAccountTokens.mockResolvedValue([
+        buildNewApiToken({ name: "Bravo" }),
+        buildNewApiToken({ id: 2, name: "Alpha", key: "other-key" }),
+      ])
+      const retry = createDeferred<ApiVerificationProbeResult>()
+      mockRunApiVerificationProbe
+        .mockResolvedValueOnce({
+          id: PROBE.TextGeneration,
+          mode: MODE.Streaming,
+          requestProfile: API_VERIFICATION_REQUEST_PROFILES.Claude,
+          status: STATUS.Fail,
+          latencyMs: 2,
+          input: {
+            apiType: API_TYPES.ANTHROPIC,
+            modelId: model,
+            prompt: "Reply OK",
+          },
+          summaryParams: { status: 400 },
+          summary: "Only Codex CLI clients are supported",
+        })
+        .mockReturnValueOnce(retry.promise)
+      render(
+        <VerifyApiDialog
+          isOpen
+          onClose={vi.fn()}
+          account={buildDisplaySiteData()}
+          initialModelId={model}
+          initialRequestProfile={API_VERIFICATION_REQUEST_PROFILES.Claude}
+        />,
+      )
+      const key = await screen.findByRole("combobox", {
+        name: /meta.runtimeKey$/,
+      })
+      const choose = async (name: string) => {
+        await user.click(key)
+        await user.click(await screen.findByRole("option", { name }))
+      }
+      await waitFor(() => expect(key).toHaveTextContent("Bravo"))
+      const row = screen.getByTestId(`verify-probe-${PROBE.TextGeneration}`)
+      await user.click(
+        within(row).getByRole("button", { name: /actions.runOne/ }),
+      )
+      await user.click(
+        within(row).getByRole("button", { name: /probes.text-generation/ }),
+      )
+      const action = await screen.findByRole("button", {
+        name: /OpenAI Responses/,
+      })
+      await user.click(action)
+      await waitFor(() =>
+        expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(2),
+      )
+      const changeModality = () => {
+        const modelField = screen.getByRole("textbox", { name: /meta.model$/ })
+        for (const value of ["text-embedding-3-small", "gpt-4o"]) {
+          fireEvent.change(modelField, { target: { value } })
+        }
+      }
+      if (order === "embedding before") changeModality()
+      if (order === "before") {
+        await choose("Alpha")
+        expect(row).toHaveTextContent(/actions.running/)
+        expect(row).not.toHaveTextContent(
+          "Only Codex CLI clients are supported",
+        )
+        expect(row).toHaveTextContent("Reply OK")
+      }
+      await act(async () =>
+        retry.resolve({
+          id: PROBE.TextGeneration,
+          status: STATUS.Pass,
+          latencyMs: 3,
+          summary: "Comparison succeeded",
+        }),
+      )
+      if (order === "after") {
+        expect(row).toHaveTextContent(/status.pass/)
+        await choose("Alpha")
+      }
+      if (order === "embedding after") changeModality()
+      const expectIdle = () => {
+        const row = screen.getByTestId(`verify-probe-${PROBE.TextGeneration}`)
+        expect(row).toHaveTextContent(/status.pending/)
+        expect(row).not.toHaveTextContent(
+          /status.pass|cliRetry|Only Codex|Reply OK/,
+        )
+      }
+      expectIdle()
+      if (order.startsWith("embedding")) {
+        fireEvent.change(screen.getByRole("textbox", { name: /meta.model$/ }), {
+          target: { value: model },
+        })
+        expect(
+          screen.getByTestId(`verify-probe-${PROBE.TextGeneration}`),
+        ).toHaveTextContent(/status.pass/)
+        return
+      }
+      await choose("Bravo")
+      expect(row).toHaveTextContent(/status.pass/)
+      const field = screen.getByRole("textbox", { name: /meta.model$/ })
+      fireEvent.change(field, { target: { value: "gpt-4o" } })
+      expectIdle()
+      fireEvent.change(field, { target: { value: model } })
+      expect(row).toHaveTextContent(/status.pass/)
+      expect(row).toHaveTextContent("Only Codex CLI clients are supported")
+      expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(2)
+    },
+  )
+
   it("restores the last resolved model if the input is empty when history arrives", async () => {
     const account = buildDisplaySiteData()
     const initialModelId = "gpt-test"
@@ -4557,7 +5939,7 @@ describe("VerifyApiDialog", () => {
     const summary = createVerificationHistorySummary({
       target,
       apiType: API_TYPES.OPENAI_COMPATIBLE,
-      preferredModelId: "gpt-restored",
+      preferredModelId: "gpt-test",
       results: [
         {
           id: "text-generation",

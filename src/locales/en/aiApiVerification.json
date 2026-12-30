@@ -181,6 +181,8 @@
       "clear": "Clear history",
       "lastVerified": "Last tested",
       "previousResult": "Previously: {{result}}",
+      "previousTargetError": "Error from a different model or key",
+      "sharedAcrossKeys": "Model history is shared across keys.",
       "storage": {
         "context": "History keeps measurements, without individual request details.",
         "drawing": "History does not retain the drawing or execution details.",

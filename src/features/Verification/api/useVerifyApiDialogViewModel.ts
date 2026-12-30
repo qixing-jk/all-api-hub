@@ -7,6 +7,7 @@ import { executeDialogProbe } from "~/features/Verification/api/probeExecution"
 import {
   buildProbeState,
   createIdleProbe,
+  projectAccountProbes,
   withUnfinishedProbesStopped,
 } from "~/features/Verification/api/probeState"
 import type { VerifyApiDialogProps } from "~/features/Verification/api/types"
@@ -74,7 +75,10 @@ import {
   runPelicanTest,
   runQuestionAnswerTest,
 } from "~/services/verification/lazyRunners"
-import { createAccountModelVerificationHistoryTarget } from "~/services/verification/verificationResultHistory"
+import {
+  createAccountModelVerificationHistoryTarget,
+  serializeVerificationHistoryTarget,
+} from "~/services/verification/verificationResultHistory"
 import { createLogger } from "~/utils/core/logger"
 
 /**
@@ -164,11 +168,8 @@ export function useVerifyApiDialogViewModel({
       })
     )
   }
-  // A protocol change cancels pending history reads. Start catalog dialogs
-  // with their actual protocol so a CLI preset can restore its last verdict.
-  const [apiType, setApiType] = useState<ApiVerificationApiType>(
-    modelCatalog ? resolveInitialApiType : API_TYPES.OPENAI_COMPATIBLE,
-  )
+  // A placeholder protocol would invalidate the opening history read on mount.
+  const [apiType, setApiType] = useState(resolveInitialApiType)
   const [modelId, setModelId] = useState<string>(openingModelId ?? "")
   const [modelsProbeKeyId, setModelsProbeKeyId] = useState<string>()
   const [verificationMode, setVerificationMode] = useState<ApiVerificationMode>(
@@ -270,7 +271,7 @@ export function useVerifyApiDialogViewModel({
       ? undefined
       : modelCatalog
         ? activeModelId
-        : openingModelId
+        : openingModelId && effectiveModelId
   const historyTarget = useMemo(() => {
     return historyModelId
       ? createAccountModelVerificationHistoryTarget(account.id, historyModelId)
@@ -280,10 +281,11 @@ export function useVerifyApiDialogViewModel({
     isClearingHistory,
     isRecoveringHistory,
     currentInventory,
-    probes,
+    probes: storedProbes,
     setProbes: replaceProbes,
     probesRef,
-    persistedSummary,
+    persistedSummary: saved,
+    resetRequestResults,
     setPersistedSummary: applyPersistedSummary,
     persistCurrentResults,
     clearVerificationHistory,
@@ -292,8 +294,32 @@ export function useVerifyApiDialogViewModel({
     apiType,
     isOpen,
     separateInventory: hasCatalog,
+    editableModel: !hasCatalog,
   })
 
+  const probeTargetKey = JSON.stringify([
+    account.id,
+    selectedRuntimeKeyId,
+    selectedRuntimeKey?.baseUrl,
+    effectiveModelId,
+  ])
+
+  const persistedSummary =
+    saved?.apiType === apiType &&
+    historyTarget &&
+    saved.targetKey === serializeVerificationHistoryTarget(historyTarget)
+      ? saved
+      : null
+  const probes = projectAccountProbes({
+    storedProbes,
+    rows: hasCatalog
+      ? storedProbes
+      : buildProbeState(apiType, persistedSummary, modelModality),
+    probeTargetKey,
+    effectiveModelId,
+    modelsProbeKeyId,
+    selectedRuntimeKeyId,
+  })
   const isAnyProbeRunning = probes.some((p) => p.isRunning)
 
   /** Resolves the same credentials the probe suite would use for one action. */
@@ -465,13 +491,6 @@ export function useVerifyApiDialogViewModel({
     setModelId(value)
   }
 
-  const probeTargetKey = JSON.stringify([
-    account.id,
-    selectedRuntimeKeyId,
-    selectedRuntimeKey?.baseUrl,
-    effectiveModelId,
-  ])
-
   const analyticsContext = {
     featureId: PRODUCT_ANALYTICS_FEATURE_IDS.ModelList,
     actionId: PRODUCT_ANALYTICS_ACTION_IDS.VerifyModelApi,
@@ -483,6 +502,7 @@ export function useVerifyApiDialogViewModel({
     probeId: ApiVerificationProbeId,
     abortSignal?: AbortSignal,
     cliRetry?: CliRetry,
+    suite = false,
   ) => {
     if (isStopped(abortSignal)) return null
     if (!selectedRuntimeKey || !selectedRuntimeKeyIsCompatible) return null
@@ -497,6 +517,7 @@ export function useVerifyApiDialogViewModel({
     const { result } = await executeDialogProbe({
       probeId,
       targetKey: probeTargetKey,
+      targetModelId: effectiveModelId,
       cliRetry,
       mode: requestMode,
       signal: abortSignal,
@@ -506,7 +527,8 @@ export function useVerifyApiDialogViewModel({
       isAbortFailure: (error) => isVerificationAbortError(error, abortSignal),
       stoppedMode: () => executedMode,
       readProbes: () => probesRef.current,
-      replaceProbes: (next) => replaceProbes(next, !inventoryOnly),
+      replaceProbes: (next) =>
+        replaceProbes(next, hasCatalog && !inventoryOnly),
       execute: async (onProgress) => {
         resolvedRuntimeKey = await resolveAccountKeyForUserCommand(
           account,
@@ -548,7 +570,7 @@ export function useVerifyApiDialogViewModel({
           result.status === API_VERIFICATION_PROBE_STATUSES.Pass
         ) {
           // Catalog requests are independent of the model typed while they run.
-          selected = current.effectiveModelId
+          selected = suite ? effectiveModelId : current.effectiveModelId
           if (!selected) {
             const { models } = readModelsProbeOutput(result.output)
             selected = pickDefaultVerificationModelId(
@@ -565,8 +587,10 @@ export function useVerifyApiDialogViewModel({
             ? nextProbes.filter((p) => p.definition.requiresModelId)
             : nextProbes,
           selected,
-          historyTarget,
-          result.id,
+          historyTarget && selected !== effectiveModelId && selected
+            ? createAccountModelVerificationHistoryTarget(account.id, selected)
+            : historyTarget,
+          suite && !hasCatalog ? undefined : result.id,
         )
       },
       failure: {
@@ -591,9 +615,8 @@ export function useVerifyApiDialogViewModel({
     await clearVerificationHistory(apiType)
     const latest = currentTools.current
     if (
-      hasCatalog &&
-      (latest.historyTarget?.accountId !== historyTarget.accountId ||
-        latest.historyTarget.modelId !== historyTarget.modelId)
+      latest.historyTarget?.accountId !== historyTarget.accountId ||
+      latest.historyTarget.modelId !== historyTarget.modelId
     )
       return
     const owner = hasCatalog ? latest.tools : tools
@@ -613,14 +636,20 @@ export function useVerifyApiDialogViewModel({
       let failureCount = 0
       let hasExecutedProbe = false
       let failedProbeResult: ApiVerificationProbeResult | undefined
-      replaceProbes(buildProbeState(apiType, null, modelModality))
+      replaceProbes(
+        buildProbeState(apiType, null, modelModality).map((row) => ({
+          ...row,
+          targetKey: probeTargetKey,
+          targetModelId: effectiveModelId,
+        })),
+      )
       try {
         await runProbes(
           apiType,
           async (probe) => {
             if (probe.requiresModelId && !hasProbeModel) return
 
-            const result = await runProbe(probe.id, signal)
+            const result = await runProbe(probe.id, signal, undefined, true)
             if (!result) return
             if (result.status === API_VERIFICATION_PROBE_STATUSES.Pass) {
               hasExecutedProbe = true
@@ -691,7 +720,6 @@ export function useVerifyApiDialogViewModel({
     resetModelSwitch()
     if (!isOpen) return
 
-    let cancelled = false
     resetRuntimeKeys()
     setModelId(openingModelId ?? "")
     setVerificationMode(API_VERIFICATION_MODES.Streaming)
@@ -707,19 +735,9 @@ export function useVerifyApiDialogViewModel({
     setApiType(initialApiType)
     replaceProbes(buildProbeState(initialApiType, null, modelModality))
 
-    if (!modelCatalog)
-      void loadVerificationHistory({
-        apiType: initialApiType,
-        isCancelled: () => cancelled,
-        onResolvedModelId: (resolvedModelId) => {
-          setModelId((current) => current.trim() || resolvedModelId)
-        },
-      })
-
     void loadRuntimeKeys()
 
     return () => {
-      cancelled = true
       reset()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -753,17 +771,22 @@ export function useVerifyApiDialogViewModel({
 
   // Changing the model must not reset the chosen key, the input or the whole dialog.
   useEffect(() => {
-    if (!isOpen || !hasCatalog) return
-    applyPersistedSummary(null)
-    replaceProbes(
-      buildProbeState(apiType, null, modelModality, currentInventory()),
-    )
+    if (!isOpen) return
+    // A quick switch back can reuse the last matching summary until the read settles.
+    if (hasCatalog || !historyTarget) applyPersistedSummary(null)
+    if (hasCatalog)
+      replaceProbes(
+        buildProbeState(apiType, null, modelModality, currentInventory()),
+      )
     let cancelled = false
     if (historyTarget)
       void loadVerificationHistory({
         apiType,
         isCancelled: () => cancelled,
-        shouldApplySummaryToProbes: (summary) => summary.apiType === apiType,
+        onResolvedModelId:
+          !hasCatalog && historyModelId === openingModelId
+            ? (resolved) => setModelId((current) => current.trim() || resolved)
+            : undefined,
       })
     return () => {
       cancelled = true
@@ -821,8 +844,7 @@ export function useVerifyApiDialogViewModel({
     setRequestProfileEnhanced: (value: boolean) => {
       if (!canChangeRequestProfile) return
       setRequestProfileEnhanced(value)
-      applyPersistedSummary(null)
-      replaceProbes(buildProbeState(apiType, null, modelModality))
+      resetRequestResults(apiType)
     },
     setRequestProfile: (next: ApiVerificationRequestProfile) => {
       if (!canChangeRequestProfile) return
@@ -831,8 +853,7 @@ export function useVerifyApiDialogViewModel({
       recordSwitch(nextApiType, next)
       setApiType(nextApiType)
       setRequestProfile(next)
-      applyPersistedSummary(null)
-      replaceProbes(buildProbeState(nextApiType, null, modelModality))
+      resetRequestResults(nextApiType)
     },
     modelId,
     setModelId: (value: string) => {
@@ -842,11 +863,11 @@ export function useVerifyApiDialogViewModel({
     setVerificationMode,
     historyTarget,
     probeTargetKey,
-    probes,
-    persistedSummary:
-      hasCatalog && persistedSummary?.apiType !== apiType
-        ? null
-        : persistedSummary,
+    // The catalog keeps raw rollback state across key changes. Only render
+    // projected rows so a restored result cannot masquerade as another key's.
+    probes: hasCatalog ? storedProbes : probes,
+    visibleProbes: probes,
+    persistedSummary,
     selectedRuntimeKey,
     compatibleRuntimeKeyIds,
     selectedRuntimeKeyIsCompatible,
