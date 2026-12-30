@@ -2,6 +2,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import type { TFunction } from "i18next"
 import { Info } from "lucide-react"
 import { useMemo, type ReactNode } from "react"
+import { useTranslation } from "react-i18next"
 
 import { DateTime } from "~/components/DateTime"
 import { FINANCIAL_METRIC_KINDS } from "~/components/financialMetricKinds"
@@ -26,9 +27,9 @@ import {
 import { inspectAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/inspection"
 import type { AccountTodayStatsAvailability, SiteAccount } from "~/types"
 import { ACCOUNT_TODAY_METRIC_STATUSES } from "~/types/accountTodayStats"
-import { formatBalanceWindow } from "~/utils/core/balancePresentation"
 import { getTodayMetricPresentation } from "~/utils/core/formatters"
 import { formatAssetAmount } from "~/utils/core/money"
+import { formatObservationWindow } from "~/utils/core/observationWindow"
 import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 import { getHealthStatusDisplay } from "~/utils/healthStatus"
 
@@ -70,6 +71,7 @@ export function DedupeAccountCard({
   onKeepChange,
   onToggleDetails,
 }: DedupeAccountCardProps) {
+  const { i18n } = useTranslation("account")
   const pinned = pinnedAccountIds.includes(account.id)
   const disabled = account.disabled === true
   const isKeep = account.id === group.keepAccountId
@@ -359,7 +361,11 @@ export function DedupeAccountCard({
                       {group.coverage.status ===
                         ACCOUNT_TODAY_METRIC_STATUSES.Partial &&
                         ` · ${t("account:todayMetricAvailability.partial")}`}
-                      {formatBalanceWindow(group.window, t).map((line) => (
+                      {formatObservationWindow(
+                        group.window,
+                        t,
+                        i18n.language,
+                      ).map((line) => (
                         <span
                           className="block text-muted-foreground"
                           key={line}

@@ -318,6 +318,23 @@ describe("key budget presentation", () => {
     ).toEqual(["year"])
   })
 
+  it("keeps budget details renderable when a reset timestamp is outside Date's range", () => {
+    const budget = budgetConstraint({
+      ...base,
+      limitState: BUDGET_LIMIT_STATES.Finite,
+      limit: "12",
+      window: {
+        kind: BUDGET_WINDOW_KINDS.Periodic,
+        period: BUDGET_PERIODS.Day,
+        timeZone: "UTC",
+        resetsAt: 1793511000000000000,
+      },
+    })
+    expect(
+      formatBudgetRules(budget, t, true, { resetLocale: "en-US" }),
+    ).toEqual(["day"])
+  })
+
   it("labels unverified enforcement only in detailed budget rules", () => {
     const budget = budgetConstraint({
       ...base,

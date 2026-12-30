@@ -822,7 +822,7 @@ test("keeps multi-asset net inflow separate from confirmed income across account
         exact: true,
       })
       const reportingWindow = consumptionDetails.getByRole("button", {
-        name: /^Observation window/,
+        name: /^Reporting period/,
       })
       await expect(reportingWindow).toHaveCount(1)
       await expect(reportingWindow).toHaveText(/^Through \d{2}:\d{2}$/)
@@ -872,8 +872,8 @@ test("keeps multi-asset net inflow separate from confirmed income across account
       await reportingWindow.click()
       const timeHint = page
         .getByRole("tooltip")
-        .filter({ hasText: clock.timeZone })
-      await expect(timeHint).toContainText("00:00:00")
+        .filter({ hasText: "local time" })
+      await expect(timeHint).toContainText("00:00")
       await timeHint.screenshot({
         path: testInfo.outputPath(`${name}-observation-window-hint.png`),
         animations: "disabled",

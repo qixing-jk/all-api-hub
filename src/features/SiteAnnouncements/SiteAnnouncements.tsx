@@ -69,6 +69,7 @@ export default function SiteAnnouncementsPage({
     showFilteredEmptyState,
     handleCheckNow,
     handleMarkRead,
+    isMarkingRead,
     handleMarkAllRead,
     toggleExpanded,
     filteredRecords,
@@ -293,6 +294,7 @@ export default function SiteAnnouncementsPage({
           navigationTargetId={routeParams?.recordId}
           onToggleExpanded={toggleExpanded}
           onMarkRead={handleMarkRead}
+          isMarkingRead={isMarkingRead}
         />
       )}
     </div>
