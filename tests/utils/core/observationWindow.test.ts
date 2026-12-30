@@ -94,6 +94,24 @@ describe("observation window presentation", () => {
     expect(lines[0]).toMatch(/^Reporting period: .*00:00 – 01:00 /)
   })
 
+  it("falls back to the legacy formatter when a window endpoint is outside Date", async () => {
+    const i18n = await createResourceTestI18n({
+      en: { account: accountLocale },
+    })
+    const lines = formatObservationWindow(
+      {
+        start: 1e18,
+        end: Date.parse("2026-12-31T00:00:00Z"),
+        timeZone: "UTC",
+        resetsAt: Date.parse("2027-01-01T00:00:00Z"),
+      },
+      i18n.t.bind(i18n),
+      "en-US",
+    )
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatch(/^Resets at: .*1\/1\/2027/)
+  })
+
   it("skips an out-of-range reset while preserving the valid reporting period", async () => {
     const i18n = await createResourceTestI18n({
       en: { account: accountLocale },

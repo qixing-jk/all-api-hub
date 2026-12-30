@@ -148,6 +148,27 @@ it("keeps the clock and its reporting period usable when the reset is outside Da
   expect(tooltip).not.toHaveTextContent("Resets at")
 })
 
+it("includes a valid reset in the observation tooltip", async () => {
+  const i18n = await createResourceTestI18n({ en: { account: en } })
+  const user = userEvent.setup()
+  render(
+    <I18nextProvider i18n={i18n}>
+      <ObservationWindow
+        window={{
+          start: Date.parse("2026-12-30T00:00:00+08:00"),
+          end: Date.parse("2026-12-31T00:00:00+08:00"),
+          timeZone: "Asia/Singapore",
+          resetsAt: Date.parse("2027-01-01T00:00:00+08:00"),
+        }}
+      />
+    </I18nextProvider>,
+  )
+  await user.click(screen.getByRole("button"))
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(
+    /Resets at · Jan 1, 2027 00:00/,
+  )
+})
+
 it("uses a UTC range when an observation's reported timezone is unreadable", () => {
   render(
     <ObservationWindow
