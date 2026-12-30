@@ -360,10 +360,12 @@
     "filteredSubtotal": "Gefilterte Zwischensummen",
     "financialDetails": "Finanzdetails",
     "fullDay": "Ganztägig",
+    "fullDayOn": "{{date}}, ganztägig",
     "granted": "Gewährt",
     "lastKnown": "Letzter bekannter Wert",
     "ledger": "Buchsaldo",
     "legacy": "Älterer Eintrag; zur Bestätigung aktualisieren",
+    "localTime": "Ortszeit",
     "manual": "Manueller Kontostand",
     "manualContribution": "Enthält manuelle Kontostände",
     "manualSelection": "Manueller Kontostand ausgewählt; gemeldete Anbieterwerte bleiben unten erhalten.",
@@ -386,6 +388,7 @@
     "observedThrough": "Bis {{time}}",
     "olderRecord": "Von einer älteren Version aufgezeichnet",
     "pendingCharge": "Ausstehende Gebühren",
+    "period": "Zeitraum",
     "permanentBalance": "Unbefristetes Guthaben",
     "planBase": "Basistarif",
     "planBonus": "Tarifbonus",
@@ -418,6 +421,7 @@
     "summaryDetails": "Details",
     "technicalDetails": "Technische Details (Debug)",
     "timedBalance": "Befristetes Guthaben",
+    "timeRange": "{{start}} bis {{end}}",
     "timingUnknown": "Zeitgrenze oder Zeitzone unbekannt",
     "today": "Heute",
     "totalTokens": "Token insgesamt",
@@ -428,7 +432,8 @@
     "usagePeriod": "Verbrauch im Zeitraum",
     "validityUnknown": "Gültigkeit ungeprüft",
     "voucher": "Guthaben aus Gutscheinen",
-    "window": "Beobachtungszeitraum"
+    "window": "Beobachtungszeitraum",
+    "zonedTime": "{{time}} ({{zone}})"
   },
   "healthStatus": {
     "apiError": "API-Fehler",

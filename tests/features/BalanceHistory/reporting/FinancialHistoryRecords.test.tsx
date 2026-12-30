@@ -13,6 +13,7 @@ import keyManagementLocale from "~/locales/en/keyManagement.json"
 import {
   accountAllowanceObservation,
   ALLOWANCE_IDENTITY_KINDS,
+  projectAllowancePosition,
 } from "~/services/accounts/allowances"
 import {
   accountBalanceScope,
@@ -39,6 +40,7 @@ import {
 import { DAILY_BALANCE_HISTORY_CAPTURE_SOURCES } from "~/types/dailyBalanceHistory"
 import { formatAllowanceLabel } from "~/utils/core/budgetPresentation"
 import { toggleDevUnlocked } from "~/utils/core/devMode"
+import { expectedPeriodZone } from "~~/tests/test-utils/financialPeriod"
 import { createResourceTestI18n, testI18n } from "~~/tests/test-utils/i18n"
 import {
   buildNetInflow,
@@ -245,104 +247,133 @@ describe("financial history interval disclosure", () => {
       screen.queryByText(i18n.t("balanceHistory:metrics.net")),
     ).not.toBeInTheDocument()
   })
-  it("retains known limits, usage, reservation, stale status, reset and expiry in ordinary history", async () => {
-    const i18n = await createResourceTestI18n({
-      en: {
-        balanceHistory: balanceHistoryLocale,
-        account: accountLocale,
-        common: commonLocale,
-        keyManagement: keyManagementLocale,
-      },
-    })
-    const at = new Date(2026, 0, 1, 12).getTime()
-    const scope = accountBalanceScope({
-      baseUrl: "https://plans.example",
-      accountId: "plan",
-    })
-    const source = {
-      adapter: "fixture",
-      operation: "plans",
-      contractVersion: "1",
-      kind: EVIDENCE_KINDS.Reported,
-    }
-    const constraint = budgetConstraint({
-      scope,
-      source,
-      observedAt: at,
-      asset: { kind: ASSET_KINDS.Currency, code: CURRENCIES.USD },
-      limitState: BUDGET_LIMIT_STATES.Finite,
-      limit: "30",
-      used: "10",
-      remaining: "20",
-      reserved: "0",
-      enforcement: BUDGET_ENFORCEMENT.Hard,
-      includesByok: true,
-      window: {
-        kind: BUDGET_WINDOW_KINDS.Rolling,
-        period: BUDGET_PERIODS.Day,
-        resetsAt: at + 86400000,
-      },
-    })
-    constraint.limit = {
-      status: OBSERVATION_STATUSES.Stale,
-      value: "30",
-      observedAt: at - 1000,
-      source,
-      reason: "last-known",
-    }
-    const allowance = {
-      id: "plan",
-      identityKind: ALLOWANCE_IDENTITY_KINDS.Upstream,
-      collectionKey: "plans",
-      label: "Plan",
-      validity: { kind: BALANCE_VALIDITY_KINDS.Expires, at: at + 7 * 86400000 },
-      constraint,
-    }
-    const position = balancePosition({
-      id: "plan",
-      scope,
-      source,
-      observedAt: at,
-      asset: constraint.asset,
-      value: "20",
-    })
-    render(
-      <I18nextProvider i18n={i18n}>
-        <RecordsFixture
-          showNetInflow={false}
-          series={[
-            {
-              key: "plan",
-              accountId: "plan",
-              position,
-              allowance,
-              values: ["20"],
-              observations: [
-                {
-                  at,
-                  value: "20",
-                  status: OBSERVATION_STATUSES.Known,
-                  allowance,
-                },
-              ],
+  it.each([
+    { withPeriod: false, validReset: true },
+    { withPeriod: true, validReset: true },
+    { withPeriod: false, validReset: false },
+    { withPeriod: true, validReset: false },
+  ])(
+    "retains allowance facts and shows a valid reset once (period=$withPeriod, valid=$validReset)",
+    async ({ withPeriod, validReset }) => {
+      const i18n = await createResourceTestI18n({
+        en: {
+          balanceHistory: balanceHistoryLocale,
+          account: accountLocale,
+          common: commonLocale,
+          keyManagement: keyManagementLocale,
+        },
+      })
+      const at = new Date(2026, 0, 1, 12).getTime()
+      const scope = accountBalanceScope({
+        baseUrl: "https://plans.example",
+        accountId: "plan",
+      })
+      const source = {
+        adapter: "fixture",
+        operation: "plans",
+        contractVersion: "1",
+        kind: EVIDENCE_KINDS.Reported,
+      }
+      const timeZone = "Asia/Singapore"
+      const start = Date.parse("2026-01-01T00:00:00+08:00")
+      const end = start + 86400000
+      const resetsAt = validReset ? (withPeriod ? end : at + 86400000) : 1e18
+      const constraint = budgetConstraint({
+        scope,
+        source,
+        observedAt: at,
+        asset: { kind: ASSET_KINDS.Currency, code: CURRENCIES.USD },
+        limitState: BUDGET_LIMIT_STATES.Finite,
+        limit: "30",
+        used: "10",
+        remaining: "20",
+        reserved: "0",
+        enforcement: BUDGET_ENFORCEMENT.Hard,
+        includesByok: true,
+        window: withPeriod
+          ? {
+              kind: BUDGET_WINDOW_KINDS.Periodic,
+              period: BUDGET_PERIODS.Week,
+              observation: { start, end, timeZone },
+              timeZone,
+              resetsAt,
+            }
+          : {
+              kind: BUDGET_WINDOW_KINDS.Rolling,
+              period: BUDGET_PERIODS.FiveHours,
+              resetsAt,
             },
-          ]}
-        />
-      </I18nextProvider>,
-    )
-    const summary = await screen.findByText(/Limit: USD 30/)
-    expect(summary).toHaveTextContent(i18n.t("keyManagement:financial.stale"))
-    expect(summary).toHaveTextContent("Used: USD 10")
-    expect(summary).toHaveTextContent("Reserved: USD 0")
-    expect(summary).toHaveTextContent(i18n.t("keyManagement:financial.reset"))
-    expect(summary).toHaveTextContent(
-      i18n.t("keyManagement:financial.hardLimit"),
-    )
-    expect(summary).toHaveTextContent(
-      i18n.t("keyManagement:financial.includesByok"),
-    )
-    expect(screen.getByText(/Expires:/)).toBeVisible()
-  })
+      })
+      constraint.limit = {
+        status: OBSERVATION_STATUSES.Stale,
+        value: "30",
+        observedAt: at - 1000,
+        source,
+        reason: "last-known",
+      }
+      const allowance = {
+        id: "plan",
+        identityKind: ALLOWANCE_IDENTITY_KINDS.Upstream,
+        collectionKey: "plans",
+        label: "Plan",
+        validity: {
+          kind: BALANCE_VALIDITY_KINDS.Expires,
+          at: at + 7 * 86400000,
+        },
+        constraint,
+      }
+      const position = projectAllowancePosition(allowance)
+      render(
+        <I18nextProvider i18n={i18n}>
+          <RecordsFixture
+            showNetInflow={false}
+            series={[
+              {
+                key: "plan",
+                accountId: "plan",
+                position,
+                allowance,
+                values: ["20"],
+                observations: [
+                  {
+                    at,
+                    value: "20",
+                    status: OBSERVATION_STATUSES.Known,
+                    allowance,
+                  },
+                ],
+              },
+            ]}
+          />
+        </I18nextProvider>,
+      )
+      const summary = await screen.findByText(/Limit: USD 30/)
+      expect(summary).toHaveTextContent(i18n.t("keyManagement:financial.stale"))
+      expect(summary).toHaveTextContent("Used: USD 10")
+      expect(summary).toHaveTextContent("Reserved: USD 0")
+      const resets = screen.queryAllByText(/Resets|Invalid Date/)
+      expect(resets).toHaveLength(validReset ? 1 : 0)
+      if (validReset)
+        expect(summary).toHaveTextContent(
+          withPeriod
+            ? `Resets: Jan 2, 2026 00:00 (${expectedPeriodZone(timeZone)})`
+            : "Resets: Jan 2, 2026 12:00 (local time)",
+        )
+      if (withPeriod)
+        expect(
+          screen.getByText(
+            `Reporting period: Jan 1, 2026, all day (${expectedPeriodZone(timeZone)})`,
+          ),
+        ).toBeVisible()
+      expect(summary).toHaveTextContent(
+        i18n.t("keyManagement:financial.hardLimit"),
+      )
+      expect(summary).toHaveTextContent(
+        i18n.t("keyManagement:financial.includesByok"),
+      )
+      expect(screen.getByText(/Expires:/)).toBeVisible()
+    },
+  )
 
   it.each([
     [BUDGET_PERIODS.Day, false],
@@ -534,37 +565,56 @@ describe("financial history interval disclosure", () => {
     ).toBeVisible()
   })
 
-  it.each(["UTC", "Asia/Shanghai"])(
-    "shows the net inflow billing timezone %s",
-    async (timeZone) => {
+  it.each([
+    ["UTC", "00:00 – 01:00"],
+    ["Asia/Shanghai", "08:00 – 09:00"],
+  ])(
+    "shows readable balance and net inflow periods in the billing zone %s",
+    async (timeZone, hours) => {
+      const i18n = await createResourceTestI18n({
+        en: { account: accountLocale },
+      })
       const estimate = buildNetInflow()
       estimate.window.timeZone = timeZone
       const item = buildNetInflowItem(estimate)
+      const zone = expectedPeriodZone(timeZone)
+      const balanceWindow = {
+        start: Date.parse("2026-01-01T00:00:00Z"),
+        end: Date.parse("2026-01-02T00:00:00Z"),
+        timeZone: "UTC",
+      }
       render(
-        <RecordsFixture
-          showNetInflow
-          series={[
-            {
-              key: item.seriesKey,
-              accountId: "account",
-              position: item.position,
-              values: ["50"],
-              observations: [
-                {
-                  at: estimate.window.end,
-                  observedAt: estimate.window.end,
-                  value: "50",
-                  status: OBSERVATION_STATUSES.Known,
-                  netInflow: estimate,
-                },
-              ],
-            },
-          ]}
-        />,
+        <I18nextProvider i18n={i18n}>
+          <RecordsFixture
+            showNetInflow
+            series={[
+              {
+                key: item.seriesKey,
+                accountId: "account",
+                position: { ...item.position, window: balanceWindow },
+                values: ["50"],
+                observations: [
+                  {
+                    at: estimate.window.end,
+                    observedAt: estimate.window.end,
+                    value: "50",
+                    status: OBSERVATION_STATUSES.Known,
+                    netInflow: estimate,
+                  },
+                ],
+              },
+            ]}
+          />
+        </I18nextProvider>,
       )
       expect(
         await screen.findByRole("cell", { name: /-5 CNY/ }),
-      ).toHaveTextContent(timeZone)
+      ).toHaveTextContent(`Reporting period: Jan 1, 2026 ${hours} (${zone})`)
+      expect(
+        screen.getByText(
+          `Reporting period: Jan 1, 2026, all day (${expectedPeriodZone("UTC")})`,
+        ),
+      ).toBeVisible()
     },
   )
 })
