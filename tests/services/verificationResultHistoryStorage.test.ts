@@ -1739,4 +1739,28 @@ describe("verificationResultHistoryStorage", () => {
     ).resolves.toEqual({ removed: 0, swept: false })
     expect(listProfileIdsSpy).not.toHaveBeenCalled()
   })
+
+  it("returns a committed summary when post-commit orphan cleanup fails", async () => {
+    const target = createProfileVerificationHistoryTarget("cleanup-profile")!
+    const summary = createVerificationHistorySummary({
+      target,
+      apiType: API_TYPES.OPENAI,
+      results: [
+        { id: "models", status: "pass", latencyMs: 1, summary: "Available" },
+      ],
+    })!
+    vi.spyOn(
+      verificationResultHistoryStorage as unknown as {
+        sweepOrphansInternal: (now: number) => Promise<unknown>
+      },
+      "sweepOrphansInternal",
+    ).mockRejectedValueOnce(new Error("orphan cleanup unavailable"))
+
+    await expect(
+      verificationResultHistoryStorage.upsertLatestSummary(summary),
+    ).resolves.toEqual(summary)
+    await expect(
+      verificationResultHistoryStorage.getLatestSummary(target),
+    ).resolves.toEqual(summary)
+  })
 })

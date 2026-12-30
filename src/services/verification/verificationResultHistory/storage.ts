@@ -96,6 +96,8 @@ type RawConfigRead = {
 export type VerificationHistoryDraft = {
   replace: boolean
   unsaved?: ApiVerificationHistorySummary
+  /** Base summary seen before a failed merge, used to reject pre-clear rows. */
+  failedBaseVerifiedAt?: number
   /** A save can finish housekeeping after a later write or clear commits. */
   committed?: ApiVerificationHistorySummary
 }
@@ -112,6 +114,7 @@ function commitDraft(
   if (!draft) return
   draft.replace = false
   delete draft.unsaved
+  delete draft.failedBaseVerifiedAt
   draft.committed = summary
 }
 
@@ -361,6 +364,7 @@ class VerificationResultHistoryStorageService {
     const probeOrder =
       write && "mergeInOrder" in write ? write.mergeInOrder : undefined
     const fresh = batchNewestFirst[0]!
+    let failedBaseVerifiedAt: number | undefined
     // Never carry the stored base into a retry. Another writer may have
     // replaced or cleared those rows since this attempt.
     const delta = () =>
@@ -368,14 +372,21 @@ class VerificationResultHistoryStorageService {
     const { sweepDue } = await this.mutateConfig(
       (config) => {
         if (probeOrder) {
-          const saved = draft?.replace
-            ? null
-            : compatibleModelSummary(
-                selectLatestVerificationSummary(
-                  config.summaries,
-                  fresh.targetKey,
-                ),
-              )
+          const current = compatibleModelSummary(
+            selectLatestVerificationSummary(config.summaries, fresh.targetKey),
+          )
+          // A failed merge can retain rows from a previous summary in memory.
+          // If that base disappeared or was replaced before the retry, discard
+          // the pre-clear draft and merge only the current probe.
+          if (
+            draft?.failedBaseVerifiedAt !== undefined &&
+            (!current || current.verifiedAt > draft.failedBaseVerifiedAt)
+          ) {
+            delete draft.unsaved
+            delete draft.failedBaseVerifiedAt
+          }
+          const saved = draft?.replace ? null : current
+          failedBaseVerifiedAt = saved?.verifiedAt
           batchNewestFirst[0] = mergeProbeRows(saved, delta(), probeOrder)
         }
         const merged = [
@@ -406,13 +417,23 @@ class VerificationResultHistoryStorageService {
         onFailure: () => {
           if (!draft) return
           draft.unsaved = delta()
+          if (probeOrder && failedBaseVerifiedAt !== undefined)
+            draft.failedBaseVerifiedAt = failedBaseVerifiedAt
           if (!probeOrder) draft.replace = true
         },
       },
     )
 
     if (sweepDue) {
-      await this.sweepOrphansInternal(now)
+      try {
+        await this.sweepOrphansInternal(now)
+      } catch (error) {
+        // The summary write already committed. Cleanup is best effort and must
+        // not make callers discard the committed result or keep stale UI state.
+        logger.error("Failed to sweep verification history after commit", {
+          error,
+        })
+      }
     }
 
     return batchNewestFirst

@@ -5462,6 +5462,54 @@ describe("VerifyApiDialog", () => {
       ])
     })
 
+    it("does not resurrect a failed draft after an independent clear", async () => {
+      const { result, start, saved } = await open(
+        a,
+        undefined,
+        API_VERIFICATION_REQUEST_PROFILES.Claude,
+      )
+      await (
+        await start()
+      )(pass)
+      await waitFor(() =>
+        expect(result.current.persistedSummary?.status).toBe(STATUS.Pass),
+      )
+
+      const rejected = delayNextWrite(true)
+      await (
+        await start()
+      )(fail)
+      await act(async () => rejected.resolve())
+
+      const target = requireHistoryTarget(result.current.historyTarget)
+      await verificationResultHistoryStorage.clearTarget(target)
+      await verificationResultHistoryStorage.upsertLatestSummary(
+        createVerificationHistorySummary({
+          target,
+          apiType: API_TYPES.ANTHROPIC,
+          results: [
+            {
+              id: PROBE.Models,
+              status: STATUS.Pass,
+              latencyMs: 2,
+              summary: "Admitted after clear",
+            },
+          ],
+        })!,
+      )
+      await (
+        await start(PROBE.ToolCalling)
+      )({
+        ...pass,
+        id: PROBE.ToolCalling,
+      })
+
+      expect((await saved(a))?.probes.map((p) => p.id)).toEqual([
+        PROBE.Models,
+        PROBE.ToolCalling,
+      ])
+    })
+
     it("retains a key inventory result when returning to a reset model", async () => {
       const { start, result, select, saved } = await open(
         a,
