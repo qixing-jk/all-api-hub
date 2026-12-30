@@ -34,7 +34,7 @@
 | 不支持来源、健康结果及窄屏深色 | 不支持 Tab 有原站出口，单站说明准确，窄屏无横向溢出 | [`visual/current-single-unsupported.png`](artifacts/s3/visual/current-single-unsupported.png)、[`visual/current-single-unsupported-banner.png`](artifacts/s3/visual/current-single-unsupported-banner.png)、[`visual/current-drawer-healthy.png`](artifacts/s3/visual/current-drawer-healthy.png)、[`visual/after-narrow-dark.png`](artifacts/s3/visual/after-narrow-dark.png) |
 | 批量和单项失败恢复 | 受控批量首次 12/13 成功，重试余下失败项后 13/13 成功。重置夹具后单项只请求目标来源 | [`batch.log`](artifacts/s3/batch.log)、[`batch/events.jsonl`](artifacts/s3/batch/events.jsonl)，均记录新 HEAD 和扩展构建摘要。关闭后 PID `294420` 退出且端口 `56206` 未监听 |
 | alarm/manual 两种重叠次序 | Alarm 先行时竞争检查反馈忙，释放后用户可重试。手动先行时 alarm 不发第二次请求 | [`time.log`](artifacts/s3/time.log)、[`timing/events.jsonl`](artifacts/s3/timing/events.jsonl)。隔离实例 PID `307948` 退出且端口 `55897` 未监听 |
-| #2266 单条标已读 | 点击只发送目标记录的 `siteAnnouncements:markRead`，当前卡片 DOM 保留，单条未读数减少，重开后已读仍在且失败缓存标记仍显示 | [`capture.log`](artifacts/s3/capture.log) 和 [`visual/after-read.png`](artifacts/s3/visual/after-read.png)。观察到调用记录 `account:sub2api:acc-err-4:https://api.fengwind.com:rec-0`。读取状态由扩展持久化 storage 重开回读确认 |
+| #2266 单条标已读 | 点击只发送目标记录的 `siteAnnouncements:markRead`，当前卡片 DOM 保留，单条未读数减少，重开后已读仍在且失败缓存标记仍显示 | [`capture1.log`](artifacts/s3/capture1.log) 和 [`visual/after-read.png`](artifacts/s3/visual/after-read.png)。观察到调用记录 `account:sub2api:acc-err-4:https://api.fengwind.com:rec-0`。读取状态由扩展持久化 storage 重开回读确认 |
 | 真实上游公告与真实登录返回 | 需要实站连通及可用账号 | **未测**。日用 Edge 只读访问记录为 `net::ERR_CONNECTION_CLOSED`，隔离夹具 token 为空。无可用实站账号。没有声称实站请求成功 |
 
 捕获脚本基于现有 R3 视觉场景，在新 HEAD 的生产扩展及独立 Chromium profile 下重跑，另增加 #2266 单条已读运行时消息、局部 DOM 和 storage 回读断言。该 profile 使用 `.browser-data/s3-visual-1798655609809`，Chromium 版本 `156.0.8078.4`，不启 CDP 端口。实例 PID `284212` 已正常退出，profile 目录保留在 `.browser-data/`，进程核查没有仍在使用它的实例。截图和日志保留在本地 `.scratch/announce-check-drawer/artifacts/s3/`。此为受控合成数据的本地扩展 UI 测试，不是实站验收。
@@ -46,7 +46,7 @@
 - `pnpm i18n:extract:ci`：通过，无文件更新，见 [`i18n.log`](artifacts/s3/i18n.log)。
 - `pnpm build`：通过，见 [`build.log`](artifacts/s3/build.log)。
 - `pnpm exec playwright test e2e/siteAnnouncementsUserFlows.spec.ts --project=chromium --workers=1 --output=.scratch/announce-check-drawer/artifacts/s3/e2e-results`：12/12 通过，见 [`e2e.log`](artifacts/s3/e2e.log)。输出含既有 BrowserApi context warning，未影响断言。
-- 应用及测试验证提交为合并 HEAD `c3c0c5c5b22585c6d0f320b07c6044d443e058ab`。之后的 `64142429e2` 只更改三份本地 Markdown，不改应用、测试或构建输入。受控批量、时序和重开捕获使用的扩展目录摘要 `147d29f5cba3c9c2a469f4551746364abf38462a0d48dfcf8eb55aebfa280613`，`background.js` SHA-256 `AA50B4A206B98378499A439B00C2CAF7C1F0EEEBC8ECAE44C28C5D63F2F701DA`。命令结果、运行头和构建记录见 [`revision.log`](artifacts/s3/revision.log)、[`batch.log`](artifacts/s3/batch.log)、[`time.log`](artifacts/s3/time.log) 与 [`capture1.log`](artifacts/s3/capture1.log)。捕获脚本为 [`capture.mjs`](artifacts/s3/capture.mjs)。
+- 应用及测试验证提交为合并 HEAD `c3c0c5c5b22585c6d0f320b07c6044d443e058ab`。合并后仅改动三份本地 Markdown，不改应用、测试或构建输入。受控批量、时序和重开捕获使用的扩展目录摘要 `147d29f5cba3c9c2a469f4551746364abf38462a0d48dfcf8eb55aebfa280613`，`background.js` SHA-256 `AA50B4A206B98378499A439B00C2CAF7C1F0EEEBC8ECAE44C28C5D63F2F701DA`。命令结果、运行头和构建记录见 [`revision.log`](artifacts/s3/revision.log)、[`batch.log`](artifacts/s3/batch.log)、[`time.log`](artifacts/s3/time.log) 与 [`capture1.log`](artifacts/s3/capture1.log)。捕获脚本为 [`capture.mjs`](artifacts/s3/capture.mjs)。
 
 ## 旧证据与本地资料
 
