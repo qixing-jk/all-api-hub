@@ -181,6 +181,8 @@
       "clear": "Verlauf löschen",
       "lastVerified": "Zuletzt getestet",
       "previousResult": "Zuvor: {{result}}",
+      "previousTargetError": "Fehler bei einem anderen Modell oder Schlüssel",
+      "sharedAcrossKeys": "Alle Schlüssel teilen sich den Verlauf dieses Modells.",
       "storage": {
         "context": "Der Verlauf enthält Messwerte, ohne Details zu einzelnen Anfragen.",
         "drawing": "Der Verlauf enthält weder die Zeichnung noch Ausführungsdetails.",

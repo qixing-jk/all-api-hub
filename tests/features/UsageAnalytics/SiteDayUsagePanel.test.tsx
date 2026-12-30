@@ -9,6 +9,7 @@ import {
   SiteDayUsagePanel,
   type SiteDayUsagePanelReading,
 } from "~/features/UsageAnalytics/SiteDayUsagePanel"
+import enAccount from "~/locales/en/account.json"
 import enOverview from "~/locales/en/optionsOverview.json"
 import ruOverview from "~/locales/ru/optionsOverview.json"
 import {
@@ -16,7 +17,7 @@ import {
   FINANCIAL_COVERAGE,
 } from "~/services/amounts/financialConstants"
 import { ACCOUNT_TODAY_METRIC_REASONS } from "~/types/accountTodayStats"
-import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
+import { createResourceTestI18n, testI18n } from "~~/tests/test-utils/i18n"
 import { render, screen, waitFor, within } from "~~/tests/test-utils/render"
 
 const asOf = Date.now()
@@ -556,35 +557,39 @@ it("closes site details before opening and interacting with the account editor",
 it("keeps provider reporting context visible in popup site details", async () => {
   const user = userEvent.setup()
   const observedAt = new Date("2026-12-03T12:34:56Z").getTime()
+  const i18n = testI18n.cloneInstance({ forkResourceStore: true })
+  i18n.addResourceBundle("en", "account", { financial: enAccount.financial })
   render(
-    <SiteDayUsagePanel
-      mode={SITE_DAY_MODES.Hotspot}
-      focusLimit={3}
-      readings={[
-        reading({
-          id: "reported",
-          label: "Reported site",
-          reportedDay: "2026-12-03",
-          observedAt,
-          window: {
-            start: new Date("2026-12-03T00:00:00Z").getTime(),
-            end: new Date("2026-12-04T00:00:00Z").getTime(),
-            timeZone: "UTC",
-          },
-        }),
-        reading({
-          id: "older-context",
-          label: "Older reporting context",
-          reportedDay: "2026-12-02",
-          observedAt: observedAt + 120_000,
-          window: {
-            start: new Date("2026-12-02T00:00:00Z").getTime(),
-            end: new Date("2026-12-02T01:00:00Z").getTime(),
-            timeZone: "UTC",
-          },
-        }),
-      ]}
-    />,
+    <I18nextProvider i18n={i18n}>
+      <SiteDayUsagePanel
+        mode={SITE_DAY_MODES.Hotspot}
+        focusLimit={3}
+        readings={[
+          reading({
+            id: "reported",
+            label: "Reported site",
+            reportedDay: "2026-12-03",
+            observedAt,
+            window: {
+              start: new Date("2026-12-03T00:00:00Z").getTime(),
+              end: new Date("2026-12-04T00:00:00Z").getTime(),
+              timeZone: "UTC",
+            },
+          }),
+          reading({
+            id: "older-context",
+            label: "Older reporting context",
+            reportedDay: "2026-12-02",
+            observedAt: observedAt + 120_000,
+            window: {
+              start: new Date("2026-12-02T00:00:00Z").getTime(),
+              end: new Date("2026-12-02T01:00:00Z").getTime(),
+              timeZone: "UTC",
+            },
+          }),
+        ]}
+      />
+    </I18nextProvider>,
   )
 
   await user.click(
@@ -599,7 +604,7 @@ it("keeps provider reporting context visible in popup site details", async () =>
   expect(details).toHaveTextContent("2026-12-02")
   expect(
     within(details).getByRole("button", {
-      name: /account:financial.window.*Dec 3, 2026/u,
+      name: /Reporting period.*Dec 3, 2026/u,
     }),
   ).toBeVisible()
   expect(details.querySelectorAll(".overflow-y-auto")).toHaveLength(1)

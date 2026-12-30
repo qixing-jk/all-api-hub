@@ -484,7 +484,7 @@ for (const { path, width } of [
       .first()
       .locator("..")
     await expect(todayCost).toContainText(
-      /USD\s*2(?:\.00)?(?=\s*Observation window:)/,
+      /USD\s*2(?:\.00)?(?=\s*Reporting period:)/,
     )
     await expect(todayCost).not.toContainText("Partial daily statistic")
     await todayCost.screenshot({

@@ -1423,7 +1423,13 @@ describe("BalanceDisplay", () => {
     testI18n.addResourceBundle(
       "en",
       "account",
-      { financial: { expires: enAccount.financial.expires } },
+      {
+        financial: {
+          expires: enAccount.financial.expires,
+          zonedTime: enAccount.financial.zonedTime,
+          localTime: enAccount.financial.localTime,
+        },
+      },
       true,
       true,
     )
@@ -1502,6 +1508,7 @@ describe("BalanceDisplay", () => {
     expect(details).toHaveTextContent("premium-only")
     expect(details).toHaveTextContent("gpt-4o")
     expect(details).toHaveTextContent("2098")
+    expect(details).toHaveTextContent("(local time)")
     expect(details).toHaveTextContent("2099")
     await user.hover(details)
     expect(details).toBeVisible()

@@ -31,6 +31,7 @@ import type {
 import { deepOverride } from "~/utils"
 import { showResultToast } from "~/utils/feedback/operationFeedback"
 import { openSettingsTab } from "~/utils/navigation"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
 import { act, render, screen, waitFor } from "~~/tests/test-utils/render"
 
@@ -748,89 +749,100 @@ describe("SiteAnnouncementsPage", () => {
     },
   )
 
-  it("completes single-record mark-read analytics as success when the runtime succeeds", async () => {
+  it("keeps the list mounted and updates only the confirmed announcement without reloading", async () => {
     const user = userEvent.setup()
-    let currentRecords = records
-    sendSiteAnnouncementsMessageMock.mockImplementation(
-      async (type: string) => {
-        switch (type) {
-          case SiteAnnouncementsMessageTypes.ListRecords:
-            return { success: true, data: currentRecords }
-          case SiteAnnouncementsMessageTypes.GetStatus:
-            return { success: true, data: status }
-          case SiteAnnouncementsMessageTypes.MarkRead:
-            currentRecords = currentRecords.map((record) =>
-              record.id === "announcement-1"
-                ? { ...record, read: true }
-                : record,
-            )
-            return { success: true }
-          default:
-            return { success: true }
-        }
-      },
-    )
+    const mark = createDeferred<{ success: true }>()
 
     render(<SiteAnnouncementsPage />)
 
-    await screen.findByRole("heading", {
+    const target = await screen.findByRole("heading", {
       level: 3,
       name: "Full maintenance window",
     })
-    await user.click(
-      screen.getAllByRole("button", {
-        name: "siteAnnouncements:actions.markRead",
-      })[0]!,
-    )
+    const other = screen.getByRole("heading", { name: "Beta update" })
+    const buttons = screen.getAllByRole("button", {
+      name: "siteAnnouncements:actions.markRead",
+    })
+    sendSiteAnnouncementsMessageMock
+      .mockClear()
+      .mockReturnValueOnce(mark.promise)
+    await user.click(buttons[0]!)
     expectMarkReadAnalyticsStarted()
+    for (const button of buttons) {
+      expect(button).toBeDisabled()
+      expect(button).toHaveAttribute("aria-busy", "true")
+    }
+    expect(getOverviewCounter("summary.unread")).toHaveTextContent("1")
+    expect(other).toBeVisible()
 
-    await waitFor(() => {
-      expect(completeProductAnalyticsActionMock).toHaveBeenCalledWith(
-        PRODUCT_ANALYTICS_RESULTS.Success,
-      )
-      expect(sendSiteAnnouncementsMessage).toHaveBeenCalledWith(
-        SiteAnnouncementsMessageTypes.MarkRead,
-        { recordId: "announcement-1" },
-      )
-    })
-    await waitFor(() => {
-      expect(
-        screen.queryByRole("button", {
-          name: "siteAnnouncements:actions.markRead",
-        }),
-      ).not.toBeInTheDocument()
-    })
+    await act(async () => mark.resolve({ success: true }))
+    expect(target).toBeVisible()
+    expect(other).toBeVisible()
+    expect(getOverviewCounter("summary.unread")).toHaveTextContent("0")
+    expect(sendSiteAnnouncementsMessage).toHaveBeenCalledTimes(1)
+    expect(accountQueries.getAllAccounts).toHaveBeenCalledTimes(1)
+    expect(completeProductAnalyticsActionMock).toHaveBeenCalledWith(
+      PRODUCT_ANALYTICS_RESULTS.Success,
+    )
+    expect(sendSiteAnnouncementsMessage).toHaveBeenCalledWith(
+      SiteAnnouncementsMessageTypes.MarkRead,
+      { recordId: "announcement-1" },
+    )
+    expect(
+      screen.queryByRole("button", {
+        name: "siteAnnouncements:actions.markRead",
+      }),
+    ).not.toBeInTheDocument()
   })
 
-  it("completes single-record mark-read analytics as failure when the runtime reports failure", async () => {
+  it("keeps a confirmed read when a manual check finishes with an older list", async () => {
     const user = userEvent.setup()
-
+    render(<SiteAnnouncementsPage />)
+    const [button] = await screen.findAllByRole("button", {
+      name: "siteAnnouncements:actions.markRead",
+    })
+    const mark = createDeferred<{ success: true }>()
+    const refresh = createDeferred<{ success: true; data: typeof records }>()
     sendSiteAnnouncementsMessageMock.mockImplementation(
       async (type: string) => {
-        switch (type) {
-          case SiteAnnouncementsMessageTypes.ListRecords:
-            return { success: true, data: records }
-          case SiteAnnouncementsMessageTypes.GetStatus:
-            return { success: true, data: status }
-          case SiteAnnouncementsMessageTypes.MarkRead:
-            return { success: false, error: "mark rejected" }
-          default:
-            return { success: true }
-        }
+        if (type === SiteAnnouncementsMessageTypes.MarkRead) return mark.promise
+        if (type === SiteAnnouncementsMessageTypes.ListRecords)
+          return refresh.promise
+        if (type === SiteAnnouncementsMessageTypes.GetStatus)
+          return { success: true, data: status }
+        return { success: true, data: null }
       },
     )
 
+    await user.click(button!)
+    await user.click(
+      screen.getByRole("button", {
+        name: "siteAnnouncements:actions.checkNow",
+      }),
+    )
+    await screen.findByText("siteAnnouncements:loading")
+    await act(async () => mark.resolve({ success: true }))
+    await act(async () => refresh.resolve({ success: true, data: records }))
+
+    expect(getOverviewCounter("summary.unread")).toHaveTextContent("0")
+    expect(
+      screen.queryByRole("button", {
+        name: "siteAnnouncements:actions.markRead",
+      }),
+    ).toBeNull()
+  })
+
+  it("reports a mark-read failure and lets the user retry on the same card", async () => {
+    const user = userEvent.setup()
     render(<SiteAnnouncementsPage />)
 
-    await screen.findByRole("heading", {
-      level: 3,
-      name: "Full maintenance window",
+    const [button] = await screen.findAllByRole("button", {
+      name: "siteAnnouncements:actions.markRead",
     })
-    await user.click(
-      screen.getAllByRole("button", {
-        name: "siteAnnouncements:actions.markRead",
-      })[0]!,
-    )
+    sendSiteAnnouncementsMessageMock
+      .mockResolvedValueOnce({ success: false, error: "mark rejected" })
+      .mockResolvedValueOnce({ success: true })
+    await user.click(button!)
     expectMarkReadAnalyticsStarted()
 
     await waitFor(() => {
@@ -839,6 +851,11 @@ describe("SiteAnnouncementsPage", () => {
         { errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown },
       )
     })
+    expect(button).toBeEnabled()
+    expect(getOverviewCounter("summary.unread")).toHaveTextContent("1")
+    await user.click(button!)
+    expect(getOverviewCounter("summary.unread")).toHaveTextContent("0")
+    expect(button).not.toBeInTheDocument()
   })
 
   it("shows a toast when the initial announcement load fails", async () => {

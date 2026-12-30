@@ -113,7 +113,6 @@ describe("useVerificationDialogState", () => {
       await result.current.loadVerificationHistory({
         apiType: API_TYPES.ANTHROPIC,
         onResolvedModelId,
-        shouldApplySummaryToProbes: () => false,
       })
     })
 

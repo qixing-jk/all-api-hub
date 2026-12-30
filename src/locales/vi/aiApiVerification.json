@@ -181,6 +181,8 @@
       "clear": "Xóa lịch sử",
       "lastVerified": "Lần kiểm tra gần nhất",
       "previousResult": "Lần trước: {{result}}",
+      "previousTargetError": "Lỗi từ mô hình hoặc khóa khác",
+      "sharedAcrossKeys": "Các khóa dùng chung lịch sử của mô hình này.",
       "storage": {
         "context": "Lịch sử giữ kết quả đo, không giữ chi tiết từng yêu cầu.",
         "drawing": "Lịch sử không giữ bản vẽ hoặc chi tiết thực thi.",
