@@ -27,6 +27,28 @@ import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
 import { render, screen } from "~~/tests/test-utils/render"
 
 describe("credential financial details", () => {
+  it("labels a refresh error separately from the retained observation", async () => {
+    render(
+      <ApiCredentialProfileTelemetryDetails
+        snapshot={{
+          schemaVersion: 2,
+          health: { status: SiteHealthStatus.Warning },
+          lastSyncTime: 2000,
+          lastError: "The sandbox was not found",
+          attempts: [],
+          facts: {},
+        }}
+        missingTelemetryValue="Not reported"
+      />,
+    )
+
+    const error = await screen.findByRole("alert")
+    expect(error).toHaveTextContent(
+      "apiCredentialProfiles:telemetry.messages.refreshFailed",
+    )
+    expect(error).toHaveTextContent("The sandbox was not found")
+  })
+
   it.each([
     { hour: 17, text: "Resets in 2h 30m", exact: "11/28/2026, 5:00:00 PM" },
     { hour: 14, text: "Waiting for reset", exact: "11/28/2026, 2:00:00 PM" },
@@ -178,8 +200,9 @@ describe("credential financial details", () => {
         />
       </I18nextProvider>,
     )
-    const retainedNotice = (await screen.findByText("Last known"))
-      .parentElement!
+    const retainedNotice = await screen.findByRole("group", {
+      name: "Last known",
+    })
     expect(within(retainedNotice).getByRole("time")).toHaveAttribute(
       "datetime",
       "1970-01-01T00:00:01.000Z",
@@ -385,9 +408,9 @@ describe("credential financial details", () => {
       />,
     )
     expect(
-      await screen.findByText(
-        "apiCredentialProfiles:telemetry.balanceSemantics.stale",
-      ),
+      await screen.findByRole("group", {
+        name: "apiCredentialProfiles:telemetry.balanceSemantics.stale",
+      }),
     ).toBeVisible()
     expect(
       document.querySelector('time[datetime="1970-01-01T00:00:01.000Z"]'),
@@ -432,9 +455,9 @@ describe("credential financial details", () => {
       />,
     )
     expect(
-      await screen.findByText(
-        "apiCredentialProfiles:telemetry.balanceSemantics.stale",
-      ),
+      await screen.findByRole("group", {
+        name: "apiCredentialProfiles:telemetry.balanceSemantics.stale",
+      }),
     ).toBeVisible()
     expect(
       document.querySelector('time[datetime="1970-01-01T00:00:01.000Z"]'),

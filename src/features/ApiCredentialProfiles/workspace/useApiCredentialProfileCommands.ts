@@ -69,6 +69,13 @@ const apiCredentialProfilesRefreshSurface =
   PRODUCT_ANALYTICS_SURFACE_IDS.OptionsApiCredentialProfilesRowActions
 const optionsEntrypoint = PRODUCT_ANALYTICS_ENTRYPOINTS.Options
 
+class TelemetryRefreshSnapshotError extends Error {
+  constructor(readonly snapshot: ApiCredentialTelemetrySnapshot) {
+    super("Telemetry refresh returned endpoint errors")
+    this.name = "TelemetryRefreshSnapshotError"
+  }
+}
+
 const analyticsApiTypeByVerificationApiType: Record<
   ApiVerificationApiType,
   ProductAnalyticsApiType
@@ -336,19 +343,35 @@ export function useApiCredentialProfileCommands({
       ])
       try {
         const refreshPromise = refreshApiCredentialProfileTelemetry(profile.id)
-        await toast.promise(refreshPromise, {
-          loading: t("apiCredentialProfiles:telemetry.messages.refreshing"),
-          success: t("apiCredentialProfiles:telemetry.messages.refreshed"),
-          error: (error) => {
-            if (error instanceof TelemetryRefreshSupersededError)
-              return t(
-                "apiCredentialProfiles:telemetry.messages.refreshSuperseded",
-              )
-            logger.warn("Telemetry refresh failed", error)
-            return t("apiCredentialProfiles:telemetry.messages.refreshFailed")
-          },
+        const feedbackPromise = refreshPromise.then((snapshot) => {
+          if (snapshot.lastError) {
+            throw new TelemetryRefreshSnapshotError(snapshot)
+          }
+          return snapshot
         })
-        const snapshot = await refreshPromise
+        let snapshot: ApiCredentialTelemetrySnapshot
+        try {
+          await toast.promise(feedbackPromise, {
+            loading: t("apiCredentialProfiles:telemetry.messages.refreshing"),
+            success: t("apiCredentialProfiles:telemetry.messages.refreshed"),
+            error: (error) => {
+              if (error instanceof TelemetryRefreshSupersededError)
+                return t(
+                  "apiCredentialProfiles:telemetry.messages.refreshSuperseded",
+                )
+              if (error instanceof TelemetryRefreshSnapshotError) {
+                logger.warn("Telemetry refresh returned endpoint errors")
+              } else {
+                logger.warn("Telemetry refresh failed", error)
+              }
+              return t("apiCredentialProfiles:telemetry.messages.refreshFailed")
+            },
+          })
+          snapshot = await refreshPromise
+        } catch (error) {
+          if (!(error instanceof TelemetryRefreshSnapshotError)) throw error
+          snapshot = error.snapshot
+        }
         const insights = getApiCredentialTelemetryAnalyticsInsights(
           snapshot,
           profile.telemetryConfig,

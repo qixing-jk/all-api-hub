@@ -1,4 +1,5 @@
 import type { TFunction } from "i18next"
+import { History, TriangleAlert } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 import { DateTime } from "~/components/DateTime"
@@ -68,13 +69,21 @@ function BalanceObservationNotice({
   t: TFunction
 }) {
   if (balance.status !== OBSERVATION_STATUSES.Stale) return null
+  const staleLabel = t("apiCredentialProfiles:telemetry.balanceSemantics.stale")
   return (
-    <span className="text-warning-text">
-      <span>{t("apiCredentialProfiles:telemetry.balanceSemantics.stale")}</span>{" "}
+    <span
+      role="group"
+      aria-label={staleLabel}
+      title={staleLabel}
+      className="inline-flex items-center gap-1 text-3xs text-warning-text"
+    >
+      <History aria-hidden="true" className="size-3 shrink-0" />
       {balance.observedAt !== undefined ? (
         <DateTime
           value={new Date(balance.observedAt)}
           mode={TIME_DISPLAY_MODES.Relative}
+          label={staleLabel}
+          className="text-3xs font-normal text-warning-text"
         />
       ) : null}
     </span>
@@ -280,10 +289,25 @@ export function ApiCredentialProfileTelemetryDetails({
             )}
           </span>
         ) : null}
-        {snapshot?.lastError ? (
-          <span className="text-warning-text">{snapshot.lastError}</span>
-        ) : null}
       </div>
+      {snapshot?.lastError ? (
+        <div
+          role="alert"
+          className="mt-density-1 flex items-start gap-1 border-t border-border-subtle pt-density-1 text-xs text-warning-text"
+        >
+          <TriangleAlert
+            aria-hidden="true"
+            className="mt-0.5 size-3.5 shrink-0"
+          />
+          <p className="min-w-0 break-words">
+            <span className="font-medium">
+              {t("apiCredentialProfiles:telemetry.messages.refreshFailed")}
+            </span>
+            {": "}
+            {snapshot.lastError}
+          </p>
+        </div>
+      ) : null}
     </>
   )
 }
