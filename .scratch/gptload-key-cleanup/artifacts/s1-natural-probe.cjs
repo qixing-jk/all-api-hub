@@ -126,5 +126,15 @@ const os = require("os"),
     workspaceRemoved = true
   }
   if (childResult?.error) throw childResult.error
+  if (
+    childResult?.code !== null &&
+    childResult?.code !== undefined &&
+    childResult.code !== 0
+  )
+    throw new Error(
+      `gpt-load exited before probe completion with code ${childResult.code}`,
+    )
+  if (!artifact?.ready)
+    throw new Error("gpt-load did not become ready before the probe deadline")
   console.log(JSON.stringify({ ...artifact, workspaceRemoved }, null, 2))
 })()
