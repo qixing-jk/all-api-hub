@@ -1,57 +1,36 @@
-# Local acceptance and branch handoff
+# Site announcement checks · Local acceptance
 
 ## Outcome
 
-The local branch contains the selected solution B, a status rail with a side drawer, and the subsequent recovery fixes. The user-visible flow lets a person see counts by outcome, inspect failure reasons, distinguish unsupported sites, open the relevant account or original site, and retry one or more failed sources. Failed-source cached announcements are labelled in the all-sites view.
+**PASS for the whole local task under the 2026-12-31 acceptance guidance.** The [original complaint](reviews/s2-visual-review-r1.md) was that the aggregate warning left users to find and handle failures one site at a time. In the selected design B, users can open the results drawer from the status rail, distinguish failed and unsupported sources, see why a check failed and retry one or more failures. The R3 code and visual reviews both passed their respective increments.
 
-This is an incremental local handoff, not a full real-site acceptance. Do not infer successful outbound requests or successful real login-return recovery from the controlled evidence.
+## Live-site coverage
+
+**Live announcement retrieval was untested.** The [recorded Edge visit](r2/handoff.md) to `https://api.zzzcoding.org` ended with `net::ERR_CONNECTION_CLOSED`. In the coordinator’s 2026-12-31 curl recheck, TLS handshakes did not complete for `api.zzzcoding.org` or `api666.zzzcoding.org`. These observations establish only the connection results. The cause is unknown.
+
+The isolated fixture had an empty token and made no upstream request in that attempt. No usable live test account was available. Live announcement retrieval, retry after returning from a real sign-in, and the ordering of live requests remain untested. The [sign-in screenshot](r3/visual/login.png) shows only the account settings entry point.
+
+The original task concerns understanding and acting on check results. With no usable live setup, the existing reviews and controlled observations below establish that workflow. The earlier overall ratings reflected missing live coverage. Under the 2026-12-31 guidance, this limit on live coverage does not affect acceptance of the workflow.
 
 ## Scope and history
 
-- Worktree: `G:/Development_Data/WorkSpaces/orca/all-api-hub/announce-check-drawer`
-- Branch: `qixing-jk/announce-check-drawer`
-- Intended base and merge base: `5b5b87f34b5fa4f90703acd5a42eff74442d952e`
-- Code candidate: `e377ed68b6e0f2027a9ba7dca4fbc0dff46038d6`
-- Existing evidence handoff: `18d0d1d2ef97f5248eed519d86b713d25052e8a6`
-- Branch commits remain grouped by feature, recovery correction, scoped-cache correction, and evidence handoff. No history rewrite was needed.
-- The branch name is retained as supplied for this worktree. It is descriptive of the delivered feature.
-- No push, PR creation, or merge was performed.
+- Worktree and branch — `G:/Development_Data/WorkSpaces/orca/all-api-hub/announce-check-drawer` on `qixing-jk/announce-check-drawer`
+- Intended base and merge base — `5b5b87f34b5fa4f90703acd5a42eff74442d952e`
+- Final code — `e377ed68b6e0f2027a9ba7dca4fbc0dff46038d6`
+- Evidence revision — `cafaaa6b23ce00bc68368c84a15305dc383a937b`. Both probe launch records identify this revision and the same build manifest (`fc628e89f0b780db3cb8f2a650dc0bd29d9d42a27a4375801e79d30981401a2d`).
+- The [evidence handoff](r2/handoff.md) was updated at `18d0d1d2ef`. The initial S3 documents followed at `82759c26e4`. All changes after the final code through that point were confined to `.scratch/`. This revision also changes only local documents.
 
-## Validation evidence
+## Review and validation evidence
 
-Existing final-build evidence is retained in `r3/` and binds the production build, E2E, controlled timing and batch probes to code revision `cafaaa6b23ce00bc68368c84a15305dc383a937b`. The later existing commit `18d0d1d2ef` changes only the evidence handoff document, not executable code.
+- [R3 code review](reviews/s2-code-review-r3.md) — all three R2 findings resolved, with no remaining code defect reported. Same-site source groups retain their selection and read scope after reordering. Failed sources’ cached announcements are labelled in All sites. A failed account read preserves cached status without marking every source unavailable.
+- [R3 visual review](reviews/s2-visual-review-r3.md) — the controlled UI increment passed. The report retains its historical overall rating. Compare the [old summary](artifacts/before-all.png) with the [status rail](r3/visual/current-all-sites.png) and [failure drawer](r3/visual/current-single-failed.png). The [site selector](r3/visual/current-dropdown-zzzcoding.png) distinguishes namesakes by domain. The [cache labels](r3/visual/current-all-sites-failed-cache.png) identify stale results. The [unsupported view](r3/visual/current-single-unsupported-banner.png) offers a site link. See also the [narrow dark view](r3/visual/after-narrow-dark.png).
+- [Recorded checks](r2/handoff.md) — Vitest passed 243 tests across 21 files. Compilation, translation extraction and the [production build](r3/build-final-head.log) passed. [R2 Playwright](r2/e2e.log) had 9 passes and 3 failures. The [final run](r3/e2e-final-head.log) passed 12/12 including one build setup and 11 Chromium tests. The BrowserApi context warning remained.
+- [Controlled batch and single retries](r3/probe-batch-final-head/events.jsonl) — 12 of 13 failed sources recovered on the first pass. An injected 522 left one failure. Retrying it yielded 13 successes after reopening. With the fixture reset, a single retry requested only `acc-err-3` and left the other 12 failures intact after reopening.
+- [Controlled timing](r2/r3-final-head/events.jsonl) — same entry and `acc-err-3` input. With the alarm first, the overlapping manual check showed a busy message. Retrying after the first response produced a second successful request. With the manual check first, the alarm arrived during the request and only one request ran. Both orders persisted success for the target and showed 12 remaining failures after reopening.
 
-- Targeted E2E: 12 passed in `r3/e2e-final-head.log`.
-- Targeted Vitest rerun during this handoff: 21 files and 243 tests passed.
-- Controlled timing and post-reopen readback: `r3/timing-final-head.log` and the linked structured event log in `r2/handoff.md`.
-- Controlled batch and single-source recovery: `r3/batch-final-head.log` and the linked event log in `r2/handoff.md`.
-- Visual review R3: `reviews/s2-visual-review-r3.md` reports the controlled visual increment PASS and the overall item NEEDS_FIX only because the real-site evidence is missing.
-- The final proposal and acceptance Markdown links were checked against local files and resolved successfully.
+## Scratch evidence and publication
 
-The controlled timing and batch scenarios use synthetic accounts and injected results. They verify application behavior and persistence under those fixtures. They do not verify that the real site can be reached or that a real authenticated user can complete the flow.
-
-## Open gap
-
-The site `https://api.zzzcoding.org` returned `net::ERR_CONNECTION_CLOSED` during the recorded real-site attempt, and the isolated test fixture had an empty token. There was no usable real account. Real outbound announcement retrieval and a real login-return retry therefore remain unverified. The orchestrator's same-day TLS recheck also found both checked domains could not complete their handshake, as supplied in the task context.
-
-When the site and a usable account are available, independently verify a real outbound check and a login-return followed by a retry. Record actual requests and persisted readback. Keep fixture evidence labelled as controlled evidence. Until then, the whole item remains incomplete even though the controlled UI and recovery increment passed.
-
-## Review evidence and remaining independent review
-
-The supplied task context says the R3 code review (`ctx_1060ad04bdda`) found the three R2 Should-Fix items resolved and no remaining defects. In this worktree, `reviews/` contains code-review R1 and R2 reports and visual-review R1, R2 and R3 reports, but no R3 code-review report or report carrying that context ID. The claim is preserved as coordinator-supplied context and is not represented here as a locally inspected report.
-
-No new executable changes were made during this local S3 handoff. The two handoff documents added here have not received an independent review. If they are revised, their claims should be checked against the evidence links before any external use. The real-site behavior remains the substantive independent acceptance gap.
-
-## Scratch evidence disposition
-
-- Keep the untracked `r3/` final build logs, E2E logs, structured timing and batch evidence, screenshots, and probe sources for review. They are the only local evidence tying the controlled scenarios to the final code revision.
-- Keep the untracked `reviews/` reports, including earlier review rounds, because they document findings, remediation history, and the unresolved real-site limitation.
-- Keep the untracked `r2/` fixtures, run scripts, probe outputs, and old logs for now. They include historical failure and before/after context, and some logs are referenced by review reports. No cleanup was performed because these materials have not been fully reconciled for redundant or superseded copies.
-- Ignored build and capture logs and the ignored `artifacts/` directory were left unchanged. No scratch evidence was moved to another worktree.
-- PID `329600` was not touched. The isolated browser processes listed in the existing handoff had recorded normal shutdown and no remaining listener. No isolated browser was launched for this S3 handoff.
-
-## Documentation and owner decision
-
-This handoff adds no Chinese page under `docs/docs/`, so no `en/` or `ja/` page translation is needed for this change. Existing UI translation resources are part of the code change and include English and Japanese resources.
-
-Recommendation: keep the branch local and do not publish it as fully accepted while real-site evidence is unavailable. The local proposal is available in `local-proposal.md`. The owner retains the decision whether and when to publish; no publication is authorized or performed here.
+- Keep the tracked handoff, [local proposal](local-proposal.md) and [copy-ready PR draft](pr-draft.md) with this acceptance record. The revised S3 text is ready for independent review.
+- Retain the local `reviews/`, `r3/`, `r2/` and `artifacts/` evidence, logs and capture scripts in this worktree for review. The independent reviews, screenshots and raw logs are local only. No evidence was moved or deleted.
+- The [browser cleanup record](r2/handoff.md) covers the earlier isolated instances. This S3 revision launched no browser and left PID `329600` untouched.
+- No public documentation changed. The branch includes localized UI copy. Publication remains the owner’s decision. No push, PR creation or merge was performed.
