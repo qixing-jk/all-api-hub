@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next"
 import { DateTime } from "~/components/DateTime"
 import { useSiteLimitSummary } from "~/components/SiteRequestFeedback"
 import { Card, CardContent, CardFooter } from "~/components/ui"
+import { countAutoCheckinResults } from "~/features/AutoCheckin/utils/autoCheckin"
 import {
   AUTO_CHECKIN_RUN_RESULT,
   CHECKIN_RESULT_STATUS,
@@ -89,68 +90,57 @@ export default function StatusCard({
   })
   const limited = deadlines.length
   const { cooling, expired } = useSiteLimitSummary(deadlines)
-  const derivedSuccess = accountResults.filter(
-    (r) => r.status === CHECKIN_RESULT_STATUS.SUCCESS,
-  ).length
-  const derivedAlreadyChecked = accountResults.filter(
+  const displayCounts = countAutoCheckinResults(accountResults)
+  const recordedAlreadyChecked = accountResults.filter(
     (r) => r.status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED,
   ).length
-  const derivedFailed = accountResults.filter(
-    (r) => r.status === CHECKIN_RESULT_STATUS.FAILED,
-  ).length
-  const derivedUncertain = accountResults.filter(
-    (r) => r.status === CHECKIN_RESULT_STATUS.UNCERTAIN,
-  ).length
-  const derivedSkipped =
-    accountResults.length -
-    derivedSuccess -
-    derivedAlreadyChecked -
-    derivedFailed -
-    derivedUncertain
-
-  const summary = status.summary ?? {
-    totalEligible: accountResults.length,
-    executed: accountResults.length,
-    successCount: derivedSuccess,
-    alreadyCheckedCount: derivedAlreadyChecked,
-    failedCount: derivedFailed,
-    uncertainCount: derivedUncertain,
-    skippedCount: Math.max(derivedSkipped, 0),
-    needsRetry: false,
-  }
+  const reclassifiedSkips =
+    displayCounts.alreadyChecked - recordedAlreadyChecked
+  // Older result payloads may contain unknown statuses. Keep counting those as
+  // not executed in the status card's fallback.
+  const fallbackSkipped =
+    displayCounts.total -
+    displayCounts.success -
+    displayCounts.alreadyChecked -
+    displayCounts.failed -
+    displayCounts.uncertain
+  const summary = status.summary
+  const summaryAlreadyChecked =
+    summary?.alreadyCheckedCount ?? recordedAlreadyChecked
 
   const onlyLimited =
     status.lastRunResult === AUTO_CHECKIN_RUN_RESULT.FAILED &&
     limited > 0 &&
-    limited === summary.failedCount &&
-    !summary.uncertainCount
+    limited === (summary ? summary.failedCount : displayCounts.failed) &&
+    !(summary ? summary.uncertainCount : displayCounts.uncertain)
   const summaryItems = [
     {
       label: t("status.summary.eligible"),
-      value: summary.totalEligible ?? accountResults.length,
+      value: summary?.totalEligible ?? displayCounts.total,
     },
     {
       label: t("status.summary.executed"),
-      value: summary.executed ?? accountResults.length,
+      value: summary?.executed ?? displayCounts.total,
     },
     {
       label: t("status.summary.success"),
       value:
-        status.summary?.successCount == null
-          ? derivedSuccess
-          : Math.max(
-              summary.successCount -
-                (summary.alreadyCheckedCount ?? derivedAlreadyChecked),
-              0,
-            ),
+        summary?.successCount == null
+          ? displayCounts.success
+          : Math.max(summary.successCount - summaryAlreadyChecked, 0),
     },
     {
       label: t("status.summary.alreadyChecked"),
-      value: summary.alreadyCheckedCount ?? derivedAlreadyChecked,
+      value: summary
+        ? summaryAlreadyChecked + reclassifiedSkips
+        : displayCounts.alreadyChecked,
     },
     {
       label: t("status.summary.failed"),
-      value: Math.max(0, (summary.failedCount ?? derivedFailed) - limited),
+      value: Math.max(
+        0,
+        (summary?.failedCount ?? displayCounts.failed) - limited,
+      ),
     },
     ...(cooling
       ? [{ label: t("common:siteWait.limited"), value: cooling }]
@@ -160,11 +150,15 @@ export default function StatusCard({
       : []),
     {
       label: t("status.summary.uncertain"),
-      value: summary.uncertainCount ?? derivedUncertain,
+      value: summary?.uncertainCount ?? displayCounts.uncertain,
     },
     {
       label: t("status.summary.skipped"),
-      value: summary.skippedCount ?? derivedSkipped,
+      value: Math.max(
+        (summary?.skippedCount ?? fallbackSkipped) -
+          (summary ? reclassifiedSkips : 0),
+        0,
+      ),
     },
   ]
 
