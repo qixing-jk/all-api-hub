@@ -1,21 +1,29 @@
-import { RefreshCw, ShieldAlert } from "lucide-react"
-import { useMemo, useState } from "react"
+import {
+  ArrowLeft,
+  ChevronDown,
+  ListFilter,
+  RefreshCw,
+  Search,
+  TriangleAlert,
+  type LucideIcon,
+} from "lucide-react"
+import { useId, useMemo, useRef, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
 import {
   Button,
   InlineMessage,
-  Input,
   Sheet,
   SheetContent,
   SheetDescription,
   SheetHeader,
   SheetTitle,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
 } from "~/components/ui"
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "~/components/ui/collapsible"
 import { cn } from "~/lib/utils"
 import type {
   SiteAnnouncementRecord,
@@ -23,13 +31,29 @@ import type {
 } from "~/types/siteAnnouncements"
 
 import { classifyAnnouncementCheckFailure } from "../checkResultClassification"
+import {
+  checkGroupOrder,
+  countCheckResultFilters,
+  countCheckSiteTypes,
+  defaultCheckResultFilters,
+  failureReasons,
+  filterCheckResults,
+  groupCheckFailures,
+  groupCheckResults,
+  type CheckGroup,
+  type CheckResultFilters,
+} from "../checkResults"
 import { buildSiteOptions } from "../utils"
+import {
+  AnnouncementCheckFilters,
+  checkFailureIcons,
+  checkGroupIcons,
+  useCheckResultLabels,
+} from "./AnnouncementCheckFilters"
 import { AnnouncementCheckRow } from "./AnnouncementCheckRow"
 
 type Site = SiteAnnouncementStatusView
-type DrawerTab = "failed" | "unsupported" | "healthy" | "never"
-const reasons = ["auth", "retry", "unknown"] as const
-type Filter = "all" | (typeof reasons)[number]
+const healthyPreviewSize = 8
 
 interface Props {
   status: Site[]
@@ -41,6 +65,92 @@ interface Props {
   onRetryAccounts: (sites: Site[]) => Promise<void>
   onViewHistory: (siteKey: string) => void
   onBack?: () => void
+}
+
+/** Render one accessible status group with a single heading and disclosure control. */
+function ResultGroup({
+  label,
+  count,
+  icon: [Icon, tone],
+  summary,
+  collapsedContent,
+  action,
+  open,
+
+  onOpenChange,
+  child = false,
+  children,
+}: {
+  label: string
+  count: number
+  icon: readonly [LucideIcon, string]
+  summary?: ReactNode
+  collapsedContent?: ReactNode
+  action?: ReactNode
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  child?: boolean
+  children: ReactNode
+}) {
+  const Heading = child ? "h4" : "h3"
+  return (
+    <Collapsible asChild open={open} onOpenChange={onOpenChange}>
+      <section
+        className={
+          child
+            ? "border-t border-border"
+            : "rounded-lg border border-border bg-background"
+        }
+      >
+        <div
+          className={cn(
+            "flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-density-2",
+            child
+              ? "bg-surface-subtle"
+              : "rounded-lg data-[open=true]:rounded-b-none",
+          )}
+          data-open={open}
+        >
+          <Heading className="min-w-0 flex-1 basis-40">
+            <CollapsibleTrigger className="group flex w-full items-center gap-2 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-ring">
+              <Icon
+                className={cn("shrink-0", child ? "size-3.5" : "size-4", tone)}
+                aria-hidden="true"
+              />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span
+                  className={cn(
+                    "flex flex-wrap items-center gap-2 font-semibold",
+                    child ? "text-xs" : "text-sm",
+                  )}
+                >
+                  <span>{label}</span>{" "}
+                  <span className="rounded-full bg-muted px-1.5 text-xs font-medium text-muted-foreground tabular-nums">
+                    {count}
+                  </span>
+                </span>
+                {summary && (
+                  <span className="text-xs font-normal wrap-anywhere text-muted-foreground">
+                    {summary}
+                  </span>
+                )}
+              </span>
+              <ChevronDown
+                className="size-4 shrink-0 text-muted-foreground group-data-[state=closed]:-rotate-90"
+                aria-hidden="true"
+              />
+            </CollapsibleTrigger>
+          </Heading>
+          {action}
+        </div>
+        {open ? (
+          <CollapsibleContent>{children}</CollapsibleContent>
+        ) : (
+          collapsedContent
+        )}
+      </section>
+    </Collapsible>
+  )
 }
 
 /** Status metrics use source counts. The announcement feed and its read actions use site groups. */
@@ -55,91 +165,82 @@ export function SiteAnnouncementsCheckStatus({
   onViewHistory,
   onBack,
 }: Props) {
-  const { t } = useTranslation("siteAnnouncements")
+  const { t, i18n } = useTranslation("siteAnnouncements")
+  const labels = useCheckResultLabels()
   const [open, setOpen] = useState(false)
-  const [tab, setTab] = useState<DrawerTab>("failed")
-  const [filter, setFilter] = useState<Filter>("all")
-  const [query, setQuery] = useState("")
-  const sites = useMemo(
-    () => ({
-      failed: status.filter((s) => s.status === "error"),
-      unsupported: status.filter((s) => s.status === "unsupported"),
-      healthy: status.filter((s) => s.status === "success"),
-      never: status.filter((s) => s.status === "never"),
-    }),
-    [status],
+  const resultsRef = useRef<HTMLDivElement>(null)
+  const [filters, setFilters] = useState(defaultCheckResultFilters)
+  const [disclosures, setDisclosures] = useState<
+    Partial<Record<CheckGroup | (typeof failureReasons)[number], boolean>>
+  >({})
+  const [showAllHealthy, setShowAllHealthy] = useState(false)
+  const entryGroup = useRef<CheckGroup | undefined>(undefined)
+  const groupNodes = useRef<Partial<Record<CheckGroup, HTMLDivElement | null>>>(
+    {},
   )
-  const groups = useMemo(() => {
-    const result: { [key in Exclude<Filter, "all">]: Site[] } = {
-      auth: [],
-      retry: [],
-      unknown: [],
-    }
-    for (const site of sites.failed)
-      result[classifyAnnouncementCheckFailure(site.lastError)].push(site)
-    return result
-  }, [sites])
+  const scopeTitle = useId()
+  const sites = useMemo(() => groupCheckResults(status), [status])
+  const failures = useMemo(() => groupCheckFailures(sites.failed), [sites])
   const history = useMemo(() => {
-    const byKey = new Map<
-      string,
-      { value: string; announcementCount: number }
-    >()
+    const byKey = new Map<string, ReturnType<typeof buildSiteOptions>[number]>()
     for (const option of buildSiteOptions(records, status)) {
       for (const key of option.sourceKeys ?? [option.value])
         byKey.set(key, option)
     }
     return byKey
   }, [records, status])
-  const categories = {
-    auth: t("checkResults.categories.auth"),
-    retry: t("checkResults.categories.retry"),
-    unknown: t("checkResults.categories.unknown"),
-  }
-  const labels = {
-    failed: t("checkResults.failed"),
-    unsupported: t("checkResults.unsupported"),
-    healthy: t("checkResults.healthy"),
-    never: t("checkResults.never"),
-  }
-  const tabs: DrawerTab[] = ["failed", "unsupported", "healthy"]
-  if (sites.never.length || tab === "never") tabs.push("never")
-  const recoverable = groups.retry.filter((site) => !site.unavailable)
-  const changeTab = (next: DrawerTab) => {
-    setTab(next)
-    setFilter("all")
-    setQuery("")
-  }
-  const show = (next: DrawerTab) => {
-    changeTab(next)
+  const cachedCount = (site: Site) =>
+    history.get(site.siteKey)?.announcementCount ?? 0
+  const compare = useMemo(
+    () => new Intl.Collator(i18n.language).compare,
+    [i18n.language],
+  )
+  const activeCount = countCheckResultFilters(filters)
+  const hasCriteria = activeCount > (filters.sort ? 1 : 0)
+  const matching = open
+    ? filterCheckResults(
+        status,
+        filters,
+        cachedCount,
+        (reason) => labels.details[reason],
+        compare,
+      )
+    : []
+  const visible = groupCheckResults(matching)
+  const visibleFailures = groupCheckFailures(visible.failed)
+  const retryable = visibleFailures.retry.filter((site) => !site.unavailable)
+  const recoverable = failures.retry.filter((site) => !site.unavailable)
+  const show = (target?: CheckGroup) => {
+    entryGroup.current = target
+    setFilters(defaultCheckResultFilters)
+    setDisclosures(target ? { [target]: true } : {})
+    setShowAllHealthy(false)
     setOpen(true)
   }
-  const matches = (site: Site) =>
-    [site.siteName, site.baseUrl, site.siteType].some((value) =>
-      value.toLowerCase().includes(query.trim().toLowerCase()),
-    )
-  const visible =
-    tab === "failed"
-      ? reasons.flatMap((reason) =>
-          filter === "all" || filter === reason
-            ? groups[reason].filter(matches)
-            : [],
-        )
-      : sites[tab].filter(matches)
-  const renderSite = (site: Site, drawer: boolean) => {
+  const changeFilters = (next: CheckResultFilters) => {
+    // Reveal newly matching sources. A sort-only change keeps manual disclosures.
+    if (filters.sort === next.sort || next === defaultCheckResultFilters) {
+      setDisclosures({})
+    }
+    if (resultsRef.current) resultsRef.current.scrollTop = 0
+    setFilters(next)
+  }
+  const renderSite = (site: Site, grouped: boolean) => {
     const group = history.get(site.siteKey)
     return (
       <AnnouncementCheckRow
         key={site.siteKey}
         site={site}
         categoryLabel={
-          categories[classifyAnnouncementCheckFailure(site.lastError)]
+          labels.reasons[classifyAnnouncementCheckFailure(site.lastError)]
         }
+        grouped={grouped}
         disabled={isChecking}
         checking={!!checkingKeys?.includes(site.siteKey)}
-        cached={group?.announcementCount ?? 0}
+        cached={cachedCount(site)}
         onCheck={() => void onRetryAccounts([site])}
         onHistory={
-          drawer && group
+          grouped && group
             ? () => {
                 setOpen(false)
                 onViewHistory(group.value)
@@ -153,20 +254,192 @@ export function SiteAnnouncementsCheckStatus({
     ? t("checkResults.checking", { count: checkingKeys.length })
     : feedback
   const message = progress && (
-    <InlineMessage className="mb-density-2" tone="info">
-      {progress}
-    </InlineMessage>
+    <InlineMessage tone="info">{progress}</InlineMessage>
   )
-  const batch = (rows: Site[], label: string) => (
+  const batch = (rows: Site[], label: string, icon = false) => (
     <Button
       variant="outline"
       size="xs"
       disabled={isChecking || !rows.some((site) => !site.unavailable)}
       onClick={() => void onRetryAccounts(rows)}
+      leftIcon={
+        icon ? (
+          <RefreshCw className="size-3.5 text-warning-indicator" />
+        ) : undefined
+      }
+      className="h-auto min-h-(--density-control-xs) whitespace-normal"
     >
       {label} ({rows.length})
     </Button>
   )
+  const failureSummary = (groups: ReturnType<typeof groupCheckFailures>) =>
+    failureReasons
+      .filter((reason) => groups[reason].length)
+      .map((reason) => `${groups[reason].length} ${labels.reasons[reason]}`)
+      .join(" · ")
+  const hints = {
+    auth: t("checkResults.authHint"),
+    retry:
+      retryable.length > 0
+        ? t("checkResults.retryHint", { count: retryable.length })
+        : undefined,
+    unknown: labels.details.unknown,
+  }
+  const renderGroup = (key: CheckGroup) => {
+    const rows = visible[key]
+    if (!rows.length) return null
+
+    const expanded = disclosures[key] ?? (key === "failed" || hasCriteria)
+    const canExpandHealthy =
+      key === "healthy" && activeCount === 0 && rows.length > healthyPreviewSize
+    const shown =
+      canExpandHealthy && !showAllHealthy
+        ? rows.slice(0, healthyPreviewSize)
+        : rows
+
+    const unchecked =
+      key === "never" ? rows.filter((site) => !site.unavailable) : []
+    const breakdown = key === "healthy" ? countCheckSiteTypes(rows) : []
+    const unavailableCount =
+      key === "healthy" ? rows.filter((site) => site.unavailable).length : 0
+    const summary = {
+      healthy: breakdown.length > 0 && (
+        <>
+          {breakdown
+            .slice(0, 3)
+            .map(([type, count]) => `${type} ${count}`)
+            .join(" · ")}
+          {breakdown.length > 3 && (
+            <>
+              {" "}
+              · {t("checkResults.otherTypes", { count: breakdown.length - 3 })}
+            </>
+          )}
+          {unavailableCount > 0 && (
+            <>
+              {" "}
+              ·{" "}
+              <TriangleAlert
+                className="inline size-3 text-warning-indicator"
+                aria-hidden="true"
+              />{" "}
+              {t("checkResults.unavailableCount", { count: unavailableCount })}
+            </>
+          )}
+        </>
+      ),
+      failed: failureSummary(visibleFailures),
+      unsupported: t("checkResults.unsupportedSummary"),
+      never: t("checkResults.neverHint"),
+    }[key]
+    return (
+      <div
+        key={key}
+        ref={(node) => {
+          groupNodes.current[key] = node
+        }}
+      >
+        <ResultGroup
+          label={labels.groups[key]}
+          count={rows.length}
+          icon={checkGroupIcons[key]}
+          summary={summary}
+          collapsedContent={
+            key === "healthy" && (
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border px-3 py-density-2 text-xs">
+                {breakdown.map(([type, count]) => (
+                  <span
+                    key={type}
+                    className="rounded-sm bg-muted px-1.5 py-0.5 text-muted-foreground"
+                  >
+                    {type} · {count}
+                  </span>
+                ))}
+                <Button
+                  size="xs"
+                  variant="link"
+                  className="px-0"
+                  onClick={() =>
+                    setDisclosures((current) => ({ ...current, healthy: true }))
+                  }
+                >
+                  {t("checkResults.expandHealthy")} ({rows.length})
+                </Button>
+              </div>
+            )
+          }
+          action={
+            key === "failed" && retryable.length > 0
+              ? batch(retryable, t("checkResults.retryRecoverable"), true)
+              : unchecked.length > 0
+                ? batch(unchecked, t("checkResults.checkGroup"))
+                : undefined
+          }
+          open={expanded}
+          onOpenChange={(value) =>
+            setDisclosures((current) => ({ ...current, [key]: value }))
+          }
+        >
+          {key === "failed" ? (
+            failureReasons.map((reason) => {
+              const group = visibleFailures[reason]
+              return (
+                group.length > 0 && (
+                  <ResultGroup
+                    key={reason}
+                    child
+                    open={disclosures[reason] ?? true}
+                    onOpenChange={(value) =>
+                      setDisclosures((current) => ({
+                        ...current,
+                        [reason]: value,
+                      }))
+                    }
+                    label={labels.reasons[reason]}
+                    count={group.length}
+                    icon={checkFailureIcons[reason]}
+                    summary={hints[reason]}
+                    action={
+                      reason === "retry" && retryable.length > 0
+                        ? batch(retryable, t("checkResults.retryGroup"), true)
+                        : undefined
+                    }
+                  >
+                    <div className="px-3">
+                      {group.map((site) => renderSite(site, true))}
+                    </div>
+                  </ResultGroup>
+                )
+              )
+            })
+          ) : (
+            <div className="border-t border-border px-3">
+              {key === "unsupported" && (
+                <InlineMessage role="note" size="sm" className="mt-density-2">
+                  {t("checkResults.unsupportedHint")}
+                </InlineMessage>
+              )}
+              {shown.map((site) => renderSite(site, true))}
+              {canExpandHealthy && (
+                <Button
+                  variant="link"
+                  size="xs"
+                  className="my-density-2"
+                  onClick={() => setShowAllHealthy(!showAllHealthy)}
+                >
+                  {showAllHealthy
+                    ? t("checkResults.showFewer")
+                    : t("checkResults.showMore", {
+                        count: rows.length - healthyPreviewSize,
+                      })}
+                </Button>
+              )}
+            </div>
+          )}
+        </ResultGroup>
+      </div>
+    )
+  }
   if (!status.length && !progress) return null
   return (
     <>
@@ -177,8 +450,9 @@ export function SiteAnnouncementsCheckStatus({
           className="mb-density-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface-subtle px-3 py-density-2"
         >
           <div className="flex flex-wrap items-center gap-1 text-sm">
-            {(["healthy", "failed", "unsupported", "never"] as const).map(
-              (key) =>
+            {checkGroupOrder.map((key) => {
+              const [Icon, tone] = checkGroupIcons[key]
+              return (
                 sites[key].length > 0 && (
                   <button
                     key={key}
@@ -191,157 +465,117 @@ export function SiteAnnouncementsCheckStatus({
                         : "text-muted-foreground",
                     )}
                   >
-                    {key === "failed" && (
-                      <ShieldAlert className="mr-1 inline size-3.5" />
-                    )}
-                    {sites[key].length} {labels[key]}
+                    <Icon
+                      className={cn("mr-1 inline size-3.5", tone)}
+                      aria-hidden="true"
+                    />
+                    {sites[key].length} {labels.groups[key]}
                     {key === "failed" && (
                       <span className="text-xs">
                         {" "}
-                        (
-                        {reasons
-                          .filter((reason) => groups[reason].length)
-                          .map(
-                            (reason) =>
-                              groups[reason].length + " " + categories[reason],
-                          )
-                          .join(" · ")}
-                        )
+                        ({failureSummary(failures)})
                       </span>
                     )}
                   </button>
-                ),
-            )}
+                )
+              )
+            })}
           </div>
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-            {recoverable.length > 0 && (
-              <Button
-                size="xs"
-                variant="ghost"
-                className="bg-warning-soft text-warning-soft-foreground"
-                disabled={isChecking}
-                leftIcon={<RefreshCw className="size-3.5" />}
-                onClick={() => void onRetryAccounts(recoverable)}
-              >
-                {t("checkResults.retryRecoverable")} ({recoverable.length})
-              </Button>
-            )}
-            <Button
-              size="xs"
-              variant="outline"
-              onClick={() =>
-                show(tabs.find((key) => sites[key].length) ?? "healthy")
-              }
-            >
+            {recoverable.length > 0 &&
+              batch(recoverable, t("checkResults.retryRecoverable"), true)}
+            <Button size="xs" variant="outline" onClick={() => show()}>
               {t("checkResults.viewResults")}
             </Button>
           </div>
         </div>
       )}
-      {!open && message}
+      {!open && message && <div className="mb-density-2">{message}</div>}
       {selectedSites.length > 0 && (
-        <section className="mb-density-3 border-l-2 border-primary bg-surface-subtle px-3">
+        <section
+          aria-labelledby={scopeTitle}
+          className="mb-density-3 rounded-lg border border-border bg-surface-subtle px-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-x-2 border-b border-border py-density-1">
+            <h2
+              id={scopeTitle}
+              className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"
+            >
+              <ListFilter className="size-3.5" aria-hidden="true" />
+              {t("checkResults.currentSite")}
+            </h2>
+            <Button
+              variant="link"
+              size="xs"
+              leftIcon={<ArrowLeft className="size-3.5" />}
+              onClick={onBack}
+            >
+              {t("checkResults.back")}
+            </Button>
+          </div>
           {selectedSites.map((site) => renderSite(site, false))}
-          <Button variant="link" size="xs" onClick={onBack}>
-            {t("checkResults.back")}
-          </Button>
         </section>
       )}
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent
           side="right"
-          className="w-full gap-0 p-0 sm:max-w-xl"
+          className="w-full gap-0 p-0 sm:max-w-[37.5rem]"
           data-testid="site-announcements-check-drawer"
+          onOpenAutoFocus={(event) => {
+            const target =
+              entryGroup.current && groupNodes.current[entryGroup.current]
+            const trigger =
+              target && target.querySelector<HTMLButtonElement>("h3 button")
+            if (!trigger) return
+            event.preventDefault()
+            trigger.focus({ preventScroll: true })
+            trigger.scrollIntoView?.({ block: "start" })
+          }}
         >
-          <SheetHeader className="border-b border-border pr-12">
+          <SheetHeader className="shrink-0 border-b border-border pr-12">
             <SheetTitle>{t("checkResults.title")}</SheetTitle>
             <SheetDescription>
               {t("checkResults.subtitle", { count: status.length })}
             </SheetDescription>
           </SheetHeader>
-          <Tabs
-            value={tab}
-            onValueChange={(v) => changeTab(v as DrawerTab)}
-            className="flex min-h-0 flex-1 flex-col"
+          <div className="max-h-[50vh] shrink-0 overflow-y-auto">
+            <AnnouncementCheckFilters
+              sites={status}
+              groups={sites}
+              failures={failures}
+              filters={filters}
+              activeCount={activeCount}
+              matchCount={matching.length}
+              onChange={changeFilters}
+            />
+          </div>
+          <div
+            ref={resultsRef}
+            className="min-h-0 flex-1 space-y-density-2 overflow-y-auto bg-surface-subtle px-4 py-density-3"
           >
-            <TabsList variant="line" className="mx-3 shrink-0 flex-wrap gap-1">
-              {tabs.map((key) => (
-                <TabsTrigger className="px-1.5" key={key} value={key}>
-                  {labels[key]} ({sites[key].length})
-                </TabsTrigger>
-              ))}
-            </TabsList>
-            <div className="min-h-0 flex-1 overflow-y-auto px-4" key={tab}>
-              <div className="my-density-2">
-                <Input
-                  type="search"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  onClear={() => setQuery("")}
-                  clearButtonLabel={t("search.clear")}
-                  placeholder={t("checkResults.search")}
-                  aria-label={t("checkResults.search")}
-                  className="[&::-webkit-search-cancel-button]:appearance-none"
-                />
-              </div>
-              {tab === "failed" && sites.failed.length > 0 && (
-                <div className="mb-density-2 space-y-density-2">
-                  <div className="flex flex-wrap gap-1">
-                    {(["all", ...reasons] as const).map(
-                      (reason) =>
-                        (reason === "all" ||
-                          groups[reason].length > 0 ||
-                          filter === reason) && (
-                          <Button
-                            key={reason}
-                            size="xs"
-                            variant={filter === reason ? "secondary" : "ghost"}
-                            aria-pressed={filter === reason}
-                            onClick={() => setFilter(reason)}
-                          >
-                            {reason === "all"
-                              ? t("checkResults.all")
-                              : categories[reason]}{" "}
-                            (
-                            {reason === "all"
-                              ? sites.failed.length
-                              : groups[reason].length}
-                            )
-                          </Button>
-                        ),
-                    )}
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {batch(visible, t("checkResults.retryVisible"))}
-                    {batch(sites.failed, t("checkResults.retryAll"))}
-                  </div>
-                  {recoverable.length > 0 && (
-                    <InlineMessage role="note" size="sm" tone="warning">
-                      {t("checkResults.retryHint", {
-                        count: recoverable.length,
-                      })}
-                    </InlineMessage>
-                  )}
+            {sites.failed.length > 0 &&
+              (!filters.statuses.length ||
+                filters.statuses.includes("failed")) && (
+                <div className="flex flex-wrap gap-2">
+                  {batch(visible.failed, t("checkResults.retryVisible"))}
+                  {batch(sites.failed, t("checkResults.retryAll"))}
                 </div>
               )}
-              {tab === "unsupported" && (
-                <InlineMessage role="note" size="sm" tone="info">
-                  {t("checkResults.unsupportedHint")}
-                </InlineMessage>
-              )}
-              {message}
-              <TabsContent value={tab}>
-                {visible.map((site) => renderSite(site, true))}
-                {!visible.length && (
-                  <InlineMessage role="note" className="my-density-4">
-                    {sites[tab].length
-                      ? t("checkResults.noMatches")
-                      : t("checkResults.empty")}
-                  </InlineMessage>
-                )}
-              </TabsContent>
-            </div>
-          </Tabs>
+            {message}
+            {matching.length > 0 ? (
+              checkGroupOrder.map(renderGroup)
+            ) : (
+              <InlineMessage
+                role="note"
+                icon={<Search className="size-4" />}
+                className="my-density-4 justify-center py-density-4"
+              >
+                {status.length
+                  ? t("checkResults.noMatches")
+                  : t("checkResults.empty")}
+              </InlineMessage>
+            )}
+          </div>
         </SheetContent>
       </Sheet>
     </>

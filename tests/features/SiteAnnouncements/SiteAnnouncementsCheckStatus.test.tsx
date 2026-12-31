@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest"
 
 import { SiteAnnouncementsCheckStatus } from "~/features/SiteAnnouncements/components/SiteAnnouncementsCheckStatus"
 import type { SiteAnnouncementSiteState } from "~/types/siteAnnouncements"
-import { render, screen } from "~~/tests/test-utils/render"
+import { render, screen, within } from "~~/tests/test-utils/render"
 
 vi.mock(
   "~/features/AccountManagement/credentialRecovery/accountLoginSettings",
@@ -81,12 +81,21 @@ describe("SiteAnnouncementsCheckStatus", () => {
     ).toBeEnabled()
   })
 
-  it("opens the three-tab drawer, keeps unsupported calm, and retries only recoverable rows", async () => {
+  it("orders the collapsible groups and retains the two manual batch scopes", async () => {
     const user = userEvent.setup()
     const onRetryAccounts = vi.fn(async () => {})
     render(
       <SiteAnnouncementsCheckStatus
-        status={sites}
+        status={[
+          ...sites,
+          { ...sites[0]!, siteKey: "never", status: "never" },
+          {
+            ...sites[0]!,
+            siteKey: "other",
+            siteName: "Other",
+            lastError: "service rejected request",
+          },
+        ]}
         records={[]}
         isChecking={false}
         onRetryAccounts={onRetryAccounts}
@@ -101,25 +110,33 @@ describe("SiteAnnouncementsCheckStatus", () => {
     expect(
       await screen.findByTestId("site-announcements-check-drawer"),
     ).toBeVisible()
+    const drawer = within(screen.getByTestId("site-announcements-check-drawer"))
+    const headings = drawer.getAllByRole("heading", { level: 3 })
+    expect(headings.map((heading) => heading.textContent)).toEqual([
+      expect.stringContaining("checkResults.healthy 1"),
+      expect.stringContaining("checkResults.failed 3"),
+      expect.stringContaining("checkResults.unsupported 1"),
+      expect.stringContaining("checkResults.never 1"),
+    ])
+    expect(within(headings[0]!).getByRole("button")).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    )
+    expect(drawer.queryByRole("article", { name: "Healthy" })).toBeNull()
     expect(
-      screen.getByRole("tab", { name: /checkResults.failed/ }),
-    ).toHaveTextContent("2")
-    expect(
-      screen.getByRole("tab", { name: /checkResults.unsupported/ }),
-    ).toHaveTextContent("1")
-    expect(
-      screen.getByRole("tab", { name: /checkResults.healthy/ }),
-    ).toHaveTextContent("1")
-    expect(
-      screen.getByTestId("site-announcements-check-drawer"),
-    ).toHaveTextContent("api666.zzzcoding.org")
-    expect(
-      screen.getByTestId("site-announcements-check-drawer"),
-    ).toHaveTextContent("api.zzzcoding.org")
-
+      drawer
+        .getAllByRole("heading", { level: 4 })
+        .map((heading) => heading.textContent),
+    ).toEqual([
+      expect.stringContaining("checkResults.categories.auth 1"),
+      expect.stringContaining("checkResults.categories.retry 1"),
+      expect.stringContaining("checkResults.categories.unknown 1"),
+    ])
+    await user.click(within(headings[0]!).getByRole("button"))
+    expect(drawer.getByRole("article", { name: "Healthy" })).toBeVisible()
     expect(
       screen.getAllByRole("button", { name: /checkResults.retry$/ }),
-    ).toHaveLength(2)
+    ).toHaveLength(3)
     await user.type(screen.getByRole("searchbox"), "api.zzz")
     expect(screen.queryByText(/api666/)).toBeNull()
     await user.click(
@@ -129,10 +146,18 @@ describe("SiteAnnouncementsCheckStatus", () => {
     await user.click(
       screen.getByRole("button", { name: /checkResults.retryAll/ }),
     )
-    expect(onRetryAccounts).toHaveBeenCalledWith(sites.slice(0, 2))
+    expect(onRetryAccounts).toHaveBeenNthCalledWith(2, [
+      sites[0],
+      sites[1],
+      expect.objectContaining({ siteKey: "other" }),
+    ])
 
+    await user.clear(screen.getByRole("searchbox"))
     await user.click(
-      screen.getByRole("tab", { name: /checkResults.unsupported/ }),
+      drawer.getByRole("button", {
+        name: /checkResults.unsupported/,
+        pressed: false,
+      }),
     )
     expect(screen.getByText("OpenRouter")).toBeVisible()
     expect(
@@ -147,5 +172,81 @@ describe("SiteAnnouncementsCheckStatus", () => {
       "href",
       expect.stringContaining("openrouter.ai"),
     )
+  })
+  it("shows all matching subgroups after filtering, including ones collapsed before the search", async () => {
+    const user = userEvent.setup()
+    const onRetryAccounts = vi.fn()
+    render(
+      <SiteAnnouncementsCheckStatus
+        status={sites}
+        records={[]}
+        isChecking={false}
+        onRetryAccounts={onRetryAccounts}
+        onViewHistory={vi.fn()}
+      />,
+    )
+    await screen.findByRole("status")
+    await user.click(
+      screen.getByRole("button", { name: /checkResults.viewResults/ }),
+    )
+    const drawer = within(screen.getByTestId("site-announcements-check-drawer"))
+    await user.click(
+      within(
+        drawer.getByRole("heading", { level: 4, name: /categories.retry/ }),
+      ).getByRole("button"),
+    )
+    expect(drawer.queryByText(/api\.zzzcoding/)).toBeNull()
+    await user.type(drawer.getByRole("searchbox"), "521")
+    expect(drawer.getByText(/api\.zzzcoding/)).toBeVisible()
+    expect(drawer.queryByText(/api666/)).toBeNull()
+    await user.click(drawer.getByRole("button", { name: /retryGroup/ }))
+    expect(onRetryAccounts).toHaveBeenCalledWith([sites[1]])
+    await user.click(drawer.getByRole("button", { name: /filters.cached/ }))
+    expect(drawer.getByText(/checkResults.noMatches/)).toBeVisible()
+    await user.click(drawer.getByRole("button", { name: /filters.reset/ }))
+    expect(drawer.getByRole("searchbox")).toHaveValue("")
+    expect(drawer.getAllByRole("article")).toHaveLength(2)
+  })
+  it("keeps the healthy preview bounded until expanded and exposes every type in the summary", async () => {
+    const user = userEvent.setup()
+    const healthy = Array.from({ length: 10 }, (_, index) => ({
+      ...sites[3]!,
+      siteKey: String(index),
+      siteName: "Source " + index,
+      baseUrl: "https://host" + index + ".example",
+      siteType: index < 9 ? ("new-api" as const) : ("sub2api" as const),
+      unavailable: index === 9,
+    }))
+    render(
+      <SiteAnnouncementsCheckStatus
+        status={healthy}
+        records={[]}
+        isChecking={false}
+        onRetryAccounts={vi.fn()}
+        onViewHistory={vi.fn()}
+      />,
+    )
+    await user.click(
+      await screen.findByRole("button", { name: /checkResults.viewResults/ }),
+    )
+    const drawer = within(screen.getByTestId("site-announcements-check-drawer"))
+    expect(drawer.getByText("sub2api · 1")).toBeVisible()
+    await user.click(
+      drawer.getByRole("button", { name: /checkResults.expandHealthy/ }),
+    )
+    expect(drawer.getAllByRole("article")).toHaveLength(8)
+    await user.click(
+      drawer.getByRole("button", { name: /checkResults.showMore/ }),
+    )
+    expect(drawer.getAllByRole("article")).toHaveLength(10)
+    await user.click(
+      drawer.getByRole("button", { name: /checkResults.showFewer/ }),
+    )
+    expect(drawer.getAllByRole("article")).toHaveLength(8)
+    await user.click(
+      drawer.getByRole("button", { name: /filters.unavailable/ }),
+    )
+    expect(drawer.getByRole("article", { name: "Source 9" })).toBeVisible()
+    expect(drawer.getAllByRole("article")).toHaveLength(1)
   })
 })

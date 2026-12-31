@@ -1,4 +1,4 @@
-import { KeyRound, RefreshCw } from "lucide-react"
+import { History, KeyRound, RefreshCw } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 import { DateTime } from "~/components/DateTime"
@@ -16,9 +16,11 @@ import {
   classifyAnnouncementCheckFailure,
 } from "../checkResultClassification"
 import { announcementHost, getAnnouncementSourceUrl } from "../utils"
+import { useCheckResultLabels } from "./AnnouncementCheckFilters"
 
 interface Props {
   categoryLabel: string
+  grouped: boolean
   site: SiteAnnouncementStatusView
   disabled: boolean
   checking: boolean
@@ -30,6 +32,7 @@ interface Props {
 /** Show the same source, timestamp and recovery actions in the drawer and selected scope. */
 export function AnnouncementCheckRow({
   categoryLabel,
+  grouped,
   site,
   disabled,
   checking,
@@ -41,13 +44,7 @@ export function AnnouncementCheckRow({
   const failed = site.status === "error"
   const unsupported = site.status === "unsupported"
   const reason = announcementFailureReason(site.lastError)
-  const details = {
-    expired: t("checkResults.reasons.expired"),
-    login: t("checkResults.reasons.login"),
-    refresh: t("checkResults.reasons.refresh"),
-    gateway: t("checkResults.reasons.gateway"),
-    unknown: t("checkResults.reasons.unknown"),
-  }
+  const { details } = useCheckResultLabels()
   const category = classifyAnnouncementCheckFailure(site.lastError)
   const auth = failed && category === "auth"
   const sourceUrl = getAnnouncementSourceUrl(site) ?? site.baseUrl
@@ -70,39 +67,41 @@ export function AnnouncementCheckRow({
   return (
     <article
       aria-label={site.siteName}
-      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-density-2 border-b border-border py-density-3 text-sm last:border-0"
+      className="flex flex-wrap items-start justify-between gap-x-3 gap-y-density-2 border-b border-border py-density-3 text-sm last:border-0"
     >
       <div className="min-w-0 flex-1 basis-56 wrap-anywhere">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium">{site.siteName}</span>
-          <Badge
-            size="sm"
-            variant={
-              failed
-                ? auth
-                  ? "danger"
-                  : "warning"
+          {!grouped && (
+            <Badge
+              size="sm"
+              variant={
+                failed
+                  ? auth
+                    ? "danger"
+                    : "warning"
+                  : unsupported
+                    ? "info"
+                    : site.status === "never"
+                      ? "secondary"
+                      : "success"
+              }
+            >
+              {failed
+                ? categoryLabel
                 : unsupported
-                  ? "info"
+                  ? t("checkResults.unsupported")
                   : site.status === "never"
-                    ? "secondary"
-                    : "success"
-            }
-          >
-            {failed
-              ? categoryLabel
-              : unsupported
-                ? t("checkResults.unsupported")
-                : site.status === "never"
-                  ? t("checkResults.never")
-                  : t("checkResults.healthy")}
-          </Badge>
+                    ? t("checkResults.never")
+                    : t("checkResults.healthy")}
+            </Badge>
+          )}
         </div>
         <p className="mt-density-1 text-xs text-muted-foreground">
           {announcementHost(site.baseUrl)} · {site.siteType}
         </p>
-        {failed && <p className="mt-density-1">{details[reason]}</p>}
-        {unsupported && !onHistory && <p>{t("status.unsupported")}</p>}
+
+        {unsupported && !grouped && <p>{t("status.unsupported")}</p>}
         <div className="mt-density-1 flex flex-wrap gap-x-2 text-xs text-muted-foreground">
           {site.status !== "never" && (
             <DateTime
@@ -119,6 +118,7 @@ export function AnnouncementCheckRow({
             <span>{t("checkResults.cached", { count: cached })}</span>
           )}
         </div>
+        {failed && <p className="mt-density-1">{details[reason]}</p>}
         {failed && site.lastError && (
           <details className="mt-density-1 text-xs text-muted-foreground">
             <summary className="cursor-pointer">
@@ -135,7 +135,12 @@ export function AnnouncementCheckRow({
       </div>
       <div className="flex flex-wrap items-center gap-1">
         {cached > 0 && onHistory && (
-          <Button size="xs" variant="ghost" onClick={onHistory}>
+          <Button
+            size="xs"
+            variant="ghost"
+            leftIcon={<History className="size-3.5" />}
+            onClick={onHistory}
+          >
             {t("checkResults.viewHistory")}
           </Button>
         )}
