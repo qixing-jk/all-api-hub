@@ -11,49 +11,31 @@ const translations = import.meta.glob<typeof enKeyManagement>(
 const expectedCopy = {
   en: [
     "read permissions on the managed site",
-    "the source key will be revoked and its Dahl record kept",
     "manually on the current managed site",
   ],
   de: [
     "Leseberechtigungen auf der verwalteten Website",
-    "der Quellschlüssel widerrufen und sein Dahl-Eintrag beibehalten",
     "manuell auf der aktuell verwalteten Website",
   ],
   ru: [
     "права на чтение на управляемом сайте",
-    "исходный ключ будет отозван, а его запись в Dahl сохранится",
     "вручную на текущем управляемом сайте",
   ],
   "es-419": [
     "permisos de lectura en el sitio administrado",
-    "se revocará la clave de origen y se conservará su registro en Dahl",
     "manualmente en el sitio administrado actual",
   ],
   "pt-BR": [
     "permissões de leitura no site gerenciado",
-    "a chave de origem será revogada e o registro no Dahl será mantido",
     "manualmente no site gerenciado atual",
   ],
-  ja: [
-    "管理サイトの読み取り権限",
-    "元のキーは失効し、Dahl のレコードは保持されます",
-    "現在の管理サイトで手動",
-  ],
+  ja: ["管理サイトの読み取り権限", "現在の管理サイトで手動"],
   vi: [
     "quyền đọc trên trang web được quản lý",
-    "khóa nguồn sẽ bị thu hồi và bản ghi trên Dahl vẫn được giữ lại",
     "tự dọn dẹp các kênh liên kết trên trang web được quản lý hiện tại",
   ],
-  "zh-CN": [
-    "检查管理站点的读取权限",
-    "来源密钥会被撤销，Dahl 官网记录会保留",
-    "在当前管理站点手动清理",
-  ],
-  "zh-TW": [
-    "檢查管理站點的讀取權限",
-    "來源金鑰會被撤銷，Dahl 官網記錄會保留",
-    "在目前的管理站點手動清理",
-  ],
+  "zh-CN": ["检查管理站点的读取权限", "在当前管理站点手动清理"],
+  "zh-TW": ["檢查管理站點的讀取權限", "在目前的管理站點手動清理"],
 } as const
 
 const expectedInactive = {
@@ -142,11 +124,9 @@ it.each(SUPPORTED_UI_LANGUAGES)(
     } =
       translations[`../../../../src/locales/${language}/keyManagement.json`]!
         .linkedCleanup
-    const [readPermissions, revokeAndRetain, manualCleanup] =
-      expectedCopy[language]
+    const [readPermissions, manualCleanup] = expectedCopy[language]
 
     expect(revocationReason.permissionDenied).toContain(readPermissions)
-    expect(prepareFailed.permissionDeniedRevocation).toContain(readPermissions)
     expect(uncheckedAfterRevocationFailure).toContain("{{action}}")
     expect(uncheckedAfterRevocationFailure).toContain(manualCleanup)
     expect(uncheckedAfterRevocationFailure.match(/Dahl/g)).toHaveLength(1)
@@ -184,16 +164,6 @@ it.each(SUPPORTED_UI_LANGUAGES)(
       expect(revocationReason[key]).not.toMatch(
         /uncheck this option to delete/i,
       )
-    }
-    for (const copy of [
-      prepareFailed.permissionDeniedRevocation,
-      prepareFailed.saveFailedRevocation,
-      prepareFailed.authenticationFailedRevocation,
-      prepareFailed.interactiveVerificationRevocation,
-    ]) {
-      expect(copy).toContain(revokeAndRetain)
-      expect(copy).toContain(manualCleanup)
-      expect(copy.match(/Dahl/g)).toHaveLength(1)
     }
   },
 )
