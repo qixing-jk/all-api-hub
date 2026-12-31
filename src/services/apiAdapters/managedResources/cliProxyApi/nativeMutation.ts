@@ -79,10 +79,9 @@ function confirmsEditableConfiguration(
 
 /** A linked target remains present when its secret is masked in readback. */
 function retainsLinkedCredential(
-  original: CliProxyApiResource,
+  original: CliProxyApiResource & { kind: "openai-compatibility" },
   current: CliProxyApiResource,
 ) {
-  if (original.kind !== "openai-compatibility") return false
   const expected = (original.value["api-key-entries"] ?? []).map(
     (entry) => entry["api-key"],
   )
@@ -124,7 +123,13 @@ async function mutateUnlocked(
             (options?.linkedKeyCleanupBaseUrl === undefined ||
               original.kind !== "openai-compatibility" ||
               JSON.stringify(item.value) === JSON.stringify(original.value) ||
-              retainsLinkedCredential(original, item)),
+              retainsLinkedCredential(
+                original as Extract<
+                  CliProxyApiResource,
+                  { kind: "openai-compatibility" }
+                >,
+                item,
+              )),
         )
       : []
     const [matched] = matches
@@ -206,7 +211,13 @@ async function mutateUnlocked(
             (options?.linkedKeyCleanupBaseUrl === undefined ||
               original.kind !== "openai-compatibility" ||
               JSON.stringify(item.value) === JSON.stringify(original.value) ||
-              retainsLinkedCredential(original, item)),
+              retainsLinkedCredential(
+                original as Extract<
+                  CliProxyApiResource,
+                  { kind: "openai-compatibility" }
+                >,
+                item,
+              )),
         )
       : false
     const ambiguousEmptyReadback =

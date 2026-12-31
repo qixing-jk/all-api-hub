@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { ResourceSecretListValue } from "~/services/apiAdapters/contracts/resourceNative"
 import { cliProxyApiManagedResourceRegistration } from "~/services/apiAdapters/managedResources/cliProxyApi"
+import { assertCliProxyApiCleanupAbsenceReadable } from "~/services/apiAdapters/managedResources/cliProxyApi/nativeRuntime"
 import {
   cliProxyApiManagementUrl,
   cliProxyApiResource,
@@ -295,6 +296,24 @@ describe("CLIProxyAPI native managed resources", () => {
     },
   )
 
+  it("resolves a keyed compatibility alias beside a row without entries", async () => {
+    inventory["openai-compatibility"] = [
+      {
+        name: "Shared",
+        "base-url": "https://upstream.example/v1",
+        "api-key-entries": [{ "api-key": "source-secret" }],
+      },
+      { name: "Shared", "base-url": "https://upstream.example/v1" },
+    ]
+    const api = await workspace()
+    const ref = (await api.list()).items[0]!.ref
+    await expect(
+      api.openKeyCleanup!(ref, {
+        linkedKeyCleanupBaseUrl: "https://upstream.example/v1",
+      }),
+    ).resolves.toMatchObject({ keys: ["source-secret"] })
+  })
+
   it("cleans a mixed target and blank compatibility group, then resolves retry as no-key", async () => {
     inventory["openai-compatibility"] = [
       {
@@ -343,6 +362,7 @@ describe("CLIProxyAPI native managed resources", () => {
       keys: ["", " ", ""],
       confirmedEmpty: true,
     })
+    expect(await api.get(ref, context)).toMatchObject({ ref })
   })
 
   it("distinguishes a masked scalar target from a confirmed absence during linked cleanup", async () => {
@@ -370,6 +390,22 @@ describe("CLIProxyAPI native managed resources", () => {
       failure: { code: "not_found" },
     })
     expect(writes).toEqual([])
+  })
+
+  it("treats a masked scalar without optional fields as unreadable evidence", () => {
+    expect(() =>
+      assertCliProxyApiCleanupAbsenceReadable(
+        "codex-api-key",
+        [
+          {
+            id: "masked",
+            kind: "codex-api-key",
+            value: { "api-key": "sk-****" },
+          },
+        ],
+        { linkedKeyCleanupBaseUrl: "https://upstream.example/v1" },
+      ),
+    ).not.toThrow()
   })
 
   it.each([
@@ -494,6 +530,19 @@ describe("CLIProxyAPI native managed resources", () => {
         linkedKeyCleanupBaseUrl: "https://upstream.example/v1",
       }),
     ).resolves.toMatchObject({ keys: [""] })
+  })
+
+  it("keeps an omitted scalar base URL in the cleanup scope", async () => {
+    inventory["codex-api-key"] = [{ "api-key": "source-secret" }]
+    const api = await workspace()
+    const target = (await api.list()).items.find((item) =>
+      item.ref.resourceId.startsWith("codex-api-key:"),
+    )!.ref
+    await expect(
+      api.openKeyCleanup!(target, {
+        linkedKeyCleanupBaseUrl: "https://upstream.example/v1",
+      }),
+    ).resolves.toMatchObject({ baseUrls: [""] })
   })
 
   it.each(["openai-compatibility", "codex-api-key"] as const)(

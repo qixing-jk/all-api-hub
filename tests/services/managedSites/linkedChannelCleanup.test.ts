@@ -1247,6 +1247,28 @@ describe("CLIProxyAPI linked cleanup readback", () => {
     },
   )
 
+  it("keeps cleanup pending when an unplanned same-endpoint row retains the key", async () => {
+    const other = { ...provider(input.key), name: "Other" }
+    let rows = [provider(input.key, "keep")]
+    const writes: string[] = []
+    vi.stubGlobal("fetch", async (url: URL, init: RequestInit) => {
+      const family = url.pathname.split("/").at(-1)!
+      if (init.method === "GET")
+        return Response.json({
+          [family]: family === compatibility ? rows : [],
+        })
+      writes.push(init.method!)
+      rows = [JSON.parse(String(init.body)).value, other]
+      return Response.json({ status: "ok" })
+    })
+    const deleteSource = vi.fn(async () => {})
+    await deleteWithLinkedChannelCleanup({ ...input, source }, deleteSource)
+    const [pending] = await getPendingLinkedChannelCleanupTasks()
+    expect(pending).toMatchObject({ sourceDeleted: true })
+    expect(writes).toEqual(["PATCH"])
+    expect(rows).toEqual([provider("keep"), other])
+  })
+
   it.each([compatibility, "codex-api-key"])(
     "keeps %s pending when a missing locked row reappears on the final read",
     async (kind) => {
