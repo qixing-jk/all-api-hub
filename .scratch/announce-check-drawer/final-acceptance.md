@@ -1,55 +1,82 @@
-# 站点公告检查 · S3 本地整项验收
+# 站点公告检查结果 G1 最终本地验收
 
 ## 结论
 
-**本地受控工作流验收通过，集成后的代码仍需独立复审。** 主人最初提出，页面的公告检查提示不够清楚，处理操作性低，需要重新设计。仍按已选择的方案 B（检查状态栏与侧边结果抽屉）交付。冻结代码 `e377ed68b6` 的 R3 代码和受控 UI 增量均通过各自复审。此次将 `origin/main` `37a0c86056` 合入，合并提交是 `c3c0c5c5b22585c6d0f320b07c6044d443e058ab`。之后的本地收尾提交只更新三份提案/验收 Markdown。冲突整合保留单项及批量失败源重试，并保留 #2266 的单公告已读局部更新。
+冻结头为 `e1b1e791b4640976815b5086a26a5473f0c69b2e`，基线为 `457613fa04676a55e309d7575cdf344af66f4cfc`。按主人选择的 G1 统一分组流完成本地受控验收，R5 缓存来源范围修复的实现者测试与受控 Chromium 补证记录通过。任务上下文报告 R5 视觉复审和 R6 增量、整项代码复审均通过。实站登录和公告拉取未测，本地没有推送或创建 PR。
 
-整项结果覆盖本地真实入口、受控合成数据、持久化回读及视觉检查。站点 `api.zzzcoding.org` 的实站访问仍未测通，独立隔离夹具令牌为空且没有可用实站账号，因此不能据此声称真实公告拉取、实站登录后返回重试或实站请求时序已验证。依照本轮明确的实站口径，这是未测边界，不单独阻塞本地工作流验收。
+适合进入发布决策前的独立整项验收。实站未测应在发布决定中明确考虑。R6 原始复审文件未在本工作区的 `.scratch/announce-check-drawer/reviews/` 中找到，因此本文记录的是派单上下文给出的复审结论，无法在此链接或复核该原件。此为资料保留缺口，不改变已给出的复审状态。
 
-## 原始目标与冻结版本
+## 固定基线与改后对照
 
-原始反馈是公告异常虽有统计，却需要逐站查找，且不易处理，用户预期需要重新设计。设计源与 R1 复审确认方案 B 保留“按原因说明及可恢复项重试”，不因简述差异改选。早期冻结实现 `6f682aad4e` 被 R1 复审列出单项/批量重试反馈、来源指向、缓存上下文、筛选与视觉覆盖等不足，不能算原需求整项完成。R3 修复后，代码复审确认三项 R2 修复完成，受控视觉复审通过。原目标现由可区分的失败及不支持状态、失败原因、来源域名、结果筛选和重试、重新登录/原站入口以及历史缓存标记支撑。
+基线 `457613fa04` 使用旧布局。G1 在相同受控 fixture 的真实 Chromium 扩展 UI 中改为正常优先的统一分组流，默认收起正常组，展开失败组并按重新登录、可重试和其他情况区分；筛选留在空结果之外，单站上下文移除蓝色左条，色彩回归产品语义色。最终版本保留来源级缓存筛选与排序，避免同域无缓存来源因共享组计数被纳入结果或批量重试。
 
-在最终合并后继续保留“站点名相同也以来源区分”的方案 B 选择。#2266 增加单条公告已读体验，点击成功后原位隐藏未读状态，不重载列表。它与失败缓存提示共存，不改变失败状态和重试范围。
+### 正常优先和失败分组
 
-## S3 基线与冲突处理
+![基线和 G1 最终分组流对照](s1/comparisons/run-96gcRe/comparison.png)
 
-- 工作区：`G:/Development_Data/WorkSpaces/orca/all-api-hub/announce-check-drawer`
-- 分支：`qixing-jk/announce-check-drawer`
-- 合并前 HEAD：`390c91cfd43e2671e69000d66363a98509a154e8`
-- 合并基点：`5b5b87f34b5fa4f90703acd5a42eff74442d952e`
-- 合并源：`origin/main` `37a0c86056c3ae633559737aac38edf2a3801f6d`
-- 合并提交和新 HEAD：`c3c0c5c5b22585c6d0f320b07c6044d443e058ab`
+### 空结果下仍可调整筛选
 
-冲突仅在 `src/features/SiteAnnouncements/useSiteAnnouncementsWorkspace.ts`。保留方案 B 的按目标来源检查状态、失败反馈和请求范围，并合入 #2266 的 `useSingleFlightActions`、成功后单条记录就地标已读、与并发旧列表回读重叠时重放确认结果。测试发现同站来源的调用顺序现在按来源键稳定排序，更新测试断言次序，同时保留“所有来源均调用”、部分失败和回读检查。自动合并的 `SiteAnnouncements.tsx`、`SiteAnnouncementCard.tsx`、`SiteAnnouncementsList.tsx` 和页面测试均保留两侧行为。其他 #2267、#2270、#2271 内容来自主线，未改写。
+![基线和 G1 空结果筛选对照](s1/comparisons/run-CVQryk/comparison.png)
 
-集成后的 hook 组合和同站已读范围仍需针对 `c3c0c5c5b2` 做一次独立代码复审。#2266 的局部已读语义本身已有对应主线变更与本地自动化测试，但这不替代对合并后组合的复审。此前 R3 视觉复审仅覆盖 `e377ed68b6` 及其证据提交，不能当作新合并头的独立整分支复审。
+### 单站上下文的中性样式
 
-## 行为验收
+![基线和 G1 单站上下文对照](s1/comparisons/run-RzrFt3/comparison.png)
 
-| 场景 | 用户结果 | 本轮结果和证据 |
+### 窄屏适配
+
+![基线和 G1 窄屏结果对照](s1/comparisons/run-hYBUs1/comparison.png)
+
+### 部分恢复及结果回读
+
+![基线和 G1 部分恢复对照](s1/comparisons/run-xutEdQ/comparison.png)
+
+### 冻结版本最终图标及宽屏深色状态
+
+下面是 `e1b1e791b4` 重新捕获的最终图标版本。深色图用于确认最终状态，不作为新的前后比较。
+
+![最终 G1 分组流](s1/r5-final/groups.png)
+
+![1440×900 深色最终状态](s1/r5-final/dark.png)
+
+## 验收范围和结果
+
+| 用户结果 | 基线与预期 | 观察结果和证据 |
 | --- | --- | --- |
-| 全部站点检查状态及失败缓存 | 可区分正常、失败及不支持来源。失败缓存带历史标记 | 新 HEAD 上 Chromium 捕获已重新生成，见 [`visual/current-all-sites.png`](artifacts/s3/visual/current-all-sites.png) 与 [`visual/current-all-sites-failed-cache.png`](artifacts/s3/visual/current-all-sites-failed-cache.png) |
-| 同名来源选择、失败抽屉和单站上下文 | 域名可区分同名来源。按状态查找，能打开原因和来源动作 | [`visual/current-dropdown-zzzcoding.png`](artifacts/s3/visual/current-dropdown-zzzcoding.png)、[`visual/current-single-failed-banner.png`](artifacts/s3/visual/current-single-failed-banner.png)、[`visual/current-single-failed.png`](artifacts/s3/visual/current-single-failed.png) |
-| 不支持来源、健康结果及窄屏深色 | 不支持 Tab 有原站出口，单站说明准确，窄屏无横向溢出 | [`visual/current-single-unsupported.png`](artifacts/s3/visual/current-single-unsupported.png)、[`visual/current-single-unsupported-banner.png`](artifacts/s3/visual/current-single-unsupported-banner.png)、[`visual/current-drawer-healthy.png`](artifacts/s3/visual/current-drawer-healthy.png)、[`visual/after-narrow-dark.png`](artifacts/s3/visual/after-narrow-dark.png) |
-| 批量和单项失败恢复 | 受控批量首次 12/13 成功，重试余下失败项后 13/13 成功。重置夹具后单项只请求目标来源 | [`batch.log`](artifacts/s3/batch.log)、[`batch/events.jsonl`](artifacts/s3/batch/events.jsonl)，均记录新 HEAD 和扩展构建摘要。关闭后 PID `294420` 退出且端口 `56206` 未监听 |
-| alarm/manual 两种重叠次序 | Alarm 先行时竞争检查反馈忙，释放后用户可重试。手动先行时 alarm 不发第二次请求 | [`time.log`](artifacts/s3/time.log)、[`timing/events.jsonl`](artifacts/s3/timing/events.jsonl)。隔离实例 PID `307948` 退出且端口 `55897` 未监听 |
-| #2266 单条标已读 | 点击只发送目标记录的 `siteAnnouncements:markRead`，当前卡片 DOM 保留，单条未读数减少，重开后已读仍在且失败缓存标记仍显示 | [`capture1.log`](artifacts/s3/capture1.log) 和 [`visual/after-read.png`](artifacts/s3/visual/after-read.png)。观察到调用记录 `account:sub2api:acc-err-4:https://api.fengwind.com:rec-0`。读取状态由扩展持久化 storage 重开回读确认 |
-| 真实上游公告与真实登录返回 | 需要实站连通及可用账号 | **未测**。日用 Edge 只读访问记录为 `net::ERR_CONNECTION_CLOSED`，隔离夹具 token 为空。无可用实站账号。没有声称实站请求成功 |
+| 多来源结果易于浏览 | 从旧布局转为正常优先，失败结果便于排查 | 真实 Chromium 同 fixture 对照见上图。G1 各组图标来自冻结版本。受控流程观察正常、失败、不支持及未检查状态。 |
+| 搜索、筛选和排序 | 筛选保持可见，来源级历史缓存语义准确 | R5 新增同域来源缓存数 1/0/2 回归，缓存排序为 C/A/B，缓存筛选只含 A/C，可见批量重试仅传 A/C。测试位于 `tests/features/SiteAnnouncements/SiteAnnouncementsCheckStatus.test.tsx`。 |
+| 单项或批量恢复 | 操作反馈及部分恢复后状态一致 | 沿用 S1 同 fixture 受控 Chromium 证据，部分恢复 79→82 正常、13→10 失败，重开后回读一致。截图见上方对照和 `s1/r5-final/partial.png`、`s1/r5-final/reopened.png`。 |
+| 单站上下文与窄屏 | 无蓝色左条，窄屏保持可用 | 对照见上方。R5 最终捕获记录所有截图无横向溢出。 |
+| 深色最终状态 | 语义色可辨且符合整体配色 | `s1/r5-final/dark.png` 为最终 1440×900 状态；没有将其表述为新一轮深色前后比较。 |
+| 实站登录与公告拉取 | 需要可用授权会话和站点连通 | 未测。不能据受控 fixture 推断真实上游行为。 |
 
-捕获脚本基于现有 R3 视觉场景，在新 HEAD 的生产扩展及独立 Chromium profile 下重跑，另增加 #2266 单条已读运行时消息、局部 DOM 和 storage 回读断言。该 profile 使用 `.browser-data/s3-visual-1798655609809`，Chromium 版本 `156.0.8078.4`，不启 CDP 端口。实例 PID `284212` 已正常退出，profile 目录保留在 `.browser-data/`，进程核查没有仍在使用它的实例。截图和日志保留在本地 `.scratch/announce-check-drawer/artifacts/s3/`。此为受控合成数据的本地扩展 UI 测试，不是实站验收。
+## 验证记录
 
-## 自动验证与产物身份
+- R5 报告记录 `pnpm exec vitest run tests/features/SiteAnnouncements tests/services/siteAnnouncements tests/entrypoints/options/SiteAnnouncementsPage.test.tsx` 通过，22 个文件、294 项。
+- `pnpm compile`、`pnpm build`、`git diff --check` 均记录通过。
+- `node .scratch/announce-check-drawer/s1/run.mjs r5-final visual` 记录通过，Chromium `156.0.8078.4`，使用实际扩展 UI 和受控 fixture。
+- 冻结头 `e1b1e791b4` 相对 `0bc24632c6` 的增量只更改抽屉组件及其组件测试。主线基线较 `origin/main` 当前本地引用 `4e18a2b2bf` 落后。这里没有拉取或整合新的主线内容，因为本地任务限定在既有冻结候选，且不授权发布。
 
-- `pnpm exec vitest run tests/features/SiteAnnouncements tests/services/siteAnnouncements tests/entrypoints/options/SiteAnnouncementsPage.test.tsx`：22 文件、291 项通过。结果见 [`vitest.log`](artifacts/s3/vitest.log)。
-- `pnpm compile`：通过，见 [`compile.log`](artifacts/s3/compile.log)。
-- `pnpm i18n:extract:ci`：通过，无文件更新，见 [`i18n.log`](artifacts/s3/i18n.log)。
-- `pnpm build`：通过，见 [`build.log`](artifacts/s3/build.log)。
-- `pnpm exec playwright test e2e/siteAnnouncementsUserFlows.spec.ts --project=chromium --workers=1 --output=.scratch/announce-check-drawer/artifacts/s3/e2e-results`：12/12 通过，见 [`e2e.log`](artifacts/s3/e2e.log)。输出含既有 BrowserApi context warning，未影响断言。
-- 应用及测试验证提交为合并 HEAD `c3c0c5c5b22585c6d0f320b07c6044d443e058ab`。合并后仅改动三份本地 Markdown，不改应用、测试或构建输入。受控批量、时序和重开捕获使用的扩展目录摘要 `147d29f5cba3c9c2a469f4551746364abf38462a0d48dfcf8eb55aebfa280613`，`background.js` SHA-256 `AA50B4A206B98378499A439B00C2CAF7C1F0EEEBC8ECAE44C28C5D63F2F701DA`。命令结果、运行头和构建记录见 [`revision.log`](artifacts/s3/revision.log)、[`batch.log`](artifacts/s3/batch.log)、[`time.log`](artifacts/s3/time.log) 与 [`capture1.log`](artifacts/s3/capture1.log)。捕获脚本为 [`capture.mjs`](artifacts/s3/capture.mjs)。
+旧证据和 R5 原始记录分别见 [`s1/acceptance.md`](s1/acceptance.md)、[`r5-acceptance.md`](r5-acceptance.md) 和 [`reviews/s2-code-review-r5.md`](reviews/s2-code-review-r5.md)。S1 的真实 Chromium 比较与 R5 的来源缓存回归覆盖不同风险，均保留供复核。R5 独立代码复审原件未找到，按派单上下文记录其修复已完成并在 R6 通过，不将该上下文替代成原始审查证据。
 
-## 旧证据与本地资料
+本轮未启动浏览器，也未触碰仍在运行的外部 E2E 进程 PID `329600`。既有 R5 隔离浏览器记录工作区为 `G:/Development_Data/WorkSpaces/orca/all-api-hub/announce-check-drawer`，配置目录为 `.browser-data/check-r5-final-1798751580414`，启动时间为 `2026-12-31T21:13:00.414Z`，PID `112468`，端口 `64802`。记录显示实例正常关闭，PID 已退出且端口未监听。
 
-之前 R3 的测试清单、双向时序设计、批量重试解释、R1 原话与设计源核验继续用于说明为什么保留方案 B。S3 已在最新合并头重跑功能测试、E2E、构建、扩展 UI 受控行为及截图，因此旧 `r3/` 产物不是新 HEAD 验证证据。之前视觉复审未独立查看这次合并结果，不再将其标为新 HEAD 复审通过。
+## 收尾审计
 
-分支涉及的 UI 新文字均在应用 locale JSON 中，并已由 `i18n:extract:ci` 校验。与主线集成没有修改 `docs/docs/` 中文页面，本分支没有需要补的 docs/docs 英文或日文页面。完整新 HEAD 取证、原方案设计、R1–R3 复审原件与脚本均保留在工作树 `.scratch/announce-check-drawer/`，未删除。无推送、未开 PR、未执行远程合并。
+Scout-refactor 范围为 `457613fa04..e1b1e791b4` 的 14 个实现、locale 和测试文件，以及受影响的抽屉组件和同域缓存回归。逐类审计结论如下。此轮没有源码改动。
+
+| 维护性维度 | 观察和处置 |
+| --- | --- |
+| 运行时常量 | 分组顺序、失败类别和状态映射已有 `as const` 运行时对象；未发现剩余可安全集中且能减少误用的字面值。 |
+| 重复逻辑与默认值 | 筛选、分组、计数在 `checkResults.ts` 统一；默认筛选来自单一常量，缓存数按来源键集中计算。未发现同范围重复规则。 |
+| 所有权、尺寸与边界 | 筛选和结果行已分别由组件承接，分组容器使用 `ResultGroup`；将剩余组级状态渲染再拆出会扩大回调接口并触碰已复审 UI，当前无明确净收益。归类为 follow-up，不在收尾中改动。 |
+| 类型与契约 | 状态、组别及失败类别使用精确联合类型，状态映射由 `satisfies Record` 约束；未发现需要放宽或改动公开契约的点。 |
+| 死代码与临时胶水 | 扫描的实现范围未发现可证明未使用的私有代码、调试残留或过期注释。 |
+| 项目原语与测试质量 | 复用项目按钮、输入和消息原语。R5 新增同域多来源测试锁定排序、筛选、重试目标与历史导航边界，断言用户可见行为。 |
+
+剩余组级 JSX 拆分是唯一记录的结构性 follow-up，因为它需要重新塑形较多状态回调并形成新的 UI 代码审查增量，收尾收益不足以抵消扩大已审范围的成本。可能改变行为的产品或实站问题保持为单独验收边界，不在维护性清理中处理。
+
+文档目录 `docs/docs/` 没有此分支的中文改动，因此没有对应英日页面待补。应用界面文案变更在英文、日文、简体中文、繁体中文、德文、西班牙文、葡萄牙文、俄文和越南文 locale 文件中。
+
+## 本地发布提案
+
+建议状态为 Ready for review，前提是主人接受实站未测边界和本地复审材料保留缺口。未推送、未开 PR、未合并。可复制的标题和正文见 [`pr-draft.md`](pr-draft.md)。
