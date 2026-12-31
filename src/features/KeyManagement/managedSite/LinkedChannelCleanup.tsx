@@ -1,9 +1,10 @@
+import { RotateCw } from "lucide-react"
 import { useEffect, useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { Storage } from "@plasmohq/storage"
 
-import { Alert, Button, Checkbox, Label } from "~/components/ui"
+import { Button, Checkbox, Heading5, Label, Notice } from "~/components/ui"
 import { getManagedSiteCapabilities } from "~/services/apiAdapters/registry"
 import { LINKED_CHANNEL_CLEANUP_STORAGE_KEY } from "~/services/core/storageKeys"
 import { getCurrentManagedSiteType } from "~/services/managedSites/configuration/runtimeConfig"
@@ -12,6 +13,7 @@ import {
   runLinkedChannelCleanup,
   type LinkedChannelCleanupTask,
 } from "~/services/managedSites/linkedChannelCleanup"
+import { getManagedSiteLabel } from "~/services/managedSites/utils/managedSite"
 
 /** Explicitly limits linked deletion to the currently configured managed site. */
 export function LinkedChannelCleanupOption({
@@ -49,7 +51,7 @@ export function LinkedChannelCleanupOption({
   if (!available) return null
   return (
     <div className="space-y-density-2">
-      <div className="gap-y-density-2 flex items-start gap-x-2">
+      <div className="flex items-start gap-x-2 gap-y-density-2">
         <Checkbox
           id={id}
           checked={checked}
@@ -58,7 +60,7 @@ export function LinkedChannelCleanupOption({
         />
         <Label htmlFor={id}>{t("linkedCleanup.option")}</Label>
       </div>
-      <p className="text-muted-foreground text-xs">
+      <p className="text-xs text-muted-foreground">
         {t("linkedCleanup.description")}
       </p>
     </div>
@@ -67,7 +69,7 @@ export function LinkedChannelCleanupOption({
 
 /** Pending work remains visible even after its source key has disappeared. */
 export function LinkedChannelCleanupPending() {
-  const { t } = useTranslation("keyManagement")
+  const { t } = useTranslation(["keyManagement", "settings"])
   const [tasks, setTasks] = useState<LinkedChannelCleanupTask[]>([])
   const [busy, setBusy] = useState(false)
   useEffect(() => {
@@ -90,44 +92,72 @@ export function LinkedChannelCleanupPending() {
     }
   }, [])
   if (!tasks.length || busy) return null
+  const targetItems = tasks.flatMap((task) =>
+    task.targets.map((target) => ({
+      key: `${task.id}:${target.ref.resourceId}`,
+      siteLabel: getManagedSiteLabel(t, task.siteType),
+      name: target.name,
+    })),
+  )
   return (
-    <Alert
-      variant="warning"
-      title={t("linkedCleanup.pending", {
-        count: tasks.reduce((total, task) => total + task.targets.length, 0),
-      })}
-    >
-      <p>{t("linkedCleanup.retryDescription")}</p>
-      <ul className="my-density-2 text-sm">
-        {tasks.flatMap((task) =>
-          task.targets.map((target) => (
-            <li key={`${task.id}:${target.ref.resourceId}`}>
-              {task.siteType} · {target.name}
-            </li>
-          )),
-        )}
-      </ul>
-      <Button
-        size="sm"
-        disabled={busy}
-        onClick={async () => {
-          setBusy(true)
-          try {
-            for (const task of tasks) {
-              try {
-                await runLinkedChannelCleanup(task)
-              } catch {
-                /* Keep pending work visible. */
+    <Notice
+      tone="warning"
+      role="alert"
+      aria-live="assertive"
+      data-slot="linked-cleanup-pending"
+      className="mb-density-4"
+      title={
+        <Heading5>
+          {t("linkedCleanup.pending", { count: targetItems.length })}
+        </Heading5>
+      }
+      description={t("linkedCleanup.retryDescription")}
+      actionsLayout="inline"
+      actions={
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={busy}
+          leftIcon={<RotateCw className="size-3.5" aria-hidden="true" />}
+          onClick={async () => {
+            setBusy(true)
+            try {
+              for (const task of tasks) {
+                try {
+                  await runLinkedChannelCleanup(task)
+                } catch {
+                  /* Keep pending work visible. */
+                }
               }
+            } finally {
+              setTasks(await getPendingLinkedChannelCleanupTasks())
+              setBusy(false)
             }
-          } finally {
-            setTasks(await getPendingLinkedChannelCleanupTasks())
-            setBusy(false)
-          }
-        }}
-      >
-        {t("linkedCleanup.retry")}
-      </Button>
-    </Alert>
+          }}
+        >
+          {t("linkedCleanup.retry")}
+        </Button>
+      }
+    >
+      <ul className="mt-density-2 flex flex-wrap gap-1.5">
+        {targetItems.map((item) => (
+          <li
+            key={item.key}
+            className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-sm border border-border/70 bg-card px-2 py-0.5 text-xs leading-normal text-foreground"
+          >
+            <span className="shrink-0 text-2xs font-medium text-muted-foreground">
+              {item.siteLabel}
+            </span>
+            <span
+              aria-hidden="true"
+              className="h-2.5 w-px shrink-0 bg-border-strong"
+            />
+            <span className="truncate font-medium" title={item.name}>
+              {item.name}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Notice>
   )
 }
