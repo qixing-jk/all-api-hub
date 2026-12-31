@@ -31,7 +31,7 @@ on:
     - cron: "53 0 * * *"
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.runner_plan || 'baseline' }}
   cancel-in-progress: ${{ inputs.runner_plan != 'crossover-both' }}
 
 jobs:
@@ -60,7 +60,7 @@ jobs:
       include_duration_profile: true
 
   crossover-round-1:
-    if: ${{ inputs.runner_plan == 'crossover-both' }}
+    if: ${{ !cancelled() && inputs.runner_plan == 'crossover-both' }}
     needs: e2e-build
     uses: ./.github/workflows/e2e-browser-compat-round.yml
     with:
@@ -71,7 +71,7 @@ jobs:
       round_name: round-1
 
   crossover-round-2:
-    if: ${{ always() && inputs.runner_plan == 'crossover-both' && needs.e2e-build.result == 'success' && needs.crossover-round-1.result != 'cancelled' }}
+    if: ${{ !cancelled() && inputs.runner_plan == 'crossover-both' && needs.e2e-build.result == 'success' && (needs.crossover-round-1.result == 'success' || needs.crossover-round-1.result == 'failure') }}
     needs: [e2e-build, crossover-round-1]
     uses: ./.github/workflows/e2e-browser-compat-round.yml
     with:

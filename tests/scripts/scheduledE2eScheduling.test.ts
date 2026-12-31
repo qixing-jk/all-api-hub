@@ -732,10 +732,19 @@ describe("scheduled E2E build reuse", () => {
     )
     expect(source).toContain("needs: [e2e-build, crossover-round-1]")
     expect(source).toContain(
-      "always() && inputs.runner_plan == 'crossover-both'",
+      "!cancelled() && inputs.runner_plan == 'crossover-both'",
     )
     expect(source).toContain(
       "cancel-in-progress: ${{ inputs.runner_plan != 'crossover-both' }}",
+    )
+    expect(source).toContain(
+      "group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.runner_plan || 'baseline' }}",
+    )
+    expect(source).toContain(
+      "!cancelled() && inputs.runner_plan == 'crossover-both'",
+    )
+    expect(source).toContain(
+      "needs.crossover-round-1.result == 'success' || needs.crossover-round-1.result == 'failure'",
     )
     const round = workflow("e2e-browser-compat-round")
     expect(round).toContain("workflow_call:")
