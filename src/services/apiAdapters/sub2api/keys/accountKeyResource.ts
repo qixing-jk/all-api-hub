@@ -268,7 +268,8 @@ const provisionRequirement = async (
   const request = requestWithOptions(config, options)
   const groupId = decodeGroupRequirementKey(requirementKey)
   const groups = await fetchSub2ApiGroupDescriptors(request)
-  if (!groups.some((group) => group.id === groupId)) {
+  const group = groups.find((candidate) => candidate.id === groupId)
+  if (!group) {
     throw new Error("invalid_group_requirement")
   }
 
@@ -278,7 +279,7 @@ const provisionRequirement = async (
     request,
     execute: async (mutationRequest) =>
       await createSub2ApiKey(mutationRequest, {
-        name: getDefaultAccountKeyName(),
+        name: getDefaultAccountKeyName(group.displayName),
         group_id: groupId,
         quota: 0,
       }),
