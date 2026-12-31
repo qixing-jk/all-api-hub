@@ -681,8 +681,9 @@ describe("Sub2API account key resources", () => {
     expect(mockFetchSub2ApiKey).toHaveBeenCalledTimes(2)
   })
 
-  it("provisions an exact ref from a native create DTO correlated to the requested group id", async () => {
+  it("names the key after the requested group and returns the matching native ref", async () => {
     mockFetchSub2ApiGroupDescriptors.mockResolvedValueOnce([
+      { id: 2, displayName: "Other", description: "Other group", ratio: 1 },
       { id: 9, displayName: "Shared", description: "First", ratio: 1 },
     ])
     mockFetchSub2ApiKeys.mockResolvedValueOnce([token({ id: 1 })])
@@ -708,7 +709,11 @@ describe("Sub2API account key resources", () => {
     })
     expect(mockCreateSub2ApiKey).toHaveBeenCalledWith(
       expect.objectContaining(request),
-      expect.objectContaining({ group_id: 9, quota: 0 }),
+      expect.objectContaining({
+        name: "Shared group (auto)",
+        group_id: 9,
+        quota: 0,
+      }),
     )
     expect(mockFetchSub2ApiKeys).toHaveBeenCalledOnce()
   })
