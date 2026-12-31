@@ -223,6 +223,28 @@ it.each([
   },
 )
 
+it.each([
+  ["unavailable", "unavailable"],
+  ["permission_denied", "permission_denied"],
+] as const)(
+  "omits cleanup detail when the message repeats a machine identifier (%s)",
+  async (message, reason) => {
+    const props = createProps()
+    props.nativeKeys.deleteState.failure = {
+      code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.Unavailable,
+      message,
+    }
+    props.nativeKeys.deleteState.failureContext = {
+      stage: "linked_cleanup_prepare",
+      reason,
+    }
+    render(<AccountKeyResourceDeleteDialog {...props} />)
+
+    await screen.findByRole("checkbox")
+    expect(screen.queryByText(message, { exact: true })).toBeNull()
+  },
+)
+
 it("keeps generic checked cleanup failure copy for non-Dahl sites", async () => {
   const props = createProps()
   props.nativeKeys.deleteState.failure = {

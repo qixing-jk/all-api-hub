@@ -7721,6 +7721,17 @@ describe("useAccountKeyResourceController", () => {
       pendingTaskId: "task-b",
       siteType: SITE_TYPES.NEW_API,
     },
+    {
+      pendingTargetsCount: 1,
+      pendingTaskId: "task-dahl",
+      siteType: SITE_TYPES.DAHL,
+    },
+    {
+      pendingTargetsCount: 1,
+      pendingTaskId: "task-dahl-anonymous",
+      siteType: SITE_TYPES.DAHL,
+      hideName: true,
+    },
     { pendingTargetsCount: 1, siteType: SITE_TYPES.NEW_API },
     {
       pendingTargetsCount: 1,
@@ -7737,19 +7748,24 @@ describe("useAccountKeyResourceController", () => {
         toastWarningMock.mockImplementationOnce(
           (_message, options) => options.id,
         )
+      else
+        toastWarningMock.mockImplementationOnce(
+          (_message, options) => options.id ?? "standalone-notice",
+        )
+      const siteType = cleanupOutcome.siteType ?? SITE_TYPES.NEW_API
       const account = {
         ...createAccount("account-example"),
-        siteType: SITE_TYPES.NEW_API,
+        siteType,
       }
       const facts = {
         ...createFacts("default", "key-post-pending"),
         ref: {
           ...createFacts("default", "key-post-pending").ref,
-          siteType: SITE_TYPES.NEW_API,
+          siteType,
         },
       }
       if ("hideName" in cleanupOutcome && cleanupOutcome.hideName)
-        facts.displayName = ""
+        facts.displayName = undefined as unknown as string
       const scope = {
         scopeKey: "default",
         routeKey: "default",
@@ -7789,31 +7805,37 @@ describe("useAccountKeyResourceController", () => {
       expect(result.current.deleteState.isOpen).toBe(false)
       expect(toastSuccessMock).not.toHaveBeenCalled()
       if (cleanupOutcome.cleanupStatus) {
-        expect(result.current.unconfirmedCleanup?.acknowledge).toBeTypeOf(
-          "function",
-        )
-        act(() => result.current.unconfirmedCleanup?.acknowledge())
+        const acknowledge = result.current.unconfirmedCleanup?.acknowledge
+        expect(acknowledge).toBeTypeOf("function")
+        act(() => acknowledge?.())
+        expect(result.current.unconfirmedCleanup).toBeNull()
+        act(() => acknowledge?.())
         expect(result.current.unconfirmedCleanup).toBeNull()
       } else {
         const messageKey =
-          "hideName" in cleanupOutcome && cleanupOutcome.hideName
-            ? "deletedWithPendingSimple"
-            : "deletedWithPending"
+          siteType === SITE_TYPES.DAHL
+            ? "revokedWithPending"
+            : "hideName" in cleanupOutcome && cleanupOutcome.hideName
+              ? "deletedWithPendingSimple"
+              : "deletedWithPending"
         expect(toastWarningMock).toHaveBeenCalledWith(
           `keyManagement:linkedCleanup.${messageKey}`,
-          {
+          expect.objectContaining({
             id: cleanupOutcome.pendingTaskId
               ? `linked-channel-cleanup-pending:${cleanupOutcome.pendingTaskId}`
               : undefined,
             duration: Infinity,
             removeDelay: 500,
-          },
+          }),
         )
         if (cleanupOutcome.pendingTaskId) {
           unmount()
           expect(toastDismissMock).toHaveBeenCalledWith(
             `linked-channel-cleanup-pending:${cleanupOutcome.pendingTaskId}`,
           )
+        } else if (siteType !== SITE_TYPES.DAHL) {
+          unmount()
+          expect(toastDismissMock).toHaveBeenCalledWith("standalone-notice")
         }
       }
     },

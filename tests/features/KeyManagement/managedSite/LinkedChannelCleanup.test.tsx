@@ -643,6 +643,20 @@ describe("linked cleanup controls", () => {
     expect(mocks.run).not.toHaveBeenCalled()
   })
 
+  it("ignores a failed snapshot that resolves after the panel unmounts", async () => {
+    const pendingSnapshot = createDeferred<unknown[]>()
+    mocks.pending.mockReturnValueOnce(pendingSnapshot.promise)
+    const { unmount } = render(<LinkedChannelCleanupPending />)
+    await waitFor(() => expect(mocks.pending).toHaveBeenCalledOnce())
+
+    unmount()
+    await act(async () => {
+      pendingSnapshot.reject(new Error("snapshot became unreadable"))
+      await pendingSnapshot.promise.catch(() => undefined)
+    })
+    expect(mocks.run).not.toHaveBeenCalled()
+  })
+
   it.each([false, true])(
     "keeps source-state guidance accurate beside an unconfirmed result (source deleted: %s)",
     async (sourceDeleted) => {
