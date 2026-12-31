@@ -96,9 +96,14 @@ Click **`Edit Key`** to modify the name, quota, expiration, group, model restric
 
 ### 6. Delete a Key
 
-1. Click **`Delete Key`** and review the confirmation.
+1. Click **`Delete key`** and review the confirmation. For Dahl, click **`Revoke key`**. Revocation disables the key and keeps its record on the Dahl website.
 2. Select linked-channel cleanup if you also want to clean up the currently managed site. Multi-key channels retain their other keys; a channel is deleted only when no keys remain.
-3. Confirm deletion and review the result. Refresh first if the result is uncertain, or retry unfinished channel cleanup as prompted.
+3. Confirm and read the message. If you're unsure whether the source key was deleted or revoked, refresh the list and check the key in the source account first.
+
+If you selected linked-channel cleanup, check the status of the source key.
+
+- **If the extension couldn't check linked channels or save the cleanup task, the source key stays in place.** Resolve the issue shown, leave the box checked and confirm again in the same dialog to retry the check. To skip automatic cleanup, clear the checkbox and confirm again. This deletes or revokes only the source key. Clean up the linked channels manually on the current managed site.
+- **If the source key was deleted or revoked but cleanup is incomplete or its status is unknown, you don't need to delete or revoke the key again.** Restore connectivity or read access to the managed site as prompted, then click **Retry cleanup** at the top of Key Management. When several tasks are pending, the extension cleans up linked channels only for source keys it has confirmed are no longer active.
 
 For GPT Load pools with many credentials, site rate limits can make cleanup take several minutes. When the operation may delete the whole channel, wait for it to finish before adding credentials to that channel from another window or tool, so a newly added credential is not removed with the channel.
 
