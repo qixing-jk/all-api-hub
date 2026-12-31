@@ -772,6 +772,8 @@ describe("scheduled E2E build reuse", () => {
     expect(round).toContain("name: e2e-shard-duration-profile")
     expect(round).toContain("name: e2e-extension-default")
     expect(round).toContain("Record runner identity")
+    expect(round).toContain("steps.setup_chrome.outputs.chrome-version")
+    expect(round).toContain("AAH_E2E_TELEMETRY_CHROME_RESOLVED")
     expect(round).toContain("ImageVersion")
     expect(round).toContain("runner-identity.txt")
     expect(round).toContain("inputs.round_name")

@@ -16,6 +16,23 @@ import {
   telemetryEnabled,
 } from "./ci-e2e-telemetry"
 
+export const classifyResolvedChromeVersions = (
+  first?: string,
+  second?: string,
+) => {
+  if (
+    !first ||
+    !second ||
+    first.trim() === "" ||
+    second.trim() === "" ||
+    first === "unknown" ||
+    second === "unknown"
+  ) {
+    return "missing" as const
+  }
+  return first === second ? ("match" as const) : ("different" as const)
+}
+
 export default class CiE2eTelemetryReporter implements Reporter {
   private session: ReturnType<typeof createCiTelemetrySession> | undefined
 
@@ -41,6 +58,7 @@ export default class CiE2eTelemetryReporter implements Reporter {
       runAttempt: process.env.AAH_E2E_TELEMETRY_ATTEMPT,
       diagnosticSha: process.env.AAH_E2E_TELEMETRY_SHA,
       chromeVersion: process.env.AAH_E2E_TELEMETRY_CHROME,
+      resolvedChromeVersion: process.env.AAH_E2E_TELEMETRY_CHROME_RESOLVED,
       shard: process.env.AAH_E2E_TELEMETRY_SHARD,
       plannedRunnerImage: process.env.AAH_E2E_TELEMETRY_RUNNER_IMAGE,
       runnerPlan: process.env.AAH_E2E_TELEMETRY_RUNNER_PLAN,

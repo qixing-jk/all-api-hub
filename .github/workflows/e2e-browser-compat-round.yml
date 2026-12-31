@@ -111,6 +111,7 @@ jobs:
         run: |
           {
             echo "planned_image=${{ matrix.runner_image }}"
+            echo "chrome_version=${{ steps.setup_chrome.outputs.chrome-version || 'unknown' }}"
             echo "image_os=${ImageOS:-unknown}"
             echo "image_version=${ImageVersion:-unknown}"
             echo "runner_os=${{ runner.os }}"
@@ -135,6 +136,7 @@ jobs:
           AAH_E2E_TELEMETRY_ATTEMPT: ${{ github.run_attempt }}
           AAH_E2E_TELEMETRY_SHA: ${{ github.sha }}
           AAH_E2E_TELEMETRY_CHROME: ${{ matrix.chrome_version }}
+          AAH_E2E_TELEMETRY_CHROME_RESOLVED: ${{ steps.setup_chrome.outputs.chrome-version || 'unknown' }}
           AAH_E2E_TELEMETRY_SHARD: ${{ matrix.shard }}
           AAH_E2E_TELEMETRY_RUNNER_IMAGE: ${{ matrix.runner_image || 'ubuntu-latest' }}
           AAH_E2E_TELEMETRY_RUNNER_PLAN: ${{ inputs.runner_plan }}
