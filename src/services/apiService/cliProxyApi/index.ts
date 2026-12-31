@@ -1,5 +1,5 @@
 import { SITE_TYPES } from "~/constants/siteType"
-import type { ResourceOperationOptions } from "~/services/apiAdapters/contracts/resourceNative"
+import type { ResourceOperationOptions } from "~/services/apiAdapters/contracts/managedResourceNative"
 import {
   reportSiteRateLimitResponse,
   withSiteApiRequestTask,
@@ -173,6 +173,10 @@ export async function listCliProxyApiProviders(
     (list ?? []).map((value: unknown) => {
       if (!isRecord(value)) throw new CliProxyApiError()
       const provider = stripReadMetadata(value)
+      // CLIProxyAPI emits scalar channels with an omitted api-key when the
+      // channel is intentionally configured without credentials.
+      if (kind !== "openai-compatibility" && provider["api-key"] === undefined)
+        provider["api-key"] = ""
       for (const field of [
         "name",
         "base-url",
@@ -236,25 +240,40 @@ export async function listCliProxyApiProviders(
 export async function listAllCliProxyApiProviders(
   config: CliProxyApiConfig,
   options?: ResourceOperationOptions,
+  current?: { kind: CliProxyApiProviderKind; items: CliProxyApiResource[] },
 ) {
-  return (
-    await Promise.all(
-      CLI_PROXY_API_PROVIDER_KINDS.map(async (kind) => {
-        try {
-          return await listCliProxyApiProviders(config, kind, options)
-        } catch (error) {
-          // Older releases do not expose these later-added provider families.
-          if (
-            ["vertex-api-key", "xai-api-key", "interactions-api-key"].includes(
-              kind,
-            ) &&
-            error instanceof CliProxyApiError &&
-            error.status === 404
-          )
-            return []
-          throw error
-        }
-      }),
-    )
-  ).flat()
+  const collections = options?.linkedKeyCleanupCollections
+  const reads = CLI_PROXY_API_PROVIDER_KINDS.map(async (kind) => {
+    try {
+      const items =
+        current?.kind === kind
+          ? current.items
+          : await listCliProxyApiProviders(config, kind, options)
+      if (collections && !collections.has(kind)) {
+        collections.add(kind)
+        await options?.linkedKeyCleanupCollectionRead?.(kind)
+      }
+      return items
+    } catch (error) {
+      // Older releases do not expose these later-added provider families.
+      if (
+        !collections?.has(kind) &&
+        ["vertex-api-key", "xai-api-key", "interactions-api-key"].includes(
+          kind,
+        ) &&
+        error instanceof CliProxyApiError &&
+        error.status === 404
+      )
+        return []
+      throw error
+    }
+  })
+  // Keep evidence from sibling reads even if one endpoint fails first.
+  if (
+    current &&
+    collections &&
+    collections.size < CLI_PROXY_API_PROVIDER_KINDS.length
+  )
+    await Promise.allSettled(reads)
+  return (await Promise.all(reads)).flat()
 }

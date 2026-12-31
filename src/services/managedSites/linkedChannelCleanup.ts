@@ -71,10 +71,17 @@ export type LinkedChannelCleanupTask = {
   source: Source
   baseUrl: string
   keyHash: string
-  /** Magpie hashes the literal key, including any prefix added on import. */
+  /** Literal raw or auth form for providers that preserve the import's sk- prefix. */
   alternateKeyHash?: string
+  /** Previously readable native collections must remain readable to prove absence. */
+  readableCollections?: string[]
   siteType: ManagedSiteType
-  targets: { ref: ManagedResourceRef; name: string }[]
+  targets: {
+    ref: ManagedResourceRef
+    name: string
+    /** Literal unselected slots from a native write, including duplicate blanks. */
+    retainedSlotHashes?: string[]
+  }[]
   sourceDeleted: boolean
 }
 
@@ -175,9 +182,14 @@ async function hashLinkedChannelKey(
     comparable.startsWith("sk-")
   )
     comparable = comparable.slice(3)
+  return hashLiteralKey(comparable)
+}
+
+/** Hash a retained slot without normalizing its literal value. */
+async function hashLiteralKey(value: string) {
   const bytes = await crypto.subtle.digest(
     "SHA-256",
-    new TextEncoder().encode(comparable),
+    new TextEncoder().encode(value),
   )
   return Array.from(new Uint8Array(bytes), (byte) =>
     byte.toString(16).padStart(2, "0"),
@@ -194,10 +206,24 @@ function matchesUrl(urls: readonly string[] | null, baseUrl: string) {
   )
 }
 
+/** Respect the saved source's prefix contract in either direction. */
+function alternateSourceKey(key: string, source: Source) {
+  const sourceType = source.ref?.siteType
+  const raw = formatOptionalSkPrefixSiteTokenComparableKey(key, sourceType)
+  const auth = formatOptionalSkPrefixSiteTokenAuthKey(key, sourceType)
+  if (raw && raw !== auth) return key.trim() === raw ? auth : raw
+}
+
 /** Find all matching credentials and reject unreadable inventory entries. */
 async function matchingIndices(
-  { keys, keyRefs, confirmedEmpty }: ManagedResourceKeyCleanup,
-  { keyHash, alternateKeyHash }: LinkedChannelCleanupTask,
+  {
+    keys,
+    keyRefs,
+    confirmedEmpty,
+    allowEmptyKeys,
+    matchSourceKeyFormats,
+  }: Omit<ManagedResourceKeyCleanup, "remove" | "baseUrls">,
+  { keyHash, alternateKeyHash, source }: LinkedChannelCleanupTask,
   siteType: ManagedSiteType | AccountSiteType,
 ) {
   if (keyRefs) {
@@ -216,14 +242,34 @@ async function matchingIndices(
     )
   }
   if (!keys.length && confirmedEmpty) return []
-  if (!keys.length || keys.some((key) => !hasUsableManagedSiteChannelKey(key)))
+  if (
+    !keys.length ||
+    keys.some(
+      (key) =>
+        !hasUsableManagedSiteChannelKey(key) &&
+        !(allowEmptyKeys && !key.trim()),
+    )
+  )
     throw new ManagedResourceError({
       code: MANAGED_RESOURCE_FAILURE_CODES.Unavailable,
     })
-  const hashes = await Promise.all(
-    keys.map((key) => hashLinkedChannelKey(key, siteType)),
+  const matches = await Promise.all(
+    keys.map(async (key) => {
+      if (!key.trim()) return false
+      const hash = await hashLinkedChannelKey(key, siteType)
+      if (hash === keyHash) return true
+      if (!matchSourceKeyFormats) return false
+      if (alternateKeyHash) return hash === alternateKeyHash
+      // Older tasks stored only the source hash. Compare the other form of
+      // the live credential without needing to reveal the deleted source.
+      const alternate = alternateSourceKey(key, source)
+      return (
+        !!alternate &&
+        (await hashLinkedChannelKey(alternate, siteType)) === keyHash
+      )
+    }),
   )
-  return hashes.flatMap((hash, index) => (hash === keyHash ? [index] : []))
+  return matches.flatMap((match, index) => (match ? [index] : []))
 }
 
 /** Collect every matching native channel before the source key is destroyed. */
@@ -268,9 +314,19 @@ export async function prepareLinkedChannelCleanup(
   const cursors = new Set<string>()
   const seen = new Set<string>()
   let received = 0
+  const collections = workspace.cleanupSuccessRequiresReadback
+    ? new Set<string>()
+    : undefined
   do {
     const page = await runCleanupOperation(workspace, (options) =>
-      workspace.list({ cursor }, options),
+      workspace.list(
+        { cursor },
+        {
+          ...options,
+          linkedKeyCleanupBaseUrl: input.baseUrl,
+          ...(collections && { linkedKeyCleanupCollections: collections }),
+        },
+      ),
     )
     received += page.items.length
     for (const item of page.items) {
@@ -281,26 +337,25 @@ export async function prepareLinkedChannelCleanup(
       if (seen.has(identity)) continue
       seen.add(identity)
       const credentials = await runCleanupOperation(workspace, (options) =>
-        workspace.openKeyCleanup!(item.ref, options),
+        workspace.openKeyCleanup!(item.ref, {
+          ...options,
+          linkedKeyCleanupBaseUrl: input.baseUrl,
+        }),
       )
       if (
         credentials.baseUrls &&
         !matchesUrl(credentials.baseUrls, input.baseUrl)
       )
         continue
-      if (credentials.keyRefs?.length && !task.alternateKeyHash) {
-        const sourceType = input.source.ref?.siteType
-        const raw = formatOptionalSkPrefixSiteTokenComparableKey(
-          input.key,
-          sourceType,
-        )
-        const auth = formatOptionalSkPrefixSiteTokenAuthKey(
-          input.key,
-          sourceType,
-        )
-        if (raw && raw !== auth)
+      // A fresh source reveal may omit the prefix that was added for export.
+      if (
+        (credentials.keyRefs?.length || credentials.matchSourceKeyFormats) &&
+        !task.alternateKeyHash
+      ) {
+        const alternate = alternateSourceKey(input.key, input.source)
+        if (alternate)
           task.alternateKeyHash = await hashLinkedChannelKey(
-            input.key.trim() === raw ? auth : raw,
+            alternate,
             siteType,
           )
       }
@@ -325,6 +380,7 @@ export async function prepareLinkedChannelCleanup(
       })
   } while (cursor)
   if (!task.targets.length) return null
+  if (collections?.size) task.readableCollections = [...collections]
   await saveTask(task)
   return task
 }
@@ -381,50 +437,173 @@ async function sourceIsAbsent(
   )
 }
 
+/** Repeated anonymous slots must each have a counterpart in the new inventory. */
+function containsSlots(actual: readonly string[], required: readonly string[]) {
+  const remaining = new Map<string, number>()
+  for (const key of actual) remaining.set(key, (remaining.get(key) ?? 0) + 1)
+  return required.every((key) => {
+    const count = remaining.get(key) ?? 0
+    if (!count) return false
+    remaining.set(key, count - 1)
+    return true
+  })
+}
+
+/** Bind native inventory checks to the persisted target, including explicit retries. */
+function createCleanupProof(
+  task: LinkedChannelCleanupTask,
+  target: LinkedChannelCleanupTask["targets"][number],
+  comparisonType: ManagedSiteType | AccountSiteType,
+): NonNullable<ResourceOperationOptions["linkedKeyCleanupProof"]> {
+  return {
+    async retainSlots(keys) {
+      if (!keys.length) return
+      target.retainedSlotHashes = await Promise.all(keys.map(hashLiteralKey))
+      await saveTask(task)
+    },
+    async verifySlots(keys) {
+      if (!target.retainedSlotHashes) return
+      const hashes = await Promise.all(keys.map(hashLiteralKey))
+      if (!containsSlots(hashes, target.retainedSlotHashes))
+        throw new ManagedResourceError({
+          code: MANAGED_RESOURCE_FAILURE_CODES.ResourceChanged,
+        })
+    },
+    async verifyAbsence(rows, targetResourceId) {
+      // Other planned rows have their own cleanup. Always inspect this target
+      // locator and any unplanned locator for the same endpoint.
+      const keys = rows.flatMap(({ resourceId, keys }) =>
+        task.targets.some((target) => target.ref.resourceId === resourceId) &&
+        (!targetResourceId || targetResourceId !== resourceId)
+          ? []
+          : keys,
+      )
+      const matches = await matchingIndices(
+        {
+          keys,
+          confirmedEmpty: true,
+          allowEmptyKeys: true,
+          matchSourceKeyFormats: true,
+        },
+        task,
+        comparisonType,
+      )
+      if (matches.length)
+        throw new ManagedResourceError({
+          code: MANAGED_RESOURCE_FAILURE_CODES.ResourceChanged,
+        })
+    },
+  }
+}
+
+/** Save CLIProxyAPI collection evidence as soon as each sibling read succeeds. */
+function persistReadableCollection(
+  task: LinkedChannelCleanupTask,
+  collections: Set<string>,
+) {
+  return async (kind: string) => {
+    if (!collections.has(kind)) return
+    task.readableCollections = [...collections]
+    await saveTask(task)
+  }
+}
+
 /** Re-read a target, remove only matching credentials, and confirm the resulting state. */
 async function cleanTarget(
   workspace: ManagedResourceWorkspace,
   task: LinkedChannelCleanupTask,
-  ref: ManagedResourceRef,
+  target: LinkedChannelCleanupTask["targets"][number],
 ) {
+  const { ref } = target
+  const comparisonType = cleanupComparisonType(
+    workspace,
+    task.siteType,
+    task.source,
+  )
+  const proof = workspace.cleanupSuccessRequiresReadback
+    ? createCleanupProof(task, target, comparisonType)
+    : undefined
+  const collections = proof ? new Set(task.readableCollections) : undefined
+  const withCleanupContext = async <T>(
+    action: (options: ResourceOperationOptions) => Promise<T>,
+  ) => {
+    try {
+      return await runCleanupOperation(workspace, (options) =>
+        action({
+          ...options,
+          linkedKeyCleanupBaseUrl: task.baseUrl,
+          ...(proof &&
+            collections && {
+              linkedKeyCleanupProof: proof,
+              linkedKeyCleanupCollections: collections,
+              linkedKeyCleanupCollectionRead: persistReadableCollection(
+                task,
+                collections,
+              ),
+            }),
+        }),
+      )
+    } finally {
+      // Even a failed proof may have seen a newly supported collection.
+      if (
+        collections &&
+        collections.size > (task.readableCollections?.length ?? 0)
+      ) {
+        task.readableCollections = [...collections]
+        await saveTask(task)
+      }
+    }
+  }
   try {
-    const current = await runCleanupOperation(workspace, (options) =>
+    const current = await withCleanupContext((options) =>
       workspace.openKeyCleanup!(ref, options),
     )
     if (!matchesUrl(current.baseUrls, task.baseUrl))
       throw new ManagedResourceError({
         code: MANAGED_RESOURCE_FAILURE_CODES.ResourceChanged,
       })
-    const comparisonType = cleanupComparisonType(
-      workspace,
-      task.siteType,
-      task.source,
-    )
     const indices = await matchingIndices(current, task, comparisonType)
-    if (!indices.length) return
-    // Ref-based adapters decide between deleting the channel and removing
-    // keys from their final native inventory, never from this earlier snapshot.
+    if (!indices.length) {
+      if (proof) {
+        await withCleanupContext((options) =>
+          workspace.openKeyCleanup!(ref, {
+            ...options,
+            linkedKeyCleanupVerifyAbsence: true,
+          }),
+        )
+      }
+      return
+    }
+    // A native pool can own the last-key decision from its locked inventory.
     const removeWholeChannel =
       !current.keyRefs &&
       (current.removeWholeChannel ?? indices.length === current.keys.length)
-    // Native adapters own success confirmation; only unresolved outcomes need readback.
+    // A mandatory fresh read supersedes even a locked NotFound if the row returns.
     let failure: unknown
     try {
-      const result = await runCleanupOperation(workspace, (options) =>
+      const result = await withCleanupContext((options) =>
         removeWholeChannel
           ? workspace.delete(ref, options)
           : current.remove(indices, options),
       )
-      if (result.outcome === MANAGED_SITE_MUTATION_OUTCOMES.Succeeded) return
-      failure = new ManagedResourceError({
-        code: MANAGED_RESOURCE_FAILURE_CODES.MutationStateUncertain,
-      })
+      if (
+        result.outcome === MANAGED_SITE_MUTATION_OUTCOMES.Succeeded &&
+        !workspace.cleanupSuccessRequiresReadback
+      )
+        return
+      if (result.outcome !== MANAGED_SITE_MUTATION_OUTCOMES.Succeeded)
+        failure = new ManagedResourceError({
+          code: MANAGED_RESOURCE_FAILURE_CODES.MutationStateUncertain,
+        })
     } catch (error) {
-      failure = error
+      if (!workspace.cleanupSuccessRequiresReadback) failure = error
     }
     try {
-      const after = await runCleanupOperation(workspace, (options) =>
-        workspace.openKeyCleanup!(ref, options),
+      const after = await withCleanupContext((options) =>
+        workspace.openKeyCleanup!(ref, {
+          ...options,
+          ...(proof && { linkedKeyCleanupVerifyAbsence: true }),
+        }),
       )
       if (
         !matchesUrl(after.baseUrls, task.baseUrl) ||
@@ -439,7 +618,10 @@ async function cleanTarget(
       const retained = current.keys.filter(
         (_, index) => !indices.includes(index),
       )
-      if (retained.some((key) => !after.keys.includes(key)))
+      const missingRetainedSlot = current.allowEmptyKeys
+        ? !containsSlots(after.keys, retained)
+        : retained.some((key) => !after.keys.includes(key))
+      if (missingRetainedSlot)
         throw new ManagedResourceError({
           code: MANAGED_RESOURCE_FAILURE_CODES.ResourceChanged,
         })
@@ -495,7 +677,7 @@ export async function runLinkedChannelCleanup(
           try {
             await withExtensionStorageWriteLock(
               `linked-channel-cleanup-resource:${getManagedResourceRefKey(target.ref)}`,
-              () => cleanTarget(workspace, task, target.ref),
+              () => cleanTarget(workspace, task, target),
             )
             task.targets = task.targets.filter(
               (item) =>

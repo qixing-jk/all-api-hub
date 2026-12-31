@@ -151,6 +151,7 @@ export type NativeResourceKindDefinition<
   scalarKeyCleanup?: "single" | "delimited"
   cleanupKeyComparison?: ManagedResourceWorkspace["cleanupKeyComparison"]
   cleanupTimeout?: ManagedResourceWorkspace["cleanupTimeout"]
+  cleanupSuccessRequiresReadback?: ManagedResourceWorkspace["cleanupSuccessRequiresReadback"]
   /** Reuse a secret already returned by this cleanup detail read. */
   scalarKeyCleanupSecret?: (detail: TDetail) => string | undefined
 }
@@ -413,6 +414,8 @@ export function defineNativeResourceKind<
         }
         const rejectUnsupported = () => Promise.reject(invalidPublicInput())
         const workspace: ManagedResourceWorkspace = {
+          cleanupSuccessRequiresReadback:
+            definition.cleanupSuccessRequiresReadback,
           ...(definition.appendImportCredentials
             ? {
                 appendImportCredentials: (

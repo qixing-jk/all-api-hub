@@ -1,11 +1,15 @@
 import { MANAGED_RESOURCE_KINDS } from "~/services/accountSiteDefinitions/contracts"
+import { isMaskedApiTokenKey } from "~/services/accountTokens/apiTokenKey"
 import {
   ManagedResourceError,
   type ResourceOperationOptions,
 } from "~/services/apiAdapters/contracts/managedResourceNative"
 import { type Command } from "~/services/apiAdapters/managedResources/cliProxyApi/editorProjection"
 import {
+  assertCliProxyApiCleanupAbsenceReadable,
   cliProxyApiFailure,
+  cliProxyApiHasNoCredentials,
+  cliProxyApiKeys,
   cliProxyApiScope,
   invalid,
   readCliProxyApiResource,
@@ -73,6 +77,25 @@ function confirmsEditableConfiguration(
   })
 }
 
+/** A linked target remains present when its secret is masked in readback. */
+function retainsLinkedCredential(
+  original: CliProxyApiResource,
+  current: CliProxyApiResource,
+) {
+  if (original.kind !== "openai-compatibility") return false
+  const expected = (original.value["api-key-entries"] ?? []).map(
+    (entry) => entry["api-key"],
+  )
+  const actual = (current.value["api-key-entries"] ?? []).map(
+    (entry) => entry["api-key"],
+  )
+  return (
+    expected.some((key) => key.trim()) &&
+    (expected.some((key) => key.trim() && actual.includes(key)) ||
+      actual.some((key) => isMaskedApiTokenKey(key)))
+  )
+}
+
 /** Serialize this extension's collection writes; upstream has no compare-and-swap API. */
 async function mutateUnlocked(
   config: CliProxyApiConfig,
@@ -94,7 +117,14 @@ async function mutateUnlocked(
     const list =
       inventory ?? (await listCliProxyApiProviders(config, kind, options))
     const matches = original
-      ? list.filter((item) => item.id === original.id)
+      ? list.filter(
+          (item) =>
+            item.id === original.id &&
+            (options?.linkedKeyCleanupBaseUrl === undefined ||
+              original.kind !== "openai-compatibility" ||
+              JSON.stringify(item.value) === JSON.stringify(original.value) ||
+              retainsLinkedCredential(original, item)),
+        )
       : []
     const [matched] = matches
     if (
@@ -112,9 +142,20 @@ async function mutateUnlocked(
       list.some((item) => item.id === next.id && item.id !== original?.id)
     )
       throw invalid()
-    const index = original
-      ? list.findIndex((item) => item.id === original.id)
-      : -1
+    const index = matched ? list.indexOf(matched) : -1
+    if (
+      original?.kind === "openai-compatibility" &&
+      options?.linkedKeyCleanupProof
+    ) {
+      // The write is indexed by row, but its opaque locator covers every alias.
+      const siblings = list.filter(
+        (item) => item.id === original.id && item !== matched,
+      )
+      await options.linkedKeyCleanupProof.retainSlots([
+        ...siblings.flatMap(cliProxyApiKeys),
+        ...(next ? cliProxyApiKeys(next) : []),
+      ])
+    }
     options?.signal?.throwIfAborted()
     dispatched = true
     if (operation === "delete") {
@@ -148,13 +189,34 @@ async function mutateUnlocked(
     }
     const refreshed = await listCliProxyApiProviders(config, kind, options)
     const result = next ? refreshed.filter((item) => item.id === next.id) : []
+    const originalStillPresent = original
+      ? refreshed.some(
+          (item) =>
+            item.id === original.id &&
+            (options?.linkedKeyCleanupBaseUrl === undefined ||
+              original.kind !== "openai-compatibility" ||
+              JSON.stringify(item.value) === JSON.stringify(original.value) ||
+              retainsLinkedCredential(original, item)),
+        )
+      : false
+    const ambiguousEmptyReadback =
+      next &&
+      options?.linkedKeyCleanupBaseUrl !== undefined &&
+      result.length > 0 &&
+      result.every(cliProxyApiHasNoCredentials)
     if (
       next
-        ? result.length !== 1
-        : refreshed.some((item) => item.id === original!.id)
+        ? result.length === 0 ||
+          (result.length !== 1 && !ambiguousEmptyReadback)
+        : originalStillPresent
     )
       throw new CliProxyApiError()
-    const confirmedMatch = result[0]
+    if (operation === "delete")
+      assertCliProxyApiCleanupAbsenceReadable(kind, refreshed, options)
+    const confirmedMatch =
+      result.find((item) =>
+        confirmsEditableConfiguration(next!.value, item.value),
+      ) ?? result[0]
     if (
       next &&
       (!confirmedMatch ||
@@ -211,26 +273,71 @@ export const createCliProxyApiResource = async (
   mutate(config, "create", command, undefined, options) as Promise<
     ManagedSiteMutationResult<CliProxyApiResource>
   >
-/** Deletes one identity through a single locked inventory and confirmed readback. */
-export const deleteCliProxyApiResource = async (
+
+type KeySelection = {
+  original: CliProxyApiProvider
+  indices: readonly number[]
+}
+
+/** Only newly inserted blanks may shift a selected key's index under the lock. */
+function linkedRemovalCommand(
+  resource: CliProxyApiResource,
+  { original, indices }: KeySelection,
+): Command | undefined {
+  const previous = original["api-key-entries"] ?? []
+  const entries = resource.value["api-key-entries"] ?? []
+  const expected: typeof entries = []
+  let index = 0
+  const retained = entries.filter((entry) => {
+    const key = entry["api-key"]
+    const saved = previous[index]
+    if (
+      saved &&
+      key === saved["api-key"] &&
+      (key.trim() || JSON.stringify(entry) === JSON.stringify(saved))
+    ) {
+      expected.push(saved)
+      const selected = indices.includes(index)
+      index++
+      return !selected
+    }
+    if (key.trim()) throw new ManagedResourceError({ code: "resource_changed" })
+    expected.push(entry)
+    return true
+  })
+  if (index !== previous.length)
+    throw new ManagedResourceError({ code: "resource_changed" })
+  if (!retained.length) return undefined
+  // A partial update still requires the full original snapshot, plus inserted blanks.
+  return {
+    kind: resource.kind,
+    value: { ...resource.value, "api-key-entries": retained },
+    expected: JSON.stringify({ ...original, "api-key-entries": expected }),
+  }
+}
+
+/** Resolve the row, removal indices and last-key decision from one locked inventory. */
+export const removeCliProxyApiResource = async (
   config: CliProxyApiConfig,
   id: string,
   options?: ResourceOperationOptions,
+  selection?: KeySelection,
 ) =>
   withExtensionStorageWriteLock(
     `cliproxy:${cliProxyApiScope(config)}`,
     async () => {
-      // Resolve identity and deletion index from one inventory under the mutation lock.
-      // Post-write readback still confirms that the intended provider disappeared.
       const { resource, list } = await readCliProxyApiResource(
         config,
         id,
         options,
       )
+      const command = selection
+        ? linkedRemovalCommand(resource, selection)
+        : undefined
       const result = await mutateUnlocked(
         config,
-        "delete",
-        undefined,
+        command ? "update" : "delete",
+        command,
         resource,
         options,
         list,
