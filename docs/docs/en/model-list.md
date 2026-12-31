@@ -150,6 +150,8 @@ On Safari, CLI simulation needs to override the `User-Agent` header. If the exte
 > - An individual test runs the selected probe; routine tests for a text model run multiple model probes. Results do not prove long-term availability or permanent failure.
 > - CLI compatibility testing **does not launch a real external CLI**. It performs a protocol-level simulation only.
 
+**Follow through in a real project (Codex)**: Existing Codex CLI users can follow Blucca's [native provider-trial guide](https://blucca.github.io/guides/codex-provider-trial/) to use the selected provider/model for their own project task, inspect local task/command results and usage receipts, reconcile the provider bill, and reuse the profile in the next terminal. The guide covers the native configuration observed in Codex CLI 0\.163.0 and Responses-compatible APIs.
+
 ### 6. Advanced Verification: Drawing Test and Prompts
 
 Ordinary verification history retains status, summary and latency, without raw input/output after reopening. Drawing tests for saved accounts/profiles retain a per-model run summary (artifact outcome, time, latency and counts) under the existing history cleanup rules. SVGs, Agent files and detailed tool activity remain session-only; reopening explicitly reports that only a summary was restored. Web tests without a saved credential remain session-only.
