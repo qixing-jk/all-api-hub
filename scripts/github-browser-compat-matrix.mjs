@@ -15,7 +15,12 @@ const chromeVersions = [
 // roughly 20 minutes on every scheduled run, which cost more wall time than the
 // shorter shards recovered.
 const shards = [1, 2]
-const runnerPlans = new Set(["baseline", "crossover-1", "crossover-2"])
+const runnerPlans = new Set([
+  "baseline",
+  "crossover-both",
+  "crossover-1",
+  "crossover-2",
+])
 
 function select(input = "all", supported, label) {
   if (input.trim() === "all") return supported
@@ -48,7 +53,7 @@ if (!runnerPlans.has(runnerPlan)) {
 }
 
 const matrix = JSON.stringify(
-  runnerPlan === "baseline"
+  runnerPlan === "baseline" || runnerPlan === "crossover-both"
     ? { chrome_version: selectedVersions, shard: selectedShards }
     : {
         include: selectedVersions.flatMap((chromeVersion, versionIndex) =>

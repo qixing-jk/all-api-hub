@@ -25,15 +25,14 @@ on:
         type: choice
         options:
           - "baseline"
-          - "crossover-1"
-          - "crossover-2"
+          - "crossover-both"
   schedule:
     # 08:53 Singapore time, after the scheduled real-site start.
     - cron: "53 0 * * *"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ inputs.runner_plan != 'crossover-both' }}
 
 jobs:
   browser-compat-matrix:
@@ -60,10 +59,33 @@ jobs:
     with:
       include_duration_profile: true
 
+  crossover-round-1:
+    if: ${{ inputs.runner_plan == 'crossover-both' }}
+    needs: e2e-build
+    uses: ./.github/workflows/e2e-browser-compat-round.yml
+    with:
+      chrome_versions: all
+      shards: all
+      workers: ${{ inputs.workers || '2' }}
+      runner_plan: crossover-1
+      round_name: round-1
+
+  crossover-round-2:
+    if: ${{ always() && inputs.runner_plan == 'crossover-both' && needs.e2e-build.result == 'success' && needs.crossover-round-1.result != 'cancelled' }}
+    needs: [e2e-build, crossover-round-1]
+    uses: ./.github/workflows/e2e-browser-compat-round.yml
+    with:
+      chrome_versions: all
+      shards: all
+      workers: ${{ inputs.workers || '2' }}
+      runner_plan: crossover-2
+      round_name: round-2
+
   chrome-compat:
     name: Chrome ${{ matrix.chrome_version }} compatibility (${{ matrix.shard }}/2) [${{ matrix.runner_image || 'ubuntu-latest' }}]
     needs: [browser-compat-matrix, e2e-build]
     runs-on: ${{ matrix.runner_image || 'ubuntu-latest' }}
+    if: ${{ inputs.runner_plan != 'crossover-both' }}
     # Allow setup and artifact uploads around both bounded test steps.
     timeout-minutes: 90
     strategy:

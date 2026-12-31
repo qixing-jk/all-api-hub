@@ -291,25 +291,41 @@ describe("browser compatibility matrix selection", () => {
       const matrix = JSON.parse(result.stdout)
       expect(matrix).toHaveProperty("include")
       expect(matrix.include).toHaveLength(16)
-      for (const version of [
-        "114",
-        "116",
-        "120",
-        "122",
-        "144",
-        "147",
-        "148",
-        "stable",
-      ]) {
-        const cells = matrix.include.filter(
-          (cell: { chrome_version: string }) => cell.chrome_version === version,
-        )
-        expect(
-          cells
-            .map((cell: { runner_image: string }) => cell.runner_image)
-            .sort(),
-        ).toEqual([firstImage, secondImage].sort())
+      const other = JSON.parse(
+        compatibilityMatrix(
+          "all",
+          "all",
+          plan === "crossover-1" ? "crossover-2" : "crossover-1",
+        ).stdout,
+      )
+      const key = (cell: { chrome_version: string; shard: number }) =>
+        `${cell.chrome_version}/${cell.shard}`
+      expect(new Set(matrix.include.map(key)).size).toBe(16)
+      expect(new Set(other.include.map(key))).toEqual(
+        new Set(matrix.include.map(key)),
+      )
+      const otherByKey = new Map(
+        other.include.map(
+          (cell: {
+            chrome_version: string
+            shard: number
+            runner_image: string
+          }) => [key(cell), cell.runner_image],
+        ),
+      )
+      for (const cell of matrix.include) {
+        expect(otherByKey.get(key(cell))).not.toBe(cell.runner_image)
       }
+      expect(
+        matrix.include.filter(
+          (cell: { runner_image: string }) => cell.runner_image === firstImage,
+        ),
+      ).toHaveLength(8)
+      expect(
+        matrix.include.filter(
+          (cell: { runner_image: string }) => cell.runner_image === secondImage,
+        ),
+      ).toHaveLength(8)
     },
   )
 
@@ -318,6 +334,13 @@ describe("browser compatibility matrix selection", () => {
     expect(result.status).toBe(1)
     expect(result.stderr).toContain("Invalid runner plan")
     expect(result.stdout).toBe("")
+  })
+
+  it("keeps crossover-both planner output on the baseline matrix", () => {
+    const baseline = compatibilityMatrix("all", "all")
+    const crossover = compatibilityMatrix("all", "all", "crossover-both")
+    expect(crossover.status, crossover.stderr).toBe(0)
+    expect(JSON.parse(crossover.stdout)).toEqual(JSON.parse(baseline.stdout))
   })
 })
 
@@ -553,10 +576,12 @@ describe("scheduled E2E build reuse", () => {
     expect(tests).toContain("AAH_E2E_SHARD_INDEX: ${{ matrix.shard }}")
     expect(tests).toContain('AAH_E2E_SHARD_TOTAL: "2"')
     expect(source).toContain("runner_plan:")
+    expect(source).toContain('- "crossover-both"')
     expect(source).toContain("Optional Ubuntu crossover assignment")
-    expect(source).toContain('- "crossover-1"')
-    expect(source).toContain('- "crossover-2"')
     expect(tests).toContain("matrix.runner_image ||")
+    expect(tests).toContain(
+      "runs-on: ${{ matrix.runner_image || 'ubuntu-latest' }}",
+    )
     expect(tests).toContain(
       "--shard=${AAH_E2E_SHARD_INDEX}/${AAH_E2E_SHARD_TOTAL}",
     )
@@ -696,6 +721,30 @@ describe("scheduled E2E build reuse", () => {
         `path: .output/${variants[name].extensionDirName}`,
       )
     }
+  })
+
+  it("runs crossover rounds serially from one build and preserves failure evidence", () => {
+    const source = workflow("e2e-browser-compat")
+    expect(source).toContain("runner_plan:")
+    expect(source).toContain('- "crossover-both"')
+    expect(source).toContain(
+      "uses: ./.github/workflows/e2e-browser-compat-round.yml",
+    )
+    expect(source).toContain("needs: [e2e-build, crossover-round-1]")
+    expect(source).toContain(
+      "always() && inputs.runner_plan == 'crossover-both'",
+    )
+    expect(source).toContain(
+      "cancel-in-progress: ${{ inputs.runner_plan != 'crossover-both' }}",
+    )
+    const round = workflow("e2e-browser-compat-round")
+    expect(round).toContain("workflow_call:")
+    expect(round).toContain("name: e2e-shard-duration-profile")
+    expect(round).toContain("name: e2e-extension-default")
+    expect(round).toContain("Record runner identity")
+    expect(round).toContain("ImageVersion")
+    expect(round).toContain("runner-identity.txt")
+    expect(round).toContain("inputs.round_name")
   })
 })
 

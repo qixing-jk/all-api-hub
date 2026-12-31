@@ -42,6 +42,9 @@ export default class CiE2eTelemetryReporter implements Reporter {
       diagnosticSha: process.env.AAH_E2E_TELEMETRY_SHA,
       chromeVersion: process.env.AAH_E2E_TELEMETRY_CHROME,
       shard: process.env.AAH_E2E_TELEMETRY_SHARD,
+      plannedRunnerImage: process.env.AAH_E2E_TELEMETRY_RUNNER_IMAGE,
+      runnerPlan: process.env.AAH_E2E_TELEMETRY_RUNNER_PLAN,
+      round: process.env.AAH_E2E_TELEMETRY_ROUND,
     })
   }
 

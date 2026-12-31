@@ -24,6 +24,29 @@ afterEach(async () => {
 })
 
 describe("CI E2E telemetry reporter", () => {
+  it("records the planned runner assignment and crossover round", async () => {
+    vi.stubEnv("AAH_E2E_TELEMETRY_RUNNER_IMAGE", "ubuntu-24.04")
+    vi.stubEnv("AAH_E2E_TELEMETRY_RUNNER_PLAN", "crossover-1")
+    vi.stubEnv("AAH_E2E_TELEMETRY_ROUND", "round-1")
+    const { default: Reporter } =
+      await import("../../scripts/ci-e2e-telemetry-reporter")
+    const reporter = new Reporter()
+    reporter.onBegin({ workers: 2, projects: [] } as unknown as FullConfig)
+    await reporter.onEnd({ status: "passed" } as FullResult)
+    const lines = (await readFile(path.join(output, "runner.jsonl"), "utf8"))
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+    expect(lines).toContainEqual(
+      expect.objectContaining({
+        event: "run_start",
+        plannedRunnerImage: "ubuntu-24.04",
+        runnerPlan: "crossover-1",
+        round: "round-1",
+      }),
+    )
+  })
+
   it("attributes teardown errors only when Playwright supplies WorkerInfo", async () => {
     const { default: Reporter } =
       await import("../../scripts/ci-e2e-telemetry-reporter")

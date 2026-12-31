@@ -1,0 +1,193 @@
+name: E2E Browser Compatibility Round
+
+on:
+  workflow_call:
+    inputs:
+      chrome_versions:
+        required: false
+        default: all
+        type: string
+      shards:
+        required: false
+        default: all
+        type: string
+      workers:
+        required: false
+        default: "2"
+        type: string
+      runner_plan:
+        required: true
+        type: string
+      round_name:
+        required: true
+        type: string
+
+jobs:
+  browser-compat-matrix:
+    name: Prepare browser compatibility matrix
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Select Chrome versions and shards
+        id: matrix
+        env:
+          CHROME_VERSIONS: ${{ inputs.chrome_versions || 'all' }}
+          SHARDS: ${{ inputs.shards || 'all' }}
+          RUNNER_PLAN: ${{ inputs.runner_plan }}
+        run: node scripts/github-browser-compat-matrix.mjs "$CHROME_VERSIONS" "$SHARDS" "$RUNNER_PLAN"
+
+  chrome-compat:
+    name: Chrome ${{ matrix.chrome_version }} compatibility (${{ matrix.shard }}/2) [${{ matrix.runner_image || 'ubuntu-latest' }}]
+    needs: browser-compat-matrix
+    runs-on: ${{ matrix.runner_image || 'ubuntu-latest' }}
+    # Allow setup and artifact uploads around both bounded test steps.
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.browser-compat-matrix.outputs.matrix) }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Download E2E extension
+        uses: actions/download-artifact@v7
+        with:
+          name: e2e-extension-default
+          path: .output/chrome-mv3-test
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v5
+        with:
+          run_install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .output/chrome-mv3-test/.node-version
+          cache: "pnpm"
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      - name: Get Playwright version
+        id: playwright_version
+        run: |
+          node -e "const fs = require('fs'); const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8')); console.log('version=' + (pkg.devDependencies?.['@playwright/test'] ?? 'unknown'))" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright video recorder
+        # Chrome comes from setup-chrome; only the recorder uses Playwright's cache.
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright/ffmpeg-*
+          key: ${{ runner.os }}-${{ runner.arch }}-playwright-ffmpeg-${{ steps.playwright_version.outputs.version }}
+
+      - name: Install Playwright video recorder
+        run: pnpm exec playwright install ffmpeg
+
+      - name: Setup Chrome ${{ matrix.chrome_version }}
+        id: setup_chrome
+        uses: browser-actions/setup-chrome@v2
+        with:
+          chrome-version: ${{ matrix.chrome_version }}
+          # Hosted Ubuntu already runs Chrome. Avoid upgrading system packages
+          # and depending on unrelated apt repositories for each matrix cell.
+          install-dependencies: false
+
+      - name: Restore E2E spec durations
+        # Every version and retry uses the same profile frozen by this run's build.
+        uses: actions/download-artifact@v7
+        with:
+          path: .e2e-durations
+          name: e2e-shard-duration-profile
+
+      - name: Record runner identity
+        run: |
+          {
+            echo "planned_image=${{ matrix.runner_image }}"
+            echo "image_os=${ImageOS:-unknown}"
+            echo "image_version=${ImageVersion:-unknown}"
+            echo "runner_os=${{ runner.os }}"
+            echo "runner_arch=${{ runner.arch }}"
+            uname -a
+          } | tee runner-identity.txt
+
+      - name: Run browser compatibility E2E
+        timeout-minutes: 75
+        env:
+          AAH_E2E_CHROME_EXECUTABLE_PATH: ${{ steps.setup_chrome.outputs.chrome-path }}
+          AAH_SKIP_E2E_BUILD: "1"
+          AAH_E2E_SMOKE_ONLY: "1"
+          # Retain each file's configured execution mode without fullyParallel.
+          # Scheduled runs use two contexts; manual trials can compare four
+          # without changing the scheduled default or shard assignments.
+          AAH_E2E_WORKERS: ${{ inputs.workers || '2' }}
+          AAH_E2E_SHARD_INDEX: ${{ matrix.shard }}
+          AAH_E2E_SHARD_TOTAL: "2"
+          AAH_E2E_TELEMETRY_DIR: ci-telemetry
+          AAH_E2E_TELEMETRY_RUN: ${{ github.run_id }}
+          AAH_E2E_TELEMETRY_ATTEMPT: ${{ github.run_attempt }}
+          AAH_E2E_TELEMETRY_SHA: ${{ github.sha }}
+          AAH_E2E_TELEMETRY_CHROME: ${{ matrix.chrome_version }}
+          AAH_E2E_TELEMETRY_SHARD: ${{ matrix.shard }}
+          AAH_E2E_TELEMETRY_RUNNER_IMAGE: ${{ matrix.runner_image || 'ubuntu-latest' }}
+          AAH_E2E_TELEMETRY_RUNNER_PLAN: ${{ inputs.runner_plan }}
+          AAH_E2E_TELEMETRY_ROUND: ${{ inputs.round_name }}
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/compatibility
+        # Two shards keep the eight-version matrix at sixteen jobs, below the
+        # 20-job concurrency limit; each shard carries about 1.5x the previous
+        # three-shard work. Slow shards have reached 60 minutes without retries.
+        # Give the suite 70 minutes and leave five for teardown and reporting.
+        # Playwright finishes its report before the step or job is cancelled.
+        # The list reporter preserves per-test progress even during a timeout.
+        run: |
+          set -euo pipefail
+          planned_list="$(node scripts/e2e-shard-plan.mjs --index "${AAH_E2E_SHARD_INDEX}" --total "${AAH_E2E_SHARD_TOTAL}")"
+          if [ -n "${planned_list}" ]; then
+            mapfile -t spec_args <<< "${planned_list}"
+            echo "Duration-balanced shard ${AAH_E2E_SHARD_INDEX}/${AAH_E2E_SHARD_TOTAL}: ${#spec_args[@]} specs"
+          else
+            spec_args=("--shard=${AAH_E2E_SHARD_INDEX}/${AAH_E2E_SHARD_TOTAL}")
+          fi
+          pnpm run e2e:default "${spec_args[@]}" --grep-invert="major pages with" --output=test-results/compatibility --global-timeout=4200000 --fail-on-flaky-tests --reporter=list,github,html,./scripts/ci-e2e-telemetry-reporter.ts
+
+      # Performance measurements need a single browser context on the runner.
+      # Execute the complete file once per Chrome version, outside the sharded
+      # functional suite, retaining its timing and virtualization assertions.
+      - name: Run isolated performance E2E
+        if: ${{ !cancelled() && matrix.shard == 2 && steps.setup_chrome.outcome == 'success' }}
+        timeout-minutes: 10
+        env:
+          AAH_E2E_CHROME_EXECUTABLE_PATH: ${{ steps.setup_chrome.outputs.chrome-path }}
+          AAH_SKIP_E2E_BUILD: "1"
+          AAH_E2E_SMOKE_ONLY: "1"
+          AAH_E2E_WORKERS: "1"
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/performance
+        run: pnpm exec playwright test e2e/multiAccountPerformance.spec.ts --project=chromium --output=test-results/performance --reporter=list,github,html
+
+      - name: Upload performance measurements
+        if: ${{ !cancelled() && matrix.shard == 2 && steps.setup_chrome.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-performance-${{ inputs.round_name }}-${{ matrix.chrome_version }}-${{ github.run_attempt }}
+          path: playwright-report/performance/
+          retention-days: 7
+
+      # Keep first-attempt failures and reports even if a retry succeeds.
+      - name: Upload Playwright artifacts
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-browser-compat-${{ inputs.round_name }}-${{ matrix.chrome_version }}-${{ matrix.shard }}-${{ github.run_attempt }}
+          path: |
+            playwright-report/
+            test-results/
+            ci-telemetry/
+            runner-identity.txt
+          retention-days: 7
