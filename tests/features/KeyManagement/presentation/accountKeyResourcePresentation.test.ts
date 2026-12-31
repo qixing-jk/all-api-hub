@@ -123,7 +123,7 @@ it("uses native account-key facts for NofxOne instead of hiding its group and po
     budget: { limitState: BUDGET_LIMIT_STATES.Unconfigured },
   })
   expect(card.summaryFacts[1]).not.toHaveProperty("layout")
-  expect(card.detailFacts).toEqual([])
+  expect(card.detailFacts.map((f) => f.id)).toEqual([NOFXONE_KEY_FIELDS.Quota])
   const withLimit = getAccountKeyResourceCardAdapter(
     SITE_TYPES.NOFXONE,
   ).buildPresentation(
@@ -168,11 +168,12 @@ it("uses native account-key facts for NofxOne instead of hiding its group and po
     NOFXONE_KEY_FIELDS.Quota,
   ])
   expect(withLimit.detailFacts.map((f) => f.id)).toEqual([
+    NOFXONE_KEY_FIELDS.Quota,
     NOFXONE_KEY_FIELDS.FiveHours,
     NOFXONE_KEY_FIELDS.Day,
     NOFXONE_KEY_FIELDS.Week,
   ])
-  expect(withLimit.detailFacts.map((f) => f.label)).toEqual([
+  expect(withLimit.detailFacts.slice(1).map((f) => f.label)).toEqual([
     "keyManagement:financial.period.5h",
     "keyManagement:financial.period.day",
     "keyManagement:financial.period.week",

@@ -1,9 +1,15 @@
-import { SITE_TYPES } from "~/constants/siteType"
+import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
+import { SITE_TYPES, type AccountSiteType } from "~/constants/siteType"
 import { KEY_MANAGEMENT_TEST_IDS as ids } from "~/features/KeyManagement/testIds"
 import {
   APIONE_BILLING_PATH,
   APIONE_ORIGIN,
+  NOFXONE_WEB_ORIGIN,
 } from "~/services/accountSiteDefinitions/identifiers"
+import {
+  NOFXONE_ENDPOINTS,
+  NOFXONE_SESSION_COOKIE_NAME,
+} from "~/services/apiService/nofxone/constants"
 import { AuthTypeEnum } from "~/types"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import {
@@ -20,8 +26,10 @@ import {
   stubNewApiSiteRoutes,
 } from "~~/e2e/utils/commonUserFlows"
 import {
+  getManifestRequiredPermissions,
   getServiceWorker,
   holdExtensionTabNavigation,
+  requestAndExpectOptionalPermissions,
 } from "~~/e2e/utils/extensionState"
 import {
   installOpenRouterKeyManagementRoutes,
@@ -51,7 +59,7 @@ test("key consumption on saved accounts", async ({
   await page.clock.setFixedTime(now)
   const account = (
     id: string,
-    site_type: Parameters<typeof createStoredAccount>[0]["site_type"],
+    site_type: AccountSiteType,
     site_url: string,
     site_name: string,
   ) => createStoredAccount({ id, site_type, site_url, site_name })
@@ -243,6 +251,10 @@ test("key consumption on saved accounts", async ({
     const summary = row.getByTestId(ids.keyResourceSummaryFacts)
     for (const value of sample.summary)
       await expect(summary).toContainText(value)
+    if (sample.id === "kling")
+      await expect(summary.getByText("无限额度", { exact: true })).toHaveCount(
+        1,
+      )
     if (sample.id !== "apione") {
       const budget = summary.getByRole("group").first()
       const [summaryBounds, budgetBounds] = await Promise.all([
@@ -270,6 +282,10 @@ test("key consumption on saved accounts", async ({
         .click()
       const details = row.getByRole("region")
       await expect(details).toContainText(sample.detail)
+      if (sample.id === "openrouter") {
+        await expect(details.getByText("剩余", { exact: true })).toHaveCount(1)
+        await expect(details.getByRole("progressbar")).toHaveCount(0)
+      }
       await captureVisualViews({
         page,
         ready: details,
@@ -282,4 +298,130 @@ test("key consumption on saved accounts", async ({
       await expect(summary).not.toContainText("消费预算")
     }
   }
+})
+
+test("Nofxone consumption on a saved account", async ({
+  context,
+  page,
+  extensionDir,
+  extensionId,
+}) => {
+  await forceExtensionLanguage(page, "zh-CN")
+  await stubLlmMetadataIndex(context)
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.clock.setFixedTime(now)
+  const account = createStoredAccount({
+    id: "key-budget-nofxone",
+    site_type: SITE_TYPES.NOFXONE,
+    site_url: NOFXONE_WEB_ORIGIN,
+    site_name: "NofxOne",
+    authType: AuthTypeEnum.Cookie,
+    cookieAuth: { sessionCookie: `${NOFXONE_SESSION_COOKIE_NAME}=fixture` },
+    account_info: { id: "fixture-user", access_token: "" },
+  })
+  await context.route(NOFXONE_WEB_ORIGIN + "/**", (route) => {
+    const { pathname } = new URL(route.request().url())
+    if (pathname === NOFXONE_ENDPOINTS.Identity)
+      return route.fulfill({
+        json: {
+          user: { id: "fixture-user", name: "Fixture user" },
+          session: { userId: "fixture-user" },
+        },
+      })
+    if (pathname === NOFXONE_ENDPOINTS.ApiKeys)
+      return route.fulfill({
+        json: {
+          items: [
+            {
+              id: 1,
+              key: "sk-nf••••••abcd",
+              name: "Points budget key",
+              status: "active",
+              quota: 7.1537,
+              quota_used: 0.0033,
+              expires_at: null,
+              current_concurrency: 0,
+              rate_limit_5h: 25,
+              rate_limit_1d: 50,
+              rate_limit_7d: 100,
+              usage_5h: 10,
+              usage_1d: 15,
+              usage_7d: 20,
+              created_at: "2026-12-21T00:00:00Z",
+              group_id: 1,
+              group: {
+                id: 1,
+                name: "Fixture group",
+                platform: "openai",
+                rate_multiplier: 1,
+                status: "active",
+              },
+            },
+          ],
+          total: 1,
+          page: 1,
+          pages: 1,
+        },
+      })
+    return route.fulfill({ status: 404 })
+  })
+  const worker = await getServiceWorker(context)
+  await seedStoredAccounts(worker, [account])
+  await seedUserPreferences(worker, { autoRefresh: false })
+  await page.goto(`chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}`)
+  const required = await getManifestRequiredPermissions(page)
+  await requestAndExpectOptionalPermissions(
+    page,
+    ["declarativeNetRequestWithHostAccess"].filter(
+      (permission) => !required.includes(permission),
+    ),
+  )
+  await openKeyManagementForAccount({
+    page,
+    extensionId,
+    accountId: account.id,
+  })
+  const title = "Points budget key"
+  const row = getAccountKeyResourceRow(page, title)
+  const summary = row.getByTestId(ids.keyResourceSummaryFacts)
+  for (const value of [
+    "Fixture group",
+    "永不过期",
+    "7.1537 points",
+    "0.0033 points",
+  ])
+    await expect(summary).toContainText(value)
+  const toggle = row.getByRole("button", {
+    name: `查看 ${title} 的详情`,
+    exact: true,
+  })
+  const nofxoneViews = [
+    { id: "desktop-light", width: 1280, height: 900, theme: "light" },
+    { id: "narrow-dark-tall", width: 400, height: 1200, theme: "dark" },
+  ] as const
+  await expect(toggle).toHaveAttribute("aria-expanded", "false")
+  await captureVisualViews({
+    page,
+    ready: row,
+    captureTarget: row,
+    id: "nofxone-summary",
+    extensionDir,
+    views: [...nofxoneViews],
+  })
+  await toggle.click()
+  const details = row.getByRole("region")
+  await expect(toggle).toHaveAttribute("aria-expanded", "true")
+  for (const value of ["7.1537 points", "0.0033 points"])
+    await expect(row).toContainText(value)
+  for (const value of ["25 points", "50 points", "100 points"])
+    await expect(details).toContainText(value)
+  await expect(details.getByText(/周期未知/)).toHaveCount(3)
+  await captureVisualViews({
+    page,
+    ready: details,
+    captureTarget: row,
+    id: "nofxone-details",
+    extensionDir,
+    views: [...nofxoneViews],
+  })
 })

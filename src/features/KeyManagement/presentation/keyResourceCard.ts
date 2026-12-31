@@ -33,6 +33,8 @@ export type KeyResourceFact = {
   layout?: (typeof KEY_RESOURCE_FACT_LAYOUTS)[keyof typeof KEY_RESOURCE_FACT_LAYOUTS]
   /** Full typed budget for aligned metrics; value remains the exact fallback. */
   budget?: BudgetConstraint
+  /** Some providers expose cumulative precision that compact rounding would hide. */
+  preserveExactBudgetSummary?: boolean
 }
 
 /** Highlighted metadata shown next to the key status, never a plain fact. */

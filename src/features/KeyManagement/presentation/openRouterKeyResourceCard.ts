@@ -182,10 +182,20 @@ function buildNativeDetailFact(
 export const buildOpenRouterKeyResourceDetailFacts = (
   facts: AccountKeyResourceFacts,
   t: TFunction,
-): KeyResourceFact[] =>
-  [
+): KeyResourceFact[] => {
+  const hasLimitLedger = facts.displayFacts?.some(
+    (fact) =>
+      fact.kind === ACCOUNT_KEY_FINANCIAL_FACT_KINDS.BudgetConstraint &&
+      fact.fieldId === OPENROUTER_KEY_FIELD_IDS.Limit,
+  )
+  return [
     ...(facts.displayFacts ?? []).flatMap((fact) =>
-      fact.kind === ACCOUNT_KEY_FINANCIAL_FACT_KINDS.BudgetConstraint
+      fact.kind === ACCOUNT_KEY_FINANCIAL_FACT_KINDS.BudgetConstraint &&
+      // The adapter projects the same budget as both Limit and LimitRemaining.
+      !(
+        hasLimitLedger &&
+        fact.fieldId === OPENROUTER_KEY_FIELD_IDS.LimitRemaining
+      )
         ? [
             {
               id: fact.fieldId,
@@ -206,6 +216,7 @@ export const buildOpenRouterKeyResourceDetailFacts = (
       (detailFieldOrder.get(left.id) ?? -1) -
       (detailFieldOrder.get(right.id) ?? -1),
   )
+}
 
 export const buildOpenRouterKeyResourceCardPresentation = (
   row: NativeKeyManagementRow,

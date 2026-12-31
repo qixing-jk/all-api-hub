@@ -60,6 +60,19 @@ const financialFact = (
     },
   )
 
+const limitFact = financialFact(
+  "limit",
+  BUDGET_AMOUNT_FIELDS.Limit,
+  20,
+  BUDGET_LIMIT_STATES.Finite,
+)
+limitFact.budget.remaining = financialFact(
+  "limit_remaining",
+  BUDGET_AMOUNT_FIELDS.Remaining,
+  -2,
+  BUDGET_LIMIT_STATES.Finite,
+).budget.remaining
+
 const row: NativeKeyManagementRow = {
   kind: "account-key-resource",
   rowKey: "native-row-example",
@@ -77,18 +90,12 @@ const row: NativeKeyManagementRow = {
     maskedLabel: "sk-or-v1-••••example",
     status: "enabled",
     displayFacts: [
-      financialFact(
-        "limit",
-        BUDGET_AMOUNT_FIELDS.Limit,
-        20,
-        BUDGET_LIMIT_STATES.Finite,
-      ),
-      financialFact(
-        "limit_remaining",
-        BUDGET_AMOUNT_FIELDS.Remaining,
-        -2,
-        BUDGET_LIMIT_STATES.Finite,
-      ),
+      limitFact,
+      {
+        ...limitFact,
+        fieldId: "limit_remaining",
+        metric: BUDGET_AMOUNT_FIELDS.Remaining,
+      },
       financialFact(
         "usage",
         BUDGET_AMOUNT_FIELDS.Used,
@@ -270,7 +277,6 @@ describe("buildOpenRouterKeyResourceCardPresentation", () => {
       "creator_user_id",
       "limit_mode",
       "limit",
-      "limit_remaining",
       "usage",
       "byok_usage",
       "include_byok_in_limit",
@@ -284,6 +290,27 @@ describe("buildOpenRouterKeyResourceCardPresentation", () => {
     expect(facts.map(({ value }) => value)).not.toContain("private")
     expect(facts.map(({ value }) => value)).not.toContain("hash-example")
     expect(facts.map(({ value }) => value)).not.toContain("workspace-example")
+    expect(
+      facts.find(({ id }) => id === "limit")?.budget?.remaining,
+    ).toMatchObject({
+      status: OBSERVATION_STATUSES.Known,
+      value: "-2",
+    })
+  })
+
+  it("keeps the standalone remaining allowance when there is no limit ledger", () => {
+    const facts = buildOpenRouterKeyResourceDetailFacts(
+      {
+        ...row.facts,
+        displayFacts: row.facts.displayFacts?.filter(
+          ({ fieldId }) => fieldId !== "limit",
+        ),
+      },
+      t,
+    )
+    expect(facts.find(({ id }) => id === "limit_remaining")?.value).toBe(
+      formatUsd(-2),
+    )
   })
 
   it("formats every provider detail category without exposing raw secrets", () => {

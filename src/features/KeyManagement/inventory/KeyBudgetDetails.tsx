@@ -1,8 +1,8 @@
 import { useTranslation } from "react-i18next"
 
 import { Progress } from "~/components/ui"
+import { isKnownOrStaleObservation } from "~/services/amounts/balance"
 import type { BudgetConstraint } from "~/services/amounts/budgets"
-import { parseDecimal } from "~/services/amounts/decimal"
 import {
   BUDGET_AMOUNT_FIELDS,
   BUDGET_LIMIT_STATES,
@@ -11,7 +11,6 @@ import {
 import {
   formatBudgetAmount,
   formatBudgetRules,
-  getBudgetAmountStatus,
   getBudgetMetricLabel,
 } from "~/utils/core/budgetPresentation"
 
@@ -19,9 +18,11 @@ import {
 export function KeyBudgetDetails({
   budget,
   compact,
+  preserveExactSummary = false,
 }: {
   budget: BudgetConstraint
   compact: boolean
+  preserveExactSummary?: boolean
 }) {
   const { t } = useTranslation(["keyManagement", "common"])
   const metrics = [
@@ -32,7 +33,7 @@ export function KeyBudgetDetails({
   ] as const
   const visible = compact
     ? metrics.filter((metric) => {
-        const status = getBudgetAmountStatus(budget, metric)
+        const status = budget[metric].status
         return (
           metric === BUDGET_AMOUNT_FIELDS.Remaining ||
           status === OBSERVATION_STATUSES.Known ||
@@ -41,15 +42,20 @@ export function KeyBudgetDetails({
       })
     : metrics
   const amount = (metric: (typeof metrics)[number]) =>
-    formatBudgetAmount(budget, metric, t, compact)
-  const limit = parseDecimal(budget.limit.value)
-  const used = parseDecimal(budget.used.value)
+    formatBudgetAmount(budget, metric, t, compact && !preserveExactSummary)
+  // Only the indicator needs numbers; the ledger retains decimal precision.
+  const limit = isKnownOrStaleObservation(budget.limit)
+    ? Number(budget.limit.value)
+    : NaN
+  const used = isKnownOrStaleObservation(budget.used)
+    ? Number(budget.used.value)
+    : NaN
   const showProgress =
     budget.limitState === BUDGET_LIMIT_STATES.Finite &&
-    limit !== undefined &&
+    Number.isFinite(limit) &&
     limit > 0 &&
-    used !== undefined
-  const rules = formatBudgetRules(budget, t, false)
+    Number.isFinite(used)
+  const rules = formatBudgetRules(budget, t, !compact)
 
   if (compact) {
     return (
@@ -90,7 +96,7 @@ export function KeyBudgetDetails({
       {showProgress ? (
         <Progress
           aria-label={getBudgetMetricLabel(BUDGET_AMOUNT_FIELDS.Used, t)}
-          value={Math.min(used, limit)}
+          value={used}
           max={limit}
         />
       ) : null}

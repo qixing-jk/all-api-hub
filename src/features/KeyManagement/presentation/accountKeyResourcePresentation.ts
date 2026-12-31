@@ -304,7 +304,7 @@ const nativeDetailFacts = (
 
 const DEFAULT_SUMMARY_SIZE = 4
 
-/** Keep window details separate when the provider declares a complete summary. */
+/** Keep exact budget values and separate windows available in details. */
 function nativeCardFacts(
   facts: AccountKeyResourceFacts,
   contextFact: KeyResourceFact | undefined,
@@ -317,11 +317,18 @@ function nativeCardFacts(
   const ids = complete
     ? getKeyResourcePresentationPolicy(facts.ref.siteType).summaryFactIds
     : undefined
+  const exactBudgetIds = getKeyResourcePresentationPolicy(
+    facts.ref.siteType,
+  ).exactBudgetSummaryFactIds
 
   if (!ids) {
     const count = DEFAULT_SUMMARY_SIZE - context.length
     return {
-      summaryFacts: [...context, ...details.slice(0, count)],
+      summaryFacts: [...context, ...details.slice(0, count)].map((fact) =>
+        exactBudgetIds?.includes(fact.id) && fact.budget
+          ? { ...fact, preserveExactBudgetSummary: true }
+          : fact,
+      ),
       detailFacts: complete
         ? details.filter(
             (fact, index) => index >= count || Boolean(fact.budget),
@@ -334,11 +341,17 @@ function nativeCardFacts(
   for (const id of ids) {
     const fact = details.find((item) => item.id === id)
     if (!fact) continue
-    summaryFacts.push(fact)
+    summaryFacts.push(
+      exactBudgetIds?.includes(fact.id) && fact.budget
+        ? { ...fact, preserveExactBudgetSummary: true }
+        : fact,
+    )
   }
   return {
     summaryFacts,
-    detailFacts: details.filter((fact) => !ids.includes(fact.id)),
+    detailFacts: details.filter(
+      (fact) => !ids.includes(fact.id) || fact.budget,
+    ),
   }
 }
 

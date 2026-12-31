@@ -385,7 +385,11 @@ export function KeyResourceFactList({
             {fact.label}
           </span>
           {fact.budget ? (
-            <KeyBudgetDetails budget={fact.budget} compact={compact} />
+            <KeyBudgetDetails
+              budget={fact.budget}
+              compact={compact}
+              preserveExactSummary={fact.preserveExactBudgetSummary}
+            />
           ) : (
             <span
               className={cn(

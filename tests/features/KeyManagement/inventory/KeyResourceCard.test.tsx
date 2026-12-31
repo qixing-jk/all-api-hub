@@ -26,9 +26,11 @@ import enKeyManagement from "~/locales/en/keyManagement.json"
 import {
   ASSET_KINDS,
   BUDGET_LIMIT_STATES,
+  BUDGET_PERIODS,
   BUDGET_WINDOW_KINDS,
 } from "~/services/amounts/financialConstants"
 import { keyBudgetFact } from "~/services/apiAdapters/accountKeyResources/budgetFacts"
+import { NOFXONE_POINTS_ASSET } from "~/services/apiService/nofxone/constants"
 import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 import { testI18n } from "~~/tests/test-utils/i18n"
 import { act, render, screen, within } from "~~/tests/test-utils/render"
@@ -218,6 +220,76 @@ describe("KeyResourceCard", () => {
     expect(
       within(details).getByRole("progressbar", { name: "Used" }),
     ).toHaveAttribute("aria-valuenow", "0.000642")
+  })
+
+  it.each([
+    ["10", "10", "40%"],
+    ["25", "25", "100%"],
+    ["30", "25", "100%"],
+  ])("reports %s used against a 25 point cap", (used, bounded, percent) => {
+    const budget = keyBudgetFact(
+      {
+        accountId: "account",
+        siteType: SITE_TYPES.NOFXONE,
+        scopeKey: "account",
+        resourceId: "key",
+      },
+      { authority: "https://fixture.invalid", observedAt: 1 },
+      {
+        fieldId: "window",
+        operation: "fixture",
+        asset: NOFXONE_POINTS_ASSET,
+        limitState: BUDGET_LIMIT_STATES.Finite,
+        limit: "25",
+        used,
+        window: {
+          kind: BUDGET_WINDOW_KINDS.Unknown,
+          period: BUDGET_PERIODS.Day,
+        },
+      },
+    )
+    renderKeyResourceCard(
+      <KeyResourceFactList
+        facts={[
+          { id: "window", label: "Daily", value: "", budget: budget.budget },
+        ]}
+      />,
+    )
+    const progress = screen.getByRole("progressbar", { name: "Used" })
+    expect(progress).toHaveAttribute("aria-valuemax", "25")
+    expect(progress).toHaveAttribute("aria-valuenow", bounded)
+    expect(progress).toHaveAttribute("aria-valuetext", percent)
+  })
+
+  it("shows unlimited allowance once in the compact summary", () => {
+    const budget = keyBudgetFact(
+      {
+        accountId: "account",
+        siteType: SITE_TYPES.NEW_API,
+        scopeKey: "account",
+        resourceId: "key",
+      },
+      { authority: "https://fixture.invalid", observedAt: 1 },
+      {
+        fieldId: "budget",
+        operation: "fixture",
+        asset: { kind: ASSET_KINDS.Currency, code: "USD" },
+        limitState: BUDGET_LIMIT_STATES.Unlimited,
+        used: "0",
+        window: { kind: BUDGET_WINDOW_KINDS.Lifetime },
+      },
+    )
+    renderKeyResourceCard(
+      <KeyResourceFactList
+        compact
+        facts={[
+          { id: "budget", label: "Budget", value: "", budget: budget.budget },
+        ]}
+      />,
+    )
+    expect(screen.getAllByText("Unlimited Quota")).toHaveLength(1)
+    expect(screen.getByText("USD 0.00")).toBeVisible()
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument()
   })
   beforeAll(() => {
     testI18n.addResourceBundle(
