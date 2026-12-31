@@ -248,6 +248,36 @@ it("keeps generic checked cleanup failure copy for non-Dahl sites", async () => 
   ).toBeNull()
 })
 
+it.each([
+  [
+    ACCOUNT_KEY_RESOURCE_FAILURE_CODES.ConfigurationRequired,
+    "configurationRequired",
+  ],
+  [
+    ACCOUNT_KEY_RESOURCE_FAILURE_CODES.InvalidConfiguration,
+    "invalidConfiguration",
+  ],
+] as const)(
+  "shows the actionable non-Dahl configuration guidance for %s",
+  async (code, messageKey) => {
+    const props = createProps()
+    props.nativeKeys.deleteState.failure = { code }
+    props.nativeKeys.deleteState.failureContext = {
+      stage: "linked_cleanup_prepare",
+      reason: "configuration_unavailable",
+    }
+    render(<AccountKeyResourceDeleteDialog {...props} />)
+
+    const checkbox = await screen.findByRole("checkbox")
+    await waitFor(() => expect(checkbox).toBeChecked())
+    expect(
+      screen.getByText(
+        `keyManagement:linkedCleanup.prepareFailed.${messageKey}`,
+      ),
+    ).toBeVisible()
+  },
+)
+
 it("rechecks cleanup availability when reopening deletion for the same key", async () => {
   const user = userEvent.setup()
   const props = createProps()

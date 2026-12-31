@@ -7595,6 +7595,61 @@ describe("useAccountKeyResourceController", () => {
     expect(toastWarningMock).not.toHaveBeenCalled()
   })
 
+  it("normalizes unexpected source plaintext failures before deleting", async () => {
+    const account = {
+      ...createAccount("account-example"),
+      siteType: SITE_TYPES.NEW_API,
+    }
+    const facts = {
+      ...createFacts("default", "key-secret-unexpected-failure"),
+      ref: {
+        ...createFacts("default", "key-secret-unexpected-failure").ref,
+        siteType: SITE_TYPES.NEW_API,
+      },
+      runtimeKey: { secretAvailable: true },
+    }
+    const scope = {
+      scopeKey: "default",
+      routeKey: "default",
+      displayName: "Default",
+      isDefault: true,
+    }
+    const deleteFn = vi.fn()
+    mockNativeResourceSession(
+      vi.fn().mockResolvedValue({
+        resolveDefaultScope: async () => scope,
+        listScopes: async () => [scope],
+        runtimeKey: {
+          resolve: async () => {
+            throw new Error("provider secret unavailable")
+          },
+        },
+        openCollection: async () => ({
+          list: async () => ({ items: [facts] }),
+          delete: deleteFn,
+        }),
+      }),
+    )
+    const { result } = renderHook(() =>
+      useAccountKeyResourceController({
+        accounts: [account],
+        selectedAccount: account.id,
+        routeParams: { accountId: account.id },
+      }),
+    )
+    await waitFor(() => expect(result.current.rows).toHaveLength(1))
+    act(() => result.current.openDelete(facts.ref))
+    await act(async () => {
+      expect(await result.current.confirmDelete(true)).toBe(false)
+    })
+
+    expect(deleteFn).not.toHaveBeenCalled()
+    expect(result.current.deleteState.failureContext).toEqual({
+      stage: "linked_cleanup_prepare",
+      reason: "source_key_unavailable",
+    })
+  })
+
   it("records linked cleanup prepare failure context without deleting the source key", async () => {
     toastSuccessMock.mockClear()
     toastWarningMock.mockClear()
@@ -7666,6 +7721,12 @@ describe("useAccountKeyResourceController", () => {
       pendingTaskId: "task-b",
       siteType: SITE_TYPES.NEW_API,
     },
+    { pendingTargetsCount: 1, siteType: SITE_TYPES.NEW_API },
+    {
+      pendingTargetsCount: 1,
+      siteType: SITE_TYPES.NEW_API,
+      hideName: true,
+    },
     { pendingTargetsCount: 0, cleanupStatus: "unconfirmed" },
   ])(
     "closes the source delete with a recovery path for $pendingTargetsCount reported targets",
@@ -7687,6 +7748,8 @@ describe("useAccountKeyResourceController", () => {
           siteType: SITE_TYPES.NEW_API,
         },
       }
+      if ("hideName" in cleanupOutcome && cleanupOutcome.hideName)
+        facts.displayName = ""
       const scope = {
         scopeKey: "default",
         routeKey: "default",
@@ -7729,19 +7792,29 @@ describe("useAccountKeyResourceController", () => {
         expect(result.current.unconfirmedCleanup?.acknowledge).toBeTypeOf(
           "function",
         )
+        act(() => result.current.unconfirmedCleanup?.acknowledge())
+        expect(result.current.unconfirmedCleanup).toBeNull()
       } else {
+        const messageKey =
+          "hideName" in cleanupOutcome && cleanupOutcome.hideName
+            ? "deletedWithPendingSimple"
+            : "deletedWithPending"
         expect(toastWarningMock).toHaveBeenCalledWith(
-          "keyManagement:linkedCleanup.deletedWithPending",
+          `keyManagement:linkedCleanup.${messageKey}`,
           {
-            id: "linked-channel-cleanup-pending:task-b",
+            id: cleanupOutcome.pendingTaskId
+              ? `linked-channel-cleanup-pending:${cleanupOutcome.pendingTaskId}`
+              : undefined,
             duration: Infinity,
             removeDelay: 500,
           },
         )
-        unmount()
-        expect(toastDismissMock).toHaveBeenCalledWith(
-          "linked-channel-cleanup-pending:task-b",
-        )
+        if (cleanupOutcome.pendingTaskId) {
+          unmount()
+          expect(toastDismissMock).toHaveBeenCalledWith(
+            `linked-channel-cleanup-pending:${cleanupOutcome.pendingTaskId}`,
+          )
+        }
       }
     },
   )

@@ -2566,4 +2566,13 @@ describe("New API native managed resource", () => {
       MANAGED_RESOURCE_FAILURE_CODES.InvalidConfiguration,
     )
   })
+
+  it("normalizes a failed strict preferences read before opening the workspace", async () => {
+    mocks.getPreferences.mockRejectedValueOnce(new Error("storage unavailable"))
+    await expectFailureCode(
+      newApiManagedResourceRegistration.open(),
+      MANAGED_RESOURCE_FAILURE_CODES.ConfigurationRequired,
+    )
+    expect(mocks.list).not.toHaveBeenCalled()
+  })
 })

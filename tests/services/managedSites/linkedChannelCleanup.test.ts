@@ -336,6 +336,46 @@ describe("linked channel cleanup", () => {
     },
   )
 
+  it("treats a failed strict managed-site read as an unavailable configuration", async () => {
+    mocks.config.mockRejectedValueOnce(new Error("settings unreadable"))
+    const deleteSource = vi.fn()
+
+    await expect(
+      deleteWithLinkedChannelCleanup(input, deleteSource),
+    ).rejects.toMatchObject({
+      reason: "configuration_unavailable",
+      failure: { code: "unavailable" },
+    })
+    expect(deleteSource).not.toHaveBeenCalled()
+    expect(await getLinkedChannelCleanupTasks()).toEqual([])
+  })
+
+  it("normalizes managed-resource configuration-read and unexpected errors", async () => {
+    const deleteSource = vi.fn()
+    mocks.open.mockRejectedValueOnce(
+      new ManagedResourceError({
+        code: "unavailable",
+        recoveryHint: "configuration_read_failed",
+      }),
+    )
+    await expect(
+      deleteWithLinkedChannelCleanup(input, deleteSource),
+    ).rejects.toMatchObject({
+      reason: "configuration_unavailable",
+      failure: { code: "unavailable" },
+    })
+    expect(deleteSource).not.toHaveBeenCalled()
+
+    mocks.open.mockRejectedValueOnce(new Error("workspace unavailable"))
+    await expect(
+      deleteWithLinkedChannelCleanup(input, deleteSource),
+    ).rejects.toMatchObject({
+      reason: "unavailable",
+      failure: { code: "unavailable" },
+    })
+    expect(deleteSource).not.toHaveBeenCalled()
+  })
+
   it("keeps the source on local save failure and accepts a retry", async () => {
     const deleteSource = vi.fn()
     mocks.write.mockImplementationOnce(() => {

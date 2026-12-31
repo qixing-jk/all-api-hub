@@ -643,26 +643,65 @@ describe("linked cleanup controls", () => {
     expect(mocks.run).not.toHaveBeenCalled()
   })
 
-  it("offers a retry when cleanup is unconfirmed and no pending tasks can be read", async () => {
-    const acknowledgeUnconfirmedCleanup = vi.fn()
-    mocks.pending.mockRejectedValueOnce(new Error("read unavailable"))
-    render(
-      <LinkedChannelCleanupPending
-        unconfirmedCleanup={{
-          acknowledge: acknowledgeUnconfirmedCleanup,
-          revoked: false,
-        }}
-      />,
-    )
-    expect(
-      await screen.findByText("keyManagement:linkedCleanup.cleanupUnconfirmed"),
-    ).toBeVisible()
-    await userEvent.setup().click(
-      screen.getByRole("button", {
-        name: "keyManagement:linkedCleanup.retry",
-      }),
-    )
-    expect(acknowledgeUnconfirmedCleanup).toHaveBeenCalledOnce()
-    expect(mocks.run).not.toHaveBeenCalled()
-  })
+  it.each([false, true])(
+    "keeps source-state guidance accurate beside an unconfirmed result (source deleted: %s)",
+    async (sourceDeleted) => {
+      const task = {
+        id: "unconfirmed-task",
+        siteType: "new-api",
+        sourceDeleted,
+        targets: [{ name: "Remaining channel", ref: { resourceId: "1" } }],
+      }
+      mocks.pending.mockResolvedValue([task])
+      render(
+        <LinkedChannelCleanupPending
+          unconfirmedCleanup={{ acknowledge: vi.fn(), revoked: false }}
+        />,
+      )
+
+      expect(
+        await screen.findByText(
+          "keyManagement:linkedCleanup.cleanupUnconfirmed",
+        ),
+      ).toBeVisible()
+      expect(await screen.findByText(/Remaining channel/)).toBeVisible()
+      if (sourceDeleted)
+        expect(
+          screen.queryByText(
+            "keyManagement:linkedCleanup.retryDescriptionAfterSourceDeleted",
+          ),
+        ).toBeNull()
+      else
+        expect(
+          screen.getByText("keyManagement:linkedCleanup.retryDescription"),
+        ).toBeVisible()
+    },
+  )
+
+  it.each([
+    [false, "keyManagement:linkedCleanup.cleanupUnconfirmed"],
+    [true, "keyManagement:linkedCleanup.revokedUnconfirmed"],
+  ] as const)(
+    "offers the appropriate retry after unconfirmed deletion or revocation (revoked: %s)",
+    async (revoked, message) => {
+      const acknowledgeUnconfirmedCleanup = vi.fn()
+      mocks.pending.mockRejectedValueOnce(new Error("read unavailable"))
+      render(
+        <LinkedChannelCleanupPending
+          unconfirmedCleanup={{
+            acknowledge: acknowledgeUnconfirmedCleanup,
+            revoked,
+          }}
+        />,
+      )
+      expect(await screen.findByText(message)).toBeVisible()
+      await userEvent.setup().click(
+        screen.getByRole("button", {
+          name: "keyManagement:linkedCleanup.retry",
+        }),
+      )
+      expect(acknowledgeUnconfirmedCleanup).toHaveBeenCalledOnce()
+      expect(mocks.run).not.toHaveBeenCalled()
+    },
+  )
 })
