@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { ManagedResourceError } from "~/services/apiAdapters/contracts/managedResourceNative"
+import { validateNativeManagedChannelImportDraft } from "~/services/apiAdapters/managedResources/channelImport"
 import { magpieManagedResourceRegistration } from "~/services/apiAdapters/managedResources/magpie"
 import {
   createMagpieResource,
@@ -13,6 +14,7 @@ import { magpieKeyFingerprint } from "~/services/apiService/magpie/keyIdentity"
 import * as providers from "~/services/apiService/magpie/providers"
 import { MagpieApiError } from "~/services/apiService/magpie/request"
 import { getManagedSiteRuntimeConfigForType } from "~/services/managedSites/configuration/runtimeConfig"
+import { MANAGED_SITE_MODEL_SOURCES } from "~/types/managedSiteChannelDraft"
 
 const config = { baseUrl: "http://magpie.test:3430", webKey: "test-web-key" }
 vi.mock("~/services/apiService/magpie/providers", async (importOriginal) => ({
@@ -53,6 +55,75 @@ beforeEach(() => {
 })
 
 describe("Magpie native mutation outcomes", () => {
+  it("projects automatic catalogue and newest-per-family import choices into native save fields", async () => {
+    const editor = await magpieNativeEditor(config)
+    const automatic = editor.buildCommand({
+      ...editor.initialValues,
+      name: "Auto",
+      baseAPI: "chat",
+      chat: "https://relay.test/v1",
+      key: { kind: "replace", value: "sk-auto" },
+      modelSource: MANAGED_SITE_MODEL_SOURCES.PROVIDER_CATALOG,
+    })
+    const latest = editor.buildCommand({
+      ...editor.initialValues,
+      name: "Latest",
+      baseAPI: "chat",
+      chat: "https://relay.test/v1",
+      key: { kind: "replace", value: "sk-latest" },
+      modelSource: MANAGED_SITE_MODEL_SOURCES.LATEST_PER_FAMILY,
+    })
+    expect(automatic.fields).toMatchObject({ models: [], bestInFamily: false })
+    expect(latest.fields).toMatchObject({ models: [], bestInFamily: true })
+  })
+
+  it("requires a nonblank explicit model in native creation and batch drafts", () => {
+    const editor = magpieNativeEditor(config)
+    const values = {
+      ...editor.initialValues,
+      name: "Manual",
+      chat: "https://relay.test/v1",
+      key: { kind: "replace" as const, value: "sk-auto" },
+      modelSource: MANAGED_SITE_MODEL_SOURCES.EXPLICIT,
+      supportedModels: ["  "],
+    }
+    expect(editor.validate(values)).toMatchObject({
+      valid: false,
+      issues: [{ fieldId: "supportedModels", code: "required" }],
+    })
+    expect(() => editor.buildCommand(values)).toThrow(ManagedResourceError)
+    expect(
+      editor.buildCommand({ ...values, supportedModels: [" m1 "] }).fields,
+    ).toMatchObject({ models: ["m1"], bestInFamily: false })
+    const draft = {
+      name: values.name,
+      key: values.key.value,
+      base_url: values.chat,
+      type: "chat",
+      enabled: true,
+      groups: [],
+      models: [],
+    }
+    expect(
+      validateNativeManagedChannelImportDraft("magpie", {
+        ...draft,
+        modelSource: values.modelSource,
+      }),
+    ).toMatchObject({
+      valid: false,
+      issues: [{ fieldId: "models", code: "required" }],
+    })
+    expect(validateNativeManagedChannelImportDraft("magpie", draft)).toEqual({
+      valid: true,
+    })
+    expect(
+      validateNativeManagedChannelImportDraft("magpie", {
+        ...draft,
+        models: ["m1"],
+      }),
+    ).toEqual({ valid: true })
+  })
+
   it("confirms each added key setting and removal from native readback", async () => {
     const ref = await magpieKeyFingerprint("sk-new")
     let current = fixture({
@@ -592,6 +663,30 @@ describe("Magpie native mutation outcomes", () => {
       await createMagpieResource(config, { fields: { name: "New" } }),
     ).toMatchObject({ outcome: "uncertain" })
   })
+
+  it.each([false, true])(
+    "renames an automatic provider without overwriting newer picks (bestInFamily %s)",
+    async (bestInFamily) => {
+      const opened = fixture({ chosen: [], bestInFamily })
+      const editor = magpieNativeEditor(config, opened)
+      const newer = fixture({ chosen: ["other-window"], bestInFamily: false })
+      vi.mocked(providers.listMagpieProviders).mockResolvedValue([newer])
+      vi.mocked(providers.saveMagpieProvider).mockResolvedValue([
+        { ...newer, name: "Renamed" },
+      ])
+      const command = editor.buildCommand({
+        ...editor.initialValues,
+        name: "Renamed",
+      })
+      await updateMagpieResource(config, opened, command)
+      const payload = vi.mocked(providers.saveMagpieProvider).mock.calls[0]![1]
+      expect(payload).toMatchObject({
+        models: ["other-window"],
+        name: "Renamed",
+      })
+      expect(payload).not.toHaveProperty("bestInFamily")
+    },
+  )
 
   it("preserves a concurrent native edit and never submits a masked key", async () => {
     const fresh = fixture({

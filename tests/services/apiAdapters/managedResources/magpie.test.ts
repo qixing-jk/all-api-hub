@@ -314,10 +314,16 @@ describe("Magpie native provider editing", () => {
         supportedModels: [" model-b ", "model-b", "custom"],
       }).fields.models,
     ).toEqual(["model-b", "custom"])
+    expect(() =>
+      editor.buildCommand({ ...editor.initialValues, supportedModels: [] }),
+    ).toThrow("validation_failed")
     expect(
-      editor.buildCommand({ ...editor.initialValues, supportedModels: [] })
-        .fields.models,
-    ).toEqual([])
+      editor.buildCommand({
+        ...editor.initialValues,
+        modelSource: "provider-catalog",
+        supportedModels: [],
+      }).fields,
+    ).toEqual({ models: [], bestInFamily: false })
     expect(
       editor.buildCommand({
         ...editor.initialValues,

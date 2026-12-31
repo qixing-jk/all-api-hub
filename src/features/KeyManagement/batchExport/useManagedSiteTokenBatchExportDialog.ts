@@ -121,12 +121,38 @@ export function useManagedSiteTokenBatchExportDialog({
   const verification = useNewApiManagedVerification()
   const isVerificationDialogOpen = verification.dialogState.isOpen
   const closeVerificationDialog = verification.closeDialog
+  const [modeOverrides, setModeOverrides] = useState<
+    Record<string, ManagedSiteTokenBatchImportMode>
+  >({})
+  const [resourceNames, setResourceNames] = useState<Record<string, string>>({})
+  const [resourceTargets, setResourceTargets] = useState<
+    Record<string, ManagedResourceRef | null>
+  >({})
+  const resolveImportOptions = (targetIdentity: string) => {
+    const savedMode =
+      preferences?.managedSiteTokenBatchImportModes?.[targetIdentity]
+    return {
+      mode:
+        modeOverrides[targetIdentity] ??
+        (isImportMode(savedMode) ? savedMode : IMPORT_MODES.INDEPENDENT),
+      targetsByGroupId: Object.fromEntries(
+        Object.entries(resourceTargets)
+          .filter(([key]) => key.startsWith(`${targetIdentity}:`))
+          .map(([key, value]) => [key.slice(targetIdentity.length + 1), value]),
+      ),
+    }
+  }
+  useLayoutEffect(() => {
+    setResourceTargets({})
+    setResourceNames({})
+  }, [isOpen, managedSiteConfigFingerprint])
   const session = useManagedSiteTokenBatchSession({
     isOpen,
     staleRuntimeKeyIds,
     items,
     intent,
     managedSiteConfigFingerprint,
+    resolveImportOptions,
     isVerificationDialogOpen,
     closeVerificationDialog,
   })
@@ -156,6 +182,7 @@ export function useManagedSiteTokenBatchExportDialog({
     handleToggleAll,
     handleToggleItem,
     handleItemModelsChange,
+    handleItemModelSourceChange,
   } = session
   // Source changes stop stale writes, but the workflow still owns their results.
   const runtimeKeyWrites = useRef(new Map<string, AbortController>())
@@ -175,19 +202,9 @@ export function useManagedSiteTokenBatchExportDialog({
     staleRuntimeKeyIds,
     retryItemIds,
   ])
-  const [modeOverrides, setModeOverrides] = useState<
-    Record<string, ManagedSiteTokenBatchImportMode>
-  >({})
-  const [resourceNames, setResourceNames] = useState<Record<string, string>>({})
-  const [resourceTargets, setResourceTargets] = useState<
-    Record<string, ManagedResourceRef | null>
-  >({})
   const targetIdentity = preview?.targetFingerprint ?? ""
-  const savedMode =
-    preferences?.managedSiteTokenBatchImportModes?.[targetIdentity]
-  const importMode =
-    modeOverrides[targetIdentity] ??
-    (isImportMode(savedMode) ? savedMode : IMPORT_MODES.INDEPENDENT)
+  const { mode: importMode, targetsByGroupId } =
+    resolveImportOptions(targetIdentity)
   const canReuse = Boolean(
     preview && supportsNativeManagedChannelExistingImport(preview.siteType),
   )
@@ -214,14 +231,7 @@ export function useManagedSiteTokenBatchExportDialog({
           preview.siteType,
           selectedPlanItems,
           importMode,
-          Object.fromEntries(
-            Object.entries(resourceTargets)
-              .filter(([key]) => key.startsWith(`${targetIdentity}:`))
-              .map(([key, value]) => [
-                key.slice(targetIdentity.length + 1),
-                value,
-              ]),
-          ),
+          targetsByGroupId,
         )
       : []
   ).map((group) => ({
@@ -243,6 +253,13 @@ export function useManagedSiteTokenBatchExportDialog({
     ref: ManagedResourceRef | null,
   ) => {
     if (isRunning || executionResult) return
+    session.replan(
+      {
+        mode: importMode,
+        targetsByGroupId: { ...targetsByGroupId, [id]: ref },
+      },
+      importGroups.find((group) => group.id === id)?.itemIds,
+    )
     setResourceTargets((current) => ({
       ...current,
       [`${targetIdentity}:${id}`]: ref,
@@ -264,6 +281,7 @@ export function useManagedSiteTokenBatchExportDialog({
       (mode === IMPORT_MODES.REUSE && !canReuse)
     )
       return
+    session.replan({ mode, targetsByGroupId })
     setModeOverrides((current) => ({ ...current, [targetIdentity]: mode }))
     const result = await userPreferences.savePreferences({
       managedSiteTokenBatchImportModes: { [targetIdentity]: mode },
@@ -520,6 +538,7 @@ export function useManagedSiteTokenBatchExportDialog({
       toggleAll: handleToggleAll,
       toggleItem: handleToggleItem,
       changeItemModels: handleItemModelsChange,
+      changeItemModelSource: handleItemModelSourceChange,
       verifyAndRefresh: handleVerifyAndRefresh,
       useCompleteChecks: handleUseCompleteChecks,
       retry: handleRetry,
