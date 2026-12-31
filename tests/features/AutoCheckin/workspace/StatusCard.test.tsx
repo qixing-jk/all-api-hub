@@ -107,45 +107,50 @@ describe("AutoCheckin StatusCard", () => {
     },
   )
 
-  it("shows a warning for a failed run consisting only of limited accounts", () => {
-    vi.useFakeTimers()
-    render(
-      <StatusCard
-        preferences={preferences}
-        status={{
-          lastRunResult: AUTO_CHECKIN_RUN_RESULT.FAILED,
-          summary: {
-            totalEligible: 1,
-            executed: 1,
-            successCount: 0,
-            alreadyCheckedCount: 0,
-            failedCount: 1,
-            uncertainCount: 0,
-            skippedCount: 0,
-            needsRetry: false,
-          },
-          perAccount: {
-            only: {
-              accountId: "only",
-              accountName: "Only",
-              timestamp: Date.now(),
-              status: CHECKIN_RESULT_STATUS.FAILED,
-              messageParams: { siteRetryAt: Date.now() + 10000 },
+  it.each([true, false])(
+    "shows a warning for a failed run consisting only of limited accounts (saved summary: %s)",
+    (withSummary) => {
+      vi.useFakeTimers()
+      render(
+        <StatusCard
+          preferences={preferences}
+          status={{
+            lastRunResult: AUTO_CHECKIN_RUN_RESULT.FAILED,
+            summary: withSummary
+              ? {
+                  totalEligible: 1,
+                  executed: 1,
+                  successCount: 0,
+                  alreadyCheckedCount: 0,
+                  failedCount: 1,
+                  uncertainCount: 0,
+                  skippedCount: 0,
+                  needsRetry: false,
+                }
+              : undefined,
+            perAccount: {
+              only: {
+                accountId: "only",
+                accountName: "Only",
+                timestamp: Date.now(),
+                status: CHECKIN_RESULT_STATUS.FAILED,
+                messageParams: { siteRetryAt: Date.now() + 10000 },
+              },
             },
-          },
-        }}
-      />,
-      { withThemeProvider: false, withUserPreferencesProvider: false },
-    )
-    const result = screen.getByText(
-      "autoCheckin:execution.statistics.result",
-    ).parentElement!
-    expect(result).toHaveTextContent("common:siteWait.limited")
-    act(() => {
-      vi.advanceTimersByTime(10000)
-    })
-    expect(result).toHaveTextContent("common:siteWait.wasLimited")
-  })
+          }}
+        />,
+        { withThemeProvider: false, withUserPreferencesProvider: false },
+      )
+      const result = screen.getByText(
+        "autoCheckin:execution.statistics.result",
+      ).parentElement!
+      expect(result).toHaveTextContent("common:siteWait.limited")
+      act(() => {
+        vi.advanceTimersByTime(10000)
+      })
+      expect(result).toHaveTextContent("common:siteWait.wasLimited")
+    },
+  )
 
   it("moves each account from pending to past limits at its own deadline", () => {
     vi.useFakeTimers()
