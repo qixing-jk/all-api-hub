@@ -26,6 +26,7 @@ import {
   type CheckinAccountResult,
 } from "~/types/autoCheckin"
 import { createResourceTestI18n, testI18n } from "~~/tests/test-utils/i18n"
+import { render } from "~~/tests/test-utils/render"
 
 const { trackProductAnalyticsActionCompletedMock } = vi.hoisted(() => ({
   trackProductAnalyticsActionCompletedMock: vi.fn(),
@@ -375,10 +376,15 @@ describe("AutoCheckin FilterBar", () => {
       en: { autoCheckin: enAutoCheckin },
     })
     const user = userEvent.setup()
-    rtlRender(
+    render(
       <I18nextProvider i18n={i18n}>
         <StatefulMixedAlreadyCheckedFilterBar />
       </I18nextProvider>,
+      {
+        withReleaseUpdateStatusProvider: false,
+        withUserPreferencesProvider: false,
+        withThemeProvider: false,
+      },
     )
 
     await user.click(statusTrigger())
