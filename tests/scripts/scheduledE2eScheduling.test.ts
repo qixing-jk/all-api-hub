@@ -46,6 +46,80 @@ function compatibilityMatrix(...inputs: string[]) {
   )
 }
 
+type CompatibilityMatrixCell = {
+  chrome_version: string
+  shard: number
+  runner_image: string
+}
+
+function crossoverCells(plan: string, versions = "all", shards = "all") {
+  const result = compatibilityMatrix(versions, shards, plan)
+  expect(result.status, result.stderr).toBe(0)
+  return JSON.parse(result.stdout).include as CompatibilityMatrixCell[]
+}
+
+function assertPairedCrossoverCells(
+  first: CompatibilityMatrixCell[],
+  second: CompatibilityMatrixCell[],
+) {
+  const key = (cell: CompatibilityMatrixCell) =>
+    `${cell.chrome_version}/${cell.shard}`
+  expect(new Set(first.map(key)).size).toBe(first.length)
+  expect(new Set(second.map(key)).size).toBe(second.length)
+  expect(new Set(second.map(key))).toEqual(new Set(first.map(key)))
+  const secondByKey = new Map(second.map((cell) => [key(cell), cell]))
+  for (const cell of first) {
+    expect(secondByKey.get(key(cell))?.runner_image).toBeDefined()
+    expect(secondByKey.get(key(cell))?.runner_image).not.toBe(cell.runner_image)
+  }
+}
+
+function assertCrossoverWorkflowGuards(source: string) {
+  const roundOne = job(source, "crossover-round-1")
+  const roundTwo = job(source, "crossover-round-2")
+  for (const round of [roundOne, roundTwo]) {
+    expect(round).toContain(
+      "chrome_versions: ${{ inputs.chrome_versions || 'all' }}",
+    )
+    expect(round).toContain("shards: ${{ inputs.shards || 'all' }}")
+  }
+  const condition = (round: string) =>
+    round.match(/^ {4}if: \$\{\{ (.*) \}\}$/m)?.[1] ?? ""
+  const allowed = (
+    expression: string,
+    build: string,
+    roundOneResult?: string,
+    cancelled = false,
+  ) => {
+    const javascriptExpression = expression
+      .replaceAll("needs.e2e-build", "needs['e2e-build']")
+      .replaceAll("needs.crossover-round-1", "needs['crossover-round-1']")
+    return runInNewContext(javascriptExpression, {
+      inputs: { runner_plan: "crossover-both" },
+      needs: {
+        "e2e-build": { result: build },
+        "crossover-round-1": { result: roundOneResult },
+      },
+      cancelled: () => cancelled,
+    })
+  }
+  const firstCondition = condition(roundOne)
+  const secondCondition = condition(roundTwo)
+  expect(firstCondition).not.toBe("")
+  expect(secondCondition).not.toBe("")
+  expect(allowed(firstCondition, "success")).toBe(true)
+  expect(allowed(firstCondition, "failure")).toBe(false)
+  expect(allowed(firstCondition, "skipped")).toBe(false)
+  expect(allowed(firstCondition, "success", undefined, true)).toBe(false)
+  expect(allowed(secondCondition, "success", "success")).toBe(true)
+  expect(allowed(secondCondition, "success", "failure")).toBe(true)
+  expect(allowed(secondCondition, "success", "cancelled")).toBe(false)
+  expect(allowed(secondCondition, "success", "skipped")).toBe(false)
+  expect(allowed(secondCondition, "failure", "success")).toBe(false)
+  expect(allowed(secondCondition, "skipped", "failure")).toBe(false)
+  expect(allowed(secondCondition, "success", "failure", true)).toBe(false)
+}
+
 function realSiteEnvironment(values: Record<string, string>) {
   const directory = mkdtempSync(join(tmpdir(), "real-site-environment-"))
   const files = Object.fromEntries(
@@ -286,45 +360,17 @@ describe("browser compatibility matrix selection", () => {
   ])(
     "assigns each version's two shards to both Ubuntu images in %s",
     (plan, firstImage, secondImage) => {
-      const result = compatibilityMatrix("all", "all", plan)
-      expect(result.status, result.stderr).toBe(0)
-      const matrix = JSON.parse(result.stdout)
-      expect(matrix).toHaveProperty("include")
-      expect(matrix.include).toHaveLength(16)
-      const other = JSON.parse(
-        compatibilityMatrix(
-          "all",
-          "all",
-          plan === "crossover-1" ? "crossover-2" : "crossover-1",
-        ).stdout,
+      const matrix = crossoverCells(plan)
+      const other = crossoverCells(
+        plan === "crossover-1" ? "crossover-2" : "crossover-1",
       )
-      const key = (cell: { chrome_version: string; shard: number }) =>
-        `${cell.chrome_version}/${cell.shard}`
-      expect(new Set(matrix.include.map(key)).size).toBe(16)
-      expect(new Set(other.include.map(key))).toEqual(
-        new Set(matrix.include.map(key)),
-      )
-      const otherByKey = new Map(
-        other.include.map(
-          (cell: {
-            chrome_version: string
-            shard: number
-            runner_image: string
-          }) => [key(cell), cell.runner_image],
-        ),
-      )
-      for (const cell of matrix.include) {
-        expect(otherByKey.get(key(cell))).not.toBe(cell.runner_image)
-      }
+      expect(matrix).toHaveLength(16)
+      assertPairedCrossoverCells(matrix, other)
       expect(
-        matrix.include.filter(
-          (cell: { runner_image: string }) => cell.runner_image === firstImage,
-        ),
+        matrix.filter((cell) => cell.runner_image === firstImage),
       ).toHaveLength(8)
       expect(
-        matrix.include.filter(
-          (cell: { runner_image: string }) => cell.runner_image === secondImage,
-        ),
+        matrix.filter((cell) => cell.runner_image === secondImage),
       ).toHaveLength(8)
     },
   )
@@ -344,19 +390,128 @@ describe("browser compatibility matrix selection", () => {
   })
 
   it("keeps manual crossover filtering aligned across both rounds", () => {
-    const first = JSON.parse(
-      compatibilityMatrix("114", "2", "crossover-1").stdout,
+    const first = crossoverCells("crossover-1", "114", "2")
+    const second = crossoverCells("crossover-2", "114", "2")
+    expect(first).toHaveLength(1)
+    expect(first[0]).toMatchObject({ chrome_version: "114", shard: 2 })
+    expect(second).toHaveLength(1)
+    expect(second[0]).toMatchObject({ chrome_version: "114", shard: 2 })
+    assertPairedCrossoverCells(first, second)
+  })
+
+  it("fails when crossover guard or paired matrix assertions are mutated", () => {
+    const source = workflow("e2e-browser-compat")
+    const roundOne = job(source, "crossover-round-1")
+    const roundTwo = job(source, "crossover-round-2")
+
+    expect(() =>
+      assertCrossoverWorkflowGuards(
+        source.replace(
+          roundOne,
+          roundOne.replace(
+            "needs.e2e-build.result == 'success'",
+            "needs.e2e-build.result != 'failure'",
+          ),
+        ),
+      ),
+    ).toThrow()
+    expect(() =>
+      assertCrossoverWorkflowGuards(
+        source.replace(
+          roundTwo,
+          roundTwo.replace(
+            "needs.e2e-build.result == 'success'",
+            "needs.e2e-build.result != 'failure'",
+          ),
+        ),
+      ),
+    ).toThrow()
+    expect(() =>
+      assertCrossoverWorkflowGuards(
+        source.replace(
+          roundTwo,
+          roundTwo.replace(
+            "!cancelled() && inputs.runner_plan == 'crossover-both'",
+            "inputs.runner_plan == 'crossover-both'",
+          ),
+        ),
+      ),
+    ).toThrow()
+    expect(() =>
+      assertCrossoverWorkflowGuards(
+        source.replace(
+          roundOne,
+          roundOne.replace(
+            "chrome_versions: ${{ inputs.chrome_versions || 'all' }}",
+            "chrome_versions: all",
+          ),
+        ),
+      ),
+    ).toThrow()
+    expect(() =>
+      assertCrossoverWorkflowGuards(
+        source.replace(
+          roundOne,
+          roundOne.replace(
+            "shards: ${{ inputs.shards || 'all' }}",
+            "shards: all",
+          ),
+        ),
+      ),
+    ).toThrow()
+    expect(() =>
+      assertCrossoverWorkflowGuards(
+        source.replace(
+          roundTwo,
+          roundTwo.replace(
+            "chrome_versions: ${{ inputs.chrome_versions || 'all' }}",
+            "chrome_versions: all",
+          ),
+        ),
+      ),
+    ).toThrow()
+    expect(() =>
+      assertCrossoverWorkflowGuards(
+        source.replace(
+          roundTwo,
+          roundTwo.replace(
+            "shards: ${{ inputs.shards || 'all' }}",
+            "shards: all",
+          ),
+        ),
+      ),
+    ).toThrow()
+    expect(() =>
+      assertCrossoverWorkflowGuards(
+        source.replace(
+          roundTwo,
+          roundTwo.replace(
+            "needs.crossover-round-1.result == 'success' || needs.crossover-round-1.result == 'failure'",
+            "needs.crossover-round-1.result != 'cancelled'",
+          ),
+        ),
+      ),
+    ).toThrow()
+    expect(() =>
+      assertCrossoverWorkflowGuards(
+        source.replace(
+          roundOne,
+          roundOne.replace(
+            "!cancelled() && inputs.runner_plan == 'crossover-both'",
+            "inputs.runner_plan == 'crossover-both'",
+          ),
+        ),
+      ),
+    ).toThrow()
+
+    const first = crossoverCells("crossover-1", "114,stable", "1,2")
+    const second = crossoverCells("crossover-2", "114,stable", "1,2")
+    const sameImage = second.map((cell, index) =>
+      index === 0 ? { ...cell, runner_image: first[0]!.runner_image } : cell,
     )
-    const second = JSON.parse(
-      compatibilityMatrix("114", "2", "crossover-2").stdout,
-    )
-    expect(first.include).toHaveLength(1)
-    expect(first.include[0]).toMatchObject({ chrome_version: "114", shard: 2 })
-    expect(second.include).toHaveLength(1)
-    expect(second.include[0]).toMatchObject({ chrome_version: "114", shard: 2 })
-    expect(second.include[0].runner_image).not.toBe(
-      first.include[0].runner_image,
-    )
+    expect(() => assertPairedCrossoverCells(first, sameImage)).toThrow()
+    const missingCell = second.slice(1)
+    expect(() => assertPairedCrossoverCells(first, missingCell)).toThrow()
   })
 })
 
@@ -741,6 +896,7 @@ describe("scheduled E2E build reuse", () => {
 
   it("runs crossover rounds serially from one build and preserves failure evidence", () => {
     const source = workflow("e2e-browser-compat")
+    assertCrossoverWorkflowGuards(source)
     expect(source).toContain("runner_plan:")
     expect(source).toContain('- "crossover-both"')
     expect(source).toContain(
