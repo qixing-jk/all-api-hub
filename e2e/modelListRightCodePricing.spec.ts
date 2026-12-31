@@ -252,9 +252,13 @@ test("preserves RightCode channel offers and distinguishes missing from zero req
   await mixed.getByRole("combobox", { name: /Quote route/ }).click()
   await page.getByRole("option", { name: "Restore auto" }).click()
   await expect(mixed.getByText("Auto", { exact: true })).toBeVisible()
-  await controls.getByRole("combobox", { name: "Sort By" }).click()
+  const sortBy = controls.getByRole("combobox", { name: "Sort By" })
+  await sortBy.click()
   await page.getByRole("option", { name: "Default Order" }).click()
+  // Let the closing popover restore focus before clear sends its keystroke.
+  await expect(sortBy).toBeFocused()
   await search.clear()
+  await expect(search).toHaveValue("")
   const waitForModelToastToClear = () =>
     page
       .getByText("Model data loaded successfully", { exact: true })

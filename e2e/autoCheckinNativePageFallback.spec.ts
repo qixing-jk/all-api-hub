@@ -1137,13 +1137,16 @@ for (const nearMidnight of [false, true]) {
           const NativeDate = (globalThis as any).Date
           const futureDay = new NativeDate()
           futureDay.setDate(futureDay.getDate() + 1)
-          const fixedNow = futureDay.setHours(23, 52, 0, 0)
+          // Keep elapsed time advancing so an interactive document can reach
+          // the fallback probe while a subresource is still loading.
+          const offset = futureDay.setHours(23, 52, 0, 0) - NativeDate.now()
+          const now = () => NativeDate.now() + offset
           ;(globalThis as any).Date = class extends NativeDate {
             constructor(...args: unknown[]) {
-              super(...(args.length ? args : [fixedNow]))
+              super(...(args.length ? args : [now()]))
             }
             static now() {
-              return fixedNow
+              return now()
             }
           }
         })
