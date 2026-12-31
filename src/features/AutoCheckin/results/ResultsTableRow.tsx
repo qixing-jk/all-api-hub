@@ -21,6 +21,7 @@ import ResultStatusBadge, {
 import {
   authorizationVerificationParams,
   AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS,
+  getAutoCheckinDisplayStatus,
   getAutoCheckinResultMessage,
   hasWebsiteCheckInMethodChanged,
   resolveAutoCheckinTroubleshootingHintKey,
@@ -85,6 +86,7 @@ export default function ResultsTableRow({
   const { running, now } = useSiteWaitClock(
     Number.isFinite(until) ? until : undefined,
   )
+  const displayStatus = getAutoCheckinDisplayStatus(result)
   const authorizationFailure = isAgentRouterAuthorizationFailure(result)
   const dailyLogin = isDailyLoginFailure(result)
   const websiteCheckIn = isWebsiteCheckInRequired(result)
@@ -195,7 +197,7 @@ export default function ResultsTableRow({
         )}
       >
         <ResultStatusBadge
-          status={result.status}
+          status={displayStatus}
           limit={
             limited
               ? running

@@ -33,6 +33,7 @@ import {
   countActiveResultFilterDimensions,
   EMPTY_AUTO_CHECKIN_RESULT_FILTER,
   filterAutoCheckinResults,
+  getAutoCheckinDisplayStatus,
   withDailyLoginAuth,
   type AutoCheckinResultFilter,
 } from "~/features/AutoCheckin/utils/autoCheckin"
@@ -126,9 +127,12 @@ export default function ResultsTable({
         header: t("execution.table.status"),
         sortingFn: (left, right) => {
           return (
-            RESULT_STATUS_SORT_RANK[left.original.status] -
-              RESULT_STATUS_SORT_RANK[right.original.status] ||
-            right.original.timestamp - left.original.timestamp
+            RESULT_STATUS_SORT_RANK[
+              getAutoCheckinDisplayStatus(left.original)
+            ] -
+              RESULT_STATUS_SORT_RANK[
+                getAutoCheckinDisplayStatus(right.original)
+              ] || right.original.timestamp - left.original.timestamp
           )
         },
       },
