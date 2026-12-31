@@ -216,7 +216,10 @@ export default function KeyManagement(props: {
         }
       />
 
-      <LinkedChannelCleanupPending />
+      <LinkedChannelCleanupPending
+        cleanupNotices={nativeKeys.cleanupNotices}
+        unconfirmedCleanup={nativeKeys.unconfirmedCleanup}
+      />
       {routeAssociationId ? (
         <div className="sr-only" role="status" aria-live="polite">
           {associationTargetStatusMessage}
