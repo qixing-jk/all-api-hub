@@ -15,6 +15,7 @@ const chromeVersions = [
 // roughly 20 minutes on every scheduled run, which cost more wall time than the
 // shorter shards recovered.
 const shards = [1, 2]
+const runnerPlans = new Set(["baseline", "crossover-1", "crossover-2"])
 
 function select(input = "all", supported, label) {
   if (input.trim() === "all") return supported
@@ -30,10 +31,39 @@ function select(input = "all", supported, label) {
   return selected
 }
 
-const matrix = JSON.stringify({
-  chrome_version: select(process.argv[2], chromeVersions, "Chrome versions"),
-  shard: select(process.argv[3], shards, "shards"),
-})
+const selectedVersions = select(
+  process.argv[2],
+  chromeVersions,
+  "Chrome versions",
+)
+const selectedShards = select(process.argv[3], shards, "shards")
+const runnerPlan = process.argv[4]?.trim() || "baseline"
+if (!runnerPlans.has(runnerPlan)) {
+  console.error(
+    "Invalid runner plan " +
+      JSON.stringify(runnerPlan) +
+      ". Use baseline, crossover-1 or crossover-2.",
+  )
+  process.exit(1)
+}
+
+const matrix = JSON.stringify(
+  runnerPlan === "baseline"
+    ? { chrome_version: selectedVersions, shard: selectedShards }
+    : {
+        include: selectedVersions.flatMap((chromeVersion, versionIndex) =>
+          selectedShards.map((shard) => {
+            const first = (versionIndex + shard) % 2 === 1
+            const use24 = runnerPlan === "crossover-1" ? first : !first
+            return {
+              chrome_version: chromeVersion,
+              shard,
+              runner_image: use24 ? "ubuntu-24.04" : "ubuntu-26.04",
+            }
+          }),
+        ),
+      },
+)
 
 const outputFile = process.env.GITHUB_OUTPUT
 if (outputFile) {

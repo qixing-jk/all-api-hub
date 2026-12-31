@@ -19,6 +19,14 @@ on:
         options:
           - "2"
           - "4"
+      runner_plan:
+        description: Optional Ubuntu crossover assignment
+        default: baseline
+        type: choice
+        options:
+          - "baseline"
+          - "crossover-1"
+          - "crossover-2"
   schedule:
     # 08:53 Singapore time, after the scheduled real-site start.
     - cron: "53 0 * * *"
@@ -43,7 +51,8 @@ jobs:
         env:
           CHROME_VERSIONS: ${{ inputs.chrome_versions || 'all' }}
           SHARDS: ${{ inputs.shards || 'all' }}
-        run: node scripts/github-browser-compat-matrix.mjs "$CHROME_VERSIONS" "$SHARDS"
+          RUNNER_PLAN: ${{ inputs.runner_plan || 'baseline' }}
+        run: node scripts/github-browser-compat-matrix.mjs "$CHROME_VERSIONS" "$SHARDS" "$RUNNER_PLAN"
 
   e2e-build:
     needs: browser-compat-matrix
@@ -52,9 +61,9 @@ jobs:
       include_duration_profile: true
 
   chrome-compat:
-    name: Chrome ${{ matrix.chrome_version }} compatibility (${{ matrix.shard }}/2)
+    name: Chrome ${{ matrix.chrome_version }} compatibility (${{ matrix.shard }}/2) [${{ matrix.runner_image || 'ubuntu-latest' }}]
     needs: [browser-compat-matrix, e2e-build]
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner_image || 'ubuntu-latest' }}
     # Allow setup and artifact uploads around both bounded test steps.
     timeout-minutes: 90
     strategy:
@@ -135,6 +144,8 @@ jobs:
           AAH_E2E_TELEMETRY_SHA: ${{ github.sha }}
           AAH_E2E_TELEMETRY_CHROME: ${{ matrix.chrome_version }}
           AAH_E2E_TELEMETRY_SHARD: ${{ matrix.shard }}
+          AAH_E2E_TELEMETRY_RUNNER_IMAGE: ${{ matrix.runner_image || 'ubuntu-latest' }}
+          AAH_E2E_TELEMETRY_RUNNER_PLAN: ${{ inputs.runner_plan || 'baseline' }}
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/compatibility
         # Two shards keep the eight-version matrix at sixteen jobs, below the
         # 20-job concurrency limit; each shard carries about 1.5x the previous

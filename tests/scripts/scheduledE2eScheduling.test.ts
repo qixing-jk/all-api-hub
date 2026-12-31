@@ -279,6 +279,46 @@ describe("browser compatibility matrix selection", () => {
       expect(result.stdout).toBe("")
     },
   )
+
+  it.each([
+    ["crossover-1", "ubuntu-24.04", "ubuntu-26.04"],
+    ["crossover-2", "ubuntu-26.04", "ubuntu-24.04"],
+  ])(
+    "assigns each version's two shards to both Ubuntu images in %s",
+    (plan, firstImage, secondImage) => {
+      const result = compatibilityMatrix("all", "all", plan)
+      expect(result.status, result.stderr).toBe(0)
+      const matrix = JSON.parse(result.stdout)
+      expect(matrix).toHaveProperty("include")
+      expect(matrix.include).toHaveLength(16)
+      for (const version of [
+        "114",
+        "116",
+        "120",
+        "122",
+        "144",
+        "147",
+        "148",
+        "stable",
+      ]) {
+        const cells = matrix.include.filter(
+          (cell: { chrome_version: string }) => cell.chrome_version === version,
+        )
+        expect(
+          cells
+            .map((cell: { runner_image: string }) => cell.runner_image)
+            .sort(),
+        ).toEqual([firstImage, secondImage].sort())
+      }
+    },
+  )
+
+  it("rejects an unknown runner plan", () => {
+    const result = compatibilityMatrix("all", "all", "ubuntu-latest")
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain("Invalid runner plan")
+    expect(result.stdout).toBe("")
+  })
 })
 
 describe("daily E2E scheduling", () => {
@@ -512,6 +552,11 @@ describe("scheduled E2E build reuse", () => {
     )
     expect(tests).toContain("AAH_E2E_SHARD_INDEX: ${{ matrix.shard }}")
     expect(tests).toContain('AAH_E2E_SHARD_TOTAL: "2"')
+    expect(source).toContain("runner_plan:")
+    expect(source).toContain("Optional Ubuntu crossover assignment")
+    expect(source).toContain('- "crossover-1"')
+    expect(source).toContain('- "crossover-2"')
+    expect(tests).toContain("matrix.runner_image ||")
     expect(tests).toContain(
       "--shard=${AAH_E2E_SHARD_INDEX}/${AAH_E2E_SHARD_TOTAL}",
     )
