@@ -219,6 +219,8 @@ const fields: readonly ManagedResourceFieldPresentation[] = [
         t(
           "managedSiteChannels:editor.fields.magpieModelSource.latestPerFamily",
         ),
+      none: (t) =>
+        t("managedSiteChannels:editor.fields.magpieModelSource.none"),
     },
     resolveHelp: (t) =>
       t("managedSiteChannels:editor.fields.magpieModelSource.help"),

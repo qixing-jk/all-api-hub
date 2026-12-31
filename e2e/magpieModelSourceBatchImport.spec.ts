@@ -12,6 +12,7 @@ import {
 } from "~~/e2e/utils/commonUserFlows"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 const catalog = "Provider list (automatic updates)"
 const latest = "Latest per family"
@@ -30,6 +31,7 @@ const english = {
 async function openBatch(
   page: Page,
   extensionId: string,
+  extensionDir: string,
   discovery: "ok" | "empty" | "failed" = "ok",
   appearance: Omit<typeof english, "themeMode"> & {
     themeMode: "light" | "dark"
@@ -130,9 +132,12 @@ async function openBatch(
     })
   const snap = async (name: string) => {
     await modelSources.last().scrollIntoViewIfNeeded()
-    await page.screenshot({
-      path: test.info().outputPath(name + ".png"),
-      animations: "disabled",
+    await captureVisualViews({
+      page,
+      ready: dialog,
+      captureTarget: dialog,
+      id: test.info().title.replace(/[^a-zA-Z0-9]+/g, "-") + "-" + name,
+      extensionDir,
     })
   }
   const refresh = async () => {
@@ -148,10 +153,11 @@ async function openBatch(
 for (const discovery of ["failed", "empty", "ok"] as const) {
   test(
     "Magpie source before and after refresh with discovery " + discovery,
-    async ({ page, extensionId }) => {
+    async ({ page, extensionId, extensionDir }) => {
       const { choose, check, modelSources, refresh, snap } = await openBatch(
         page,
         extensionId,
+        extensionDir,
         discovery,
       )
       await expect(modelSources).toHaveText([catalog, catalog])
@@ -187,10 +193,12 @@ for (const discovery of ["failed", "empty", "ok"] as const) {
 test("Magpie keeps discovered suggestions and recovers after clearing explicit picks", async ({
   page,
   extensionId,
+  extensionDir,
 }) => {
   const { dialog, choose, check, refresh, snap } = await openBatch(
     page,
     extensionId,
+    extensionDir,
   )
   await choose(1, latest)
   await snap("latest")
@@ -223,10 +231,12 @@ test("Magpie keeps discovered suggestions and recovers after clearing explicit p
 test("Magpie grouped and reuse previews describe the saved policy", async ({
   page,
   extensionId,
+  extensionDir,
 }) => {
   const { dialog, choose, modelSources } = await openBatch(
     page,
     extensionId,
+    extensionDir,
     "ok",
     { ...english, height: 1400 },
   )
@@ -234,9 +244,11 @@ test("Magpie grouped and reuse previews describe the saved policy", async ({
   const group = dialog.getByTestId("managed-site-import-group")
   await modelSources.first().click()
   await expect(page.getByRole("option")).toHaveText([catalog, latest, explicit])
-  await page.screenshot({
-    path: test.info().outputPath("menu.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    ready: page.getByRole("option").first(),
+    id: test.info().title.replace(/[^a-zA-Z0-9]+/g, "-") + "-" + "menu",
+    extensionDir,
   })
   await page.keyboard.press("Escape")
   for (const [name, label] of [
@@ -247,9 +259,12 @@ test("Magpie grouped and reuse previews describe the saved policy", async ({
     await page.getByRole("option", { name, exact: true }).click()
     await expect(group).toHaveCount(1)
     await group.scrollIntoViewIfNeeded()
-    await page.screenshot({
-      path: test.info().outputPath(label + ".png"),
-      animations: "disabled",
+    await captureVisualViews({
+      page,
+      ready: dialog,
+      captureTarget: dialog,
+      id: test.info().title.replace(/[^a-zA-Z0-9]+/g, "-") + "-" + label,
+      extensionDir,
     })
     await expect(group).toContainText(catalog)
     await expect(group).not.toContainText("aah-source-model")
@@ -257,17 +272,29 @@ test("Magpie grouped and reuse previews describe the saved policy", async ({
     await expect(group).toHaveCount(2)
     await expect(group.first()).toContainText(catalog)
     await expect(group.last()).toContainText(latest)
-    await page.screenshot({
-      path: test.info().outputPath("mixed-" + label + ".png"),
-      animations: "disabled",
+    await captureVisualViews({
+      page,
+      ready: dialog,
+      captureTarget: dialog,
+      id:
+        test.info().title.replace(/[^a-zA-Z0-9]+/g, "-") +
+        "-" +
+        ("mixed-" + label),
+      extensionDir,
     })
     await choose(0, explicit)
     await choose(1, explicit)
     await expect(group).toHaveCount(1)
     await expect(group).toContainText("aah-source-model")
-    await page.screenshot({
-      path: test.info().outputPath("explicit-" + label + ".png"),
-      animations: "disabled",
+    await captureVisualViews({
+      page,
+      ready: dialog,
+      captureTarget: dialog,
+      id:
+        test.info().title.replace(/[^a-zA-Z0-9]+/g, "-") +
+        "-" +
+        ("explicit-" + label),
+      extensionDir,
     })
     await choose(0, catalog)
     await choose(1, catalog)
@@ -277,10 +304,12 @@ test("Magpie grouped and reuse previews describe the saved policy", async ({
 test("Magpie model source fits the narrow Chinese dark layout", async ({
   page,
   extensionId,
+  extensionDir,
 }) => {
   const { dialog, modelSources, choose } = await openBatch(
     page,
     extensionId,
+    extensionDir,
     "ok",
     {
       language: "zh-CN",
@@ -294,9 +323,12 @@ test("Magpie model source fits the narrow Chinese dark layout", async ({
   )
   await expect(page.locator("html")).toHaveClass(/(^| )dark( |$)/)
   await expect(modelSources).toHaveText(Array(2).fill("供应商列表（自动更新）"))
-  await page.screenshot({
-    path: test.info().outputPath("default-top.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    ready: dialog,
+    captureTarget: dialog,
+    id: test.info().title.replace(/[^a-zA-Z0-9]+/g, "-") + "-" + "default-top",
+    extensionDir,
   })
   await modelSources.first().click()
   await expect(page.getByRole("option")).toHaveText([
@@ -304,18 +336,24 @@ test("Magpie model source fits the narrow Chinese dark layout", async ({
     "每系最新",
     "仅所选模型",
   ])
-  await page.screenshot({
-    path: test.info().outputPath("menu.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    ready: page.getByRole("option").first(),
+    id: test.info().title.replace(/[^a-zA-Z0-9]+/g, "-") + "-" + "menu-narrow",
+    extensionDir,
   })
   await page.keyboard.press("Escape")
   await choose(1, "仅所选模型")
   const chip = dialog.getByText("aah-source-model", { exact: true })
   await chip.evaluate((element) => element.scrollIntoView({ block: "center" }))
   await expect(chip).toBeInViewport({ ratio: 1 })
-  await page.screenshot({
-    path: test.info().outputPath("explicit-rows.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    ready: dialog,
+    captureTarget: dialog,
+    id:
+      test.info().title.replace(/[^a-zA-Z0-9]+/g, "-") + "-" + "explicit-rows",
+    extensionDir,
   })
   expect(
     await dialog.evaluate(

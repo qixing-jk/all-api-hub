@@ -252,6 +252,7 @@
         "help": "Magpie uses the provider list by default and updates it automatically. Choose the latest model in each family or limit the provider to your selections.",
         "label": "Model source",
         "latestPerFamily": "Latest per family",
+        "none": "No models (block all)",
         "providerCatalog": "Provider list (automatic updates)"
       },
       "magpieModelsURL": {

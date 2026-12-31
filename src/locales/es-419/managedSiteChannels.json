@@ -252,6 +252,7 @@
         "help": "Por defecto, Magpie actualiza la lista del proveedor automáticamente. También puedes usar el modelo más reciente de cada familia o solo los modelos seleccionados.",
         "label": "Origen de modelos",
         "latestPerFamily": "Último por familia",
+        "none": "Sin modelos (bloquear todos)",
         "providerCatalog": "Lista del proveedor (actualización automática)"
       },
       "magpieModelsURL": {

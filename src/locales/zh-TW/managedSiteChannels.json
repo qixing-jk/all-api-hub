@@ -252,6 +252,7 @@
         "help": "Magpie 預設自動更新供應商清單。也可只使用每個系列的最新模型，或僅使用你選取的模型。",
         "label": "模型來源",
         "latestPerFamily": "每系最新",
+        "none": "不選模型（全部封鎖）",
         "providerCatalog": "供應商清單（自動更新）"
       },
       "magpieModelsURL": {

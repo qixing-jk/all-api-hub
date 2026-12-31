@@ -252,6 +252,7 @@
         "help": "Magpie 默认自动更新供应商列表。也可只使用每个系列的最新模型，或仅使用你选择的模型。",
         "label": "模型来源",
         "latestPerFamily": "每系最新",
+        "none": "不选模型（全部阻止）",
         "providerCatalog": "供应商列表（自动更新）"
       },
       "magpieModelsURL": {

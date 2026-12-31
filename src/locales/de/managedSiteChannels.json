@@ -252,6 +252,7 @@
         "help": "Magpie aktualisiert standardmäßig die Anbieterliste automatisch. Alternativ können Sie das neueste Modell jeder Familie oder nur ausgewählte Modelle verwenden.",
         "label": "Modellquelle",
         "latestPerFamily": "Neueste je Familie",
+        "none": "Keine Modelle (alle sperren)",
         "providerCatalog": "Anbieterliste (automatische Aktualisierung)"
       },
       "magpieModelsURL": {

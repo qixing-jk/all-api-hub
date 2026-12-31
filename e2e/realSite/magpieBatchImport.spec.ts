@@ -13,6 +13,7 @@ import {
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
 import { runScenarioWithCleanup } from "~~/e2e/utils/scenarioErrors"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 import { createMagpieNativeClient } from "~~/scripts/suites/magpie/native.mjs"
 
 // Management writes/readback use a real backend; source key inventory is a fixture.
@@ -22,6 +23,7 @@ test("Magpie batch import creates one provider with selected keys and remembers 
   context,
   page,
   extensionId,
+  extensionDir,
   request,
 }, testInfo) => {
   const baseUrl = process.env.AAH_E2E_MAGPIE_BASE_URL
@@ -101,9 +103,13 @@ test("Magpie batch import creates one provider with selected keys and remembers 
       await expect(modelSource.first()).toHaveText(
         "Provider list (automatic updates)",
       )
-      await page.screenshot({
-        path: testInfo.outputPath("magpie-default-model-source.png"),
-        fullPage: true,
+      await captureVisualViews({
+        page,
+        ready: page.getByRole("dialog"),
+        directory:
+          process.env.AAH_VISUAL_CAPTURE_DIR ?? testInfo.outputPath("visual"),
+        id: "magpie-default-model-source",
+        extensionDir,
       })
       const mode = page.getByRole("combobox", {
         name: "Key import method",
@@ -132,9 +138,13 @@ test("Magpie batch import creates one provider with selected keys and remembers 
       await secondKey.check()
       await expect(group).toContainText("2 keys")
       await mode.scrollIntoViewIfNeeded()
-      await page.screenshot({
-        path: testInfo.outputPath("magpie-grouped-preview.png"),
-        fullPage: true,
+      await captureVisualViews({
+        page,
+        ready: page.getByRole("dialog"),
+        directory:
+          process.env.AAH_VISUAL_CAPTURE_DIR ?? testInfo.outputPath("visual"),
+        id: "magpie-grouped-preview",
+        extensionDir,
       })
       await page
         .getByRole("button", { name: "Start import", exact: true })
@@ -175,9 +185,13 @@ test("Magpie batch import creates one provider with selected keys and remembers 
       expect(created.chosen ?? []).toEqual([])
       expect(created.bestInFamily ?? false).toBe(false)
       await expect(page.getByText("Imported", { exact: true })).toHaveCount(2)
-      await page.screenshot({
-        path: testInfo.outputPath("magpie-grouped-batch.png"),
-        fullPage: true,
+      await captureVisualViews({
+        page,
+        ready: page.getByRole("dialog"),
+        directory:
+          process.env.AAH_VISUAL_CAPTURE_DIR ?? testInfo.outputPath("visual"),
+        id: "magpie-grouped-batch",
+        extensionDir,
       })
       await page
         .getByRole("button", { name: "Close", exact: true })
@@ -215,9 +229,13 @@ test("Magpie batch import creates one provider with selected keys and remembers 
         .getByRole("dialog")
         .getByRole("checkbox", { name: /Batch key 3/ })
         .check()
-      await page.screenshot({
-        path: testInfo.outputPath("magpie-reuse-preview.png"),
-        fullPage: true,
+      await captureVisualViews({
+        page,
+        ready: page.getByRole("dialog"),
+        directory:
+          process.env.AAH_VISUAL_CAPTURE_DIR ?? testInfo.outputPath("visual"),
+        id: "magpie-reuse-preview",
+        extensionDir,
       })
       await expect(group).toHaveCount(1)
       await expect(group).toContainText(
@@ -310,9 +328,13 @@ test("Magpie batch import creates one provider with selected keys and remembers 
         .click()
       await expect(group).toHaveCount(0)
       await sourceForKey(3).scrollIntoViewIfNeeded()
-      await page.screenshot({
-        path: testInfo.outputPath("magpie-latest-per-family-preview.png"),
-        fullPage: true,
+      await captureVisualViews({
+        page,
+        ready: page.getByRole("dialog"),
+        directory:
+          process.env.AAH_VISUAL_CAPTURE_DIR ?? testInfo.outputPath("visual"),
+        id: "magpie-latest-per-family-preview",
+        extensionDir,
       })
       await page
         .getByRole("button", { name: "Start import", exact: true })
@@ -353,9 +375,13 @@ test("Magpie batch import creates one provider with selected keys and remembers 
         .getByText("Imported", { exact: true })
         .first()
         .scrollIntoViewIfNeeded()
-      await page.screenshot({
-        path: testInfo.outputPath("magpie-explicit-and-latest-completed.png"),
-        fullPage: true,
+      await captureVisualViews({
+        page,
+        ready: page.getByRole("dialog"),
+        directory:
+          process.env.AAH_VISUAL_CAPTURE_DIR ?? testInfo.outputPath("visual"),
+        id: "magpie-explicit-and-latest-completed",
+        extensionDir,
       })
       context.off("request", captureSave)
       const separatelyCreated = (await native.inventory()).filter((provider) =>

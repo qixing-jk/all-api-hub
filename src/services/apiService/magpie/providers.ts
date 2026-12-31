@@ -27,6 +27,7 @@ export interface MagpieProvider {
   chosen: string[] | null
   models: { id: string; on?: boolean }[] | null
   off: boolean
+  noModels?: boolean
   keyList?: MagpieKeyInfo[] | null
   account?: unknown
   [field: string]: unknown

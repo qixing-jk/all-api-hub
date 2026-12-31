@@ -222,7 +222,8 @@ export function reconcileManagedSiteTokenBatchExportPreview(params: {
 }): BatchPreviewState {
   const { nextPreview, options } = params
   const previousRows =
-    params.previous?.preview.targetFingerprint === nextPreview.targetFingerprint
+    params.previous &&
+    params.previous.preview.targetFingerprint === nextPreview.targetFingerprint
       ? params.previous.rows
       : undefined
   const managedSite = getManagedSiteCapabilities(nextPreview.siteType)
