@@ -277,7 +277,7 @@ test("reconciles a persisted uncertain check-in on retry re-entry without a dupl
   await page.reload()
   await waitForExtensionRoot(page)
   await expect(
-    accountRow.getByText("Not executed", { exact: true }),
+    accountRow.getByText("Already checked in", { exact: true }),
   ).toBeVisible()
 })
 
