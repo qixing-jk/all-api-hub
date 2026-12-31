@@ -1020,6 +1020,15 @@ describe("ApiCredentialProfileDialog", () => {
       ).toBeInTheDocument()
     })
 
+    it("treats a saved profile without a base URL as an empty address", () => {
+      renderDialog({
+        profile: buildProfile({ baseUrl: undefined as unknown as string }),
+      })
+
+      expect(baseUrlInput()).toHaveValue("")
+      expect(apiTypeSelect()).toHaveValue(API_TYPES.OPENAI_COMPATIBLE)
+    })
+
     it.each([
       ["a bare gateway", "https://relay.example.com"],
       ["a version mount", "https://relay.example.com/v1"],

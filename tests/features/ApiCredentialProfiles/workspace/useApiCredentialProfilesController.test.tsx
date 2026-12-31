@@ -548,6 +548,16 @@ describe("useApiCredentialProfilesController", () => {
       name: "Sponsor Provider",
       baseUrl: "https://api.example.com/v1",
     })
+
+    await act(async () => {
+      result.current.openAddDialog({
+        baseUrl: "   ",
+        isGroupBaseUrl: true,
+      })
+      await Promise.resolve()
+    })
+
+    expect(result.current.addPrefill).toBeNull()
   })
 
   it("completes profile save analytics with the scoped entrypoint", async () => {

@@ -66,6 +66,15 @@ describe("Responses endpoint preselection", () => {
     ).toBe(API_TYPES.OPENAI)
   })
 
+  it("skips blank literal addresses before matching an endpoint", () => {
+    expect(
+      getResponsesEndpointPreselection({
+        baseUrl: "https://relay.example.invalid",
+        literalUrls: ["", "   ", "https://relay.example.invalid/v1/responses"],
+      }),
+    ).toBe(API_TYPES.OPENAI)
+  })
+
   it.each([
     [
       "Chat Completions below a /responses prefix",

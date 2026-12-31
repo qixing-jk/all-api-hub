@@ -8,6 +8,7 @@ import {
   dispatchOpenApiCheckModal,
   type ApiCheckOpenModalDetail,
 } from "~/features/WebAiApiCheck/content/events"
+import { BASE_URL_EDIT_SOURCES } from "~/features/WebAiApiCheck/content/modal/apiCheckModalTypes"
 import { useApiCheckModalViewModel } from "~/features/WebAiApiCheck/content/modal/useApiCheckModalViewModel"
 import { API_TYPES } from "~/services/verification/aiApiVerification/types"
 import {
@@ -107,6 +108,32 @@ describe("web API check protocol preselection", () => {
     expect(result.current.view.apiType).toBe("openai")
     // The stored base URL still drops the operation path.
     expect(result.current.view.baseUrl).toBe("https://relay.example.invalid")
+  })
+
+  it("uses edited source routes when applying an extracted base URL candidate", async () => {
+    const { result } = renderHook(useApiCheckModalViewModel)
+    await openModal({ sourceText: RESPONSES_SOURCE })
+
+    act(() =>
+      result.current.actions.setSourceText(
+        "base_url=https://relay.example.invalid/v1/chat/completions\napi_key=sk-chat-fixture",
+      ),
+    )
+    await waitFor(() =>
+      expect(result.current.view.apiType).toBe(API_TYPES.OPENAI_COMPATIBLE),
+    )
+
+    const candidate =
+      result.current.view.extractionMetadata?.candidates.baseUrls[0]?.value
+    expect(candidate).toBeDefined()
+    act(() =>
+      result.current.actions.updateBaseUrl(
+        candidate!,
+        BASE_URL_EDIT_SOURCES.Candidate,
+      ),
+    )
+
+    expect(result.current.view.apiType).toBe(API_TYPES.OPENAI_COMPATIBLE)
   })
 
   it("keeps the compatible default for a brand, a version mount and a model list", async () => {
