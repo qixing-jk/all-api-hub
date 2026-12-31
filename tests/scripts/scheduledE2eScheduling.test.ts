@@ -342,6 +342,22 @@ describe("browser compatibility matrix selection", () => {
     expect(crossover.status, crossover.stderr).toBe(0)
     expect(JSON.parse(crossover.stdout)).toEqual(JSON.parse(baseline.stdout))
   })
+
+  it("keeps manual crossover filtering aligned across both rounds", () => {
+    const first = JSON.parse(
+      compatibilityMatrix("114", "2", "crossover-1").stdout,
+    )
+    const second = JSON.parse(
+      compatibilityMatrix("114", "2", "crossover-2").stdout,
+    )
+    expect(first.include).toHaveLength(1)
+    expect(first.include[0]).toMatchObject({ chrome_version: "114", shard: 2 })
+    expect(second.include).toHaveLength(1)
+    expect(second.include[0]).toMatchObject({ chrome_version: "114", shard: 2 })
+    expect(second.include[0].runner_image).not.toBe(
+      first.include[0].runner_image,
+    )
+  })
 })
 
 describe("daily E2E scheduling", () => {
@@ -734,6 +750,11 @@ describe("scheduled E2E build reuse", () => {
     expect(source).toContain(
       "!cancelled() && inputs.runner_plan == 'crossover-both'",
     )
+    expect(source).toContain("needs.e2e-build.result == 'success'")
+    expect(source).toContain(
+      "chrome_versions: ${{ inputs.chrome_versions || 'all' }}",
+    )
+    expect(source).toContain("shards: ${{ inputs.shards || 'all' }}")
     expect(source).toContain(
       "cancel-in-progress: ${{ inputs.runner_plan != 'crossover-both' }}",
     )

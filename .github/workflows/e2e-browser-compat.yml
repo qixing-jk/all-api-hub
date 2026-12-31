@@ -60,12 +60,12 @@ jobs:
       include_duration_profile: true
 
   crossover-round-1:
-    if: ${{ !cancelled() && inputs.runner_plan == 'crossover-both' }}
+    if: ${{ !cancelled() && inputs.runner_plan == 'crossover-both' && needs.e2e-build.result == 'success' }}
     needs: e2e-build
     uses: ./.github/workflows/e2e-browser-compat-round.yml
     with:
-      chrome_versions: all
-      shards: all
+      chrome_versions: ${{ inputs.chrome_versions || 'all' }}
+      shards: ${{ inputs.shards || 'all' }}
       workers: ${{ inputs.workers || '2' }}
       runner_plan: crossover-1
       round_name: round-1
@@ -75,8 +75,8 @@ jobs:
     needs: [e2e-build, crossover-round-1]
     uses: ./.github/workflows/e2e-browser-compat-round.yml
     with:
-      chrome_versions: all
-      shards: all
+      chrome_versions: ${{ inputs.chrome_versions || 'all' }}
+      shards: ${{ inputs.shards || 'all' }}
       workers: ${{ inputs.workers || '2' }}
       runner_plan: crossover-2
       round_name: round-2
