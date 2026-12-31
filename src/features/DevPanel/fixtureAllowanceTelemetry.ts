@@ -12,7 +12,11 @@ import { CURRENCIES } from "~/constants/money"
  * countdown never starts out already expired.
  */
 
-import { balancePosition, type UsageScope } from "~/services/amounts/balance"
+import {
+  balancePosition,
+  staleObservation,
+  type UsageScope,
+} from "~/services/amounts/balance"
 import {
   ASSET_KINDS,
   BALANCE_CASH_CLASSIFICATIONS,
@@ -254,6 +258,88 @@ export const DEV_ALLOWANCE_FIXTURES: readonly DevAllowanceFixtureDefinition[] =
           },
           now,
         ),
+    },
+    {
+      id: "stale-after-refresh-error",
+      name: "Dev Allowance: stale after refresh error",
+      notes:
+        "Dev fixture: stale values and a synthetic endpoint error for display testing; no endpoint is contacted.",
+      buildSnapshot: (now, context) => {
+        const observedAt = now - 9 * HOUR
+        const scope: UsageScope = {
+          subject: {
+            kind: FINANCIAL_SUBJECT_KINDS.Credential,
+            profileId: context?.profileId ?? "stale-after-refresh-error",
+          },
+          authority: new URL(
+            context?.baseUrl ?? "https://dev-allowance.invalid",
+          ).origin,
+          projects: { kind: SCOPE_SELECTION_KINDS.All },
+          keys: { kind: SCOPE_SELECTION_KINDS.All },
+          models: { kind: SCOPE_SELECTION_KINDS.All },
+          groups: { kind: SCOPE_SELECTION_KINDS.All },
+        }
+        const evidence = {
+          adapter: "dev-fixture",
+          operation: "wallet-usage",
+          contractVersion: "1",
+          kind: EVIDENCE_KINDS.Reported,
+        } as const
+        const wallet = balancePosition({
+          id: "wallet",
+          scope,
+          asset: { kind: ASSET_KINDS.Currency, code: CURRENCIES.USD },
+          value: "980267.103332",
+          source: evidence,
+          observedAt,
+          cashClassification: BALANCE_CASH_CLASSIFICATIONS.ReportedCash,
+        })
+        return {
+          ...snapshot(
+            "newApiTokenUsage",
+            "/api/usage/token/",
+            {
+              balanceSnapshot: {
+                schemaVersion: 2,
+                subject: scope.subject,
+                capturedAt: observedAt,
+                coverage: FINANCIAL_COVERAGE.Complete,
+                positions: [
+                  {
+                    ...wallet,
+                    amount: staleObservation(wallet.amount),
+                  },
+                ],
+              },
+              usage: {
+                todayCost: {
+                  status: OBSERVATION_STATUSES.Stale,
+                  value: "10322.197392",
+                  unit: USD,
+                  observedAt,
+                  source: evidence,
+                  scope,
+                  coverage: FINANCIAL_COVERAGE.Complete,
+                },
+                todayRequests: { value: 58_741, unit: REQUESTS },
+              },
+            },
+            now,
+          ),
+          health: { status: SiteHealthStatus.Warning },
+          lastSyncTime: now - 5_000,
+          lastSuccessTime: observedAt,
+          lastError: "The sandbox was not found",
+          attempts: [
+            {
+              source: "newApiTokenUsage",
+              endpoint: "/api/usage/token/",
+              status: "error",
+              message: "The sandbox was not found",
+            },
+          ],
+        }
+      },
     },
     {
       id: "percent-window",
