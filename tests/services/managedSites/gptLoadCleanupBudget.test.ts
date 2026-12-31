@@ -1,5 +1,5 @@
 import { webcrypto } from "node:crypto"
-import { afterEach, expect, it, vi } from "vitest"
+import { afterEach, expect, it, onTestFinished, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
 import {
@@ -54,6 +54,8 @@ it.each([
     root = "https://pool-" + size + "-" + spent + ".example.invalid"
     vi.useFakeTimers()
     vi.stubGlobal("crypto", webcrypto)
+    const digest = vi.spyOn(webcrypto.subtle, "digest")
+    onTestFinished(() => digest.mockRestore())
     const group = {
       id: 1,
       name: "Relay",
@@ -108,10 +110,19 @@ it.each([
       .finally(() => {
         done = true
       })
-    // Advance by one full refill interval so fractional token values do not
-    // accumulate rounding drift across hundreds of one-second turns.
-    for (let i = 0; i < 300 && !done; i++)
-      await vi.advanceTimersByTimeAsync(2000)
+    for (let i = 0; i < 300 && !done; i++) {
+      // Flush continuations and await real WebCrypto work before moving the
+      // synthetic clock. Worker latency is outside the request budget fixture.
+      await vi.advanceTimersByTimeAsync(0)
+      if (digest.mock.results.length) {
+        const batch = digest.mock.results.map(({ value }) => value)
+        digest.mockClear()
+        await Promise.allSettled(batch)
+      } else if (!done) {
+        // A full refill interval avoids fractional-token rounding drift.
+        await vi.advanceTimersByTimeAsync(2000)
+      }
+    }
     expect(done).toBe(true)
     expect(await outcome).toBeUndefined()
     expect(writes).toEqual(["source", "/api/groups/1/credentials/" + size])
