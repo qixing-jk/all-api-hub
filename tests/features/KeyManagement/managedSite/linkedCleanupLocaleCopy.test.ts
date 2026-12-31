@@ -111,7 +111,6 @@ it.each(SUPPORTED_UI_LANGUAGES)(
   "distinguishes managed-site cleanup from the retained Dahl record in %s",
   (language) => {
     const {
-      prepareFailed,
       revocationGuidance,
       revocationReason,
       retry,
