@@ -191,7 +191,8 @@ describe("linked cleanup controls", () => {
 
     const items = await screen.findAllByRole("listitem")
     expect(items).toHaveLength(10)
-    expect(items[0].closest("ul")).not.toHaveClass("max-h-40")
-    expect(items[0].closest("ul")).not.toHaveClass("overflow-y-auto")
+    const list = items[0]!.closest("ul")
+    expect(list).not.toHaveClass("max-h-40")
+    expect(list).not.toHaveClass("overflow-y-auto")
   })
 })
