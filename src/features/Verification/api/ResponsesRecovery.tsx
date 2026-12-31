@@ -46,6 +46,15 @@ function isResponsesOnlyFailure(result: ApiVerificationProbeResult) {
   )
     return false
 
+  // A gateway can mention Responses only to forbid it. Never offer a switch
+  // when the same guidance explicitly says that the endpoint must not be used.
+  if (
+    /\b(?:cannot|can't|can’t|do not|don't|don’t|must not|should not|may not)\s+use\s+(?:the\s+)?(?:openai\s+)?(?:responses\b|\/v1\/responses\b)/i.test(
+      summary,
+    )
+  )
+    return false
+
   // A parameter error may mention both endpoints. Require an explicit
   // restriction on the protocol, not just a reference to its path.
   const chatDisabled =

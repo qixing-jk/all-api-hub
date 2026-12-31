@@ -287,6 +287,16 @@ it.each([
     "本站未停用 Chat，请改用 Responses 格式的参数",
     400,
   ],
+  [
+    "Responses use explicitly denied",
+    "Chat completions are disabled. You cannot use the Responses API with this key.",
+    400,
+  ],
+  [
+    "Responses use explicitly forbidden",
+    "Chat completions are disabled. Do not use the Responses API with this key.",
+    400,
+  ],
   ["only a code in prose", "Invalid parameter chat_completions_disabled", 400],
   ["other HTTP status", exclusive, 403],
   ["missing status", exclusive, undefined],
