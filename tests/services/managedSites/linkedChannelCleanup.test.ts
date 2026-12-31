@@ -934,6 +934,37 @@ describe("CLIProxyAPI linked cleanup readback", () => {
     },
   )
 
+  it("refreshes retained slots when an uncertain write left the target present", async () => {
+    let rows = [provider(input.key, "keep")]
+    let rejectNext = true
+    const writes: string[] = []
+    vi.stubGlobal("fetch", async (url: URL, init: RequestInit) => {
+      const family = url.pathname.split("/").at(-1)!
+      if (init.method === "GET")
+        return Response.json({
+          [family]: family === compatibility ? rows : [],
+        })
+      writes.push(init.method!)
+      if (rejectNext) {
+        rejectNext = false
+        return Response.json({}, { status: 503 })
+      }
+      rows = [JSON.parse(String(init.body)).value]
+      return Response.json({ status: "ok" })
+    })
+    await deleteWithLinkedChannelCleanup({ ...input, source }, async () => {})
+    expect(rows).toEqual([provider(input.key, "keep")])
+    const [pending] = await getPendingLinkedChannelCleanupTasks()
+    if (!pending) throw new Error("Expected pending cleanup task")
+
+    rows = [provider(input.key, "rotated")]
+    await runLinkedChannelCleanup(pending)
+
+    expect(rows).toEqual([provider("rotated")])
+    expect(writes).toEqual(["PATCH", "PATCH"])
+    expect(await getLinkedChannelCleanupTasks()).toEqual([])
+  })
+
   it.each([
     [SITE_TYPES.NEW_API, raw, input.key, true],
     [SITE_TYPES.NEW_API, input.key, raw, true],

@@ -530,6 +530,12 @@ function createCleanupProof(
     async verifySlots(keys) {
       if (!target.retainedSlotHashes) return
       const hashes = await Promise.all(keys.map(hashLiteralKey))
+      // The selected slots are still present, so this proof's write is not in effect.
+      if (
+        target.removalSlotHashes?.length &&
+        containsSlots(hashes, target.removalSlotHashes)
+      )
+        return
       if (!containsSlots(hashes, target.retainedSlotHashes))
         throw new ManagedResourceError({
           code: MANAGED_RESOURCE_FAILURE_CODES.ResourceChanged,
