@@ -114,6 +114,16 @@ describe("AutoCheckin StatusCard", () => {
         preferences={preferences}
         status={{
           lastRunResult: AUTO_CHECKIN_RUN_RESULT.FAILED,
+          summary: {
+            totalEligible: 1,
+            executed: 1,
+            successCount: 0,
+            alreadyCheckedCount: 0,
+            failedCount: 1,
+            uncertainCount: 0,
+            skippedCount: 0,
+            needsRetry: false,
+          },
           perAccount: {
             only: {
               accountId: "only",
