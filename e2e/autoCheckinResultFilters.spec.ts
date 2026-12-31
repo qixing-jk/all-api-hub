@@ -745,7 +745,11 @@ for (const language of ["en", "zh-CN"] as const) {
       checkboxItem(filters.skipCategoryAccountDisabled, 1),
     ).toBeVisible()
     await expect(checkboxItem(filters.skipCategoryDisabled, 2)).toBeVisible()
-    await expect(checkboxItem(filters.skipCategoryExpected, 0)).toHaveCount(0)
+    await expect(
+      page.getByRole("menuitemcheckbox", {
+        name: new RegExp(`^${filters.skipCategoryExpected}\\s*\\d+$`),
+      }),
+    ).toHaveCount(0)
     // Categories that resolve to several reasons list those sub-types.
     await expect(checkboxItem(skipReasons.credentials_missing, 1)).toBeVisible()
     await expect(
