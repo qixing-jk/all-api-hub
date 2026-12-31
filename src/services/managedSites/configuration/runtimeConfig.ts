@@ -87,6 +87,13 @@ export function resolveCurrentManagedSiteRuntimeConfig(
   )
 }
 
+/** Preserve storage failures for operations that distinguish missing settings from unreadable ones. */
+export async function getCurrentManagedSiteRuntimeConfigStrict() {
+  return resolveCurrentManagedSiteRuntimeConfig(
+    await userPreferences.getPreferencesStrict(),
+  )
+}
+
 /**
  * Loads preferences and resolves the currently selected managed-site runtime config.
  */
@@ -138,7 +145,8 @@ export function hasValidManagedSiteConfig(
 
   return Boolean(
     siteType
-      ? resolveManagedSiteRuntimeConfigForType(prefs, siteType)?.config ?? null
-      : resolveCurrentManagedSiteRuntimeConfig(prefs)?.config ?? null,
+      ? (resolveManagedSiteRuntimeConfigForType(prefs, siteType)?.config ??
+          null)
+      : (resolveCurrentManagedSiteRuntimeConfig(prefs)?.config ?? null),
   )
 }

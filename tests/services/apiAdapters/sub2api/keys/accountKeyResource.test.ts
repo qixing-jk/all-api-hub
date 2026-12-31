@@ -681,37 +681,48 @@ describe("Sub2API account key resources", () => {
     expect(mockFetchSub2ApiKey).toHaveBeenCalledTimes(2)
   })
 
-  it("provisions an exact ref from a native create DTO correlated to the requested group id", async () => {
-    mockFetchSub2ApiGroupDescriptors.mockResolvedValueOnce([
-      { id: 9, displayName: "Shared", description: "First", ratio: 1 },
-    ])
-    mockFetchSub2ApiKeys.mockResolvedValueOnce([token({ id: 1 })])
-    mockCreateSub2ApiKey.mockResolvedValueOnce(
-      token({ id: 12, group_id: 9, group_name: "Shared" }),
-    )
+  it.each([
+    { displayName: "Shared", expectedName: "Shared group (auto)" },
+    { displayName: "default", expectedName: "user group (auto)" },
+  ])(
+    "provisions the $displayName group as $expectedName",
+    async ({ displayName, expectedName }) => {
+      mockFetchSub2ApiGroupDescriptors.mockResolvedValueOnce([
+        { id: 2, displayName: "Other", description: "Other group", ratio: 1 },
+        { id: 9, displayName, description: "Requested group", ratio: 1 },
+      ])
+      mockFetchSub2ApiKeys.mockResolvedValueOnce([token({ id: 1 })])
+      mockCreateSub2ApiKey.mockResolvedValueOnce(
+        token({ id: 12, group_id: 9, group_name: displayName }),
+      )
 
-    const session = await sub2ApiAccountKeyResources.open({
-      account: { id: "account-example", siteType: SITE_TYPES.SUB2API },
-      request,
-    })
+      const session = await sub2ApiAccountKeyResources.open({
+        account: { id: "account-example", siteType: SITE_TYPES.SUB2API },
+        request,
+      })
 
-    await expect(session.provisioning!.provision("9")).resolves.toEqual({
-      certainty: "applied",
-      value: {
-        ref: {
-          accountId: "account-example",
-          siteType: SITE_TYPES.SUB2API,
-          scopeKey: "account",
-          resourceId: "12",
+      await expect(session.provisioning!.provision("9")).resolves.toEqual({
+        certainty: "applied",
+        value: {
+          ref: {
+            accountId: "account-example",
+            siteType: SITE_TYPES.SUB2API,
+            scopeKey: "account",
+            resourceId: "12",
+          },
         },
-      },
-    })
-    expect(mockCreateSub2ApiKey).toHaveBeenCalledWith(
-      expect.objectContaining(request),
-      expect.objectContaining({ group_id: 9, quota: 0 }),
-    )
-    expect(mockFetchSub2ApiKeys).toHaveBeenCalledOnce()
-  })
+      })
+      expect(mockCreateSub2ApiKey).toHaveBeenCalledWith(
+        expect.objectContaining(request),
+        expect.objectContaining({
+          name: expectedName,
+          group_id: 9,
+          quota: 0,
+        }),
+      )
+      expect(mockFetchSub2ApiKeys).toHaveBeenCalledOnce()
+    },
+  )
 
   it("preserves an explicit native create rejection without marking it uncertain", async () => {
     mockFetchSub2ApiGroupDescriptors.mockResolvedValueOnce([

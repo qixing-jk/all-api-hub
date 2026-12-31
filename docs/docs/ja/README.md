@@ -137,6 +137,19 @@ AI の時代には、節約したり別のモデルを試したりするため�
 
 <div class="readme-sponsor">
   <div class="readme-sponsor-logo">
+    <a href="https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor">
+      <img class="sponsor-logo-small" src="../../../resources/partners/sidrune-ai.png" alt="Sidrune AI">
+    </a>
+  </div>
+  <p class="readme-sponsor-copy">
+    <a href="https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor">Sidrune AI</a> は香港の資産運用会社が立ち上げたサービスです。世界 100 社以上の企業が利用し、登録者は 8 万人を超え、月間処理量は 5 兆トークンを超えます。リバースエンジニアリングを活用した GPT と Claude のアカウントプールを自社で運営。企業顧客向け GPT は割引後 0.0865 倍から、CC Max は 0.865 倍から利用でき、登録で 3 ドル分のクレジットがもらえます。
+  </p>
+</div>
+
+<hr class="readme-sponsor-divider">
+
+<div class="readme-sponsor">
+  <div class="readme-sponsor-logo">
     <a href="https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub">
       <img src="../../../resources/partners/modelflare.png" alt="Modelflare">
     </a>

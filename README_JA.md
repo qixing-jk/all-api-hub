@@ -167,6 +167,17 @@ GitHub Stable と Nightly は手動インストール用チャネルです。Git
 <hr>
 
 <div>
+  <a href="https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor">
+    <img src="resources/partners/sidrune-ai.png" alt="Sidrune AI" width="64" height="64" align="left" hspace="10" vspace="4">
+  </a>
+  <p>
+    <a href="https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor">Sidrune AI</a> は香港の資産運用会社が立ち上げたサービスです。世界 100 社以上の企業が利用し、登録者は 8 万人を超え、月間処理量は 5 兆トークンを超えます。リバースエンジニアリングを活用した GPT と Claude のアカウントプールを自社で運営。企業顧客向け GPT は割引後 0.0865 倍から、CC Max は 0.865 倍から利用でき、登録で 3 ドル分のクレジットがもらえます。
+  </p>
+</div>
+
+<hr>
+
+<div>
   <a href="https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub">
     <img src="resources/partners/modelflare.png" alt="Modelflare" width="128" align="left" hspace="10" vspace="4">
   </a>
