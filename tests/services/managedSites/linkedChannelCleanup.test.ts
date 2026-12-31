@@ -1026,17 +1026,22 @@ describe("CLIProxyAPI linked cleanup readback", () => {
 
   it("keeps newly readable collections when their first proof save fails", async () => {
     let rows = [provider(input.key, "keep")]
+    let patched = false
+    let hideVertex = false
     vi.stubGlobal("fetch", async (url: URL, init: RequestInit) => {
       const family = url.pathname.split("/").at(-1)!
       if (init.method !== "GET") {
         rows = [JSON.parse(String(init.body)).value]
+        patched = true
         return Response.json({ status: "ok" })
       }
+      if (family === "vertex-api-key" && (!patched || hideVertex))
+        return Response.json({}, { status: 404 })
+      if (family === "vertex-api-key") return Response.json({ [family]: [] })
       return Response.json({ [family]: family === compatibility ? rows : [] })
     })
     const originalSet = mocks.stored.set.bind(mocks.stored)
     let failed = false
-    let readableSaves = 0
     mocks.stored.set = ((key: string, value: unknown) => {
       const hasReadableCollections =
         Array.isArray(value) &&
@@ -1047,11 +1052,11 @@ describe("CLIProxyAPI linked cleanup readback", () => {
             Array.isArray(
               (task as { readableCollections?: unknown }).readableCollections,
             ) &&
-            (task as { readableCollections: unknown[] }).readableCollections
-              .length > 0,
+            (
+              task as { readableCollections: unknown[] }
+            ).readableCollections.includes("vertex-api-key"),
         )
-      if (hasReadableCollections) readableSaves++
-      if (hasReadableCollections && readableSaves === 2 && !failed) {
+      if (hasReadableCollections && !failed) {
         failed = true
         throw new Error("persist proof")
       }
@@ -1063,9 +1068,12 @@ describe("CLIProxyAPI linked cleanup readback", () => {
       mocks.stored.set = originalSet
     }
     expect(failed).toBe(true)
-    expect(await getPendingLinkedChannelCleanupTasks()).toMatchObject([
-      { readableCollections: expect.any(Array) },
-    ])
+    const [pending] = await getPendingLinkedChannelCleanupTasks()
+    if (!pending) throw new Error("Expected pending cleanup task")
+    expect(pending.readableCollections).toContain("vertex-api-key")
+    hideVertex = true
+    await runLinkedChannelCleanup(pending)
+    expect(await getPendingLinkedChannelCleanupTasks()).toEqual([pending])
   })
 
   it("remembers a late successful read even when a sibling fails first", async () => {

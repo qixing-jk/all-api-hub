@@ -569,8 +569,9 @@ function persistReadableCollection(
 ) {
   return async (kind: string) => {
     if (!collections.has(kind)) return
-    task.readableCollections = [...collections]
-    await saveTask(task)
+    const readableCollections = [...collections]
+    await saveTask({ ...task, readableCollections })
+    task.readableCollections = readableCollections
   }
 }
 
