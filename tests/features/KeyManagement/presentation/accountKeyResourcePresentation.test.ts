@@ -120,8 +120,9 @@ it("uses native account-key facts for NofxOne instead of hiding its group and po
     NOFXONE_KEY_FIELDS.Quota,
   ])
   expect(card.summaryFacts[1]).toMatchObject({
-    layout: KEY_RESOURCE_FACT_LAYOUTS.Wide,
+    budget: { limitState: BUDGET_LIMIT_STATES.Unconfigured },
   })
+  expect(card.summaryFacts[1]).not.toHaveProperty("layout")
   expect(card.detailFacts).toEqual([])
   const withLimit = getAccountKeyResourceCardAdapter(
     SITE_TYPES.NOFXONE,

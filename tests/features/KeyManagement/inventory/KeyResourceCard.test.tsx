@@ -155,6 +155,7 @@ describe("KeyResourceCard", () => {
         operation: "fixture",
         asset: { kind: ASSET_KINDS.Currency, code: "USD" },
         limitState: BUDGET_LIMIT_STATES.Finite,
+        limit: "2.469776",
         remaining: "2.469134",
         used: "0.000642",
         window: { kind: BUDGET_WINDOW_KINDS.Lifetime },
@@ -214,6 +215,9 @@ describe("KeyResourceCard", () => {
     expect(details).toHaveTextContent("USD 2.469134")
     expect(details).toHaveTextContent("USD 0.000642")
     expect(details).toHaveTextContent("N/A")
+    expect(
+      within(details).getByRole("progressbar", { name: "Used" }),
+    ).toHaveAttribute("aria-valuenow", "0.000642")
   })
   beforeAll(() => {
     testI18n.addResourceBundle(

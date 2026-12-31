@@ -191,6 +191,9 @@ export const buildOpenRouterKeyResourceDetailFacts = (
               id: fact.fieldId,
               label: fieldLabel(fact.fieldId, t),
               value: formatKeyFinancialFact(fact, t),
+              ...(fact.fieldId === OPENROUTER_KEY_FIELD_IDS.Limit
+                ? { budget: fact.budget }
+                : {}),
             },
           ]
         : [],
@@ -211,6 +214,11 @@ export const buildOpenRouterKeyResourceCardPresentation = (
 ): KeyResourceCardPresentation => {
   const hasAssociatedSecret = options.hasAssociatedSecret === true
   const missing = t("keyManagement:openRouter.list.values.missing")
+  const limitFact = row.facts.displayFacts?.find(
+    (fact) =>
+      fact.kind === ACCOUNT_KEY_FINANCIAL_FACT_KINDS.BudgetConstraint &&
+      fact.fieldId === OPENROUTER_KEY_FIELD_IDS.Limit,
+  )
   const limit = financialFactValue(row.facts, OPENROUTER_KEY_FIELD_IDS.Limit, t)
   const remaining = financialFactValue(
     row.facts,
@@ -247,12 +255,20 @@ export const buildOpenRouterKeyResourceCardPresentation = (
         id: OPENROUTER_KEY_FIELD_IDS.Limit,
         label: fieldLabel(OPENROUTER_KEY_FIELD_IDS.Limit, t),
         value: limit ?? missing,
+        ...(limitFact?.kind ===
+          ACCOUNT_KEY_FINANCIAL_FACT_KINDS.BudgetConstraint && {
+          budget: limitFact.budget,
+        }),
       },
-      {
-        id: OPENROUTER_KEY_FIELD_IDS.LimitRemaining,
-        label: fieldLabel(OPENROUTER_KEY_FIELD_IDS.LimitRemaining, t),
-        value: remaining ?? missing,
-      },
+      ...(!limitFact && remaining
+        ? [
+            {
+              id: OPENROUTER_KEY_FIELD_IDS.LimitRemaining,
+              label: fieldLabel(OPENROUTER_KEY_FIELD_IDS.LimitRemaining, t),
+              value: remaining,
+            },
+          ]
+        : []),
       {
         id: OPENROUTER_KEY_FIELD_IDS.Usage,
         label: fieldLabel(OPENROUTER_KEY_FIELD_IDS.Usage, t),

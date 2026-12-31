@@ -17,7 +17,6 @@ import {
 import { INVENTORY_SECRET_AVAILABILITIES } from "~/services/apiAdapters/contracts/inventorySecret"
 import { RESOURCE_DISPLAY_FACT_KINDS } from "~/services/apiAdapters/contracts/resourceNative"
 import { VERCEL_KEY_SPEND_ATTRIBUTIONS as attributions } from "~/services/apiService/vercelAiGateway/keys"
-import { formatBudgetConstraint } from "~/utils/core/budgetPresentation"
 import { formatLocaleDateTime } from "~/utils/core/formatters"
 import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
@@ -29,7 +28,6 @@ import {
 import { formatKeyFinancialFact } from "./keyBudgetPresentation"
 import {
   KEY_RESOURCE_CARD_STATUSES,
-  KEY_RESOURCE_FACT_LAYOUTS,
   type KeyResourceActionPolicy,
   type KeyResourceBadge,
   type KeyResourceFact,
@@ -336,17 +334,7 @@ function nativeCardFacts(
   for (const id of ids) {
     const fact = details.find((item) => item.id === id)
     if (!fact) continue
-    // Show exact reported amounts once, outside the narrow nested metric grid.
-    summaryFacts.push(
-      fact.budget
-        ? {
-            id,
-            label: fact.label,
-            layout: KEY_RESOURCE_FACT_LAYOUTS.Wide,
-            value: formatBudgetConstraint(fact.budget, t, false),
-          }
-        : fact,
-    )
+    summaryFacts.push(fact)
   }
   return {
     summaryFacts,

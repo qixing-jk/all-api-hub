@@ -249,11 +249,9 @@ describe("buildOpenRouterKeyResourceCardPresentation", () => {
         id: "limit",
         label: "keyManagement:openRouter.list.details.limit",
         value: formatUsd(20),
-      },
-      {
-        id: "limit_remaining",
-        label: "keyManagement:openRouter.list.details.remaining",
-        value: formatUsd(-2),
+        budget: expect.objectContaining({
+          limitState: BUDGET_LIMIT_STATES.Finite,
+        }),
       },
       {
         id: "usage",
@@ -478,7 +476,6 @@ describe("buildOpenRouterKeyResourceCardPresentation", () => {
     expect(unlimited.summaryFacts.map(({ value }) => value)).toEqual([
       "Example workspace",
       "keyManagement:dialog.unlimitedQuota",
-      "keyManagement:dialog.unlimitedQuota",
       formatUsd(4),
     ])
 
@@ -515,7 +512,6 @@ describe("buildOpenRouterKeyResourceCardPresentation", () => {
 
     expect(limited.summaryFacts.map(({ value }) => value)).toEqual([
       "Example workspace",
-      "common:labels.notAvailable",
       "common:labels.notAvailable",
       formatUsd(4),
     ])
