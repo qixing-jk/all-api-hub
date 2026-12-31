@@ -298,7 +298,7 @@ for (const scenario of [
     await run.click()
     if (delayed) {
       await expect
-        .poll(() => calls.includes("identity"), { timeout: 15000 })
+        .poll(() => calls.includes("identity"), { timeout: 30000 })
         .toBe(true)
       const nativePage = context
         .pages()

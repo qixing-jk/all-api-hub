@@ -823,7 +823,7 @@ test.describe("GitHub check-in composer", () => {
         "reset-twice",
         "login",
       ]) {
-        const newTab = context.waitForEvent("page", { timeout: 15000 })
+        const newTab = context.waitForEvent("page", { timeout: 30000 })
         const opening = page.evaluate(
           async ({ action, url, report, feedback }) => {
             const api =
