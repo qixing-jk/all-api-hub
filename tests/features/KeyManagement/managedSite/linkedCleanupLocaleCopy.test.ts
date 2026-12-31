@@ -68,6 +68,39 @@ const expectedInactive = {
   "zh-TW": "所有來源金鑰均已失效",
 } as const
 
+const expectedUnavailableManualCleanup = {
+  de: "manuell auf der aktuell verwalteten Website",
+  "es-419": "manualmente en el sitio administrado actual",
+  "pt-BR": "limpeza manual dos canais vinculados",
+  ru: "вручную очистите связанные каналы",
+  vi: "dọn dẹp thủ công các kênh liên kết",
+} as const
+
+const expectedUnavailableSkipCleanup = {
+  de: "deaktivieren Sie die Option, um nur den Quellschlüssel zu löschen",
+  "es-419": "desmarca la opción para eliminar solo la clave de origen",
+  "pt-BR": "desmarque a opção para excluir apenas a chave de origem",
+  ru: "снимите флажок, чтобы удалить только исходный ключ",
+  vi: "bỏ chọn tùy chọn để chỉ xóa khóa gốc",
+} as const
+
+it.each(["de", "es-419", "pt-BR", "ru", "vi"] as const)(
+  "keeps the managed-site recovery choices in unavailable cleanup copy for %s",
+  (language) => {
+    const { prepareFailed } =
+      translations[`../../../../src/locales/${language}/keyManagement.json`]!
+        .linkedCleanup
+
+    expect(prepareFailed.unavailable).toMatch(retryInstruction[language])
+    expect(prepareFailed.unavailable.toLocaleLowerCase()).toContain(
+      expectedUnavailableManualCleanup[language].toLocaleLowerCase(),
+    )
+    expect(prepareFailed.unavailable.toLocaleLowerCase()).toContain(
+      expectedUnavailableSkipCleanup[language].toLocaleLowerCase(),
+    )
+  },
+)
+
 const retryInstruction = {
   en: /retry/i,
   de: /erneut/,

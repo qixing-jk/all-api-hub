@@ -373,7 +373,7 @@
       "saveFailedTitle": "No se guardó la tarea de limpieza. Se conservó la clave de origen.",
       "sourceKeyUnavailable": "No se pudo leer el secreto de la clave de origen. La clave se conservó; actualiza y vuelve a intentar o desmarca esta opción.",
       "title": "No se pudieron verificar los canales vinculados; se conservó la clave de origen",
-      "unavailable": "No se pudieron leer completamente los canales o claves del sitio administrado (respuesta restringida, claves enmascaradas o error de conexión). La clave de origen se conservó.",
+      "unavailable": "No se pudieron leer completamente los canales o claves del sitio administrado (respuesta restringida, claves enmascaradas o error de conexión). La clave de origen se conservó. Restablece la conexión y el acceso de lectura e inténtalo de nuevo, o desmarca la opción para eliminar solo la clave de origen (limpia los canales manualmente en el sitio administrado actual).",
       "unsupported": "Este sitio administrado aún no admite la limpieza automática de canales vinculados. La clave de origen se conservó; desmarca esta opción para eliminar solo la clave de origen."
     },
     "retry": "Reintentar limpieza",

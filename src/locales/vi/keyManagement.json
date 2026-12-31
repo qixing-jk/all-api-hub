@@ -347,7 +347,7 @@
       "saveFailedTitle": "Chưa lưu được tác vụ dọn dẹp. Khóa nguồn vẫn được giữ lại.",
       "sourceKeyUnavailable": "Không thể đọc giá trị khóa gốc. Khóa gốc vẫn được giữ nguyên; hãy làm mới và thử lại hoặc bỏ chọn.",
       "title": "Không thể kiểm tra kênh liên kết; khóa gốc vẫn được giữ nguyên",
-      "unavailable": "Không thể đọc đầy đủ kênh hoặc khóa trên trang quản lý (phản hồi bị hạn chế, khóa bị che hoặc lỗi kết nối). Khóa gốc vẫn được giữ nguyên.",
+      "unavailable": "Không thể đọc đầy đủ kênh hoặc khóa trên trang quản lý (phản hồi bị hạn chế, khóa bị che hoặc lỗi kết nối). Khóa gốc vẫn được giữ nguyên. Hãy khôi phục kết nối và quyền đọc rồi thử lại, hoặc bỏ chọn tùy chọn để chỉ xóa khóa gốc (dọn dẹp thủ công các kênh liên kết trên trang web được quản lý hiện tại).",
       "unsupported": "Trang quản lý này chưa hỗ trợ tự động dọn dẹp kênh liên kết. Khóa gốc vẫn được giữ nguyên; hãy bỏ chọn để chỉ xóa khóa gốc."
     },
     "retry": "Thử dọn lại",

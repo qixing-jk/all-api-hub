@@ -373,7 +373,7 @@
       "saveFailedTitle": "Tarefa de limpeza não salva. Chave de origem mantida.",
       "sourceKeyUnavailable": "Não foi possível ler o segredo da chave de origem. A chave foi mantida; atualize e tente novamente ou desmarque esta opção.",
       "title": "Não foi possível verificar canais vinculados; a chave de origem foi mantida",
-      "unavailable": "Não foi possível ler completamente os canais ou chaves no site gerenciado (resposta restrita, chaves mascaradas ou falha de conexão). A chave de origem foi mantida.",
+      "unavailable": "Não foi possível ler completamente os canais ou chaves no site gerenciado (resposta restrita, chaves mascaradas ou falha de conexão). A chave de origem foi mantida. Restaure a conexão e o acesso de leitura e tente novamente, ou desmarque a opção para excluir apenas a chave de origem (faça a limpeza manual dos canais vinculados no site gerenciado atual).",
       "unsupported": "Este site gerenciado ainda não oferece limpeza automática de canais vinculados. A chave de origem foi mantida; desmarque para excluir apenas a chave de origem."
     },
     "retry": "Tentar limpeza novamente",

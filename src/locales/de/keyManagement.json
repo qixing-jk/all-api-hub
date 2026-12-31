@@ -360,7 +360,7 @@
       "saveFailedTitle": "Bereinigung nicht gespeichert. Quellschlüssel beibehalten.",
       "sourceKeyUnavailable": "Der Klartext dieses Quellschlüssels konnte nicht gelesen werden. Der Quellschlüssel wurde behalten; aktualisieren Sie und versuchen Sie es erneut oder deaktivieren Sie diese Option.",
       "title": "Verknüpfte Kanäle konnten nicht geprüft werden; Quellschlüssel behalten",
-      "unavailable": "Verknüpfte Kanäle oder Schlüssel konnten nicht vollständig gelesen werden (eingeschränkte Antwort, maskierte Schlüssel oder Verbindungsfehler). Der Quellschlüssel wurde behalten.",
+      "unavailable": "Verknüpfte Kanäle oder Schlüssel konnten nicht vollständig gelesen werden (eingeschränkte Antwort, maskierte Schlüssel oder Verbindungsfehler). Der Quellschlüssel wurde behalten. Stellen Sie die Verbindung und den Lesezugriff wieder her und versuchen Sie es erneut, oder deaktivieren Sie die Option, um nur den Quellschlüssel zu löschen (bereinigen Sie die verknüpften Kanäle manuell auf der aktuell verwalteten Website).",
       "unsupported": "Diese verwaltete Seite unterstützt noch keine automatische Bereinigung verknüpfter Kanäle. Der Quellschlüssel wurde behalten; deaktivieren Sie diese Option, um nur den Quellschlüssel zu löschen."
     },
     "retry": "Bereinigung wiederholen",
