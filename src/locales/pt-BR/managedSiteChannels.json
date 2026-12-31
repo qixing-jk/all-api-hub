@@ -245,7 +245,15 @@
         "label": "Solicitações por minuto por chave"
       },
       "magpieModels": {
-        "help": "Selecione modelos detectados ou digite um ID de modelo e pressione Enter. Busque modelos após preencher os dados de conexão. Deixe a seleção vazia para usar o catálogo automático do MAGPIE."
+        "help": "Selecione pelo menos um modelo. Carregue a lista após preencher os dados de conexão ou digite um ID e pressione Enter."
+      },
+      "magpieModelSource": {
+        "explicit": "Modelos selecionados",
+        "help": "Por padrão, o Magpie atualiza a lista do provedor automaticamente. Você pode usar o modelo mais recente de cada família ou apenas os modelos selecionados.",
+        "label": "Origem dos modelos",
+        "latestPerFamily": "Mais recente por família",
+        "none": "Sem modelos (bloquear todos)",
+        "providerCatalog": "Lista do provedor (atualização automática)"
       },
       "magpieModelsURL": {
         "help": "URL completa opcional, consultada com a chave e os cabeçalhos atuais. Vazia: usar os protocolos. Somente leitura para provedores predefinidos.",

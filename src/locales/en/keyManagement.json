@@ -94,7 +94,8 @@
       "baseUrl": "Base URL",
       "editModelsLabel": "Edit models for {{name}}",
       "groups": "Groups",
-      "models": "Models"
+      "models": "Models",
+      "modelSource": "Model source for {{name}}"
     },
     "gatewayDescription": "This imports API keys as self-hosted AI gateway channels. After import, multiple keys can be used by clients through one AI API.",
     "importMode": {
@@ -129,6 +130,7 @@
       "targetChanged": "The managed-site target changed. Refresh the preview or choose the intended target before importing.",
       "verificationFailed": "New API verification failed: {{error}}"
     },
+    "modelSourceHelp": "Magpie defaults to the provider list. Switch to Selected models to review or edit discovered models.",
     "preview": {
       "loadFailed": "Failed to load preview: {{error}}",
       "loading": "Preparing channel preview...",

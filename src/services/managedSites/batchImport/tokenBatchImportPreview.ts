@@ -50,9 +50,10 @@ import {
 } from "~/services/managedSites/utils/resourceSecrets"
 import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import { toSanitizedErrorSummary } from "~/services/verification/aiApiVerification/utils"
-import type {
-  ManagedSiteChannelDraft,
-  ManagedSiteChannelDraftSource,
+import {
+  isAutomaticModelSource,
+  type ManagedSiteChannelDraft,
+  type ManagedSiteChannelDraftSource,
 } from "~/types/managedSiteChannelDraft"
 import {
   countPreviewItems,
@@ -191,7 +192,11 @@ const getDraftBlockedReason = (
   managedSite: ManagedSiteCapabilities,
   draft: ManagedSiteChannelDraft,
 ): ManagedSiteTokenBatchExportBlockedReasonCode | null => {
-  if (draft.modelPrefillFetchFailed && draft.models.length === 0) {
+  if (
+    draft.modelPrefillFetchFailed &&
+    draft.models.length === 0 &&
+    !isAutomaticModelSource(draft.modelSource)
+  ) {
     return MANAGED_SITE_TOKEN_BATCH_EXPORT_BLOCKED_REASON_CODES.MODELS_REQUIRED
   }
   const validation = validateNativeManagedChannelImportDraft(
@@ -212,7 +217,11 @@ const getDraftBlockedReason = (
   if (invalidFields.has("baseUrl") && !draft.base_url.trim()) {
     return MANAGED_SITE_TOKEN_BATCH_EXPORT_BLOCKED_REASON_CODES.BASE_URL_REQUIRED
   }
-  if (invalidFields.has("models") && draft.models.length === 0) {
+  if (
+    !isAutomaticModelSource(draft.modelSource) &&
+    invalidFields.has("models") &&
+    draft.models.length === 0
+  ) {
     return MANAGED_SITE_TOKEN_BATCH_EXPORT_BLOCKED_REASON_CODES.MODELS_REQUIRED
   }
   return MANAGED_SITE_TOKEN_BATCH_EXPORT_BLOCKED_REASON_CODES.INPUT_PREPARATION_FAILED

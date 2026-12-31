@@ -98,6 +98,17 @@ If you are looking for stable, efficient, and highly compatible AI relay service
   <hr>
 
   <section class="sponsor-item">
+    <a class="sponsor-logo" href="https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor">
+      <img class="sponsor-logo-small" src="../../../resources/partners/sidrune-ai.png" alt="Sidrune AI">
+    </a>
+    <p>
+      <strong><a href="https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor">Sidrune AI</a></strong> was incubated by a Hong Kong asset management firm. It serves 100+ companies worldwide, has over 80,000 registered users and processes more than 5 trillion tokens a month. It runs its own pools of GPT and Claude accounts using reverse-engineered interfaces. GPT for enterprise customers starts at 0.0865× and CC Max at 0.865×. Get $3 when you sign up.
+    </p>
+  </section>
+
+  <hr>
+
+  <section class="sponsor-item">
     <a class="sponsor-logo" href="https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub">
       <img src="../../../resources/partners/modelflare.png" alt="Modelflare">
     </a>

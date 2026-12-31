@@ -98,7 +98,8 @@
       "baseUrl": "URL base",
       "editModelsLabel": "Editar modelos de {{name}}",
       "groups": "Grupos",
-      "models": "Modelos"
+      "models": "Modelos",
+      "modelSource": "Origem dos modelos de {{name}}"
     },
     "gatewayDescription": "Isso importa chaves de API como canais de um gateway de IA auto-hospedado. Após a importação, os clientes poderão usar várias chaves por meio de uma única API de IA.",
     "importMode": {
@@ -134,6 +135,7 @@
       "targetChanged": "O destino do site gerenciado mudou. Atualize a prévia ou escolha o destino correto antes de importar.",
       "verificationFailed": "Falha na verificação do New API: {{error}}"
     },
+    "modelSourceHelp": "O Magpie usa a lista do provedor por padrão. Em “Modelos selecionados”, você pode revisar e editar os modelos detectados.",
     "preview": {
       "loadFailed": "Falha ao carregar a prévia: {{error}}",
       "loading": "Preparando prévia dos canais...",

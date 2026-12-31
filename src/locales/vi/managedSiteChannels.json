@@ -245,7 +245,15 @@
         "label": "Yêu cầu mỗi phút mỗi khóa"
       },
       "magpieModels": {
-        "help": "Chọn mô hình đã tìm thấy hoặc nhập ID mô hình rồi nhấn Enter. Lấy mô hình sau khi điền thông tin kết nối. Để trống lựa chọn để dùng danh mục mô hình tự động của MAGPIE."
+        "help": "Chọn ít nhất một mô hình. Tải danh sách sau khi nhập thông tin kết nối hoặc nhập ID mô hình rồi nhấn Enter."
+      },
+      "magpieModelSource": {
+        "explicit": "Mô hình đã chọn",
+        "help": "Theo mặc định, Magpie tự động cập nhật danh sách của nhà cung cấp. Bạn có thể dùng mô hình mới nhất của mỗi họ hoặc chỉ các mô hình đã chọn.",
+        "label": "Nguồn mô hình",
+        "latestPerFamily": "Mới nhất mỗi họ",
+        "none": "Không có mô hình (chặn tất cả)",
+        "providerCatalog": "Danh sách nhà cung cấp (tự động cập nhật)"
       },
       "magpieModelsURL": {
         "help": "URL đầy đủ tùy chọn, truy vấn bằng khóa và tiêu đề hiện tại. Để trống để dùng URL giao thức. Chỉ đọc với nhà cung cấp đặt sẵn.",

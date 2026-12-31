@@ -90,7 +90,8 @@
       "baseUrl": "Base URL",
       "editModelsLabel": "Chỉnh sửa danh sách mô hình của {{name}}",
       "groups": "Nhóm",
-      "models": "Mô hình"
+      "models": "Mô hình",
+      "modelSource": "Nguồn mô hình cho {{name}}"
     },
     "gatewayDescription": "Thao tác này nhập API key làm kênh của AI gateway tự triển khai. Sau khi nhập, nhiều key có thể được client sử dụng thông qua một AI API.",
     "importMode": {
@@ -124,6 +125,7 @@
       "targetChanged": "Đích site được quản lý đã thay đổi. Hãy làm mới bản xem trước hoặc chọn lại đích trước khi nhập.",
       "verificationFailed": "Xác minh New API thất bại: {{error}}"
     },
+    "modelSourceHelp": "Magpie mặc định dùng danh sách của nhà cung cấp. Chuyển sang “Mô hình đã chọn” để xem và chỉnh sửa các mô hình đã tìm thấy.",
     "preview": {
       "loadFailed": "Tải bản xem trước thất bại: {{error}}",
       "loading": "Đang chuẩn bị xem trước kênh...",

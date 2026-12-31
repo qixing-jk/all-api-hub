@@ -16,6 +16,12 @@ import { ManagedSiteTokenBatchExportDialog } from "~/features/KeyManagement/batc
 import { ManagedSiteTokenBatchExportFooter } from "~/features/KeyManagement/batchExport/ManagedSiteTokenBatchExportFooter"
 import { NEW_API_MANAGED_VERIFICATION_CLOSE_MODES } from "~/features/ManagedSiteVerification/useNewApiManagedVerification"
 import type { ManagedResourceRef } from "~/services/apiAdapters/contracts/managedResourceNative"
+import {
+  magpieEditor,
+  magpieImportProjection,
+} from "~/services/apiAdapters/managedResources/magpie/editorProjection"
+import type { executeManagedSiteTokenBatchExport } from "~/services/managedSites/batchImport/tokenBatchImportExecution"
+import { planManagedSiteTokenBatchImport } from "~/services/managedSites/batchImport/tokenBatchImportPlan"
 import { getManagedResourceRefKey } from "~/services/managedSites/managedResourceIdentity"
 import type { UserPreferences } from "~/services/preferences/preferencesSchema"
 import { PREFERENCE_WRITE_FAILURE_TYPES } from "~/services/preferences/preferencesStore"
@@ -38,8 +44,10 @@ import {
 import { API_TYPES } from "~/services/verification/aiApiVerification/types"
 import {
   MANAGED_SITE_TOKEN_BATCH_IMPORT_MODES as IMPORT_MODES,
+  isExecutableManagedSiteTokenBatchExportPreviewItem,
   MANAGED_SITE_TOKEN_BATCH_EXPORT_BLOCKED_DETAIL_CODES,
   MANAGED_SITE_TOKEN_BATCH_EXPORT_BLOCKED_REASON_CODES,
+  MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS,
   MANAGED_SITE_TOKEN_BATCH_EXPORT_PREVIEW_STATUSES,
   MANAGED_SITE_TOKEN_BATCH_EXPORT_WARNING_CODES,
   MANAGED_SITE_TOKEN_BATCH_IMPORT_SOURCES,
@@ -3647,6 +3655,597 @@ describe("ManagedSiteTokenBatchExportDialog", () => {
     ])
   })
 
+  it("uses the Magpie provider catalogue by default and sends the selected source", async () => {
+    const user = userEvent.setup()
+    const magpiePreview = {
+      ...preview,
+      siteType: SITE_TYPES.MAGPIE,
+      items: preview.items.map((item) => ({
+        ...item,
+        draft: item.draft
+          ? {
+              ...item.draft,
+              modelSource: "provider-catalog" as const,
+            }
+          : null,
+      })),
+    }
+    mockPreparePreview.mockResolvedValue(magpiePreview)
+    mockExecuteBatchExport.mockResolvedValue({
+      totalSelected: 2,
+      attemptedCount: 2,
+      createdCount: 2,
+      failedCount: 0,
+      skippedCount: 0,
+      items: [],
+    })
+
+    renderDialog()
+    await screen.findByRole("checkbox", { name: "Account 1 / Token 1" })
+    const sourceSelector = screen.getAllByRole("combobox", {
+      name: "keyManagement:batchManagedSiteExport.fields.modelSource",
+    })[0]!
+    expect(sourceSelector).toHaveTextContent(
+      "managedSiteChannels:editor.fields.magpieModelSource.providerCatalog",
+    )
+    await user.click(sourceSelector)
+    await user.click(
+      screen.getByRole("option", {
+        name: "managedSiteChannels:editor.fields.magpieModelSource.latestPerFamily",
+      }),
+    )
+    await user.click(
+      screen.getByRole("button", {
+        name: "keyManagement:batchManagedSiteExport.actions.start",
+      }),
+    )
+    await user.click(getBatchImportConfirmButton())
+    await waitFor(() => expect(mockExecuteBatchExport).toHaveBeenCalledTimes(1))
+    expect(
+      mockExecuteBatchExport.mock.calls[0]![0].preview.items[0].draft,
+    ).toMatchObject({
+      modelSource: "latest-per-family",
+      models: ["gpt-4o"],
+    })
+  })
+
+  describe("Magpie model source changes", () => {
+    const buildMagpiePreview = (models: string[], risk = false) => ({
+      ...preview,
+      siteType: SITE_TYPES.MAGPIE,
+      items: preview.items.map((item, index) => ({
+        ...item,
+        draft: {
+          ...item.draft!,
+          models,
+          modelSource: "provider-catalog" as const,
+        },
+        ...(index === 1 && risk
+          ? {
+              status: MANAGED_SITE_TOKEN_BATCH_EXPORT_PREVIEW_STATUSES.WARNING,
+              warningCodes: [
+                MANAGED_SITE_TOKEN_BATCH_EXPORT_WARNING_CODES.MATCH_REQUIRES_CONFIRMATION,
+              ],
+            }
+          : {}),
+      })),
+    })
+    const secondKey = () =>
+      screen.getByRole("checkbox", { name: "Account 1 / Token 2" })
+    const changeSource = async (
+      user: ReturnType<typeof userEvent.setup>,
+      source: string,
+      index = 1,
+    ) => {
+      await user.click(
+        screen.getAllByRole("combobox", {
+          name: "keyManagement:batchManagedSiteExport.fields.modelSource",
+        })[index]!,
+      )
+      await user.click(
+        screen.getByRole("option", {
+          name: `managedSiteChannels:editor.fields.magpieModelSource.${source}`,
+        }),
+      )
+    }
+    const submit = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(
+        screen.getByRole("button", {
+          name: "keyManagement:batchManagedSiteExport.actions.start",
+        }),
+      )
+      await user.click(getBatchImportConfirmButton())
+    }
+    const refresh = async (user: ReturnType<typeof userEvent.setup>) => {
+      const button = screen.getByRole("button", {
+        name: "keyManagement:batchManagedSiteExport.actions.refreshPreview",
+      })
+      await user.click(button)
+      await waitFor(() => expect(button).toBeEnabled())
+    }
+    const result = (failSecond = false) => ({
+      totalSelected: 2,
+      attemptedCount: 2,
+      createdCount: failSecond ? 1 : 2,
+      failedCount: failSecond ? 1 : 0,
+      skippedCount: 0,
+      items: preview.items.map((item, index) => ({
+        id: item.id,
+        accountName: item.accountName,
+        runtimeKeyName: item.runtimeKeyName,
+        result:
+          failSecond && index === 1
+            ? MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.FAILED
+            : MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.CREATED,
+        success: !failSecond || index === 0,
+        skipped: false,
+      })),
+    })
+
+    it.each([
+      [false, "before"],
+      [false, "after"],
+      [true, "before"],
+      [true, "after"],
+    ] as const)(
+      "keeps selection intent with match warning %s and toggle %s recovery",
+      async (risk, order) => {
+        const user = userEvent.setup()
+        mockPreparePreview.mockResolvedValue(buildMagpiePreview([], risk))
+        mockExecuteBatchExport.mockResolvedValue(result())
+        renderDialog()
+        await screen.findByRole("checkbox", { name: "Account 1 / Token 2" })
+        if (order === "before") await user.click(secondKey())
+        await changeSource(user, "explicit")
+        expect(secondKey()).toBeDisabled()
+        expect(secondKey()).not.toBeChecked()
+        await changeSource(user, "providerCatalog")
+        if (order === "after") await user.click(secondKey())
+        if (risk) expect(secondKey()).toBeChecked()
+        else expect(secondKey()).not.toBeChecked()
+        await submit(user)
+        expect(
+          mockExecuteBatchExport.mock.lastCall?.[0].selectedItemIds,
+        ).toEqual(
+          risk ? preview.items.map((item) => item.id) : [preview.items[0]!.id],
+        )
+      },
+    )
+
+    it.each(["before", "after", "cleared", "manual"] as const)(
+      "uses the explicit choice when refresh is %s",
+      async (order) => {
+        const user = userEvent.setup()
+        mockPreparePreview
+          .mockResolvedValueOnce(buildMagpiePreview(["old"]))
+          .mockResolvedValue(buildMagpiePreview(["new"]))
+        mockExecuteBatchExport.mockResolvedValue(result())
+        renderDialog()
+        await screen.findByRole("checkbox", { name: "Account 1 / Token 2" })
+        if (order === "before") await refresh(user)
+        await changeSource(user, "explicit")
+        if (order === "cleared")
+          await user.click(screen.getByText("Clear editable models"))
+        if (order === "manual")
+          await user.click(screen.getByText("Set editable models"))
+        if (order !== "before") await refresh(user)
+        if (order === "cleared") expect(secondKey()).toBeDisabled()
+        await submit(user)
+        const call = mockExecuteBatchExport.mock.lastCall?.[0]
+        expect(call?.preview.items[1]?.draft?.models).toEqual(
+          order === "before"
+            ? ["new"]
+            : order === "cleared"
+              ? []
+              : order === "manual"
+                ? ["gpt-4o-mini", "custom-model"]
+                : ["old"],
+        )
+        expect(call?.selectedItemIds).toEqual(
+          preview.items
+            .slice(0, order === "cleared" ? 1 : 2)
+            .map((item) => item.id),
+        )
+      },
+    )
+
+    it.each([{ models: ["new"] }, { models: [] }])(
+      "retries only the failed key with its submitted models when discovery returns $models",
+      async ({ models }) => {
+        const user = userEvent.setup()
+        const original = buildMagpiePreview(["old"])
+        mockPreparePreview.mockResolvedValueOnce(original).mockResolvedValue({
+          ...original,
+          items: buildMagpiePreview(models).items.slice(1),
+        })
+        mockExecuteBatchExport
+          .mockResolvedValueOnce(result(true))
+          .mockResolvedValue(result())
+        renderDialog({
+          items: [
+            { account, runtimeKey },
+            {
+              account,
+              runtimeKey: { ...runtimeKey, id: original.items[1]!.id },
+            },
+          ],
+        })
+        await screen.findByRole("checkbox", { name: "Account 1 / Token 2" })
+        await changeSource(user, "explicit")
+        await submit(user)
+        expect(
+          mockExecuteBatchExport.mock.lastCall?.[0].preview.items[1]?.draft
+            ?.models,
+        ).toEqual(["old"])
+        await user.click(
+          await screen.findByTestId(
+            "key-management-managed-site-batch-export-retry-button",
+          ),
+        )
+        await waitFor(() => expect(secondKey()).toBeChecked())
+        expect(mockPreparePreview.mock.lastCall?.[0].items).toHaveLength(1)
+        await submit(user)
+        expect(mockExecuteBatchExport.mock.lastCall?.[0]).toMatchObject({
+          selectedItemIds: [original.items[1]!.id],
+          preview: {
+            items: [
+              expect.anything(),
+              { draft: { models: ["old"], modelSource: "explicit" } },
+            ],
+          },
+        })
+      },
+    )
+
+    const ids = preview.items.map((item) => item.id)
+    const changeMode = async (
+      user: ReturnType<typeof userEvent.setup>,
+      mode: string,
+    ) => {
+      await user.click(
+        screen.getByRole("combobox", {
+          name: "keyManagement:batchManagedSiteExport.importMode.label",
+        }),
+      )
+      await user.click(
+        screen.getByRole("option", {
+          name: "keyManagement:batchManagedSiteExport.importMode." + mode,
+        }),
+      )
+    }
+    // Check the final plan and native commands, including the identity of every key.
+    const submitted = () => {
+      const call: Parameters<typeof executeManagedSiteTokenBatchExport>[0] =
+        mockExecuteBatchExport.mock.lastCall?.[0]
+      const selected = call.preview.items
+        .filter((item) => call.selectedItemIds.includes(item.id))
+        .filter(isExecutableManagedSiteTokenBatchExportPreviewItem)
+      const groups = planManagedSiteTokenBatchImport(
+        call.preview.siteType,
+        selected,
+        call.mode ?? IMPORT_MODES.INDEPENDENT,
+        call.targetsByGroupId,
+      )
+      return {
+        ids: call.selectedItemIds,
+        commands: groups.map(({ target, draft, requiresTargetSelection }) => {
+          expect(requiresTargetSelection).toBe(false)
+          if (target)
+            return {
+              append: target.ref,
+              keys: draft.credentials ?? [draft.key],
+            }
+          const command = magpieEditor().buildCommand(
+            magpieImportProjection({
+              kind: "managed-channel-import",
+              name: draft.name,
+              channelType: String(draft.type),
+              credential: draft.key,
+              credentials: draft.credentials,
+              baseUrl: draft.base_url,
+              enabled: draft.enabled,
+              models: draft.models,
+              modelSource: draft.modelSource,
+              notes: "",
+            }),
+          )
+          return {
+            keys: command.keyPool?.add.map((entry) => entry.key) ?? [
+              command.fields.key,
+            ],
+            models: command.fields.models,
+            bestInFamily: command.fields.bestInFamily,
+          }
+        }),
+      }
+    }
+    const create = (keys: string[], models: string[] = []) => ({
+      keys,
+      models,
+      bestInFamily: false,
+    })
+    const first = create(["test-key"])
+    const second = create(["test-key-2"])
+    it.each(["grouped", "first only", "independent"])(
+      "replans a failed group with separate model picks for %s",
+      async (retry) => {
+        const user = userEvent.setup()
+        const original = buildMagpiePreview(["model-one"])
+        original.items[1]!.draft.models = ["model-two"]
+        mockPreparePreview
+          .mockResolvedValueOnce(original)
+          .mockResolvedValue(buildMagpiePreview(["new"]))
+        mockExecuteBatchExport
+          .mockResolvedValueOnce({
+            ...result(),
+            createdCount: 0,
+            failedCount: 2,
+            items: result().items.map((item) => ({
+              ...item,
+              result: MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.FAILED,
+              success: false,
+            })),
+          })
+          .mockResolvedValue(result())
+        renderDialog({
+          items: [
+            { account, runtimeKey },
+            {
+              account,
+              runtimeKey: { ...runtimeKey, id: original.items[1]!.id },
+            },
+          ],
+        })
+        await screen.findByRole("checkbox", { name: "Account 1 / Token 2" })
+        await changeSource(user, "explicit", 0)
+        await changeSource(user, "explicit")
+        await changeMode(user, "grouped")
+        expect(screen.getAllByTestId("managed-site-import-group")).toHaveLength(
+          1,
+        )
+        await submit(user)
+        const union = create(
+          ["test-key", "test-key-2"],
+          ["model-one", "model-two"],
+        )
+        expect(submitted()).toEqual({ ids, commands: [union] })
+        await user.click(
+          await screen.findByTestId(
+            "key-management-managed-site-batch-export-retry-button",
+          ),
+        )
+        await waitFor(() => expect(secondKey()).toBeChecked())
+        expect(
+          screen.getByText(
+            "keyManagement:batchManagedSiteExport.importMode.modelDifferences",
+          ),
+        ).toBeVisible()
+        if (retry === "first only") await user.click(secondKey())
+        if (retry === "independent") await changeMode(user, "independent")
+        await submit(user)
+        const a = create(["test-key"], ["model-one"])
+        const b = create(["test-key-2"], ["model-two"])
+        expect(submitted()).toEqual({
+          ids: retry === "first only" ? ids.slice(0, 1) : ids,
+          commands:
+            retry === "grouped"
+              ? [union]
+              : retry === "first only"
+                ? [a]
+                : [a, b],
+        })
+      },
+    )
+
+    it.each([
+      [false, "before"],
+      [false, "after"],
+      [true, "before"],
+      [true, "after"],
+    ] as const)(
+      "keeps match warning %s toggle %s recovery from whole-preview failure",
+      async (risk, order) => {
+        const user = userEvent.setup()
+        const initial = buildMagpiePreview([], risk)
+        mockPreparePreview
+          .mockResolvedValueOnce(initial)
+          .mockRejectedValueOnce(new Error("whole preview failed"))
+          .mockResolvedValue(initial)
+        mockExecuteBatchExport.mockResolvedValue(result())
+        renderDialog()
+        await screen.findByRole("checkbox", { name: "Account 1 / Token 2" })
+        if (order === "before") await user.click(secondKey())
+        await changeSource(user, "explicit")
+        expect(secondKey()).toBeDisabled()
+        const refreshButton = () =>
+          screen.getByRole("button", {
+            name: "keyManagement:batchManagedSiteExport.actions.refreshPreview",
+          })
+        await user.click(refreshButton())
+        await screen.findByText(
+          "keyManagement:batchManagedSiteExport.preview.loadFailed",
+        )
+        await user.click(refreshButton())
+        expect(
+          await screen.findByRole("checkbox", { name: "Account 1 / Token 2" }),
+        ).toBeDisabled()
+        await changeSource(user, "providerCatalog")
+        if (order === "after") await user.click(secondKey())
+        await submit(user)
+        expect(submitted()).toEqual(
+          risk
+            ? { ids, commands: [first, second] }
+            : { ids: ids.slice(0, 1), commands: [first] },
+        )
+      },
+    )
+
+    it.each(["before", "after"])(
+      "keeps the visible suggestions when unchecked %s switching to explicit",
+      async (order) => {
+        const user = userEvent.setup()
+        mockPreparePreview
+          .mockResolvedValueOnce(buildMagpiePreview(["old"]))
+          .mockResolvedValue(buildMagpiePreview(["new"]))
+        mockExecuteBatchExport.mockResolvedValue(result())
+        renderDialog()
+        await screen.findByRole("checkbox", { name: "Account 1 / Token 2" })
+        if (order === "before") await user.click(secondKey())
+        await changeSource(user, "explicit")
+        expect(screen.getByText("old")).toBeVisible()
+        if (order === "after") await user.click(secondKey())
+        expect(secondKey()).not.toBeChecked()
+        await refresh(user)
+        expect(mockPreparePreview).toHaveBeenCalledTimes(2)
+        expect(secondKey()).not.toBeChecked()
+        expect.soft(screen.queryByText("old")).toBeVisible()
+        await user.click(secondKey())
+        await submit(user)
+        expect(submitted()).toEqual({
+          ids,
+          commands: [first, create(["test-key-2"], ["old"])],
+        })
+      },
+    )
+
+    it.each(["before", "after", "select all", "still selected", "unaccepted"])(
+      "accepts late explicit suggestions on selection (%s)",
+      async (order) => {
+        const user = userEvent.setup()
+        mockPreparePreview
+          .mockResolvedValueOnce(buildMagpiePreview([]))
+          .mockResolvedValueOnce(buildMagpiePreview(["old"]))
+          .mockResolvedValue(buildMagpiePreview(["new"]))
+        mockExecuteBatchExport.mockResolvedValue(result())
+        renderDialog()
+        await screen.findByRole("checkbox", { name: "Account 1 / Token 2" })
+        if (order !== "still selected") await user.click(secondKey())
+        if (order === "before") await refresh(user)
+        await changeSource(user, "explicit")
+        if (order !== "before") await refresh(user)
+        if (order === "select all")
+          await user.click(
+            screen.getByRole("checkbox", {
+              name: "keyManagement:batchManagedSiteExport.actions.selectAll",
+            }),
+          )
+        else if (order !== "still selected" && order !== "unaccepted")
+          await user.click(secondKey())
+        await refresh(user)
+        if (order === "unaccepted") await user.click(secondKey())
+        await submit(user)
+        expect(submitted()).toEqual({
+          ids,
+          commands: [
+            first,
+            create(["test-key-2"], [order === "unaccepted" ? "new" : "old"]),
+          ],
+        })
+      },
+    )
+
+    const channel = (name: string, scopeKey = "https://managed.example") => ({
+      name,
+      ref: matchingResourceRef(name, { siteType: SITE_TYPES.MAGPIE, scopeKey }),
+    })
+    it.each([
+      "same",
+      "changed",
+      "new scope",
+      "confirm after",
+      "unrelated",
+      "chosen",
+    ])(
+      "binds reuse confirmation to the actual chat target (%s)",
+      async (order) => {
+        const user = userEvent.setup()
+        const old = channel("old")
+        const next =
+          order === "new scope"
+            ? channel("old", "https://second.example")
+            : order === "changed" || order === "confirm after"
+              ? channel("new")
+              : old
+        const withTarget = (updated: boolean) => {
+          const initial = buildMagpiePreview([], true)
+          const row = initial.items[1]!
+          const summary = channel(
+            updated && order === "unrelated" ? "other responses" : "responses",
+          )
+          const assessment = buildRecoverablePreviewItem(
+            row,
+            summary,
+          ).assessment!
+          return {
+            ...initial,
+            items: [
+              initial.items[0],
+              {
+                ...row,
+                draft: { ...row.draft, type: "chat" },
+                assessment: {
+                  ...assessment,
+                  models: {
+                    ...assessment.models,
+                    channel: undefined,
+                    matched: false,
+                  },
+                },
+                existingImportTargets:
+                  order === "chosen"
+                    ? [old, channel(updated ? "other" : "another")]
+                    : [updated ? next : old],
+              },
+            ],
+          }
+        }
+        mockPreparePreview
+          .mockResolvedValueOnce(withTarget(false))
+          .mockResolvedValue(withTarget(true))
+        mockExecuteBatchExport.mockResolvedValue(result())
+        renderDialog()
+        await screen.findByRole("checkbox", { name: "Account 1 / Token 2" })
+        await changeMode(user, "reuse")
+        if (order !== "confirm after") await user.click(secondKey())
+        if (order === "chosen") {
+          await user.click(
+            screen.getByRole("combobox", {
+              name: "keyManagement:batchManagedSiteExport.importMode.target",
+            }),
+          )
+          await user.click(screen.getByRole("option", { name: "old" }))
+        }
+        await changeSource(user, "explicit")
+        expect(secondKey()).toBeDisabled()
+        await refresh(user)
+        await changeSource(user, "providerCatalog")
+        if (order === "confirm after") await user.click(secondKey())
+        await submit(user)
+        expect(submitted()).toEqual(
+          order === "changed" || order === "new scope"
+            ? { ids: ids.slice(0, 1), commands: [first] }
+            : {
+                ids,
+                commands: [first, { append: next.ref, keys: ["test-key-2"] }],
+              },
+        )
+      },
+    )
+
+    it("does not carry selection through a newly discovered match risk", async () => {
+      const user = userEvent.setup()
+      mockPreparePreview
+        .mockResolvedValueOnce(buildMagpiePreview([]))
+        .mockResolvedValue(buildMagpiePreview([], true))
+      renderDialog()
+      await screen.findByRole("checkbox", { name: "Account 1 / Token 2" })
+      await changeSource(user, "explicit")
+      await refresh(user)
+      await changeSource(user, "providerCatalog")
+      expect(secondKey()).not.toBeChecked()
+    })
+  })
+
   it("lets users unblock rows that only lack models", async () => {
     const user = userEvent.setup()
     mockPreparePreview.mockResolvedValue(modelsRequiredPreview)
@@ -5157,6 +5756,7 @@ describe("ManagedSiteTokenBatchExportDialog", () => {
 
   it("renders localized text for every blocked reason code", async () => {
     mockPreparePreview.mockResolvedValue({
+      ...manualPreviewTarget,
       siteType: SITE_TYPES.NEW_API,
       totalCount: 6,
       readyCount: 0,

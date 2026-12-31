@@ -90,7 +90,8 @@
       "baseUrl": "Base URL",
       "editModelsLabel": "{{name}} のモデル一覧を編集",
       "groups": "グループ",
-      "models": "モデル"
+      "models": "モデル",
+      "modelSource": "{{name}} のモデルの取得元"
     },
     "gatewayDescription": "API キーをセルフホスト AI ゲートウェイチャネルとして取り込みます。取り込み後は、複数のキーを 1 つの AI API からクライアントで利用できます。",
     "importMode": {
@@ -124,6 +125,7 @@
       "targetChanged": "管理対象サイトが変更されました。インポート前にプレビューを更新するか、対象を選び直してください。",
       "verificationFailed": "New API の検証に失敗しました: {{error}}"
     },
+    "modelSourceHelp": "既定では Magpie はプロバイダー一覧を使用します。「選択したモデル」に切り替えると検出したモデルを確認・編集できます。",
     "preview": {
       "loadFailed": "プレビューの読み込みに失敗しました: {{error}}",
       "loading": "チャネルプレビューを準備中...",

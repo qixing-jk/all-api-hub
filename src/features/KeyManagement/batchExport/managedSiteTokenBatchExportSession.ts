@@ -3,18 +3,30 @@ import {
   countPreviewItems,
   shouldSelectPreviewItemByDefault,
 } from "~/features/KeyManagement/batchExport/managedSiteTokenBatchExportPreview"
+import type { ManagedResourceRef } from "~/services/apiAdapters/contracts/managedResourceNative"
 import { getManagedSiteCapabilities } from "~/services/apiAdapters/registry"
 import { skipManagedSiteBatchDuplicates } from "~/services/managedSites/batchImport/tokenBatchImportDuplicates"
+import { planManagedSiteTokenBatchImport } from "~/services/managedSites/batchImport/tokenBatchImportPlan"
+import { getManagedResourceRefKey } from "~/services/managedSites/managedResourceIdentity"
+import {
+  MANAGED_SITE_MODEL_SOURCES,
+  type ManagedSiteModelSource,
+} from "~/types/managedSiteChannelDraft"
 import type {
   ManagedSiteBatchImportIntent,
   ManagedSiteTokenBatchExportExecutionResult,
   ManagedSiteTokenBatchExportItemInput,
   ManagedSiteTokenBatchExportPreview,
+  ManagedSiteTokenBatchExportPreviewItem,
+  ManagedSiteTokenBatchImportMode,
 } from "~/types/managedSiteTokenBatchExport"
 import {
   isExecutableManagedSiteTokenBatchExportPreviewItem,
   isResolvedManagedSiteTokenBatchExportItemInput,
+  MANAGED_SITE_TOKEN_BATCH_EXPORT_BLOCKED_REASON_CODES,
   MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS,
+  MANAGED_SITE_TOKEN_BATCH_EXPORT_WARNING_CODES,
+  MANAGED_SITE_TOKEN_BATCH_IMPORT_MODES,
   MANAGED_SITE_TOKEN_BATCH_IMPORT_VERIFICATIONS,
 } from "~/types/managedSiteTokenBatchExport"
 
@@ -138,51 +150,208 @@ const shouldSelectNewPreviewItem = (
     ? isExecutableManagedSiteTokenBatchExportPreviewItem(item)
     : shouldSelectPreviewItemByDefault(item)
 
-export const reconcileManagedSiteTokenBatchExportPreview = (params: {
-  previousPreview: ManagedSiteTokenBatchExportPreview | null
-  nextPreview: ManagedSiteTokenBatchExportPreview
-  selectedIds: ReadonlySet<string>
-  editedModelsByItemId: ReadonlyMap<string, string[]>
-}) => {
-  const previousItemIds = new Set(
-    params.previousPreview?.items.map((item) => item.id) ?? [],
+const matchRiskCodes = [
+  MANAGED_SITE_TOKEN_BATCH_EXPORT_WARNING_CODES.EXACT_VERIFICATION_UNAVAILABLE,
+  MANAGED_SITE_TOKEN_BATCH_EXPORT_WARNING_CODES.MATCH_REQUIRES_CONFIRMATION,
+] as const
+
+export interface BatchImportOptions {
+  mode: ManagedSiteTokenBatchImportMode
+  targetsByGroupId: Readonly<Record<string, ManagedResourceRef | null>>
+}
+
+export interface BatchRowEdit {
+  source?: ManagedSiteModelSource
+  /** Undefined follows suggestions. An empty list is an explicit edit. */
+  acceptedModels?: string[]
+  selected?: boolean
+}
+
+interface BatchRow extends BatchRowEdit {
+  suggested: ManagedSiteTokenBatchExportPreviewItem
+  selected: boolean
+  confirmation?: {
+    target: string | null
+    item: ManagedSiteTokenBatchExportPreviewItem
+  }
+}
+
+export interface BatchPreviewState {
+  rows: Map<string, BatchRow>
+  preview: ManagedSiteTokenBatchExportPreview
+  selectedIds: Set<string>
+}
+
+const matchRefs = (item: ManagedSiteTokenBatchExportPreviewItem) =>
+  [
+    item.verificationCandidate?.ref,
+    item.matchedChannel?.ref,
+    item.assessment?.url.channel?.ref,
+    item.assessment?.key.channel?.ref,
+    item.assessment?.models.channel?.ref,
+  ].flatMap((ref) => (ref ? [getManagedResourceRefKey(ref)] : []))
+
+/** A concrete append destination supersedes incidental search summary matches. */
+function hasNewMatchRisk(
+  confirmation: NonNullable<BatchRow["confirmation"]>,
+  item: ManagedSiteTokenBatchExportPreviewItem,
+  target: string | null,
+) {
+  if (confirmation.target !== target) return true
+  if (
+    matchRiskCodes.some(
+      (code) =>
+        item.warningCodes.includes(code) &&
+        !confirmation.item.warningCodes.includes(code),
+    )
   )
-  const managedSite = getManagedSiteCapabilities(params.nextPreview.siteType)
+    return true
+  if (target) return false
+  const previous = matchRefs(confirmation.item)
+  return matchRefs(item).some((ref) => !previous.includes(ref))
+}
+
+/** Rebuild from raw suggestions, never from a previous group or a cleared UI. */
+export function reconcileManagedSiteTokenBatchExportPreview(params: {
+  previous?: BatchPreviewState | null
+  nextPreview: ManagedSiteTokenBatchExportPreview
+  edits?: ReadonlyMap<string, BatchRowEdit>
+  options?: BatchImportOptions
+  retryIds?: ReadonlySet<string> | null
+  confirmedGroup?: readonly string[]
+}): BatchPreviewState {
+  const { nextPreview, options } = params
+  const previousRows =
+    params.previous &&
+    params.previous.preview.targetFingerprint === nextPreview.targetFingerprint
+      ? params.previous.rows
+      : undefined
+  const managedSite = getManagedSiteCapabilities(nextPreview.siteType)
   const originalItems = skipManagedSiteBatchDuplicates(
-    params.nextPreview.items,
+    nextPreview.items,
     managedSite,
     new Set(),
   )
-  const editedItems = originalItems.map((item) => {
-    const editedModels = params.editedModelsByItemId.get(item.id)
-    return editedModels
-      ? applyNormalizedModelsToPreviewItem(item, editedModels)
-      : item
+  const rows = new Map<string, BatchRow>()
+  const selectedIds = new Set<string>()
+  const editedItems = originalItems.map((suggested) => {
+    const { id, draft } = suggested
+    const old = previousRows?.get(id)
+    const edit = params.edits?.get(id)
+    const source = edit?.source ?? old?.source ?? draft?.modelSource
+    let acceptedModels = edit?.acceptedModels ?? old?.acceptedModels
+    // Switching to explicit accepts visible suggestions even on unchecked rows.
+    if (
+      edit?.source === MANAGED_SITE_MODEL_SOURCES.EXPLICIT &&
+      draft?.models.length
+    )
+      acceptedModels ??= draft.models
+    const item =
+      draft && (source || acceptedModels)
+        ? applyNormalizedModelsToPreviewItem(
+            { ...suggested, draft: { ...draft, modelSource: source } },
+            acceptedModels ?? draft.models,
+          )
+        : suggested
+    const executable = isExecutableManagedSiteTokenBatchExportPreviewItem(item)
+    const modelBlocked =
+      source &&
+      item.blockingReasonCode ===
+        MANAGED_SITE_TOKEN_BATCH_EXPORT_BLOCKED_REASON_CODES.MODELS_REQUIRED
+    const selected = Boolean(
+      (executable || modelBlocked) &&
+      (!params.retryIds || params.retryIds.has(id)) &&
+      (edit?.selected ??
+        old?.selected ??
+        (modelBlocked
+          ? !matchRiskCodes.some((code) => item.warningCodes.includes(code))
+          : shouldSelectNewPreviewItem(nextPreview, item))),
+    )
+    rows.set(id, {
+      suggested,
+      source,
+      acceptedModels,
+      selected,
+      confirmation:
+        selected && !params.confirmedGroup?.includes(id)
+          ? old?.confirmation
+          : undefined,
+    })
+    if (selected && executable) selectedIds.add(id)
+    return item
   })
-  const selectedIds = new Set(
-    editedItems.flatMap((item) => {
-      if (!isExecutableManagedSiteTokenBatchExportPreviewItem(item)) return []
-      const selected = previousItemIds.has(item.id)
-        ? params.selectedIds.has(item.id)
-        : shouldSelectNewPreviewItem(params.nextPreview, item)
-      return selected ? [item.id] : []
-    }),
-  )
-  const items = skipManagedSiteBatchDuplicates(
-    editedItems,
-    managedSite,
-    selectedIds,
-  )
-  for (const item of items) {
-    if (!isExecutableManagedSiteTokenBatchExportPreviewItem(item)) {
-      selectedIds.delete(item.id)
-    }
-  }
-  const preview = {
-    ...params.nextPreview,
-    items,
-    ...countPreviewItems(items),
-  }
 
-  return { preview, selectedIds }
+  // Removing a confirmation can change the first member (and target) of a
+  // group. Replan only on removal, so each pass strictly shrinks the selection.
+  let items
+  let removed
+  do {
+    removed = false
+    items = skipManagedSiteBatchDuplicates(
+      editedItems,
+      managedSite,
+      selectedIds,
+    )
+    const selected = items
+      .filter(isExecutableManagedSiteTokenBatchExportPreviewItem)
+      .filter((item) => selectedIds.has(item.id))
+    const targets = new Map<string, string>()
+    if (options?.mode === MANAGED_SITE_TOKEN_BATCH_IMPORT_MODES.REUSE) {
+      for (const group of planManagedSiteTokenBatchImport(
+        nextPreview.siteType,
+        selected,
+        options.mode,
+        options.targetsByGroupId,
+      )) {
+        if (group.target)
+          for (const id of group.itemIds)
+            targets.set(id, getManagedResourceRefKey(group.target.ref))
+      }
+    }
+    for (const item of items) {
+      if (!selectedIds.has(item.id)) continue
+      const row = rows.get(item.id)!
+      const target = targets.get(item.id) ?? null
+      const risk =
+        row.source &&
+        matchRiskCodes.some((code) => item.warningCodes.includes(code))
+      const newlyRiskySelection = Boolean(
+        risk &&
+        row.selected &&
+        !row.confirmation &&
+        !params.confirmedGroup?.includes(item.id) &&
+        params.edits?.get(item.id)?.selected !== true,
+      )
+      if (
+        !isExecutableManagedSiteTokenBatchExportPreviewItem(item) ||
+        newlyRiskySelection ||
+        (risk &&
+          row.confirmation &&
+          hasNewMatchRisk(row.confirmation, item, target))
+      ) {
+        row.selected = false
+        row.confirmation = undefined
+        selectedIds.delete(item.id)
+        removed = true
+      }
+    }
+    if (!removed)
+      for (const item of selected) {
+        const row = rows.get(item.id)!
+        if (row.source)
+          row.confirmation = { item, target: targets.get(item.id) ?? null }
+        else row.confirmation = undefined
+        // Suggestions can also arrive after switching with an empty list.
+        if (
+          row.source === MANAGED_SITE_MODEL_SOURCES.EXPLICIT &&
+          item.draft.models.length
+        )
+          row.acceptedModels ??= item.draft.models
+      }
+  } while (removed)
+  return {
+    rows,
+    selectedIds,
+    preview: { ...nextPreview, items, ...countPreviewItems(items) },
+  }
 }

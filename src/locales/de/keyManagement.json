@@ -94,7 +94,8 @@
       "baseUrl": "Basis-URL",
       "editModelsLabel": "Modelle bearbeiten für {{name}}",
       "groups": "Gruppen",
-      "models": "Modelle"
+      "models": "Modelle",
+      "modelSource": "Modellquelle für {{name}}"
     },
     "gatewayDescription": "Dadurch werden API-Schlüssel als selbstgehostete AI-Gateway-Kanäle importiert. Nach dem Import können mehrere Schlüssel von Clients über eine AI-API verwendet werden.",
     "importMode": {
@@ -129,6 +130,7 @@
       "targetChanged": "Das Ziel der verwalteten Website wurde geändert. Aktualisieren Sie die Vorschau oder wählen Sie vor dem Import das gewünschte Ziel aus.",
       "verificationFailed": "New API Verifizierung fehlgeschlagen: {{error}}"
     },
+    "modelSourceHelp": "Magpie verwendet standardmäßig die Anbieterliste. Unter „Ausgewählte Modelle“ können Sie erkannte Modelle prüfen und ändern.",
     "preview": {
       "loadFailed": "Vorschau konnte nicht geladen werden: {{error}}",
       "loading": "Kanalvorschau wird vorbereitet...",
