@@ -45,6 +45,7 @@ If you are looking for stable, efficient, and highly compatible AI relay service
 
 - [APINEBULA](https://apinebula.cc/ref/97b659cbbcbd035f): Use Claude, GPT, Gemini and more through one API. Prices start at 6% of the regular price, with 6.3 Astra at 4.7% for a limited time. Sign up through this link and enter `AIHUB` when you top up for 10% off.
 - [PackyCode](https://www.packyapi.ai/register?aff=all-api-hub): Enter the `all-api-hub` promo code during recharge to get 10% off. [Setup guide](./sponsor-guides/packycode.md)
+- [Sidrune AI](https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor): GPT for enterprise customers starts at 0.0865× and CC Max at 0.865×. Get $3 when you sign up.
 - [Modelflare](https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub): Low-cost access to 80+ models, including GPT, Claude, Gemini, Grok, and image and video generation models. Sign up through this link for US$0.25 in free credits.
 - [APIONE](https://apione.ai/?source=all-api-hub): APIONE pledges zero model substitution and zero prompt injection. Use Claude, GPT and Gemini with Claude Code or Codex. Special reseller rates and volume discounts are available.
 - [Suixiang AI Relay](https://sui-xiang.com/): API relay services for Claude, Codex, Gemini, and more, with pay-as-you-go billing, daily check-in test credits, redundant routes, and automatic failover. [Setup guide](./service-guides/suixiang.md)

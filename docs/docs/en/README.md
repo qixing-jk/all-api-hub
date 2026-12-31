@@ -138,6 +138,19 @@ Thank you to all our sponsors for supporting the project's long-term feature dev
 
 <div class="readme-sponsor">
   <div class="readme-sponsor-logo">
+    <a href="https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor">
+      <img class="sponsor-logo-small" src="../../../resources/partners/sidrune-ai.png" alt="Sidrune AI">
+    </a>
+  </div>
+  <p class="readme-sponsor-copy">
+    <a href="https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor">Sidrune AI</a> was incubated by a Hong Kong asset management firm. It serves 100+ companies worldwide, has over 80,000 registered users and processes more than 5 trillion tokens a month. It runs its own pools of GPT and Claude accounts using reverse-engineered interfaces. GPT for enterprise customers starts at 0.0865× and CC Max at 0.865×. Get $3 when you sign up.
+  </p>
+</div>
+
+<hr class="readme-sponsor-divider">
+
+<div class="readme-sponsor">
+  <div class="readme-sponsor-logo">
     <a href="https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub">
       <img src="../../../resources/partners/modelflare.png" alt="Modelflare">
     </a>
