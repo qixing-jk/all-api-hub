@@ -6,8 +6,6 @@ import net from "node:net"
 import os from "node:os"
 import path from "node:path"
 
-// bestInFamily requires Magpie 0.1.2110 or newer.
-export const MAGPIE_MIN_VERSION = "0.1.2110"
 export const MAGPIE_WINDOWS_SHA256 =
   "05c4274e2ddc32ce20dce9075c9969f5c2a051d2b024963fb3caefcdbb1d23c5"
 
