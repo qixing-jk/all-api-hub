@@ -221,6 +221,17 @@ test("model authenticity is opt-in and ties findings to observed signals", async
     await expect(detail.getByText("未发现明显偏差")).toBeVisible()
     await expect(detail.getByText("model-alias")).not.toBeVisible()
     await expect(header).toContainText("已完成")
+    // A batch where every sample is usable reports its centered conclusion.
+    await expect(
+      detail.locator(
+        '[data-verification-message][data-batch-state="complete"]',
+      ),
+    ).toContainText("已通过")
+    await expect(
+      detail.locator(
+        '[data-verification-message][data-batch-state="complete"]',
+      ),
+    ).toContainText("有效回答 3 / 3")
     const trigger = detail.getByRole("button", { name: "查看详情" })
     await trigger.hover()
     const spacing = await trigger.evaluate((button) => {
@@ -266,11 +277,26 @@ test("model authenticity is opt-in and ties findings to observed signals", async
       const before = generations
       await retry.click()
       await expect(detail).toContainText(summary)
-      await expect(header).toContainText("无法判断")
+      // A non-numeric reply is unusable, so a 0/3 batch needs a retry instead
+      // of an inconclusive verdict in the header.
+      await expect(header).toContainText(
+        name === "partial" ? "需重试" : "无法判断",
+      )
       await expect(detail.getByText("model-alias")).not.toBeVisible()
+      // A full batch stays complete even when the verdict is inconclusive;
+      // unusable replies are the ones that need a retry.
+      const batch = detail.locator("[data-verification-message]")
+      await expect(batch).toHaveAttribute(
+        "data-batch-state",
+        name === "partial" ? "retry" : "complete",
+      )
+      await expect(batch).toContainText(
+        name === "partial" ? "有效回答 0 / 3" : "有效回答 3 / 3",
+      )
       await capture(name)
       if (name === "partial") {
-        await checkRail(RAIL.Neutral)
+        // No usable reply means the batch needs a retry, shown as danger.
+        await checkRail(RAIL.Danger)
         await details.click()
         await expect(detail).toContainText("未返回 × 3")
         await capture("partial-ids")
@@ -302,7 +328,7 @@ test("model authenticity is opt-in and ties findings to observed signals", async
       await expect.poll(() => generations).toBe(before + 3)
       await expect(retry).toBeEnabled()
       await expect(detail.getByRole("alert")).toContainText(reason)
-      await expect(header).toContainText("请求失败")
+      await expect(header).toContainText("需重试")
       await expect(header).not.toContainText("无法判断")
       await expect(details).toHaveCount(0)
       const request = (number: number) =>
@@ -313,7 +339,8 @@ test("model authenticity is opt-in and ties findings to observed signals", async
         await expect(row).toContainText(message)
         if (code) await expect(row).toContainText("HTTP " + code)
         else await expect(row).not.toContainText("HTTP")
-        await expect(row.getByRole("button", { expanded: false })).toBeVisible()
+        // Unusual replies open by default; the raw exchange is already visible.
+        await expect(row.getByRole("button", { expanded: true })).toBeVisible()
       }
       const toggle = request(1).getByRole("button", { name: /请求 1/ })
       await capture(name)
@@ -322,6 +349,9 @@ test("model authenticity is opt-in and ties findings to observed signals", async
         await capture("mobile-network")
         await page.setViewportSize(DESKTOP)
       }
+      // Collapse the default-open row, then reopen it for its raw exchange.
+      await toggle.click()
+      await expect(request(1).locator("pre")).toHaveCount(0)
       await toggle.click()
       const input = request(1).locator("pre").first()
       const output = request(1).locator("pre").last()
@@ -348,9 +378,9 @@ test("model authenticity is opt-in and ties findings to observed signals", async
         await page.setViewportSize(DESKTOP)
       }
       await toggle.click()
-      await request(2).getByRole("button", { expanded: false }).click()
       await expect(request(2).locator("pre").last()).toContainText(message)
       await request(2).getByRole("button", { expanded: true }).click()
+      await request(3).getByRole("button", { expanded: true }).click()
       await expect(detail.locator("pre")).toHaveCount(0)
       expect(generations).toBe(before + 3)
     }
@@ -364,9 +394,35 @@ test("model authenticity is opt-in and ties findings to observed signals", async
     await expect(detail.getByText("HTTP 200", { exact: true })).toHaveCount(2)
     await expect(detail.getByText("HTTP 429", { exact: true })).toBeVisible()
     await expect(details).toBeVisible()
-    await expect(detail.getByRole("alert")).toContainText("2 / 3")
+    const mixed = detail.locator("[data-verification-message]")
+    await expect(mixed).toHaveAttribute("data-batch-state", "partial")
+    await expect(mixed).toContainText("部分完成")
+    await expect(mixed).toContainText("有效回答 2 / 3")
+    // The mixed batch offers a whole-batch retry; it must resend exactly 3.
+    const mixedRetry = mixed.getByRole("button", { name: /重试全部/ })
+    await expect(mixedRetry).toBeVisible()
+    // The 429 reply is classified as a transfer failure and opens by default.
+    const failedRow = detail.getByRole("region", {
+      name: "请求 2",
+      exact: true,
+    })
+    expect(
+      await failedRow.locator('button[aria-expanded="true"]').count(),
+    ).toBe(1)
+    await expect(failedRow).toContainText("传输失败")
     await capture("partial-failure")
     expect(generations).toBe(beforeMixed + 3)
+    await mixedRetry.click()
+    await expect.poll(() => generations).toBe(beforeMixed + 6)
+    await expect(mixed).toHaveAttribute("data-batch-state", "partial")
+    expect(generations).toBe(beforeMixed + 6)
+    // The row retry also reruns the whole batch, and its label says so.
+    const rowRetry = failedRow.getByRole("button", { name: /重试检测/ })
+    await expect(rowRetry).toBeVisible()
+    await rowRetry.click()
+    await expect.poll(() => generations).toBe(beforeMixed + 9)
+    await expect(mixed).toHaveAttribute("data-batch-state", "partial")
+    expect(generations).toBe(beforeMixed + 9)
     partialFailure = false
     status = 200
     const reopen = async (id: string) => {
@@ -469,8 +525,14 @@ test("model authenticity is opt-in and ties findings to observed signals", async
     await page.getByRole("button", { name: "Check again" }).click()
     const firstRequest = detail.getByRole("region", { name: "Request 1" })
     await expect(firstRequest).toContainText(failureMessage)
-    await firstRequest.getByRole("button", { expanded: false }).click()
+    // Failed replies open by default; collapse them so the capture shows the
+    // compact summaries, then reopen request 1 for the exchange.
+    for (const number of [1, 2, 3]) {
+      const row = detail.getByRole("region", { name: "Request " + number })
+      await row.getByRole("button", { expanded: true }).click()
+    }
     await capture("dark-en-server")
+    await firstRequest.getByRole("button", { expanded: false }).click()
     // Exercise clipboard feedback without changing the system clipboard.
     await page.evaluate(() => {
       Object.defineProperty(navigator, "clipboard", {
@@ -482,10 +544,10 @@ test("model authenticity is opt-in and ties findings to observed signals", async
         },
       })
     })
-    await detail.getByRole("button", { name: "Copy input" }).click()
+    await firstRequest.getByRole("button", { name: "Copy input" }).click()
     await expect(detail.getByText("Copy failed")).toBeVisible()
     await capture("dark-en-copy-denied")
-    await detail.getByRole("button", { name: "Copy output" }).click()
+    await firstRequest.getByRole("button", { name: "Copy output" }).click()
     await expect(detail.getByText("Copied", { exact: true })).toBeVisible()
     await detail.locator("pre").last().scrollIntoViewIfNeeded()
     const copied = await page.evaluate(

@@ -289,6 +289,10 @@ export async function expectSimilarModels(
   await setDarkMobile(true)
   await capture("mobile-failure")
   await setDarkMobile(false)
+  // The failed reply opens by default now; collapse it so the compact capture
+  // is visible, then reopen to show the exchange.
+  await detail.getByRole("button", { name: /请求 2/ }).click()
+  await capture("failure-collapsed")
   await detail.getByRole("button", { name: /请求 2/ }).click()
   await expect(detail.locator("pre").last()).toContainText("Slow down")
   await detail.locator("pre").last().scrollIntoViewIfNeeded()

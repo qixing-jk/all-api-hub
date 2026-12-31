@@ -268,6 +268,7 @@ it("shows each request independently and copies its own exchange without repeati
       {
         sample: 1,
         failed: true,
+        valid: false,
         latencyMs: 182,
         input,
         output,
@@ -276,6 +277,7 @@ it("shows each request independently and copies its own exchange without repeati
       {
         sample: 2,
         failed: true,
+        valid: false,
         latencyMs: 204,
         input,
         output,
@@ -284,6 +286,7 @@ it("shows each request independently and copies its own exchange without repeati
       {
         sample: 3,
         failed: true,
+        valid: false,
         latencyMs: 95,
         input: { ...input, body: { model: "third" } },
         output: { error: "Failed to fetch" },
@@ -301,20 +304,20 @@ it("shows each request independently and copies its own exchange without repeati
   expect(first).toHaveTextContent("182ms")
   expect(third).toHaveTextContent("Failed to fetch")
   expect(third).not.toHaveTextContent("HTTP")
-  expect(screen.queryByText(/trace-1/)).toBeNull()
-  const toggle = within(first).getByRole("button", { expanded: false })
-  await user.click(toggle)
+  // Unusual replies open by default so their reason and retry are reachable.
+  expect(screen.getAllByText(/trace-1/).length).toBeGreaterThan(0)
   expect(within(first).getByText(/trace-1/)).toBeVisible()
+  expect(within(first).getByRole("button", { expanded: true })).toBeVisible()
   await user.click(within(first).getByRole("button", { name: "Copy input" }))
   expect(JSON.parse(await navigator.clipboard.readText())).toEqual(input)
   await user.click(within(first).getByRole("button", { name: "Copy output" }))
   expect(JSON.parse(await navigator.clipboard.readText())).toEqual(output)
-  await user.click(within(third).getByRole("button", { expanded: false }))
-  expect(within(third).getByText(/third/)).toBeVisible()
   await user.click(within(third).getByRole("button", { name: "Copy output" }))
   expect(JSON.parse(await navigator.clipboard.readText())).toEqual({
     error: "Failed to fetch",
   })
+  // Collapsing keeps the row independently reversible.
+  await user.click(within(second).getByRole("button", { expanded: true }))
   expect(within(second).getByRole("button", { expanded: false })).toBeVisible()
   expect(run).not.toHaveBeenCalled()
 })
@@ -326,6 +329,7 @@ it("keeps a single failure numbered alongside partial evidence and reports clipb
     .mockRejectedValueOnce(new Error("Denied"))
   const success = {
     failed: false,
+    valid: true,
     latencyMs: 175,
     message: "1,2,3",
     input: { method: "POST" as const, url: "https://example.test", body: {} },
@@ -340,6 +344,7 @@ it("keeps a single failure numbered alongside partial evidence and reports clipb
       {
         sample: 2,
         failed: true,
+        valid: false,
         latencyMs: 121,
         message: "Slow down",
         input: { method: "POST", url: "https://example.test", body: {} },
@@ -348,7 +353,7 @@ it("keeps a single failure numbered alongside partial evidence and reports clipb
       { ...success, sample: 3 },
     ],
   })
-  const outcome = screen.getByRole("alert")
+  const outcome = screen.getByRole("status")
   expect(outcome).toHaveTextContent("Valid replies 2 / 3")
   const evidence = screen.getByRole("button", { name: "View details" })
   expect(outcome).toAppearBefore(evidence)
@@ -360,8 +365,9 @@ it("keeps a single failure numbered alongside partial evidence and reports clipb
     "HTTP 200",
   )
   expect(second).toHaveTextContent("Slow down")
-  await user.click(within(second).getByRole("button", { expanded: false }))
-  await user.click(screen.getByRole("button", { name: "Copy output" }))
+  // The failed reply opens by default, so its exchange and retry stay reachable.
+  expect(within(second).getByRole("button", { expanded: true })).toBeVisible()
+  await user.click(within(second).getByRole("button", { name: "Copy output" }))
   expect(await screen.findByText("Copy failed")).toBeVisible()
   write.mockRestore()
   expect(run).not.toHaveBeenCalled()
@@ -373,6 +379,286 @@ it("discloses missing IDs even when all replies are unusable", async () => {
   expect(screen.getByText("Not returned").parentElement).toHaveTextContent(
     "× 3",
   )
+})
+
+const exchangeInput = {
+  method: "POST" as const,
+  url: "https://example.test/v1/chat/completions",
+  body: { model: "gpt-5.4" },
+}
+
+/** HTTP 200 with a refusal still counts as a noncompliant reply, not an outage. */
+it("reports 2/3 usable replies as partially complete with a retry beside the count", async () => {
+  const run = await show({
+    ...empty,
+    valid: 2,
+    errorCategory: ERRORS.Unknown,
+    requests: [
+      {
+        sample: 1,
+        failed: false,
+        valid: true,
+        latencyMs: 120,
+        message: "101, 1, 1",
+        input: exchangeInput,
+        output: { status: 200, body: { text: "101, 1, 1" } },
+      },
+      {
+        sample: 2,
+        failed: false,
+        valid: false,
+        latencyMs: 130,
+        message: "I'm limited to verification tasks",
+        input: exchangeInput,
+        output: { status: 200, body: { text: "I'm limited" } },
+      },
+      {
+        sample: 3,
+        failed: false,
+        valid: true,
+        latencyMs: 140,
+        message: "101, 1, 1",
+        input: exchangeInput,
+        output: { status: 200, body: { text: "101, 1, 1" } },
+      },
+    ],
+  })
+  const summary = screen.getByRole("status")
+  expect(summary).toHaveAttribute("data-batch-state", "partial")
+  expect(summary).toHaveTextContent("Partially complete")
+  expect(summary).toHaveTextContent("Valid replies 2 / 3")
+  expect(summary).toHaveTextContent(
+    en.verifyDialog.tools.identity.batchNoncompliantHint,
+  )
+  expect(summary).not.toHaveTextContent("Request failed")
+  expect(summary).toHaveTextContent(
+    en.verifyDialog.tools.identity.batchNoteHttp200,
+  )
+  expect(summary).not.toHaveTextContent(/only means the transfer succeeded/)
+  // The noncompliant row is labeled and open by default; usable rows stay closed.
+  const second = screen.getByRole("region", { name: "Request 2" })
+  expect(second).toHaveTextContent("Not compliant")
+  expect(
+    within(second).getByText(/The reply arrived with HTTP 200/),
+  ).toBeVisible()
+  expect(within(second).getByRole("button", { expanded: true })).toBeVisible()
+  const first = screen.getByRole("region", { name: "Request 1" })
+  expect(within(first).getByRole("button", { expanded: false })).toBeVisible()
+  // Fingerprint and response IDs stay behind the existing disclosure.
+  expect(screen.getByRole("button", { name: "View details" })).toBeVisible()
+  // The row retry and the batch retry are both whole-batch reruns with request counts.
+  const retries = screen.getAllByRole("button", { name: /3 requests/ })
+  expect(retries.length).toBeGreaterThanOrEqual(2)
+  await userEvent.click(
+    within(summary).getByRole("button", { name: /Retry all/ }),
+  )
+  expect(run).toHaveBeenCalledWith(undefined)
+})
+
+it("reports no usable reply as needing retry and keeps HTTP 200 replies apart from transfer failures", async () => {
+  const run = await show({
+    ...empty,
+    valid: 0,
+    errorCategory: COMPLETION.Refused,
+    requests: [
+      {
+        sample: 1,
+        failed: true,
+        valid: false,
+        latencyMs: 130,
+        message: "refused",
+        input: exchangeInput,
+        output: {
+          status: 200,
+          error: "refused",
+          body: { finishReason: "stop", textLength: 0 },
+        },
+      },
+      {
+        sample: 2,
+        failed: true,
+        valid: false,
+        latencyMs: 140,
+        message: "cut short",
+        input: exchangeInput,
+        output: {
+          status: 200,
+          error: "incomplete",
+          body: { finishReason: "", textLength: 0 },
+        },
+      },
+      {
+        sample: 3,
+        failed: true,
+        valid: false,
+        latencyMs: 150,
+        message: "no response",
+        input: exchangeInput,
+        output: { error: "Failed to fetch" },
+      },
+    ],
+  })
+  const summary = screen.getByRole("alert")
+  expect(summary).toHaveAttribute("data-batch-state", "retry")
+  expect(summary).toHaveTextContent("Needs retry")
+  expect(summary).toHaveTextContent("Valid replies 0 / 3")
+  expect(summary).toHaveTextContent(en.verifyDialog.tools.identity.refusedHint)
+  expect(screen.getByRole("region", { name: "Request 1" })).toHaveTextContent(
+    "Not compliant",
+  )
+  expect(screen.getByRole("region", { name: "Request 3" })).toHaveTextContent(
+    "Transfer failed",
+  )
+  await userEvent.click(
+    within(summary).getByRole("button", { name: /Retry all/ }),
+  )
+  expect(run).toHaveBeenCalledTimes(1)
+})
+
+it("classifies an HTTP 200 stream or parse failure as a transfer failure", async () => {
+  await show({
+    ...empty,
+    valid: 2,
+    errorCategory: IDENTITY_SERVER_ERROR,
+    requests: [
+      {
+        sample: 1,
+        failed: false,
+        valid: true,
+        latencyMs: 120,
+        message: "101, 1, 1",
+        input: exchangeInput,
+        output: { status: 200, body: { text: "101, 1, 1" } },
+      },
+      {
+        sample: 2,
+        failed: true,
+        valid: false,
+        latencyMs: 130,
+        message: "stream ended early",
+        input: exchangeInput,
+        output: { status: 200, error: "stream ended early" },
+      },
+      {
+        sample: 3,
+        failed: false,
+        valid: true,
+        latencyMs: 140,
+        message: "101, 1, 1",
+        input: exchangeInput,
+        output: { status: 200, body: { text: "101, 1, 1" } },
+      },
+    ],
+  })
+  const summary = screen.getByRole("status")
+  expect(summary).toHaveAttribute("data-batch-state", "partial")
+  const second = screen.getByRole("region", { name: "Request 2" })
+  expect(second).toHaveTextContent("Transfer failed")
+  expect(second).toHaveTextContent(
+    en.verifyDialog.tools.identity.transportReason,
+  )
+  expect(second).not.toHaveTextContent("Not compliant")
+})
+
+it("shows a centered passed state when every sample is usable", async () => {
+  await show({
+    verdict: IDENTITY_VERDICTS.Pass,
+    valid: 3,
+    ids: [],
+    dubias: { status: FINGERPRINT.Ranked, ranking: ["gpt-5.4"] },
+    modelTrace: { status: FINGERPRINT.Ranked, ranking: ["gpt-5.4"] },
+    reason: undefined,
+  })
+  const summary = screen.getByRole("status")
+  expect(summary).toHaveAttribute("data-batch-state", "complete")
+  expect(summary).toHaveAttribute("data-tone", "success")
+  expect(summary).toHaveTextContent("Passed")
+  expect(summary).toHaveTextContent("Valid replies 3 / 3")
+  // A clean batch has no batch retry; the header rerun remains.
+  expect(within(summary).queryByRole("button")).toBeNull()
+})
+
+it("aligns a complete batch's tone with a suspicious verdict instead of showing success", async () => {
+  await show({
+    verdict: IDENTITY_VERDICTS.Suspect,
+    valid: 3,
+    candidate: "gpt-5.4",
+    ids: [],
+    dubias: { status: FINGERPRINT.Ranked, ranking: ["gpt-5.4"] },
+    modelTrace: { status: FINGERPRINT.Ranked, ranking: ["gpt-5.4"] },
+    reason: undefined,
+  })
+  const summary = screen.getByRole("status")
+  expect(summary).toHaveAttribute("data-batch-state", "complete")
+  expect(summary).toHaveAttribute("data-tone", "warning")
+  // The batch still reports its usable count, without claiming a pass.
+  expect(summary).toHaveTextContent("Valid replies 3 / 3")
+  expect(summary).not.toHaveTextContent("Passed")
+})
+
+it("keeps an inconclusive complete batch neutral rather than a success check", async () => {
+  await show({
+    verdict: IDENTITY_VERDICTS.Unknown,
+    valid: 3,
+    ids: [],
+    dubias: { status: FINGERPRINT.Ranked, ranking: ["gpt-5.4"] },
+    modelTrace: { status: FINGERPRINT.Ranked, ranking: ["gpt-5.4"] },
+    reason: undefined,
+  })
+  const summary = screen.getByRole("status")
+  expect(summary).toHaveAttribute("data-batch-state", "complete")
+  expect(summary).toHaveAttribute("data-tone", "neutral")
+})
+
+it("describes an under-sampled reply neutrally instead of guessing refusal or truncation", async () => {
+  const replies = ["1,2,3", "1,2,3", "1,2,3"]
+  await show({
+    ...empty,
+    valid: 0,
+    reason: IDENTITY_REASONS.Partial,
+    requests: replies.map((text, index) => ({
+      sample: index + 1,
+      failed: false,
+      valid: false,
+      latencyMs: 120 + index * 10,
+      message: text,
+      input: exchangeInput,
+      output: { status: 200, body: { text } },
+    })),
+  })
+  const summary = screen.getByRole("alert")
+  expect(summary).toHaveTextContent("Needs retry")
+  expect(summary).not.toHaveTextContent(/refus|truncat|not numeric|cut short/i)
+  const first = screen.getByRole("region", { name: "Request 1" })
+  expect(first).toHaveTextContent("Not compliant")
+  expect(
+    within(first).getByText(/did not meet the sampling requirement/),
+  ).toBeVisible()
+  expect(first).not.toHaveTextContent(/refus|truncat|not numeric|cut short/i)
+})
+
+it("reruns a similarity exploration with the same mode from the evidence", async () => {
+  const run = await show(
+    {
+      ...empty,
+      valid: 1,
+      errorCategory: ERRORS.RateLimit,
+      requests: [
+        {
+          sample: 1,
+          failed: true,
+          valid: false,
+          latencyMs: 100,
+          message: "Slow down",
+          input: exchangeInput,
+          output: { status: 429, body: "Slow down" },
+        },
+      ],
+    },
+    MODE.Explore,
+  )
+  await userEvent.click(screen.getByRole("button", { name: /Retry check/ }))
+  expect(run).toHaveBeenCalledWith(MODE.Explore)
 })
 
 it.each(["pass", "suspect"] as const)(

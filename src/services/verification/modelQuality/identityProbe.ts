@@ -46,8 +46,22 @@ const MIN_NUMBER_FRACTION = 0.55
 const FINISH_REASON = {
   ContentFilter: "content_filter",
   Length: "length",
-  MaxTokens: "MAX_TOKENS",
+  MaxTokens: "max_tokens",
+  MaxTokensUpper: "MAX_TOKENS",
+  Incomplete: "incomplete",
 } as const
+const TRUNCATED_FINISH = new Set<string>([
+  FINISH_REASON.Length,
+  FINISH_REASON.MaxTokens,
+  FINISH_REASON.MaxTokensUpper,
+  FINISH_REASON.Incomplete,
+  "max_output_tokens",
+])
+// Only the Responses stream reports a separate stream-level incomplete code.
+const RESPONSES_INCOMPLETE = "responses_incomplete"
+// The Responses stream throws its own `responses_incomplete` error for both
+// `response.failed` and `response.incomplete`; only the latter is a content
+// outcome. A failed response stays a regular transport/server error.
 
 const formats = {
   [API_TYPES.OPENAI_COMPATIBLE]: "openai",
@@ -151,17 +165,42 @@ async function collect(
   }
 }
 
-/** Gemini can stop without a visible answer even when the HTTP request succeeded. */
-function googleCompletionFailure(
+/**
+ * Keep only an explicit completion outcome as content evidence: a refusal, an
+ * explicit truncation reason, a `response.incomplete` event on the Responses
+ * stream, or a complete JSON response body. A stream that ends without any end
+ * marker (EOF after deltas or heartbeats) stays a transport failure so the
+ * panel does not describe it as a refused or unusable reply. `response.failed`
+ * is a regular error, not a content outcome.
+ */
+function completionFailure(
   code: unknown,
   details: Record<string, unknown>,
+  streamed: boolean,
 ) {
   const finishReason =
-    typeof details.finishReason === "string" ? details.finishReason : undefined
+    typeof details.finishReason === "string" && details.finishReason
+      ? details.finishReason
+      : undefined
   const refused =
     code === CODE.Refused || finishReason === FINISH_REASON.ContentFilter
-  if (!refused && code !== CODE.Incomplete) return
+  // `responses_incomplete` is shared by `response.failed` and
+  // `response.incomplete`; only an explicit `incomplete` status is content.
+  const responsesIncomplete =
+    code === RESPONSES_INCOMPLETE && finishReason === FINISH_REASON.Incomplete
+  const incomplete = code === CODE.Incomplete || responsesIncomplete
+  const truncatedFinish =
+    finishReason !== undefined && TRUNCATED_FINISH.has(finishReason)
+  // The response had an explicit end marker, an explicit truncation reason, a
+  // Responses `response.incomplete` event, or was fully read as a JSON body.
+  const completed =
+    details.terminal === true ||
+    truncatedFinish ||
+    responsesIncomplete ||
+    !streamed
+  if (!refused && !(incomplete && completed)) return
   const textLength = typeof details.text === "string" ? details.text.length : 0
+  const truncated = truncatedFinish || textLength > 0
   return {
     completion: {
       code: refused ? CODE.Refused : CODE.Incomplete,
@@ -170,9 +209,7 @@ function googleCompletionFailure(
     },
     category: refused
       ? IDENTITY_COMPLETION_ERRORS.Refused
-      : finishReason === FINISH_REASON.Length ||
-          finishReason === FINISH_REASON.MaxTokens ||
-          textLength > 0
+      : truncated
         ? IDENTITY_COMPLETION_ERRORS.Truncated
         : IDENTITY_COMPLETION_ERRORS.Empty,
   }
@@ -185,7 +222,8 @@ type Sample = {
   received: boolean
   model?: string
   errorCategory?: IdentityReport["errorCategory"]
-  exchange?: IdentityExchange
+  /** Diagnostics are gathered before the sampling rule decides `valid`. */
+  exchange?: Omit<IdentityExchange, "valid">
 }
 
 /** Only a failed request has no response evidence. Incomplete replies may still carry a model. */
@@ -225,8 +263,8 @@ async function sampleChallenge(
         ? error.completionDetails
         : undefined
     const failure =
-      target.apiType === API_TYPES.GOOGLE && details && isRecord(error)
-        ? googleCompletionFailure(error.code, details)
+      details && isRecord(error)
+        ? completionFailure(error.code, details, diagnostics.isEventStream())
         : undefined
     const model =
       typeof details?.responseModel === "string"
@@ -299,7 +337,15 @@ export const runIdentityProbe: IdentityRunner = async (target, progress) => {
   const ids = summarizeResponseIds(target, samples)
   const valid = samples.filter((s) => s.valid).length
   const errorCategory = samples.find((s) => s.errorCategory)?.errorCategory
-  const requests = errorCategory ? samples.flatMap((s) => s.exchange ?? []) : []
+  // A partial or unusable batch keeps every dispatched request, including an
+  // all-HTTP-200 batch whose replies were refused, so the panel can show and
+  // retry response quality. A fully usable batch keeps no raw reply text.
+  const requests =
+    valid < samples.length
+      ? samples.flatMap(({ exchange, valid }) =>
+          exchange ? [{ ...exchange, valid }] : [],
+        )
+      : []
   const outputs = samples.map(({ valid, text, expected_count }) => ({
     text: valid ? text : "",
     expected_count,

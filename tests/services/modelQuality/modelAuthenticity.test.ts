@@ -1168,3 +1168,266 @@ it("does not invent diagnostics when the endpoint is invalid before dispatch", a
   expect(report).toMatchObject({ valid: 0, ids: [], verdict: "unknown" })
   expect(report.requests).toBeUndefined()
 })
+
+it("keeps every HTTP 200 reply when the batch is refused or not numeric", async () => {
+  serveFingerprintDownloads()
+  const replies = [
+    "I'm limited to verification tasks, so I can't generate the sequence.",
+    "Sure! Here are some tips on how random numbers work in Python...",
+    digits.match[0],
+  ]
+  let i = 0
+  server.use(http.post(route, () => completion("alias", replies[i++])))
+  const report = await runIdentityProbe(target)
+  expect(report).toMatchObject({ valid: 1, verdict: "unknown" })
+  expect(report.requests).toHaveLength(3)
+  expect(
+    report.requests?.map(({ sample, failed, valid, output }) => [
+      sample,
+      failed,
+      valid,
+      output.status,
+    ]),
+  ).toEqual([
+    [1, false, false, 200],
+    [2, false, false, 200],
+    [3, false, true, 200],
+  ])
+  // Every reply keeps its preview so the panel can show all three rows.
+  expect(report.requests?.[0]?.message).toContain("limited to verification")
+  expect(report.requests?.[1]?.message).toContain("Python")
+  expect(report.requests?.[2]?.output.body).toEqual({ text: digits.match[0] })
+})
+
+it("keeps no raw exchange when every sample is usable", async () => {
+  serveFingerprintDownloads()
+  let i = 0
+  server.use(http.post(route, () => completion("alias", digits.match[i++])))
+  const report = await runIdentityProbe(target)
+  expect(report).toMatchObject({ valid: 3, verdict: "pass" })
+  expect(report.requests).toBeUndefined()
+})
+
+it("keeps a failed sample marked invalid next to usable replies in a partial batch", async () => {
+  serveFingerprintDownloads()
+  let i = 0
+  server.use(
+    http.post(route, () => {
+      const index = i++
+      return index === 1
+        ? HttpResponse.json(
+            { error: { message: "Slow down" } },
+            { status: 429 },
+          )
+        : completion("alias", digits.match[index])
+    }),
+  )
+  const report = await runIdentityProbe(target)
+  expect(report).toMatchObject({ valid: 2, errorCategory: "rate_limit" })
+  expect(
+    report.requests?.map(({ sample, valid, output }) => [
+      sample,
+      valid,
+      output.status,
+    ]),
+  ).toEqual([
+    [1, true, 200],
+    [2, false, 429],
+    [3, true, 200],
+  ])
+})
+
+it("keeps an HTTP 200 stream failure without completion metadata as a transfer failure", async () => {
+  serveFingerprintDownloads()
+  const serverState = { replies: [digits.match[0], null, digits.match[2]] }
+  server.use(
+    http.post(route, () => {
+      const reply = serverState.replies.shift()
+      if (reply) return completion("alias", reply)
+      return new HttpResponse("data: {not-json}\n\n", {
+        headers: { "Content-Type": "text/event-stream" },
+      })
+    }),
+  )
+  const report = await runIdentityProbe(target)
+  expect(report).toMatchObject({ valid: 2 })
+  const failed = report.requests?.find(({ sample }) => sample === 2)
+  expect(failed).toMatchObject({
+    failed: true,
+    valid: false,
+    output: { status: 200 },
+  })
+  expect(failed?.output.body).toBeUndefined()
+  expect(failed?.output.error).toContain("JSON")
+})
+
+it("keeps HTTP 200 refusal metadata distinguishable from a stream failure", async () => {
+  serveFingerprintDownloads()
+  let i = 0
+  server.use(
+    http.post(route, () => {
+      const index = i++
+      if (index === 1)
+        return new HttpResponse(
+          'data: {"choices":[{"delta":{"refusal":"no"}}]}\n\ndata: [DONE]\n\n',
+          { headers: { "Content-Type": "text/event-stream" } },
+        )
+      return completion("alias", digits.match[index])
+    }),
+  )
+  const report = await runIdentityProbe(target)
+  expect(report).toMatchObject({ valid: 2 })
+  const refused = report.requests?.find(({ sample }) => sample === 2)
+  expect(refused).toMatchObject({
+    failed: true,
+    valid: false,
+    output: { status: 200, error: "refused" },
+  })
+  expect(refused?.output.body).toMatchObject({ textLength: expect.any(Number) })
+})
+
+it.each([
+  [
+    "numeric deltas",
+    'data: {"choices":[{"delta":{"content":"101, 1, 1"}}]}\n\n',
+  ],
+  ["heartbeat only", 'data: {"choices":[{"delta":{}}]}\n\n'],
+])(
+  "keeps an HTTP 200 SSE stream that ends without an end marker as a transport failure (%s)",
+  async (_label, frame) => {
+    serveFingerprintDownloads()
+    let i = 0
+    server.use(
+      http.post(route, () => {
+        const index = i++
+        if (index === 1)
+          return new HttpResponse(frame, {
+            headers: { "Content-Type": "text/event-stream" },
+          })
+        return completion("alias", digits.match[index])
+      }),
+    )
+    const report = await runIdentityProbe(target)
+    expect(report).toMatchObject({ valid: 2 })
+    const interrupted = report.requests?.find(({ sample }) => sample === 2)
+    expect(interrupted).toMatchObject({
+      failed: true,
+      valid: false,
+      output: { status: 200 },
+    })
+    // No completion metadata survives, so the row is a transfer failure.
+    expect(interrupted?.output.body).toBeUndefined()
+    expect(interrupted?.output.error).toEqual(expect.any(String))
+  },
+)
+
+it("keeps an explicit length stop as completion evidence on an SSE stream", async () => {
+  serveFingerprintDownloads()
+  let i = 0
+  server.use(
+    http.post(route, () => {
+      const index = i++
+      if (index === 1)
+        return new HttpResponse(
+          'data: {"choices":[{"delta":{"content":"101, 1, 1"},"finish_reason":"length"}]}\n\n',
+          { headers: { "Content-Type": "text/event-stream" } },
+        )
+      return completion("alias", digits.match[index])
+    }),
+  )
+  const report = await runIdentityProbe(target)
+  expect(report).toMatchObject({ valid: 2 })
+  const truncated = report.requests?.find(({ sample }) => sample === 2)
+  expect(truncated).toMatchObject({
+    failed: true,
+    valid: false,
+    output: {
+      status: 200,
+      error: "incomplete",
+      body: { finishReason: "length", textLength: expect.any(Number) },
+    },
+  })
+})
+
+const responsesRoute = target.baseUrl + "/v1/responses"
+const responsesTarget = { ...target, apiType: API_TYPES.OPENAI } as const
+/** A completed Responses stream carrying one usable number sequence. */
+function responsesCompleted(text: string) {
+  return new HttpResponse(
+    "data: " +
+      JSON.stringify({
+        type: "response.completed",
+        response: {
+          status: "completed",
+          output: [
+            { type: "message", content: [{ type: "output_text", text }] },
+          ],
+        },
+      }) +
+      "\n\ndata: [DONE]\n\n",
+    { headers: { "Content-Type": "text/event-stream" } },
+  )
+}
+
+it("keeps a Responses response.failed stream event as a transport error with its message", async () => {
+  serveFingerprintDownloads()
+  let i = 0
+  server.use(
+    http.post(responsesRoute, () => {
+      const index = i++
+      if (index === 1)
+        return new HttpResponse(
+          'data: {"type":"response.failed","response":{"status":"failed","error":{"message":"upstream unavailable"}}}\n\n',
+          { headers: { "Content-Type": "text/event-stream" } },
+        )
+      return responsesCompleted(digits.match[index]!)
+    }),
+  )
+  const report = await runIdentityProbe(responsesTarget)
+  expect(report).toMatchObject({ valid: 2 })
+  const failed = report.requests?.find(({ sample }) => sample === 2)
+  expect(failed).toMatchObject({
+    failed: true,
+    valid: false,
+    output: {
+      status: 200,
+      error: expect.stringContaining("upstream unavailable"),
+    },
+  })
+  // A failed response is a regular error, not an incomplete/empty content outcome.
+  expect(failed?.output.body).toBeUndefined()
+  expect(report.errorCategory).not.toBe(COMPLETION.Truncated)
+  expect(report.errorCategory).not.toBe(COMPLETION.Empty)
+  expect(report.errorCategory).not.toBe(COMPLETION.Refused)
+})
+
+it("keeps a Responses response.incomplete stream event as a content outcome", async () => {
+  serveFingerprintDownloads()
+  let i = 0
+  server.use(
+    http.post(responsesRoute, () => {
+      const index = i++
+      if (index === 1)
+        return new HttpResponse(
+          'data: {"type":"response.incomplete","response":{"status":"incomplete","output":[{"type":"message","content":[{"type":"output_text","text":"101, 1"}]}],"error":{"message":"Output cut short"}}}\n\n',
+          { headers: { "Content-Type": "text/event-stream" } },
+        )
+      return responsesCompleted(digits.match[index]!)
+    }),
+  )
+  const report = await runIdentityProbe(responsesTarget)
+  expect(report).toMatchObject({
+    valid: 2,
+    errorCategory: COMPLETION.Truncated,
+  })
+  const incomplete = report.requests?.find(({ sample }) => sample === 2)
+  expect(incomplete).toMatchObject({
+    failed: true,
+    valid: false,
+    output: {
+      status: 200,
+      error: "incomplete",
+      body: { finishReason: "incomplete", textLength: "101, 1".length },
+    },
+  })
+})

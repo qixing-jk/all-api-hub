@@ -8,6 +8,7 @@ import {
   IDENTITY_SAMPLE_COUNT as TOTAL,
 } from "~/services/verification/modelQuality/identityConstants"
 
+import { IdentityBatchSummary } from "./IdentityBatchSummary"
 import { FingerprintRows, IdentityEvidenceRows } from "./IdentityEvidenceRows"
 import { getIdentityPresentation } from "./identityPresentation"
 import { IdentityRequestRows } from "./IdentityRequestRows"
@@ -39,6 +40,14 @@ export function IdentityPanel({
     idle,
     failure,
     suspect,
+    partial,
+    retry,
+    batch,
+    batchTitle,
+    batchCount,
+    batchSummary,
+    batchNote,
+    batchHint,
     status,
     statusVariant,
     label,
@@ -50,6 +59,11 @@ export function IdentityPanel({
     hasEvidence,
   } = getIdentityPresentation(controller, t)
   const requests = report?.requests
+  const retryBatch = () => run(recheck ? MODE.Coverage : undefined)
+  // A retry from the result evidence reruns the same kind of check it belongs
+  // to, including a paid similarity exploration, and sends the whole batch.
+  const retryShown = () =>
+    run(controller.mode === MODE.Explore ? MODE.Explore : undefined)
   const model = (
     <span className="min-w-0 wrap-anywhere">
       {t("verifyDialog.meta.model")} · <code dir="auto">{modelId || "—"}</code>
@@ -66,7 +80,7 @@ export function IdentityPanel({
   const action = {
     running,
     canRun,
-    onRun: () => run(recheck ? MODE.Coverage : undefined),
+    onRun: retryBatch,
     onStop: stop,
     runLabel,
   }
@@ -87,7 +101,7 @@ export function IdentityPanel({
           <VerificationStatusBadge
             status={status}
             label={label}
-            warning={suspect}
+            warning={suspect || partial}
           />
         }
         statusLabel={label}
@@ -178,6 +192,27 @@ export function IdentityPanel({
                     value={completed}
                   />
                 )
+              ) : batch && batchTitle && batchCount ? (
+                <IdentityBatchSummary
+                  batch={batch}
+                  title={batchTitle}
+                  count={batchCount}
+                  summary={batchSummary}
+                  note={batchNote}
+                  hint={batchHint}
+                  verdictTone={tone}
+                  retry={
+                    (partial || retry) && canRun
+                      ? {
+                          label: t("verifyDialog.tools.identity.retryAll", {
+                            total: TOTAL,
+                          }),
+                          onRetry: retryBatch,
+                          disabled: false,
+                        }
+                      : undefined
+                  }
+                />
               ) : (
                 <VerificationResultMessage tone={tone} message={summary}>
                   {exploring && single && (
@@ -209,7 +244,11 @@ export function IdentityPanel({
                 />
               )}
               {!running && requests && (
-                <IdentityRequestRows requests={requests} />
+                <IdentityRequestRows
+                  requests={requests}
+                  onRetry={retryShown}
+                  canRun={canRun}
+                />
               )}
             </div>
           ) : undefined

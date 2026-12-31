@@ -12,20 +12,27 @@ import {
 import { getFingerprintAvailability } from "~/services/verification/modelQuality/modelAuthenticity"
 
 import {
+  getIdentityBatch,
+  IDENTITY_BATCH_STATES,
+  type IdentityBatchState,
+} from "./identityBatchPresentation"
+import {
   VERIFICATION_RAIL_STATUS_VARIANTS as RAIL,
   VERIFICATION_TOOL_STATUSES as STATUS,
 } from "./types"
 import { IDENTITY_PENDING, type IdentityController } from "./useIdentityCheck"
 
-/** Keep an unavailable reference or a failed request distinct from an inconclusive score. */
+/**
+ * Keep an unavailable reference or a failed request distinct from an
+ * inconclusive score, and report a partially answered batch as such instead of
+ * failing the whole check for one sample.
+ */
 export function getIdentityPresentation(
   { overall, report, failed, stopped, running, mode }: IdentityController,
   t: TFunction<"aiApiVerification">,
 ) {
   const idle = overall === IDENTITY_PENDING
   const unsupported = report?.reason === REASON.Unsupported
-  const failure =
-    failed || !!report?.errorCategory || report?.reason === REASON.Unavailable
   const hasEvidence =
     report &&
     (report.valid > 0 ||
@@ -42,6 +49,28 @@ export function getIdentityPresentation(
   const lead = exploring && report?.candidate
   const pass = !exploring && overall === VERDICT.Pass
   const suspect = !exploring && overall === VERDICT.Suspect
+  const sampling = getIdentityBatch(report)
+  // Sampled replies belong to a standard check. A free coverage recheck, an
+  // uncovered library, a similarity exploration and a batch whose references
+  // could not be compared keep their own conclusion.
+  const batch =
+    sampling &&
+    !exploring &&
+    !coverageOnly &&
+    !unsupported &&
+    report?.reason !== REASON.Unavailable
+      ? sampling
+      : undefined
+  const partial = batch?.state === IDENTITY_BATCH_STATES.Partial
+  const retry = batch?.state === IDENTITY_BATCH_STATES.Retry
+  // A usable reply proves the service answered, so one failed sample stays part
+  // of a partial batch instead of becoming a whole-check outage. A batch with
+  // no usable reply, a missing reference or a dispatch failure fails the check.
+  const failure =
+    failed ||
+    retry ||
+    report?.reason === REASON.Unavailable ||
+    (!!report?.errorCategory && !(batch && batch.valid > 0))
   const labels = {
     [STATUS.Running]: t("verifyDialog.actions.running"),
     [VERDICT.Pass]: t("verifyDialog.tools.identity.completed"),
@@ -50,15 +79,31 @@ export function getIdentityPresentation(
     [STATUS.Stopped]: t("verifyDialog.status.stopped"),
     [IDENTITY_PENDING]: t("verifyDialog.status.pending"),
   }
-  const label = failure
-    ? t("verifyDialog.tools.identity.requestFailed")
-    : unsupported
-      ? t("verifyDialog.tools.identity.absent")
-      : covered
-        ? t("verifyDialog.tools.identity.covered")
-        : lead
-          ? t("verifyDialog.tools.identity.clue")
-          : labels[overall]
+  // A complete batch keeps the verdict wording, so its title never claims a
+  // pass when the patterns are suspicious or inconclusive.
+  const batchTitles: Record<IdentityBatchState, string> = {
+    [IDENTITY_BATCH_STATES.Complete]:
+      overall === VERDICT.Pass
+        ? t("verifyDialog.tools.identity.batchPassed")
+        : labels[overall],
+    [IDENTITY_BATCH_STATES.Partial]: t(
+      "verifyDialog.tools.identity.batchPartial",
+    ),
+    [IDENTITY_BATCH_STATES.Retry]: t("verifyDialog.tools.identity.batchRetry"),
+  }
+  const label = partial
+    ? batchTitles[IDENTITY_BATCH_STATES.Partial]
+    : retry
+      ? batchTitles[IDENTITY_BATCH_STATES.Retry]
+      : failure
+        ? t("verifyDialog.tools.identity.requestFailed")
+        : unsupported
+          ? t("verifyDialog.tools.identity.absent")
+          : covered
+            ? t("verifyDialog.tools.identity.covered")
+            : lead
+              ? t("verifyDialog.tools.identity.clue")
+              : labels[overall]
   const summary = () => {
     const reasons = {
       [REASON.Covered]: t("verifyDialog.tools.identity.coveredHint"),
@@ -111,6 +156,15 @@ export function getIdentityPresentation(
       })
     if (report) return t("verifyDialog.tools.identity.pass")
   }
+  const batchSummary = !batch
+    ? undefined
+    : partial && batch.hasNoncompliant && !batch.hasTransport
+      ? t("verifyDialog.tools.identity.batchNoncompliantHint")
+      : partial
+        ? t("verifyDialog.tools.identity.batchPartialHint")
+        : retry
+          ? (summary() ?? t("verifyDialog.tools.identity.batchRetryHint"))
+          : (summary() ?? t("verifyDialog.tools.identity.batchPassedHint"))
   const status = failure
     ? PROBE.Fail
     : pass
@@ -129,9 +183,28 @@ export function getIdentityPresentation(
     idle,
     failure,
     suspect,
+    partial,
+    retry,
+    /** The centered batch conclusion, or undefined when it does not apply. */
+    batch,
+    batchTitle: batch ? batchTitles[batch.state] : undefined,
+    batchCount: batch
+      ? t("verifyDialog.tools.identity.batchCount", {
+          valid: batch.valid,
+          total: batch.total,
+        })
+      : undefined,
+    batchSummary: !idle && !running ? batchSummary : undefined,
+    // A mixed batch needs the reminder that a 200 reply can still be unusable.
+    batchNote: batch?.hasNoncompliant
+      ? t("verifyDialog.tools.identity.batchNoteHttp200")
+      : undefined,
+    /** The same limitation shown with an inconclusive verdict. */
+    batchHint:
+      batch && suspect ? t("verifyDialog.tools.identity.limit") : undefined,
     status,
     label,
-    summary: !idle && !running ? summary() : undefined,
+    summary: !idle && !running && !batch ? summary() : undefined,
     blocked,
     // A lost library must not turn a coverage retry into a paid check.
     recheck: unsupported || (mode !== undefined && !covered),
@@ -139,21 +212,25 @@ export function getIdentityPresentation(
     hasEvidence: !!hasEvidence,
     statusVariant: failure
       ? RAIL.Danger
-      : pass
-        ? RAIL.Success
-        : suspect
-          ? RAIL.Warning
-          : idle || running
-            ? undefined
-            : RAIL.Neutral,
+      : partial
+        ? RAIL.Warning
+        : pass
+          ? RAIL.Success
+          : suspect
+            ? RAIL.Warning
+            : idle || running
+              ? undefined
+              : RAIL.Neutral,
     tone: failure
       ? "destructive"
-      : lead
-        ? "info"
-        : suspect
-          ? "warning"
-          : pass
-            ? "success"
-            : "neutral",
+      : partial
+        ? "warning"
+        : lead
+          ? "info"
+          : suspect
+            ? "warning"
+            : pass
+              ? "success"
+              : "neutral",
   } as const
 }

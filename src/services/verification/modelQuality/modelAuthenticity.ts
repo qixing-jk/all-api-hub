@@ -32,11 +32,14 @@ export type FingerprintResult = {
   ranking?: string[]
 }
 
-/** One request in a batch with failures. Kept only for the current run. */
+/** One sampled request. Kept only for the current run, including usable replies. */
 export type IdentityExchange = {
   sample: number
   latencyMs: number
+  /** The transport or the completion failed, whatever the HTTP status. */
   failed: boolean
+  /** The reply met the sampling requirement, independent of `failed`. */
+  valid: boolean
   message: string
   input: { method: "POST"; url: string; body: unknown }
   output: { status?: number; body?: unknown; error?: string }
