@@ -1923,7 +1923,9 @@ describe("ApiCredentialProfileListItem", () => {
         name: "apiCredentialProfiles:telemetry.title",
       }),
     ).toHaveAttribute("aria-expanded", "true")
-    expect(screen.getByText("Usage endpoint unavailable")).toBeVisible()
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Usage endpoint unavailable",
+    )
   })
 
   it("uses not provided fallbacks for model-only refreshed snapshots", () => {
