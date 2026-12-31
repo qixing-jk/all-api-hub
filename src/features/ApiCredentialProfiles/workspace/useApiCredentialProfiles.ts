@@ -40,6 +40,7 @@ type UpdateProfileInput = Partial<CreateProfileInput>
 export function useApiCredentialProfiles() {
   const [profiles, setProfiles] = useState<ApiCredentialProfile[]>([])
   const [isLoading, setIsLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const mountedRef = useRef(false)
   const loadGenerationRef = useRef(0)
 
@@ -50,10 +51,12 @@ export function useApiCredentialProfiles() {
     try {
       const list = await apiCredentialProfilesStorage.listProfiles()
       if (generation !== loadGenerationRef.current) return
+      setLoadFailed(false)
       setProfiles(list)
     } catch (error) {
       if (generation !== loadGenerationRef.current) return
       logger.error("Failed to load profiles", error)
+      setLoadFailed(true)
       setProfiles([])
     } finally {
       if (generation === loadGenerationRef.current) {
@@ -110,6 +113,7 @@ export function useApiCredentialProfiles() {
   return {
     profiles,
     isLoading,
+    loadFailed,
     reload,
     createProfile,
     updateProfile,

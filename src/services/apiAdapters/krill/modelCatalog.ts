@@ -33,6 +33,15 @@ import {
   type ModelDisplayFact,
 } from "~/services/models/modelDisplayFacts"
 
+const catalogActionPolicy = {
+  supportsGroupFiltering: false,
+  supportsAccountSummary: true,
+  supportsTokenCompatibility: true,
+  supportsCredentialVerification: true,
+  supportsBatchCredentialVerification: false,
+  supportsCliVerification: true,
+} as const
+
 /** Normalize the native default price view without introducing account groups. */
 function planFor(
   entry: KrillModelPricingEntry,
@@ -248,14 +257,7 @@ export function createKrillCatalogSnapshot(
       kind: "user-scoped",
       provider: SITE_TYPES.KRILL,
       supportsPricing: true,
-      actionPolicy: {
-        supportsGroupFiltering: false,
-        supportsAccountSummary: true,
-        supportsTokenCompatibility: true,
-        supportsCredentialVerification: true,
-        supportsBatchCredentialVerification: false,
-        supportsCliVerification: true,
-      },
+      actionPolicy: catalogActionPolicy,
     },
   }
 }
@@ -278,6 +280,7 @@ async function loadSnapshot(request: ApiServiceRequest) {
 }
 
 export const krillModelPricing: ModelPricingCapability = {
+  actionPolicy: catalogActionPolicy,
   cacheVersion: "pricing-source-notes-v1",
   fetchPricing: loadSnapshot,
 }

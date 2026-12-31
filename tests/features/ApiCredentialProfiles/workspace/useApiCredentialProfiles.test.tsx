@@ -56,6 +56,19 @@ describe("useApiCredentialProfiles", () => {
     })
   })
 
+  it("distinguishes a failed profile read from a successful empty list", async () => {
+    const first = createDeferred<ApiCredentialProfile[]>()
+    listProfiles.mockReturnValueOnce(first.promise).mockResolvedValueOnce([])
+    const { result } = renderHook(() => useApiCredentialProfiles())
+    await act(async () => {
+      first.reject(new Error("Read failed"))
+    })
+    expect(result.current.loadFailed).toBe(true)
+    await act(async () => result.current.reload())
+    expect(result.current.profiles).toEqual([])
+    expect(result.current.loadFailed).toBe(false)
+  })
+
   it.each(["success", "failure"])(
     "ignores an older %s after a newer list has loaded",
     async (outcome) => {

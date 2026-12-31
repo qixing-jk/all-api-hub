@@ -24,6 +24,7 @@ import {
   rankModelListPrices,
 } from "~/features/ModelList/pricing/priceEvaluation"
 import { createBatchVerifyModelItems } from "~/features/ModelList/verification/batchVerification"
+import { getOffers } from "~/features/ModelList/workbench/workbenchPrice"
 import { buildAIHubMixPricingResponse } from "~/services/apiAdapters/aihubmix/models/catalogMapping"
 import { normalizeQulinkModelPricingResponse } from "~/services/apiAdapters/newApi/pricing/qulinkModelPricing"
 import { createOpenRouterCatalogPricingResponse } from "~/services/apiAdapters/openrouter/models/providerModelCatalog"
@@ -1215,6 +1216,20 @@ describe("model list price evaluation", () => {
     }
     return item
   }
+
+  it("keeps different video starting tiers out of the same favorite minimum", () => {
+    const other = videoTierItem("other")
+    other.model.pricingPlan!.rules[1]!.rates.videoSeconds!.amount = 0.06
+    const items = rankAcrossSources(
+      [videoTierItem(), other],
+      CURRENCIES.CNY,
+      false,
+    )
+    const offers = getOffers(items)
+    expect(offers.rows).toHaveLength(2)
+    expect(offers.lowest?.amount).toBe(0.08)
+    expect(offers.count).toBe(1)
+  })
 
   it.each([false, true])(
     "compares matching video resolutions only (comparison %s)",

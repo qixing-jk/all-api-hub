@@ -24,6 +24,15 @@ import {
 } from "~/services/modelPricing/pricingConstants"
 import type { PricingPlan } from "~/services/modelPricing/pricingPlan"
 
+const catalogActionPolicy = {
+  supportsGroupFiltering: false,
+  supportsAccountSummary: false,
+  supportsTokenCompatibility: false,
+  supportsCredentialVerification: false,
+  supportsBatchCredentialVerification: false,
+  supportsCliVerification: false,
+} as const
+
 const REQUESTY_PROVIDER_MODEL_CATALOG_SOURCE_ID = "requesty-public"
 const REQUESTY_PROVIDER_MODEL_CATALOG_CACHE_TTL_MS = 5 * 60 * 1000
 
@@ -122,6 +131,7 @@ function adaptRequestyModel(
 }
 
 export const requestyProviderModelCatalog: ProviderModelCatalogCapability = {
+  actionPolicy: catalogActionPolicy,
   source: {
     id: REQUESTY_PROVIDER_MODEL_CATALOG_SOURCE_ID,
     provider: SITE_TYPES.REQUESTY,
@@ -147,14 +157,7 @@ export function createRequestyCatalog(models: RequestyPublicModel[]) {
       catalogScope: MODEL_CATALOG_SCOPES.PROVIDER,
       supportsRuntimeModelList: false,
       supportsPricing: true,
-      actionPolicy: {
-        supportsGroupFiltering: false,
-        supportsAccountSummary: false,
-        supportsTokenCompatibility: false,
-        supportsCredentialVerification: false,
-        supportsBatchCredentialVerification: false,
-        supportsCliVerification: false,
-      },
+      actionPolicy: catalogActionPolicy,
     },
   } as const
 }

@@ -25,6 +25,15 @@ import {
 } from "~/services/models/modelDisplayFacts"
 import { isRecord } from "~/utils/core/object"
 
+const catalogActionPolicy = {
+  supportsGroupFiltering: false,
+  supportsAccountSummary: false,
+  supportsTokenCompatibility: false,
+  supportsCredentialVerification: false,
+  supportsBatchCredentialVerification: false,
+  supportsCliVerification: false,
+} as const
+
 const protocols: Readonly<Record<string, string>> = {
   "OpenAI Chat Completions": "/v1/chat/completions",
   "OpenAI Responses": "/v1/responses",
@@ -42,6 +51,7 @@ const nonnegative = (value: unknown): value is number =>
  * model detail pages may carry additional context or image pricing rules.
  */
 export const dayaModelPricing: ModelPricingCapability = {
+  actionPolicy: catalogActionPolicy,
   runtimeKeyFallback: "account-pricing",
   async fetchPricing(request): Promise<ModelCatalogSnapshot> {
     return withDayaSession(request, async (scoped) => {
@@ -167,14 +177,7 @@ export function buildDayaCatalog(
       provider: SITE_TYPES.DAYA,
       catalogScope: MODEL_CATALOG_SCOPES.PROVIDER,
       supportsPricing: true,
-      actionPolicy: {
-        supportsGroupFiltering: false,
-        supportsAccountSummary: false,
-        supportsTokenCompatibility: false,
-        supportsCredentialVerification: false,
-        supportsBatchCredentialVerification: false,
-        supportsCliVerification: false,
-      },
+      actionPolicy: catalogActionPolicy,
     },
   }
 }

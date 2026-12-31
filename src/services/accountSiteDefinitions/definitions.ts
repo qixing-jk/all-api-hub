@@ -638,6 +638,7 @@ const ACCOUNT_SITE_DEFINITIONS = [
         storedUserIdentityFields: ["id", "username"],
       },
       modelList: {
+        sharedReferenceCatalog: APIONE_DISPLAY_NAME,
         statusScope: ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Account,
         displayCapabilitiesSource:
           ACCOUNT_SITE_MODEL_LIST_DISPLAY_CAPABILITY_SOURCES.Profile,

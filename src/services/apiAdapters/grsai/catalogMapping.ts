@@ -17,6 +17,16 @@ import {
   type ModelPricing,
 } from "~/services/modelList/pricingModel"
 
+export const catalogActionPolicy = {
+  // The console has no user-defined groups.
+  supportsGroupFiltering: false,
+  supportsAccountSummary: true,
+  supportsTokenCompatibility: false,
+  supportsCredentialVerification: true,
+  supportsBatchCredentialVerification: false,
+  supportsCliVerification: false,
+} as const
+
 /**
  * The console prices every model per call in its own credits. The product's
  * per-call price is a USD figure, so the figure is converted at the
@@ -103,15 +113,7 @@ export function buildGrsaiPricingResponse(
       kind: MODEL_LIST_SOURCE_KINDS.USER_SCOPED,
       provider: SITE_TYPES.GRSAI,
       supportsPricing: true,
-      actionPolicy: {
-        // The console has no user-defined groups.
-        supportsGroupFiltering: false,
-        supportsAccountSummary: true,
-        supportsTokenCompatibility: false,
-        supportsCredentialVerification: true,
-        supportsBatchCredentialVerification: false,
-        supportsCliVerification: false,
-      },
+      actionPolicy: catalogActionPolicy,
     },
   }
 }

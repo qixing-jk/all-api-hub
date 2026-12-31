@@ -12,6 +12,10 @@ import { MODEL_LIST_QUERY_KEYS } from "~/features/ModelList/catalog/modelDataSta
 import { getSiteRequestBudget } from "~/services/accountSiteDefinitions/requestLimits"
 import { resolveSiteRequestLimitKey } from "~/services/apiTransport/siteRequestLimiter"
 import {
+  getModelDataErrorCode,
+  MODEL_LIST_DATA_ERROR_CODES,
+} from "~/services/modelCatalog/errors"
+import {
   isUnsupportedModelPricingError,
   type AllAccountsModelLoadTarget,
   type loadAccountCatalogSource,
@@ -126,6 +130,9 @@ export function accountCatalogQueryOptions(
     retry: (failureCount: number, error: Error) =>
       failureCount < PRICING_RETRIES &&
       !isUnsupportedModelPricingError(error) &&
+      // An empty inventory is a successful read. Let the user retry after setup.
+      getModelDataErrorCode(error) !==
+        MODEL_LIST_DATA_ERROR_CODES.NO_AVAILABLE_KEYS &&
       getQuery()?.isActive() === true,
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
       const query = getQuery()

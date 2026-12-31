@@ -87,8 +87,16 @@ describe("modelPricingCache", () => {
         modelPricingCache.get("current", 100),
         modelPricingCache.get("current", 10),
         modelPricingCache.get("absent"),
+        modelPricingCache.getEntry("current", 100),
+        modelPricingCache.getEntry("current", 10),
       ]),
-    ).resolves.toEqual([pricing, null, null])
+    ).resolves.toEqual([
+      pricing,
+      null,
+      null,
+      { pricing, lastUpdated: 950 },
+      null,
+    ])
     expect(mocks.get).toHaveBeenCalledTimes(1)
     mocks.storageMap.clear()
     await expect(modelPricingCache.get("current")).resolves.toBeNull()

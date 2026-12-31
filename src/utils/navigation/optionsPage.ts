@@ -12,13 +12,21 @@ import { canLeaveOptionsWorkflow } from "~/utils/navigation/optionsNavigationPro
 
 const logger = createLogger("Navigation")
 
+/** Builds the same options target for native links and programmatic navigation. */
+export function buildOptionsMenuItemUrl(
+  menuItemId: OptionsMenuItemId,
+  searchParams?: Record<string, string | undefined>,
+) {
+  return `${OPTIONS_PAGE_URL}${buildSearchString(searchParams)}#${menuItemId}`
+}
+
 /** Creates a persistent workflow target, optionally keeping popup focus until a later visit. */
 export async function openOptionsMenuItemInNewTab(
   menuItemId: OptionsMenuItemId,
   searchParams?: Record<string, string | undefined>,
   active = true,
 ): Promise<void> {
-  const url = `${OPTIONS_PAGE_URL}${buildSearchString(searchParams)}#${menuItemId}`
+  const url = buildOptionsMenuItemUrl(menuItemId, searchParams)
   const tab = await createTabApi(url, active)
   if (typeof tab?.id !== "number") throw new Error("Options tab unavailable")
 }

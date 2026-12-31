@@ -14,6 +14,7 @@ import {
   resolveBatchVerifyApiType,
   selectBatchVerifyRuntimeKeys,
 } from "~/features/ModelList/verification/batchVerification"
+import { createFavoriteTestItems } from "~/features/ModelList/workbench/favoriteTestItems"
 import {
   buildAccountKeyResourceRuntimeKey,
   buildAccountRuntimeKeyAccount,
@@ -936,5 +937,108 @@ describe("model list batch verification helpers", () => {
         },
       }),
     ).toBeNull()
+  })
+})
+
+describe("favorites before catalog selection", () => {
+  it("ignores a manual row if its account has since been removed", () => {
+    expect(
+      createFavoriteTestItems(
+        "gpt-4o",
+        [createCalculatedModelItem()],
+        undefined,
+        [],
+      ),
+    ).toEqual([])
+  })
+  it("respects a shared row that explicitly disallows verification", () => {
+    const account = { ...createAccountFixture(), siteType: SITE_TYPES.APIONE }
+    const source = createAccountSource(account)
+    source.capabilities = {
+      ...source.capabilities,
+      supportsBatchCredentialVerification: false,
+    }
+    const row = createCalculatedModelItem({ source })
+    expect(
+      createFavoriteTestItems(
+        "gpt-4o",
+        [row],
+        {
+          modelId: "gpt-4o",
+          sources: [
+            {
+              id: "provider-catalog:" + SITE_TYPES.APIONE + ":",
+              name: "APIONE",
+              stale: false,
+            },
+          ],
+        },
+        [account],
+      ),
+    ).toEqual([])
+  })
+  it("keeps a saved key scoped to the same account, even when the key disappears", () => {
+    const account = {
+      ...createAccountFixture("acct"),
+      siteType: SITE_TYPES.SUB2API,
+    }
+    const first = runtimeKeyFromToken({ id: 1 }, account)
+    const chosen = runtimeKeyFromToken({ id: 2 }, account)
+    const targets = createFavoriteTestItems(
+      "terra",
+      [],
+      {
+        modelId: "terra",
+        capturedAt: 123,
+        sources: [
+          {
+            id: "acct:default",
+            accountId: "acct",
+            name: "Plaza",
+            stale: false,
+            group: "default",
+          },
+          {
+            id: `acct:runtime-key:${chosen.id}:default`,
+            accountId: "acct",
+            name: "Old name",
+            stale: false,
+            group: "default",
+          },
+        ],
+      },
+      [account],
+    )
+    expect(targets).toHaveLength(1)
+    const target = atIndex(targets, 0)
+    expect(
+      selectBatchVerifyRuntimeKeys([first, chosen], target).defaultRuntimeKey,
+    ).toBe(chosen)
+    expect(
+      selectBatchVerifyRuntimeKeys([first], target).defaultRuntimeKey,
+    ).toBeNull()
+    expect(target.favorite).toMatchObject({ group: "default", quotedAt: 123 })
+  })
+  it("does not use names, deleted accounts, or a catalog-only route as identity", () => {
+    const account = {
+      ...createAccountFixture(),
+      siteType: SITE_TYPES.RIGHT_CODE,
+    }
+    expect(
+      createFavoriteTestItems(
+        "terra",
+        [],
+        {
+          modelId: "terra",
+          sources: [undefined, "deleted", account.id].map((accountId) => ({
+            id: (accountId ?? "legacy") + ":",
+            name: account.name,
+            accountId,
+            stale: false,
+          })),
+        },
+        [account],
+      ),
+    ).toEqual([])
   })
 })

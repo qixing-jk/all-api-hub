@@ -151,6 +151,8 @@ interface ModelItemProps {
   referenceExpansion?: { expanded: boolean; onExpand: () => void }
   isExpanded?: boolean
   onToggleExpand?: () => void
+  isFavorite?: boolean
+  onToggleFavorite?: () => void
 }
 
 /**
@@ -646,6 +648,8 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
               isComparisonOffer={isComparisonOffer}
               isAvailableForUser={isAvailableForUser}
               handleCopyModelName={handleCopyModelName}
+              isFavorite={props.isFavorite}
+              onToggleFavorite={props.onToggleFavorite}
               groupSummary={groupSummary}
               capabilityControl={
                 <ModelCapabilityPopover modelMetadata={modelMetadata} />

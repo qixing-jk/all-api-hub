@@ -15,6 +15,7 @@ import {
 import { DateTimePicker } from "~/components/ui/DateTimePicker"
 import type { ModelPricingScenarioSettings } from "~/features/ModelList/pricing/pricingScenario"
 import {
+  isPricingTimeCondition,
   PRICING_SCENARIO_EXTRA_FIELDS,
   PRICING_SCENARIO_SELECTION_AXES,
   PRICING_TASK_FIELDS,
@@ -232,15 +233,7 @@ export function PricingScenarioControls({
   const hasContextCondition =
     hasInputContextCondition || hasOutputContextCondition
   const hasTimeCondition =
-    conditions === undefined ||
-    conditions.some((condition) =>
-      [
-        PRICING_CONDITION_KINDS.CALENDAR,
-        PRICING_CONDITION_KINDS.DATE_WINDOW,
-        PRICING_CONDITION_KINDS.TIME_WINDOW,
-        PRICING_CONDITION_KINDS.UTC_WINDOW,
-      ].some((kind) => kind === condition.kind),
-    )
+    conditions === undefined || conditions.some(isPricingTimeCondition)
   const supportsSelection = (
     axis: (typeof PRICING_SCENARIO_SELECTION_AXES)[number],
   ) =>

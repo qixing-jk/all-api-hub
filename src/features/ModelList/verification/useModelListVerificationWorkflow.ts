@@ -157,9 +157,11 @@ export function useModelListVerificationWorkflow({
     [displayedModels],
   )
 
-  const handleOpenBatchVerify = () => {
-    if (batchVerifyItems.length === 0) return
-    setBatchVerifyContext({ items: batchVerifyItems })
+  const handleOpenBatchVerify = (
+    items: BatchVerifyModelItem[] = batchVerifyItems,
+  ) => {
+    if (items.length === 0) return
+    setBatchVerifyContext({ items })
   }
 
   const canBatchVerifyModels =

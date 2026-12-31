@@ -16,6 +16,7 @@ import {
 } from "~/services/apiAdapters/contracts/modelPricing"
 import type { ProviderModelCatalogCapability } from "~/services/apiAdapters/contracts/providerModelCatalog"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
+import type { DisplaySiteData } from "~/types"
 
 export const MODEL_LIST_ACCOUNT_SOURCE_ROUTES = {
   DirectPricing: "direct_pricing",
@@ -56,9 +57,17 @@ type ModelListAccountSourceReadiness =
       reason: ModelListAccountSourceUnsupportedReason
     })
 
-type ModelListAccountRuntimeKeyFallbackContext = Parameters<
-  typeof canListAccountRuntimeKeys
->[0]
+type ModelListAccountSourceContext = Parameters<
+  typeof resolveModelListAccountSourceReadiness
+>[0] &
+  Parameters<typeof canListAccountRuntimeKeys>[0]
+
+/** Personalized providers use the saved account token rather than public access. */
+export function hasPersonalizedModelCatalogCredential(
+  account: Pick<DisplaySiteData, "token">,
+): boolean {
+  return account.token.trim().length > 0
+}
 
 /**
  * Resolves which account-backed model-list source can be used for an account site.
@@ -115,16 +124,59 @@ export function resolveModelListAccountSourceReadiness(account: {
   }
 }
 
-/**
- * Returns whether Model List can load fallback catalogs through account runtime keys.
- */
-export function canLoadModelListAccountFallbackRuntimeKeys(
-  account: ModelListAccountRuntimeKeyFallbackContext,
+/** The aggregate uses catalog policy without selected-account overrides. */
+function allowsAggregateVerification(
+  readiness: ModelListAccountSourceReadiness,
 ): boolean {
-  if (!canListAccountRuntimeKeys(account)) return false
+  switch (readiness.route) {
+    case MODEL_LIST_ACCOUNT_SOURCE_ROUTES.Unsupported:
+      return false
+    case MODEL_LIST_ACCOUNT_SOURCE_ROUTES.ProviderCatalog:
+      return (
+        readiness.providerModelCatalog.actionPolicy
+          ?.supportsBatchCredentialVerification !== false
+      )
+    case MODEL_LIST_ACCOUNT_SOURCE_ROUTES.DirectPricing:
+      return (
+        readiness.modelPricing.actionPolicy
+          ?.supportsBatchCredentialVerification !== false
+      )
+    case MODEL_LIST_ACCOUNT_SOURCE_ROUTES.TokenScopedRuntimeCatalog:
+      return true
+  }
+}
 
-  return (
-    resolveModelListAccountSourceReadiness(account).route ===
-    MODEL_LIST_ACCOUNT_SOURCE_ROUTES.TokenScopedRuntimeCatalog
-  )
+/**
+ * Projects what a saved account can attempt before its directory is loaded.
+ * A loadable catalog can be public or unpriced. Verification still depends on
+ * the loaded rows, response policy and the availability of a usable key.
+ */
+export function getModelListAccountSourceAvailability(
+  account: ModelListAccountSourceContext,
+  readiness: ModelListAccountSourceReadiness = resolveModelListAccountSourceReadiness(
+    account,
+  ),
+) {
+  const canLoadCatalog =
+    readiness.route !== MODEL_LIST_ACCOUNT_SOURCE_ROUTES.Unsupported
+  // A personalized provider without its saved credential loads public rows,
+  // which cannot establish that its managed keys are available to this account.
+  const canUsePersonalizedCatalog =
+    readiness.route === MODEL_LIST_ACCOUNT_SOURCE_ROUTES.ProviderCatalog &&
+    readiness.providerModelCatalog.personalized
+  const hasPersonalizedCredential =
+    !canUsePersonalizedCatalog || hasPersonalizedModelCatalogCredential(account)
+  const canListRuntimeKeys =
+    canLoadCatalog &&
+    hasPersonalizedCredential &&
+    canListAccountRuntimeKeys(account)
+
+  return {
+    canLoadCatalog,
+    canLoadFallbackKeys: canListRuntimeKeys,
+    canOfferAggregateVerification:
+      canListRuntimeKeys &&
+      hasPersonalizedCredential &&
+      allowsAggregateVerification(readiness),
+  }
 }

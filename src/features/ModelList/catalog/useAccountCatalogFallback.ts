@@ -19,7 +19,6 @@ import {
 import toast from "~/lib/notify"
 import { ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES } from "~/services/accounts/accountSiteProfile/contracts"
 import { type AccountRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
-import { canListAccountRuntimeKeys } from "~/services/accounts/keys/keyProductCapabilities"
 import { AccountKeyResourceError } from "~/services/apiAdapters/contracts/accountKeyResource"
 import { MODEL_PRICING_RUNTIME_KEY_FALLBACKS } from "~/services/apiAdapters/contracts/modelPricing"
 import { ApiError } from "~/services/apiTransport/errors"
@@ -31,7 +30,7 @@ import {
 } from "~/services/modelCatalog/loader"
 import {
   ACCOUNT_RUNTIME_KEY_FALLBACK_LOAD_FAILED,
-  canLoadModelListAccountFallbackRuntimeKeys,
+  getModelListAccountSourceAvailability,
   MODEL_LIST_ACCOUNT_SOURCE_ROUTES,
   type resolveModelListAccountSourceReadiness,
 } from "~/services/modelList/accountSources"
@@ -150,9 +149,10 @@ export function useAccountCatalogFallback({
   const fallbackAvailable = useMemo(
     () =>
       currentAccount !== undefined &&
-      (canListAccountRuntimeKeys(currentAccount) ||
-        canLoadModelListAccountFallbackRuntimeKeys(currentAccount)),
-    [currentAccount],
+      currentReadiness !== null &&
+      getModelListAccountSourceAvailability(currentAccount, currentReadiness)
+        .canLoadFallbackKeys,
+    [currentAccount, currentReadiness],
   )
 
   const isActiveFallbackRuntimeKeysRequest = useCallback(

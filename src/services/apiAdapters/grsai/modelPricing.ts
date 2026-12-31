@@ -4,7 +4,10 @@ import { fetchGrsaiModels } from "~/services/apiService/grsai"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import type { ModelCatalogSnapshot } from "~/services/modelCatalog/snapshot"
 
-import { buildGrsaiPricingResponse } from "./catalogMapping"
+import {
+  buildGrsaiPricingResponse,
+  catalogActionPolicy,
+} from "./catalogMapping"
 
 /**
  * Grsai prices every model per call in the deployment's own credits, and the
@@ -12,6 +15,7 @@ import { buildGrsaiPricingResponse } from "./catalogMapping"
  * key's secret to be revealed.
  */
 export const grsaiModelPricing: ModelPricingCapability = {
+  actionPolicy: catalogActionPolicy,
   runtimeKeyFallback: MODEL_PRICING_RUNTIME_KEY_FALLBACKS.ACCOUNT_PRICING,
   fetchPricing: async (
     request: ApiServiceRequest,

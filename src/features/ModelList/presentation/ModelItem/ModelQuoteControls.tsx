@@ -36,18 +36,29 @@ export function QuoteSearchInput({
   )
 }
 
+/** Share clipboard and toast behavior between the catalog and favorites. */
+export function useCopyQuoteId() {
+  const { t } = useTranslation("modelList")
+  return async (id: string, keepBottomClear = false) => {
+    const options =
+      keepBottomClear && window.matchMedia("(max-width: 639px)").matches
+        ? { position: "top-center" as const }
+        : undefined
+    try {
+      await navigator.clipboard.writeText(id)
+      toast.success(t("common:secret.copied"), options)
+      return true
+    } catch {
+      toast.error(t("common:feedback.copyFailed"), options)
+      return false
+    }
+  }
+}
+
 /** Copy the provider ID even when the selected quote uses a display alias. */
 export function CopyQuoteId({ id }: { id: string }) {
   const { t } = useTranslation("modelList")
-  /** Show the same feedback for both group and route IDs. */
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(id)
-      toast.success(t("common:secret.copied"))
-    } catch {
-      toast.error(t("common:feedback.copyFailed"))
-    }
-  }
+  const copy = useCopyQuoteId()
   return (
     <Button
       type="button"
@@ -56,7 +67,7 @@ export function CopyQuoteId({ id }: { id: string }) {
       className="shrink-0"
       title={t("directory.copy")}
       aria-label={t("directory.copy")}
-      onClick={copy}
+      onClick={() => copy(id)}
     >
       <Copy aria-hidden />
     </Button>

@@ -31,7 +31,10 @@ import {
   type BatchVerifyRow,
   type BatchVerifyRowStatus,
 } from "~/features/ModelList/verification/batchVerificationState"
-import { useBatchVerifyModels } from "~/features/ModelList/verification/useBatchVerifyModels"
+import {
+  useBatchVerifyModels,
+  type BatchVerifyRunOutcome,
+} from "~/features/ModelList/verification/useBatchVerifyModels"
 import { formatLatency } from "~/features/Verification/api/utils"
 import { VerificationMediaPreview } from "~/features/Verification/api/VerificationMediaPreview"
 import { VerificationModeSelect } from "~/features/Verification/api/VerificationMode"
@@ -153,6 +156,7 @@ type BatchVerifyModelsDialogProps = {
   isOpen: boolean
   onClose: () => void
   items: BatchVerifyModelItem[]
+  onComplete?: (outcomes: BatchVerifyRunOutcome[]) => void
 }
 /**
  * Dialog for running a New API-style batch model availability test over the
@@ -162,10 +166,13 @@ export function BatchVerifyModelsDialog({
   isOpen,
   onClose,
   items,
+  onComplete,
 }: BatchVerifyModelsDialogProps) {
-  const { t } = useTranslation(["modelList", "aiApiVerification"])
+  const { t, i18n } = useTranslation(["modelList", "aiApiVerification"])
   const {
     rows,
+    favoriteKeys,
+    chooseFavoriteKey,
     selectedModelKeys,
     verificationMode,
     setVerificationMode,
@@ -253,6 +260,8 @@ export function BatchVerifyModelsDialog({
   }
 
   const renderRow = (row: BatchVerifyRow) => {
+    const favorite = row.item.favorite
+    const { inventory, selected } = favoriteKeys.selection(row.item)
     const sourceLabel = formatModelListSourceLabel(
       row.item.source,
       {
@@ -267,7 +276,7 @@ export function BatchVerifyModelsDialog({
             account: accountName,
           }),
       },
-      row.item.sourceIdentity,
+      favorite ? undefined : row.item.sourceIdentity,
     )
 
     return (
@@ -279,7 +288,7 @@ export function BatchVerifyModelsDialog({
           <Checkbox
             checked={selectedModelKeySet.has(row.item.key)}
             onCheckedChange={() => toggleModel(row.item.key)}
-            disabled={isRunning}
+            disabled={isRunning || (!!favorite && !selected)}
             aria-label={t("modelList:batchVerify.modelSelection.toggle", {
               model: row.item.modelId,
             })}
@@ -295,9 +304,15 @@ export function BatchVerifyModelsDialog({
                 variant="outline"
                 size="sm"
                 className="max-w-full min-w-0"
-                title={sourceLabel.title ?? sourceLabel.label}
+                title={
+                  favorite?.providerName ??
+                  sourceLabel.title ??
+                  sourceLabel.label
+                }
               >
-                <span className="min-w-0 truncate">{sourceLabel.label}</span>
+                <span className="min-w-0 truncate">
+                  {favorite?.providerName ?? sourceLabel.label}
+                </span>
               </Badge>
               <Badge variant={statusVariant(row.status)} size="sm">
                 {row.status === BATCH_VERIFY_ROW_STATUSES.PASS
@@ -315,7 +330,51 @@ export function BatchVerifyModelsDialog({
               </span>
             </div>
             <div className="mt-density-1 text-xs text-muted-foreground dark:text-secondary-foreground">
-              {getRowSummary(t, row)}
+              {favorite && (
+                <>
+                  {favorite.group && <span>{favorite.group} · </span>}
+                  {favorite.quotedAt && (
+                    <span>
+                      {new Date(favorite.quotedAt).toLocaleString(
+                        i18n.resolvedLanguage || i18n.language,
+                        {
+                          month: "2-digit",
+                          day: "2-digit",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          hourCycle: "h23",
+                        },
+                      )}{" "}
+                      ·{" "}
+                    </span>
+                  )}
+                  {!inventory ? (
+                    t("modelList:keyDialog.loading")
+                  ) : inventory.options.length === 0 ? (
+                    inventory.failed ? (
+                      t("modelList:status.fallback.loadKeysFailedFallback")
+                    ) : (
+                      t("modelList:batchVerify.messages.noCompatibleRuntimeKey")
+                    )
+                  ) : favorite.chooseFrom ? (
+                    <SearchableSelect
+                      aria-label={t("modelList:favorites.chooseAccountKey")}
+                      placeholder={t("modelList:favorites.chooseAccountKey")}
+                      options={inventory.options}
+                      value={selected?.value ?? ""}
+                      onChange={(value) =>
+                        chooseFavoriteKey(row.item.key, value)
+                      }
+                      disabled={isRunning}
+                    />
+                  ) : !row.runtimeKeyName && selected ? (
+                    t("modelList:batchVerify.runtimeKeyUsed", {
+                      name: selected.label,
+                    })
+                  ) : null}
+                </>
+              )}
+              {(!favorite || hasStarted) && getRowSummary(t, row)}
             </div>
             {row.runtimeKeyName ? (
               <div className="mt-density-1 text-xs text-muted-foreground">
@@ -390,13 +449,22 @@ export function BatchVerifyModelsDialog({
   const header = (
     <div className="min-w-0">
       <Heading5 className="truncate">
-        {t("modelList:batchVerify.title")}
+        {items[0]?.favorite
+          ? t("modelList:favorites.testModel")
+          : t("modelList:batchVerify.title")}
       </Heading5>
       <div className="mt-density-1 truncate text-xs text-muted-foreground">
-        {t("modelList:batchVerify.subtitle", { count: items.length })}
+        {items[0]?.favorite
+          ? items[0].modelId
+          : t("modelList:batchVerify.subtitle", { count: items.length })}
       </div>
     </div>
   )
+
+  const runAndReport = async () => {
+    const outcomes = await runBatch()
+    if (outcomes) onComplete?.(outcomes)
+  }
 
   const footer = (
     <ProductAnalyticsScope
@@ -413,7 +481,9 @@ export function BatchVerifyModelsDialog({
                 ...summary,
                 count: summary.total,
               })
-            : t("modelList:batchVerify.idleHint")}
+            : items[0]?.favorite
+              ? t("modelList:favorites.testHint")
+              : t("modelList:batchVerify.idleHint")}
         </div>
         <ActionGroup>
           <Button variant="secondary" onClick={onClose} disabled={!canClose}>
@@ -430,7 +500,7 @@ export function BatchVerifyModelsDialog({
               {t("modelList:batchVerify.actions.stop")}
             </Button>
           ) : (
-            <Button onClick={runBatch} disabled={!canStart}>
+            <Button onClick={runAndReport} disabled={!canStart}>
               {hasStarted
                 ? t("modelList:batchVerify.actions.rerun")
                 : t("modelList:batchVerify.actions.start")}
@@ -445,7 +515,6 @@ export function BatchVerifyModelsDialog({
     listHeight || listMaxHeight,
     listMaxHeight,
   )
-
   return (
     <Modal
       isOpen={isOpen}
@@ -579,7 +648,7 @@ export function BatchVerifyModelsDialog({
                 </Button>
               </div>
             </div>
-            {selectedModelKeys.length === 0 ? (
+            {selectedModelKeys.length === 0 && !items[0]?.favorite ? (
               <div className="text-xs text-destructive-text">
                 {t("modelList:batchVerify.modelSelection.noneSelected")}
               </div>

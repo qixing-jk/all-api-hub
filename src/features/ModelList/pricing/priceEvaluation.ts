@@ -376,6 +376,11 @@ function createModelOfferEvaluator(
   pricingScenario?: PricingScenario,
   isPriceComparisonActive = pricingScenario !== undefined,
 ) {
+  const scenario = pricingScenario ?? {
+    purpose: PRICING_PURPOSES.TOKEN_INDEX,
+    usage: priceComparisonWeights,
+  }
+  const quoteScenario = { ...scenario, currency: comparisonCurrency }
   const calculatePrice = (
     model: typeof rawItem.model,
     groupMultiplier: number,
@@ -432,10 +437,6 @@ function createModelOfferEvaluator(
       return result
 
     const quoteOffer = () => {
-      const scenario = pricingScenario ?? {
-        purpose: PRICING_PURPOSES.TOKEN_INDEX,
-        usage: priceComparisonWeights,
-      }
       const tierScenario = startingTierScenario(plan, scenario)
       const quote = quoteCanonicalModelPrice(model, tierScenario ?? scenario, {
         groupMultiplier,
@@ -554,6 +555,8 @@ function createModelOfferEvaluator(
     }): CalculatedModelItem => ({
       model: params.offer?.model ?? params.model ?? rawItem.model,
       calculatedPrice: params.calculatedPrice,
+      quoteScenario,
+      refreshedAt: rawItem.refreshedAt,
       source: rawItem.source,
       sourceIdentity: rawItem.sourceIdentity,
       ...(rawItem.isProviderCatalogFallback

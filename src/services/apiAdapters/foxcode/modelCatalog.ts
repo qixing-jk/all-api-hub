@@ -27,6 +27,15 @@ import type {
 } from "~/services/modelPricing/pricingPlan"
 import { isRecord } from "~/utils/core/object"
 
+const catalogActionPolicy = {
+  supportsGroupFiltering: true,
+  supportsAccountSummary: true,
+  supportsTokenCompatibility: true,
+  supportsCredentialVerification: true,
+  supportsBatchCredentialVerification: false,
+  supportsCliVerification: true,
+} as const
+
 const rate = (value: unknown) =>
   typeof value === "number" && Number.isFinite(value) && value >= 0
     ? value
@@ -155,14 +164,7 @@ export function buildFoxCodeCatalog(
       provider: SITE_TYPES.FOXCODE,
       offerScopeKind: "route",
       supportsPricing: true,
-      actionPolicy: {
-        supportsGroupFiltering: true,
-        supportsAccountSummary: true,
-        supportsTokenCompatibility: true,
-        supportsCredentialVerification: true,
-        supportsBatchCredentialVerification: false,
-        supportsCliVerification: true,
-      },
+      actionPolicy: catalogActionPolicy,
     },
   }
 }
@@ -180,6 +182,7 @@ async function loadCatalog(request: ApiServiceRequest) {
   })
 }
 export const foxCodeModelPricing: ModelPricingCapability = {
+  actionPolicy: catalogActionPolicy,
   runtimeKeyFallback: "account-pricing",
   fetchPricing: loadCatalog,
 }

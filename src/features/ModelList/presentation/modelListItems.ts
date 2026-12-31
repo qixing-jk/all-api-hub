@@ -12,7 +12,10 @@ import { type ModelListSourceIdentity } from "~/services/modelCatalog/sourceIden
 import { isModelPriceUnavailable } from "~/services/modelList/pricingModel"
 import type { ModelOffer } from "~/services/modelPricing/modelOffers"
 import type { MODEL_OFFER_SCOPE_KINDS } from "~/services/modelPricing/pricingConstants"
-import type { PricingPlan } from "~/services/modelPricing/pricingPlan"
+import type {
+  PricingPlan,
+  PricingScenario,
+} from "~/services/modelPricing/pricingPlan"
 import type { ComparableModelIdentity } from "~/services/models/modelMetadata/modelIdentityIndex"
 import type {
   ModelMetadata,
@@ -21,6 +24,11 @@ import type {
 import type { CalculatedPrice } from "~/services/models/utils/modelPricing"
 
 import type { OfferRateSource } from "./offerRates"
+
+/** The saved favorite and its catalog card share the same display name. */
+export function modelDisplayName(model: CalculatedModelItem["model"]) {
+  return model.display_name?.trim() || model.model_name
+}
 
 export interface AccountGroupOption {
   name: string
@@ -48,6 +56,7 @@ export type ReadModelOfferPrices = (
 
 export type CalculatedModelItem = {
   model: ModelCatalogSnapshot["data"][number]
+  refreshedAt?: number
   isProviderCatalogFallback?: boolean
   calculatedPrice: CalculatedPrice & {
     /** Lazily compare a published offer without switching the card to scenario display. */
@@ -68,6 +77,7 @@ export type CalculatedModelItem = {
     "model" | "calculatedPrice"
   >[]
   comparisonPriceDomain?: string
+  quoteScenario?: PricingScenario & { currency: string }
   referenceOfferIds?: string[]
   comparisonGroup?: string
   modelMetadata?: ModelMetadata

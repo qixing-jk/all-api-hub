@@ -56,6 +56,14 @@ class ModelPricingCacheService {
     cacheKey: string,
     ttlMs: number = MODEL_PRICING_CACHE_TTL_MS,
   ): Promise<ModelCatalogSnapshot | null> {
+    return (await this.getEntry(cacheKey, ttlMs))?.pricing ?? null
+  }
+
+  /** Keep the observation time when presenting a cached quote without a catalog request. */
+  async getEntry(
+    cacheKey: string,
+    ttlMs: number = MODEL_PRICING_CACHE_TTL_MS,
+  ): Promise<CachedPricingEntry | null> {
     try {
       const entry = (await this.readTable())?.[cacheKey]
       if (!entry) return null
@@ -63,7 +71,7 @@ class ModelPricingCacheService {
       if (Date.now() - entry.lastUpdated > ttlMs) {
         return null
       }
-      return entry.pricing
+      return entry
     } catch (error) {
       logger.error("Failed to get cache", error)
       return null

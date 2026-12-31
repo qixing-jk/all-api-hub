@@ -20,6 +20,7 @@ import type { DisplaySiteData } from "~/types"
 import { ACCOUNT_TODAY_METRIC_STATUSES } from "~/types/accountTodayStats"
 import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
 import { buildAccountStats } from "~~/tests/test-utils/accountTodayStats"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 import {
   buildDisplaySiteData,
   buildSiteAccount,
@@ -80,6 +81,47 @@ const createOverviewSnapshot = (
 })
 
 describe("useAccountData enabled slices", () => {
+  it.each(["old first", "new first"])(
+    "keeps the newest requested overview (%s)",
+    async (order) => {
+      const oldRead = createDeferred<AccountOverviewSnapshot>()
+      const newRead = createDeferred<AccountOverviewSnapshot>()
+      mockGetAccountOverviewSnapshot
+        .mockResolvedValueOnce(createOverviewSnapshot())
+        .mockReturnValueOnce(oldRead.promise)
+        .mockReturnValueOnce(newRead.promise)
+      const { result } = renderHook(() => useAccountData())
+      await waitFor(() => expect(result.current.isInitialLoad).toBe(false))
+      const prior = result.current.loadAccountData()
+      const latest = result.current.loadAccountData()
+      const completeOld = () =>
+        act(async () => {
+          oldRead.resolve(
+            createOverviewSnapshot({
+              displayAccounts: [createDisplayAccount({ name: "Old" })],
+            }),
+          )
+          await prior
+        })
+      if (order === "old first") {
+        await completeOld()
+        expect(result.current.displayData).toEqual([])
+      }
+      await act(async () => {
+        newRead.resolve(
+          createOverviewSnapshot({
+            displayAccounts: [createDisplayAccount({ name: "New" })],
+          }),
+        )
+        await latest
+      })
+      if (order === "new first") await completeOld()
+      expect(result.current.displayData.map((item) => item.name)).toEqual([
+        "New",
+      ])
+    },
+  )
+
   it("finishes the initial load state when the account snapshot read fails", async () => {
     mockGetAccountOverviewSnapshot.mockRejectedValueOnce(
       new Error("read failed"),
@@ -90,6 +132,21 @@ describe("useAccountData enabled slices", () => {
     await waitFor(() => expect(result.current.isInitialLoad).toBe(false))
     expect(result.current.accounts).toEqual([])
     expect(result.current.displayData).toEqual([])
+    expect(result.current.initialLoadFailed).toBe(true)
+    mockGetAccountOverviewSnapshot.mockResolvedValueOnce(
+      createOverviewSnapshot(),
+    )
+    await act(async () => {
+      await result.current.loadAccountData()
+    })
+    expect(result.current.initialLoadFailed).toBe(false)
+    mockGetAccountOverviewSnapshot.mockRejectedValueOnce(
+      new Error("reread failed"),
+    )
+    await act(async () => {
+      await result.current.loadAccountData()
+    })
+    expect(result.current.initialLoadFailed).toBe(false)
   })
 
   it("retains the previous successful snapshot for animation across reload and refresh", async () => {

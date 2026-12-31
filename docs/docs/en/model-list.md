@@ -211,6 +211,24 @@ For an existing key, check its group and model restrictions in Key Management. C
 
 Click **`Refresh Data`** to request the current source again and invalidate related local caches. Refresh behavior differs by source; refreshed data is determined by the source response.
 
+### 10. Favorite models
+
+Select the star on a model card, then open **Favorite models** next to **Catalog**. You can also select **Add model manually** (**Add** on narrow screens once you have a favorite) in your favorites to paste one or more model IDs or choose from the loaded list. Switching sources leaves your favorites unchanged. Select **Catalog** to return to your search.
+
+- Even offline or before you load a catalog, you can browse favorites, copy model IDs, rename favorites and remove them. This browser saves quotes and the latest test summary locally. If you have no snapshot yet, you can still see the name and ID.
+- When online with an available account, you can **Refresh prices** directly from Favorites. To browse the full catalog, use **Catalog source** to load all accounts or choose an account or API credential. Your favorites filter stays in place. Price refresh and testing are hidden offline.
+- If some accounts fail to load, you can still use the other catalogs. When prompted, sign in to the site or edit and save the account, then return to your favorites and retry. If you loaded a catalog with a key, you can retry the model plaza and a failed key separately.
+- Select a favorite and use the pencil next to its name to edit the display name. The copy icon beside the ID always copies the original request ID. When the name and ID match, both icons appear together beside the title.
+- **Latest test** at the top shows the most recent test summary and when the test ran. The update status appears to the right of **Offers**, along with the snapshot time if you have saved quotes.
+- Open the **…** menu and select **Remove from favorites**. Select **Undo** to restore a favorite you removed by mistake. The menu also offers **Compare across accounts** when you’re online and have an account available.
+- Select **Refresh prices** and confirm to check the selected model across available account sources. Some sites return their full catalog. Only the selected favorite’s quotes are updated, and the catalog you were browsing stays unchanged.
+- Only fresh quotes with the same currency and billing unit count toward the lowest price. Multiple groups from one source count once.
+- **+50%** next to an offer means it costs 50% more than the current minimum. Tied offers are all marked **Lowest**. Percentages are hidden when offline, when the minimum is zero, or when an offer is excluded from comparison. A positive difference that rounds to zero at one decimal place appears as `<+0.1%`.
+- Older quotes are labelled **Refresh failed** or **Skipped this refresh** (for example, for a disabled account). If all sources fail, **Last saved minimum** shows the previous minimum when available. Older snapshots may show **Not updated** until you refresh again.
+- The model plaza and individual keys have separate quote histories. When only the plaza is queried, older key quotes show **Skipped this refresh**. If several key requests fail, each retained quote for those keys shows **Refresh failed**.
+- Before you select a catalog, the extension looks for matching accounts and keys in recent or saved quotes. If there are no quotes, select **Get prices**. Check the account, group, key and quote time before starting. For a shared reference price, choose the account and key in the dialog. If the original key is unavailable, refresh prices or select an available source.
+- **Test model** opens the batch test dialog. An account can list several request IDs for one model. Even when you see a single offer, the dialog may select multiple IDs by default. If you selected an API profile, tests use that profile only. Deselect any entries you don't need before starting. Refreshing prices and opening the dialog do not run tests. Starting the batch may incur charges for each request. Saving a test summary leaves the price timestamp unchanged.
+
 ## List Controls
 
 | Setting | Description |

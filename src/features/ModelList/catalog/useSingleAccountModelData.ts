@@ -2,11 +2,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
+import { pricingContextSourceId } from "~/features/ModelList/catalog/favoritePricingContexts"
 import {
   getModelDataErrorCategory,
   getModelDataFailureReason,
   getPersonalizedCatalogFallbackMessage,
   getPricingModelCount,
+  isAccountCatalogLoginExpired,
   isAccountVisiblePlazaProofError,
   trackModelDataLoadCompletion,
 } from "~/features/ModelList/catalog/modelDataDiagnostics"
@@ -26,7 +28,6 @@ import { useAccountCatalogFallback } from "~/features/ModelList/catalog/useAccou
 import { accountCatalogQueryOptions } from "~/features/ModelList/catalog/useModelQueryLifecycle"
 import toast from "~/lib/notify"
 import { isAccountVisiblePlazaModelList } from "~/services/accounts/accountSiteProfile/modelList"
-import { API_ERROR_CODES } from "~/services/apiTransport/errors"
 import { MODEL_LIST_DATA_ERROR_CODES } from "~/services/modelCatalog/errors"
 import type { AccountPricingContext } from "~/services/modelCatalog/loader"
 import {
@@ -121,9 +122,7 @@ export function useSingleAccountModelData(params: {
 
   const errorCode = (query.error as { code?: string } | null)?.code
   const authenticationExpired =
-    !isAccountVisiblePlaza &&
-    query.isError &&
-    errorCode === API_ERROR_CODES.HTTP_401
+    query.isError && isAccountCatalogLoginExpired(query.error, currentAccount)
   const isBrowserProofError = Boolean(
     isAccountVisiblePlaza &&
     query.error &&
@@ -384,12 +383,22 @@ export function useSingleAccountModelData(params: {
       }
     }, [loadPricingData, pricingData, t])
 
+  const dataUpdatedAt = isFallbackCatalogActive
+    ? scopedFallbackCatalogDataUpdatedAt
+    : query.dataUpdatedAt
+  const catalogTime =
+    !isFallbackCatalogActive && query.data?.cacheHit ? 0 : dataUpdatedAt
   return {
-    dataUpdatedAt: isFallbackCatalogActive
-      ? scopedFallbackCatalogDataUpdatedAt
-      : query.dataUpdatedAt,
+    dataUpdatedAt,
+    catalogTimes: new Map(
+      pricingContexts.map((context) => [
+        pricingContextSourceId(context),
+        catalogTime ?? 0,
+      ]),
+    ),
     pricingData,
     pricingContexts,
+    refreshPricingContexts: [],
     isLoading:
       query.isFetching ||
       scopedIsLoadingFallbackCatalog ||

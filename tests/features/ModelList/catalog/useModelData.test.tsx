@@ -6,7 +6,7 @@ import {
 import { act, renderHook, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { I18nextProvider } from "react-i18next"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
 import { createModelPricingQueryKey } from "~/features/ModelList/catalog/modelDataQueryPolicy"
@@ -18,11 +18,18 @@ import {
 } from "~/features/ModelList/catalog/modelManagementSources"
 import { useAllAccountsModelData } from "~/features/ModelList/catalog/useAllAccountsModelData"
 import { useModelData } from "~/features/ModelList/catalog/useModelData"
-import type { AccountRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
+import {
+  buildAccountKeyResourceRuntimeKey,
+  type AccountRuntimeKey,
+} from "~/services/accounts/keys/accountRuntimeKeys"
 import { AccountKeyResourceError } from "~/services/apiAdapters/contracts/accountKeyResource"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import type { NewApiToken } from "~/services/apiService/newApiFamily/tokenTypes"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
+import {
+  loadAccountCatalogModelSource,
+  loadAccountCatalogSource,
+} from "~/services/modelCatalog/loader"
 import { MODEL_GROUP_ACCESS_EVIDENCE_KINDS } from "~/services/modelCatalog/snapshot"
 import { MODEL_LIST_SOURCE_IDENTITY_KINDS } from "~/services/modelCatalog/sourceIdentity"
 import {
@@ -496,6 +503,40 @@ describe("useModelData all-accounts loading", () => {
       kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE,
       usableGroups: [],
     },
+  })
+
+  it("updates favorite observation times independently of unchanged aggregate prices", async () => {
+    const account = createDisplayAccount({ id: "same-price" })
+    const accounts = [account]
+    const catalog = pricedCatalog("unchanged")
+    const fetchPricing = vi.fn().mockResolvedValue(catalog)
+    vi.mocked(getSiteTypeCapabilities).mockReturnValue(
+      createMockSiteTypeCapabilities(fetchPricing),
+    )
+    const read = vi
+      .spyOn(modelPricingCache, "get")
+      .mockResolvedValueOnce(catalog)
+    onTestFinished(() => read.mockRestore())
+    const { result, rerender } = renderHook(
+      () =>
+        useModelData({ selectedSource: createAllAccountsSource(), accounts }),
+      { wrapper: createWrapper() },
+    )
+    const observedAt = () => result.current.catalogTimes?.get(account.id)
+    await waitFor(() => expect(observedAt()).toBe(0))
+    expect(fetchPricing).not.toHaveBeenCalled()
+    const initial = result.current.pricingContexts
+
+    await act(() => result.current.loadPricingData())
+    await waitFor(() => expect(observedAt()).toBeGreaterThan(0))
+    const first = observedAt()!
+    await act(() => result.current.loadPricingData())
+    await waitFor(() => expect(observedAt()).toBeGreaterThan(first))
+    expect(result.current.pricingContexts).toBe(initial)
+
+    const times = result.current.catalogTimes
+    rerender()
+    expect(result.current.catalogTimes).toBe(times)
   })
 
   it("keeps a stable aggregate across observer renders and rebinds edited accounts in order", async () => {
@@ -1254,6 +1295,96 @@ describe("useModelData all-accounts loading", () => {
         .sort(),
     ).toEqual(["retained", "updated"])
     expect(result.current.dataUpdatedAt).toBe(successfulLoadAt)
+  })
+
+  it("refreshes one favorite through catalog fallback without reloading active query data", async () => {
+    const catalog = (price: number) => ({
+      data: [
+        { model_name: "gpt-4o", model_ratio: price },
+        { model_name: "unrelated-model", model_ratio: 99 },
+      ],
+      groupRatios: {},
+      success: true,
+      groupAccess: {
+        kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE,
+        usableGroups: ["default"],
+      },
+    })
+    const fetchPricing = vi
+      .fn()
+      .mockResolvedValueOnce(catalog(1))
+      .mockResolvedValueOnce(catalog(2))
+      .mockResolvedValueOnce(catalog(3))
+      .mockResolvedValueOnce(catalog(4))
+    vi.mocked(getSiteTypeCapabilities).mockReturnValue(
+      createMockSiteTypeCapabilities(fetchPricing),
+    )
+    const accounts = [
+      createDisplayAccount({ id: "a", baseUrl: "https://a.example.com" }),
+      createDisplayAccount({ id: "b", baseUrl: "https://b.example.com" }),
+    ]
+    const { result } = renderHook(
+      () =>
+        useModelData({
+          selectedSource: createAllAccountsSource(),
+          accounts,
+        }),
+      { wrapper: createWrapper() },
+    )
+
+    await waitFor(() => expect(fetchPricing).toHaveBeenCalledTimes(2))
+    const before = result.current.pricingContexts.map(
+      (context) => context.pricing.data[0]?.model_ratio,
+    )
+
+    let outcome: Awaited<
+      ReturnType<NonNullable<typeof result.current.refreshModelPricingData>>
+    >
+    await act(async () => {
+      outcome = await result.current.refreshModelPricingData!(
+        "gpt-4o",
+        (modelId) => modelId,
+      )
+    })
+
+    expect(fetchPricing).toHaveBeenCalledTimes(4)
+    expect(outcome!.successfulContexts).toHaveLength(2)
+    expect(
+      outcome!.successfulContexts.every(
+        (context) =>
+          context.pricing.data.length === 1 &&
+          context.pricing.data[0]?.model_name === "gpt-4o",
+      ),
+    ).toBe(true)
+    expect(
+      result.current.pricingContexts.map(
+        (context) => context.pricing.data[0]?.model_ratio,
+      ),
+    ).toEqual(before)
+    await waitFor(() => {
+      expect(result.current.refreshPricingContexts).toHaveLength(2)
+    })
+
+    fetchPricing.mockResolvedValue(catalog(5))
+    await act(async () => {
+      await result.current.refreshModelPricingData!(
+        "unrelated-model",
+        (id) => id,
+      )
+    })
+    expect(
+      result.current.refreshPricingContexts.map(
+        ({ pricing }) => pricing.data[0]?.model_ratio,
+      ),
+    ).toEqual([3, 4, 99, 99])
+    await act(async () => {
+      await result.current.refreshModelPricingData!("gpt-4o", (id) => id)
+    })
+    expect(
+      result.current.refreshPricingContexts
+        .map(({ pricing }) => pricing.data[0]?.model_ratio)
+        .sort(),
+    ).toEqual([5, 5, 99, 99])
   })
 
   it("loads a selected provider catalog without passing saved account secrets", async () => {
@@ -2053,6 +2184,180 @@ describe("useModelData all-accounts loading", () => {
     ).resolves.toBeNull()
     expect(fetchPublicPricing).not.toHaveBeenCalled()
   })
+
+  /** The same provider can serve a personalized quote or a shared public fallback. */
+  function setupFavoriteProvider() {
+    const account = createDisplayAccount({
+      id: "saved",
+      siteType: SITE_TYPES.OPENROUTER,
+      token: "fixture",
+    })
+    const modelId = "example/favorite"
+    const personalized = vi.fn().mockRejectedValue(new Error("unavailable"))
+    const pricing = {
+      data: [
+        createProviderCatalogModel("other"),
+        createProviderCatalogModel(modelId),
+      ],
+      groupRatios: {},
+      success: true,
+      groupAccess: { kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.NOT_APPLICABLE },
+      model_list_source: {
+        ...createProviderCatalogModelListSource(),
+        catalogScope: MODEL_CATALOG_SCOPES.PROVIDER,
+      },
+    }
+    const fetchPricing = vi.fn().mockResolvedValue(pricing)
+    vi.mocked(getSiteTypeCapabilities).mockReturnValue({
+      ...createMockSiteTypeCapabilities(fetchPricing),
+      siteType: SITE_TYPES.OPENROUTER,
+      account: {
+        providerModelCatalog: {
+          source: {
+            id: "public",
+            provider: SITE_TYPES.OPENROUTER,
+            displayName: "Example Provider",
+            cacheTtlMs: 300000,
+          },
+          fetchPricing,
+          personalized: { cacheTtlMs: 0, fetchPricing: personalized },
+        },
+      },
+    })
+
+    return { account, modelId, personalized, fetchPricing, pricing }
+  }
+
+  it("keeps the public favorite quote separate when personalized pricing fails", async () => {
+    const { account, modelId, personalized, fetchPricing } =
+      setupFavoriteProvider()
+    const result = await loadAccountCatalogModelSource({ account, modelId })
+    expect(personalized).toHaveBeenCalledWith(
+      expect.objectContaining({ credential: account.token }),
+    )
+    expect(fetchPricing).toHaveBeenCalledWith({ abortSignal: undefined })
+    expect(result.failedSourceIds).toEqual(["personalized-catalog:saved"])
+    expect(result.contexts).toMatchObject([
+      {
+        sourceIdentity: { id: "provider-catalog:public" },
+        pricing: { data: [{ model_name: modelId }] },
+      },
+    ])
+  })
+
+  it.each(["rejected", "invalid", "missing"])(
+    "reports both attempted favorite sources when the public fallback is %s",
+    async (failure) => {
+      const { account, modelId, fetchPricing, pricing } =
+        setupFavoriteProvider()
+      if (failure === "rejected")
+        fetchPricing.mockRejectedValue(new Error("offline"))
+      else
+        fetchPricing.mockResolvedValue(
+          failure === "invalid"
+            ? {}
+            : { ...pricing, data: [createProviderCatalogModel("other")] },
+        )
+      const result = await loadAccountCatalogModelSource({ account, modelId })
+      expect(result.contexts).toEqual([])
+      expect(result.failedSourceIds).toEqual([
+        "personalized-catalog:saved",
+        "provider-catalog:public",
+      ])
+      expect(fetchPricing).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it.each(["invalid", "missing"])(
+    "does not attribute an %s personalized favorite to the unrequested public source",
+    async (failure) => {
+      const { account, modelId, personalized, fetchPricing, pricing } =
+        setupFavoriteProvider()
+      personalized.mockResolvedValue(
+        failure === "invalid"
+          ? {}
+          : {
+              ...pricing,
+              model_list_source: {
+                ...pricing.model_list_source,
+                catalogScope: MODEL_CATALOG_SCOPES.PERSONALIZED,
+              },
+              data: [createProviderCatalogModel("other")],
+            },
+      )
+      const result = await loadAccountCatalogModelSource({ account, modelId })
+      expect(result.contexts).toEqual([])
+      expect(result.failedSourceIds).toEqual(["personalized-catalog:saved"])
+      expect(fetchPricing).not.toHaveBeenCalled()
+    },
+  )
+
+  it("reports only the public favorite failure without a saved credential", async () => {
+    const { account, modelId, personalized, fetchPricing } =
+      setupFavoriteProvider()
+    fetchPricing.mockRejectedValue(new Error("offline"))
+    const result = await loadAccountCatalogModelSource({
+      account: { ...account, token: "" },
+      modelId,
+    })
+    expect(result.failedSourceIds).toEqual(["provider-catalog:public"])
+    expect(personalized).not.toHaveBeenCalled()
+  })
+
+  it("propagates a cancelled favorite load without trying another source", async () => {
+    const { account, modelId, personalized, fetchPricing } =
+      setupFavoriteProvider()
+    const error = new DOMException("cancelled", "AbortError")
+    personalized.mockRejectedValue(error)
+    await expect(
+      loadAccountCatalogModelSource({ account, modelId }),
+    ).rejects.toBe(error)
+    expect(fetchPricing).not.toHaveBeenCalled()
+  })
+
+  it.each([true, false])(
+    "keeps the shared public favorite success (failure first: %s)",
+    async (failureFirst) => {
+      const { account, modelId, fetchPricing, pricing } =
+        setupFavoriteProvider()
+      const accounts = [account, { ...account, id: "second" }]
+      const { result } = renderHook(
+        () =>
+          useModelData({ selectedSource: createAllAccountsSource(), accounts }),
+        { wrapper: createWrapper() },
+      )
+      await waitFor(() =>
+        expect(result.current.pricingContexts).toHaveLength(1),
+      )
+      const success = createDeferred<typeof pricing>()
+      const failure = createDeferred<typeof pricing>()
+      fetchPricing
+        .mockClear()
+        .mockReturnValueOnce(failure.promise)
+        .mockReturnValueOnce(success.promise)
+      await act(async () => {
+        const refresh = result.current.refreshModelPricingData!(
+          modelId,
+          (id) => id,
+        )
+        await waitFor(() => expect(fetchPricing).toHaveBeenCalledTimes(2))
+        const reject = () => failure.reject(new Error("offline"))
+        const resolve = () => success.resolve(pricing)
+        const [first, second] = failureFirst
+          ? ([reject, resolve] as const)
+          : ([resolve, reject] as const)
+        first()
+        await Promise.resolve()
+        second()
+        const outcome = await refresh
+        expect(outcome.successfulSourceIds).toEqual(["provider-catalog:public"])
+        expect(outcome.failedSourceIds).toEqual([
+          "personalized-catalog:saved",
+          "personalized-catalog:second",
+        ])
+      })
+    },
+  )
 
   it("uses the public provider catalog without an auth failure when the saved credential is absent", async () => {
     const publicPricing = {
@@ -3114,9 +3419,46 @@ describe("useModelData all-accounts loading", () => {
       { timeout: 3000 },
     )
     expect(result.current.loadErrorMessage).toBeNull()
-    expect(result.current.accountFallback?.isAvailable).toBe(true)
+    expect(result.current.accountFallback?.isAvailable).toBe(false)
     expect(fetchPricing).not.toHaveBeenCalled()
+    expect(result.current.refreshModelPricingData).toBeUndefined()
   })
+
+  it.each([true, false])(
+    "skips unsupported favorite sources without reporting a partial failure (unsupported first: %s)",
+    async (unsupportedFirst) => {
+      const fetchPricing = vi.fn().mockResolvedValue(pricedCatalog("terra"))
+      vi.mocked(getSiteTypeCapabilities).mockImplementation((siteType) =>
+        createMockSiteTypeCapabilities(
+          fetchPricing,
+          siteType === SITE_TYPES.VO_API_V2
+            ? { siteType, modelPricing: false }
+            : {},
+        ),
+      )
+      const unsupported = createDisplayAccount({
+        id: "vo",
+        siteType: SITE_TYPES.VO_API_V2,
+      })
+      const good = createDisplayAccount({ id: "good" })
+      const accounts = unsupportedFirst
+        ? [unsupported, good]
+        : [good, unsupported]
+      const { result } = renderHook(
+        () => useModelData({ selectedSource: null, accounts }),
+        { wrapper: createWrapper() },
+      )
+      await act(async () => {
+        const outcome = await result.current.refreshModelPricingData!(
+          "terra",
+          (id) => id,
+        )
+        expect(outcome.successfulSourceIds).toEqual(["good"])
+        expect(outcome.failedSourceIds).toEqual([])
+      })
+      expect(fetchPricing).toHaveBeenCalledOnce()
+    },
+  )
 
   it("does not load runtime-key catalogs for Sub2API aggregate model lists", async () => {
     const fetchPricing = vi.fn()
@@ -4236,6 +4578,48 @@ describe("useModelData all-accounts loading", () => {
     }
   })
 
+  it("reports every failed FreeModel key for a favorite but still rejects a failed full catalog", async () => {
+    const account = createDisplayAccount({
+      id: "one",
+      siteType: SITE_TYPES.FREEMODEL,
+    })
+    vi.mocked(getSiteTypeCapabilities).mockReturnValue({
+      siteType: SITE_TYPES.FREEMODEL,
+      account: { modelCatalog: { fetchModels: vi.fn() } },
+    })
+    const keys = ["Alpha", "Bravo"].map((label, i) =>
+      buildAccountKeyResourceRuntimeKey(account, {
+        label,
+        secret: "fixture-" + label,
+        ref: {
+          accountId: account.id,
+          siteType: SITE_TYPES.FREEMODEL,
+          scopeKey: "default",
+          resourceId: String(i + 1),
+        },
+      }),
+    )
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValue(keys)
+    const failure = new Error("Unavailable")
+    mockLoadAccountRuntimeKeyFallbackPricingResponse.mockRejectedValue(failure)
+    await expect(
+      loadAccountCatalogSource({
+        account,
+        loadScope: {},
+        includeRuntimeKeyCatalogs: true,
+      }),
+    ).rejects.toBe(failure)
+    await expect(
+      loadAccountCatalogModelSource({ account, modelId: "terra" }),
+    ).resolves.toMatchObject({
+      contexts: [],
+      failedSourceIds: [
+        "one:runtime-key:account_key_resource:one:freemodel:default:1",
+        "one:runtime-key:account_key_resource:one:freemodel:default:2",
+      ],
+    })
+  })
+
   it("loads all-accounts service-credential runtime keys without legacy token fallback", async () => {
     const runtimePricing = {
       data: [
@@ -4349,6 +4733,53 @@ describe("useModelData all-accounts loading", () => {
           "service_credential:sharedchat-all-accounts-runtime:codex",
         runtimeKeyName: "Codex",
       },
+    })
+
+    const otherKey = { ...runtimeKey, id: "other", label: "Other" }
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValueOnce([
+      runtimeKey,
+      otherKey,
+    ])
+    mockLoadAccountRuntimeKeyFallbackPricingResponse
+      .mockResolvedValueOnce(runtimePricing)
+      .mockResolvedValueOnce({
+        ...runtimePricing,
+        data: [{ ...runtimePricing.data[0], model_name: "unrelated" }],
+      })
+    await act(async () => {
+      const outcome = await result.current.refreshModelPricingData!(
+        "codex-runtime-model",
+        (id) => id,
+      )
+      expect(outcome.successfulSourceIds).toEqual([
+        result.current.pricingContexts[0]!.sourceIdentity!.id,
+      ])
+      expect(outcome.failedSourceIds).toEqual([
+        "sharedchat-all-accounts-runtime:runtime-key:other",
+      ])
+    })
+    expect(mockFetchDisplayAccountRuntimeKeys).toHaveBeenLastCalledWith(
+      account,
+      modelListKeyRead,
+    )
+    expect(result.current.refreshPricingContexts).toHaveLength(1)
+
+    // This time the previously loaded key disappears from the inventory.
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValueOnce([otherKey])
+    mockLoadAccountRuntimeKeyFallbackPricingResponse.mockResolvedValueOnce(
+      runtimePricing,
+    )
+    await act(async () => {
+      const outcome = await result.current.refreshModelPricingData!(
+        "codex-runtime-model",
+        (id) => id,
+      )
+      expect(outcome.successfulSourceIds).toEqual([
+        "sharedchat-all-accounts-runtime:runtime-key:other",
+      ])
+      expect(outcome.failedSourceIds).toEqual([
+        result.current.pricingContexts[0]!.sourceIdentity!.id,
+      ])
     })
   })
 
@@ -4509,6 +4940,49 @@ describe("useModelData all-accounts loading", () => {
       "modelList:status.authenticationExpired",
     )
     expect(mockFetchDisplayAccountRuntimeKeys).not.toHaveBeenCalled()
+  })
+
+  it("identifies only direct account login failures in a mixed catalog", async () => {
+    const fetchPricing = vi
+      .fn()
+      .mockRejectedValue(
+        new ApiError(
+          "Unauthorized",
+          401,
+          "/api/pricing",
+          API_ERROR_CODES.HTTP_401,
+        ),
+      )
+    vi.mocked(getSiteTypeCapabilities).mockImplementation((siteType) =>
+      createMockSiteTypeCapabilities(fetchPricing, {
+        siteType:
+          siteType === SITE_TYPES.SUB2API
+            ? SITE_TYPES.SUB2API
+            : SITE_TYPES.NEW_API,
+      }),
+    )
+    const accounts = [
+      createDisplayAccount({ id: "expired", siteType: SITE_TYPES.NEW_API }),
+      createDisplayAccount({ id: "plaza", siteType: SITE_TYPES.SUB2API }),
+    ]
+    const { result } = renderHook(
+      () =>
+        useModelData({
+          selectedSource: createAllAccountsSource(),
+          accounts,
+        }),
+      { wrapper: createWrapper() },
+    )
+
+    await waitFor(() => {
+      expect(result.current.accountQueryStates).toMatchObject([
+        { hasError: true },
+        { hasError: true },
+      ])
+    })
+    const [expired, plaza] = result.current.accountQueryStates
+    expect(expired?.authenticationExpired).toBe(true)
+    expect(plaza?.authenticationExpired).toBeFalsy()
   })
 
   it("marks all-account queries as loading before each account returns data", async () => {

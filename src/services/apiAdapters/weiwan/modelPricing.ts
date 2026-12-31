@@ -32,6 +32,15 @@ import {
 } from "~/services/models/modelDisplayFacts"
 import { isRecord } from "~/utils/core/object"
 
+const catalogActionPolicy = {
+  supportsGroupFiltering: false,
+  supportsAccountSummary: true,
+  supportsTokenCompatibility: false,
+  supportsCredentialVerification: false,
+  supportsBatchCredentialVerification: false,
+  supportsCliVerification: false,
+} as const
+
 type WeiwanModelRate = {
   price: number | null
   pricePerCall: number | null
@@ -207,19 +216,13 @@ export function createWeiwanCatalog(
       supportsPricing: true,
       pricingKind: MODEL_LIST_PRICING_KINDS.Currency,
       pricingCurrency: CURRENCIES.CNY,
-      actionPolicy: {
-        supportsGroupFiltering: false,
-        supportsAccountSummary: true,
-        supportsTokenCompatibility: false,
-        supportsCredentialVerification: false,
-        supportsBatchCredentialVerification: false,
-        supportsCliVerification: false,
-      },
+      actionPolicy: catalogActionPolicy,
     },
   }
 }
 
 export const weiwanModelPricing: ModelPricingCapability = {
+  actionPolicy: catalogActionPolicy,
   cacheVersion: "native-request-cny-v3",
   async fetchPricing(request) {
     const body = await fetchWeiwanEnvelope(request, WEIWAN_ENDPOINTS.Storefront)

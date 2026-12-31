@@ -20,6 +20,7 @@ import {
 import { AuthTypeEnum, SiteHealthStatus, type DisplaySiteData } from "~/types"
 import { buildCompleteTodayStatsAvailability } from "~~/tests/test-utils/accountTodayStats"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 import { buildAIHubMixModelListSource } from "~~/tests/test-utils/modelListSource"
 
 const preferences = vi.hoisted(() => ({
@@ -54,7 +55,10 @@ vi.mock(
 )
 
 vi.mock("~/features/ModelList/catalog/useModelData", () => ({
-  useModelData: (...args: unknown[]) => mockUseModelData(...args),
+  useModelData: (...args: unknown[]) => ({
+    refreshPricingContexts: [],
+    ...mockUseModelData(...args),
+  }),
 }))
 
 vi.mock("~/features/ModelList/filtering/useFilteredModels", () => ({
@@ -197,6 +201,185 @@ describe("useModelListData", () => {
     })
     mockModelMetadataService.initialize.mockResolvedValue(undefined)
     mockModelMetadataService.getAllMetadata.mockReturnValue([])
+  })
+
+  it("does not transfer a login retry to a different source while reading saved accounts", async () => {
+    const read = createDeferred<boolean>()
+    const loadAccountData = vi.fn(() => read.promise)
+    const loadPricingData = vi.fn()
+    mockUseAccountData.mockReturnValue({
+      enabledDisplayData: [ACCOUNT, SECOND_ACCOUNT],
+      loadAccountData,
+    })
+    mockUseModelData.mockReturnValue({
+      pricingContexts: [],
+      accountQueryStates: [],
+      isLoading: false,
+      authenticationExpired: true,
+      loadPricingData,
+    })
+    const { result } = renderHook(() => useModelListData())
+    act(() =>
+      result.current.setSelectedSourceValue(toAccountSourceValue(ACCOUNT.id)),
+    )
+    const retry = result.current.retryAfterLogin()
+    expect(loadAccountData).toHaveBeenCalledOnce()
+    act(() =>
+      result.current.setSelectedSourceValue(
+        toAccountSourceValue(SECOND_ACCOUNT.id),
+      ),
+    )
+    await act(async () => {
+      read.resolve(true)
+      await retry
+    })
+    expect(result.current.currentAccount).toEqual(SECOND_ACCOUNT)
+    expect(loadPricingData).not.toHaveBeenCalled()
+  })
+
+  it.each(["success", "failure"])(
+    "ignores an older %s after a new login retry",
+    async (outcome) => {
+      const read = createDeferred<boolean>()
+      const loadPricingData = vi.fn()
+      const loadAccountData = vi
+        .fn()
+        .mockReturnValueOnce(read.promise)
+        .mockResolvedValueOnce(true)
+      mockUseAccountData.mockReturnValue({
+        enabledDisplayData: [ACCOUNT],
+        loadAccountData,
+      })
+      mockUseModelData.mockReturnValue({
+        pricingContexts: [],
+        accountQueryStates: [],
+        isLoading: false,
+        authenticationExpired: true,
+        loadPricingData,
+      })
+      const { result } = renderHook(() => useModelListData())
+      act(() =>
+        result.current.setSelectedSourceValue(toAccountSourceValue(ACCOUNT.id)),
+      )
+      const prior = result.current.retryAfterLogin()
+      await act(async () => result.current.retryAfterLogin())
+      expect(loadPricingData).toHaveBeenCalledOnce()
+      await act(async () => {
+        read.resolve(outcome === "success")
+        await prior
+      })
+      expect(result.current.accountReadFailed).toBe(false)
+      expect(loadPricingData).toHaveBeenCalledOnce()
+    },
+  )
+
+  it.each([true, false])(
+    "discards a read when leaving and returning to the same source (success %s)",
+    async (success) => {
+      const read = createDeferred<boolean>()
+      const loadPricingData = vi.fn()
+      mockUseAccountData.mockReturnValue({
+        enabledDisplayData: [ACCOUNT, SECOND_ACCOUNT],
+        loadAccountData: () => read.promise,
+      })
+      mockUseModelData.mockReturnValue({
+        pricingContexts: [],
+        accountQueryStates: [],
+        isLoading: false,
+        authenticationExpired: true,
+        loadPricingData,
+      })
+      const { result } = renderHook(() => useModelListData())
+      const select = (id: string) =>
+        act(() =>
+          result.current.setSelectedSourceValue(toAccountSourceValue(id)),
+        )
+      select(ACCOUNT.id)
+      const retry = result.current.retryAfterLogin()
+      select(SECOND_ACCOUNT.id)
+      select(ACCOUNT.id)
+      await act(async () => {
+        read.resolve(success)
+        await retry
+      })
+      expect(result.current.currentAccount).toEqual(ACCOUNT)
+      expect(result.current.accountReadFailed).toBe(false)
+      expect(loadPricingData).not.toHaveBeenCalled()
+    },
+  )
+
+  it("keeps each favorite's new group evidence separate from untouched models on the same source", () => {
+    const context = (names: string[], group: string, ratio: number) => ({
+      account: ACCOUNT,
+      pricing: {
+        data: names.map((model_name) => ({ model_name })),
+        groupRatios: { [group]: ratio },
+        groupAccess: {
+          kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE,
+          usableGroups: [group],
+        },
+      },
+    })
+    const original = context(["first", "second", "other"], "old", 1)
+    const refreshed = [
+      context(["first"], "vip", 0.5),
+      context(["second"], "new", 1.5),
+    ]
+    mockUseModelData.mockReturnValue({
+      pricingData: null,
+      pricingContexts: [original],
+      refreshPricingContexts: refreshed,
+      accountQueryStates: [],
+      isLoading: false,
+    })
+    renderHook(() => useModelListData())
+    const rows = mockUseFilteredModels.mock.calls[0]?.[0].pricingContexts
+    expect(rows).toHaveLength(3)
+    expect(rows).toEqual(
+      expect.arrayContaining([...refreshed, context(["other"], "old", 1)]),
+    )
+    expect(original.pricing.data).toHaveLength(3)
+  })
+
+  it("does not bring back a superseded manual target after switching to another catalog", () => {
+    const context = (account: DisplaySiteData, name: string) => ({
+      account,
+      pricing: { ...SETTLED_PRICING_DATA, data: [{ model_name: name }] },
+    })
+    const manualA = { ...context(ACCOUNT, "old-a"), refreshedAt: 200 }
+    const manualB = {
+      ...context(SECOND_ACCOUNT, "current-b"),
+      refreshedAt: 200,
+    }
+    const load = (account: DisplaySiteData, time: number, refreshedAt = 200) =>
+      mockUseModelData.mockReturnValue({
+        pricingData: null,
+        pricingContexts: [context(account, "catalog")],
+        catalogTimes: new Map([[account.id, time]]),
+        refreshPricingContexts: [{ ...manualA, refreshedAt }, manualB],
+        accountQueryStates: [],
+        isLoading: false,
+      })
+    const filters = mockUseFilteredModels.getMockImplementation()?.()
+    mockUseFilteredModels.mockImplementation(({ pricingContexts }) => ({
+      ...filters,
+      filteredModels: pricingContexts.flatMap((context: typeof manualA) =>
+        context.pricing.data.map((row) => row.model_name),
+      ),
+    }))
+    load(ACCOUNT, 300)
+    const { result, rerender } = renderHook(() => useModelListData())
+    expect(result.current.favoriteModels).toEqual(["catalog", "current-b"])
+    load(SECOND_ACCOUNT, 0)
+    rerender()
+    expect(result.current.favoriteModels).toEqual(["catalog", "current-b"])
+    load(SECOND_ACCOUNT, 0, 400)
+    rerender()
+    expect(result.current.favoriteModels).toEqual([
+      "catalog",
+      "old-a",
+      "current-b",
+    ])
   })
 
   it("passes loaded model metadata into the filter pipeline", async () => {

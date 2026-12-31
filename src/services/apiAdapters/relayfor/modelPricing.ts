@@ -30,6 +30,15 @@ import {
 } from "~/services/modelPricing/pricingConstants"
 import type { PricingPlan } from "~/services/modelPricing/pricingPlan"
 
+const catalogActionPolicy = {
+  supportsGroupFiltering: false,
+  supportsAccountSummary: true,
+  supportsTokenCompatibility: false,
+  supportsCredentialVerification: true,
+  supportsBatchCredentialVerification: false,
+  supportsCliVerification: false,
+} as const
+
 const ENDPOINT_LABELS: Record<string, string> = {
   "/v1/chat/completions": "Chat Completions",
   "/v1/responses": "Responses",
@@ -297,19 +306,13 @@ export function buildRelayForPricingResponse(
       kind: MODEL_LIST_SOURCE_KINDS.USER_SCOPED,
       provider: SITE_TYPES.RELAYFOR,
       supportsPricing: true,
-      actionPolicy: {
-        supportsGroupFiltering: false,
-        supportsAccountSummary: true,
-        supportsTokenCompatibility: false,
-        supportsCredentialVerification: true,
-        supportsBatchCredentialVerification: false,
-        supportsCliVerification: false,
-      },
+      actionPolicy: catalogActionPolicy,
     },
   }
 }
 
 export const relayForModelPricing: ModelPricingCapability = {
+  actionPolicy: catalogActionPolicy,
   cacheVersion: "request-price-presence-v2",
   async updateGroup(request, model, group) {
     await updateRelayForModelGroup(request, model, group)

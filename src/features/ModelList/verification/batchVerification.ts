@@ -1,4 +1,7 @@
-import { type ModelManagementItemSource } from "~/features/ModelList/catalog/modelManagementSources"
+import {
+  type ModelManagementAccountSource,
+  type ModelManagementItemSource,
+} from "~/features/ModelList/catalog/modelManagementSources"
 import { MODEL_GROUP_ACCESS_STATES } from "~/features/ModelList/groups/groupContext"
 import {
   getModelItemKey,
@@ -47,6 +50,14 @@ export type BatchVerifyModelItem = {
   source: ModelManagementItemSource
   sourceIdentity?: ModelListSourceIdentity
   supportedEndpointTypes?: string[]
+  /** A favorite can be verified before a catalog has been selected. */
+  favorite?: {
+    offerId: string
+    group?: string
+    quotedAt?: number
+    chooseFrom?: ModelManagementAccountSource[]
+    providerName?: string
+  }
 }
 
 /**

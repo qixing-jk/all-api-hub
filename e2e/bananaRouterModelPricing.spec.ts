@@ -1062,7 +1062,7 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
       return {
         height: box.height,
         tops: Array.from(
-          card.querySelectorAll("button[aria-pressed]"),
+          card.querySelectorAll('[role="group"] > button[aria-pressed]'),
           (row) => row.getBoundingClientRect().top - box.top,
         ),
       }

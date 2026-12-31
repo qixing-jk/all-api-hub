@@ -619,6 +619,23 @@ describe("ModelDisplay", () => {
     },
   )
 
+  it("marks a favorite by its comparable model identity in the catalog", () => {
+    const model = createCalculatedModel({})
+    render(
+      <ModelDisplay
+        models={[model]}
+        verificationSummariesByKey={{}}
+        favoriteModelIds={new Set([model.comparableModelIdentity.key])}
+        onToggleFavorite={vi.fn()}
+        showEndpointTypes={false}
+        handleGroupClick={vi.fn()}
+      />,
+    )
+    expect(modelItemSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ isFavorite: true }),
+    )
+  })
+
   it("marks the selected account row while leaving other accounts unselected", () => {
     const model = createCalculatedModel({})
     render(
