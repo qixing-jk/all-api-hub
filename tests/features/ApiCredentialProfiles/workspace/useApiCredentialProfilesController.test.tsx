@@ -929,12 +929,19 @@ describe("useApiCredentialProfilesController", () => {
         promise: Promise<unknown>,
         options: { error: (error: unknown) => string },
       ) => {
-        await expect(promise).rejects.toMatchObject({
+        let rejection: unknown
+        try {
+          await promise
+        } catch (error) {
+          rejection = error
+        }
+        expect(rejection).toMatchObject({
           name: "TelemetryRefreshSnapshotError",
         })
-        expect(options.error(new Error())).toBe(
+        expect(options.error(rejection)).toBe(
           "apiCredentialProfiles:telemetry.messages.refreshFailed",
         )
+        throw rejection
       },
     )
 
