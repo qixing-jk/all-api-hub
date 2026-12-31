@@ -56,6 +56,7 @@ export const RESOURCE_FAILURE_CODES = {
 } as const
 
 export const RESOURCE_FAILURE_RECOVERY_HINTS = {
+  ConfigurationReadFailed: "configuration_read_failed",
   InteractiveVerification: "interactive_verification",
   KeyRevealPermission: "key_reveal_permission",
 } as const

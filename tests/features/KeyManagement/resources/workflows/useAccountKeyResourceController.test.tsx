@@ -54,6 +54,7 @@ const {
   trackCompleteMock,
   toastSuccessMock,
   toastWarningMock,
+  toastDismissMock,
   toastErrorMock,
 } = vi.hoisted(() => ({
   createDisplayAccountApiContextMock: vi.fn(),
@@ -61,6 +62,7 @@ const {
   trackCompleteMock: vi.fn(),
   toastSuccessMock: vi.fn(),
   toastWarningMock: vi.fn(),
+  toastDismissMock: vi.fn(),
   toastErrorMock: vi.fn(),
 }))
 
@@ -68,6 +70,7 @@ vi.mock("~/lib/notify", () => ({
   default: {
     success: toastSuccessMock,
     warning: toastWarningMock,
+    dismiss: toastDismissMock,
     error: toastErrorMock,
   },
 }))
@@ -84,18 +87,28 @@ vi.mock("~/services/productAnalytics/actions", () => ({
 }))
 
 const cleanupMocks = vi.hoisted(() => ({ prepare: vi.fn(), finish: vi.fn() }))
-vi.mock("~/services/managedSites/linkedChannelCleanup", () => ({
-  deleteWithLinkedChannelCleanup: async (
-    input: unknown,
-    deleteSource: () => Promise<void>,
-  ) => {
-    const task = input ? await cleanupMocks.prepare(input) : null
-    await deleteSource()
-    await cleanupMocks.finish(task)
+vi.mock(
+  "~/services/managedSites/linkedChannelCleanup",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("~/services/managedSites/linkedChannelCleanup")
+      >()
+    return {
+      ...actual,
+      deleteWithLinkedChannelCleanup: async (
+        input: unknown,
+        deleteSource: () => Promise<void>,
+      ) => {
+        const task = input ? await cleanupMocks.prepare(input) : null
+        await deleteSource()
+        return (await cleanupMocks.finish(task)) ?? { pendingTargetsCount: 0 }
+      },
+      prepareLinkedChannelCleanup: cleanupMocks.prepare,
+      finishLinkedChannelCleanup: cleanupMocks.finish,
+    }
   },
-  prepareLinkedChannelCleanup: cleanupMocks.prepare,
-  finishLinkedChannelCleanup: cleanupMocks.finish,
-}))
+)
 
 const createAccount = (id: string) =>
   ({
@@ -7538,4 +7551,304 @@ describe("useAccountKeyResourceController", () => {
     await act(async () => secondOpening.resolve(secondEditor))
     await waitFor(() => expect(result.current.editor).not.toBeNull())
   })
+
+  it("records source_key_unavailable when source plaintext cannot be resolved for cleanup", async () => {
+    toastSuccessMock.mockClear()
+    toastWarningMock.mockClear()
+    const account = createAccount("account-example")
+    const facts = createFacts("default", "key-secret-unavailable")
+    const scope = {
+      scopeKey: "default",
+      routeKey: "default",
+      displayName: "Default",
+      isDefault: true,
+    }
+    const deleteFn = vi.fn()
+    mockNativeResourceSession(
+      vi.fn().mockResolvedValue({
+        resolveDefaultScope: async () => scope,
+        listScopes: async () => [scope],
+        openCollection: async () => ({
+          list: async () => ({ items: [facts] }),
+          delete: deleteFn,
+        }),
+      }),
+    )
+    const { result } = renderHook(() =>
+      useAccountKeyResourceController({
+        accounts: [account],
+        selectedAccount: account.id,
+        routeParams: { accountId: account.id },
+      }),
+    )
+    await waitFor(() => expect(result.current.rows).toHaveLength(1))
+    act(() => result.current.openDelete(facts.ref))
+    await act(async () => {
+      expect(await result.current.confirmDelete(true)).toBe(false)
+    })
+    expect(deleteFn).not.toHaveBeenCalled()
+    expect(result.current.deleteState.failureContext).toEqual({
+      stage: "linked_cleanup_prepare",
+      reason: "source_key_unavailable",
+    })
+    expect(toastSuccessMock).not.toHaveBeenCalled()
+    expect(toastWarningMock).not.toHaveBeenCalled()
+  })
+
+  it("normalizes unexpected source plaintext failures before deleting", async () => {
+    const account = {
+      ...createAccount("account-example"),
+      siteType: SITE_TYPES.NEW_API,
+    }
+    const facts = {
+      ...createFacts("default", "key-secret-unexpected-failure"),
+      ref: {
+        ...createFacts("default", "key-secret-unexpected-failure").ref,
+        siteType: SITE_TYPES.NEW_API,
+      },
+      runtimeKey: { secretAvailable: true },
+    }
+    const scope = {
+      scopeKey: "default",
+      routeKey: "default",
+      displayName: "Default",
+      isDefault: true,
+    }
+    const deleteFn = vi.fn()
+    mockNativeResourceSession(
+      vi.fn().mockResolvedValue({
+        resolveDefaultScope: async () => scope,
+        listScopes: async () => [scope],
+        runtimeKey: {
+          resolve: async () => {
+            throw new Error("provider secret unavailable")
+          },
+        },
+        openCollection: async () => ({
+          list: async () => ({ items: [facts] }),
+          delete: deleteFn,
+        }),
+      }),
+    )
+    const { result } = renderHook(() =>
+      useAccountKeyResourceController({
+        accounts: [account],
+        selectedAccount: account.id,
+        routeParams: { accountId: account.id },
+      }),
+    )
+    await waitFor(() => expect(result.current.rows).toHaveLength(1))
+    act(() => result.current.openDelete(facts.ref))
+    await act(async () => {
+      expect(await result.current.confirmDelete(true)).toBe(false)
+    })
+
+    expect(deleteFn).not.toHaveBeenCalled()
+    expect(result.current.deleteState.failureContext).toEqual({
+      stage: "linked_cleanup_prepare",
+      reason: "source_key_unavailable",
+    })
+  })
+
+  it("records linked cleanup prepare failure context without deleting the source key", async () => {
+    toastSuccessMock.mockClear()
+    toastWarningMock.mockClear()
+    const {
+      LinkedChannelCleanupPrepareError,
+      LINKED_CHANNEL_CLEANUP_PREPARE_REASONS,
+    } = await import("~/services/managedSites/linkedChannelCleanup")
+    const account = {
+      ...createAccount("account-example"),
+      siteType: SITE_TYPES.NEW_API,
+    }
+    const facts = {
+      ...createFacts("default", "key-prep-fail"),
+      ref: {
+        ...createFacts("default", "key-prep-fail").ref,
+        siteType: SITE_TYPES.NEW_API,
+      },
+    }
+    const scope = {
+      scopeKey: "default",
+      routeKey: "default",
+      displayName: "Default",
+      isDefault: true,
+    }
+    const deleteFn = vi.fn()
+    mockNativeResourceSession(
+      vi.fn().mockResolvedValue({
+        resolveDefaultScope: async () => scope,
+        listScopes: async () => [scope],
+        runtimeKey: {
+          resolve: async () => ({ kind: "resolved", secret: "sk-plaintext" }),
+        },
+        openCollection: async () => ({
+          list: async () => ({ items: [facts] }),
+          delete: deleteFn,
+        }),
+      }),
+    )
+    cleanupMocks.prepare.mockRejectedValueOnce(
+      new LinkedChannelCleanupPrepareError(
+        LINKED_CHANNEL_CLEANUP_PREPARE_REASONS.PermissionDenied,
+        { code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.PermissionDenied },
+      ),
+    )
+    const { result } = renderHook(() =>
+      useAccountKeyResourceController({
+        accounts: [account],
+        selectedAccount: account.id,
+        routeParams: { accountId: account.id },
+      }),
+    )
+    await waitFor(() => expect(result.current.rows).toHaveLength(1))
+    act(() => result.current.openDelete(facts.ref))
+    await act(async () => {
+      expect(await result.current.confirmDelete(true)).toBe(false)
+    })
+    expect(deleteFn).not.toHaveBeenCalled()
+    expect(result.current.deleteState.failureContext).toEqual({
+      stage: "linked_cleanup_prepare",
+      reason: "permission_denied",
+    })
+    expect(toastSuccessMock).not.toHaveBeenCalled()
+    expect(toastWarningMock).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    {
+      pendingTargetsCount: 1,
+      pendingTaskId: "task-b",
+      siteType: SITE_TYPES.NEW_API,
+    },
+    {
+      pendingTargetsCount: 1,
+      pendingTaskId: "task-dahl",
+      siteType: SITE_TYPES.DAHL,
+    },
+    {
+      pendingTargetsCount: 1,
+      pendingTaskId: "task-dahl-anonymous",
+      siteType: SITE_TYPES.DAHL,
+      hideName: true,
+    },
+    { pendingTargetsCount: 1, siteType: SITE_TYPES.NEW_API },
+    {
+      pendingTargetsCount: 1,
+      siteType: SITE_TYPES.NEW_API,
+      hideName: true,
+    },
+    {
+      pendingTargetsCount: 1,
+      siteType: SITE_TYPES.NEW_API,
+      noToastId: true,
+    },
+    { pendingTargetsCount: 0, cleanupStatus: "unconfirmed" },
+  ])(
+    "closes the source delete with a recovery path for $pendingTargetsCount reported targets",
+    async (cleanupOutcome) => {
+      toastSuccessMock.mockClear()
+      toastWarningMock.mockClear()
+      if (cleanupOutcome.pendingTaskId)
+        toastWarningMock.mockImplementationOnce(
+          (_message, options) => options.id,
+        )
+      else if (!("noToastId" in cleanupOutcome && cleanupOutcome.noToastId))
+        toastWarningMock.mockImplementationOnce(
+          (_message, options) => options.id ?? "standalone-notice",
+        )
+      const siteType = cleanupOutcome.siteType ?? SITE_TYPES.NEW_API
+      const account = {
+        ...createAccount("account-example"),
+        siteType,
+      }
+      const facts = {
+        ...createFacts("default", "key-post-pending"),
+        ref: {
+          ...createFacts("default", "key-post-pending").ref,
+          siteType,
+        },
+      }
+      if ("hideName" in cleanupOutcome && cleanupOutcome.hideName)
+        facts.displayName = undefined as unknown as string
+      const scope = {
+        scopeKey: "default",
+        routeKey: "default",
+        displayName: "Default",
+        isDefault: true,
+      }
+      const deleteFn = vi.fn().mockResolvedValue(undefined)
+      mockNativeResourceSession(
+        vi.fn().mockResolvedValue({
+          resolveDefaultScope: async () => scope,
+          listScopes: async () => [scope],
+          runtimeKey: {
+            resolve: async () => ({ kind: "resolved", secret: "sk-plaintext" }),
+          },
+          openCollection: async () => ({
+            list: async () => ({ items: [facts] }),
+            delete: deleteFn,
+          }),
+        }),
+      )
+      cleanupMocks.prepare.mockResolvedValueOnce({ id: "task-1" })
+      cleanupMocks.finish.mockResolvedValueOnce(cleanupOutcome)
+      const { result, unmount } = renderHook(() =>
+        useAccountKeyResourceController({
+          accounts: [account],
+          selectedAccount: account.id,
+          routeParams: { accountId: account.id },
+        }),
+      )
+      await waitFor(() => expect(result.current.rows).toHaveLength(1))
+      act(() => result.current.openDelete(facts.ref))
+      await act(async () => {
+        expect(await result.current.confirmDelete(true)).toBe(true)
+      })
+      expect(deleteFn).toHaveBeenCalledOnce()
+      expect(result.current.rows).toHaveLength(0)
+      expect(result.current.deleteState.isOpen).toBe(false)
+      expect(toastSuccessMock).not.toHaveBeenCalled()
+      if (cleanupOutcome.cleanupStatus) {
+        const acknowledge = result.current.unconfirmedCleanup?.acknowledge
+        expect(acknowledge).toBeTypeOf("function")
+        act(() => acknowledge?.())
+        expect(result.current.unconfirmedCleanup).toBeNull()
+        act(() => acknowledge?.())
+        expect(result.current.unconfirmedCleanup).toBeNull()
+      } else {
+        const messageKey =
+          siteType === SITE_TYPES.DAHL
+            ? "revokedWithPending"
+            : "hideName" in cleanupOutcome && cleanupOutcome.hideName
+              ? "deletedWithPendingSimple"
+              : "deletedWithPending"
+        expect(toastWarningMock).toHaveBeenCalledWith(
+          `keyManagement:linkedCleanup.${messageKey}`,
+          expect.objectContaining({
+            id: cleanupOutcome.pendingTaskId
+              ? `linked-channel-cleanup-pending:${cleanupOutcome.pendingTaskId}`
+              : undefined,
+            duration: Infinity,
+            removeDelay: 500,
+          }),
+        )
+        if (cleanupOutcome.pendingTaskId) {
+          unmount()
+          expect(toastDismissMock).toHaveBeenCalledWith(
+            `linked-channel-cleanup-pending:${cleanupOutcome.pendingTaskId}`,
+          )
+        } else if (
+          siteType !== SITE_TYPES.DAHL &&
+          !("noToastId" in cleanupOutcome && cleanupOutcome.noToastId)
+        ) {
+          unmount()
+          expect(toastDismissMock).toHaveBeenCalledWith("standalone-notice")
+        } else {
+          unmount()
+          expect(toastDismissMock).not.toHaveBeenCalled()
+        }
+      }
+    },
+  )
 })
