@@ -178,6 +178,37 @@ describe("CLIProxyAPI native managed resources", () => {
     })
   })
 
+  it("rejects indexed cleanup when a blank slot changed before the write", async () => {
+    atIndex(atIndex(inventory, "openai-compatibility"), 0)[
+      "api-key-entries"
+    ]!.push({ "api-key": "", "proxy-url": "original" })
+    const api = await workspace()
+    const target = atIndex((await api.list()).items, 0).ref
+    const cleanup = await api.openKeyCleanup!(target)
+    atIndex(atIndex(inventory, "openai-compatibility"), 0)[
+      "api-key-entries"
+    ]![1] = { "api-key": "", "proxy-url": "changed" }
+    await expect(cleanup.remove([0])).rejects.toMatchObject({
+      failure: { code: "resource_changed" },
+    })
+    expect(writes).toEqual([])
+  })
+
+  it("rejects indexed cleanup for scalar provider resources", async () => {
+    inventory["codex-api-key"] = [
+      { "api-key": "scalar-secret", "base-url": "https://upstream.example" },
+    ]
+    const api = await workspace()
+    const target = (await api.list()).items.find((item) =>
+      item.ref.resourceId.startsWith("codex-api-key:"),
+    )!.ref
+    const cleanup = await api.openKeyCleanup!(target)
+    await expect(cleanup.remove([0])).rejects.toMatchObject({
+      failure: { code: "validation_failed" },
+    })
+    expect(writes).toEqual([])
+  })
+
   it("keeps existing and newly inserted anonymous entries with their distinct metadata", async () => {
     const row = atIndex(inventory["openai-compatibility"], 0)
     const saved = {

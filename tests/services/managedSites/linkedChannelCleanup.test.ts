@@ -1024,6 +1024,50 @@ describe("CLIProxyAPI linked cleanup readback", () => {
     expect(await getLinkedChannelCleanupTasks()).toEqual([])
   })
 
+  it("keeps newly readable collections when their first proof save fails", async () => {
+    let rows = [provider(input.key, "keep")]
+    vi.stubGlobal("fetch", async (url: URL, init: RequestInit) => {
+      const family = url.pathname.split("/").at(-1)!
+      if (init.method !== "GET") {
+        rows = [JSON.parse(String(init.body)).value]
+        return Response.json({ status: "ok" })
+      }
+      return Response.json({ [family]: family === compatibility ? rows : [] })
+    })
+    const originalSet = mocks.stored.set.bind(mocks.stored)
+    let failed = false
+    let readableSaves = 0
+    mocks.stored.set = ((key: string, value: unknown) => {
+      const hasReadableCollections =
+        Array.isArray(value) &&
+        value.some(
+          (task) =>
+            task &&
+            typeof task === "object" &&
+            Array.isArray(
+              (task as { readableCollections?: unknown }).readableCollections,
+            ) &&
+            (task as { readableCollections: unknown[] }).readableCollections
+              .length > 0,
+        )
+      if (hasReadableCollections) readableSaves++
+      if (hasReadableCollections && readableSaves === 2 && !failed) {
+        failed = true
+        throw new Error("persist proof")
+      }
+      return originalSet(key, value)
+    }) as typeof mocks.stored.set
+    try {
+      await deleteWithLinkedChannelCleanup({ ...input, source }, async () => {})
+    } finally {
+      mocks.stored.set = originalSet
+    }
+    expect(failed).toBe(true)
+    expect(await getPendingLinkedChannelCleanupTasks()).toMatchObject([
+      { readableCollections: expect.any(Array) },
+    ])
+  })
+
   it("remembers a late successful read even when a sibling fails first", async () => {
     let rows = [provider(input.key, "keep")]
     let attempt = 0
