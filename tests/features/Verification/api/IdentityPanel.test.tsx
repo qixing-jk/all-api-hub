@@ -446,13 +446,184 @@ it("reports 2/3 usable replies as partially complete with a retry beside the cou
   expect(within(first).getByRole("button", { expanded: false })).toBeVisible()
   // Fingerprint and response IDs stay behind the existing disclosure.
   expect(screen.getByRole("button", { name: "View details" })).toBeVisible()
-  // The row retry and the batch retry are both whole-batch reruns with request counts.
-  const retries = screen.getAllByRole("button", { name: /3 requests/ })
+  // The row retry and the batch retry are both whole-batch reruns. The
+  // request count is a secondary note, not the action label.
+  const retries = screen.getAllByRole("button", { name: /^Retry/ })
   expect(retries.length).toBeGreaterThanOrEqual(2)
+  expect(
+    within(summary).getByRole("button", { name: "Retry all" }),
+  ).toHaveAttribute("aria-describedby", expect.stringMatching(/.+/))
+  expect(
+    screen.getAllByText("Resends 3 requests").length,
+  ).toBeGreaterThanOrEqual(2)
   await userEvent.click(
-    within(summary).getByRole("button", { name: /Retry all/ }),
+    within(summary).getByRole("button", { name: "Retry all" }),
   )
   expect(run).toHaveBeenCalledWith(undefined)
+})
+
+it("shows the usable model result ahead of the batch count for a partial batch", async () => {
+  await show({
+    ...empty,
+    reason: IDENTITY_REASONS.Partial,
+    valid: 2,
+    errorCategory: ERRORS.Unknown,
+    dubias: {
+      status: FINGERPRINT.Partial,
+      ranking: ["gpt-5.4", "gpt-5.5"],
+    },
+    modelTrace: {
+      status: FINGERPRINT.Partial,
+      ranking: ["gpt-5.4", "gpt-5.5"],
+    },
+    requests: [1, 2, 3].map((sample) => ({
+      sample,
+      failed: sample === 2,
+      valid: sample !== 2,
+      latencyMs: 120,
+      message: sample === 2 ? "Slow down" : "101, 1, 1",
+      input: exchangeInput,
+      output:
+        sample === 2
+          ? { status: 429, body: "Slow down" }
+          : { status: 200, body: { text: "101, 1, 1" } },
+    })),
+  })
+  const summary = screen.getByRole("status")
+  expect(summary).toHaveAttribute("data-batch-state", "partial")
+  // The model result is the primary line; title and count are secondary.
+  expect(summary).toHaveTextContent("Both libraries point to gpt-5.4")
+  expect(summary).toHaveTextContent(/Partially complete · Valid replies 2 \/ 3/)
+  // The first paragraph is the result, not the batch title.
+  expect(summary.querySelector("p")).toHaveTextContent(
+    "Both libraries point to gpt-5.4",
+  )
+})
+
+it("prefers the partial result's ranking over the count and retry control", async () => {
+  await show({
+    ...empty,
+    reason: IDENTITY_REASONS.Partial,
+    valid: 2,
+    dubias: {
+      status: FINGERPRINT.Partial,
+      ranking: ["gpt-5.4", "gpt-5.5"],
+    },
+    modelTrace: { status: FINGERPRINT.Unavailable },
+    requests: [
+      {
+        sample: 1,
+        failed: true,
+        valid: false,
+        latencyMs: 120,
+        message: "Slow down",
+        input: exchangeInput,
+        output: { status: 429, body: "Slow down" },
+      },
+      {
+        sample: 2,
+        failed: false,
+        valid: true,
+        latencyMs: 130,
+        message: "101, 1, 1",
+        input: exchangeInput,
+        output: { status: 200, body: { text: "101, 1, 1" } },
+      },
+      {
+        sample: 3,
+        failed: false,
+        valid: true,
+        latencyMs: 140,
+        message: "101, 1, 1",
+        input: exchangeInput,
+        output: { status: 200, body: { text: "101, 1, 1" } },
+      },
+    ],
+  })
+  const summary = screen.getByRole("status")
+  // Single-library ranking: closest reference, not both-library agreement.
+  expect(summary.querySelector("p")).toHaveTextContent(
+    "Closest reference: gpt-5.4",
+  )
+  expect(summary).toHaveTextContent(
+    en.verifyDialog.tools.identity.batchPartialResultHint
+      .replace("{{valid}}", "2")
+      .replace("{{total}}", "3"),
+  )
+})
+
+it("keeps the batch title primary when a partial batch has no ranking", async () => {
+  await show({
+    ...empty,
+    reason: IDENTITY_REASONS.Partial,
+    valid: 2,
+    dubias: { status: FINGERPRINT.Partial },
+    modelTrace: { status: FINGERPRINT.Partial },
+    requests: [1, 2, 3].map((sample) => ({
+      sample,
+      failed: sample === 2,
+      valid: sample !== 2,
+      latencyMs: 120,
+      message: sample === 2 ? "Slow down" : "101, 1, 1",
+      input: exchangeInput,
+      output:
+        sample === 2
+          ? { status: 429, body: "Slow down" }
+          : { status: 200, body: { text: "101, 1, 1" } },
+    })),
+  })
+  const summary = screen.getByRole("status")
+  expect(summary.querySelector("p")).toHaveTextContent("Partially complete")
+  expect(summary).toHaveTextContent("Valid replies 2 / 3")
+})
+
+it("reports a partial similarity exploration's closest ranking", async () => {
+  await show(
+    {
+      ...empty,
+      reason: IDENTITY_REASONS.Partial,
+      valid: 2,
+      dubias: {
+        status: FINGERPRINT.Partial,
+        ranking: ["gpt-5.4", "gpt-5.5"],
+      },
+      modelTrace: { status: FINGERPRINT.Partial },
+      requests: [
+        {
+          sample: 1,
+          failed: true,
+          valid: false,
+          latencyMs: 120,
+          message: "Slow down",
+          input: exchangeInput,
+          output: { status: 429, body: "Slow down" },
+        },
+        {
+          sample: 2,
+          failed: false,
+          valid: true,
+          latencyMs: 130,
+          message: "101, 1, 1",
+          input: exchangeInput,
+          output: { status: 200, body: { text: "101, 1, 1" } },
+        },
+        {
+          sample: 3,
+          failed: false,
+          valid: true,
+          latencyMs: 140,
+          message: "101, 1, 1",
+          input: exchangeInput,
+          output: { status: 200, body: { text: "101, 1, 1" } },
+        },
+      ],
+    },
+    MODE.Explore,
+  )
+  // The explore body shows the closest reference instead of only the count.
+  expect(screen.getByRole("status")).toHaveTextContent(
+    /Closest reference: gpt-5\.4/,
+  )
 })
 
 it("reports no usable reply as needing retry and keeps HTTP 200 replies apart from transfer failures", async () => {
@@ -657,7 +828,7 @@ it("reruns a similarity exploration with the same mode from the evidence", async
     },
     MODE.Explore,
   )
-  await userEvent.click(screen.getByRole("button", { name: /Retry check/ }))
+  await userEvent.click(screen.getByRole("button", { name: "Retry" }))
   expect(run).toHaveBeenCalledWith(MODE.Explore)
 })
 

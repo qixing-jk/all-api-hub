@@ -396,11 +396,16 @@ test("model authenticity is opt-in and ties findings to observed signals", async
     await expect(details).toBeVisible()
     const mixed = detail.locator("[data-verification-message]")
     await expect(mixed).toHaveAttribute("data-batch-state", "partial")
-    await expect(mixed).toContainText("部分完成")
-    await expect(mixed).toContainText("有效回答 2 / 3")
-    // The mixed batch offers a whole-batch retry; it must resend exactly 3.
-    const mixedRetry = mixed.getByRole("button", { name: /重试全部/ })
+    // The usable model result is primary; the batch status and count are secondary.
+    await expect(mixed).toContainText("两库均指向 gpt-5.4")
+    await expect(mixed).toContainText("部分完成 · 有效回答 2 / 3")
+    // Retry copy names the action; the request count is a secondary note.
+    const mixedRetry = mixed.getByRole("button", {
+      name: "重试全部",
+      exact: true,
+    })
     await expect(mixedRetry).toBeVisible()
+    await expect(mixed).toContainText("会重新发送 3 次请求")
     // The 429 reply is classified as a transfer failure and opens by default.
     const failedRow = detail.getByRole("region", {
       name: "请求 2",
@@ -411,14 +416,25 @@ test("model authenticity is opt-in and ties findings to observed signals", async
     ).toBe(1)
     await expect(failedRow).toContainText("传输失败")
     await capture("partial-failure")
+    await showMobileDetails()
+    await expect(mixed).toContainText("两库均指向 gpt-5.4")
+    await capture("mobile-partial-failure")
+    expect(
+      await detail.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
+    ).toBe(true)
+    await page.setViewportSize(DESKTOP)
     expect(generations).toBe(beforeMixed + 3)
     await mixedRetry.click()
     await expect.poll(() => generations).toBe(beforeMixed + 6)
     await expect(mixed).toHaveAttribute("data-batch-state", "partial")
     expect(generations).toBe(beforeMixed + 6)
-    // The row retry also reruns the whole batch, and its label says so.
-    const rowRetry = failedRow.getByRole("button", { name: /重试检测/ })
+    // The row retry also reruns the whole batch, with the same secondary note.
+    const rowRetry = failedRow.getByRole("button", {
+      name: "重试",
+      exact: true,
+    })
     await expect(rowRetry).toBeVisible()
+    await expect(failedRow).toContainText("会重新发送 3 次请求")
     await rowRetry.click()
     await expect.poll(() => generations).toBe(beforeMixed + 9)
     await expect(mixed).toHaveAttribute("data-batch-state", "partial")

@@ -82,22 +82,29 @@ export function IdentityRequestRows({
                 explanation ? (
                   <div className="flex flex-wrap items-start justify-between gap-x-density-3 gap-y-density-2 text-xs leading-relaxed text-muted-foreground">
                     <p className="min-w-0 flex-1">{explanation}</p>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="shrink-0"
-                      leftIcon={
-                        <RefreshCw aria-hidden="true" className="size-3.5" />
-                      }
-                      disabled={!canRun}
-                      onClick={onRetry}
-                      data-identity-row-retry=""
-                    >
-                      {t("verifyDialog.tools.identity.retryRequest", {
-                        total: IDENTITY_SAMPLE_COUNT,
-                      })}
-                    </Button>
+                    <div className="flex shrink-0 flex-wrap items-center justify-end gap-x-density-2 gap-y-density-1">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        leftIcon={
+                          <RefreshCw aria-hidden="true" className="size-3.5" />
+                        }
+                        disabled={!canRun}
+                        onClick={onRetry}
+                        title={t("verifyDialog.tools.identity.retryNote", {
+                          total: IDENTITY_SAMPLE_COUNT,
+                        })}
+                        data-identity-row-retry=""
+                      >
+                        {t("verifyDialog.tools.identity.retryRequest")}
+                      </Button>
+                      <span className="text-xs text-muted-foreground">
+                        {t("verifyDialog.tools.identity.retryNote", {
+                          total: IDENTITY_SAMPLE_COUNT,
+                        })}
+                      </span>
+                    </div>
                   </div>
                 ) : undefined
               }

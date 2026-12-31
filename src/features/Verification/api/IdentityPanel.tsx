@@ -46,6 +46,7 @@ export function IdentityPanel({
     batchTitle,
     batchCount,
     batchSummary,
+    batchResult,
     batchNote,
     batchHint,
     status,
@@ -197,6 +198,7 @@ export function IdentityPanel({
                   batch={batch}
                   title={batchTitle}
                   count={batchCount}
+                  result={batchResult}
                   summary={batchSummary}
                   note={batchNote}
                   hint={batchHint}
@@ -204,7 +206,8 @@ export function IdentityPanel({
                   retry={
                     (partial || retry) && canRun
                       ? {
-                          label: t("verifyDialog.tools.identity.retryAll", {
+                          label: t("verifyDialog.tools.identity.retryAll"),
+                          note: t("verifyDialog.tools.identity.retryNote", {
                             total: TOTAL,
                           }),
                           onRetry: retryBatch,

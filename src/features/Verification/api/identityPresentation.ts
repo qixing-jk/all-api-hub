@@ -46,7 +46,21 @@ export function getIdentityPresentation(
   const showExploration = unsupported || exploring
   const banks = report && getFingerprintAvailability(report)
   const covered = report?.reason === REASON.Covered
-  const lead = exploring && report?.candidate
+  // A partial batch still yields usable rankings from the libraries. Prefer
+  // that model result over the batch count and retry controls when present.
+  const ranking = (() => {
+    if (!report || report.valid === 0) return
+    const dubiasTop = report.dubias.ranking?.[0]
+    const modelTraceTop = report.modelTrace.ranking?.[0]
+    const model = dubiasTop ?? modelTraceTop
+    if (!model) return
+    return {
+      model,
+      agreed: Boolean(
+        dubiasTop && modelTraceTop && dubiasTop === modelTraceTop,
+      ),
+    }
+  })()
   const pass = !exploring && overall === VERDICT.Pass
   const suspect = !exploring && overall === VERDICT.Suspect
   const sampling = getIdentityBatch(report)
@@ -62,6 +76,17 @@ export function getIdentityPresentation(
       ? sampling
       : undefined
   const partial = batch?.state === IDENTITY_BATCH_STATES.Partial
+  // A partial batch (or a partial similarity probe) with usable replies still
+  // has a model result from the libraries' rankings.
+  const partialRanking =
+    (partial || (exploring && report?.reason === REASON.Partial)) &&
+    report &&
+    report.valid > 0
+      ? ranking
+      : undefined
+  const lead = exploring
+    ? (report?.candidate ?? partialRanking?.model)
+    : undefined
   const retry = batch?.state === IDENTITY_BATCH_STATES.Retry
   // A usable reply proves the service answered, so one failed sample stays part
   // of a partial batch instead of becoming a whole-check outage. A batch with
@@ -143,9 +168,17 @@ export function getIdentityPresentation(
           return t("verifyDialog.tools.identity.retryHint")
       }
     }
+    if (exploring && partialRanking)
+      return partialRanking.agreed
+        ? t("verifyDialog.tools.identity.agree", {
+            model: partialRanking.model,
+          })
+        : t("verifyDialog.tools.identity.closest", {
+            model: partialRanking.model,
+          })
     if (report?.reason) return reasons[report.reason]
     if (exploring) {
-      if (!lead) return t("verifyDialog.tools.identity.unknown")
+      if (!report || !lead) return t("verifyDialog.tools.identity.unknown")
       return report.dubias.candidate && report.modelTrace.candidate
         ? t("verifyDialog.tools.identity.agree", { model: lead })
         : t("verifyDialog.tools.identity.closest", { model: lead })
@@ -156,15 +189,27 @@ export function getIdentityPresentation(
       })
     if (report) return t("verifyDialog.tools.identity.pass")
   }
+  const batchResult = partialRanking
+    ? partialRanking.agreed
+      ? t("verifyDialog.tools.identity.batchPartialResultAgree", {
+          model: partialRanking.model,
+        })
+      : t("verifyDialog.tools.identity.batchPartialResultClosest", {
+          model: partialRanking.model,
+        })
+    : undefined
+  const partialHint = partial
+    ? batch.hasNoncompliant && !batch.hasTransport
+      ? t("verifyDialog.tools.identity.batchNoncompliantHint")
+      : t("verifyDialog.tools.identity.batchPartialHint")
+    : undefined
   const batchSummary = !batch
     ? undefined
-    : partial && batch.hasNoncompliant && !batch.hasTransport
-      ? t("verifyDialog.tools.identity.batchNoncompliantHint")
-      : partial
-        ? t("verifyDialog.tools.identity.batchPartialHint")
-        : retry
-          ? (summary() ?? t("verifyDialog.tools.identity.batchRetryHint"))
-          : (summary() ?? t("verifyDialog.tools.identity.batchPassedHint"))
+    : partial
+      ? partialHint
+      : retry
+        ? (summary() ?? t("verifyDialog.tools.identity.batchRetryHint"))
+        : (summary() ?? t("verifyDialog.tools.identity.batchPassedHint"))
   const status = failure
     ? PROBE.Fail
     : pass
@@ -195,13 +240,22 @@ export function getIdentityPresentation(
         })
       : undefined,
     batchSummary: !idle && !running ? batchSummary : undefined,
+    // A partial batch shows its usable model result ahead of the count/retry.
+    batchResult: !idle && !running ? batchResult : undefined,
     // A mixed batch needs the reminder that a 200 reply can still be unusable.
     batchNote: batch?.hasNoncompliant
       ? t("verifyDialog.tools.identity.batchNoteHttp200")
       : undefined,
     /** The same limitation shown with an inconclusive verdict. */
     batchHint:
-      batch && suspect ? t("verifyDialog.tools.identity.limit") : undefined,
+      batchResult && batch
+        ? t("verifyDialog.tools.identity.batchPartialResultHint", {
+            valid: batch.valid,
+            total: batch.total,
+          })
+        : batch && suspect
+          ? t("verifyDialog.tools.identity.limit")
+          : undefined,
     status,
     label,
     summary: !idle && !running && !batch ? summary() : undefined,
