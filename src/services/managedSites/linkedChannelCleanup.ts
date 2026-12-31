@@ -81,6 +81,8 @@ export type LinkedChannelCleanupTask = {
     name: string
     /** Literal unselected slots from a native write, including duplicate blanks. */
     retainedSlotHashes?: string[]
+    /** Literal selected slots, released only after fresh removal confirmation. */
+    removalSlotHashes?: string[]
   }[]
   sourceDeleted: boolean
 }
@@ -147,15 +149,77 @@ export async function deleteWithLinkedChannelCleanup(
 }
 
 /** Upsert one task without losing updates from another extension context. */
-async function saveTask(task: LinkedChannelCleanupTask, remove = false) {
+async function saveTask(
+  task: LinkedChannelCleanupTask,
+  proof?: {
+    ref: ManagedResourceRef
+    retainedSlotHashes?: string[]
+    removalSlotHashes?: string[]
+  },
+) {
   await withExtensionStorageWriteLock(
     LINKED_CHANNEL_CLEANUP_STORAGE_KEY,
     async () => {
-      const tasks = (await getLinkedChannelCleanupTasks()).filter(
-        (item) => item.id !== task.id,
+      const tasks = await getLinkedChannelCleanupTasks()
+      const previous = tasks.find((item) => item.id === task.id)
+      // A sibling cleanup can update proof while this task waits for its resource.
+      for (const target of task.targets) {
+        const saved = previous?.targets.find(
+          (item) =>
+            getManagedResourceRefKey(item.ref) ===
+            getManagedResourceRefKey(target.ref),
+        )
+        if (saved) {
+          target.retainedSlotHashes = saved.retainedSlotHashes
+          target.removalSlotHashes = saved.removalSlotHashes
+        }
+        if (
+          proof &&
+          getManagedResourceRefKey(target.ref) ===
+            getManagedResourceRefKey(proof.ref)
+        ) {
+          target.retainedSlotHashes = proof.retainedSlotHashes
+          target.removalSlotHashes = proof.removalSlotHashes
+        }
+      }
+      await storage.set(LINKED_CHANNEL_CLEANUP_STORAGE_KEY, [
+        ...tasks.filter((item) => item.id !== task.id),
+        task,
+      ])
+    },
+  )
+}
+
+/** Confirmed removals release only matching literal slots on the same resource. */
+async function completeTarget(
+  task: LinkedChannelCleanupTask,
+  target: LinkedChannelCleanupTask["targets"][number],
+) {
+  await withExtensionStorageWriteLock(
+    LINKED_CHANNEL_CLEANUP_STORAGE_KEY,
+    async () => {
+      const tasks = await getLinkedChannelCleanupTasks()
+      const identity = getManagedResourceRefKey(target.ref)
+      for (const pending of tasks) {
+        if (pending.id === task.id) {
+          pending.targets = pending.targets.filter(
+            (item) => getManagedResourceRefKey(item.ref) !== identity,
+          )
+          task.targets = pending.targets
+          continue
+        }
+        for (const sibling of pending.targets) {
+          if (getManagedResourceRefKey(sibling.ref) !== identity) continue
+          for (const hash of target.removalSlotHashes ?? []) {
+            const index = sibling.retainedSlotHashes?.indexOf(hash) ?? -1
+            if (index >= 0) sibling.retainedSlotHashes!.splice(index, 1)
+          }
+        }
+      }
+      await storage.set(
+        LINKED_CHANNEL_CLEANUP_STORAGE_KEY,
+        tasks.filter((item) => item.id !== task.id || item.targets.length),
       )
-      if (!remove) tasks.push(task)
-      await storage.set(LINKED_CHANNEL_CLEANUP_STORAGE_KEY, tasks)
     },
   )
 }
@@ -456,10 +520,12 @@ function createCleanupProof(
   comparisonType: ManagedSiteType | AccountSiteType,
 ): NonNullable<ResourceOperationOptions["linkedKeyCleanupProof"]> {
   return {
-    async retainSlots(keys) {
-      if (!keys.length) return
-      target.retainedSlotHashes = await Promise.all(keys.map(hashLiteralKey))
-      await saveTask(task)
+    async retainSlots(keys, removedKeys) {
+      await saveTask(task, {
+        ref: target.ref,
+        retainedSlotHashes: await Promise.all(keys.map(hashLiteralKey)),
+        removalSlotHashes: await Promise.all(removedKeys.map(hashLiteralKey)),
+      })
     },
     async verifySlots(keys) {
       if (!target.retainedSlotHashes) return
@@ -580,12 +646,19 @@ async function cleanTarget(
       (current.removeWholeChannel ?? indices.length === current.keys.length)
     // A mandatory fresh read supersedes even a locked NotFound if the row returns.
     let failure: unknown
+    const previousProof = {
+      ref,
+      retainedSlotHashes: target.retainedSlotHashes,
+      removalSlotHashes: target.removalSlotHashes,
+    }
     try {
       const result = await withCleanupContext((options) =>
         removeWholeChannel
           ? workspace.delete(ref, options)
           : current.remove(indices, options),
       )
+      if (proof && result.outcome === MANAGED_SITE_MUTATION_OUTCOMES.Rejected)
+        await saveTask(task, previousProof)
       if (
         result.outcome === MANAGED_SITE_MUTATION_OUTCOMES.Succeeded &&
         !workspace.cleanupSuccessRequiresReadback
@@ -677,14 +750,21 @@ export async function runLinkedChannelCleanup(
           try {
             await withExtensionStorageWriteLock(
               `linked-channel-cleanup-resource:${getManagedResourceRefKey(target.ref)}`,
-              () => cleanTarget(workspace, task, target),
+              async () => {
+                const latest = (await getLinkedChannelCleanupTasks()).find(
+                  (item) => item.id === task.id,
+                )
+                const current = latest?.targets.find(
+                  (item) =>
+                    getManagedResourceRefKey(item.ref) ===
+                    getManagedResourceRefKey(target.ref),
+                )
+                if (!latest || !current) return
+                task = latest
+                await cleanTarget(workspace, task, current)
+                await completeTarget(task, current)
+              },
             )
-            task.targets = task.targets.filter(
-              (item) =>
-                getManagedResourceRefKey(item.ref) !==
-                getManagedResourceRefKey(target.ref),
-            )
-            await saveTask(task, task.targets.length === 0)
           } catch {
             /* Keep the exact pending target for an explicit retry. */
           }

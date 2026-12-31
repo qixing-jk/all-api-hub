@@ -151,10 +151,18 @@ async function mutateUnlocked(
       const siblings = list.filter(
         (item) => item.id === original.id && item !== matched,
       )
-      await options.linkedKeyCleanupProof.retainSlots([
-        ...siblings.flatMap(cliProxyApiKeys),
-        ...(next ? cliProxyApiKeys(next) : []),
-      ])
+      const retained = next ? cliProxyApiKeys(next) : []
+      const unmatched = [...retained]
+      const removed = cliProxyApiKeys(original).filter((key) => {
+        const index = unmatched.indexOf(key)
+        if (index < 0) return true
+        unmatched.splice(index, 1)
+        return false
+      })
+      await options.linkedKeyCleanupProof.retainSlots(
+        [...siblings.flatMap(cliProxyApiKeys), ...retained],
+        removed,
+      )
     }
     options?.signal?.throwIfAborted()
     dispatched = true

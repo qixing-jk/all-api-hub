@@ -55,7 +55,10 @@ export type ResourceOperationOptions = NativeOperationOptions & {
       targetResourceId?: string,
     ): Promise<void>
     /** Record the unselected slots from the locked write plan before dispatch. */
-    retainSlots(keys: readonly string[]): Promise<void>
+    retainSlots(
+      keys: readonly string[],
+      removedKeys: readonly string[],
+    ): Promise<void>
     /** Check the complete group, even when its old locator no longer resolves. */
     verifySlots(keys: readonly string[]): Promise<void>
   }

@@ -866,6 +866,75 @@ describe("CLIProxyAPI linked cleanup readback", () => {
   const raw = "target-secret"
 
   it.each([
+    { status: 400, duplicates: false },
+    { status: 503, duplicates: false },
+    { status: 400, duplicates: true },
+    { status: 503, duplicates: true },
+  ])(
+    "retries a cleanup after its $status write and successful removal of a retained credential ($duplicates)",
+    async ({ status, duplicates }) => {
+      const otherKey = "sk-second-secret"
+      const original = duplicates
+        ? [provider(input.key, otherKey, otherKey, "", "keep", "")]
+        : [provider(input.key, otherKey)]
+      let rows = original
+      let rejectNext = true
+      const writes: string[] = []
+      vi.stubGlobal("fetch", async (url: URL, init: RequestInit) => {
+        const family = url.pathname.split("/").at(-1)!
+        if (init.method === "GET")
+          return Response.json({
+            [family]: family === compatibility ? rows : [],
+          })
+        writes.push(init.method!)
+        if (rejectNext) {
+          rejectNext = false
+          return Response.json({}, { status })
+        }
+        if (init.method === "DELETE") rows = []
+        else rows = [JSON.parse(String(init.body)).value]
+        return Response.json({ status: "ok" })
+      })
+      await deleteWithLinkedChannelCleanup({ ...input, source }, async () => {})
+      expect(rows).toEqual(original)
+      const firstPending = await getPendingLinkedChannelCleanupTasks()
+      expect(firstPending).toHaveLength(1)
+      const firstTarget = atIndex(atIndex(firstPending, 0).targets, 0)
+      if (status === 400) {
+        expect(firstTarget.retainedSlotHashes).toBeUndefined()
+        expect(firstTarget.removalSlotHashes).toBeUndefined()
+      } else {
+        expect(firstTarget.retainedSlotHashes).toHaveLength(duplicates ? 5 : 1)
+        expect(firstTarget.removalSlotHashes).toHaveLength(1)
+      }
+
+      await deleteWithLinkedChannelCleanup(
+        {
+          ...input,
+          key: otherKey,
+          source: { ...source, ref: { ...source.ref, resourceId: "8" } },
+        },
+        async () => {},
+      )
+      expect(rows).toEqual(
+        duplicates
+          ? [provider(input.key, "", "keep", "")]
+          : [provider(input.key)],
+      )
+      const pending = await getPendingLinkedChannelCleanupTasks()
+      expect(pending).toHaveLength(1)
+      await runLinkedChannelCleanup(atIndex(pending, 0))
+      expect(rows).toEqual(duplicates ? [provider("", "keep", "")] : [])
+      expect(writes).toEqual([
+        "PATCH",
+        "PATCH",
+        duplicates ? "PATCH" : "DELETE",
+      ])
+      expect(await getLinkedChannelCleanupTasks()).toEqual([])
+    },
+  )
+
+  it.each([
     [SITE_TYPES.NEW_API, raw, input.key, true],
     [SITE_TYPES.NEW_API, input.key, raw, true],
     [SITE_TYPES.SUB2API, raw, input.key, false],

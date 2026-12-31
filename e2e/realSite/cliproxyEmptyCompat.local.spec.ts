@@ -15,6 +15,7 @@ import type { LinkedChannelCleanupTask } from "~/services/managedSites/linkedCha
 import { test as base, expect } from "~~/e2e/fixtures/extensionTest"
 import {
   createStoredAccount,
+  createStubApiToken,
   forceExtensionLanguage,
   seedStoredAccounts,
   seedUserPreferences,
@@ -858,4 +859,142 @@ for (const scenario of scenarios) {
       await expect(retry).toHaveCount(0)
     },
   )
+}
+
+for (const status of [400, 503]) {
+  test(`linked cleanup retries after ${status} and another source deletion`, async ({
+    page,
+    context,
+    extensionId,
+    local: { origin, adminToken },
+  }, info) => {
+    const secondKey = "sk-second-token"
+    const endpoint = origin + "/v0/management/" + compatibility
+    const headers = { Authorization: "Bearer " + adminToken }
+    const original = [provider([key, { "api-key": secondKey }])]
+    test.setTimeout(120_000)
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await forceExtensionLanguage(page, "zh-CN")
+    await stubLlmMetadataIndex(context)
+    const worker = await getServiceWorker(context)
+    await seedStoredAccounts(worker, [createStoredAccount()])
+    await seedUserPreferences(worker, {
+      managedSiteType: SITE_TYPES.CLI_PROXY_API,
+      cliProxyApi: { baseUrl: origin, adminToken },
+    })
+    await stubNewApiSiteRoutes(context, {
+      initialTokens: [
+        createStubApiToken({ id: 1, key: "existing-token", name: "Cleanup A" }),
+        createStubApiToken({ id: 2, key: "second-token", name: "Cleanup B" }),
+      ],
+    })
+    const read = async () => {
+      const response = await context.request.get(endpoint, { headers })
+      expect(response.status()).toBe(200)
+      return ((await response.json())[compatibility] ??
+        []) as CliProxyApiProvider[]
+    }
+    const seeded = await context.request.put(endpoint, {
+      headers,
+      data: original,
+    })
+    expect(seeded.status()).toBe(200)
+    expect(await read()).toMatchObject([
+      provider([key, { "api-key": secondKey }]),
+    ])
+    const writes: string[] = []
+    await context.route(endpoint + "**", async (route) => {
+      const method = route.request().method()
+      if (method === "GET") return route.continue()
+      writes.push(method)
+      if (writes.length === 1) return route.fulfill({ status })
+      const response = await route.fetch({ maxRedirects: 0 })
+      expect(response.status()).toBe(200)
+      await route.fulfill({ response })
+    })
+    const tasks = async () => {
+      const raw = await getPlasmoStorageRawValue<string>(
+        worker,
+        LINKED_CHANNEL_CLEANUP_STORAGE_KEY,
+      )
+      return (raw ? JSON.parse(raw) : []) as LinkedChannelCleanupTask[]
+    }
+    const waitForCleanup = () =>
+      expect
+        .poll(() =>
+          page.evaluate(async () =>
+            (await navigator.locks.query()).held?.some((lock) =>
+              lock.name?.startsWith("linked-channel-cleanup:"),
+            ),
+          ),
+        )
+        .toBe(false)
+    await page.goto(
+      "chrome-extension://" +
+        extensionId +
+        "/" +
+        OPTIONS_PAGE_PATH +
+        "#keys?accountId=e2e-account-1",
+    )
+    await waitForExtensionRoot(page)
+    const removeSource = async (id: number) => {
+      const row = page.locator(`[data-resource-id="${id}"]`)
+      await row.getByRole("button", { name: "删除密钥", exact: true }).click()
+      await expect(
+        page.getByRole("checkbox", {
+          name: "同时清理当前管理站点中的关联渠道",
+        }),
+      ).toBeChecked()
+      await page
+        .getByTestId(KEY_MANAGEMENT_TEST_IDS.nativeDeleteConfirmButton)
+        .click()
+      await expect(row).toHaveCount(0)
+      await waitForCleanup()
+    }
+    await removeSource(1)
+    await expect.poll(async () => (await tasks()).length).toBe(1)
+    expect(await read()).toMatchObject([
+      provider([key, { "api-key": secondKey }]),
+    ])
+    const retry = page.getByRole("button", { name: "重试清理", exact: true })
+    await expect(retry).toBeVisible()
+    await page.screenshot({
+      path: info.outputPath("first-pending.png"),
+      animations: "disabled",
+    })
+    await removeSource(2)
+    expect(await read()).toMatchObject([provider([key])])
+    await expect.poll(async () => (await tasks()).length).toBe(1)
+    await page.reload()
+    await waitForExtensionRoot(page)
+    await expect(page.getByText("暂无密钥数据", { exact: true })).toBeVisible()
+    await expect(retry).toBeVisible()
+    await page.screenshot({
+      path: info.outputPath("before-retry.png"),
+      animations: "disabled",
+    })
+    await retry.click()
+    await waitForCleanup()
+    await page.reload()
+    await waitForExtensionRoot(page)
+    const pending = await tasks()
+    const remaining = await read()
+    await page.screenshot({
+      path: info.outputPath("after-retry.png"),
+      animations: "disabled",
+    })
+    console.log(
+      "SIBLING CLEANUP",
+      JSON.stringify({
+        status,
+        writes,
+        pending: pending.length,
+        remainingProviders: remaining.length,
+      }),
+    )
+    expect(writes).toEqual(["PATCH", "PATCH", "DELETE"])
+    expect(remaining).toEqual([])
+    expect(pending).toEqual([])
+    await expect(retry).toHaveCount(0)
+  })
 }
