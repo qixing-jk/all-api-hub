@@ -77,22 +77,12 @@ const linkedCleanupPrepareFailureMessage = (
   switch (reason) {
     case LINKED_CHANNEL_CLEANUP_PREPARE_REASONS.InteractiveVerification:
       return t(
-        isDahlRevocation
-          ? "keyManagement:linkedCleanup.prepareFailed.interactiveVerificationRevocation"
-          : "keyManagement:linkedCleanup.prepareFailed.interactiveVerification",
+        "keyManagement:linkedCleanup.prepareFailed.interactiveVerification",
       )
     case LINKED_CHANNEL_CLEANUP_PREPARE_REASONS.PermissionDenied:
-      return t(
-        isDahlRevocation
-          ? "keyManagement:linkedCleanup.prepareFailed.permissionDeniedRevocation"
-          : "keyManagement:linkedCleanup.prepareFailed.permissionDenied",
-      )
+      return t("keyManagement:linkedCleanup.prepareFailed.permissionDenied")
     case LINKED_CHANNEL_CLEANUP_PREPARE_REASONS.AuthenticationFailed:
-      return t(
-        isDahlRevocation
-          ? "keyManagement:linkedCleanup.prepareFailed.authenticationFailedRevocation"
-          : "keyManagement:linkedCleanup.prepareFailed.authenticationFailed",
-      )
+      return t("keyManagement:linkedCleanup.prepareFailed.authenticationFailed")
     case LINKED_CHANNEL_CLEANUP_PREPARE_REASONS.Unsupported:
       return t("keyManagement:linkedCleanup.prepareFailed.unsupported")
     case LINKED_CHANNEL_CLEANUP_PREPARE_REASONS.ConfigurationUnavailable:
@@ -108,11 +98,7 @@ const linkedCleanupPrepareFailureMessage = (
         "keyManagement:linkedCleanup.prepareFailed.configurationUnavailable",
       )
     case LINKED_CHANNEL_CLEANUP_PREPARE_REASONS.SaveFailed:
-      return t(
-        isDahlRevocation
-          ? "keyManagement:linkedCleanup.prepareFailed.saveFailedRevocation"
-          : "keyManagement:linkedCleanup.prepareFailed.saveFailed",
-      )
+      return t("keyManagement:linkedCleanup.prepareFailed.saveFailed")
     case LINKED_CHANNEL_CLEANUP_PREPARE_REASONS.SourceKeyUnavailable:
       return t("keyManagement:linkedCleanup.prepareFailed.sourceKeyUnavailable")
     default:

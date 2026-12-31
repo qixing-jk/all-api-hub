@@ -7738,6 +7738,11 @@ describe("useAccountKeyResourceController", () => {
       siteType: SITE_TYPES.NEW_API,
       hideName: true,
     },
+    {
+      pendingTargetsCount: 1,
+      siteType: SITE_TYPES.NEW_API,
+      noToastId: true,
+    },
     { pendingTargetsCount: 0, cleanupStatus: "unconfirmed" },
   ])(
     "closes the source delete with a recovery path for $pendingTargetsCount reported targets",
@@ -7748,7 +7753,7 @@ describe("useAccountKeyResourceController", () => {
         toastWarningMock.mockImplementationOnce(
           (_message, options) => options.id,
         )
-      else
+      else if (!("noToastId" in cleanupOutcome && cleanupOutcome.noToastId))
         toastWarningMock.mockImplementationOnce(
           (_message, options) => options.id ?? "standalone-notice",
         )
@@ -7833,9 +7838,15 @@ describe("useAccountKeyResourceController", () => {
           expect(toastDismissMock).toHaveBeenCalledWith(
             `linked-channel-cleanup-pending:${cleanupOutcome.pendingTaskId}`,
           )
-        } else if (siteType !== SITE_TYPES.DAHL) {
+        } else if (
+          siteType !== SITE_TYPES.DAHL &&
+          !("noToastId" in cleanupOutcome && cleanupOutcome.noToastId)
+        ) {
           unmount()
           expect(toastDismissMock).toHaveBeenCalledWith("standalone-notice")
+        } else {
+          unmount()
+          expect(toastDismissMock).not.toHaveBeenCalled()
         }
       }
     },
