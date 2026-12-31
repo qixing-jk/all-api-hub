@@ -28,7 +28,7 @@ const BAD_REQUEST = 400
 
 /** Only generation probes carry a mode. Match the actual failed request, never a draft. */
 function isResponsesOnlyFailure(result: ApiVerificationProbeResult) {
-  const { input, summary } = result
+  const { input, output, summary } = result
   if (
     result.status !== API_VERIFICATION_PROBE_STATUSES.Fail ||
     !result.mode ||
@@ -48,7 +48,29 @@ function isResponsesOnlyFailure(result: ApiVerificationProbeResult) {
 
   // A parameter error may mention both endpoints. Require an explicit
   // restriction on the protocol, not just a reference to its path.
+  const chatDisabled =
+    /(?:已(?:经|經)?(?:停用|禁用|关闭|關閉)|不再支持)\s*Chat(?:[\s_-]+Completions)?\b/i.test(
+      summary,
+    ) ||
+    /\bChat(?:[\s_-]+Completions)?\s*(?:已(?:经|經)?(?:停用|禁用|关闭|關閉)|不再支持)/i.test(
+      summary,
+    ) ||
+    /\bChat(?:[\s_-]+Completions)?(?:\s+(?:API|endpoint))?\s+(?:(?:is|are|has been|have been)\s+)?(?:disabled|no longer supported)\b/i.test(
+      summary,
+    )
+  const useResponses =
+    /(?:请|請)(?:改用|使用|切换(?:到|至)?|切換(?:到|至)?)\s*(?:OpenAI\s*)?(?:Responses\b|\/v1\/responses\b)/i.test(
+      summary,
+    ) ||
+    /\b(?:use|switch to)\s+(?:the\s+)?(?:OpenAI\s+)?(?:Responses\b|\/v1\/responses\b)/i.test(
+      summary,
+    )
   return (
+    (output !== null &&
+      typeof output === "object" &&
+      "upstreamCode" in output &&
+      output.upstreamCode === "chat_completions_disabled") ||
+    (chatDisabled && useResponses) ||
     /(?:仅|只)(?:允许|开放|支持|接受|能使用)\s*(?:OpenAI\s*)?(?:Responses\b|\/v1\/responses\b)/i.test(
       summary,
     ) ||
