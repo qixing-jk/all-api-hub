@@ -2,16 +2,28 @@ import type { TFunction } from "i18next"
 import { RefreshCw } from "lucide-react"
 import { useId } from "react"
 
-import { Badge, Button, Checkbox, CompactMultiSelect } from "~/components/ui"
+import {
+  Badge,
+  Button,
+  Checkbox,
+  CompactMultiSelect,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ui"
 import type { CompactMultiSelectOption } from "~/components/ui/useCompactMultiSelectModel"
 import type { ManagedSiteType } from "~/constants/siteType"
 import {
+  formatBatchExportModels,
   formatBatchExportValues,
   getBatchExportBlockedDetailText,
   getBatchExportBlockedReasonText,
   getBatchExportExecutionErrorText,
   getBatchExportStatusBadge,
   getBatchExportWarningText,
+  magpieModelSourceLabelKeys,
 } from "~/features/KeyManagement/batchExport/batchExportDialogText"
 import {
   canEditItemModels,
@@ -22,6 +34,11 @@ import {
   KEY_MANAGEMENT_TEST_IDS,
 } from "~/features/KeyManagement/testIds"
 import { ManagedSiteChannelAssessmentSignalsRow } from "~/features/ManagedSiteWidgets/ManagedSiteChannelAssessmentSignals"
+import {
+  isAutomaticModelSource,
+  MANAGED_SITE_MODEL_SOURCES,
+  type ManagedSiteModelSource,
+} from "~/types/managedSiteChannelDraft"
 import type {
   ManagedSiteTokenBatchExportExecutionItem,
   ManagedSiteTokenBatchExportMatchedChannel,
@@ -49,6 +66,10 @@ interface ManagedSiteTokenBatchExportPreviewRowProps {
   onItemModelsChange: (
     item: ManagedSiteTokenBatchExportPreviewItem,
     models: string[],
+  ) => void
+  onItemModelSourceChange: (
+    item: ManagedSiteTokenBatchExportPreviewItem,
+    source: ManagedSiteModelSource,
   ) => void
   onVerifyAndRefresh: (
     item: ManagedSiteTokenBatchExportPreviewItem,
@@ -97,6 +118,7 @@ export function ManagedSiteTokenBatchExportPreviewRow({
   isVerificationDialogOpen,
   onToggleItem,
   onItemModelsChange,
+  onItemModelSourceChange,
   onVerifyAndRefresh,
 }: ManagedSiteTokenBatchExportPreviewRowProps) {
   const badge = getBatchExportStatusBadge(t, item)
@@ -202,29 +224,64 @@ export function ManagedSiteTokenBatchExportPreviewRow({
         </div>
         <div className="md:col-span-2">
           <span className="text-muted-foreground">
-            {t("keyManagement:batchManagedSiteExport.fields.models")}
+            {siteType === "magpie"
+              ? t("managedSiteChannels:editor.fields.magpieModelSource.label")
+              : t("keyManagement:batchManagedSiteExport.fields.models")}
           </span>
           {item.draft && !hasExecutionResult && canEditItemModels(item) ? (
-            <div className="mt-density-1">
-              <CompactMultiSelect
-                options={modelOptions}
-                selected={item.draft.models}
-                onChange={(models) => onItemModelsChange(item, models)}
-                size="default"
-                placeholder={t("channelDialog:fields.models.placeholder")}
-                aria-label={t(
-                  "keyManagement:batchManagedSiteExport.fields.editModelsLabel",
-                  {
-                    name: `${item.accountName} / ${runtimeKeyName}`,
-                  },
-                )}
-                allowCustom
-                disabled={isRunning}
-              />
+            <div className="mt-density-1 flex flex-col gap-density-2">
+              {siteType === "magpie" ? (
+                <Select
+                  value={
+                    item.draft.modelSource ??
+                    MANAGED_SITE_MODEL_SOURCES.EXPLICIT
+                  }
+                  onValueChange={(source) =>
+                    onItemModelSourceChange(
+                      item,
+                      source as ManagedSiteModelSource,
+                    )
+                  }
+                  disabled={isRunning}
+                >
+                  <SelectTrigger
+                    aria-label={t(
+                      "keyManagement:batchManagedSiteExport.fields.modelSource",
+                      { name: `${item.accountName} / ${runtimeKeyName}` },
+                    )}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.values(MANAGED_SITE_MODEL_SOURCES).map((source) => (
+                      <SelectItem key={source} value={source}>
+                        {t(magpieModelSourceLabelKeys[source])}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : null}
+              {isAutomaticModelSource(item.draft.modelSource) ? null : (
+                <CompactMultiSelect
+                  options={modelOptions}
+                  selected={item.draft.models}
+                  onChange={(models) => onItemModelsChange(item, models)}
+                  size="default"
+                  placeholder={t("channelDialog:fields.models.placeholder")}
+                  aria-label={t(
+                    "keyManagement:batchManagedSiteExport.fields.editModelsLabel",
+                    {
+                      name: `${item.accountName} / ${runtimeKeyName}`,
+                    },
+                  )}
+                  allowCustom
+                  disabled={isRunning}
+                />
+              )}
             </div>
           ) : (
             <span className="ml-2 break-words">
-              {formatBatchExportValues(item.draft?.models)}
+              {formatBatchExportModels(t, item.draft)}
             </span>
           )}
         </div>

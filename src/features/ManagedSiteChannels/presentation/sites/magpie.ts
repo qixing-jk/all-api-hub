@@ -202,6 +202,30 @@ const fields: readonly ManagedResourceFieldPresentation[] = [
     },
   },
   {
+    fieldId: "modelSource",
+    section: Sections.Models,
+    order: 5,
+    renderer: Renderers.Select,
+    resolveLabel: (t) =>
+      t("managedSiteChannels:editor.fields.magpieModelSource.label"),
+    optionLabelResolvers: {
+      explicit: (t) =>
+        t("managedSiteChannels:editor.fields.magpieModelSource.explicit"),
+      "provider-catalog": (t) =>
+        t(
+          "managedSiteChannels:editor.fields.magpieModelSource.providerCatalog",
+        ),
+      "latest-per-family": (t) =>
+        t(
+          "managedSiteChannels:editor.fields.magpieModelSource.latestPerFamily",
+        ),
+      none: (t) =>
+        t("managedSiteChannels:editor.fields.magpieModelSource.none"),
+    },
+    resolveHelp: (t) =>
+      t("managedSiteChannels:editor.fields.magpieModelSource.help"),
+  },
+  {
     fieldId: "supportedModels",
     section: Sections.Models,
     order: 10,
@@ -210,6 +234,7 @@ const fields: readonly ManagedResourceFieldPresentation[] = [
     channelFieldRole: Roles.Models,
     resolveHelp: (t) =>
       t("managedSiteChannels:editor.fields.magpieModels.help"),
+    visibleWhen: (values) => values.modelSource === "explicit",
   },
   {
     fieldId: "modelsURL",

@@ -17,6 +17,7 @@ import {
 } from "~/services/apiAdapters/managedResources/magpie/keyPoolEditor"
 import { importCredentialList } from "~/services/apiAdapters/managedResources/shared/importCredentials"
 import type { MagpieProvider } from "~/services/apiService/magpie/providers"
+import { MANAGED_SITE_MODEL_SOURCES } from "~/types/managedSiteChannelDraft"
 import { isValidProxyUrl } from "~/utils/core/proxyUrl"
 
 export interface MagpieProviderCommand {
@@ -80,6 +81,12 @@ const models = (value: ResourceFieldValue | undefined) => [
       .filter(Boolean),
   ),
 ]
+// Select none is a native provider policy, outside the import choices.
+const modelSources = (detail?: MagpieProvider): readonly string[] =>
+  detail
+    ? [...Object.values(MANAGED_SITE_MODEL_SOURCES), "none"]
+    : Object.values(MANAGED_SITE_MODEL_SOURCES)
+
 const initialValues = (
   detail?: MagpieProvider,
 ): EditableResourceProjection => ({
@@ -90,6 +97,13 @@ const initialValues = (
   gemini: detail?.gemini ?? "",
   baseAPI: baseAPIOf(detail),
   supportedModels: [...(detail?.chosen ?? [])],
+  modelSource: detail?.noModels
+    ? "none"
+    : detail?.chosen?.length
+      ? MANAGED_SITE_MODEL_SOURCES.EXPLICIT
+      : detail?.bestInFamily
+        ? MANAGED_SITE_MODEL_SOURCES.LATEST_PER_FAMILY
+        : MANAGED_SITE_MODEL_SOURCES.PROVIDER_CATALOG,
   key: detail ? { kind: "unchanged" } : { kind: "replace", value: "" },
   keyPool: magpieKeyPoolProjection(detail),
   routing: typeof detail?.routing === "string" ? detail.routing : "",
@@ -201,6 +215,13 @@ export function validateMagpieValues(
     values.supportedModels.some((item) => typeof item !== "string")
   )
     issues.push({ fieldId: "supportedModels", code: "invalid_value" })
+  if (!modelSources(detail).includes(text(values, "modelSource")))
+    issues.push({ fieldId: "modelSource", code: "invalid_value" })
+  else if (
+    values.modelSource === MANAGED_SITE_MODEL_SOURCES.EXPLICIT &&
+    models(values.supportedModels).length === 0
+  )
+    issues.push({ fieldId: "supportedModels", code: "required" })
   const initial = initialValues(detail)
   if (
     values.routing !== initial.routing &&
@@ -241,6 +262,11 @@ export function validateMagpieValues(
 export function magpieImportProjection(
   seed: ManagedChannelImportCreateSeed,
 ): EditableResourceProjection {
+  const modelSource =
+    seed.modelSource ??
+    (models([...seed.models]).length
+      ? MANAGED_SITE_MODEL_SOURCES.EXPLICIT
+      : MANAGED_SITE_MODEL_SOURCES.PROVIDER_CATALOG)
   const protocol =
     MAGPIE_ENDPOINT_FIELDS.find((field) => field === seed.channelType) ?? "chat"
   return {
@@ -249,7 +275,10 @@ export function magpieImportProjection(
     baseAPI: protocol,
     [protocol]: seed.baseUrl,
     status: seed.enabled ? "enabled" : "disabled",
+    // Keep discovery results as editable suggestions. Automatic sources still
+    // save an empty model list, while switching to explicit can reuse them.
     supportedModels: [...seed.models],
+    modelSource,
     key: { kind: "replace", value: seed.credential },
     ...(seed.credentials ? { keyPool: importCredentialList(seed) } : {}),
   }
@@ -303,6 +332,13 @@ export function magpieEditor(
       },
     },
     {
+      fieldId: "modelSource",
+      type: "select",
+      options: modelSources(detail).map((value) => ({
+        value,
+      })),
+    },
+    {
       fieldId: "status",
       type: "select",
       options: [{ value: "enabled" }, { value: "disabled" }],
@@ -348,6 +384,23 @@ export function magpieEditor(
         if (!detail || values[field] !== initial[field])
           changed[field] = text(values, field).trim()
       }
+      const explicit =
+        values.modelSource === MANAGED_SITE_MODEL_SOURCES.EXPLICIT
+      const picks = explicit ? models(values.supportedModels) : []
+      // Leave unchanged policy to the fresh inventory read before replacement.
+      if (
+        !detail ||
+        values.modelSource !== initial.modelSource ||
+        (explicit &&
+          JSON.stringify(picks) !==
+            JSON.stringify(models(initial.supportedModels)))
+      ) {
+        changed.bestInFamily =
+          values.modelSource === MANAGED_SITE_MODEL_SOURCES.LATEST_PER_FAMILY
+        changed.models = picks
+        if (detail && values.modelSource !== initial.modelSource)
+          changed.noModels = values.modelSource === "none"
+      }
       for (const field of Object.keys(limits)) {
         // Omission keeps the backend's value; an explicitly blank control resets it.
         if (values[field] !== initial[field])
@@ -358,12 +411,6 @@ export function magpieEditor(
                 : 0
               : values[field]
       }
-      if (
-        !detail ||
-        JSON.stringify(models(values.supportedModels)) !==
-          JSON.stringify(models(initial.supportedModels))
-      )
-        changed.models = models(values.supportedModels)
       if (!detail || values.headers !== initial.headers)
         changed.headers = JSON.parse(text(values, "headers").trim() || "{}")
       const key = values.key

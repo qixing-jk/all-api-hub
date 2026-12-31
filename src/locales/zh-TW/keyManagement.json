@@ -90,7 +90,8 @@
       "baseUrl": "Base URL",
       "editModelsLabel": "編輯 {{name}} 的模型列表",
       "groups": "分組",
-      "models": "模型"
+      "models": "模型",
+      "modelSource": "{{name}} 的模型來源"
     },
     "gatewayDescription": "這會將 API Key 匯入為自建 AI 閘道渠道。匯入後，多個 Key 即可透過同一個 AI API 提供給客戶端使用。",
     "importMode": {
@@ -124,6 +125,7 @@
       "targetChanged": "自建 AI 閘道目標已變更。請重新整理預覽或選擇正確目標後再匯入。",
       "verificationFailed": "New API 驗證失敗：{{error}}"
     },
+    "modelSourceHelp": "Magpie 預設使用供應商清單。切換至「僅所選模型」可查看和修改已探索的模型。",
     "preview": {
       "loadFailed": "載入預覽失敗：{{error}}",
       "loading": "正在準備渠道預覽...",

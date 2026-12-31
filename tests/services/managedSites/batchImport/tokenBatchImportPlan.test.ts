@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
 import { planManagedSiteTokenBatchImport } from "~/services/managedSites/batchImport/tokenBatchImportPlan"
+import { MANAGED_SITE_MODEL_SOURCES } from "~/types/managedSiteChannelDraft"
 import { MANAGED_SITE_TOKEN_BATCH_IMPORT_MODES as IMPORT_MODES } from "~/types/managedSiteTokenBatchExport"
 import type { ExecutableManagedSiteTokenBatchExportPreviewItem } from "~/types/managedSiteTokenBatchExport"
 
@@ -204,5 +205,32 @@ describe("public batch import plan", () => {
         IMPORT_MODES.INDEPENDENT,
       ),
     ).toHaveLength(2)
+  })
+
+  it("keeps different Magpie model-source policies in separate groups", () => {
+    const catalog = item("catalog", [])
+    catalog.draft.modelSource = MANAGED_SITE_MODEL_SOURCES.PROVIDER_CATALOG
+    const latest = item("latest", [])
+    latest.draft.modelSource = MANAGED_SITE_MODEL_SOURCES.LATEST_PER_FAMILY
+
+    expect(
+      planManagedSiteTokenBatchImport(
+        SITE_TYPES.MAGPIE,
+        [catalog, latest],
+        IMPORT_MODES.GROUPED,
+      ).map((group) => ({
+        itemIds: group.itemIds,
+        modelSource: group.draft.modelSource,
+      })),
+    ).toEqual([
+      {
+        itemIds: ["catalog"],
+        modelSource: MANAGED_SITE_MODEL_SOURCES.PROVIDER_CATALOG,
+      },
+      {
+        itemIds: ["latest"],
+        modelSource: MANAGED_SITE_MODEL_SOURCES.LATEST_PER_FAMILY,
+      },
+    ])
   })
 })

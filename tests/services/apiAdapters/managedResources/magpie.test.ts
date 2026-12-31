@@ -7,6 +7,7 @@ import {
 } from "~/services/apiAdapters/managedResources/magpie/editorProjection"
 import type { MagpieProvider } from "~/services/apiService/magpie/providers"
 import { buildMagpieProviderSavePayload } from "~/services/apiService/magpie/providerUpdate"
+import { MANAGED_SITE_MODEL_SOURCES } from "~/types/managedSiteChannelDraft"
 
 const original: MagpieProvider = {
   id: "relay",
@@ -30,6 +31,88 @@ const original: MagpieProvider = {
 }
 
 describe("Magpie native provider editing", () => {
+  it("keeps the three import sources and only offers Select none when editing", () => {
+    expect(Object.values(MANAGED_SITE_MODEL_SOURCES)).toEqual([
+      "provider-catalog",
+      "latest-per-family",
+      "explicit",
+    ])
+    const editor = magpieEditor(original)
+    const none = { ...editor.initialValues, modelSource: "none" }
+    expect(editor.validate(none).valid).toBe(true)
+    expect(editor.buildCommand(none).fields).toEqual({
+      models: [],
+      bestInFamily: false,
+      noModels: true,
+    })
+    expect(magpieEditor().validate(none)).toMatchObject({
+      issues: expect.arrayContaining([
+        { fieldId: "modelSource", code: "invalid_value" },
+      ]),
+    })
+  })
+
+  it("restores a saved Select none policy and disables it when changing sources", () => {
+    const editor = magpieEditor({ ...original, chosen: [], noModels: true })
+    expect(editor.initialValues.modelSource).toBe("none")
+    expect(
+      editor.buildCommand({
+        ...editor.initialValues,
+        modelSource: "explicit",
+        supportedModels: ["a"],
+      }).fields,
+    ).toEqual({ models: ["a"], bestInFamily: false, noModels: false })
+    expect(
+      editor.buildCommand({
+        ...editor.initialValues,
+        modelSource: MANAGED_SITE_MODEL_SOURCES.PROVIDER_CATALOG,
+      }).fields,
+    ).toMatchObject({ noModels: false, models: [], bestInFamily: false })
+    expect(
+      editor.buildCommand({
+        ...editor.initialValues,
+        modelSource: MANAGED_SITE_MODEL_SOURCES.LATEST_PER_FAMILY,
+      }).fields,
+    ).toMatchObject({ noModels: false, models: [], bestInFamily: true })
+    expect(editor.buildCommand(editor.initialValues).fields).toEqual({})
+    expect(
+      editor.buildCommand({
+        ...editor.initialValues,
+        modelSource: "none",
+        name: "Renamed",
+      }).fields,
+    ).toEqual({ name: "Renamed" })
+  })
+
+  it.each(["provider-catalog", "latest-per-family"] as const)(
+    "retains discovered suggestions when switching an imported %s draft to explicit models",
+    (modelSource) => {
+      const values = magpieImportProjection({
+        kind: "managed-channel-import",
+        name: "Suggested models",
+        channelType: "chat",
+        baseUrl: "https://relay.test/v1",
+        credential: "sk-import",
+        models: ["discovered-model"],
+        modelSource,
+        enabled: true,
+        notes: "",
+      })
+      const editor = magpieEditor()
+      expect(values.supportedModels).toEqual(["discovered-model"])
+      expect(editor.buildCommand(values).fields).toMatchObject({
+        models: [],
+        bestInFamily: modelSource === "latest-per-family",
+      })
+      const explicit = { ...values, modelSource: "explicit" }
+      expect(editor.validate(explicit).valid).toBe(true)
+      expect(editor.buildCommand(explicit).fields).toMatchObject({
+        models: ["discovered-model"],
+        bestInFamily: false,
+      })
+    },
+  )
+
   it.each([
     ["modelsURL", "not a URL"],
     ["baseAPI", "unsupported"],
@@ -314,10 +397,16 @@ describe("Magpie native provider editing", () => {
         supportedModels: [" model-b ", "model-b", "custom"],
       }).fields.models,
     ).toEqual(["model-b", "custom"])
+    expect(() =>
+      editor.buildCommand({ ...editor.initialValues, supportedModels: [] }),
+    ).toThrow("validation_failed")
     expect(
-      editor.buildCommand({ ...editor.initialValues, supportedModels: [] })
-        .fields.models,
-    ).toEqual([])
+      editor.buildCommand({
+        ...editor.initialValues,
+        modelSource: "provider-catalog",
+        supportedModels: [],
+      }).fields,
+    ).toEqual({ models: [], bestInFamily: false, noModels: false })
     expect(
       editor.buildCommand({
         ...editor.initialValues,

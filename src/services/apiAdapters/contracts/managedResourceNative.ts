@@ -11,6 +11,7 @@ import {
   type ResourceValidationResult,
 } from "~/services/apiAdapters/contracts/resourceNative"
 import type { ManagedSiteMutationResult } from "~/services/managedSites/mutations/contracts"
+import type { ManagedSiteModelSource } from "~/types/managedSiteChannelDraft"
 
 export {
   RESOURCE_DISPLAY_FACT_KINDS as MANAGED_RESOURCE_DISPLAY_FACT_KINDS,
@@ -138,6 +139,7 @@ export type ManagedChannelImportCreateSeed = {
   baseUrl: string
   enabled: boolean
   models: readonly string[]
+  modelSource?: ManagedSiteModelSource
   notes: string
 }
 
