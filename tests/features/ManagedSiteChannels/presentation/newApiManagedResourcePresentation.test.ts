@@ -17,12 +17,12 @@ import { newApiManagedResourceRegistration } from "~/services/apiAdapters/manage
 import { buildManagedSiteChannel } from "~~/tests/test-utils/factories"
 
 const mocks = vi.hoisted(() => ({
-  getPreferences: vi.fn(),
+  getPreferencesStrict: vi.fn(),
   list: vi.fn(),
 }))
 
 vi.mock("~/services/preferences/userPreferences", () => ({
-  userPreferences: { getPreferences: mocks.getPreferences },
+  userPreferences: { getPreferencesStrict: mocks.getPreferencesStrict },
 }))
 
 vi.mock("~/services/apiAdapters/managedResources/newApi/operations", () => ({
@@ -37,7 +37,7 @@ vi.mock("~/services/apiAdapters/managedSites/newApi", () => ({
 describe("New API managed-resource presentation", () => {
   beforeEach(() => {
     vi.resetAllMocks()
-    mocks.getPreferences.mockResolvedValue({
+    mocks.getPreferencesStrict.mockResolvedValue({
       newApi: {
         baseUrl: "https://new-api.example.invalid/",
         adminToken: "admin-token",
