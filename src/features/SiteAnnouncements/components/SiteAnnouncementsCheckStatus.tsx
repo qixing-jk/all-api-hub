@@ -189,8 +189,13 @@ export function SiteAnnouncementsCheckStatus({
     }
     return byKey
   }, [records, status])
-  const cachedCount = (site: Site) =>
-    history.get(site.siteKey)?.announcementCount ?? 0
+  const cachedCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const record of records)
+      counts.set(record.siteKey, (counts.get(record.siteKey) ?? 0) + 1)
+    return counts
+  }, [records])
+  const cachedCount = (site: Site) => cachedCounts.get(site.siteKey) ?? 0
   const compare = useMemo(
     () => new Intl.Collator(i18n.language).compare,
     [i18n.language],

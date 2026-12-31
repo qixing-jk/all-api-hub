@@ -2,7 +2,10 @@ import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
 import { SiteAnnouncementsCheckStatus } from "~/features/SiteAnnouncements/components/SiteAnnouncementsCheckStatus"
-import type { SiteAnnouncementSiteState } from "~/types/siteAnnouncements"
+import type {
+  SiteAnnouncementRecord,
+  SiteAnnouncementSiteState,
+} from "~/types/siteAnnouncements"
 import { render, screen, within } from "~~/tests/test-utils/render"
 
 vi.mock(
@@ -206,6 +209,92 @@ describe("SiteAnnouncementsCheckStatus", () => {
     await user.click(drawer.getByRole("button", { name: /filters.reset/ }))
     expect(drawer.getByRole("searchbox")).toHaveValue("")
     expect(drawer.getAllByRole("article")).toHaveLength(2)
+  })
+  it("filters cached history and scopes visible retries per source sharing an origin", async () => {
+    const user = userEvent.setup()
+    const sharedOrigin = "https://same.example"
+    const multiSourceSites = [
+      {
+        ...sites[0]!,
+        siteKey: "source-a",
+        siteName: "Source A",
+        baseUrl: sharedOrigin,
+      },
+      {
+        ...sites[0]!,
+        siteKey: "source-b",
+        siteName: "Source B",
+        baseUrl: sharedOrigin,
+      },
+      {
+        ...sites[0]!,
+        siteKey: "source-c",
+        siteName: "Source C",
+        baseUrl: sharedOrigin,
+      },
+    ]
+    const makeRecord = (
+      siteKey: string,
+      id: string,
+    ): SiteAnnouncementRecord => ({
+      id,
+      siteKey,
+      siteName: siteKey,
+      siteType: "sub2api",
+      baseUrl: sharedOrigin,
+      accountId: siteKey,
+      sourceScope: "account",
+      title: id,
+      content: id,
+      fingerprint: id,
+      firstSeenAt: 1,
+      lastSeenAt: 1,
+      createdAt: 1,
+      read: false,
+    })
+    const records = [
+      makeRecord("source-a", "a-1"),
+      makeRecord("source-c", "c-1"),
+      makeRecord("source-c", "c-2"),
+    ]
+    const onRetryAccounts = vi.fn(async () => {})
+    const onViewHistory = vi.fn()
+    render(
+      <SiteAnnouncementsCheckStatus
+        status={multiSourceSites}
+        records={records}
+        isChecking={false}
+        onRetryAccounts={onRetryAccounts}
+        onViewHistory={onViewHistory}
+      />,
+    )
+    await user.click(
+      await screen.findByRole("button", { name: /checkResults.viewResults/ }),
+    )
+    const drawer = within(screen.getByTestId("site-announcements-check-drawer"))
+    await user.selectOptions(
+      drawer.getByRole("combobox", { name: /filters.sort/ }),
+      "cached",
+    )
+    expect(
+      drawer
+        .getAllByRole("article")
+        .map((article) => article.getAttribute("aria-label")),
+    ).toEqual(["Source C", "Source A", "Source B"])
+    await user.click(drawer.getByRole("button", { name: /filters.cached/ }))
+
+    expect(drawer.getByRole("article", { name: "Source A" })).toBeVisible()
+    expect(drawer.queryByRole("article", { name: "Source B" })).toBeNull()
+    expect(drawer.getByRole("article", { name: "Source C" })).toBeVisible()
+    await user.click(
+      drawer.getByRole("button", { name: /checkResults.retryVisible/ }),
+    )
+    expect(onRetryAccounts).toHaveBeenCalledWith([
+      multiSourceSites[2],
+      multiSourceSites[0],
+    ])
+    await user.click(drawer.getAllByRole("button", { name: /viewHistory/ })[0]!)
+    expect(onViewHistory).toHaveBeenCalledWith("source-a")
   })
   it("keeps the healthy preview bounded until expanded and exposes every type in the summary", async () => {
     const user = userEvent.setup()
