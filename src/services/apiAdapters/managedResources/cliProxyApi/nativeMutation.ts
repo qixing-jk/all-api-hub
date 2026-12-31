@@ -106,6 +106,7 @@ async function mutateUnlocked(
   inventory?: CliProxyApiResource[],
 ): Promise<ManagedSiteMutationResult<CliProxyApiResource | undefined>> {
   let dispatched = false
+  let writeAcknowledged = false
   try {
     if (
       original &&
@@ -195,6 +196,7 @@ async function mutateUnlocked(
         options,
       )
     }
+    writeAcknowledged = true
     const refreshed = await listCliProxyApiProviders(config, kind, options)
     const result = next ? refreshed.filter((item) => item.id === next.id) : []
     const originalStillPresent = original
@@ -248,10 +250,17 @@ async function mutateUnlocked(
       ],
     }
   } catch (error) {
+    // A successful write followed by a 404 readback cannot establish that the
+    // write was rejected. Keep the post-write proof so a later retry can use it.
+    const readbackUnavailable =
+      writeAcknowledged &&
+      error instanceof CliProxyApiError &&
+      error.status === 404
     return {
       outcome:
         dispatched &&
-        (!(error instanceof CliProxyApiError) ||
+        (readbackUnavailable ||
+          !(error instanceof CliProxyApiError) ||
           error.status === undefined ||
           error.status >= 500)
           ? "uncertain"
