@@ -24,6 +24,14 @@ type ChromiumPersistentLaunchOptions = BrowserContextOptions & {
   ignoreDefaultArgs: string[]
 }
 
+export type ExtensionContextCloseEvent = {
+  attempt: number
+  reason: "readiness_failure" | "fixture_cleanup"
+  outcome: "start" | "returned" | "threw"
+  durationMs?: number
+  errorType?: string
+}
+
 type ExtensionContextStartupRetryOptions<
   TContext extends { close(): Promise<void> },
 > = {
@@ -33,6 +41,57 @@ type ExtensionContextStartupRetryOptions<
   retryLaunchTimeouts?: boolean
   onReadinessFailure?: (error: unknown, attempt: number) => void
   onRetry?: (error: unknown, attempt: number) => void
+  onContextClose?: (event: ExtensionContextCloseEvent) => void
+}
+
+export async function closeContextWithTelemetry<
+  TContext extends { close(): Promise<void> },
+>(
+  context: TContext,
+  attempt: number,
+  reason: "readiness_failure" | "fixture_cleanup",
+  onContextClose?: ExtensionContextStartupRetryOptions<TContext>["onContextClose"],
+) {
+  const emit = (event: Parameters<NonNullable<typeof onContextClose>>[0]) => {
+    try {
+      onContextClose?.(event)
+    } catch {
+      // Telemetry callbacks must not change browser cleanup or retry behavior.
+    }
+  }
+  emit({ attempt, reason, outcome: "start" })
+  const startedAt = Date.now()
+  try {
+    await context.close()
+    emit({
+      attempt,
+      reason,
+      outcome: "returned",
+      durationMs: Date.now() - startedAt,
+    })
+  } catch (error) {
+    emit({
+      attempt,
+      reason,
+      outcome: "threw",
+      durationMs: Date.now() - startedAt,
+      errorType: error instanceof Error ? error.name : typeof error,
+    })
+    throw error
+  }
+}
+
+export async function closeContextIfPresentWithTelemetry<
+  TContext extends { close(): Promise<void> },
+>(
+  context: TContext | undefined,
+  attempt: number | undefined,
+  reason: "readiness_failure" | "fixture_cleanup",
+  onContextClose?: ExtensionContextStartupRetryOptions<TContext>["onContextClose"],
+) {
+  if (!context || attempt === undefined) return false
+  await closeContextWithTelemetry(context, attempt, reason, onContextClose)
+  return true
 }
 
 /**
@@ -46,6 +105,7 @@ export async function launchExtensionContextWithStartupRetry<
 >({
   launch,
   onReadinessFailure,
+  onContextClose,
   onRetry,
   waitForReady,
   retryLaunchTimeouts = true,
@@ -75,7 +135,12 @@ export async function launchExtensionContextWithStartupRetry<
       // Report before cleanup, which can outlive the enclosing test timeout.
       onReadinessFailure?.(startupError, attempt)
       try {
-        await context.close()
+        await closeContextWithTelemetry(
+          context,
+          attempt,
+          "readiness_failure",
+          onContextClose,
+        )
       } catch (closeError) {
         throw new AggregateError(
           [startupError, closeError],
