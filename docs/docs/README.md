@@ -133,6 +133,19 @@ footer: "AGPL-3.0 Licensed | Copyright 2025-present All API Hub"
 
 <div class="readme-sponsor">
   <div class="readme-sponsor-logo">
+    <a href="https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor">
+      <img class="sponsor-logo-small" src="../../resources/partners/sidrune-ai.png" alt="Sidrune AI">
+    </a>
+  </div>
+  <p class="readme-sponsor-copy">
+    <a href="https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor">Sidrune AI（星言 AI）</a> 由香港资管公司孵化，服务全球 100+ 家企业，注册用户超 8 万，每月处理超 5 万亿 Token。自营 GPT 和 Claude 逆向号池，企业客户 GPT 低至 0.0865×，CC Max 低至 0.865×。注册即领 $3。
+  </p>
+</div>
+
+<hr class="readme-sponsor-divider">
+
+<div class="readme-sponsor">
+  <div class="readme-sponsor-logo">
     <a href="https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub">
       <img src="../../resources/partners/modelflare.png" alt="Modelflare">
     </a>

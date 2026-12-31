@@ -40,6 +40,7 @@
 
 - [APINEBULA](https://apinebula.cc/ref/97b659cbbcbd035f)：1 つの API で Claude、GPT、Gemini などを利用できます。料金は通常価格の 6% からで、6.3 Astra は期間限定で通常価格の 4.7% です。このリンクから登録し、チャージ時に `AIHUB` を入力すると 10% オフになります。
 - [PackyCode](https://www.packyapi.ai/register?aff=all-api-hub)：チャージ時に `all-api-hub` クーポンコードを入力すると 10% オフになります。[設定ガイド](./sponsor-guides/packycode.md)
+- [Sidrune AI](https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor)：企業顧客向け GPT は割引後 0.0865 倍から、CC Max は 0.865 倍から。登録で 3 ドル分のクレジットがもらえます。
 - [Modelflare](https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub)：GPT、Claude、Gemini、Grok、画像・動画生成など 80 種類以上のモデルを低コストで利用できます。専用リンクからの登録で US$0.25 分のクレジットがもらえます。
 - [APIONE](https://apione.ai/?source=all-api-hub)：モデルのすり替えゼロ、プロンプト注入ゼロを掲げ、Claude、GPT、Gemini に対応。Claude Code や Codex でも利用できます。代理店向けの特別料金や大口割引があります。
 - [Suixiang AI Relay](https://sui-xiang.com/)：Claude、Codex、Gemini などの API 中継サービスを提供し、従量課金、毎日のチェックインによるテストクレジット、複数回線冗長、自動フェイルオーバーに対応します。[設定ガイド](./service-guides/suixiang.md)

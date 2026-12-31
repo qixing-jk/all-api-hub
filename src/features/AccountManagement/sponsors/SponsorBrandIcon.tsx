@@ -8,6 +8,7 @@ import kejicodeIcon from "~~/resources/partners/icons/kejicode.png"
 import modelflareIcon from "~~/resources/partners/icons/modelflare.png"
 import noonooIcon from "~~/resources/partners/icons/noonoo-ai.jpg"
 import packycodeIcon from "~~/resources/partners/icons/packycode.png"
+import sidruneIcon from "~~/resources/partners/icons/sidrune-ai.png"
 import suixiangIcon from "~~/resources/partners/icons/suixiang.png"
 import volcengineIcon from "~~/resources/partners/icons/volcengine-coding-plan.png"
 
@@ -40,6 +41,7 @@ export interface SponsorBrandIconProps {
 const LOCAL_SPONSOR_ICONS: Record<string, string> = {
   apinebula: apinebulaIcon,
   packycode: packycodeIcon,
+  "sidrune-ai": sidruneIcon,
   modelflare: modelflareIcon,
   apione: apioneIcon,
   suixiang: suixiangIcon,
