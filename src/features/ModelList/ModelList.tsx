@@ -827,7 +827,7 @@ export default function ModelList(props: {
                 leftIcon={<Plus />}
                 aria-label={t("favorites.manual")}
               >
-                <span className="sm:hidden">{t("favorites.add")}</span>
+                <span className="sm:hidden">{t("common:actions.add")}</span>
                 <span className="max-sm:hidden">{t("favorites.manual")}</span>
               </Button>
             ) : undefined

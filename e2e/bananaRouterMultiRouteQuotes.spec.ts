@@ -149,10 +149,10 @@ test("lays out mixed per-call and token routes in stable columns", async ({
   await assertModelDisclosure(card, false)
   await capture(false)
 
-  const routes = card.locator("button[aria-pressed]")
   const rows = card
     .getByRole("group")
     .filter({ has: page.locator("button[aria-pressed]") })
+  const routes = rows.locator("button[aria-pressed]")
   const positions = () =>
     routes.evaluateAll((buttons) =>
       buttons.map((button) => {

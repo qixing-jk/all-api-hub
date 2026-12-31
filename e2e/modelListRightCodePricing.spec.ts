@@ -2,6 +2,7 @@ import { SITE_TYPES } from "~/constants/siteType"
 import { MODEL_LIST_TEST_IDS } from "~/features/ModelList/testIds"
 import { MODEL_METADATA_URL } from "~/services/models/modelMetadata/constants"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
+import { openFavoriteSources } from "~~/e2e/fixtures/modelListFavorites"
 import { verifyAccountModelCatalogUsage } from "~~/e2e/scenarios/accountUsage"
 import {
   createStoredAccount,
@@ -436,6 +437,7 @@ test("preserves RightCode channel offers and distinguishes missing from zero req
     captureTarget: workbench,
     id: "favorite-test-unavailable",
   })
+  await openFavoriteSources(workbench)
   await workbench.getByRole("combobox", { name: "Select Source" }).click()
   await expect(workbench).toBeVisible()
   await expect(

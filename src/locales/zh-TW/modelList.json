@@ -413,7 +413,6 @@
   "favorites": {
     "aboveLowest": "相較最低價 {{difference}}",
     "accountReadFailed": "無法讀取帳號資訊，請重試。",
-    "add": "新增",
     "addToWorkbench": "加入收藏",
     "back": "返回我的收藏",
     "browseCatalog": "瀏覽模型目錄",

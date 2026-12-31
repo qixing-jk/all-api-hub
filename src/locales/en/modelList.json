@@ -425,7 +425,6 @@
   "favorites": {
     "aboveLowest": "{{difference}} vs. lowest price",
     "accountReadFailed": "Couldn’t read saved accounts. Try again.",
-    "add": "Add",
     "addToWorkbench": "Add to favorites",
     "back": "Back to favorites",
     "browseCatalog": "Browse model catalog",

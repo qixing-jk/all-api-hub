@@ -437,7 +437,6 @@
   "favorites": {
     "aboveLowest": "{{difference}} em relação ao menor preço",
     "accountReadFailed": "Não foi possível ler as contas salvas. Tente novamente.",
-    "add": "Adicionar",
     "addToWorkbench": "Adicionar aos favoritos",
     "back": "Voltar aos favoritos",
     "browseCatalog": "Explorar catálogo de modelos",

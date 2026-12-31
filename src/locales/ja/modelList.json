@@ -413,7 +413,6 @@
   "favorites": {
     "aboveLowest": "最低価格比 {{difference}}",
     "accountReadFailed": "保存済みのアカウントを読み取れませんでした。もう一度お試しください。",
-    "add": "追加",
     "addToWorkbench": "お気に入りに追加",
     "back": "お気に入りに戻る",
     "browseCatalog": "モデルカタログを見る",
