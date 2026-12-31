@@ -52,7 +52,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock("~/services/preferences/userPreferences", () => ({
-  userPreferences: { getPreferences: mocks.getPreferences },
+  userPreferences: { getPreferencesStrict: mocks.getPreferences },
 }))
 
 vi.mock("~/services/apiAdapters/managedResources/newApi/operations", () => ({

@@ -19,17 +19,18 @@ vi.mock("~/utils/core/environment", async (original) => ({
 
 let root: string
 const upstream = "https://source.example.invalid"
-vi.mock("~/services/preferences/userPreferences", async (original) => ({
-  ...(await original<
-    typeof import("~/services/preferences/userPreferences")
-  >()),
-  userPreferences: {
-    getPreferences: async () => ({
-      managedSiteType: "gpt-load",
-      gptLoad: { baseUrl: root, managementKey: "admin-test" },
-    }),
-  },
-}))
+vi.mock("~/services/preferences/userPreferences", async (original) => {
+  const getPreferences = async () => ({
+    managedSiteType: "gpt-load",
+    gptLoad: { baseUrl: root, managementKey: "admin-test" },
+  })
+  return {
+    ...(await original<
+      typeof import("~/services/preferences/userPreferences")
+    >()),
+    userPreferences: { getPreferences, getPreferencesStrict: getPreferences },
+  }
+})
 
 afterEach(() => {
   vi.clearAllTimers()

@@ -421,21 +421,27 @@ export function useAccountKeyResourceController({
     routing,
   })
 
-  const { openDelete, openRevoke, cancelDelete, confirmDelete } =
-    useAccountKeyResourceDeletionWorkflow({
-      state: { mode, setDeleteState, deleteState, mutationAnalyticsMode },
-      actions: {
-        isFreshReadRequiredForBoundary,
-        isAcceptedResourceRef,
-        isCurrentResourceRef,
-        resolveResourceActionContext,
-        requireFreshRead,
-        recoverMutationFailure,
-      },
-      requests,
-      inventoryState,
-      routing,
-    })
+  const {
+    openDelete,
+    openRevoke,
+    cancelDelete,
+    confirmDelete,
+    unconfirmedCleanup,
+    cleanupNotices,
+  } = useAccountKeyResourceDeletionWorkflow({
+    state: { mode, setDeleteState, deleteState, mutationAnalyticsMode, t },
+    actions: {
+      isFreshReadRequiredForBoundary,
+      isAcceptedResourceRef,
+      isCurrentResourceRef,
+      resolveResourceActionContext,
+      requireFreshRead,
+      recoverMutationFailure,
+    },
+    requests,
+    inventoryState,
+    routing,
+  })
 
   const recordCreatedSecretActionResult = useCallback(
     (
@@ -505,6 +511,8 @@ export function useAccountKeyResourceController({
     createdSecret,
     focusWorkflowId,
     deleteState,
+    unconfirmedCleanup,
+    cleanupNotices,
     freshReadRequired,
     refresh,
     retryScopeInventory,
