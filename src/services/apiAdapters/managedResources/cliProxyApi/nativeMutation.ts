@@ -250,16 +250,14 @@ async function mutateUnlocked(
       ],
     }
   } catch (error) {
-    // A successful write followed by a 404 readback cannot establish that the
-    // write was rejected. Keep the post-write proof so a later retry can use it.
-    const readbackUnavailable =
-      writeAcknowledged &&
-      error instanceof CliProxyApiError &&
-      error.status === 404
+    // A successful write followed by a failed readback cannot establish that
+    // the write was rejected. Keep the post-write proof for a later retry.
+    const readbackFailed =
+      writeAcknowledged && error instanceof CliProxyApiError
     return {
       outcome:
         dispatched &&
-        (readbackUnavailable ||
+        (readbackFailed ||
           !(error instanceof CliProxyApiError) ||
           error.status === undefined ||
           error.status >= 500)

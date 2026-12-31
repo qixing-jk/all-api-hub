@@ -668,26 +668,29 @@ describe("CLIProxyAPI native managed resources", () => {
     },
   )
 
-  it("keeps an acknowledged write uncertain when its readback is unavailable", async () => {
-    const view = await workspace()
-    const editor = await view.openEditEditor(
-      atIndex((await view.list()).items, 0).ref,
-    )
-    const normal = fetchMock.getMockImplementation()!
-    let acknowledged = false
-    fetchMock.mockImplementation((input, init) => {
-      if (init.method === "PATCH") {
-        acknowledged = true
-        return Promise.resolve(Response.json({ status: "ok" }))
-      }
-      if (acknowledged && init.method === "GET")
-        return Promise.resolve(new Response(null, { status: 404 }))
-      return normal(input, init)
-    })
-    expect(
-      await editor.submit({ ...editor.initialValues, name: "Renamed" }),
-    ).toMatchObject({ outcome: "uncertain" })
-  })
+  it.each([404, 429])(
+    "keeps an acknowledged write uncertain when its readback returns HTTP %s",
+    async (status) => {
+      const view = await workspace()
+      const editor = await view.openEditEditor(
+        atIndex((await view.list()).items, 0).ref,
+      )
+      const normal = fetchMock.getMockImplementation()!
+      let acknowledged = false
+      fetchMock.mockImplementation((input, init) => {
+        if (init.method === "PATCH") {
+          acknowledged = true
+          return Promise.resolve(Response.json({ status: "ok" }))
+        }
+        if (acknowledged && init.method === "GET")
+          return Promise.resolve(new Response(null, { status }))
+        return normal(input, init)
+      })
+      expect(
+        await editor.submit({ ...editor.initialValues, name: "Renamed" }),
+      ).toMatchObject({ outcome: "uncertain" })
+    },
+  )
 
   it("loads a native key and toggles native exclusion while retaining explicit model exclusions", async () => {
     inventory["codex-api-key"] = [
