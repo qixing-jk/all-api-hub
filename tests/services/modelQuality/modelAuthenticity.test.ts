@@ -1431,3 +1431,338 @@ it("keeps a Responses response.incomplete stream event as a content outcome", as
     },
   })
 })
+
+it("completes only the failed sample and merges the retained replies", async () => {
+  serveFingerprintDownloads()
+  const bodies: Record<string, unknown>[] = []
+  let failedBody: Record<string, unknown> | undefined
+  let i = 0
+  server.use(
+    http.post(route, async ({ request }) => {
+      const body = (await request.json()) as Record<string, unknown>
+      const index = i++
+      if (index === 1) {
+        failedBody = body
+        return HttpResponse.json(
+          { error: { message: "Slow down" } },
+          { status: 429 },
+        )
+      }
+      bodies.push(body)
+      return completion("alias", digits.match[index])
+    }),
+  )
+  const first = await runIdentityProbe(target)
+  expect(first).toMatchObject({
+    verdict: "unknown",
+    reason: "partial",
+    valid: 2,
+    errorCategory: "rate_limit",
+  })
+  expect(first.slots?.map(({ sample, valid }) => [sample, valid])).toEqual([
+    [1, true],
+    [2, false],
+    [3, true],
+  ])
+  expect(first.requests).toHaveLength(3)
+  expect(failedBody).toBeDefined()
+
+  const retriedBodies: Record<string, unknown>[] = []
+  server.use(
+    http.post(route, async ({ request }) => {
+      retriedBodies.push((await request.json()) as Record<string, unknown>)
+      return completion("alias", digits.match[1])
+    }),
+  )
+  const completed = await runIdentityProbe({
+    ...target,
+    retry: {
+      samples: [2],
+      slots: first.slots!,
+      requests: first.requests ?? [],
+    },
+  })
+  // Only the unusable sample is dispatched again, with its original challenge.
+  expect(retriedBodies).toEqual([failedBody])
+  expect(completed).toMatchObject({
+    verdict: "pass",
+    valid: 3,
+    ids: [{ model: "alias", count: 3, match: false }],
+  })
+  expect(completed.requests).toBeUndefined()
+  expect(completed.slots).toBeUndefined()
+})
+
+it("keeps the usable replies when the retried sample fails again", async () => {
+  serveFingerprintDownloads()
+  let i = 0
+  server.use(
+    http.post(route, () => {
+      const index = i++
+      return index === 1
+        ? HttpResponse.json(
+            { error: { message: "Slow down" } },
+            { status: 429 },
+          )
+        : completion("alias", digits.match[index])
+    }),
+  )
+  const first = await runIdentityProbe(target)
+  expect(first.valid).toBe(2)
+  const retriedBodies: Record<string, unknown>[] = []
+  server.use(
+    http.post(route, async ({ request }) => {
+      retriedBodies.push((await request.json()) as Record<string, unknown>)
+      return HttpResponse.json(
+        { error: { message: "Still limited" } },
+        { status: 429 },
+      )
+    }),
+  )
+  const retried = await runIdentityProbe({
+    ...target,
+    retry: {
+      samples: [2],
+      slots: first.slots!,
+      requests: first.requests ?? [],
+    },
+  })
+  expect(retriedBodies).toHaveLength(1)
+  // The failed retry updates its own row; the two usable replies are kept.
+  expect(retried).toMatchObject({
+    verdict: "unknown",
+    reason: "partial",
+    valid: 2,
+    errorCategory: "rate_limit",
+  })
+  expect(
+    retried.requests?.map(({ sample, valid, output }) => [
+      sample,
+      valid,
+      output.status,
+    ]),
+  ).toEqual([
+    [1, true, 200],
+    [2, false, 429],
+    [3, true, 200],
+  ])
+  expect(retried.requests?.[0]).toEqual(first.requests?.[0])
+  expect(retried.requests?.[2]).toEqual(first.requests?.[2])
+  expect(retried.requests?.[1]?.message).toBe("Still limited")
+  expect(retried.dubias).toMatchObject({
+    status: "partial",
+    ranking: ["gpt-5.4", "gpt-5.5", "claude-opus-4.7"],
+  })
+  expect(retried.slots?.map(({ sample, valid }) => [sample, valid])).toEqual([
+    [1, true],
+    [2, false],
+    [3, true],
+  ])
+  expect(retried.slots?.[0]?.text).toBe(digits.match[0])
+  expect(retried.slots?.[2]?.text).toBe(digits.match[2])
+})
+
+it("retries a single row of an all-failed batch without resending the other rows", async () => {
+  serveFingerprintDownloads()
+  const bodies: Record<string, unknown>[] = []
+  let phase = 0
+  server.use(
+    http.post(route, async ({ request }) => {
+      bodies.push((await request.json()) as Record<string, unknown>)
+      return phase === 0
+        ? HttpResponse.json(
+            { error: { message: "Upstream unavailable" } },
+            { status: 500 },
+          )
+        : completion("alias", digits.match[bodies.length - 1])
+    }),
+  )
+  const failed = await runIdentityProbe(target)
+  expect(failed).toMatchObject({ valid: 0, errorCategory: "server" })
+  expect(failed.slots?.map(({ valid }) => valid)).toEqual([false, false, false])
+  expect(failed.requests).toHaveLength(3)
+
+  phase = 1
+  bodies.length = 0
+  const retried = await runIdentityProbe({
+    ...target,
+    retry: {
+      samples: [2],
+      slots: failed.slots!,
+      requests: failed.requests ?? [],
+    },
+  })
+  expect(bodies).toHaveLength(1)
+  expect(retried).toMatchObject({
+    valid: 1,
+    reason: "partial",
+    ids: [{ model: "alias", count: 1, match: false }],
+  })
+  expect(
+    retried.requests?.map(({ sample, valid, output }) => [
+      sample,
+      valid,
+      output.status,
+    ]),
+  ).toEqual([
+    [1, false, 500],
+    [2, true, 200],
+    [3, false, 500],
+  ])
+  expect(retried.requests?.[0]).toEqual(failed.requests?.[0])
+  expect(retried.requests?.[2]).toEqual(failed.requests?.[2])
+})
+
+it("never resends a sample marked usable even if a retry names it", async () => {
+  serveFingerprintDownloads()
+  let i = 0
+  server.use(
+    http.post(route, () => {
+      const index = i++
+      return index === 1
+        ? HttpResponse.json(
+            { error: { message: "Slow down" } },
+            { status: 429 },
+          )
+        : completion("alias", digits.match[index])
+    }),
+  )
+  const first = await runIdentityProbe(target)
+  expect(first.valid).toBe(2)
+  const retriedBodies: Record<string, unknown>[] = []
+  server.use(
+    http.post(route, async ({ request }) => {
+      retriedBodies.push((await request.json()) as Record<string, unknown>)
+      return completion("alias", digits.match[0])
+    }),
+  )
+  const unchanged = await runIdentityProbe({
+    ...target,
+    retry: {
+      samples: [1],
+      slots: first.slots!,
+      requests: first.requests ?? [],
+    },
+  })
+  expect(retriedBodies).toHaveLength(0)
+  expect(unchanged.valid).toBe(2)
+  expect(unchanged.requests?.[0]).toEqual(first.requests?.[0])
+})
+
+it("merges the retained response IDs with the retried reply", async () => {
+  serveFingerprintDownloads()
+  let i = 0
+  server.use(
+    http.post(route, () => {
+      const index = i++
+      return index === 1
+        ? HttpResponse.json(
+            { error: { message: "Slow down" } },
+            { status: 429 },
+          )
+        : completion("alias", digits.match[index])
+    }),
+  )
+  const first = await runIdentityProbe(target)
+  server.use(http.post(route, () => completion("other-model", digits.match[1])))
+  const completed = await runIdentityProbe({
+    ...target,
+    retry: {
+      samples: [2],
+      slots: first.slots!,
+      requests: first.requests ?? [],
+    },
+  })
+  expect(completed.ids).toEqual([
+    { model: "alias", count: 2, match: false },
+    { model: "other-model", count: 1, match: false },
+  ])
+})
+
+it("completes a partial similarity exploration in explore mode", async () => {
+  serveFingerprintDownloads()
+  let i = 0
+  server.use(
+    http.post(route, () => {
+      const index = i++
+      return index === 1
+        ? HttpResponse.json(
+            { error: { message: "Slow down" } },
+            { status: 429 },
+          )
+        : completion("alias", digits.match[index])
+    }),
+  )
+  const first = await runIdentityProbe({ ...alias, mode: MODE.Explore })
+  expect(first).toMatchObject({ valid: 2, reason: "partial" })
+  const retriedBodies: Record<string, unknown>[] = []
+  server.use(
+    http.post(route, async ({ request }) => {
+      retriedBodies.push((await request.json()) as Record<string, unknown>)
+      return completion("alias", digits.match[1])
+    }),
+  )
+  const completed = await runIdentityProbe({
+    ...alias,
+    mode: MODE.Explore,
+    retry: {
+      samples: [2],
+      slots: first.slots!,
+      requests: first.requests ?? [],
+    },
+  })
+  expect(retriedBodies).toHaveLength(1)
+  expect(completed).toMatchObject({
+    verdict: "unknown",
+    valid: 3,
+    candidate: "gpt-5.4",
+  })
+  expect(completed.requests).toBeUndefined()
+})
+
+it("refuses a malformed retry state without dispatching a fresh batch", async () => {
+  serveFingerprintDownloads()
+  const bodies: Record<string, unknown>[] = []
+  server.use(
+    http.post(route, async ({ request }) => {
+      bodies.push((await request.json()) as Record<string, unknown>)
+      return completion("alias", digits.match[0])
+    }),
+  )
+  await expect(
+    runIdentityProbe({
+      ...target,
+      retry: { samples: [2], slots: [], requests: [] },
+    }),
+  ).rejects.toThrow("Invalid identity retry state")
+  expect(bodies).toHaveLength(0)
+})
+
+it("retains hidden wire-ID grouping without exposing the raw ID on a retry", async () => {
+  serveFingerprintDownloads()
+  const failing = () =>
+    HttpResponse.json({ error: { message: "Slow down" } }, { status: 429 })
+  let i = 0
+  server.use(
+    http.post(route, () =>
+      i++ === 1 ? failing() : completion("gpt-4.1", digits.match[i - 1]),
+    ),
+  )
+  const headers = { "x-tenant-id": "1" }
+  const first = await runIdentityProbe({ ...target, requestHeaders: headers })
+  expect(first.ids).toEqual([{ hidden: true, count: 2, match: false }])
+  expect(JSON.stringify(first)).not.toContain("gpt-4.1")
+  server.use(http.post(route, failing))
+  const retried = await runIdentityProbe({
+    ...target,
+    requestHeaders: headers,
+    retry: {
+      samples: [2],
+      slots: first.slots!,
+      requests: first.requests ?? [],
+    },
+  })
+  expect(retried.valid).toBe(2)
+  expect(retried.ids).toEqual([{ hidden: true, count: 2, match: false }])
+  expect(JSON.stringify(retried)).not.toContain("gpt-4.1")
+})

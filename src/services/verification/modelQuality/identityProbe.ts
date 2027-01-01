@@ -24,6 +24,7 @@ import { compareFingerprints, getReferences } from "./fingerprintBanks"
 import {
   IDENTITY_COMPLETION_CODES as CODE,
   IDENTITY_COMPLETION_ERRORS,
+  IDENTITY_SAMPLE_COUNT,
   IDENTITY_SERVER_ERROR,
   IDENTITY_MODES as MODE,
 } from "./identityConstants"
@@ -32,9 +33,14 @@ import {
   identitySecrets,
 } from "./identityDiagnostics"
 import type {
+  IdentityChallenge,
+  IdentityErrorCategory,
   IdentityExchange,
   IdentityReport,
+  IdentityResponseIdentity,
+  IdentityRetry,
   IdentityRunner,
+  IdentitySlot,
   IdentityTarget,
 } from "./modelAuthenticity"
 
@@ -293,70 +299,320 @@ async function sampleChallenge(
   }
 }
 
-/** Count and compare raw IDs locally before redacting them for display. */
-function summarizeResponseIds(
+type ResponseObservation =
+  | { kind: "missing" }
+  | { kind: "visible"; model: string; match: boolean }
+  | { kind: "hidden"; match: boolean; group: string | number }
+
+/** Compare a wire ID with the selected model at each protocol's resolution. */
+function comparableModel(target: IdentityTarget, id: string) {
+  return target.apiType === API_TYPES.GOOGLE ? googleModelName(id) : id
+}
+
+/** Classify one received reply's wire ID before redacting it for display. */
+function observeResponse(
   target: IdentityTarget,
-  samples: Sample[],
-): IdentityReport["ids"] {
-  const counts = new Map<string | undefined, number>()
-  for (const { model, received } of samples) {
-    if (!received) continue
-    const id = model?.trim() || undefined
-    counts.set(id, (counts.get(id) ?? 0) + 1)
-  }
-  const comparable = (id: string) =>
-    target.apiType === API_TYPES.GOOGLE ? googleModelName(id) : id
-  return Array.from(counts, ([id, count]) => {
-    const match = !!id && comparable(id) === comparable(target.modelId)
-    const model = safeModel(target, id)
-    return id && !model
-      ? { hidden: true, count, match }
-      : { model, count, match }
+  model?: string,
+): ResponseObservation {
+  const id = model?.trim() || undefined
+  if (!id) return { kind: "missing" }
+  const match =
+    comparableModel(target, id) === comparableModel(target, target.modelId)
+  const safe = safeModel(target, id)
+  return safe
+    ? { kind: "visible", model: safe, match }
+    : { kind: "hidden", match, group: id }
+}
+
+/** Rebuild the retained observation of a slot kept from an earlier report. */
+function retainedObservation(
+  target: IdentityTarget,
+  slot: IdentitySlot,
+): ResponseObservation | undefined {
+  if (!slot.received) return
+  const identity = slot.identity
+  if (identity?.model !== undefined)
+    return {
+      kind: "visible",
+      model: identity.model,
+      match:
+        comparableModel(target, identity.model) ===
+        comparableModel(target, target.modelId),
+    }
+  if (identity?.hidden)
+    return {
+      kind: "hidden",
+      match: identity.match,
+      group: identity.group ?? `retained:${slot.sample}`,
+    }
+  return { kind: "missing" }
+}
+
+/** Store one slot's redacted wire-ID evidence for a later completion. */
+function describeIdentity(
+  observation: ResponseObservation,
+): IdentityResponseIdentity {
+  if (observation.kind === "visible")
+    return { model: observation.model, match: observation.match }
+  if (observation.kind === "hidden")
+    return {
+      hidden: true,
+      match: observation.match,
+      ...(typeof observation.group === "number"
+        ? { group: observation.group }
+        : {}),
+    }
+  return { match: false }
+}
+
+/** Group equal hidden IDs by opaque ordinals without retaining the raw value. */
+function assignHiddenGroups(
+  observations: Array<ResponseObservation | undefined>,
+): Array<ResponseObservation | undefined> {
+  let next = 1
+  for (const observation of observations)
+    if (observation?.kind === "hidden" && typeof observation.group === "number")
+      next = Math.max(next, observation.group + 1)
+  const assigned = new Map<string, number>()
+  return observations.map((observation) => {
+    if (observation?.kind !== "hidden" || typeof observation.group === "number")
+      return observation
+    let group = assigned.get(observation.group)
+    if (group === undefined) {
+      group = next++
+      assigned.set(observation.group, group)
+    }
+    return { ...observation, group }
   })
+}
+
+/** Count and compare received IDs locally before redacting them for display. */
+function summarizeResponseIds(
+  observations: Array<ResponseObservation | undefined>,
+): IdentityReport["ids"] {
+  const counts = new Map<
+    string,
+    { identity: IdentityResponseIdentity; count: number }
+  >()
+  for (const observation of observations) {
+    if (!observation) continue
+    const key =
+      observation.kind === "visible"
+        ? `model:${observation.model}`
+        : observation.kind === "hidden"
+          ? `hidden:${observation.group}`
+          : "missing"
+    const entry = counts.get(key)
+    if (entry) entry.count += 1
+    else
+      counts.set(key, {
+        identity: describeIdentity(observation),
+        count: 1,
+      })
+  }
+  return Array.from(counts.values(), ({ identity, count }) =>
+    identity.hidden
+      ? { hidden: true, count, match: identity.match }
+      : identity.model !== undefined
+        ? { model: identity.model, count, match: identity.match }
+        : { count, match: false },
+  )
+}
+
+type RetryPlan = {
+  slots: IdentitySlot[]
+  resend: Set<number>
+  exchanges: Map<number, IdentityExchange>
+}
+
+/** Accept only a complete, self-consistent batch snapshot before merging it. */
+function readRetry(retry: IdentityRetry | undefined): RetryPlan | undefined {
+  if (!retry || !Array.isArray(retry.slots)) return
+  if (retry.slots.length !== IDENTITY_SAMPLE_COUNT) return
+  const slots = [...retry.slots].sort(
+    (left, right) => left.sample - right.sample,
+  )
+  const validSlots = slots.every(
+    (slot, index) =>
+      slot &&
+      slot.sample === index + 1 &&
+      typeof slot.valid === "boolean" &&
+      typeof slot.received === "boolean" &&
+      typeof slot.text === "string" &&
+      typeof slot.challenge?.prompt === "string" &&
+      slot.challenge.prompt.length > 0 &&
+      Number.isInteger(slot.challenge.expected_count) &&
+      slot.challenge.expected_count > 0,
+  )
+  if (!validSlots) return
+  const unusable = new Set(
+    slots.filter((slot) => !slot.valid).map((slot) => slot.sample),
+  )
+  const resend = new Set(
+    (Array.isArray(retry.samples) ? retry.samples : []).filter((sample) =>
+      unusable.has(sample),
+    ),
+  )
+  const exchanges = new Map<number, IdentityExchange>()
+  for (const request of Array.isArray(retry.requests) ? retry.requests : []) {
+    if (
+      request &&
+      Number.isInteger(request.sample) &&
+      request.sample >= 1 &&
+      request.sample <= slots.length &&
+      !exchanges.has(request.sample)
+    )
+      exchanges.set(request.sample, request)
+  }
+  return { slots, resend, exchanges }
+}
+
+type SlotOutcome = {
+  sample: number
+  challenge: IdentityChallenge
+  valid: boolean
+  received: boolean
+  text: string
+  errorCategory?: IdentityErrorCategory
+  observation?: ResponseObservation
+  exchange?: Omit<IdentityExchange, "valid">
 }
 
 export const runIdentityProbe: IdentityRunner = async (target, progress) => {
   target.abortSignal?.throwIfAborted()
   const refs = await getReferences(target.modelId, target.abortSignal)
   const explore = target.mode === MODE.Explore
+  const retry =
+    target.mode === MODE.Coverage ? undefined : readRetry(target.retry)
+  // Never expand a malformed completion request into a fresh paid batch.
+  if (target.retry !== undefined && target.mode !== MODE.Coverage && !retry)
+    throw new Error("Invalid identity retry state")
+  const finalize = async (outcomes: SlotOutcome[]) => {
+    const valid = outcomes.filter((outcome) => outcome.valid).length
+    const errorCategory = outcomes.find(
+      (outcome) => outcome.errorCategory,
+    )?.errorCategory
+    // A partial or unusable batch keeps every dispatched request, including an
+    // all-HTTP-200 batch whose replies were refused, so the panel can show and
+    // retry response quality. A fully usable batch keeps no raw reply text.
+    const requests =
+      valid < outcomes.length
+        ? outcomes.flatMap(({ exchange, valid }) =>
+            exchange ? [{ ...exchange, valid }] : [],
+          )
+        : []
+    const outputs = outcomes.map(({ valid, text, challenge }) => ({
+      text: valid ? text : "",
+      expected_count: challenge.expected_count,
+    }))
+    const comparison = await compareFingerprints(refs, outputs, explore)
+    target.abortSignal?.throwIfAborted()
+    const observations = assignHiddenGroups(
+      outcomes.map((outcome) => outcome.observation),
+    )
+    return {
+      ...comparison,
+      valid,
+      ...(errorCategory ? { errorCategory } : {}),
+      ids: summarizeResponseIds(observations),
+      ...(requests.length
+        ? {
+            requests,
+            slots: outcomes.map((outcome, index) => ({
+              sample: outcome.sample,
+              challenge: outcome.challenge,
+              valid: outcome.valid,
+              received: outcome.received,
+              text: outcome.valid ? outcome.text : "",
+              ...(observations[index]
+                ? { identity: describeIdentity(observations[index]) }
+                : {}),
+              ...(outcome.errorCategory
+                ? { errorCategory: outcome.errorCategory }
+                : {}),
+            })),
+          }
+        : {}),
+    }
+  }
   if (
     target.mode === MODE.Coverage ||
     !refs.available ||
     (!explore && !refs.covered)
-  )
-    return { ...(await compareFingerprints(refs, [])), valid: 0, ids: [] }
-  let completed = 0
-  const samples = await Promise.all(
-    generateChallenges().map(async (challenge, index) => {
-      const sample = await sampleChallenge(target, challenge, index)
-      target.abortSignal?.throwIfAborted()
-      progress?.(++completed)
-      return sample
-    }),
-  )
-  const ids = summarizeResponseIds(target, samples)
-  const valid = samples.filter((s) => s.valid).length
-  const errorCategory = samples.find((s) => s.errorCategory)?.errorCategory
-  // A partial or unusable batch keeps every dispatched request, including an
-  // all-HTTP-200 batch whose replies were refused, so the panel can show and
-  // retry response quality. A fully usable batch keeps no raw reply text.
-  const requests =
-    valid < samples.length
-      ? samples.flatMap(({ exchange, valid }) =>
-          exchange ? [{ ...exchange, valid }] : [],
-        )
-      : []
-  const outputs = samples.map(({ valid, text, expected_count }) => ({
-    text: valid ? text : "",
-    expected_count,
-  }))
-  const comparison = await compareFingerprints(refs, outputs, explore)
-  target.abortSignal?.throwIfAborted()
-  return {
-    ...comparison,
-    valid,
-    errorCategory,
-    ids,
-    ...(requests.length ? { requests } : {}),
+  ) {
+    if (!retry) return finalize([])
+    // A gated retry sends no requests; keep the usable replies it already has.
+    return finalize(
+      retry.slots.map((slot) => ({
+        sample: slot.sample,
+        challenge: slot.challenge,
+        valid: slot.valid,
+        received: slot.received,
+        text: slot.text,
+        ...(slot.errorCategory ? { errorCategory: slot.errorCategory } : {}),
+        observation: retainedObservation(target, slot),
+        exchange: retry.exchanges.get(slot.sample),
+      })),
+    )
   }
+  const plan = retry
+    ? retry.slots.map((slot) => ({
+        sample: slot.sample,
+        challenge: slot.challenge,
+        resend: retry.resend.has(slot.sample),
+        keep: slot,
+        exchange: retry.exchanges.get(slot.sample),
+      }))
+    : generateChallenges().map((challenge, index) => ({
+        sample: index + 1,
+        challenge,
+        resend: true,
+        keep: undefined as IdentitySlot | undefined,
+        exchange: undefined as IdentityExchange | undefined,
+      }))
+  let completed = 0
+  const outcomes = await Promise.all(
+    plan.map(
+      async ({
+        sample,
+        challenge,
+        resend,
+        keep,
+        exchange,
+      }): Promise<SlotOutcome> => {
+        if (!resend && keep) {
+          return {
+            sample,
+            challenge,
+            valid: keep.valid,
+            received: keep.received,
+            text: keep.valid ? keep.text : "",
+            ...(keep.errorCategory
+              ? { errorCategory: keep.errorCategory }
+              : {}),
+            observation: retainedObservation(target, keep),
+            exchange,
+          }
+        }
+        const sampled = await sampleChallenge(target, challenge, sample - 1)
+        target.abortSignal?.throwIfAborted()
+        progress?.(++completed)
+        return {
+          sample,
+          challenge,
+          valid: sampled.valid,
+          received: sampled.received,
+          text: sampled.text,
+          ...(sampled.errorCategory
+            ? { errorCategory: sampled.errorCategory }
+            : {}),
+          observation: sampled.received
+            ? observeResponse(target, sampled.model)
+            : undefined,
+          exchange: sampled.exchange,
+        }
+      },
+    ),
+  )
+  return finalize(outcomes)
 }

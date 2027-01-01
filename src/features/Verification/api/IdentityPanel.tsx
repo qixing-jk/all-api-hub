@@ -27,8 +27,19 @@ export function IdentityPanel({
   controller: IdentityController
 }) {
   const { t } = useTranslation("aiApiVerification")
-  const { modelId, running, report, completed, stopped, canRun, run, stop } =
-    controller
+  const {
+    modelId,
+    running,
+    report,
+    completed,
+    total,
+    stopped,
+    canRun,
+    run,
+    retry,
+    retrySample,
+    stop,
+  } = controller
   const title = t("verifyDialog.tools.identity.title")
   const {
     exploring,
@@ -41,7 +52,7 @@ export function IdentityPanel({
     failure,
     suspect,
     partial,
-    retry,
+    retry: needsRetry,
     batch,
     batchTitle,
     batchCount,
@@ -59,11 +70,8 @@ export function IdentityPanel({
     hasEvidence,
   } = getIdentityPresentation(controller, t)
   const requests = report?.requests
+  const progressTotal = total ?? TOTAL
   const retryBatch = () => run(recheck ? MODE.Coverage : undefined)
-  // A retry from the result evidence reruns the same kind of check it belongs
-  // to, including a paid similarity exploration, and sends the whole batch.
-  const retryShown = () =>
-    run(controller.mode === MODE.Explore ? MODE.Explore : undefined)
   const model = (
     <span className="min-w-0 wrap-anywhere">
       {t("verifyDialog.meta.model")} · <code dir="auto">{modelId || "—"}</code>
@@ -101,7 +109,7 @@ export function IdentityPanel({
           <VerificationStatusBadge
             status={status}
             label={label}
-            warning={suspect || partial}
+            warning={!running && !stopped && (suspect || partial)}
           />
         }
         statusLabel={label}
@@ -175,65 +183,70 @@ export function IdentityPanel({
                 >
                   {t("verifyDialog.tools.identity.progress", {
                     completed,
-                    total: TOTAL,
+                    total: progressTotal,
                   })}
                 </p>
               )}
-              {running ? (
-                coverageOnly ? (
-                  <p role="status">
-                    {t("verifyDialog.tools.identity.checkingCoverage")}
-                  </p>
-                ) : (
-                  <Progress
-                    aria-label={title}
-                    className="h-1.5 bg-muted"
-                    max={TOTAL}
-                    value={completed}
-                  />
-                )
-              ) : batch && batchTitle && batchCount ? (
-                <IdentityBatchSummary
-                  batch={batch}
-                  title={batchTitle}
-                  count={batchCount}
-                  result={batchResult}
-                  summary={batchSummary}
-                  hint={batchHint}
-                  verdictTone={tone}
-                  retry={
-                    (partial || retry) && canRun
-                      ? {
-                          label: t(
-                            partial
-                              ? "verifyDialog.tools.identity.retryPartial"
-                              : "verifyDialog.tools.identity.retryRequest",
-                          ),
-                          onRetry: retryBatch,
-                          disabled: false,
-                        }
-                      : undefined
-                  }
-                />
+              {running && coverageOnly ? (
+                <p role="status">
+                  {t("verifyDialog.tools.identity.checkingCoverage")}
+                </p>
               ) : (
-                <VerificationResultMessage tone={tone} message={summary}>
-                  {exploring && single && (
-                    <p>{t("verifyDialog.tools.identity.single")}</p>
+                <>
+                  {running && (
+                    <Progress
+                      aria-label={title}
+                      className="h-1.5 bg-muted"
+                      max={progressTotal}
+                      value={completed}
+                    />
                   )}
-                  {stopped && controller.lastSingle && (
-                    <p>{t("verifyDialog.tools.identity.lastSingle")}</p>
-                  )}
-                  {exploring && report?.errorCategory && (
-                    <p>{t("verifyDialog.tools.identity.unknown")}</p>
-                  )}
-                  {requests && report && (
-                    <p className="mt-1 tabular-nums">
-                      {t("verifyDialog.tools.identity.samples")} {report.valid}{" "}
-                      / {TOTAL}
-                    </p>
-                  )}
-                  {suspect && <p>{t("verifyDialog.tools.identity.limit")}</p>}
-                </VerificationResultMessage>
+                  {batch && batchTitle && batchCount ? (
+                    <IdentityBatchSummary
+                      batch={batch}
+                      title={batchTitle}
+                      count={batchCount}
+                      result={batchResult}
+                      summary={batchSummary}
+                      hint={batchHint}
+                      verdictTone={tone}
+                      retry={
+                        (partial || needsRetry) && canRun
+                          ? {
+                              label: t(
+                                partial
+                                  ? "verifyDialog.tools.identity.retryPartial"
+                                  : "verifyDialog.tools.identity.retryRequest",
+                              ),
+                              onRetry: retry,
+                              disabled: false,
+                            }
+                          : undefined
+                      }
+                    />
+                  ) : !idle && (!running || report) ? (
+                    <VerificationResultMessage tone={tone} message={summary}>
+                      {exploring && single && (
+                        <p>{t("verifyDialog.tools.identity.single")}</p>
+                      )}
+                      {stopped && controller.lastSingle && (
+                        <p>{t("verifyDialog.tools.identity.lastSingle")}</p>
+                      )}
+                      {exploring && report?.errorCategory && (
+                        <p>{t("verifyDialog.tools.identity.unknown")}</p>
+                      )}
+                      {requests && report && (
+                        <p className="mt-1 tabular-nums">
+                          {t("verifyDialog.tools.identity.samples")}{" "}
+                          {report.valid} / {TOTAL}
+                        </p>
+                      )}
+                      {suspect && (
+                        <p>{t("verifyDialog.tools.identity.limit")}</p>
+                      )}
+                    </VerificationResultMessage>
+                  ) : null}
+                </>
               )}
               {report && (exploring || blocked || covered) && (
                 <FingerprintRows report={report} inline />
@@ -245,10 +258,10 @@ export function IdentityPanel({
                   exploring={exploring}
                 />
               )}
-              {!running && requests && (
+              {requests && (
                 <IdentityRequestRows
                   requests={requests}
-                  onRetry={retryShown}
+                  onRetry={retrySample}
                   canRun={canRun}
                 />
               )}

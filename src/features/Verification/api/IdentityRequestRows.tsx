@@ -28,7 +28,8 @@ export function IdentityRequestRows({
   canRun,
 }: {
   requests: IdentityExchange[]
-  onRetry: () => void
+  /** Retry only the row's own sample, leaving the other replies in place. */
+  onRetry: (sample: number) => void
   canRun: boolean
 }) {
   const { t } = useTranslation("aiApiVerification")
@@ -90,7 +91,7 @@ export function IdentityRequestRows({
                         <RefreshCw aria-hidden="true" className="size-3.5" />
                       }
                       disabled={!canRun}
-                      onClick={onRetry}
+                      onClick={() => onRetry(request.sample)}
                       data-identity-row-retry=""
                     >
                       {t("verifyDialog.tools.identity.retryRequest")}

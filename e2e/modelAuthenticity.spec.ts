@@ -82,6 +82,11 @@ test("model authenticity is opt-in and ties findings to observed signals", async
   let status = 200
   let failureMessage = ""
   let partialFailure = false
+  let failNext = 0
+  let nextSlot = 0
+  const slotByBody = new Map<string, number>()
+  const sentBodies: string[] = []
+  const failedBodies: string[] = []
 
   const server = http.createServer((request, response) => {
     response.setHeader("Content-Type", "application/json")
@@ -90,28 +95,45 @@ test("model authenticity is opt-in and ties findings to observed signals", async
       response.end(JSON.stringify({ data: model ? [{ id: model }] : [] }))
       return
     }
-    const index = generations++ % 3
-    if (generations === holdAt) return
-
-    response.statusCode = status
-    if (status !== 200 && (!partialFailure || index === 1)) {
-      response.end(
-        JSON.stringify({
-          error: { message: failureMessage, code: status },
-          request_id: "req-123",
-          key_echo: "synthetic-key",
-        }),
-      )
-      return
-    }
-    response.statusCode = 200
-    const reply = replies[index]
-    response.setHeader("Content-Type", "text/event-stream")
-    const event = {
-      model: responseIds[index],
-      choices: [{ index: 0, delta: { content: reply }, finish_reason: "stop" }],
-    }
-    response.end("data: " + JSON.stringify(event) + "\n\ndata: [DONE]\n\n")
+    const held = ++generations === holdAt
+    const chunks: Buffer[] = []
+    request.on("data", (chunk) => chunks.push(chunk))
+    request.on("end", () => {
+      const raw = Buffer.concat(chunks).toString()
+      sentBodies.push(raw)
+      // A retried sample reuses its original challenge, so its body maps back
+      // to the same sample slot as the first dispatch.
+      let slot = slotByBody.get(raw)
+      if (slot === undefined) {
+        slot = nextSlot
+        nextSlot = (nextSlot + 1) % 3
+        slotByBody.set(raw, slot)
+      }
+      if (held) return
+      response.statusCode = status
+      if (status !== 200 && (failNext > 0 || !partialFailure || slot === 1)) {
+        if (failNext > 0) failNext -= 1
+        failedBodies.push(raw)
+        response.end(
+          JSON.stringify({
+            error: { message: failureMessage, code: status },
+            request_id: "req-123",
+            key_echo: "synthetic-key",
+          }),
+        )
+        return
+      }
+      response.statusCode = 200
+      const reply = replies[slot]
+      response.setHeader("Content-Type", "text/event-stream")
+      const event = {
+        model: responseIds[slot],
+        choices: [
+          { index: 0, delta: { content: reply }, finish_reason: "stop" },
+        ],
+      }
+      response.end("data: " + JSON.stringify(event) + "\n\ndata: [DONE]\n\n")
+    })
   })
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
   try {
@@ -390,6 +412,7 @@ test("model authenticity is opt-in and ties findings to observed signals", async
     failureMessage = "Retry in 30 seconds."
     replies = digits.match
     const beforeMixed = generations
+    const failedBeforeMixed = failedBodies.length
     await retry.click()
     await expect(detail.getByText("HTTP 200", { exact: true })).toHaveCount(2)
     await expect(detail.getByText("HTTP 429", { exact: true })).toBeVisible()
@@ -399,7 +422,8 @@ test("model authenticity is opt-in and ties findings to observed signals", async
     // The usable model result is primary; the batch status and count are secondary.
     await expect(mixed).toContainText("两库均指向 gpt-5.4")
     await expect(mixed).toContainText("部分完成 · 可用回复 2 / 3")
-    // Retry copy is result-oriented and does not repeat a request count.
+    // Completion copy states that only the failed replies are requested again.
+    await expect(mixed).toContainText("补齐结果只重发未成功的回复")
     const mixedRetry = mixed.getByRole("button", {
       name: "补齐结果",
       exact: true,
@@ -407,14 +431,16 @@ test("model authenticity is opt-in and ties findings to observed signals", async
     await expect(mixedRetry).toBeVisible()
     await expect(mixed).not.toContainText("会重新发送")
     // The 429 reply is classified as a transfer failure and opens by default.
-    const failedRow = detail.getByRole("region", {
-      name: "请求 2",
-      exact: true,
-    })
+    const requestRows = detail.getByRole("region", { name: /^请求 \d+$/ })
+    const failedRow = requestRows.filter({ hasText: "HTTP 429" })
+    const usableRows = requestRows.filter({ hasText: "HTTP 200" })
+    await expect(failedRow).toHaveCount(1)
+    await expect(usableRows).toHaveCount(2)
     expect(
       await failedRow.locator('button[aria-expanded="true"]').count(),
     ).toBe(1)
     await expect(failedRow).toContainText("传输失败")
+    const usableRowsBefore = await usableRows.allTextContents()
     await capture("partial-failure")
     await showMobileDetails()
     await expect(mixed).toContainText("两库均指向 gpt-5.4")
@@ -424,11 +450,21 @@ test("model authenticity is opt-in and ties findings to observed signals", async
     ).toBe(true)
     await page.setViewportSize(DESKTOP)
     expect(generations).toBe(beforeMixed + 3)
+    expect(failedBodies).toHaveLength(failedBeforeMixed + 1)
+    const failedBody = failedBodies.at(-1)
+    // Completing the result resends only the failed reply. When that retry
+    // still fails, the two usable replies stay in place instead of clearing.
+    failNext = 1
     await mixedRetry.click()
-    await expect.poll(() => generations).toBe(beforeMixed + 6)
+    await expect.poll(() => generations).toBe(beforeMixed + 4)
     await expect(mixed).toHaveAttribute("data-batch-state", "partial")
-    expect(generations).toBe(beforeMixed + 6)
-    // The row retry also reruns the whole batch, without a repeated count note.
+    await expect(mixed).toContainText("两库均指向 gpt-5.4")
+    await expect(mixed).toContainText("部分完成 · 可用回复 2 / 3")
+    expect(await usableRows.allTextContents()).toEqual(usableRowsBefore)
+    expect(sentBodies.at(-1)).toBe(failedBody)
+    expect(generations).toBe(beforeMixed + 4)
+    await capture("partial-retry-failed")
+    // The row retry also sends only its own reply and keeps the usable rows.
     const rowRetry = failedRow.getByRole("button", {
       name: "重试",
       exact: true,
@@ -436,9 +472,26 @@ test("model authenticity is opt-in and ties findings to observed signals", async
     await expect(rowRetry).toBeVisible()
     await expect(failedRow).not.toContainText("会重新发送")
     await rowRetry.click()
-    await expect.poll(() => generations).toBe(beforeMixed + 9)
+    await expect.poll(() => generations).toBe(beforeMixed + 5)
     await expect(mixed).toHaveAttribute("data-batch-state", "partial")
-    expect(generations).toBe(beforeMixed + 9)
+    await expect(mixed).toContainText("部分完成 · 可用回复 2 / 3")
+    expect(await usableRows.allTextContents()).toEqual(usableRowsBefore)
+    expect(sentBodies.at(-1)).toBe(failedBody)
+    expect(generations).toBe(beforeMixed + 5)
+    // Once the provider answers, the retried reply merges with the kept ones.
+    partialFailure = false
+    status = 200
+    failNext = 0
+    await mixedRetry.click()
+    await expect.poll(() => generations).toBe(beforeMixed + 6)
+    await expect(mixed).toHaveAttribute("data-batch-state", "complete")
+    await expect(mixed).toContainText("已通过")
+    await expect(mixed).toContainText("可用回复 3 / 3")
+    await expect(detail.getByText("未发现明显偏差")).toBeVisible()
+    await expect(requestRows).toHaveCount(0)
+    expect(sentBodies.at(-1)).toBe(failedBody)
+    expect(generations).toBe(beforeMixed + 6)
+    await capture("partial-completed")
     partialFailure = false
     status = 200
     const reopen = async (id: string) => {

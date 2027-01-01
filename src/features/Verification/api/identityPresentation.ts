@@ -87,13 +87,13 @@ export function getIdentityPresentation(
   const lead = exploring
     ? (report?.candidate ?? partialRanking?.model)
     : undefined
-  const retry = batch?.state === IDENTITY_BATCH_STATES.Retry
+  const needsRetry = batch?.state === IDENTITY_BATCH_STATES.Retry
   // A usable reply proves the service answered, so one failed sample stays part
   // of a partial batch instead of becoming a whole-check outage. A batch with
   // no usable reply, a missing reference or a dispatch failure fails the check.
   const failure =
     failed ||
-    retry ||
+    needsRetry ||
     report?.reason === REASON.Unavailable ||
     (!!report?.errorCategory && !(batch && batch.valid > 0))
   const labels = {
@@ -116,19 +116,23 @@ export function getIdentityPresentation(
     ),
     [IDENTITY_BATCH_STATES.Retry]: t("verifyDialog.tools.identity.batchRetry"),
   }
-  const label = partial
-    ? batchTitles[IDENTITY_BATCH_STATES.Partial]
-    : retry
-      ? batchTitles[IDENTITY_BATCH_STATES.Retry]
-      : failure
-        ? t("verifyDialog.tools.identity.requestFailed")
-        : unsupported
-          ? t("verifyDialog.tools.identity.absent")
-          : covered
-            ? t("verifyDialog.tools.identity.covered")
-            : lead
-              ? t("verifyDialog.tools.identity.clue")
-              : labels[overall]
+  const label = running
+    ? labels[STATUS.Running]
+    : stopped
+      ? labels[STATUS.Stopped]
+      : partial
+        ? batchTitles[IDENTITY_BATCH_STATES.Partial]
+        : needsRetry
+          ? batchTitles[IDENTITY_BATCH_STATES.Retry]
+          : failure
+            ? t("verifyDialog.tools.identity.requestFailed")
+            : unsupported
+              ? t("verifyDialog.tools.identity.absent")
+              : covered
+                ? t("verifyDialog.tools.identity.covered")
+                : lead
+                  ? t("verifyDialog.tools.identity.clue")
+                  : labels[overall]
   const summary = () => {
     const reasons = {
       [REASON.Covered]: t("verifyDialog.tools.identity.coveredHint"),
@@ -200,23 +204,30 @@ export function getIdentityPresentation(
     : undefined
   const batchSummary = !batch
     ? undefined
-    : partial
-      ? batchResult
-        ? t("verifyDialog.tools.identity.batchPartialResultHint", {
-            valid: batch.valid,
-            total: batch.total,
-          })
-        : t("verifyDialog.tools.identity.batchPartialHint")
-      : retry
-        ? (summary() ?? t("verifyDialog.tools.identity.batchRetryHint"))
-        : (summary() ?? t("verifyDialog.tools.identity.batchPassedHint"))
-  const status = failure
-    ? PROBE.Fail
-    : pass
-      ? PROBE.Pass
-      : unsupported
-        ? PROBE.Unsupported
-        : undefined
+    : stopped
+      ? t("verifyDialog.tools.identity.stopped")
+      : partial
+        ? batchResult
+          ? t("verifyDialog.tools.identity.batchPartialResultHint", {
+              valid: batch.valid,
+              total: batch.total,
+            })
+          : t("verifyDialog.tools.identity.batchPartialHint")
+        : needsRetry
+          ? (summary() ?? t("verifyDialog.tools.identity.batchRetryHint"))
+          : (summary() ?? t("verifyDialog.tools.identity.batchPassedHint"))
+  const status =
+    running || stopped
+      ? undefined
+      : failure
+        ? PROBE.Fail
+        : pass
+          ? PROBE.Pass
+          : unsupported
+            ? PROBE.Unsupported
+            : undefined
+  // A retry keeps the previous report in view while it fills in the rest.
+  const settled = !idle && (!running || !!report)
   return {
     exploring,
     coverageOnly,
@@ -229,7 +240,7 @@ export function getIdentityPresentation(
     failure,
     suspect,
     partial,
-    retry,
+    retry: needsRetry,
     /** The centered batch conclusion, or undefined when it does not apply. */
     batch,
     batchTitle: batch ? batchTitles[batch.state] : undefined,
@@ -239,33 +250,37 @@ export function getIdentityPresentation(
           total: batch.total,
         })
       : undefined,
-    batchSummary: !idle && !running ? batchSummary : undefined,
+    batchSummary: settled ? batchSummary : undefined,
     // A partial batch shows its usable model result ahead of the count/retry.
-    batchResult: !idle && !running ? batchResult : undefined,
+    batchResult: settled ? batchResult : undefined,
     /** The same limitation shown with an inconclusive verdict. */
     batchHint:
-      batch && suspect && !batchResult
+      settled && batch && suspect && !batchResult
         ? t("verifyDialog.tools.identity.limit")
         : undefined,
     status,
     label,
-    summary: !idle && !running && !batch ? summary() : undefined,
+    summary: settled && !batch ? summary() : undefined,
     blocked,
     // A lost library must not turn a coverage retry into a paid check.
     recheck: unsupported || (mode !== undefined && !covered),
     showCost: blocked || !referenceIssue,
     hasEvidence: !!hasEvidence,
-    statusVariant: failure
-      ? RAIL.Danger
-      : partial
-        ? RAIL.Warning
-        : pass
-          ? RAIL.Success
-          : suspect
+    statusVariant: running
+      ? undefined
+      : stopped
+        ? RAIL.Neutral
+        : failure
+          ? RAIL.Danger
+          : partial
             ? RAIL.Warning
-            : idle || running
-              ? undefined
-              : RAIL.Neutral,
+            : pass
+              ? RAIL.Success
+              : suspect
+                ? RAIL.Warning
+                : idle
+                  ? undefined
+                  : RAIL.Neutral,
     tone: failure
       ? "destructive"
       : partial
