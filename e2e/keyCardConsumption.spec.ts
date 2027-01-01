@@ -249,32 +249,36 @@ test("key consumption on saved accounts", async ({
     }
     const row = getAccountKeyResourceRow(page, sample.title)
     const summary = row.getByTestId(ids.keyResourceSummaryFacts)
-    for (const value of sample.summary)
-      await expect(summary).toContainText(value)
-    if (sample.id === "nano") {
-      await expect(summary).not.toContainText("剩余")
-      await expect(summary).not.toContainText("消费上限（USD）")
-      await expect(summary.getByRole("group")).toHaveCount(3)
-    }
-    if (sample.id === "kling")
-      await expect(summary.getByText("无限额度", { exact: true })).toHaveCount(
-        1,
-      )
-    if (sample.id === "relay") {
-      await expect(summary.getByRole("progressbar")).toHaveCount(1)
-      await expect(summary.getByText("40%", { exact: true })).toHaveCount(1)
-    } else {
-      await expect(summary.getByRole("progressbar")).toHaveCount(0)
-    }
-    if (sample.id !== "apione") {
-      const budget = summary.getByRole("group").first()
-      const [summaryBounds, budgetBounds] = await Promise.all([
-        summary.boundingBox(),
-        budget.boundingBox(),
-      ])
-      expect(summaryBounds).not.toBeNull()
-      expect(budgetBounds).not.toBeNull()
-      expect(budgetBounds!.height).toBeLessThan(36)
+    const assertSummaryView = async () => {
+      for (const value of sample.summary)
+        await expect(summary).toContainText(value)
+      if (sample.id === "nano") {
+        await expect(summary).not.toContainText("剩余")
+        await expect(summary).not.toContainText("消费上限（USD）")
+        await expect(summary.getByRole("group")).toHaveCount(3)
+      }
+      if (sample.id === "kling")
+        await expect(
+          summary.getByText("无限额度", { exact: true }),
+        ).toHaveCount(1)
+      if (sample.id === "relay") {
+        await expect(summary.getByRole("progressbar")).toHaveCount(1)
+        await expect(summary.getByText("40%", { exact: true })).toHaveCount(1)
+      } else {
+        await expect(summary.getByRole("progressbar")).toHaveCount(0)
+      }
+      if (sample.id !== "apione") {
+        const budget = summary.getByRole("group").first()
+        const [summaryBounds, budgetBounds] = await Promise.all([
+          summary.boundingBox(),
+          budget.boundingBox(),
+        ])
+        expect(summaryBounds).not.toBeNull()
+        expect(budgetBounds).not.toBeNull()
+        expect(budgetBounds!.height).toBeLessThan(36)
+      } else {
+        await expect(summary).not.toContainText("消费预算")
+      }
     }
     await captureVisualViews({
       page,
@@ -283,6 +287,7 @@ test("key consumption on saved accounts", async ({
       id: `${sample.id}-summary`,
       extensionDir,
       views: [...views],
+      assertView: assertSummaryView,
     })
     if (sample.detail) {
       await row
@@ -292,11 +297,17 @@ test("key consumption on saved accounts", async ({
         })
         .click()
       const details = row.getByRole("region")
-      await expect(details).toContainText(sample.detail)
-      if (sample.id === "nano") await expect(details).toContainText("N/A")
-      if (sample.id === "openrouter") {
-        await expect(details.getByText("剩余", { exact: true })).toHaveCount(1)
-        await expect(details.getByRole("progressbar")).toHaveCount(0)
+      const assertDetailsView = async () => {
+        await expect(details).toContainText(sample.detail!)
+        const detailsBounds = await details.boundingBox()
+        expect(detailsBounds).not.toBeNull()
+        if (sample.id === "nano") await expect(details).toContainText("N/A")
+        if (sample.id === "openrouter") {
+          await expect(details.getByText("剩余", { exact: true })).toHaveCount(
+            1,
+          )
+          await expect(details.getByRole("progressbar")).toHaveCount(0)
+        }
       }
       await captureVisualViews({
         page,
@@ -305,9 +316,8 @@ test("key consumption on saved accounts", async ({
         id: `${sample.id}-details`,
         extensionDir,
         views: [...views],
+        assertView: assertDetailsView,
       })
-    } else {
-      await expect(summary).not.toContainText("消费预算")
     }
   }
 })

@@ -28,6 +28,11 @@ The change has no consequential asynchronous event order. The captured cards ren
 | OpenRouter remaining allowance | The expanded view rendered both limit-ledger remaining and the duplicate standalone remaining value from the same native budget. | The shared ledger presents remaining once while retaining the reported limit and all independent usage/BYOK windows. A standalone remaining fact remains available when there is no limit ledger. | Presentation tests verify both duplicate suppression and the no-ledger fallback. Chromium checks one remaining label and absence of a mismatched-window progress bar. | Full Chromium matrix passes. |
 | S1, proportional finite budget summaries | Collapsed cards listed amounts without a percentage track. | RelayFor same-window daily usage shows 40% and a bar above exact values. NofxOne shows `<0.1%` and exact points. NanoGPT cap-only, OpenRouter cross-window facts, APIONE metadata and Kling unlimited state show no collapsed bar. Details remain expandable. | Red-green component tests verify percentage, precision, actual budget maximum, cap-only and unlimited omission. Chromium matrix passes on controlled saved-account fixtures. | Same-entry matched Chromium comparisons and reviewed desktop/narrow panels in [S1 visual evidence](#s1-collapsed-summary-progress-evidence). Provider behavior was not live-tested. |
 
+## Committed visual evidence
+
+- [Single-file final visual report](./report-final.html)
+- [Interactive design comparison](./comparison.html)
+
 ## Verification
 
 - `pnpm vitest run tests/features/KeyManagement/inventory/KeyResourceCard.test.tsx` passed all 32 tests. The related card and presentation set passed all 92 tests. Coverage includes actual limit maximum and clamping, exact finite-summary amounts, and no-summary-bar unlimited/cap-only cases.
@@ -45,21 +50,21 @@ The change has no consequential asynchronous event order. The captured cards ren
 
 ## S1 collapsed-summary progress evidence
 
-**RelayFor desktop light** — collapsed summary adds a 40% track while preserving exact daily amounts. [Full panel](../visual-captures/key-card-progress-20270101-093336/relay-summary-desktop-light.context.png).
+**RelayFor desktop light** — collapsed summary adds a 40% track while preserving exact daily amounts. [Full panel](./report-final.html).
 
-![RelayFor summary before and after](../visual-comparisons/key-card-progress-r1/run-4RlLqG/comparison.png)
+![RelayFor summary before and after](./report-final.html)
 
-**NanoGPT desktop light** — daily, weekly and monthly caps remain amount facts and show no progress track. [Full panel](../visual-captures/key-card-progress-20270101-093336/nano-summary-desktop-light.context.png).
+**NanoGPT desktop light** — daily, weekly and monthly caps remain amount facts and show no progress track. [Full panel](./report-final.html).
 
-![NanoGPT summary before and after](../visual-comparisons/key-card-progress-r1/run-5dDCRW/comparison.png)
+![NanoGPT summary before and after](./report-final.html)
 
-**NofxOne desktop light** — the bar reports `<0.1%`, with exact `0.0033 points` and `7.1537 points`. [Full panel](../visual-captures/key-card-progress-20270101-093336/nofxone-summary-desktop-light.context.png).
+**NofxOne desktop light** — the bar reports `<0.1%`, with exact `0.0033 points` and `7.1537 points`. [Full panel](./report-final.html).
 
-![NofxOne summary before and after](../visual-comparisons/key-card-progress-r1/run-Lm0UeP/comparison.png)
+![NofxOne summary before and after](./report-final.html)
 
-**400px dark review** — [RelayFor](../visual-captures/key-card-progress-20270101-093336/relay-summary-narrow-dark.context.png), [NofxOne](../visual-captures/key-card-progress-20270101-093336/nofxone-summary-narrow-dark-tall.context.png), and [NanoGPT](../visual-captures/key-card-progress-20270101-093336/nano-summary-narrow-dark.context.png) show responsive wrapping, exact amounts and cap-only exclusion.
+**400px dark review** — [RelayFor](./report-final.html), [NofxOne](./report-final.html), and [NanoGPT](./report-final.html) show responsive wrapping, exact amounts and cap-only exclusion.
 
-**No-progress controls** — [Kling unlimited](../visual-comparisons/key-card-progress-r1/run-MrmOP3/comparison.png), [OpenRouter independent-window](../visual-comparisons/key-card-progress-r1/run-J3PiA3/comparison.png), and [APIONE metadata-only](../visual-comparisons/key-card-progress-r1/run-GbjdFI/comparison.png) matched 1280×900 desktop light states and remain unchanged by S1.
+**No-progress controls** — [Kling unlimited](./report-final.html), [OpenRouter independent-window](./report-final.html), and [APIONE metadata-only](./report-final.html) matched 1280×900 desktop light states and remain unchanged by S1.
 
 These pairs use prior candidate `22bd268f8c` and the S1 captured tree described above. Full captures, manifests and hashes remain in local artifact directories. Fixture keys are masked.
 
@@ -67,103 +72,103 @@ Each composite labels the earlier source on the left and final `22bd268f8c` on t
 
 ### Kling
 
-**summary, light-1280x900** · dimension-mismatch. Before `[41c5c0d32d]` `10e1cca00a2633e26c52e153cdc3eb5d7c70ec6b7a22ce8fae51ca96472fb2c8` · after `[22bd268f8c]` `141c44f572c97466677c474ce4d57b7f61f151cd41e0033d045d049030e86336`. [Source manifest](../visual-captures/run-kCLbY4/comparisons/run-KmYCD4/report.json).
+**summary, light-1280x900** · dimension-mismatch. Before `[41c5c0d32d]` `10e1cca00a2633e26c52e153cdc3eb5d7c70ec6b7a22ce8fae51ca96472fb2c8` · after `[22bd268f8c]` `141c44f572c97466677c474ce4d57b7f61f151cd41e0033d045d049030e86336`. [Source manifest](./report-final.html).
 
-![kling summary light-1280x900, before and after](../visual-captures/run-kCLbY4/comparisons/run-KmYCD4/comparison.png)
+![kling summary light-1280x900, before and after](./report-final.html)
 
-**summary, dark-400x900** · dimension-mismatch. Before `[41c5c0d32d]` `a7135313e21dbb536615ad8d7fcd69c005c1e2c76b7fb1eeca811b1edd188d92` · after `[22bd268f8c]` `21aff6ec7d30f2a06a52c3aec18e00615d0f1c5eec45469e0fc3193b527f931d`. [Source manifest](../visual-captures/run-kCLbY4/comparisons/run-xqBpiz/report.json).
+**summary, dark-400x900** · dimension-mismatch. Before `[41c5c0d32d]` `a7135313e21dbb536615ad8d7fcd69c005c1e2c76b7fb1eeca811b1edd188d92` · after `[22bd268f8c]` `21aff6ec7d30f2a06a52c3aec18e00615d0f1c5eec45469e0fc3193b527f931d`. [Source manifest](./report-final.html).
 
-![kling summary dark-400x900, before and after](../visual-captures/run-kCLbY4/comparisons/run-xqBpiz/comparison.png)
+![kling summary dark-400x900, before and after](./report-final.html)
 
-**details, light-1280x900** · dimension-mismatch. Before `[41c5c0d32d]` `c5df1a3cff7fc3b43ea035053e7e10a7d51aedaf770434722178fc0c295fcac6` · after `[22bd268f8c]` `e3ea6060e5f342ecdabb70b617b186fa84f172d0ae8605d390611603f6b836e0`. [Source manifest](../visual-captures/run-kCLbY4/comparisons/run-C7RGNl/report.json).
+**details, light-1280x900** · dimension-mismatch. Before `[41c5c0d32d]` `c5df1a3cff7fc3b43ea035053e7e10a7d51aedaf770434722178fc0c295fcac6` · after `[22bd268f8c]` `e3ea6060e5f342ecdabb70b617b186fa84f172d0ae8605d390611603f6b836e0`. [Source manifest](./report-final.html).
 
-![kling details light-1280x900, before and after](../visual-captures/run-kCLbY4/comparisons/run-C7RGNl/comparison.png)
+![kling details light-1280x900, before and after](./report-final.html)
 
-**details, dark-400x900** · dimension-mismatch. Before `[41c5c0d32d]` `54fdf1397c3e77d4eb5fc7d547bded43b111cf2ec7709a4b8fcea4433064e710` · after `[22bd268f8c]` `bb66a78b71b833a17f7720af4efb1b4ebb07f01671e1aef83b29533b73e1e339`. [Source manifest](../visual-captures/run-kCLbY4/comparisons/run-6BCe1b/report.json).
+**details, dark-400x900** · dimension-mismatch. Before `[41c5c0d32d]` `54fdf1397c3e77d4eb5fc7d547bded43b111cf2ec7709a4b8fcea4433064e710` · after `[22bd268f8c]` `bb66a78b71b833a17f7720af4efb1b4ebb07f01671e1aef83b29533b73e1e339`. [Source manifest](./report-final.html).
 
-![kling details dark-400x900, before and after](../visual-captures/run-kCLbY4/comparisons/run-6BCe1b/comparison.png)
+![kling details dark-400x900, before and after](./report-final.html)
 
 ### Nano
 
-**summary, light-1280x900** · dimension-mismatch. Before `[41c5c0d32d]` `5f613d04d5576602764103a7ad02e2f0a73ff9f1fcc20be90b8b0c3584d4c5c5` · after `[22bd268f8c]` `3a0c39ddaed8d64ee2ff9c513c2f8867a8d2f0ee96119e99bf6ca70ba9174202`. [Source manifest](../visual-captures/run-kCLbY4/comparisons/run-vGOKoj/report.json).
+**summary, light-1280x900** · dimension-mismatch. Before `[41c5c0d32d]` `5f613d04d5576602764103a7ad02e2f0a73ff9f1fcc20be90b8b0c3584d4c5c5` · after `[22bd268f8c]` `3a0c39ddaed8d64ee2ff9c513c2f8867a8d2f0ee96119e99bf6ca70ba9174202`. [Source manifest](./report-final.html).
 
-![nano summary light-1280x900, before and after](../visual-captures/run-kCLbY4/comparisons/run-vGOKoj/comparison.png)
+![nano summary light-1280x900, before and after](./report-final.html)
 
-**summary, dark-400x900** · dimension-mismatch. Before `[41c5c0d32d]` `f550778af14a437f70b64f61b88ef0dabf969a566bfd4f1436f0fed87ae23a33` · after `[22bd268f8c]` `164d4c5743b86705430d590b340d1ff4d0819a4a7eef53fcc9eb2f44451d25c8`. [Source manifest](../visual-captures/run-kCLbY4/comparisons/run-S2UV1h/report.json).
+**summary, dark-400x900** · dimension-mismatch. Before `[41c5c0d32d]` `f550778af14a437f70b64f61b88ef0dabf969a566bfd4f1436f0fed87ae23a33` · after `[22bd268f8c]` `164d4c5743b86705430d590b340d1ff4d0819a4a7eef53fcc9eb2f44451d25c8`. [Source manifest](./report-final.html).
 
-![nano summary dark-400x900, before and after](../visual-captures/run-kCLbY4/comparisons/run-S2UV1h/comparison.png)
+![nano summary dark-400x900, before and after](./report-final.html)
 
-**details, light-1280x900** · dimension-mismatch. Before `[41c5c0d32d]` `9720ab0ceb63df013d10eecb00426f831dcef8f5a883ee49510250ad66e43689` · after `[22bd268f8c]` `1dd458c1a1a948fa64d16481d7e881b181988722c20659dc143419db54d290e3`. [Source manifest](../visual-captures/run-kCLbY4/comparisons/run-QxN8EA/report.json).
+**details, light-1280x900** · dimension-mismatch. Before `[41c5c0d32d]` `9720ab0ceb63df013d10eecb00426f831dcef8f5a883ee49510250ad66e43689` · after `[22bd268f8c]` `1dd458c1a1a948fa64d16481d7e881b181988722c20659dc143419db54d290e3`. [Source manifest](./report-final.html).
 
-![nano details light-1280x900, before and after](../visual-captures/run-kCLbY4/comparisons/run-QxN8EA/comparison.png)
+![nano details light-1280x900, before and after](./report-final.html)
 
-**details, dark-400x900** · dimension-mismatch. Before `[41c5c0d32d]` `d8d68e8ae889eb826ab68bceaf28497f8386cd4a0b71884fe1962ee1d9a2c78a` · after `[22bd268f8c]` `4449155c89a490515decb3773fc2b8d58674d21f6f532e8f24d367108e277ae3`. [Source manifest](../visual-captures/run-kCLbY4/comparisons/run-wkMq4Y/report.json).
+**details, dark-400x900** · dimension-mismatch. Before `[41c5c0d32d]` `d8d68e8ae889eb826ab68bceaf28497f8386cd4a0b71884fe1962ee1d9a2c78a` · after `[22bd268f8c]` `4449155c89a490515decb3773fc2b8d58674d21f6f532e8f24d367108e277ae3`. [Source manifest](./report-final.html).
 
-![nano details dark-400x900, before and after](../visual-captures/run-kCLbY4/comparisons/run-wkMq4Y/comparison.png)
+![nano details dark-400x900, before and after](./report-final.html)
 
 ### Relay
 
-**summary, light-1280x900** · dimension-mismatch. Before `[41c5c0d32d]` `65f5f1524c630725e807fced306d1047a45acece4bbd6b633fa851b88d03ea40` · after `[22bd268f8c]` `5ee1607dafef5956940de6958fa700d72d8875eadb15441cc8c979ed105f1ded`. [Source manifest](../visual-captures/run-kCLbY4/comparisons/run-GW7D0n/report.json).
+**summary, light-1280x900** · dimension-mismatch. Before `[41c5c0d32d]` `65f5f1524c630725e807fced306d1047a45acece4bbd6b633fa851b88d03ea40` · after `[22bd268f8c]` `5ee1607dafef5956940de6958fa700d72d8875eadb15441cc8c979ed105f1ded`. [Source manifest](./report-final.html).
 
-![relay summary light-1280x900, before and after](../visual-captures/run-kCLbY4/comparisons/run-GW7D0n/comparison.png)
+![relay summary light-1280x900, before and after](./report-final.html)
 
-**summary, dark-400x900** · dimension-mismatch. Before `[41c5c0d32d]` `f101308aa081c025cc93173d9871b571a55a13daba8d60ff91d1d6804f624cc0` · after `[22bd268f8c]` `11e17fbc966885bc08f2d21bcdfcdef3fefb0753c8751ed5156d973432a43f58`. [Source manifest](../visual-captures/run-kCLbY4/comparisons/run-dUJxe7/report.json).
+**summary, dark-400x900** · dimension-mismatch. Before `[41c5c0d32d]` `f101308aa081c025cc93173d9871b571a55a13daba8d60ff91d1d6804f624cc0` · after `[22bd268f8c]` `11e17fbc966885bc08f2d21bcdfcdef3fefb0753c8751ed5156d973432a43f58`. [Source manifest](./report-final.html).
 
-![relay summary dark-400x900, before and after](../visual-captures/run-kCLbY4/comparisons/run-dUJxe7/comparison.png)
+![relay summary dark-400x900, before and after](./report-final.html)
 
-**details, light-1280x900** · dimension-mismatch. Before `[41c5c0d32d]` `76b2467d52d2ea7b04f31b7e6ce375b332780eaef3d6b6d341ecdfeffdfb388a` · after `[22bd268f8c]` `efbfe797cc0756fcfb1e08588e73a81453c52b5032482cd9aac494eca0c1b09d`. [Source manifest](../visual-captures/run-kCLbY4/comparisons/run-4fHlmv/report.json).
+**details, light-1280x900** · dimension-mismatch. Before `[41c5c0d32d]` `76b2467d52d2ea7b04f31b7e6ce375b332780eaef3d6b6d341ecdfeffdfb388a` · after `[22bd268f8c]` `efbfe797cc0756fcfb1e08588e73a81453c52b5032482cd9aac494eca0c1b09d`. [Source manifest](./report-final.html).
 
-![relay details light-1280x900, before and after](../visual-captures/run-kCLbY4/comparisons/run-4fHlmv/comparison.png)
+![relay details light-1280x900, before and after](./report-final.html)
 
-**details, dark-400x900** · same-dimensions. Before `[41c5c0d32d]` `26cc61043647cbea51790a9b24bc81cf86f7ac83886a9517af2e54841d49b426` · after `[22bd268f8c]` `3d241d17931e2561fda0b41b7752417ea179b2a5bf61720f9fc812b96b6adcde`. [Source manifest](../visual-captures/run-kCLbY4/comparisons/run-bRgaWl/report.json).
+**details, dark-400x900** · same-dimensions. Before `[41c5c0d32d]` `26cc61043647cbea51790a9b24bc81cf86f7ac83886a9517af2e54841d49b426` · after `[22bd268f8c]` `3d241d17931e2561fda0b41b7752417ea179b2a5bf61720f9fc812b96b6adcde`. [Source manifest](./report-final.html).
 
-![relay details dark-400x900, before and after](../visual-captures/run-kCLbY4/comparisons/run-bRgaWl/comparison.png)
+![relay details dark-400x900, before and after](./report-final.html)
 
 ### Openrouter
 
-**summary, light-1280x900** · same-dimensions. Before `[41c5c0d32d]` `4259d84988e6f097936240e2c4bb668e739686eb90e2789b805f9a6bb5558275` · after `[22bd268f8c]` `341393ba294f6cc1b599d6d8da6a5f1dc7f5ab1b5fe596d0357691b95f908ff3`. [Source manifest](../visual-captures/run-kCLbY4/comparisons/run-5SJ1F1/report.json).
+**summary, light-1280x900** · same-dimensions. Before `[41c5c0d32d]` `4259d84988e6f097936240e2c4bb668e739686eb90e2789b805f9a6bb5558275` · after `[22bd268f8c]` `341393ba294f6cc1b599d6d8da6a5f1dc7f5ab1b5fe596d0357691b95f908ff3`. [Source manifest](./report-final.html).
 
-![openrouter summary light-1280x900, before and after](../visual-captures/run-kCLbY4/comparisons/run-5SJ1F1/comparison.png)
+![openrouter summary light-1280x900, before and after](./report-final.html)
 
-**summary, dark-400x900** · dimension-mismatch. Before `[41c5c0d32d]` `6e41864f5aed781eabdd601378b56587010ad419e9fc2038709df259afbc9bd4` · after `[22bd268f8c]` `e0ebc92566c4fa377c42c8ccadc55f07748a5ae166e120a2914656d8edba6b97`. [Source manifest](../visual-captures/run-kCLbY4/comparisons/run-P8jI4z/report.json).
+**summary, dark-400x900** · dimension-mismatch. Before `[41c5c0d32d]` `6e41864f5aed781eabdd601378b56587010ad419e9fc2038709df259afbc9bd4` · after `[22bd268f8c]` `e0ebc92566c4fa377c42c8ccadc55f07748a5ae166e120a2914656d8edba6b97`. [Source manifest](./report-final.html).
 
-![openrouter summary dark-400x900, before and after](../visual-captures/run-kCLbY4/comparisons/run-P8jI4z/comparison.png)
+![openrouter summary dark-400x900, before and after](./report-final.html)
 
-**details, light-1280x900** · dimension-mismatch. Before `[41c5c0d32d]` `adee2b75e6e135666841584efee3479b68f5962768f66d14617fe944b9a4575f` · after `[22bd268f8c]` `73b4bc1327a254085c4cb20b4ca217623488f188335d1e4ccdeb105ce9a0a821`. [Source manifest](../visual-captures/run-kCLbY4/comparisons/run-ouHWbD/report.json).
+**details, light-1280x900** · dimension-mismatch. Before `[41c5c0d32d]` `adee2b75e6e135666841584efee3479b68f5962768f66d14617fe944b9a4575f` · after `[22bd268f8c]` `73b4bc1327a254085c4cb20b4ca217623488f188335d1e4ccdeb105ce9a0a821`. [Source manifest](./report-final.html).
 
-![openrouter details light-1280x900, before and after](../visual-captures/run-kCLbY4/comparisons/run-ouHWbD/comparison.png)
+![openrouter details light-1280x900, before and after](./report-final.html)
 
-**details, dark-400x900** · dimension-mismatch. Before `[41c5c0d32d]` `d3128aeedfc9d2d003716d33e31e9e1da396f1893dde5493f362dfbd40e380b5` · after `[22bd268f8c]` `a2a8d4af406c34d8a7fb1d60dc7fef759e312b5782618599d4a538c6d3c49469`. [Source manifest](../visual-captures/run-kCLbY4/comparisons/run-eqIAOR/report.json).
+**details, dark-400x900** · dimension-mismatch. Before `[41c5c0d32d]` `d3128aeedfc9d2d003716d33e31e9e1da396f1893dde5493f362dfbd40e380b5` · after `[22bd268f8c]` `a2a8d4af406c34d8a7fb1d60dc7fef759e312b5782618599d4a538c6d3c49469`. [Source manifest](./report-final.html).
 
-![openrouter details dark-400x900, before and after](../visual-captures/run-kCLbY4/comparisons/run-eqIAOR/comparison.png)
+![openrouter details dark-400x900, before and after](./report-final.html)
 
 ### Apione
 
-**summary, light-1280x900** · dimension-mismatch. Before `[41c5c0d32d]` `8373bde60cb0443b9ef733aa43ceb2fa2cf8d1cf48f3f27a8cf6cd7e86591197` · after `[22bd268f8c]` `de5094dce1423e995cf2de9387da73c2c26771256d03ef77de78dbd35131dd83`. [Source manifest](../visual-captures/run-kCLbY4/comparisons/run-8EfYGq/report.json).
+**summary, light-1280x900** · dimension-mismatch. Before `[41c5c0d32d]` `8373bde60cb0443b9ef733aa43ceb2fa2cf8d1cf48f3f27a8cf6cd7e86591197` · after `[22bd268f8c]` `de5094dce1423e995cf2de9387da73c2c26771256d03ef77de78dbd35131dd83`. [Source manifest](./report-final.html).
 
-![apione summary light-1280x900, before and after](../visual-captures/run-kCLbY4/comparisons/run-8EfYGq/comparison.png)
+![apione summary light-1280x900, before and after](./report-final.html)
 
-**summary, dark-400x900** · dimension-mismatch. Before `[41c5c0d32d]` `6336242134374c3090971d031eaed1aef1511d1aca172ee5c84e0de4a0a3b4ba` · after `[22bd268f8c]` `c01823b19c23f53f13d228a57ba34ed93103e719e1b71e0514089d901fee0787`. [Source manifest](../visual-captures/run-kCLbY4/comparisons/run-WgteyH/report.json).
+**summary, dark-400x900** · dimension-mismatch. Before `[41c5c0d32d]` `6336242134374c3090971d031eaed1aef1511d1aca172ee5c84e0de4a0a3b4ba` · after `[22bd268f8c]` `c01823b19c23f53f13d228a57ba34ed93103e719e1b71e0514089d901fee0787`. [Source manifest](./report-final.html).
 
-![apione summary dark-400x900, before and after](../visual-captures/run-kCLbY4/comparisons/run-WgteyH/comparison.png)
+![apione summary dark-400x900, before and after](./report-final.html)
 
 ### Nofxone
 
-**summary, light-1280x900** · dimension-mismatch. Before `[41c5c0d32d]` `4b29f844f5983735adf91078d714f26fd4c8ee4f588bc3caea4b425b9f97b708` · after `[22bd268f8c]` `55b67d84d18f579603bd663b5fdbbc4f8de596e376e2a235732e36551f181e36`. [Source manifest](../visual-captures/run-RzndkX/comparisons/run-g53kiu/report.json).
+**summary, light-1280x900** · dimension-mismatch. Before `[41c5c0d32d]` `4b29f844f5983735adf91078d714f26fd4c8ee4f588bc3caea4b425b9f97b708` · after `[22bd268f8c]` `55b67d84d18f579603bd663b5fdbbc4f8de596e376e2a235732e36551f181e36`. [Source manifest](./report-final.html).
 
-![nofxone summary light-1280x900, before and after](../visual-captures/run-RzndkX/comparisons/run-g53kiu/comparison.png)
+![nofxone summary light-1280x900, before and after](./report-final.html)
 
-**summary, dark-400x1200** · dimension-mismatch. Before `[41c5c0d32d]` `08e2d9ac7cfba26fe1665954299a37aa8d953a1e74681fe9e3b5a5318bb97996` · after `[22bd268f8c]` `1ea6f215f045121c9c89c53a339e28593014a8e113ad4025b1aada945fb1522a`. [Source manifest](../visual-captures/run-RzndkX/comparisons/run-h8Ivu5/report.json).
+**summary, dark-400x1200** · dimension-mismatch. Before `[41c5c0d32d]` `08e2d9ac7cfba26fe1665954299a37aa8d953a1e74681fe9e3b5a5318bb97996` · after `[22bd268f8c]` `1ea6f215f045121c9c89c53a339e28593014a8e113ad4025b1aada945fb1522a`. [Source manifest](./report-final.html).
 
-![nofxone summary dark-400x1200, before and after](../visual-captures/run-RzndkX/comparisons/run-h8Ivu5/comparison.png)
+![nofxone summary dark-400x1200, before and after](./report-final.html)
 
-**details, light-1280x900** · dimension-mismatch. Before `[41c5c0d32d]` `4f0e6c768588e6d15a262ebc470b55275efb63e9bcddd6db35ad42c91df0bce4` · after `[22bd268f8c]` `b9755fb818096907fc87bb7f01c3b126a34019056278d4908e945ee1e82ada2b`. [Source manifest](../visual-captures/run-RzndkX/comparisons/run-tb5G1Y/report.json).
+**details, light-1280x900** · dimension-mismatch. Before `[41c5c0d32d]` `4f0e6c768588e6d15a262ebc470b55275efb63e9bcddd6db35ad42c91df0bce4` · after `[22bd268f8c]` `b9755fb818096907fc87bb7f01c3b126a34019056278d4908e945ee1e82ada2b`. [Source manifest](./report-final.html).
 
-![nofxone details light-1280x900, before and after](../visual-captures/run-RzndkX/comparisons/run-tb5G1Y/comparison.png)
+![nofxone details light-1280x900, before and after](./report-final.html)
 
-**details, dark-400x1200** · dimension-mismatch. Before `[41c5c0d32d]` `ae1c3b8f111eef04ef63eb20942ee77e92dcb57df0d1c7bb0162a35dc46b2ec7` · after `[22bd268f8c]` `eed4868e325b5ebd6317915b3619f151079dca6cb81099f361a4a18428b7ca97`. [Source manifest](../visual-captures/run-RzndkX/comparisons/run-OqjsiC/report.json).
+**details, dark-400x1200** · dimension-mismatch. Before `[41c5c0d32d]` `ae1c3b8f111eef04ef63eb20942ee77e92dcb57df0d1c7bb0162a35dc46b2ec7` · after `[22bd268f8c]` `eed4868e325b5ebd6317915b3619f151079dca6cb81099f361a4a18428b7ca97`. [Source manifest](./report-final.html).
 
-![nofxone details dark-400x1200, before and after](../visual-captures/run-RzndkX/comparisons/run-OqjsiC/comparison.png)
+![nofxone details dark-400x1200, before and after](./report-final.html)
 
 ## S1 cap-only summary repair
 
@@ -171,7 +176,7 @@ The original user-selected C direction was not present in the prior Chromium can
 
 The same saved-account fixture and extension entry were used before and after. Chromium 156.0.8078.4, DPR 1, zh-CN, desktop light 1280×900 and narrow dark 400×900. Fixture key values are masked. The before source is the retained Chromium capture from commit `9767aeedc1` before this repair. The final after capture was built from committed repair `aecb0e8b1448eb17facf14995390bd0e3e72c9c3` at `2027-01-01T02:50:49.674Z`, input hash `56c682c9363a91d5feead5bab1e619682120f1953e5f88a3e92f83848a67bf87`.
 
-- [Desktop before/after comparison](../visual-comparisons/key-card-consumption-aecb0e8/run-CmLsK9/comparison.png), reviewed at natural scale. It changes from three repeated cap blocks split across two lines to one compact row of daily USD 2.50, weekly USD 10.00 and monthly USD 25.00.
-- [Desktop capture metadata](../visual-captures/key-card-consumption-aecb0e8-final/nano-summary-desktop-light.json) and [narrow capture metadata](../visual-captures/key-card-consumption-aecb0e8-final/nano-summary-narrow-dark.json). The [narrow image](../visual-captures/key-card-consumption-aecb0e8-final/nano-summary-narrow-dark.png) also keeps all three columns on one line.
+- [Desktop before/after comparison](./report-final.html), reviewed at natural scale. It changes from three repeated cap blocks split across two lines to one compact row of daily USD 2.50, weekly USD 10.00 and monthly USD 25.00.
+- [Desktop capture metadata](./report-final.html) and [narrow capture metadata](./report-final.html). The [narrow image](./report-final.html) also keeps all three columns on one line.
 - The test `pnpm exec playwright test e2e/keyCardConsumption.spec.ts --project=chromium --workers=1` passed all 3 tests, including the E2E build setup. It asserts period/value pairs, no remaining label or repeated prefix, no summary progress bar, and retained N/A in expanded details. It also reruns RelayFor and NofxOne cases. No consequential event-order dependency or live provider behavior was involved.
 - The capture run used the existing Playwright extension test fixture with `isolatedProfile: true`, not a separately launched persistent browser. An earlier capture attempt left a confirmed Playwright Chromium group (`70160`, `67532`, `101112`, `92444`, `63060`, `97432`, `78152`) after the runner exited. A normal window close did not stop that group, so it was closed explicitly. The final committed run then ended without leftover Chromium processes or listening ports. No persistent browser configuration or standalone CDP port was created.

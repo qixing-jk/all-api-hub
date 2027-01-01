@@ -269,6 +269,7 @@ export const buildOpenRouterKeyResourceCardPresentation = (
         ...(limitFact?.kind ===
           ACCOUNT_KEY_FINANCIAL_FACT_KINDS.BudgetConstraint && {
           budget: limitFact.budget,
+          preserveExactBudgetSummary: true,
         }),
       },
       ...(!limitFact && remaining

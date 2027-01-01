@@ -1,0 +1,1703 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>密钥卡消费信息重做 — S0 交互对照稿</title>
+<style>
+:root {
+  --bg: #f6f7f9;
+  --workspace: #f6f7f9;
+  --card: #ffffff;
+  --fg: #111827;
+  --fg-secondary: #374151;
+  --muted: #6b7280;
+  --faint: #9ca3af;
+  --surface-subtle: #f9fafb;
+  --surface-deep: #f3f4f6;
+  --border: #e5e7eb;
+  --border-subtle: #eef0f3;
+  --border-strong: #d1d5db;
+  --primary: #2563eb;
+  --primary-soft: color-mix(in srgb, #2563eb 8%, #ffffff);
+  --primary-soft-border: color-mix(in srgb, #2563eb 28%, #ffffff);
+  --primary-text: #1d4ed8;
+  --success-soft: #ecfdf5;
+  --success-border: #a7f3d0;
+  --success-text: #065f46;
+  --success-dot: #10b981;
+  --warn-soft: #fffbeb;
+  --warn-border: #fde68a;
+  --warn-text: #92400e;
+  --warn-bar: #d97706;
+  --danger-soft: #fef2f2;
+  --danger-border: #fecaca;
+  --danger-text: #991b1b;
+  --danger-bar: #dc2626;
+  --info-soft: #eff6ff;
+  --info-border: #bfdbfe;
+  --info-text: #1e40af;
+  --track: #e5e7eb;
+  --radius: 10px;
+  --radius-sm: 6px;
+  --radius-pill: 999px;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --font-sans: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+}
+
+html.dark {
+  --bg: #0f172a;
+  --workspace: #111827;
+  --card: #1e293b;
+  --fg: #f1f5f9;
+  --fg-secondary: #cbd5e1;
+  --muted: #94a3b8;
+  --faint: #64748b;
+  --surface-subtle: #182234;
+  --surface-deep: #0b1120;
+  --border: #334155;
+  --border-subtle: #273449;
+  --border-strong: #475569;
+  --primary: #3b82f6;
+  --primary-soft: rgba(59, 130, 246, 0.14);
+  --primary-soft-border: rgba(59, 130, 246, 0.36);
+  --primary-text: #93c5fd;
+  --success-soft: rgba(6, 78, 59, 0.38);
+  --success-border: rgba(16, 185, 129, 0.38);
+  --success-text: #6ee7b7;
+  --warn-soft: rgba(120, 53, 15, 0.34);
+  --warn-border: rgba(245, 158, 11, 0.38);
+  --warn-text: #fcd34d;
+  --warn-bar: #f59e0b;
+  --danger-soft: rgba(127, 29, 29, 0.34);
+  --danger-border: rgba(248, 113, 113, 0.38);
+  --danger-text: #fca5a5;
+  --danger-bar: #f87171;
+  --info-soft: rgba(30, 58, 138, 0.34);
+  --info-border: rgba(96, 165, 250, 0.36);
+  --info-text: #93c5fd;
+  --track: #334155;
+  --shadow-sm: none;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: var(--bg); color: var(--fg); font-family: var(--font-sans); font-size: 14px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
+button, select { font: inherit; color: inherit; }
+button:focus-visible, select:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.tabular { font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--font-mono); }
+
+.shell { max-width: 1280px; margin: 0 auto; padding: 20px 20px 64px; }
+
+/* Header */
+.top-bar { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: flex-start; justify-content: space-between; margin-bottom: 18px; }
+.eyebrow { font-size: 11px; font-weight: 600; letter-spacing: 0.04em; color: var(--primary-text); text-transform: uppercase; margin-bottom: 4px; }
+h1 { font-size: 20px; font-weight: 700; margin: 0 0 4px; letter-spacing: -0.015em; }
+.subtitle { color: var(--muted); font-size: 13px; margin: 0; max-width: 780px; }
+.scope-note { margin-top: 6px; font-size: 12px; color: var(--muted); }
+.scope-note strong { color: var(--fg-secondary); font-weight: 600; }
+
+.top-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.seg { display: inline-flex; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 2px; gap: 2px; }
+.seg button { border: 0; background: transparent; padding: 4px 10px; font-size: 12px; font-weight: 500; border-radius: 4px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.seg button:hover { color: var(--fg); background: var(--surface-subtle); }
+.seg button[aria-pressed="true"] { background: var(--primary); color: #fff; }
+.ghost-btn { border: 1px solid var(--border); background: var(--card); border-radius: var(--radius-sm); padding: 5px 10px; font-size: 12px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+.ghost-btn:hover { background: var(--surface-subtle); }
+.ghost-btn[aria-pressed="true"] { border-color: var(--primary-soft-border); background: var(--primary-soft); color: var(--primary-text); }
+
+/* Primary view tabs */
+.tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+.tabs button { border: 0; background: transparent; padding: 9px 14px; font-size: 13px; font-weight: 500; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tabs button:hover { color: var(--fg); }
+.tabs button[aria-selected="true"] { color: var(--primary-text); border-bottom-color: var(--primary); font-weight: 600; }
+
+/* Control strip */
+.controls { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 16px; }
+.control-row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.control-label { font-size: 11px; font-weight: 600; color: var(--muted); min-width: 58px; flex-shrink: 0; }
+.dir-pills { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
+.dir-pill { border: 1px solid var(--border); background: var(--surface-subtle); border-radius: var(--radius-sm); padding: 5px 11px; font-size: 12px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.dir-pill:hover { border-color: var(--border-strong); color: var(--fg); }
+.dir-pill[aria-pressed="true"] { background: var(--primary-soft); border-color: var(--primary); color: var(--primary-text); font-weight: 600; }
+.rec-tag { font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 3px; background: var(--primary); color: #fff; }
+.scenario-select { border: 1px solid var(--border); background: var(--card); border-radius: var(--radius-sm); padding: 5px 10px; font-size: 12px; min-width: 240px; max-width: 100%; }
+
+/* Notice banner for current direction */
+.dir-summary { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; justify-content: space-between; padding: 10px 14px; background: var(--surface-subtle); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); margin-bottom: 14px; font-size: 12.5px; color: var(--fg-secondary); }
+.dir-summary strong { color: var(--fg); }
+.dir-tradeoff { color: var(--muted); font-size: 12px; }
+
+/* Stage */
+.stage-grid { display: grid; gap: 16px; grid-template-columns: 1fr; }
+.stage-grid.split { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 960px) { .stage-grid.split { grid-template-columns: 1fr; } }
+.stage-col { min-width: 0; }
+.stage-col.mobile-sim { max-width: 400px; margin: 0 auto; width: 100%; }
+.stage-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 8px; }
+.stage-label .badge-mini { font-weight: 500; font-size: 11px; padding: 1px 7px; border-radius: var(--radius-pill); background: var(--surface-deep); color: var(--fg-secondary); }
+
+/* Scenario meta strip */
+.scenario-info { margin-top: 10px; padding: 10px 14px; border-left: 3px solid var(--border-strong); background: var(--card); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.scenario-info code { font-family: var(--font-mono); font-size: 11px; background: var(--surface-deep); padding: 1px 5px; border-radius: 3px; color: var(--fg-secondary); overflow-wrap: anywhere; word-break: break-all; }
+.scenario-info b { color: var(--fg-secondary); font-weight: 600; }
+
+/* Shared KeyResourceCard primitives */
+.kcard { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm); padding: 16px; min-width: 0; }
+.kcard.mobile { padding: 13px; }
+.k-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 10px; }
+.k-title-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; flex: 1; }
+.k-check { width: 14px; height: 14px; border: 1px solid var(--border-strong); border-radius: 3px; flex-shrink: 0; background: var(--card); }
+.k-title { font-size: 15px; font-weight: 600; color: var(--fg); letter-spacing: -0.01em; }
+.k-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 500; padding: 1px 8px; border-radius: var(--radius-pill); border: 1px solid var(--border); color: var(--fg-secondary); background: var(--card); white-space: nowrap; }
+.k-badge.active { background: var(--success-soft); border-color: var(--success-border); color: var(--success-text); }
+.k-badge.warn { background: var(--warn-soft); border-color: var(--warn-border); color: var(--warn-text); }
+.k-badge.danger { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger-text); }
+.k-badge.info { background: var(--info-soft); border-color: var(--info-border); color: var(--info-text); }
+.k-badge.muted { background: var(--surface-deep); border-color: transparent; color: var(--muted); }
+.k-actions { display: inline-flex; align-items: center; gap: 2px; color: var(--muted); }
+.icon-btn { width: 28px; height: 28px; border: 0; background: transparent; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; color: var(--muted); font-size: 13px; }
+.icon-btn:hover { background: var(--surface-deep); color: var(--fg); }
+.icon-btn[aria-expanded="true"] { background: var(--primary-soft); color: var(--primary-text); }
+.k-sep { width: 1px; height: 14px; background: var(--border); margin: 0 4px; }
+
+.k-secret { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 12.5px; color: var(--muted); margin-bottom: 12px; }
+.k-secret-val { font-family: var(--font-mono); font-size: 12px; color: var(--fg); letter-spacing: 0.02em; }
+.k-secret-eye { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 2px 5px; border-radius: 4px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px; }
+.k-secret-eye:hover { background: var(--surface-deep); color: var(--fg); }
+.k-secret-hint { font-size: 11px; color: var(--muted); background: var(--surface-deep); padding: 1px 6px; border-radius: 4px; }
+
+/* Progress meter */
+.meter { height: 5px; border-radius: 999px; background: var(--track); overflow: hidden; min-width: 56px; flex: 0 1 96px; }
+.meter.wide { flex: 1 1 80px; }
+.meter > span { display: block; height: 100%; border-radius: 999px; background: var(--primary); transition: width 0.25s ease; }
+.meter.warn > span { background: var(--warn-bar); }
+.meter.danger > span { background: var(--danger-bar); }
+.meter.stale > span { opacity: 0.55; }
+
+/* State tags inside budget displays */
+.state-tag { display: inline-flex; align-items: center; font-size: 10.5px; font-weight: 500; padding: 0 6px; line-height: 18px; border-radius: 4px; border: 1px solid var(--border); color: var(--muted); background: var(--card); white-space: nowrap; }
+.state-tag.warn { background: var(--warn-soft); border-color: var(--warn-border); color: var(--warn-text); }
+.state-tag.danger { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger-text); }
+.state-tag.info { background: var(--info-soft); border-color: var(--info-border); color: var(--info-text); }
+
+/* ========== CURRENT (Baseline bugs preserved faithfully) ========== */
+.cur-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 14px; align-items: start; }
+.kcard.mobile .cur-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cur-fact { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; font-size: 13px; }
+.cur-fact.wide { grid-column: 1 / -1; }
+.cur-fact.budget { display: flex; flex-direction: column; gap: 6px; }
+.cur-label { font-size: 12.5px; color: var(--muted); }
+.cur-val { font-size: 13px; font-weight: 600; color: var(--fg); overflow-wrap: anywhere; }
+.cur-budget-dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin: 0; }
+.cur-budget-dl dt { font-size: 11.5px; color: var(--muted); }
+.cur-budget-dl dd { margin: 2px 0 0; font-size: 13.5px; font-weight: 600; color: var(--fg); }
+.cur-rule { margin: 0; font-size: 11.5px; color: var(--muted); }
+.cur-bug-outline { outline: 1.5px dashed color-mix(in srgb, var(--danger-bar) 55%, transparent); outline-offset: 4px; border-radius: 4px; }
+
+/* ========== DIRECTION A: Inline Summary Strip ========== */
+.meta-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; font-size: 12.5px; color: var(--muted); }
+.meta-inline .m-item { display: inline-flex; align-items: baseline; gap: 5px; }
+.meta-inline .m-val { color: var(--fg-secondary); font-weight: 500; }
+
+.strip-a { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--border-subtle); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; font-size: 12.5px; }
+.strip-a-left { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; flex: 1; }
+.strip-a-win { font-size: 11.5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.strip-a-primary { font-weight: 600; color: var(--fg); font-size: 13px; white-space: nowrap; }
+.strip-a-primary.danger { color: var(--danger-text); }
+.strip-a-primary.muted { color: var(--muted); font-weight: 500; }
+.strip-a-sep { color: var(--faint); font-size: 11px; }
+.strip-a-sub { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.strip-a-sub strong { color: var(--fg-secondary); font-weight: 500; }
+.strip-a-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.win-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 5px; background: var(--surface-subtle); border: 1px solid var(--border-subtle); font-size: 11.5px; color: var(--fg-secondary); white-space: nowrap; }
+.win-chip b { color: var(--muted); font-weight: 500; }
+.win-chip .mini-bar { width: 28px; height: 4px; border-radius: 99px; background: var(--track); overflow: hidden; display: inline-block; vertical-align: middle; }
+.win-chip .mini-bar i { display: block; height: 100%; background: var(--primary); }
+.win-chip .mini-bar.warn i { background: var(--warn-bar); }
+.win-chip .mini-bar.danger i { background: var(--danger-bar); }
+.more-link { border: 0; background: transparent; color: var(--primary-text); font-size: 11.5px; font-weight: 500; cursor: pointer; padding: 2px 4px; border-radius: 4px; white-space: nowrap; }
+.more-link:hover { background: var(--primary-soft); }
+
+/* ========== DIRECTION B: Right-Rail Quota Anchor ========== */
+.rail-b { display: grid; grid-template-columns: minmax(0, 1fr) 216px; gap: 12px 18px; align-items: center; }
+.kcard.mobile .rail-b { grid-template-columns: 1fr; gap: 10px; }
+.rail-b-main { min-width: 0; }
+.rail-b-main .k-secret { margin-bottom: 8px; }
+.rail-b-quota { border-left: 1px solid var(--border-subtle); padding-left: 16px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; min-width: 0; text-align: right; }
+.kcard.mobile .rail-b-quota { border-left: 0; border-top: 1px solid var(--border-subtle); padding-left: 0; padding-top: 10px; align-items: flex-start; text-align: left; }
+.rail-b-eyebrow { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 5px; }
+.rail-b-big { font-size: 16px; font-weight: 700; color: var(--fg); letter-spacing: -0.015em; line-height: 1.2; }
+.rail-b-big.danger { color: var(--danger-text); }
+.rail-b-big.muted { color: var(--muted); font-size: 13px; font-weight: 500; }
+.rail-b-meter { width: 100%; max-width: 184px; height: 5px; border-radius: 999px; background: var(--track); overflow: hidden; margin: 1px 0; }
+.rail-b-meter > span { display: block; height: 100%; background: var(--primary); border-radius: 999px; }
+.rail-b-meter.warn > span { background: var(--warn-bar); }
+.rail-b-meter.danger > span { background: var(--danger-bar); }
+.rail-b-sub { font-size: 11.5px; color: var(--muted); }
+.rail-b-tags { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.kcard.mobile .rail-b-tags { justify-content: flex-start; }
+
+/* ========== DIRECTION C: Flat Metric Band / Ledger ========== */
+.band-c { margin-top: 10px; background: var(--surface-subtle); border-top: 1px solid var(--border); margin-left: -16px; margin-right: -16px; margin-bottom: -16px; padding: 10px 16px 11px; border-radius: 0 0 calc(var(--radius) - 1px) calc(var(--radius) - 1px); position: relative; overflow: hidden; }
+.band-c.has-details { margin-bottom: 0; border-radius: 0; }
+.kcard.mobile .band-c { margin-left: -13px; margin-right: -13px; margin-bottom: -13px; padding: 10px 13px 11px; }
+.kcard.mobile .band-c.has-details { margin-bottom: 0; }
+.k-details.after-band { margin-top: 0; }
+.band-c-row { display: grid; grid-template-columns: minmax(110px, 160px) minmax(0, 1fr); gap: 8px 16px; align-items: center; }
+.band-c-row + .band-c-row { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border-subtle); }
+.kcard.mobile .band-c-row { grid-template-columns: 1fr; gap: 6px; }
+.band-c-win { display: flex; flex-direction: column; gap: 3px; }
+.band-c-win-title { font-size: 12px; font-weight: 600; color: var(--fg-secondary); display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.band-c-win-meta { font-size: 11px; color: var(--muted); }
+.band-c-metrics { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 24px; }
+.band-c-cell { display: flex; flex-direction: column; gap: 1px; min-width: 72px; }
+.band-c-cell dt { font-size: 11px; color: var(--muted); }
+.band-c-cell dd { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--fg); }
+.band-c-cell dd.danger { color: var(--danger-text); }
+.band-c-cell dd.muted { color: var(--muted); font-weight: 500; }
+.band-c-bottom-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--track); }
+.band-c-bottom-bar > span { display: block; height: 100%; background: var(--primary); }
+.band-c-bottom-bar.warn > span { background: var(--warn-bar); }
+.band-c-bottom-bar.danger > span { background: var(--danger-bar); }
+
+/* ========== Expanded Details Panel ========== */
+.k-details { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
+.k-details-title { font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
+.ledger-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.ledger-table th { text-align: left; font-weight: 500; color: var(--muted); font-size: 11px; padding: 4px 8px 6px 0; border-bottom: 1px solid var(--border-subtle); }
+.ledger-table th.num, .ledger-table td.num { text-align: right; }
+.ledger-table td { padding: 7px 8px 7px 0; border-bottom: 1px solid var(--border-subtle); vertical-align: top; color: var(--fg); }
+.ledger-table tr:last-child td { border-bottom: 0; }
+.ledger-table .sub { display: block; font-size: 11px; color: var(--muted); font-weight: 400; margin-top: 2px; }
+.detail-kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 16px; font-size: 12px; }
+.detail-kv div { display: flex; flex-direction: column; gap: 1px; }
+.detail-kv dt { font-size: 11px; color: var(--muted); }
+.detail-kv dd { margin: 0; color: var(--fg-secondary); font-weight: 500; overflow-wrap: anywhere; }
+
+/* Matrix & Tradeoff views */
+.matrix-wrap { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); overflow-x: auto; }
+.matrix-table { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 780px; }
+.matrix-table th { background: var(--surface-subtle); text-align: left; font-size: 11.5px; font-weight: 600; color: var(--muted); padding: 10px 12px; border-bottom: 1px solid var(--border); position: sticky; top: 0; }
+.matrix-table td { padding: 9px 12px; border-bottom: 1px solid var(--border-subtle); vertical-align: top; color: var(--fg-secondary); }
+.matrix-table tr:last-child td { border-bottom: 0; }
+.matrix-table code { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+.pat-pill { display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 4px; white-space: nowrap; }
+.pat-A { background: var(--danger-soft); color: var(--danger-text); }
+.pat-B { background: var(--warn-soft); color: var(--warn-text); }
+.pat-C { background: var(--info-soft); color: var(--info-text); }
+.pat-D { background: var(--surface-deep); color: var(--fg-secondary); }
+.pat-N { background: var(--surface-subtle); color: var(--muted); border: 1px solid var(--border); }
+
+.filter-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; align-items: center; }
+.stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.stat-box { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; }
+.stat-box .n { font-size: 20px; font-weight: 700; line-height: 1.2; }
+.stat-box .l { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+.overview-list { display: flex; flex-direction: column; gap: 12px; }
+.overview-item { display: flex; flex-direction: column; gap: 5px; }
+.overview-item-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--muted); }
+.overview-item-head strong { color: var(--fg); font-size: 12.5px; }
+
+.rec-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.rec-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.rec-card.highlight { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary-soft-border); }
+.rec-card h3 { margin: 0; font-size: 14.5px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.rec-card p { margin: 0; font-size: 12.5px; color: var(--fg-secondary); }
+.rec-card ul { margin: 0; padding-left: 16px; font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+.rec-card .try-btn { margin-top: auto; align-self: flex-start; border: 1px solid var(--border); background: var(--surface-subtle); border-radius: var(--radius-sm); padding: 5px 10px; font-size: 12px; font-weight: 500; cursor: pointer; }
+.rec-card.highlight .try-btn { background: var(--primary); border-color: var(--primary); color: #fff; }
+.decision-box { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; font-size: 13px; color: var(--fg-secondary); }
+.decision-box h3 { margin: 0 0 8px; font-size: 14px; color: var(--fg); }
+.decision-box ol { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="top-bar">
+    <div>
+      <div class="eyebrow">S0 UI 设计对照 · All API Hub · 仅设计材料</div>
+      <h1>密钥卡消费信息重做</h1>
+      <p class="subtitle">对照现状与 3 个候选方向及推荐组合（A+C 渐进式）。所有示例密钥严格保持打码（如 <span class="mono">sk-e••••••b4c2</span>），账户级「余额与用量」卡（PR #2277）不在本项范围内。</p>
+      <div class="scope-note">基线：commit <strong>41c5c0d32d</strong> · 核实覆盖：<strong>37 / 37</strong> Adapter Families（25 个含消费/分配事实 + 12 个无消费字段）</div>
+    </div>
+    <div class="top-actions">
+      <div class="seg" role="group" aria-label="视口宽度">
+        <button type="button" data-viewport="desktop" aria-pressed="true">桌面</button>
+        <button type="button" data-viewport="mobile" aria-pressed="false">窄屏 400px</button>
+      </div>
+      <div class="seg" role="group" aria-label="颜色主题">
+        <button type="button" data-theme="light" aria-pressed="true">浅色</button>
+        <button type="button" data-theme="dark" aria-pressed="false">深色</button>
+      </div>
+      <button type="button" class="ghost-btn" id="toggle-compare" aria-pressed="true">现状对照：开</button>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="视图切换">
+    <button type="button" role="tab" data-tab="single" aria-selected="true">单场景精看与对照</button>
+    <button type="button" role="tab" data-tab="overview" aria-selected="false">全场景总览 (12)</button>
+    <button type="button" role="tab" data-tab="matrix" aria-selected="false">37 站点覆盖矩阵</button>
+    <button type="button" role="tab" data-tab="tradeoff" aria-selected="false">取舍与推荐</button>
+  </nav>
+
+  <section class="controls" id="controls-bar">
+    <div class="control-row">
+      <span class="control-label">设计方向</span>
+      <div class="dir-pills" role="group" aria-label="设计方向">
+        <button type="button" class="dir-pill" data-dir="hybrid" aria-pressed="true">推荐组合 A+C <span class="rec-tag">推荐</span></button>
+        <button type="button" class="dir-pill" data-dir="dirA" aria-pressed="false">方向 A · 单行摘要条</button>
+        <button type="button" class="dir-pill" data-dir="dirB" aria-pressed="false">方向 B · 右侧额度锚点</button>
+        <button type="button" class="dir-pill" data-dir="dirC" aria-pressed="false">方向 C · 统一内嵌指标带</button>
+        <button type="button" class="dir-pill" data-dir="current" aria-pressed="false">仅看现状</button>
+      </div>
+    </div>
+    <div class="control-row" id="scenario-row">
+      <span class="control-label">站点场景</span>
+      <select id="scenario-select" class="scenario-select" aria-label="选择站点场景"></select>
+      <span class="control-label" style="min-width:44px">状态</span>
+      <div class="seg" role="group" aria-label="预算状态模拟">
+        <button type="button" data-state="normal" aria-pressed="true">正常</button>
+        <button type="button" data-state="stale" aria-pressed="false">旧值 Stale</button>
+        <button type="button" data-state="over" aria-pressed="false">超额 &gt;100%</button>
+        <button type="button" data-state="disabled" aria-pressed="false">预算未启用</button>
+      </div>
+      <button type="button" class="ghost-btn" id="toggle-details" aria-pressed="false">展开详情</button>
+    </div>
+  </section>
+
+  <main id="view-single">
+    <div class="dir-summary" id="dir-summary"></div>
+    <div class="stage-grid split" id="stage-grid"></div>
+    <div class="scenario-info" id="scenario-info"></div>
+  </main>
+
+  <main id="view-overview" class="hidden">
+    <div class="dir-summary" id="overview-summary"></div>
+    <div class="overview-list" id="overview-list"></div>
+  </main>
+
+  <main id="view-matrix" class="hidden"></main>
+  <main id="view-tradeoff" class="hidden"></main>
+</div>
+<script>
+(() => {
+  const DIRECTIONS = {
+    hybrid: {
+      name: "推荐组合（A + C 渐进式）",
+      desc: "摘要行采用方向 A（单行轻条）保持列表克制清爽；展开详情（以及超多窗口的完整核对）采用方向 C 的结构化账本行，与 PR #2277 的冷静数值语义衔接。",
+      tradeoff: "取舍：默认行高最低、零多余底色与空白，同时保留复杂站点全部精度；若你更需要跨行一眼比对大量有限额度余额，可切换方向 B 对照。"
+    },
+    dirA: {
+      name: "方向 A · 单行摘要条",
+      desc: "将元数据收紧为一行轻量信息，消费预算独立占底部一条细分割线单行展示，无嵌套卡片框、无 2 列子网格。",
+      tradeoff: "取舍：扫描 20+ 把 key 时视觉噪音最低，天然兼容 12 个无消费字段家族；重度预算监控场景的数字突出度弱于方向 B。"
+    },
+    dirB: {
+      name: "方向 B · 右侧额度锚点",
+      desc: "桌面端将卡片主体分为左侧身份/元数据与右侧固定 216px 右对齐额度锚点列，纵向扫读可沿一条直线对比所有 key 剩余额度。",
+      tradeoff: "取舍：对比有限余额最直观；但无消费字段的 12 个家族会出现右侧留空，多窗口站点需要折叠为「主约束 + N」。"
+    },
+    dirC: {
+      name: "方向 C · 统一内嵌指标带",
+      desc: "卡片底部铺设全宽淡底色指标带，列数随站点实际报告的指标动态自适应，底部细进度条贴边呈现，并直接承接多窗口行。",
+      tradeoff: "取舍：信息保真度最高、复杂站点最工整，风格贴近 PR #2277 账本感；但在只有「无限额度 + 已用 0」的普通 key 上略显厚重。"
+    },
+    current: {
+      name: "现状（Baseline）",
+      desc: "忠实复刻当前代码行为：Pattern A（1/4 窄列嵌套 2 列 dl + 孤立规则 p）、Pattern B（Nofxone 整行中点串）、Pattern C（OpenRouter 四列纯文本）、Pattern D（单值文本格）。",
+      tradeoff: "问题：红虚线标出导致原图「超级突兀」的窄列消费块/纯文本串；列间距过大、行高膨胀、规则文本无主语。"
+    }
+  };
+
+  // All secrets are strictly masked placeholders. No real keys exist in this artifact.
+  const SCENARIOS = [
+    {
+      id: "newapi-unlimited",
+      label: "① 原场景：NewAPI 无限额度（Kling-官转）",
+      family: "NewApiFamily / ShellApiFamily",
+      siteLabel: "NewAPI",
+      currentPattern: "A",
+      title: "Kling-官转 默认密钥",
+      account: "主站账号",
+      status: "已启用",
+      secret: "sk-e••••••b4c2",
+      secretHint: null,
+      meta: [
+        { k: "分组", v: "Kling-官转" },
+        { k: "过期时间", v: "永不过期" },
+        { k: "创建时间", v: "3 分钟前" }
+      ],
+      sourceFile: "src/services/apiAdapters/newApi/keys/accountKeyDisplayFacts.ts",
+      note: "严格对应主人 2026-12-31 截图：分组 Kling-官转 + 剩余无限额度 + 已用 USD 0.00 + 累计 + 永不过期 + 3 分钟前。现状把 2 列 dl 和「累计」塞进 1/4 列。",
+      budgets: [
+        {
+          id: "remainingQuota",
+          label: "累计额度",
+          windowShort: "累计",
+          windowLong: "累计",
+          limitState: "unlimited",
+          remaining: "无限额度",
+          used: "USD 0.00",
+          limit: null,
+          reserved: null,
+          unit: "USD",
+          pct: null,
+          reset: null,
+          tags: []
+        }
+      ],
+      extraDetails: [
+        { k: "模型限制", v: "不限制" },
+        { k: "IP 限制", v: "未设置" },
+        { k: "最近使用", v: "暂无记录" }
+      ]
+    },
+    {
+      id: "newapi-finite-nolimit",
+      label: "② NewAPI / AiHubMix / VoApiV2（有限额，无上限）",
+      family: "NewApiFamily / Aihubmix / VoApiV2",
+      siteLabel: "AiHubMix",
+      currentPattern: "A",
+      title: "生产对话网关",
+      account: "AiHubMix",
+      status: "已启用",
+      secret: "sk-a••••••91d0",
+      meta: [
+        { k: "分组", v: "default" },
+        { k: "过期时间", v: "2027-06-30" },
+        { k: "最近使用", v: "12 分钟前" }
+      ],
+      sourceFile: "src/services/apiAdapters/aihubmix/keys/accountKeyResource.ts",
+      note: "适配器只报告 remaining 与 used，不报告 limit，因此不应伪造百分比进度条。",
+      budgets: [
+        {
+          id: "remain_quota",
+          label: "累计额度",
+          windowShort: "累计",
+          windowLong: "累计",
+          limitState: "finite",
+          remaining: "USD 8.40",
+          used: "USD 14.30",
+          limit: null,
+          reserved: null,
+          unit: "USD",
+          pct: null,
+          reset: null,
+          tags: []
+        }
+      ],
+      extraDetails: [
+        { k: "模型限制", v: "gpt-4o, claude-3.7-sonnet" },
+        { k: "创建时间", v: "2026-11-12" }
+      ]
+    },
+    {
+      id: "sub2api-finite",
+      label: "③ Sub2API / Refable / RouterPark（有限额，含上限+进度）",
+      family: "Sub2Api / Refable / RouterPark",
+      siteLabel: "Sub2API",
+      currentPattern: "A",
+      title: "Cursor 编码专用",
+      account: "Sub2API 主力",
+      status: "已启用",
+      secret: "sk-s••••••4f8a",
+      meta: [
+        { k: "分组", v: "Claude-Pro" },
+        { k: "过期时间", v: "永不过期" },
+        { k: "创建时间", v: "2 天前" }
+      ],
+      sourceFile: "src/services/apiAdapters/sub2api/keys/accountKeyResource.ts",
+      note: "报告 limit 与 used，remaining 为派生值（derived）。可安全展示细进度条（仅当有限额且已启用、状态一致时）。",
+      budgets: [
+        {
+          id: "quota",
+          label: "累计额度",
+          windowShort: "累计",
+          windowLong: "累计",
+          limitState: "finite",
+          remaining: "USD 12.50",
+          used: "USD 37.50",
+          limit: "USD 50.00",
+          reserved: null,
+          unit: "USD",
+          pct: 75,
+          reset: null,
+          tags: []
+        }
+      ],
+      extraDetails: [
+        { k: "剩余来源", v: "由上限 − 已用派生" },
+        { k: "IP 白名单", v: "未设置" }
+      ]
+    },
+    {
+      id: "emrank-hardlimit",
+      label: "④ EmRank / Grsai / Qulink（非货币单位 + 硬限制）",
+      family: "Emrank / Grsai / Qulink",
+      siteLabel: "EmRank",
+      currentPattern: "A",
+      title: "Batch Eval Key",
+      account: "EmRank",
+      status: "已启用",
+      secret: "ek-3••••••c72e",
+      meta: [
+        { k: "过期时间", v: "2027-03-01" },
+        { k: "创建时间", v: "1 周前" }
+      ],
+      sourceFile: "src/services/apiAdapters/emrank/keyResources.ts",
+      note: "非货币 Quota（tokens），且同时含剩余/已用/上限 + 硬限制（enforcement: Hard），在 1/4 列里最拥挤。",
+      budgets: [
+        {
+          id: "quota",
+          label: "原生额度",
+          windowShort: "累计",
+          windowLong: "累计 · tokens",
+          limitState: "finite",
+          remaining: "180K tokens",
+          used: "820K tokens",
+          limit: "1M tokens",
+          reserved: null,
+          unit: "tokens",
+          pct: 82,
+          reset: null,
+          tags: [{ text: "硬限制", tone: "warn" }]
+        }
+      ],
+      extraDetails: [
+        { k: "计量单位", v: "EmRank tokens（原生非货币额度）" },
+        { k: "执行方式", v: "硬限制（超额拒绝请求）" }
+      ]
+    },
+    {
+      id: "vercel-ai-gateway",
+      label: "⑤ Vercel AI Gateway（继承 / BYOK / 周期）",
+      family: "VercelAiGateway",
+      siteLabel: "Vercel AI Gateway",
+      currentPattern: "A",
+      title: "gateway-prod-web",
+      account: "Acme Team",
+      status: "已启用",
+      secret: "vck_••••••••7d1a",
+      secretHint: "仅创建时可见完整密钥",
+      meta: [
+        { k: "消费归属", v: "团队" },
+        { k: "过期时间", v: "永不过期" }
+      ],
+      sourceFile: "src/services/apiAdapters/vercelAiGateway/keyResources.ts",
+      note: "规则项最多：继承账号预算 / 预算未启用 / 计入 BYOK / 每月周期。现状在 1/4 列里会叠成 5 行。",
+      budgets: [
+        {
+          id: "spend_budget",
+          label: "消费预算",
+          windowShort: "每月",
+          windowLong: "每月",
+          limitState: "inherited",
+          remaining: "继承账号预算",
+          used: "USD 18.20",
+          limit: "USD 100.00",
+          reserved: null,
+          unit: "USD",
+          pct: 18.2,
+          reset: "每月 1 日重置",
+          tags: [{ text: "计入 BYOK", tone: "info" }, { text: "继承", tone: "neutral" }]
+        }
+      ],
+      extraDetails: [
+        { k: "消费归属", v: "团队（非模型访问分组）" },
+        { k: "最近使用", v: "4 分钟前" }
+      ]
+    },
+    {
+      id: "nanogpt-multi",
+      label: "⑥ NanoGPT（3 独立周期窗口：日 / 周 / 月）",
+      family: "NanoGPT",
+      siteLabel: "NanoGPT",
+      currentPattern: "A",
+      title: "research-agent",
+      account: "NanoGPT",
+      status: "已启用",
+      secret: "ng-9••••••e10b",
+      secretHint: "需网页验证查看明文",
+      meta: [
+        { k: "ZDR 策略", v: "默认" },
+        { k: "过期时间", v: "永不过期" }
+      ],
+      sourceFile: "src/services/apiAdapters/nanogpt/keyResources.ts",
+      note: "最极端的现状受害者：连续发出 3 个独立 BudgetConstraint（无 used/remaining，只有 limit），现状在 4 列网格里并排挤出 3 个窄列块！",
+      budgets: [
+        {
+          id: "daily_usd_limit",
+          label: "每日上限",
+          windowShort: "每日",
+          windowLong: "每日",
+          limitState: "finite",
+          remaining: null,
+          used: null,
+          limit: "USD 10.00",
+          reserved: null,
+          unit: "USD",
+          pct: null,
+          reset: null,
+          tags: []
+        },
+        {
+          id: "weekly_usd_limit",
+          label: "每周上限",
+          windowShort: "每周",
+          windowLong: "每周",
+          limitState: "finite",
+          remaining: null,
+          used: null,
+          limit: "USD 50.00",
+          reserved: null,
+          unit: "USD",
+          pct: null,
+          reset: null,
+          tags: []
+        },
+        {
+          id: "monthly_usd_limit",
+          label: "每月上限",
+          windowShort: "每月",
+          windowLong: "每月",
+          limitState: "unlimited",
+          remaining: "无限额度",
+          used: null,
+          limit: "无限额度",
+          reserved: null,
+          unit: "USD",
+          pct: null,
+          reset: null,
+          tags: []
+        }
+      ],
+      extraDetails: [
+        { k: "已用/剩余", v: "管理接口仅返回各周期上限，未返回当前已用" }
+      ]
+    },
+    {
+      id: "relayfor-reserved",
+      label: "⑦ RelayFor（累计 + 周期 + 预留 + 重置时间）",
+      family: "RelayFor",
+      siteLabel: "RelayFor",
+      currentPattern: "A",
+      title: "ci-runner-key",
+      account: "RelayFor",
+      status: "已启用",
+      secret: "rf-2••••••8c31",
+      secretHint: "仅创建时可见完整密钥",
+      meta: [
+        { k: "过期时间", v: "2027-02-15" },
+        { k: "速率限制", v: "RPM 60 · 并发 4" }
+      ],
+      sourceFile: "src/services/apiAdapters/relayfor/accountKeyResource.ts",
+      note: "字段最全：累计额度 + 周期预算（含 remaining/used/limit/reserved 和 resetsAt）。展开详情展示完整账本行最清晰。",
+      budgets: [
+        {
+          id: "remain_quota",
+          label: "累计额度",
+          windowShort: "累计",
+          windowLong: "累计",
+          limitState: "inherited",
+          remaining: "继承账号预算",
+          used: "USD 46.80",
+          limit: null,
+          reserved: null,
+          unit: "USD",
+          pct: null,
+          reset: null,
+          tags: [{ text: "继承", tone: "neutral" }]
+        },
+        {
+          id: "budget_day",
+          label: "每日预算",
+          windowShort: "每日",
+          windowLong: "每日",
+          limitState: "finite",
+          remaining: "USD 4.20",
+          used: "USD 15.00",
+          limit: "USD 20.00",
+          reserved: "USD 0.80",
+          unit: "USD",
+          pct: 75,
+          reset: "2027-01-02 00:00 UTC",
+          tags: []
+        }
+      ],
+      extraDetails: [
+        { k: "模型限制", v: "claude-sonnet-4, gpt-5" },
+        { k: "IP 限制", v: "10.0.0.0/8" }
+      ]
+    },
+    {
+      id: "daya-rolling",
+      label: "⑧ Daya（累计 + 5h/日/周滚动限额）",
+      family: "Daya",
+      siteLabel: "Daya API",
+      currentPattern: "A",
+      title: "desktop-copilot",
+      account: "Daya API",
+      status: "已启用",
+      secret: "dy-5••••••0a49",
+      meta: [
+        { k: "过期时间", v: "永不过期" },
+        { k: "最近使用", v: "刚刚" }
+      ],
+      sourceFile: "src/services/apiAdapters/daya/keyResources.ts",
+      note: "累计额度在摘要；5h / 每日 / 每周滚动窗口上限（无 used）放在详情，避免列表噪声。",
+      budgets: [
+        {
+          id: "quota",
+          label: "累计额度",
+          windowShort: "累计",
+          windowLong: "累计",
+          limitState: "finite",
+          remaining: "USD 62.00",
+          used: "USD 38.00",
+          limit: "USD 100.00",
+          reserved: null,
+          unit: "USD",
+          pct: 38,
+          reset: null,
+          tags: []
+        },
+        {
+          id: "rate_5h",
+          label: "5 小时限额",
+          windowShort: "5 小时",
+          windowLong: "5 小时（滚动窗口）",
+          limitState: "finite",
+          remaining: null,
+          used: null,
+          limit: "USD 5.00",
+          reserved: null,
+          unit: "USD",
+          pct: null,
+          reset: null,
+          tags: [{ text: "滚动窗口", tone: "neutral" }]
+        },
+        {
+          id: "rate_1d",
+          label: "每日限额",
+          windowShort: "每日",
+          windowLong: "每日（滚动窗口）",
+          limitState: "finite",
+          remaining: null,
+          used: null,
+          limit: "USD 20.00",
+          reserved: null,
+          unit: "USD",
+          pct: null,
+          reset: null,
+          tags: [{ text: "滚动窗口", tone: "neutral" }]
+        }
+      ],
+      extraDetails: [
+        { k: "7 天滚动上限", v: "未配置预算" },
+        { k: "创建时间", v: "2026-12-01" }
+      ]
+    },
+    {
+      id: "openrouter-split",
+      label: "⑨ OpenRouter（现状独立四列 + 详含 BYOK）",
+      family: "OpenRouter",
+      siteLabel: "OpenRouter",
+      currentPattern: "C",
+      title: "staging-app",
+      account: "OpenRouter",
+      status: "已启用",
+      secret: "sk-or••••••d2f1",
+      secretHint: "仅创建时可见完整密钥",
+      meta: [
+        { k: "工作空间", v: "Default" },
+        { k: "创建时间", v: "2026-10-18" }
+      ],
+      sourceFile: "src/features/KeyManagement/presentation/openRouterKeyResourceCard.ts",
+      note: "现状绕过 KeyBudgetDetails，独自把「上限 / 剩余 / 已用」平铺成 3 列，最整洁但与其余 24 个家族割裂，且摘要缺少进度与 BYOK 提示。",
+      budgets: [
+        {
+          id: "limit",
+          label: "消费预算",
+          windowShort: "每月",
+          windowLong: "每月",
+          limitState: "finite",
+          remaining: "USD 17.65",
+          used: "USD 32.35",
+          limit: "USD 50.00",
+          reserved: null,
+          unit: "USD",
+          pct: 64.7,
+          reset: "每月重置",
+          tags: [{ text: "计入 BYOK", tone: "info" }]
+        }
+      ],
+      extraDetails: [
+        { k: "BYOK 用量（累计 / 本月）", v: "USD 1.40 / USD 0.65" },
+        { k: "日 / 周 / 月用量", v: "USD 2.10 / USD 9.80 / USD 32.35" },
+        { k: "创建者", v: "owner@example.com" }
+      ]
+    },
+    {
+      id: "nofxone-wide",
+      label: "⑩ Nofxone（现状整行中点串，积分 + 5h/日/周）",
+      family: "Nofxone",
+      siteLabel: "Nofxone",
+      currentPattern: "B",
+      title: "nofx-cli",
+      account: "Nofxone",
+      status: "已启用",
+      secret: "nx-7••••••5b9c",
+      meta: [
+        { k: "过期时间", v: "2027-04-01" },
+        { k: "创建时间", v: "5 天前" }
+      ],
+      sourceFile: "src/services/apiAdapters/nofxone/keyResources.ts",
+      note: "唯一声明 summaryFactIds 的家族：现状把整条预算拼成「上限: ... · 已用: ... · 累计」纯文本串，扫读吃力。",
+      budgets: [
+        {
+          id: "quota",
+          label: "积分额度",
+          windowShort: "累计",
+          windowLong: "累计 · points",
+          limitState: "finite",
+          remaining: "7,200 points",
+          used: "2,800 points",
+          limit: "10,000 points",
+          reserved: null,
+          unit: "points",
+          pct: 28,
+          reset: null,
+          tags: []
+        },
+        {
+          id: "w_5h",
+          label: "5 小时",
+          windowShort: "5 小时",
+          windowLong: "5 小时（重置规则未知）",
+          limitState: "finite",
+          remaining: null,
+          used: "320 points",
+          limit: "1,000 points",
+          reserved: null,
+          unit: "points",
+          pct: 32,
+          reset: null,
+          tags: []
+        },
+        {
+          id: "w_day",
+          label: "每日",
+          windowShort: "每日",
+          windowLong: "每日（重置规则未知）",
+          limitState: "finite",
+          remaining: null,
+          used: "1,180 points",
+          limit: "2,500 points",
+          reserved: null,
+          unit: "points",
+          pct: 47.2,
+          reset: null,
+          tags: []
+        }
+      ],
+      extraDetails: [
+        { k: "分组", v: "Standard" },
+        { k: "重置边界说明", v: "控制台仅展示窗口时长，未区分固定/滚动重置" }
+      ]
+    },
+    {
+      id: "single-metric",
+      label: "⑪ Midcode / Dahl / BananaRouter（单值消费 / 分配余额 / CNY）",
+      family: "Midcode / GptGod / Dahl / Bananarouter",
+      siteLabel: "Midcode",
+      currentPattern: "D",
+      title: "claude-team-key",
+      account: "Midcode",
+      status: "已启用",
+      secret: "mc-1••••••f402",
+      meta: [
+        { k: "分组", v: "Claude-官方" },
+        { k: "最近使用", v: "28 分钟前" }
+      ],
+      sourceFile: "src/services/apiAdapters/midcode/keyResources.ts",
+      note: "代表只报告单一消费额（无上限）的站点：Midcode（今日/累计 CNY）、GptGod（剩余 credits）、Dahl（分配余额 tokens）、BananaRouter（CNY 或次数）。",
+      budgets: [
+        {
+          id: "today",
+          label: "今日消耗",
+          windowShort: "今日",
+          windowLong: "每日 · CNY",
+          limitState: "unknown",
+          remaining: null,
+          used: "CNY 1.82",
+          limit: null,
+          reserved: null,
+          unit: "CNY",
+          pct: null,
+          reset: null,
+          tags: []
+        },
+        {
+          id: "total",
+          label: "累计消耗",
+          windowShort: "累计",
+          windowLong: "累计 · CNY",
+          limitState: "unknown",
+          remaining: null,
+          used: "CNY 36.40",
+          limit: null,
+          reserved: null,
+          unit: "CNY",
+          pct: null,
+          reset: null,
+          tags: []
+        }
+      ],
+      extraDetails: [
+        { k: "同类示例 — Dahl", v: "分配余额：48,000 tokens（非预算上限）" },
+        { k: "同类示例 — GptGod", v: "剩余：2,400 credits（硬限制）" },
+        { k: "同类示例 — BananaRouter", v: "按模式返回 CNY 或 requests 次数" }
+      ]
+    },
+    {
+      id: "no-budget",
+      label: "⑫ 无消费字段站点（Apione / Krill / TeamoRouter 等 12 家族）",
+      family: "Apione / Krill / Novita / Pmplan / TeamRouter / Weiwan / 等 12 家族",
+      siteLabel: "Krill",
+      currentPattern: "N",
+      title: "internal-webhook",
+      account: "Krill",
+      status: "已启用",
+      secret: "kr-6••••••a83d",
+      meta: [
+        { k: "渠道", v: "站点默认渠道" },
+        { k: "最近使用", v: "3 小时前" }
+      ],
+      sourceFile: "src/services/apiAdapters/krill/keyResources.ts",
+      note: "无任何 BudgetConstraint 或 Allocation。重点验证：重做方案不能给这些卡片凭空制造空轨道、空底栏或多余留白。",
+      budgets: [],
+      extraDetails: [
+        { k: "模型限制", v: "不限制" },
+        { k: "说明", v: "该站点类型接口未返回密钥级消费/预算数据" }
+      ]
+    }
+  ];
+
+  // Exhaustive 37/37 ACCOUNT_SITE_ADAPTER_FAMILIES matrix verified directly against source files.
+  const MATRIX = [
+    ["NewApiFamily（14 站点 + UNKNOWN）", "A", "USD（UNKNOWN 保留 quota）", "remaining, used", "Unlimited / Finite", "Lifetime", "原图所在；UNKNOWN 不换算美元", "newApi/keys/accountKeyDisplayFacts.ts"],
+    ["└ QULINK（部署覆盖）", "A", "points（Quota）", "limit, remaining, used", "Unlimited / Finite / Unknown", "Lifetime", "摘要前插路由策略与模型数", "newApi/keys/qulinkResources.ts"],
+    ["ShellApiFamily（APIYI / LAOZHANG / SHELL_API）", "A", "USD", "remaining, used", "Unlimited / Finite", "Lifetime", "复用兼容 NewAPI 键事实", "shellApi/index.ts"],
+    ["Sub2Api", "A", "USD", "limit, used, 派生 remaining", "Unlimited / Finite", "Lifetime", "remaining 为 derived", "sub2api/keys/accountKeyResource.ts"],
+    ["VoApiV2", "A", "USD", "remaining, used", "Unlimited / Finite", "Lifetime", "无 limit", "voapiV2/accountKeyResource.ts"],
+    ["Aihubmix", "A", "USD", "remaining, used", "Unlimited / Finite", "Lifetime", "无 limit", "aihubmix/keys/accountKeyResource.ts"],
+    ["Cubence", "A", "USD", "limit, used", "Unlimited / Finite", "Lifetime", "无 remaining", "cubence/keyResources.ts"],
+    ["FoxCode", "A", "USD", "limit, used", "Unlimited / Finite", "Lifetime", "Complete 清单", "foxcode/keyResources.ts"],
+    ["Pmapi", "A", "USD", "remaining, used", "Unlimited / Finite", "Lifetime", "Complete 清单", "pmapi/keyResources.ts"],
+    ["RightCode", "A", "USD", "limit, used", "Unlimited / Finite", "Lifetime", "无 remaining", "rightcode/keys/accountKeyResource.ts"],
+    ["RouterPark", "A", "USD（cents 换算）", "limit, used", "Unlimited / Finite", "Lifetime", "无 remaining", "routerpark/keyResources.ts"],
+    ["Refable", "A", "USD", "limit, used, 派生 remaining", "Unlimited / Finite", "Lifetime", "Complete 清单", "refable/keyResources.ts"],
+    ["Bananarouter", "A", "CNY 或 requests", "limit, used", "Unlimited / Finite", "Lifetime", "按 quotaMode 切换单位", "bananarouter/keyResources.ts"],
+    ["Daya", "A", "USD", "累计 limit/used；滚动仅 limit", "Unlimited / Finite / Unconfigured", "Lifetime + Rolling(5h/日/周)", "3 条滚动限额在详情", "daya/keyResources.ts"],
+    ["Emrank", "A", "tokens（Quota）", "limit, remaining, used", "Unlimited / Finite / Unknown", "Lifetime", "含 enforcement: Hard", "emrank/keyResources.ts"],
+    ["Grsai", "A", "credits（Quota）", "remaining, used", "Unlimited / Finite / Unknown", "Lifetime", "无 limit", "grsai/accountKeyResource.ts"],
+    ["RelayFor", "A", "USD", "remaining, used, limit, reserved", "Unlimited / Inherited / Finite", "Lifetime + Periodic/Unknown", "含预留与重置时间", "relayfor/accountKeyResource.ts"],
+    ["Requesty", "A", "USD", "limit, used", "Unlimited / Finite", "Periodic（月）", "首项为 Permissions", "requesty/keys/accountKeyResource.ts"],
+    ["AiMlApi", "A", "USD", "主限额 + 月用单值", "Finite / Unconfigured / Unknown", "Periodic（月）/ Lifetime", "限额与月用并存", "aimlapi/keyResources.ts"],
+    ["NanoGPT", "A", "USD", "仅 limit（3 条独立）", "Unlimited / Finite", "Periodic（日/周/月）", "现状并排挤出 3 个窄块", "nanogpt/keyResources.ts"],
+    ["VercelAiGateway", "A", "USD", "limit, used", "Unknown / Finite / Inherited / Unconfigured", "Periodic / Lifetime / Unknown", "含 enabled、计入 BYOK、继承", "vercelAiGateway/keyResources.ts"],
+    ["Nofxone", "B", "points（Quota）", "limit, used", "Finite / Unconfigured", "Lifetime + 5h/日/周 Unknown", "唯一使用 summaryFactIds 宽串", "nofxone/keyResources.ts"],
+    ["OpenRouter", "C", "USD", "limit, remaining, used + BYOK", "Unlimited / Finite / Unknown", "Lifetime / Periodic(日/周/月)", "独立卡片适配器，未复用通用组件", "openrouter/keys/accountKeyDisplayFacts.ts"],
+    ["Midcode", "D", "CNY", "todayConsumed, totalConsumed", "Unknown", "Day + Lifetime", "metric: Used 单值格", "midcode/keyResources.ts"],
+    ["GptGod", "D", "credits（Quota）", "remaining", "Unlimited / Finite", "Lifetime", "metric: Remaining + Hard", "gptgod/accountKeyResource.ts"],
+    ["Dahl", "D", "tokens（Quota）", "Allocation（分配余额）", "—", "—", "非预算，是账号池划拨", "dahl/keyResources.ts"],
+    ["Apione", "N", "—", "仅过期时间", "—", "—", "无消费/预算事实", "apione/keyResources.ts"],
+    ["Krill", "N", "—", "渠道/最近使用/限制", "—", "—", "无消费/预算事实", "krill/keyResources.ts"],
+    ["Novita", "N", "—", "限制", "—", "—", "无消费/预算事实", "novita/keyResources.ts"],
+    ["Pmplan", "N", "—", "限制", "—", "—", "无消费/预算事实", "pmplan/keyResources.ts"],
+    ["TeamRouter", "N", "—", "所属用户/requestCount/最近使用", "—", "—", "请求计数非消费预算", "teamorouter/keyResources.ts"],
+    ["Weiwan", "N", "—", "仅名称", "—", "—", "无消费/预算事实", "weiwan/"],
+    ["FreeModel", "N", "—", "仅名称/通用卡片", "—", "—", "无原生消费事实", "freemodel/"],
+    ["KimiOpenPlatform（KIMI / KIMI_GLOBAL）", "N", "—", "通用卡片", "—", "—", "无原生消费事实", "kimiOpenPlatform/"],
+    ["SharedChat", "N", "—", "通用卡片", "—", "—", "无原生消费事实", "sharedchat/"],
+    ["WorkBuddy", "N", "—", "通用卡片", "—", "—", "无原生消费事实", "workbuddy/"],
+    ["Xiaoen", "N", "—", "通用卡片", "—", "—", "无原生消费事实", "xiaoen/"],
+    ["Unsupported（7 管理站类型）", "N", "—", "CLI_PROXY_API / OCTOPUS / AXON_HUB / CLAUDE_CODE_HUB / OMNIROUTE / GPT_LOAD / MAGPIE", "—", "—", "不用于账户密钥卡", "accountSiteDefinitions/definitions.ts"]
+  ];
+
+  const PATTERN_LABEL = {
+    A: "A 窄列块",
+    B: "B 宽中点串",
+    C: "C 独立分列",
+    D: "D 单值/分配",
+    N: "无消费字段"
+  };
+
+  window.__APP_DATA__ = { DIRECTIONS, SCENARIOS, MATRIX, PATTERN_LABEL };
+})();
+</script>
+<script>
+(() => {
+  const { DIRECTIONS, SCENARIOS, MATRIX, PATTERN_LABEL } = window.__APP_DATA__;
+
+  const state = {
+    tab: "single",
+    dir: "hybrid",
+    scenarioId: "newapi-unlimited",
+    cond: "normal", // normal | stale | over | disabled
+    compare: true,
+    viewport: "desktop",
+    theme: "light",
+    detailsExpanded: false,
+    matrixFilter: "all"
+  };
+
+  // Clone & apply simulated condition overrides cleanly without mutating base data.
+  function applyCondition(scenario) {
+    const s = JSON.parse(JSON.stringify(scenario));
+    if (!s.budgets.length || state.cond === "normal") return s;
+
+    if (state.cond === "stale") {
+      s.budgets.forEach((b) => {
+        b.stale = true;
+        b.tags.push({ text: "旧值", tone: "warn" });
+      });
+    } else if (state.cond === "over") {
+      const targetIdx = s.budgets.findIndex((b) => b.limitState !== "unlimited" && b.limit);
+      const idx = targetIdx >= 0 ? targetIdx : 0;
+      const b = s.budgets[idx];
+      if (b) {
+        if (b.limitState === "unlimited") {
+          b.tags.push({ text: "无限额不受超额影响", tone: "info" });
+        } else if (b.limit) {
+          b.used = bumpAmount(b.limit, 1.12);
+          b.remaining = bumpAmount(b.limit, -0.12, true);
+          b.pct = 112;
+          b.over = true;
+          b.tags.push({ text: "已超额", tone: "danger" });
+        } else if (b.used) {
+          b.tags.push({ text: "无上限 · 不标超额", tone: "info" });
+        }
+      }
+    } else if (state.cond === "disabled") {
+      s.budgets.forEach((b) => {
+        b.disabled = true;
+        b.pct = null;
+        b.tags.push({ text: "预算未启用", tone: "neutral" });
+      });
+    }
+    return s;
+  }
+
+  function bumpAmount(text, ratio, allowZero) {
+    const m = String(text).match(/^([A-Z]+\s+)?([\d,.]+)(.*)$/);
+    if (!m) return text;
+    const prefix = m[1] || "";
+    const num = parseFloat(m[2].replace(/,/g, ""));
+    const suffix = m[3] || "";
+    if (!Number.isFinite(num)) return text;
+    const next = num * ratio;
+    if (allowZero && next < 0) return prefix + "0.00" + suffix + "（超 " + Math.abs(next).toFixed(2) + "）";
+    const formatted = Math.abs(next) >= 1000 && !prefix ? Math.round(next).toLocaleString("en-US") : next.toFixed(2);
+    return prefix + formatted + suffix;
+  }
+
+  const esc = (str) => String(str ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  function renderTags(tags) {
+    if (!tags || !tags.length) return "";
+    return tags.map((t) => `<span class="state-tag ${t.tone === "warn" ? "warn" : t.tone === "danger" ? "danger" : t.tone === "info" ? "info" : ""}">${esc(t.text)}</span>`).join("");
+  }
+
+  function meterTone(b) {
+    if (b.over || (b.pct !== null && b.pct >= 100)) return "danger";
+    if (b.pct !== null && b.pct >= 80) return "warn";
+    return "";
+  }
+
+  function renderCardHeader(s, expanded, detailsToggleAttr) {
+    return `
+      <div class="k-header">
+        <div class="k-title-group">
+          <span class="k-check" aria-hidden="true"></span>
+          <span class="k-title">${esc(s.title)}</span>
+          <span class="k-badge active">${esc(s.status)}</span>
+          <span class="k-badge">${esc(s.account)}</span>
+        </div>
+        <div class="k-actions">
+          <button type="button" class="icon-btn" title="详情" aria-label="展开或收起详情" aria-expanded="${expanded}" ${detailsToggleAttr}>ⓘ</button>
+          <span class="k-sep" aria-hidden="true"></span>
+          <button type="button" class="icon-btn" title="编辑（示例）" aria-label="编辑">✎</button>
+          <button type="button" class="icon-btn" title="删除（示例）" aria-label="删除">⌫</button>
+        </div>
+      </div>`;
+  }
+
+  function renderSecret(s, extraClass = "") {
+    return `
+      <div class="k-secret ${extraClass}">
+        <span>密钥：</span>
+        <span class="k-secret-val">${esc(s.secret)}</span>
+        <button type="button" class="k-secret-eye" title="设计稿保持打码，不展示真实密钥" data-eye="1">👁</button>
+        ${s.secretHint ? `<span class="k-secret-hint">${esc(s.secretHint)}</span>` : ""}
+      </div>`;
+  }
+
+  function renderMetaInline(meta) {
+    if (!meta || !meta.length) return "";
+    return `<div class="meta-inline">${meta.map((m) => `<span class="m-item"><span>${esc(m.k)}</span><span class="m-val">${esc(m.v)}</span></span>`).join("")}</div>`;
+  }
+
+  // Ledger details shared by A/B/C/Hybrid when expanded.
+  function renderDetailsPanel(s, mode) {
+    if (mode === "current") {
+      // Current details faithfully show raw flat dl items.
+      const items = [];
+      s.budgets.forEach((b) => {
+        const parts = [];
+        if (b.remaining) parts.push("剩余: " + b.remaining);
+        if (b.used) parts.push("已用: " + b.used);
+        if (b.limit) parts.push("上限: " + b.limit);
+        if (b.reserved) parts.push("预留: " + b.reserved);
+        parts.push(b.windowLong);
+        if (b.reset) parts.push("重置时间: " + b.reset);
+        b.tags.forEach((t) => parts.push(t.text));
+        items.push({ k: b.label, v: parts.join(" · ") });
+      });
+      s.extraDetails.forEach((d) => items.push(d));
+      return `
+        <div class="k-details">
+          <div class="k-details-title">详情（现状平铺文本）</div>
+          <dl class="detail-kv">${items.map((i) => `<div><dt>${esc(i.k)}</dt><dd>${esc(i.v)}</dd></div>`).join("")}</dl>
+        </div>`;
+    }
+
+    // Hybrid & C & A & B expanded details use the calm structured ledger (PR #2277 grammar).
+    const hasReserved = s.budgets.some((b) => b.reserved);
+    const budgetTable = s.budgets.length
+      ? `
+        <div>
+          <div class="k-details-title" style="margin-bottom:4px">消费与限额明细（统一账本行）</div>
+          <table class="ledger-table">
+            <thead>
+              <tr>
+                <th>窗口 / 规则</th>
+                <th class="num">剩余</th>
+                <th class="num">已用</th>
+                <th class="num">上限</th>
+                ${hasReserved ? `<th class="num">预留</th>` : ""}
+              </tr>
+            </thead>
+            <tbody>
+              ${s.budgets.map((b) => {
+                const tone = meterTone(b);
+                const bar = b.pct !== null && !b.disabled
+                  ? `<div class="meter wide ${tone} ${b.stale ? "stale" : ""}" style="margin-top:4px;max-width:160px"><span style="width:${Math.min(100, b.pct)}%"></span></div>`
+                  : "";
+                return `
+                  <tr>
+                    <td>
+                      <strong>${esc(b.windowLong)}</strong> ${renderTags(b.tags)}
+                      ${b.reset ? `<span class="sub">重置：${esc(b.reset)}</span>` : ""}
+                      ${bar}
+                    </td>
+                    <td class="num tabular ${b.over ? "danger" : ""}" style="font-weight:600;${b.over ? "color:var(--danger-text)" : ""}">${esc(b.remaining || "—")}</td>
+                    <td class="num tabular">${esc(b.used || "—")}</td>
+                    <td class="num tabular">${esc(b.limit || "—")}</td>
+                    ${hasReserved ? `<td class="num tabular">${esc(b.reserved || "—")}</td>` : ""}
+                  </tr>`;
+              }).join("")}
+            </tbody>
+          </table>
+        </div>`
+      : "";
+
+    const extras = s.extraDetails.length
+      ? `<dl class="detail-kv">${s.extraDetails.map((d) => `<div><dt>${esc(d.k)}</dt><dd>${esc(d.v)}</dd></div>`).join("")}</dl>`
+      : "";
+
+    return `<div class="k-details">${budgetTable}${extras}</div>`;
+  }
+
+  // ===== Renderer: CURRENT =====
+  function renderCurrentBody(s) {
+    if (s.currentPattern === "B") {
+      // Nofxone: Wide middot string
+      const b = s.budgets[0];
+      const str = `上限: ${b.limit} · 已用: ${b.used} · ${b.windowShort}` + (b.tags.length ? " · " + b.tags.map((t) => t.text).join(" · ") : "");
+      return `
+        <div class="cur-grid">
+          ${s.meta.map((m) => `<div class="cur-fact"><span class="cur-label">${esc(m.k)}：</span><span class="cur-val">${esc(m.v)}</span></div>`).join("")}
+          <div class="cur-fact wide cur-bug-outline">
+            <span class="cur-label">${esc(b.label)}：</span>
+            <span class="cur-val tabular" style="font-weight:500">${esc(str)}</span>
+          </div>
+        </div>`;
+    }
+
+    if (s.currentPattern === "C") {
+      // OpenRouter: separate plain text cells
+      const b = s.budgets[0];
+      return `
+        <div class="cur-grid">
+          <div class="cur-fact"><span class="cur-label">${esc(s.meta[0].k)}：</span><span class="cur-val">${esc(s.meta[0].v)}</span></div>
+          <div class="cur-fact"><span class="cur-label">上限</span><span class="cur-val tabular">${esc(b.limit)}</span></div>
+          <div class="cur-fact"><span class="cur-label">剩余</span><span class="cur-val tabular">${esc(b.remaining)}</span></div>
+          <div class="cur-fact"><span class="cur-label">已用</span><span class="cur-val tabular">${esc(b.used)}</span></div>
+        </div>`;
+    }
+
+    if (s.currentPattern === "D") {
+      // Midcode / Dahl / GptGod single-value cells
+      return `
+        <div class="cur-grid">
+          ${s.meta.map((m) => `<div class="cur-fact"><span class="cur-label">${esc(m.k)}：</span><span class="cur-val">${esc(m.v)}</span></div>`).join("")}
+          ${s.budgets.map((b) => `<div class="cur-fact"><span class="cur-label">${esc(b.label)}</span><span class="cur-val tabular">${esc(b.used || b.remaining)}</span></div>`).join("")}
+        </div>`;
+    }
+
+    if (s.currentPattern === "N") {
+      return `
+        <div class="cur-grid">
+          ${s.meta.map((m) => `<div class="cur-fact"><span class="cur-label">${esc(m.k)}：</span><span class="cur-val">${esc(m.v)}</span></div>`).join("")}
+        </div>`;
+    }
+
+    // Pattern A: 1/4 narrow column nested 2-col <dl> + orphaned rules!
+    const cols = [];
+    if (s.meta[0]) cols.push(`<div class="cur-fact"><span class="cur-label">${esc(s.meta[0].k)}：</span><span class="cur-val">${esc(s.meta[0].v)}</span></div>`);
+    // NanoGPT puts 3 budget sub-grids side by side!
+    const budgetSlots = s.budgets.slice(0, s.id === "nanogpt-multi" ? 3 : 1);
+    budgetSlots.forEach((b) => {
+      const cells = [];
+      if (b.remaining !== null) cells.push(`<div><dt>剩余</dt><dd class="tabular" ${b.over ? 'style="color:var(--danger-text)"' : ""}>${esc(b.remaining)}${b.stale ? " (旧值)" : ""}</dd></div>`);
+      if (b.used !== null) cells.push(`<div><dt>已用</dt><dd class="tabular">${esc(b.used)}</dd></div>`);
+      if (b.limit !== null && b.remaining === null) cells.push(`<div><dt>上限</dt><dd class="tabular">${esc(b.limit)}</dd></div>`);
+      const rules = [b.windowShort, ...b.tags.map((t) => t.text)].filter(Boolean);
+      cols.push(`
+        <div class="cur-fact budget cur-bug-outline">
+          <span class="cur-label">${esc(b.label)}</span>
+          <dl class="cur-budget-dl">${cells.join("")}</dl>
+          ${rules.map((r) => `<p class="cur-rule">${esc(r)}</p>`).join("")}
+        </div>`);
+    });
+    const remainingSlots = Math.max(0, 4 - cols.length);
+    s.meta.slice(1, 1 + remainingSlots).forEach((m) => {
+      cols.push(`<div class="cur-fact"><span class="cur-label">${esc(m.k)}：</span><span class="cur-val">${esc(m.v)}</span></div>`);
+    });
+    return `<div class="cur-grid">${cols.join("")}</div>`;
+  }
+
+  // ===== Renderer: DIRECTION A (and Hybrid summary!) =====
+  function renderStripA(s, toggleAttr) {
+    if (!s.budgets.length) return "";
+    // Multi-window (2+ budgets): concise inline window chips!
+    if (s.budgets.length > 1) {
+      // If first budget is a main cumulative budget with remaining/used and others are limits/periods:
+      const first = s.budgets[0];
+      const rest = s.budgets.slice(1);
+      const isNanoOnlyLimits = s.budgets.every((b) => b.used === null && b.limit !== null);
+      if (isNanoOnlyLimits) {
+        return `
+          <div class="strip-a">
+            <div class="strip-a-left">
+              <span class="strip-a-win">周期上限</span>
+              <div class="strip-a-chips">
+                ${s.budgets.map((b) => `<span class="win-chip"><b>${esc(b.windowShort)}</b> <span class="tabular">${esc(b.limit)}</span></span>`).join("")}
+                ${renderTags(first.tags)}
+              </div>
+            </div>
+            <button type="button" class="more-link" ${toggleAttr}>${state.detailsExpanded ? "收起明细 ▴" : "详情 ▾"}</button>
+          </div>`;
+      }
+      const isMidcodePairs = s.budgets.every((b) => b.limit === null && b.remaining === null && b.used !== null);
+      if (isMidcodePairs) {
+        return `
+          <div class="strip-a">
+            <div class="strip-a-left">
+              ${s.budgets.map((b, i) => `${i > 0 ? '<span class="strip-a-sep">·</span>' : ""}<span class="strip-a-sub">${esc(b.label)} <strong class="tabular" style="font-size:13px;color:var(--fg)">${esc(b.used)}</strong></span>`).join(" ")}
+              ${renderTags(first.tags)}
+            </div>
+          </div>`;
+      }
+      return `
+        <div class="strip-a">
+          <div class="strip-a-left">
+            <span class="strip-a-win">${esc(first.windowShort)}</span>
+            <span class="strip-a-primary tabular ${first.over ? "danger" : ""}">${esc(first.remaining || first.limit)}</span>
+            ${first.pct !== null && !first.disabled ? `<span class="meter ${meterTone(first)} ${first.stale ? "stale" : ""}"><span style="width:${Math.min(100, first.pct)}%"></span></span>` : ""}
+            ${first.used ? `<span class="strip-a-sub tabular">已用 <strong>${esc(first.used)}</strong>${first.limit ? " / " + esc(first.limit) : ""}</span>` : ""}
+            <span class="strip-a-sep">·</span>
+            <div class="strip-a-chips">
+              ${rest.map((b) => {
+                const mini = b.pct !== null && !b.disabled ? `<span class="mini-bar ${meterTone(b)}"><i style="width:${Math.min(100, b.pct)}%"></i></span>` : "";
+                const txt = b.used && b.limit ? `${b.used}/${b.limit}` : (b.remaining || b.limit || b.used);
+                return `<span class="win-chip"><b>${esc(b.windowShort)}</b> ${mini} <span class="tabular">${esc(txt)}</span></span>`;
+              }).join("")}
+            </div>
+            ${renderTags(first.tags)}
+          </div>
+          <button type="button" class="more-link" ${toggleAttr}>${state.detailsExpanded ? "收起明细 ▴" : "详情 ▾"}</button>
+        </div>`;
+    }
+
+    // Single budget (covers ~80% of all site types including screenshot!)
+    const b = s.budgets[0];
+    const primaryText = b.remaining || b.limit || b.used;
+    const primaryLabel = b.remaining ? "" : b.limit ? "上限 " : "已用 ";
+    const bar = b.pct !== null && !b.disabled
+      ? `<span class="meter ${meterTone(b)} ${b.stale ? "stale" : ""}"><span style="width:${Math.min(100, b.pct)}%"></span></span>`
+      : "";
+    const subParts = [];
+    if (b.used && b.remaining) {
+      subParts.push(`已用 <strong class="tabular">${esc(b.used)}</strong>${b.limit ? ` / <span class="tabular">${esc(b.limit)}</span>` : ""}`);
+    } else if (b.used && b.limit) {
+      subParts.push(`已用 <strong class="tabular">${esc(b.used)}</strong> / <span class="tabular">${esc(b.limit)}</span>`);
+    }
+    if (b.pct !== null && !b.disabled) subParts.push(`<span class="tabular">${Math.round(b.pct)}%</span>`);
+    if (b.reset) subParts.push(`<span>${esc(b.reset)}</span>`);
+
+    return `
+      <div class="strip-a">
+        <div class="strip-a-left">
+          <span class="strip-a-win">${esc(b.windowShort)}</span>
+          <span class="strip-a-primary tabular ${b.over ? "danger" : ""} ${b.disabled ? "muted" : ""}">${primaryLabel}${esc(primaryText)}</span>
+          ${bar}
+          ${subParts.length ? `${bar ? "" : '<span class="strip-a-sep">·</span>'}<span class="strip-a-sub">${subParts.join(" · ")}</span>` : ""}
+          ${renderTags(b.tags)}
+        </div>
+        ${b.tags.length || s.extraDetails.length ? `<button type="button" class="more-link" ${toggleAttr}>${state.detailsExpanded ? "收起 ▴" : "详情 ▾"}</button>` : ""}
+      </div>`;
+  }
+
+  // ===== Renderer: DIRECTION B (Right-Rail Quota Anchor) =====
+  function renderRailB(s, toggleAttr) {
+    if (!s.budgets.length) {
+      return `
+        <div class="rail-b">
+          <div class="rail-b-main">
+            ${renderSecret(s)}
+            ${renderMetaInline(s.meta)}
+          </div>
+          <div class="rail-b-quota">
+            <span class="rail-b-eyebrow">消费预算</span>
+            <span class="rail-b-big muted">无额度信息</span>
+          </div>
+        </div>`;
+    }
+    const b = s.budgets[0];
+    const extraCount = s.budgets.length - 1;
+    const isUnlimited = b.limitState === "unlimited";
+    const bigVal = b.remaining || b.limit || b.used;
+    const eyebrow = b.remaining ? (isUnlimited ? b.windowShort : `${b.windowShort} · 剩余`) : b.limit ? `${b.windowShort} · 上限` : `${b.windowShort} · 已用`;
+    const subLine = b.used && (b.remaining || b.limit)
+      ? `已用 ${esc(b.used)}${b.limit ? " / " + esc(b.limit) : ""}`
+      : esc(b.reset || "");
+    const extraBtn = extraCount ? ` <button type="button" class="more-link" ${toggleAttr}>+${extraCount} 限额</button>` : "";
+    return `
+      <div class="rail-b">
+        <div class="rail-b-main">
+          ${renderSecret(s)}
+          ${renderMetaInline(s.meta)}
+        </div>
+        <div class="rail-b-quota">
+          <span class="rail-b-eyebrow">${esc(eyebrow)}</span>
+          <span class="rail-b-big tabular ${b.over ? "danger" : ""} ${b.disabled ? "muted" : ""}">${esc(bigVal)}</span>
+          ${b.pct !== null && !b.disabled ? `<div class="rail-b-meter ${meterTone(b)} ${b.stale ? "stale" : ""}"><span style="width:${Math.min(100, b.pct)}%"></span></div>` : ""}
+          <span class="rail-b-sub tabular">${subLine}${subLine && extraBtn ? " ·" : ""}${extraBtn}</span>
+          ${b.tags.length ? `<div class="rail-b-tags">${renderTags(b.tags)}</div>` : ""}
+        </div>
+      </div>`;
+  }
+
+  // ===== Renderer: DIRECTION C (Flat Metric Band / Ledger) =====
+  function renderBandC(s, isExpanded = false) {
+    if (!s.budgets.length) return "";
+    const first = s.budgets[0];
+    const showBottomBar = s.budgets.length === 1 && first.pct !== null && !first.disabled;
+    const rows = s.budgets.map((b) => {
+      const cells = [];
+      if (b.remaining !== null) cells.push(`<dl class="band-c-cell" style="margin:0"><dt>剩余</dt><dd class="tabular ${b.over ? "danger" : ""} ${b.disabled ? "muted" : ""}">${esc(b.remaining)}</dd></dl>`);
+      if (b.used !== null) cells.push(`<dl class="band-c-cell" style="margin:0"><dt>已用</dt><dd class="tabular">${esc(b.used)}</dd></dl>`);
+      if (b.limit !== null) cells.push(`<dl class="band-c-cell" style="margin:0"><dt>上限</dt><dd class="tabular">${esc(b.limit)}</dd></dl>`);
+      if (b.reserved !== null) cells.push(`<dl class="band-c-cell" style="margin:0"><dt>预留</dt><dd class="tabular">${esc(b.reserved)}</dd></dl>`);
+      return `
+        <div class="band-c-row">
+          <div class="band-c-win">
+            <span class="band-c-win-title">${esc(b.windowLong)} ${renderTags(b.tags)}</span>
+            ${b.reset || (b.pct !== null && !b.disabled) ? `<span class="band-c-win-meta tabular">${[b.pct !== null && !b.disabled ? `已用 ${Math.round(b.pct)}%` : "", b.reset || ""].filter(Boolean).join(" · ")}</span>` : ""}
+          </div>
+          <div class="band-c-metrics">${cells.join("")}</div>
+        </div>`;
+    }).join("");
+    return `
+      <div class="band-c ${isExpanded ? "has-details" : ""}">
+        ${rows}
+        ${showBottomBar ? `<div class="band-c-bottom-bar ${meterTone(first)}"><span style="width:${Math.min(100, first.pct)}%"></span></div>` : ""}
+      </div>`;
+  }
+
+  function renderCard(scenario, dir, isExpanded, compactOverview = false) {
+    const s = applyCondition(scenario);
+    const mobileClass = state.viewport === "mobile" ? "mobile" : "";
+    const toggleAttr = compactOverview ? `data-ov-toggle="${esc(s.id)}"` : `data-card-toggle="${dir}"`;
+    let body = "";
+    if (dir === "current") {
+      body = `${renderSecret(s)}${renderCurrentBody(s)}`;
+    } else if (dir === "dirA" || dir === "hybrid") {
+      body = `${renderSecret(s)}${renderMetaInline(s.meta)}${renderStripA(s, toggleAttr)}`;
+    } else if (dir === "dirB") {
+      body = renderRailB(s, toggleAttr);
+    } else if (dir === "dirC") {
+      body = `${renderSecret(s)}${renderMetaInline(s.meta)}${renderBandC(s, isExpanded)}`;
+    }
+    const details = isExpanded ? renderDetailsPanel(s, dir).replace('class="k-details"', dir === "dirC" ? 'class="k-details after-band"' : 'class="k-details"') : "";
+    return `<article class="kcard ${mobileClass}" data-dir="${dir}">${renderCardHeader(s, isExpanded, toggleAttr)}${body}${details}</article>`;
+  }
+
+  function renderSingleView() {
+    const scenario = SCENARIOS.find((x) => x.id === state.scenarioId) || SCENARIOS[0];
+    const dirMeta = DIRECTIONS[state.dir];
+    document.getElementById("dir-summary").innerHTML = `
+      <div><strong>${esc(dirMeta.name)}</strong> — ${esc(dirMeta.desc)}</div>
+      <div class="dir-tradeoff">${esc(dirMeta.tradeoff)}</div>`;
+
+    const grid = document.getElementById("stage-grid");
+    const mobileSim = state.viewport === "mobile" ? "mobile-sim" : "";
+    const showSplit = state.compare && state.dir !== "current";
+    grid.classList.toggle("split", showSplit);
+
+    if (showSplit) {
+      grid.innerHTML = `
+        <div class="stage-col ${mobileSim}">
+          <div class="stage-label"><span>现状（Current · Pattern ${esc(scenario.currentPattern)}）</span><span class="badge-mini">红虚线 = 问题区域</span></div>
+          ${renderCard(scenario, "current", state.detailsExpanded)}
+        </div>
+        <div class="stage-col ${mobileSim}">
+          <div class="stage-label"><span>${esc(dirMeta.name)}</span><span class="badge-mini">${state.detailsExpanded ? "详情已展开" : "摘要视图"}</span></div>
+          ${renderCard(scenario, state.dir, state.detailsExpanded)}
+        </div>`;
+    } else {
+      grid.innerHTML = `
+        <div class="stage-col ${mobileSim}">
+          <div class="stage-label"><span>${esc(dirMeta.name)}</span><span class="badge-mini">${state.detailsExpanded ? "详情已展开" : "摘要视图"}</span></div>
+          ${renderCard(scenario, state.dir, state.detailsExpanded)}
+        </div>`;
+    }
+
+    document.getElementById("scenario-info").innerHTML = `
+      <span><b>涉及家族：</b>${esc(scenario.family)}</span>
+      <span><b>现状模式：</b>${esc(PATTERN_LABEL[scenario.currentPattern])}</span>
+      <span><b>源文件：</b><code>${esc(scenario.sourceFile)}</code></span>
+      <span style="width:100%"><b>场景说明：</b>${esc(scenario.note)}</span>`;
+
+    grid.querySelectorAll("[data-card-toggle]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.detailsExpanded = !state.detailsExpanded;
+        syncUI();
+      });
+    });
+    grid.querySelectorAll("[data-eye]").forEach((btn) => {
+      btn.addEventListener("click", () => alert("设计稿说明：所有示例密钥保持打码（sk-e••••••b4c2），不扩大展示任何真实密钥。"));
+    });
+  }
+
+  function renderOverview() {
+    const dirMeta = DIRECTIONS[state.dir];
+    document.getElementById("overview-summary").innerHTML = `
+      <div>当前预览：<strong>${esc(dirMeta.name)}</strong> · 状态：<strong>${esc({ normal: "正常", stale: "旧值 Stale", over: "超额 >100%", disabled: "预算未启用" }[state.cond])}</strong>（点击任意卡片 ⓘ 可展开详情）</div>
+      <div class="dir-tradeoff">横向切换上方「设计方向」可一键对比所有 12 类真实站点场景。</div>`;
+
+    const list = document.getElementById("overview-list");
+    list.innerHTML = SCENARIOS.map((sc) => `
+      <div class="overview-item ${state.viewport === "mobile" ? "stage-col mobile-sim" : ""}">
+        <div class="overview-item-head">
+          <strong>${esc(sc.label)}</strong>
+          <span>现状 ${esc(PATTERN_LABEL[sc.currentPattern])}</span>
+        </div>
+        ${renderCard(sc, state.dir, state.detailsExpanded, true)}
+      </div>`).join("");
+
+    list.querySelectorAll("[data-ov-toggle]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.detailsExpanded = !state.detailsExpanded;
+        syncUI();
+      });
+    });
+    list.querySelectorAll("[data-eye]").forEach((btn) => {
+      btn.addEventListener("click", () => alert("设计稿说明：所有示例密钥保持打码，不展示任何真实密钥。"));
+    });
+  }
+
+  function renderMatrix() {
+    const filtered = state.matrixFilter === "all" ? MATRIX : MATRIX.filter((r) => r[1] === state.matrixFilter);
+    const wrap = document.getElementById("view-matrix");
+    wrap.innerHTML = `
+      <div class="stats-row">
+        <div class="stat-box"><div class="n tabular">37</div><div class="l">Adapter Families（另列 QULINK 覆盖）</div></div>
+        <div class="stat-box"><div class="n tabular" style="color:var(--danger-text)">20</div><div class="l">现状 A：窄列 KeyBudgetDetails</div></div>
+        <div class="stat-box"><div class="n tabular" style="color:var(--warn-text)">1</div><div class="l">现状 B：Nofxone 宽中点串</div></div>
+        <div class="stat-box"><div class="n tabular" style="color:var(--info-text)">1</div><div class="l">现状 C：OpenRouter 独立分列</div></div>
+        <div class="stat-box"><div class="n tabular">3</div><div class="l">现状 D：单值指标 / 分配余额</div></div>
+        <div class="stat-box"><div class="n tabular" style="color:var(--muted)">12</div><div class="l">无密钥消费字段（须零空占位）</div></div>
+      </div>
+      <div class="filter-bar" role="group" aria-label="按现状模式筛选">
+        ${[["all", "全部 (37+部署覆盖)"], ["A", "A 窄列块 (20)"], ["B", "B 宽中点串 (1)"], ["C", "C 独立分列 (1)"], ["D", "D 单值/分配 (3)"], ["N", "无消费字段 (12)"]].map(([k, l]) =>
+          `<button type="button" class="dir-pill" data-mfilter="${k}" aria-pressed="${state.matrixFilter === k}">${l}</button>`
+        ).join("")}
+      </div>
+      <div class="matrix-wrap">
+        <table class="matrix-table">
+          <thead>
+            <tr>
+              <th>家族 / 站点</th>
+              <th>现状模式</th>
+              <th>资产 / 单位</th>
+              <th>字段范围</th>
+              <th>限额状态</th>
+              <th>周期 / 窗口</th>
+              <th>特殊语义 / 备注</th>
+              <th>源码路径（src/services/apiAdapters/）</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filtered.map((r) => `
+              <tr>
+                <td><strong>${esc(r[0])}</strong></td>
+                <td><span class="pat-pill pat-${r[1]}">${esc(PATTERN_LABEL[r[1]])}</span></td>
+                <td>${esc(r[2])}</td>
+                <td>${esc(r[3])}</td>
+                <td>${esc(r[4])}</td>
+                <td>${esc(r[5])}</td>
+                <td>${esc(r[6])}</td>
+                <td><code>${esc(r[7])}</code></td>
+              </tr>`).join("")}
+          </tbody>
+        </table>
+      </div>`;
+
+    wrap.querySelectorAll("[data-mfilter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.matrixFilter = btn.dataset.mfilter;
+        renderMatrix();
+      });
+    });
+  }
+
+  function renderTradeoff() {
+    document.getElementById("view-tradeoff").innerHTML = `
+      <div class="rec-grid">
+        <div class="rec-card highlight">
+          <h3>推荐组合：A + C 渐进式 <span class="rec-tag">推荐</span></h3>
+          <p>默认摘要行用方向 A（单行轻条），展开详情与多窗口核对用方向 C（对齐账本行）。</p>
+          <ul>
+            <li>彻底消除原图「窄列小块 + 大片留白 + 累计悬空」。</li>
+            <li>占主流的单窗口站点（NewAPI / ShellAPI / Sub2API / AiHubMix / VoApiV2 等）高度最低、最克制。</li>
+            <li>RelayFor 预留、Vercel BYOK、NanoGPT 三窗口、Nofxone 积分展开后完整对齐，与 PR #2277 冷静语义一致。</li>
+            <li>12 个无消费字段家族零空位。</li>
+          </ul>
+          <button type="button" class="try-btn" data-jump-dir="hybrid">回到单场景试用 A+C</button>
+        </div>
+        <div class="rec-card">
+          <h3>方向 A · 单行摘要条</h3>
+          <p>消费永远只占底部细分割线的一行，极简轻盈。</p>
+          <ul>
+            <li>优势：列表密度最好，改造面最小。</li>
+            <li>劣势：只看剩余金额的横向对齐不如方向 B。</li>
+          </ul>
+          <button type="button" class="try-btn" data-jump-dir="dirA">试用方向 A</button>
+        </div>
+        <div class="rec-card">
+          <h3>方向 B · 右侧额度锚点</h3>
+          <p>右侧固定 216px 右对齐额度栏，主次分明。</p>
+          <ul>
+            <li>优势：纵向一眼比对 10+ 把有限额度 key 的剩余金额。</li>
+            <li>劣势：12 个无消费家族右侧留白；NanoGPT 等多窗口需折叠为「+N 限额」。</li>
+          </ul>
+          <button type="button" class="try-btn" data-jump-dir="dirB">试用方向 B</button>
+        </div>
+        <div class="rec-card">
+          <h3>方向 C · 统一内嵌指标带</h3>
+          <p>底部全宽淡底色带，动态列 + 贴边细进度条。</p>
+          <ul>
+            <li>优势：复杂站点保真度最高，视觉结构最工整。</li>
+            <li>劣势：在仅有「无限额度 + 已用 0」的普通 key 上略显厚重。</li>
+          </ul>
+          <button type="button" class="try-btn" data-jump-dir="dirC">试用方向 C</button>
+        </div>
+      </div>
+      <div class="decision-box">
+        <h3>待主人确认的 3 个决策点（进入实现前）</h3>
+        <ol>
+          <li><strong>选定主方向：</strong>推荐组合（A+C）/ 纯 A / 纯 B / 纯 C？</li>
+          <li><strong>多窗口摘要粒度（若选 A+C）：</strong>摘要行展示全部窗口紧凑芯片（如 <span class="mono">每日 USD 10 · 每周 USD 50</span>），还是仅展示主约束 + <span class="mono">详情</span> 查看其余？</li>
+          <li><strong>是否统一收口：</strong>建议同步将 <span class="mono">OpenRouter</span>（独立分列）与 <span class="mono">Nofxone</span>（Wide 中点串）收口进同一套 <span class="mono">KeyBudgetDetails</span> 渲染契约，结束 4 套路径分裂。</li>
+        </ol>
+      </div>`;
+
+    document.querySelectorAll("[data-jump-dir]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.dir = btn.dataset.jumpDir;
+        state.tab = "single";
+        syncUI();
+      });
+    });
+  }
+
+  function syncUI() {
+    document.documentElement.classList.toggle("dark", state.theme === "dark");
+
+    document.querySelectorAll("[data-viewport]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.viewport === state.viewport)));
+    document.querySelectorAll("[data-theme]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.theme === state.theme)));
+    document.querySelectorAll("[data-dir]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.dir === state.dir)));
+    document.querySelectorAll("[data-state]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.state === state.cond)));
+    document.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === state.tab)));
+
+    const cmpBtn = document.getElementById("toggle-compare");
+    cmpBtn.setAttribute("aria-pressed", String(state.compare));
+    cmpBtn.textContent = `现状对照：${state.compare ? "开" : "关"}`;
+
+    const detBtn = document.getElementById("toggle-details");
+    detBtn.setAttribute("aria-pressed", String(state.detailsExpanded));
+    detBtn.textContent = state.detailsExpanded ? "收起详情" : "展开详情";
+
+    document.getElementById("controls-bar").classList.toggle("hidden", state.tab === "matrix" || state.tab === "tradeoff");
+    document.getElementById("scenario-row").classList.toggle("hidden", state.tab === "overview");
+    document.getElementById("view-single").classList.toggle("hidden", state.tab !== "single");
+    document.getElementById("view-overview").classList.toggle("hidden", state.tab !== "overview");
+    document.getElementById("view-matrix").classList.toggle("hidden", state.tab !== "matrix");
+    document.getElementById("view-tradeoff").classList.toggle("hidden", state.tab !== "tradeoff");
+
+    if (state.tab === "single") renderSingleView();
+    if (state.tab === "overview") renderOverview();
+    if (state.tab === "matrix") renderMatrix();
+    if (state.tab === "tradeoff") renderTradeoff();
+  }
+
+  // Init scenario select
+  const select = document.getElementById("scenario-select");
+  select.innerHTML = SCENARIOS.map((s) => `<option value="${esc(s.id)}">${esc(s.label)}</option>`).join("");
+  select.value = state.scenarioId;
+  select.addEventListener("change", () => {
+    state.scenarioId = select.value;
+    syncUI();
+  });
+
+  document.querySelectorAll("[data-viewport]").forEach((b) => b.addEventListener("click", () => { state.viewport = b.dataset.viewport; syncUI(); }));
+  document.querySelectorAll("[data-theme]").forEach((b) => b.addEventListener("click", () => { state.theme = b.dataset.theme; syncUI(); }));
+  document.querySelectorAll("[data-dir]").forEach((b) => b.addEventListener("click", () => { state.dir = b.dataset.dir; syncUI(); }));
+  document.querySelectorAll("[data-state]").forEach((b) => b.addEventListener("click", () => { state.cond = b.dataset.state; syncUI(); }));
+  document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => { state.tab = b.dataset.tab; syncUI(); }));
+  document.getElementById("toggle-compare").addEventListener("click", () => { state.compare = !state.compare; syncUI(); });
+  document.getElementById("toggle-details").addEventListener("click", () => { state.detailsExpanded = !state.detailsExpanded; syncUI(); });
+
+  syncUI();
+})();
+</script>
+</body>
+</html>

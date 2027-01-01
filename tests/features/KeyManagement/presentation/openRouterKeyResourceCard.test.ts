@@ -259,6 +259,7 @@ describe("buildOpenRouterKeyResourceCardPresentation", () => {
         budget: expect.objectContaining({
           limitState: BUDGET_LIMIT_STATES.Finite,
         }),
+        preserveExactBudgetSummary: true,
       },
       {
         id: "usage",
