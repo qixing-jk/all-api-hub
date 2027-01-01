@@ -370,6 +370,33 @@ describe("ModelKeyDialog", () => {
     })
   })
 
+  it("offers an auto-group token when its configured groups support the model", async () => {
+    fetchAccountTokensMock.mockResolvedValueOnce([
+      { ...TOKEN, group: "auto", auto_groups: ["vip"] },
+    ])
+    const writeText = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockResolvedValue(undefined)
+
+    render(
+      <ModelKeyDialog
+        isOpen
+        onClose={() => {}}
+        account={ACCOUNT}
+        modelId="gpt-4"
+        modelEnableGroups={["vip"]}
+      />,
+    )
+
+    await userEvent
+      .setup()
+      .click(
+        await screen.findByRole("button", { name: "common:actions.copyKey" }),
+      )
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("sk-test"))
+  })
+
   it("warns before copying a GPT-GOD profile that contradicts the visible key suffix", async () => {
     const account = {
       ...ACCOUNT,

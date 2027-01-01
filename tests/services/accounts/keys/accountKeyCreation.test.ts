@@ -16,8 +16,10 @@ import {
 } from "~/services/apiAdapters/contracts/accountKeyResource"
 import * as registry from "~/services/apiAdapters/registry"
 import { AuthTypeEnum, type DisplaySiteData } from "~/types"
+import { buildNewApiRuntimeKey } from "~~/tests/test-utils/accountKeyFixtures"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 import { buildDisplaySiteData } from "~~/tests/test-utils/factories"
+import { buildNewApiToken } from "~~/tests/test-utils/newApiToken"
 
 const { context, inventory } = vi.hoisted(() => ({
   context: vi.fn(),
@@ -368,6 +370,103 @@ describe("native account key creation", () => {
         intent: { modelContext: { modelId: "model-a" } },
       }),
     ).toEqual({ kind: "ready", runtimeKey: valid })
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  it.each([false, true])(
+    "keeps model-intent provisioning within explicit auto groups (reversed %s)",
+    async (reversed) => {
+      const owner = account()
+      const { submit } = setup(owner)
+      const compatible = getCreatedAccountRuntimeKey(owner, {
+        ref: facts(owner).ref,
+        facts: facts(owner),
+      })!
+      const autoGroupKey = buildNewApiRuntimeKey(
+        owner,
+        buildNewApiToken({
+          id: 8,
+          group: "auto",
+          auto_groups: ["fast"],
+          cross_group_retry: true,
+        }),
+      )
+      const vipKey = {
+        ...compatible,
+        id: "vip",
+        modelAccess: {
+          ...compatible.modelAccess,
+          groups: ["vip"],
+        },
+      }
+      inventory.mockResolvedValue(
+        reversed ? [vipKey, autoGroupKey] : [autoGroupKey, vipKey],
+      )
+
+      expect(
+        await ensureAccountKey(owner, {
+          intent: {
+            modelContext: { modelId: "model-a" },
+            allowedGroups: ["vip"],
+          },
+        }),
+      ).toEqual({ kind: "ready", runtimeKey: vipKey })
+      expect(submit).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([
+    { autoGroups: ["fast"] },
+    { autoGroups: undefined },
+    { autoGroups: null },
+    { autoGroups: [] },
+    { autoGroups: ["vip"] },
+  ])(
+    "reuses inherited or matching auto groups for a group intent ($autoGroups)",
+    async ({ autoGroups }) => {
+      const owner = account()
+      const { submit } = setup(owner)
+      const key = buildNewApiRuntimeKey(
+        owner,
+        buildNewApiToken({
+          group: "auto",
+          auto_groups: autoGroups,
+          cross_group_retry: true,
+        }),
+      )
+      inventory.mockResolvedValue([key])
+      const result = await ensureAccountKey(owner, {
+        intent: { preferredGroup: "vip" },
+      })
+      if (autoGroups?.includes("fast")) {
+        expect(result.kind).toBe("created")
+        expect(submit).toHaveBeenCalledOnce()
+      } else {
+        expect(result).toEqual({ kind: "ready", runtimeKey: key })
+        expect(submit).not.toHaveBeenCalled()
+      }
+    },
+  )
+
+  it("preserves last-match reuse of auto keys when provisioning has no group intent", async () => {
+    const owner = account()
+    const { submit } = setup(owner)
+    const keys = [1, 2].map((id) =>
+      buildNewApiRuntimeKey(
+        owner,
+        buildNewApiToken({
+          id,
+          group: "auto",
+          auto_groups: ["fast"],
+          cross_group_retry: true,
+        }),
+      ),
+    )
+    inventory.mockResolvedValue(keys)
+    expect(await ensureAccountKey(owner)).toEqual({
+      kind: "ready",
+      runtimeKey: keys[1],
+    })
     expect(submit).not.toHaveBeenCalled()
   })
 
