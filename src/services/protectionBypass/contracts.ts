@@ -1,6 +1,7 @@
 import { OCTOPUS_LOGIN_PATH } from "~/constants/octopus"
 import { isAccountSiteType, type AccountSiteType } from "~/constants/siteType"
 import type { TempContextMode } from "~/constants/tempContextMode"
+import { isValidTurnstileTokenHeaderName } from "~/constants/turnstile"
 import {
   OPENROUTER_MANAGEMENT_KEY_LABEL_MAX_LENGTH,
   type TempWindowOpenRouterManagementKeyActionParams,
@@ -24,6 +25,7 @@ import {
   OCTOPUS_API_RESOURCE_BINDINGS,
   TEMP_WINDOW_REQUEST_SOURCES,
   TEMP_WINDOW_RESPONSE_TYPES,
+  TURNSTILE_TOKEN_PLACEMENTS,
   type TempWindowRequestSource,
   type TempWindowResponseType,
 } from "~/types/tempWindowFetch"
@@ -892,14 +894,22 @@ export function isTempContextTask(value: unknown): value is TempContextTask {
         hasValidSharedFetchParams(params) &&
         isHttpUrl(params.pageUrl) &&
         isOptionalBoolean(params.discoverCheckInPage) &&
+        (params.learnedPagePath === undefined ||
+          Boolean(normalizeCheckInPagePath(params.learnedPagePath))) &&
+        isOptionalString(params.expectedUserId) &&
         isOptionalBoolean(params.allowManualVerification) &&
         isOptionalBoolean(params.allowSignInCap) &&
+        isOptionalBoolean(params.allowDialogAltcha) &&
         isOptionalBoolean(params.afterSignInCap) &&
         isOptionalPositiveNumber(params.turnstileTimeoutMs) &&
         isOptionalString(params.turnstileParamName) &&
         (params.turnstileTokenPlacement === undefined ||
-          params.turnstileTokenPlacement === "query" ||
-          params.turnstileTokenPlacement === "json-body") &&
+          params.turnstileTokenPlacement === TURNSTILE_TOKEN_PLACEMENTS.Query ||
+          params.turnstileTokenPlacement ===
+            TURNSTILE_TOKEN_PLACEMENTS.JsonBody ||
+          (params.turnstileTokenPlacement ===
+            TURNSTILE_TOKEN_PLACEMENTS.Header &&
+            isValidTurnstileTokenHeaderName(params.turnstileParamName))) &&
         (params.turnstilePreTrigger === undefined ||
           isPlainObject(params.turnstilePreTrigger))
       )

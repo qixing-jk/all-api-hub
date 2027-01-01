@@ -16,7 +16,10 @@ import {
 import { CredentialAssociationMenu } from "~/features/ApiCredentialProfiles/associations/CredentialAssociationMenu"
 import type { KeyCredentialAssociationStatus } from "~/features/KeyManagement/associations/credentialAssociations"
 import { BatchSelectionControl } from "~/features/KeyManagement/inventory/BatchSelectionControl"
-import { KeyBudgetDetails } from "~/features/KeyManagement/inventory/KeyBudgetDetails"
+import {
+  isCapOnlyBudgetSummary,
+  KeyBudgetDetails,
+} from "~/features/KeyManagement/inventory/KeyBudgetDetails"
 import {
   KEY_RESOURCE_CARD_STATUSES,
   KEY_RESOURCE_DETAIL_STATUSES,
@@ -352,10 +355,14 @@ export function KeyResourceFactList({
     <div
       data-testid={testId}
       className={cn(
-        "grid",
+        compact
+          ? "flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-density-3-5"
+          : "grid",
         layout === KEY_RESOURCE_CONTENT_LAYOUTS.Adaptive
-          ? "grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-x-3.5 gap-y-density-3-5"
-          : "grid-cols-1 gap-x-2.5 gap-y-density-2-5 xs:grid-cols-2 sm:grid-cols-4 sm:gap-x-3.5 sm:gap-y-density-3-5",
+          ? !compact &&
+              "grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-x-3.5 gap-y-density-3-5"
+          : !compact &&
+              "grid-cols-1 gap-x-2.5 gap-y-density-2-5 xs:grid-cols-2 sm:grid-cols-4 sm:gap-x-3.5 sm:gap-y-density-3-5",
       )}
     >
       {facts.map((fact) => (
@@ -365,7 +372,9 @@ export function KeyResourceFactList({
           aria-label={fact.budget ? fact.label : undefined}
           className={
             fact.budget
-              ? cn("min-w-0 space-y-2", !compact && "col-span-full")
+              ? compact
+                ? "flex min-w-0 flex-wrap items-baseline gap-x-2"
+                : "col-span-full min-w-0 space-y-2"
               : fact.layout
                 ? cn(
                     "flex min-w-0 flex-col gap-1",
@@ -375,11 +384,17 @@ export function KeyResourceFactList({
                 : "flex min-w-0 flex-wrap items-baseline gap-x-2 break-words"
           }
         >
-          <span className="text-xs text-muted-foreground sm:text-sm">
-            {fact.label}
-          </span>
+          {!(compact && fact.budget && isCapOnlyBudgetSummary(fact.budget)) ? (
+            <span className="text-xs text-muted-foreground sm:text-sm">
+              {fact.label}
+            </span>
+          ) : null}
           {fact.budget ? (
-            <KeyBudgetDetails budget={fact.budget} compact={compact} />
+            <KeyBudgetDetails
+              budget={fact.budget}
+              compact={compact}
+              preserveExactSummary={fact.preserveExactBudgetSummary}
+            />
           ) : (
             <span
               className={cn(

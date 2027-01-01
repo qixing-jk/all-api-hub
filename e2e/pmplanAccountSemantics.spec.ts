@@ -194,7 +194,7 @@ test("PM-Plan personal notices preserve read facts and recover from authenticati
   await check.click()
   await expect.poll(async () => (await readStore()).status).toBe("error")
   await expect(
-    page.getByText(/The check completed with 1 failed/),
+    page.getByText("Failed 1 · Unsupported 0", { exact: true }),
   ).toBeVisible()
   await page.screenshot({
     path: testInfo.outputPath("pmplan-notices-auth-error.png"),

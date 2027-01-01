@@ -423,6 +423,9 @@ describe("tempWindowPool Turnstile assist turns", () => {
     beforeFetchDispatch: () => Promise<void>,
     token: string | null = "fixture",
     fallback?: "same tab" | "regular tab",
+    provider:
+      | typeof PAGE_VERIFICATION_PROVIDERS.Cap
+      | typeof PAGE_VERIFICATION_PROVIDERS.Altcha = PAGE_VERIFICATION_PROVIDERS.Cap,
   ) {
     const origin = "https://example.invalid"
     const respond = vi.fn()
@@ -452,7 +455,7 @@ describe("tempWindowPool Turnstile assist turns", () => {
     )
     contentWaits.get(tabId)!.resolve({
       success: true,
-      provider: fallback ? undefined : PAGE_VERIFICATION_PROVIDERS.Cap,
+      provider: fallback ? undefined : provider,
       ...(fallback === "same tab" ? { afterSignInCap: true } : {}),
       status: token
         ? TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained
@@ -463,22 +466,277 @@ describe("tempWindowPool Turnstile assist turns", () => {
     return { pending, respond }
   }
 
-  it("reports no upstream dispatch when sign-in Cap times out without proof", async () => {
+  it.each([
+    PAGE_VERIFICATION_PROVIDERS.Cap,
+    PAGE_VERIFICATION_PROVIDERS.Altcha,
+  ] as const)(
+    "reports no upstream dispatch when sign-in %s times out without proof",
+    async (provider) => {
+      const beforeFetchDispatch = vi.fn()
+      const { pending, respond } = await startCapReplay(
+        beforeFetchDispatch,
+        null,
+        undefined,
+        provider,
+      )
+      await pending
+      expect(beforeFetchDispatch).not.toHaveBeenCalled()
+      expect(respond).toHaveBeenCalledWith(
+        expect.objectContaining({
+          success: false,
+          turnstile: expect.objectContaining({
+            provider,
+            status: "timeout",
+          }),
+          transportLifecycle: {
+            upstreamRequestDispatched: false,
+            upstreamResponseReceived: false,
+          },
+        }),
+      )
+    },
+  )
+
+  it("attaches a sign-in ALTCHA payload as the turnstile query param and records replay time", async () => {
     const beforeFetchDispatch = vi.fn()
-    const { pending, respond } = await startCapReplay(beforeFetchDispatch, null)
+    const { pending, respond } = await startCapReplay(
+      beforeFetchDispatch,
+      "altcha-proof-payload",
+      undefined,
+      PAGE_VERIFICATION_PROVIDERS.Altcha,
+    )
     await pending
-    expect(beforeFetchDispatch).not.toHaveBeenCalled()
+    expect(beforeFetchDispatch).toHaveBeenCalledOnce()
+    expect(sendMessageMock).toHaveBeenCalledWith(
+      createdContexts[0]!.tabId,
+      expect.objectContaining({
+        action: RuntimeActionIds.ContentPerformTempWindowFetch,
+        fetchUrl:
+          "https://example.invalid/api/user/checkin?turnstile=altcha-proof-payload",
+      }),
+    )
+    expect(respond).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: true,
+        turnstile: expect.objectContaining({
+          provider: "altcha",
+          replayDispatchedAt: expect.any(Number),
+        }),
+      }),
+    )
+  })
+
+  it("forwards dialog ALTCHA capture fields in regular context and omits undispatchedLifecycle when nativeSubmitted", async () => {
+    const respond = vi.fn()
+    const pending = fetchFromPool(
+      {
+        originUrl: "https://flowbee.top",
+        pageUrl: "https://flowbee.top/invite",
+        fetchUrl: "https://flowbee.top/api/user/checkin",
+        authType: AuthTypeEnum.AccessToken,
+        siteType: SITE_TYPES.NEW_API,
+        expectedUserId: "1109",
+        allowSignInCap: true,
+        allowDialogAltcha: true,
+        turnstilePreTrigger: {
+          kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton,
+        },
+        requestId: "flowbee-dialog-bg",
+      },
+      respond,
+    )
+    await settleTempContextReadiness()
+    const { tabId } = createdContexts[0]!
+    expect(sendMessageMock).toHaveBeenCalledWith(
+      tabId,
+      expect.objectContaining({
+        action: RuntimeActionIds.ContentWaitForTurnstileToken,
+        signInCapOrigin: "https://flowbee.top",
+        allowDialogAltcha: true,
+        expectedUserId: "1109",
+        siteType: SITE_TYPES.NEW_API,
+      }),
+    )
+    contentWaits.get(tabId)!.resolve({
+      success: true,
+      provider: PAGE_VERIFICATION_PROVIDERS.Altcha,
+      status: TEMP_WINDOW_TURNSTILE_STATUSES.Timeout,
+      token: null,
+      nativeSubmitted: true,
+      detection: { hasTurnstile: false, reasons: [], score: 0 },
+    })
+    await pending
+    expect(
+      sendMessageMock.mock.calls.some(
+        ([, message]) =>
+          message.action === RuntimeActionIds.ContentPerformTempWindowFetch,
+      ),
+    ).toBe(false)
     expect(respond).toHaveBeenCalledWith(
       expect.objectContaining({
         success: false,
         turnstile: expect.objectContaining({
-          provider: "cap",
+          provider: "altcha",
           status: "timeout",
+          nativeSubmitted: true,
         }),
-        transportLifecycle: {
-          upstreamRequestDispatched: false,
-          upstreamResponseReceived: false,
+      }),
+    )
+    expect(respond.mock.calls[0]?.[0]).not.toHaveProperty("transportLifecycle")
+  })
+
+  it("passes the account site type to native page source scanning and carries optional dialog fields only when present", async () => {
+    const original = sendMessageMock.getMockImplementation()!
+    sendMessageMock.mockImplementation(async (tabId, message) => {
+      if (message.action === RuntimeActionIds.ContentInspectCheckinPage) {
+        const inspections = sendMessageMock.mock.calls.filter(
+          ([, item]) =>
+            item.action === RuntimeActionIds.ContentInspectCheckinPage,
+        ).length
+        return inspections > 1
+          ? {
+              success: true,
+              hasTarget: true,
+              pageUrl: "https://flowbee.top/daily",
+            }
+          : { success: true, hasTarget: false, candidates: [] }
+      }
+      if (message.action === RuntimeActionIds.ContentCheckinFeedbackScan) {
+        return {
+          success: true,
+          data: {
+            pageCandidates: [{ path: "/daily", sources: ["script"] }],
+            status: "complete",
+            resources: { discovered: 0, scanned: 0 },
+          },
+        }
+      }
+      return original(tabId, message)
+    })
+    const respond = vi.fn()
+    const pending = fetchFromPool(
+      {
+        originUrl: "https://flowbee.top",
+        pageUrl: "https://flowbee.top/invite",
+        fetchUrl: "https://flowbee.top/api/user/checkin",
+        authType: AuthTypeEnum.AccessToken,
+        siteType: SITE_TYPES.NEW_API,
+        allowSignInCap: true,
+        allowDialogAltcha: true,
+        discoverCheckInPage: true,
+        turnstilePreTrigger: {
+          kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton,
         },
+        requestId: "flowbee-scan",
+      },
+      respond,
+    )
+    await settleTempContextReadiness()
+    const { tabId } = createdContexts[0]!
+    const scanCall = sendMessageMock.mock.calls.find(
+      ([id, message]) =>
+        id === tabId &&
+        message.action === RuntimeActionIds.ContentCheckinFeedbackScan,
+    )
+    expect(scanCall?.[1]).toMatchObject({
+      params: { input: { siteType: SITE_TYPES.NEW_API } },
+    })
+    await advanceTempWindowTimersUntil(
+      () => contentWaits.size > 0 || respond.mock.calls.length > 0,
+      10_000,
+    )
+    if (contentWaits.size > 0) {
+      contentWaits.get(tabId)!.resolve({
+        success: true,
+        status: TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained,
+        token: "scan-token",
+        detection: { hasTurnstile: true },
+      })
+    }
+    await pending
+  })
+
+  it("omits an absent account site type from dialog ALTCHA content requests", async () => {
+    const respond = vi.fn()
+    const pending = fetchFromPool(
+      {
+        originUrl: "https://flowbee.top",
+        pageUrl: "https://flowbee.top/invite",
+        fetchUrl: "https://flowbee.top/api/user/checkin",
+        authType: AuthTypeEnum.AccessToken,
+        allowSignInCap: true,
+        allowDialogAltcha: true,
+        turnstilePreTrigger: {
+          kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton,
+        },
+        requestId: "flowbee-dialog-no-site-type",
+      },
+      respond,
+    )
+    await settleTempContextReadiness()
+    const { tabId } = createdContexts[0]!
+    const waitCall = sendMessageMock.mock.calls.find(
+      ([id, message]) =>
+        id === tabId &&
+        message.action === RuntimeActionIds.ContentWaitForTurnstileToken,
+    )
+    expect(waitCall?.[1]).not.toHaveProperty("siteType")
+    contentWaits.get(tabId)!.resolve({
+      success: true,
+      status: TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained,
+      token: "no-site-type-token",
+      detection: { hasTurnstile: true },
+    })
+    await pending
+  })
+
+  it("resets preTrigger to none in incognito when allowDialogAltcha is stripped so sign-in ALTCHA borrowing still runs", async () => {
+    const respond = vi.fn()
+    const pending = fetchFromPool(
+      {
+        originUrl: "https://flowbee.top",
+        pageUrl: "https://flowbee.top/profile",
+        fetchUrl: "https://flowbee.top/api/user/checkin",
+        authType: AuthTypeEnum.AccessToken,
+        siteType: SITE_TYPES.NEW_API,
+        expectedUserId: "1109",
+        useIncognito: true,
+        allowSignInCap: true,
+        allowDialogAltcha: true,
+        turnstilePreTrigger: {
+          kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton,
+        },
+        requestId: "flowbee-incognito-bg",
+      },
+      respond,
+    )
+    await settleTempContextReadiness()
+    const { tabId } = createdContexts[0]!
+    const waitCall = sendMessageMock.mock.calls.find(
+      ([id, message]) =>
+        id === tabId &&
+        message.action === RuntimeActionIds.ContentWaitForTurnstileToken,
+    )
+    expect(waitCall?.[1]).toMatchObject({
+      action: RuntimeActionIds.ContentWaitForTurnstileToken,
+      signInCapOrigin: "https://flowbee.top",
+      preTrigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.None },
+    })
+    expect(waitCall?.[1]).not.toHaveProperty("allowDialogAltcha")
+    contentWaits.get(tabId)!.resolve({
+      success: true,
+      provider: PAGE_VERIFICATION_PROVIDERS.Altcha,
+      status: TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained,
+      token: "flowbee-incognito-signin-proof",
+      detection: { hasTurnstile: false, reasons: [], score: 0 },
+    })
+    await pending
+    expect(sendMessageMock).toHaveBeenCalledWith(
+      tabId,
+      expect.objectContaining({
+        action: RuntimeActionIds.ContentPerformTempWindowFetch,
+        fetchUrl:
+          "https://flowbee.top/api/user/checkin?turnstile=flowbee-incognito-signin-proof",
       }),
     )
   })

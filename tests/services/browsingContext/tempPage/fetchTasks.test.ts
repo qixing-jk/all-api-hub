@@ -197,6 +197,74 @@ it("keeps the console login separate from browser cookies on a Turnstile replay"
   }
 })
 
+it.each([
+  [undefined, false],
+  [SITE_TYPES.NEW_API, true],
+] as const)(
+  "forwards an account site type only when dialog ALTCHA capture receives one (%s)",
+  async (siteType, expectedForwarded) => {
+    const origin = "https://flowbee.top"
+    vi.spyOn(tempWindowBackgroundRuntime, "acquire").mockResolvedValue({
+      tabId: 14,
+      navigate: vi.fn(),
+    } as unknown as Awaited<
+      ReturnType<typeof tempWindowBackgroundRuntime.acquire>
+    >)
+    vi.spyOn(tempWindowBackgroundRuntime, "release").mockResolvedValue(
+      undefined,
+    )
+    const send = vi
+      .spyOn(browser.tabs, "sendMessage")
+      .mockResolvedValueOnce({
+        success: true,
+        status: "token_obtained",
+        token: "fixture-proof",
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        data: { success: true, message: "Check-in successful" },
+      })
+    const respond = vi.fn()
+
+    try {
+      await executeAuthorizedTempContextTask(
+        {
+          kind: TEMP_CONTEXT_TASK_KINDS.TurnstileFetch,
+          params: {
+            originUrl: origin,
+            pageUrl: origin + "/invite",
+            fetchUrl: origin + "/api/user/checkin",
+            fetchOptions: { method: "POST", body: "{}" },
+            authType: AuthTypeEnum.AccessToken,
+            allowSignInCap: true,
+            allowDialogAltcha: true,
+            ...(siteType ? { siteType } : {}),
+            turnstilePreTrigger: {
+              kind: "checkinButton",
+            },
+          },
+        },
+        PROTECTION_BYPASS_SURFACES.Options,
+        authorizeAtAcquire,
+        respond,
+      )
+
+      const waitMessage = send.mock.calls[0]?.[1] as Record<string, unknown>
+      expect(waitMessage).toMatchObject({
+        action: "waitForTurnstileToken",
+        allowDialogAltcha: true,
+      })
+      if (expectedForwarded) expect(waitMessage.siteType).toBe(siteType)
+      else expect(waitMessage).not.toHaveProperty("siteType")
+      expect(respond).toHaveBeenCalledWith(
+        expect.objectContaining({ success: true }),
+      )
+    } finally {
+      vi.restoreAllMocks()
+    }
+  },
+)
+
 it("holds Qulink cookie setup, dispatch and rule removal in one same-origin operation", async () => {
   const origin = "https://qulink.cyou"
   const events: string[] = []

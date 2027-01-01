@@ -60,7 +60,10 @@ const cases = [
       "list:openai-compatibility",
     ],
     cleanup: ["list:openai-compatibility", "list:openai-compatibility"],
-    verify: ["list:openai-compatibility"],
+    verify: [
+      ...CLI_PROXY_API_PROVIDER_KINDS.map((kind) => `list:${kind}`),
+      "list:openai-compatibility",
+    ],
   },
 ]
 

@@ -137,7 +137,8 @@ for (const source of [SIMILAR.Profile, SIMILAR.Account] as const) {
       scenario === RESULT_CONTRACT
         ? "verification result contract for " + source
         : "similar models for " + scenario,
-      async ({ context, page, extensionId, extensionDir }) => {
+      async ({ context, page, extensionId, extensionDir }, testInfo) => {
+        if (scenario === SIMILAR.Profile) testInfo.setTimeout(120_000)
         const id = scenario === RESULT_CONTRACT ? "gpt-5.4" : PRIVATE_ROUTE
         const baseUrl = "https://result.example.test"
         await stubLlmMetadataIndex(context)

@@ -1,8 +1,13 @@
+import type { AccountSiteType } from "~/constants/siteType"
 import {
   readAssistedPageToken,
   waitForTurnstileToken,
 } from "~/entrypoints/content/messageHandlers/utils/turnstileGuard"
-import { waitForSignInCap } from "~/services/checkin/signInCap"
+import { resolveCheckinPageActionTarget } from "~/services/checkin/pageAction"
+import {
+  waitForDialogAltchaProof,
+  waitForSignInCap,
+} from "~/services/checkin/signInCap"
 import { TURNSTILE_PRE_TRIGGER_KINDS } from "~/types/turnstile"
 import type {
   TurnstilePreTrigger,
@@ -15,6 +20,10 @@ import { createTurnstileUserAssist } from "../utils/turnstileUserAssist"
 
 interface WaitForTurnstileTokenRequest {
   signInCapOrigin?: string
+  allowDialogAltcha?: boolean
+  expectedUserId?: string
+  siteType?: AccountSiteType
+  url?: string
   allowManualVerification?: boolean
   expectTurnstile?: boolean
   requestId?: string
@@ -59,9 +68,16 @@ export function handleWaitForTurnstileToken(
           assistActive = active
         },
       )
+      const dialogPreTrigger =
+        request.allowDialogAltcha === true &&
+        request.preTrigger &&
+        request.preTrigger.kind !== TURNSTILE_PRE_TRIGGER_KINDS.None
+          ? request.preTrigger
+          : undefined
       const cap =
         request.signInCapOrigin &&
-        request.preTrigger?.kind === TURNSTILE_PRE_TRIGGER_KINDS.None
+        (request.preTrigger?.kind === TURNSTILE_PRE_TRIGGER_KINDS.None ||
+          request.allowDialogAltcha === true)
           ? await waitForSignInCap({
               origin: request.signInCapOrigin,
               requestId: request.requestId,
@@ -69,32 +85,61 @@ export function handleWaitForTurnstileToken(
               requestAssist: userAssist.requestAssist,
               readTurnstilePageToken: () =>
                 readAssistedPageToken(userAssist, false),
+              ...(dialogPreTrigger
+                ? {
+                    stopEarly: () =>
+                      location.pathname !== "/sign-in" &&
+                      Boolean(resolveCheckinPageActionTarget(dialogPreTrigger)),
+                  }
+                : {}),
+            })
+          : undefined
+      const dialogAltcha =
+        !cap &&
+        request.signInCapOrigin &&
+        request.allowDialogAltcha === true &&
+        request.preTrigger &&
+        request.preTrigger.kind !== TURNSTILE_PRE_TRIGGER_KINDS.None
+          ? await waitForDialogAltchaProof({
+              origin: request.signInCapOrigin,
+              requestId: request.requestId,
+              preTrigger: request.preTrigger,
+              expectedUserId: request.expectedUserId,
+              siteType: request.siteType,
+              url: request.url,
+              allowManualVerification: request.allowManualVerification,
+              requestAssist: userAssist.requestAssist,
             })
           : undefined
       // A tokenless Cap has not sent a claim. Allow the normal Turnstile API
       // to run, without a second reminder or losing the Cap failure reason.
-      const proof = cap?.token
-        ? cap
-        : await waitForTurnstileToken({
-            requestId: request.requestId,
-            timeoutMs: request.timeoutMs,
-            preTrigger: request.preTrigger,
-            ...(request.expectTurnstile === true
-              ? { expectTurnstile: true }
-              : {}),
-            allowManualVerification: request.allowManualVerification,
-            // The Cap widget can disappear before its reminder receives a reply.
-            // Check at presentation time so a rejected reminder remains retryable.
-            userAssist: cap
-              ? {
-                  ...userAssist,
-                  requestAssist: () =>
-                    assistActive ? false : userAssist.requestAssist(),
-                }
-              : userAssist,
-          })
+      // Dialog ALTCHA already clicked or verified identity; do not re-trigger.
+      const proof =
+        dialogAltcha ??
+        (cap?.token
+          ? cap
+          : await waitForTurnstileToken({
+              requestId: request.requestId,
+              timeoutMs: request.timeoutMs,
+              preTrigger: request.allowDialogAltcha
+                ? { kind: TURNSTILE_PRE_TRIGGER_KINDS.None }
+                : request.preTrigger,
+              ...(request.expectTurnstile === true
+                ? { expectTurnstile: true }
+                : {}),
+              allowManualVerification: request.allowManualVerification,
+              // The Cap widget can disappear before its reminder receives a reply.
+              // Check at presentation time so a rejected reminder remains retryable.
+              userAssist: cap
+                ? {
+                    ...userAssist,
+                    requestAssist: () =>
+                      assistActive ? false : userAssist.requestAssist(),
+                  }
+                : userAssist,
+            }))
       const result =
-        cap && !cap.token
+        !dialogAltcha && cap && !cap.token
           ? proof.token
             ? { ...proof, afterSignInCap: true }
             : cap

@@ -17,7 +17,6 @@ import {
 import { INVENTORY_SECRET_AVAILABILITIES } from "~/services/apiAdapters/contracts/inventorySecret"
 import { RESOURCE_DISPLAY_FACT_KINDS } from "~/services/apiAdapters/contracts/resourceNative"
 import { VERCEL_KEY_SPEND_ATTRIBUTIONS as attributions } from "~/services/apiService/vercelAiGateway/keys"
-import { formatBudgetConstraint } from "~/utils/core/budgetPresentation"
 import { formatLocaleDateTime } from "~/utils/core/formatters"
 import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
@@ -29,7 +28,6 @@ import {
 import { formatKeyFinancialFact } from "./keyBudgetPresentation"
 import {
   KEY_RESOURCE_CARD_STATUSES,
-  KEY_RESOURCE_FACT_LAYOUTS,
   type KeyResourceActionPolicy,
   type KeyResourceBadge,
   type KeyResourceFact,
@@ -306,7 +304,7 @@ const nativeDetailFacts = (
 
 const DEFAULT_SUMMARY_SIZE = 4
 
-/** Keep window details separate when the provider declares a complete summary. */
+/** Keep exact budget values and separate windows available in details. */
 function nativeCardFacts(
   facts: AccountKeyResourceFacts,
   contextFact: KeyResourceFact | undefined,
@@ -319,11 +317,18 @@ function nativeCardFacts(
   const ids = complete
     ? getKeyResourcePresentationPolicy(facts.ref.siteType).summaryFactIds
     : undefined
+  const exactBudgetIds = getKeyResourcePresentationPolicy(
+    facts.ref.siteType,
+  ).exactBudgetSummaryFactIds
 
   if (!ids) {
     const count = DEFAULT_SUMMARY_SIZE - context.length
     return {
-      summaryFacts: [...context, ...details.slice(0, count)],
+      summaryFacts: [...context, ...details.slice(0, count)].map((fact) =>
+        exactBudgetIds?.includes(fact.id) && fact.budget
+          ? { ...fact, preserveExactBudgetSummary: true }
+          : fact,
+      ),
       detailFacts: complete
         ? details.filter(
             (fact, index) => index >= count || Boolean(fact.budget),
@@ -336,21 +341,17 @@ function nativeCardFacts(
   for (const id of ids) {
     const fact = details.find((item) => item.id === id)
     if (!fact) continue
-    // Show exact reported amounts once, outside the narrow nested metric grid.
     summaryFacts.push(
-      fact.budget
-        ? {
-            id,
-            label: fact.label,
-            layout: KEY_RESOURCE_FACT_LAYOUTS.Wide,
-            value: formatBudgetConstraint(fact.budget, t, false),
-          }
+      exactBudgetIds?.includes(fact.id) && fact.budget
+        ? { ...fact, preserveExactBudgetSummary: true }
         : fact,
     )
   }
   return {
     summaryFacts,
-    detailFacts: details.filter((fact) => !ids.includes(fact.id)),
+    detailFacts: details.filter(
+      (fact) => !ids.includes(fact.id) || fact.budget,
+    ),
   }
 }
 

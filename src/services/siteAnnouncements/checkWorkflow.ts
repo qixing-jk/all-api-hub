@@ -148,6 +148,7 @@ export class SiteAnnouncementCheckWorkflow {
   async run(params: {
     trigger: SiteAnnouncementCheckTrigger
     accountIds?: string[]
+    siteKeys?: string[]
   }): Promise<SiteAnnouncementCheckResult | null> {
     if (this.isRunning) {
       return null
@@ -182,6 +183,9 @@ export class SiteAnnouncementCheckWorkflow {
         ]),
       )
 
+      if (params.accountIds?.length === 0 || params.siteKeys?.length === 0)
+        return result
+      const selectedKeys = params.siteKeys && new Set(params.siteKeys)
       const accounts = params.accountIds?.length
         ? await Promise.all(
             params.accountIds.map((id) => accountQueries.getAccountById(id)),
@@ -196,11 +200,7 @@ export class SiteAnnouncementCheckWorkflow {
       for (const { account, handler, siteKey } of resolveAnnouncementSources(
         accounts,
       )) {
-        const request = createHandlerRequest(
-          account,
-          handler,
-          TRIGGER_REQUEST_PRIORITIES[params.trigger],
-        )
+        if (selectedKeys && !selectedKeys.has(siteKey)) continue
         const now = Date.now()
         const existingSiteState = siteStatesByKey.get(siteKey)
         // The first successful scan of a site only records what already exists
@@ -238,6 +238,11 @@ export class SiteAnnouncementCheckWorkflow {
         result.checked += 1
 
         try {
+          const request = createHandlerRequest(
+            account,
+            handler,
+            TRIGGER_REQUEST_PRIORITIES[params.trigger],
+          )
           const checkResult = await handler.fetch(request)
           const siteState = createSiteState({
             request,

@@ -199,15 +199,20 @@ describe("protection bypass runtime contracts", () => {
   )
 
   it.each([
-    [undefined, true],
-    ["query", true],
-    ["json-body", true],
-    ["header", false],
-    [null, false],
-    [42, false],
+    [undefined, undefined, true],
+    ["query", undefined, true],
+    ["json-body", undefined, true],
+    ["header", undefined, false],
+    ["header", "X-Turnstile-Token", true],
+    ["header", "X Turnstile", false],
+    ["header", "Authorization", false],
+    ["header", "Cookie", false],
+    ["header", "", false],
+    [null, undefined, false],
+    [42, undefined, false],
   ])(
-    "validates the optional Turnstile token placement (%j)",
-    (placement, valid) => {
+    "validates the optional Turnstile token placement (%j, %j)",
+    (placement, paramName, valid) => {
       expect(
         isTempContextTask({
           kind: TEMP_CONTEXT_TASK_KINDS.TurnstileFetch,
@@ -216,6 +221,9 @@ describe("protection bypass runtime contracts", () => {
             pageUrl: "https://example.invalid/checkin",
             fetchUrl: "https://example.invalid/api/checkin",
             turnstileTokenPlacement: placement,
+            ...(paramName !== undefined
+              ? { turnstileParamName: paramName }
+              : {}),
           },
         }),
       ).toBe(valid)

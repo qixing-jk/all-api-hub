@@ -687,7 +687,9 @@ test("checks only the selected LaoZhang site with an empty announcement cache", 
     page.getByRole("heading", { name: "Site Announcements", exact: true }),
   ).toBeVisible()
   await page.getByRole("combobox", { name: "Site", exact: true }).click()
-  await page.getByRole("option", { name: "LaoZhang Filter Hub" }).click()
+  await page
+    .getByRole("option", { name: /^LaoZhang Filter Hub · .* · Unchecked$/ })
+    .click()
   await page
     .getByRole("button", { name: "Check now", exact: true })
     .first()

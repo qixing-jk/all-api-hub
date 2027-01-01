@@ -341,6 +341,12 @@ Seven serial scenarios exercise provider creation, search, model replacement, cr
 
 Use a dedicated test deployment without concurrent configuration writers: CLIProxyAPI collection PUTs do not offer compare-and-swap protection.
 
+#### Local linked cleanup
+
+For the separate empty-key regression, set `AAH_E2E_LOCAL_CLIPROXY_BIN` to the path of a local CLIProxyAPI executable that supports config version 8. Run `pnpm e2e e2e/realSite/cliproxyEmptyCompat.local.spec.ts --project=chromium --workers=1`. The spec skips without the executable setting and is excluded from smoke runs.
+
+Each scenario launches a fresh loopback process with its own port, configuration and management key. It ignores the managed-site credentials above. The extension deletes a simulated New API key with linked cleanup selected. The test checks actual CLIProxyAPI reads and writes, retained anonymous entries and pending work after reload. Timing cases insert an empty entry before the first or locked read, both during deletion and during retry.
+
 ### Other managed-site targets
 
 The shared managed-site channel spec can be scoped to one target with `AAH_E2E_MANAGED_SITE_TARGET`. CI runs it once per managed site so targets can execute independently and in parallel.
