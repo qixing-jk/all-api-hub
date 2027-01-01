@@ -28,9 +28,11 @@ function createRecords(count: number): SiteAnnouncementRecord[] {
 function createListView({
   navigationTargetId,
   records,
+  failedSourceKeys,
 }: {
   navigationTargetId?: string
   records: SiteAnnouncementRecord[]
+  failedSourceKeys?: ReadonlySet<string>
 }) {
   return (
     <VirtuosoMockContext.Provider
@@ -38,6 +40,7 @@ function createListView({
     >
       <SiteAnnouncementsList
         records={records}
+        failedSourceKeys={failedSourceKeys}
         expandedIds={new Set()}
         isMarkingRead={() => false}
         navigationTargetId={navigationTargetId}
@@ -95,5 +98,18 @@ describe("SiteAnnouncementsList", () => {
       }),
     ).toBeVisible()
     expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(120)
+  })
+
+  it("marks cached records from selected failed sources", async () => {
+    render(
+      createListView({
+        records: createRecords(1),
+        failedSourceKeys: new Set(["site-1"]),
+      }),
+    )
+
+    expect(
+      await screen.findByText("siteAnnouncements:badges.historicalCache"),
+    ).toBeVisible()
   })
 })

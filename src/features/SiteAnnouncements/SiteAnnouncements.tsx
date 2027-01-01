@@ -298,13 +298,18 @@ export default function SiteAnnouncementsPage({
         <SiteAnnouncementsList
           records={filteredRecords}
           failedSourceKeys={
-            siteKey === ALL_ANNOUNCEMENT_SITES
-              ? new Set(
-                  status
-                    .filter((site) => site.status === "error")
-                    .map((site) => site.siteKey),
+            new Set(
+              status
+                .filter(
+                  (site) =>
+                    site.status === "error" &&
+                    (siteKey === ALL_ANNOUNCEMENT_SITES ||
+                      selectedSites.some(
+                        (selected) => selected.siteKey === site.siteKey,
+                      )),
                 )
-              : undefined
+                .map((site) => site.siteKey),
+            )
           }
           expandedIds={expandedIds}
           navigationTargetId={routeParams?.recordId}
