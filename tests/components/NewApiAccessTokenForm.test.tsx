@@ -26,6 +26,7 @@ import {
 import {
   isTokenSessionReadInterruption,
   NEW_API_TOKEN_SESSION_ERRORS,
+  NewApiTokenSessionError,
 } from "~/services/apiService/newApiFamily/accessTokens/sessionError"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { AuthTypeEnum } from "~/types"
@@ -170,6 +171,139 @@ it("maps an interrupted session identity read to unconfirmed", async () => {
   )
   await expect(flow.load()).rejects.toMatchObject({
     code: NEW_API_TOKEN_SESSION_ERRORS.UNAVAILABLE,
+  })
+})
+
+it("rechecks protection after an interrupted session identity read", async () => {
+  const origin = "https://token-form.example"
+  const confirmProtection = vi.fn().mockResolvedValue(undefined)
+  server.use(http.get(`${origin}/api/user/self`, () => HttpResponse.error()))
+  const flow = new NewApiAccessTokenCreation(
+    {
+      baseUrl: origin,
+      directRequestReason: "provider_protocol",
+      auth: { authType: AuthTypeEnum.AccessToken, accessToken: "session" },
+    },
+    "42",
+    {
+      confirmProtectionAfterReadInterruption: confirmProtection,
+      verify: vi.fn(),
+    },
+  )
+  await expect(flow.load()).rejects.toMatchObject({
+    code: NEW_API_TOKEN_SESSION_ERRORS.UNAVAILABLE,
+  })
+  expect(confirmProtection).toHaveBeenCalledTimes(2)
+})
+
+it("preserves a confirmed challenge from the interrupted-read protection check", async () => {
+  const origin = "https://token-form.example"
+  server.use(http.get(`${origin}/api/user/self`, () => HttpResponse.error()))
+  const flow = new NewApiAccessTokenCreation(
+    {
+      baseUrl: origin,
+      directRequestReason: "provider_protocol",
+      auth: { authType: AuthTypeEnum.AccessToken, accessToken: "session" },
+    },
+    "42",
+    {
+      confirmProtectionAfterReadInterruption: () => {
+        throw new NewApiTokenSessionError(
+          NEW_API_TOKEN_SESSION_ERRORS.CHALLENGE,
+        )
+      },
+      verify: vi.fn(),
+    },
+  )
+  await expect(flow.load()).rejects.toMatchObject({
+    code: NEW_API_TOKEN_SESSION_ERRORS.CHALLENGE,
+  })
+})
+
+it("does not retry an interrupted read while the site tab is still loading", async () => {
+  const origin = "https://token-form.example"
+  let identityReads = 0
+  const confirmProtection = vi.fn().mockResolvedValue(false)
+  server.use(
+    http.get(`${origin}/api/user/self`, () => {
+      identityReads++
+      return HttpResponse.error()
+    }),
+  )
+  const flow = new NewApiAccessTokenCreation(
+    {
+      baseUrl: origin,
+      directRequestReason: "provider_protocol",
+      auth: { authType: AuthTypeEnum.AccessToken, accessToken: "session" },
+    },
+    "42",
+    {
+      confirmProtectionAfterReadInterruption: confirmProtection,
+      verify: vi.fn(),
+    },
+  )
+  await expect(flow.load()).rejects.toMatchObject({
+    code: NEW_API_TOKEN_SESSION_ERRORS.UNAVAILABLE,
+  })
+  expect({
+    identityReads,
+    protectionChecks: confirmProtection.mock.calls.length,
+  }).toEqual({
+    identityReads: 1,
+    protectionChecks: 1,
+  })
+})
+
+it("retries a safe identity read once after an interruption if protection is clear", async () => {
+  const origin = "https://token-form.example"
+  let identityReads = 0
+  const confirmProtection = vi.fn().mockResolvedValue(undefined)
+  server.use(
+    http.get(`${origin}/api/user/self`, () => {
+      identityReads++
+      return identityReads === 1
+        ? HttpResponse.error()
+        : HttpResponse.json({ success: true, data: { id: 42 } })
+    }),
+    http.get(`${origin}/api/user/access_tokens/catalog`, () =>
+      HttpResponse.json({
+        success: true,
+        data: { default_expiry_days: 30, max_tokens: 20, groups: [] },
+      }),
+    ),
+    http.get(`${origin}/api/verify/methods`, () =>
+      HttpResponse.json({
+        success: true,
+        data: {
+          scope: "access_token.generate",
+          methods: [{ method: "password", available: true }],
+          oauth_providers: [],
+          password_encryption_enabled: false,
+        },
+      }),
+    ),
+  )
+  const flow = new NewApiAccessTokenCreation(
+    {
+      baseUrl: origin,
+      directRequestReason: "provider_protocol",
+      auth: { authType: AuthTypeEnum.AccessToken, accessToken: "session" },
+    },
+    "42",
+    {
+      confirmProtectionAfterReadInterruption: confirmProtection,
+      verify: vi.fn(),
+    },
+  )
+  await expect(flow.load()).resolves.toMatchObject({
+    verification: { methods: [{ method: "password", available: true }] },
+  })
+  expect({
+    identityReads,
+    protectionChecks: confirmProtection.mock.calls.length,
+  }).toEqual({
+    identityReads: 2,
+    protectionChecks: 1,
   })
 })
 

@@ -1,6 +1,13 @@
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { API_OPERATION_SEMANTICS } from "~/services/apiTransport/type"
-import { assertSiteTabOrigin } from "~/services/browsingContext/siteTabRecovery"
+import {
+  assertSiteTabOrigin,
+  waitForSiteTabReady,
+} from "~/services/browsingContext/siteTabRecovery"
+import {
+  checkTempContextProtectionGuards,
+  ProtectionPageTimeoutError,
+} from "~/services/browsingContext/tempPage/tempContextProtectionGuards"
 import { sendTabMessageWithRetry } from "~/utils/browser/runtimeMessages"
 import { focusTab } from "~/utils/browser/tabs"
 
@@ -17,12 +24,45 @@ import {
 } from "./sessionError"
 import { tokenSessionRequest } from "./sessionRequest"
 
+/** Promote a verified guard on the selected tab ahead of generic read feedback. */
+async function confirmSiteProtection(tabId: number, origin: string) {
+  const tab = await assertSiteTabOrigin(tabId, origin)
+  const guards = await checkTempContextProtectionGuards({
+    tabId,
+    expectedOrigin: origin,
+  })
+  if (guards.verificationRequired)
+    throw new NewApiTokenSessionError(SESSION_ERRORS.CHALLENGE, tabId)
+  if (tab.status !== "loading") return true
+
+  const abort = new AbortController()
+  let timeout: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      waitForSiteTabReady(tabId, origin, abort.signal).then(() => true),
+      new Promise<boolean>((resolve) => {
+        timeout = setTimeout(() => resolve(false), 3000)
+      }),
+    ])
+  } catch (error) {
+    if (error instanceof ProtectionPageTimeoutError)
+      throw new NewApiTokenSessionError(SESSION_ERRORS.CHALLENGE, tabId)
+    return false
+  } finally {
+    if (timeout) clearTimeout(timeout)
+    abort.abort()
+  }
+}
+
 /** Runs site-bound security verification while the extension retains the token draft. */
 export function createNewApiTokenInteraction(
   tabId: number,
   origin: string,
 ): NewApiTokenInteraction {
   return {
+    confirmProtectionAfterReadInterruption() {
+      return confirmSiteProtection(tabId, origin)
+    },
     async prepareOAuth(request) {
       await assertSiteTabOrigin(tabId, origin)
       try {
@@ -31,8 +71,10 @@ export function createNewApiTokenInteraction(
           operationSemantics: API_OPERATION_SEMANTICS.Read,
         })
       } catch (error) {
-        if (isTokenSessionReadInterruption(error))
+        if (isTokenSessionReadInterruption(error)) {
+          await confirmSiteProtection(tabId, origin)
           throw new NewApiTokenSessionError(SESSION_ERRORS.UNAVAILABLE, tabId)
+        }
         throw error
       }
     },

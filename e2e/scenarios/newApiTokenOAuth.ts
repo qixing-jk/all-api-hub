@@ -227,10 +227,12 @@ async function setupOAuthRoutes(
   }
   const interruptedRefresh = createDeferred<void>()
   const interruptedRead = createDeferred<void>()
+  const subsequentReadStarted = createDeferred<void>()
   const statusReadStarted = createDeferred<void>()
   const late401 = scenario === "cancel-late-401"
   const lateIdentity = scenario === "cancel-late-identity"
   let identityReads = 0
+  let activeSelfReads = 0
   const ok = (route: Route, data: unknown) =>
     route.fulfill({ json: { success: true, data } })
   await context.route(origin + "/api/user/auth/*", async (route) => {
@@ -264,6 +266,10 @@ async function setupOAuthRoutes(
     return route.fallback()
   })
   await context.route(origin + "/api/user/self", async (route) => {
+    if (tracking.active) {
+      activeSelfReads++
+      if (activeSelfReads > 1) subsequentReadStarted.resolve()
+    }
     if (tracking.reconnecting)
       tracking.reconnectTab = route.request().frame().url()
     if (!tracking.active) return route.fallback()
@@ -286,6 +292,8 @@ async function setupOAuthRoutes(
         return route.fulfill(rejected)
       return ok(route, { id: 1 })
     } else if (!counts.refresh) {
+      if (scenario === "reload" && activeSelfReads > 1)
+        return route.fulfill(rejected)
       if (
         [
           "reload",
@@ -432,6 +440,7 @@ async function setupOAuthRoutes(
     tracking,
     interruptedRefresh,
     interruptedRead,
+    subsequentReadStarted,
     statusReadStarted,
     late401,
     lateIdentity,
@@ -471,6 +480,7 @@ function registerOAuthScenario(scenario: OAuthScenario) {
       tracking,
       interruptedRefresh,
       interruptedRead,
+      subsequentReadStarted,
       statusReadStarted,
       late401,
       lateIdentity,
@@ -722,7 +732,6 @@ function registerOAuthScenario(scenario: OAuthScenario) {
           await expect.poll(() => activeTabUrl(page)).toBe(site.url())
       }
       const checkProtection = async (previous?: Page) => {
-        gates.checking.resolve()
         const warning = dialog.getByRole("alert")
         await expect(warning).toContainText("Complete the security check", {
           timeout: 30_000,
@@ -738,6 +747,7 @@ function registerOAuthScenario(scenario: OAuthScenario) {
           await expect(button("Open site page")).toBeInViewport({ ratio: 1 })
         }
         await capture(scenario, warning)
+        gates.checking.resolve()
         if (previous) {
           await expect(warning).toContainText("Refresh site page & retry")
           await expect(button("Reconnect website session")).toHaveCount(0)
@@ -942,7 +952,10 @@ function registerOAuthScenario(scenario: OAuthScenario) {
       }
       if (
         scenario === "reload-blocked-parser" ||
-        scenario === "reload-response-first-parser"
+        scenario === "reload-response-first-parser" ||
+        scenario === "reload-protection" ||
+        scenario === "cancel-loading" ||
+        scenario === "reload"
       ) {
         context.on("request", (request) => {
           if (!isPageRead(request)) return
@@ -970,6 +983,10 @@ function registerOAuthScenario(scenario: OAuthScenario) {
             url: request.url(),
             failure: request.failure()?.errorText,
           })
+        })
+        site.on("framenavigated", (frame) => {
+          if (frame === site.mainFrame())
+            pageReadEvents.push({ type: "navigation", url: frame.url() })
         })
       }
       tracking.active = true
@@ -1134,7 +1151,8 @@ function registerOAuthScenario(scenario: OAuthScenario) {
         await (
           scenario === "cancel-recovery" ? interruptedRefresh : interruptedRead
         ).promise
-        if (scenario === "cancel-loading") await pendingPage()
+        if (scenario === "cancel-loading")
+          await expect(button("Cancel")).toBeVisible()
         await button("Cancel").click()
         const retry = button("Verify and create token")
         await expect(retry).toBeEnabled({ timeout: 2000 })
@@ -1156,8 +1174,10 @@ function registerOAuthScenario(scenario: OAuthScenario) {
       }
       if (scenario === "reload") {
         await interruptedRead.promise
-        await site.reload()
+        await site.reload({ waitUntil: "commit" })
         gates.connecting.resolve()
+        await site.waitForLoadState("load")
+        await subsequentReadStarted.promise
       }
       const unconfirmed =
         scenario === "HTML" ||
@@ -1354,6 +1374,19 @@ function registerOAuthScenario(scenario: OAuthScenario) {
           await expect(
             dialog.getByPlaceholder("Optional, enter notes"),
           ).toHaveValue("Keep these notes")
+        if (
+          ["reload-protection", "cancel-loading", "reload"].includes(scenario)
+        ) {
+          const storedState = await worker.evaluate(async () => ({
+            local: await chrome.storage.local.get(null),
+            session: await chrome.storage.session.get(null),
+          }))
+          storageReadback = {
+            localKeys: Object.keys(storedState.local),
+            sessionKeys: Object.keys(storedState.session),
+            containsFixtureToken: JSON.stringify(storedState).includes(token),
+          }
+        }
       }
       expect(counts).toEqual({
         state: 1,
@@ -1378,7 +1411,10 @@ function registerOAuthScenario(scenario: OAuthScenario) {
       await site.close()
       if (
         scenario === "reload-blocked-parser" ||
-        scenario === "reload-response-first-parser"
+        scenario === "reload-response-first-parser" ||
+        scenario === "reload-protection" ||
+        scenario === "cancel-loading" ||
+        scenario === "reload"
       )
         await test.info().attach("page-recovery-read-events.json", {
           body: JSON.stringify(pageReadEvents, null, 2),
