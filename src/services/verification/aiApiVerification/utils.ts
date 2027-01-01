@@ -116,6 +116,12 @@ export function buildSafeProbeFailureDiagnostics(
 ) {
   const displayStatus = inferHttpStatus(error, sanitizedMessage)
   const analyticsStatus = inferStructuredHttpStatus(error)
+  // The compatible SDK keeps the decoded error in data, separate from its message.
+  // Retain only this known recovery code, never arbitrary provider data or codes.
+  const data = readObjectRecord(readObjectRecord(error)?.data)
+  const chatDisabled =
+    analyticsStatus === 400 &&
+    readObjectRecord(data?.error)?.code === "chat_completions_disabled"
 
   return {
     summaryKey: isRequestTimeoutError(error)
@@ -125,7 +131,12 @@ export function buildSafeProbeFailureDiagnostics(
       typeof displayStatus === "number" ? { status: displayStatus } : undefined,
     output:
       typeof analyticsStatus === "number" && analyticsStatus !== 200
-        ? { inferredHttpStatus: analyticsStatus }
+        ? {
+            inferredHttpStatus: analyticsStatus,
+            ...(chatDisabled
+              ? { upstreamCode: "chat_completions_disabled" }
+              : {}),
+          }
         : undefined,
   }
 }

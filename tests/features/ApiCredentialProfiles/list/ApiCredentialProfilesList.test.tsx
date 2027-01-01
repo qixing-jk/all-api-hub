@@ -924,6 +924,7 @@ describe("ApiCredentialProfilesList endpoint navigation", () => {
       }),
     )
     expect(controller.openAddDialog).toHaveBeenLastCalledWith({
+      isGroupBaseUrl: true,
       baseUrl: secondBaseUrl,
     })
     expect(screen.getByText("Team primary")).toBeVisible()
@@ -940,6 +941,7 @@ describe("ApiCredentialProfilesList endpoint navigation", () => {
       ),
     )
     expect(controller.openAddDialog).toHaveBeenLastCalledWith({
+      isGroupBaseUrl: true,
       baseUrl: firstBaseUrl,
     })
 
@@ -961,6 +963,7 @@ describe("ApiCredentialProfilesList endpoint navigation", () => {
       ),
     )
     expect(controller.openAddDialog).toHaveBeenLastCalledWith({
+      isGroupBaseUrl: true,
       baseUrl: secondBaseUrl,
     })
   })
@@ -1044,6 +1047,7 @@ describe("ApiCredentialProfilesList endpoint navigation", () => {
       }),
     )
     expect(controller.openAddDialog).toHaveBeenLastCalledWith({
+      isGroupBaseUrl: true,
       baseUrl: first.baseUrl,
     })
 
