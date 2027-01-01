@@ -500,6 +500,8 @@ type ProtectedTabWaitOptions = {
   onProbeActive?: (active: boolean) => void
   /** Report challenges immediately, but only clear them after stable readiness. */
   onVerification?: (required: boolean) => void
+  /** Observe a refresh's protection page without admitting an unfinished load. */
+  checkProtectionWhileLoading?: boolean
 }
 
 const TAB_LOAD_TIMEOUT_MS = 20_000
@@ -718,7 +720,17 @@ function waitForProtectedTab(
                 timeOrigin: documentTime,
               } as const)
             : undefined
-        if ((loaded && !document) || observedDocument) {
+        const checkLoadingProtection =
+          !document &&
+          meta?.checkProtectionWhileLoading &&
+          tab.status === "loading" &&
+          !tab.pendingUrl &&
+          tryParseHttpUrl(tab.url)?.origin === meta.origin
+        if (
+          (loaded && !document) ||
+          observedDocument ||
+          checkLoadingProtection
+        ) {
           let capPassed = false
           let cloudflarePassed = false
           let aliyunPassed = false
@@ -764,7 +776,7 @@ function waitForProtectedTab(
               attempt: attempts,
             })
           }
-          if (passed) {
+          if (passed && !checkLoadingProtection) {
             if (observedDocument) {
               retry = setTimeout(async () => {
                 try {
@@ -803,7 +815,7 @@ function waitForProtectedTab(
               retry = setTimeout(() => finish(), 500)
             }
           } else {
-            // 盾页面未通过，继续轮询
+            // Protection or the remaining page load still needs to clear.
             scheduleRecheck(500)
           }
         } else {

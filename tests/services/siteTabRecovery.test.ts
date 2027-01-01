@@ -6,6 +6,7 @@ import {
   focusSiteTab,
   reloadSiteTabAndWait,
   resolveOrCreateSiteTab,
+  waitForSiteTabReadyWithProtectionChecks,
 } from "~/services/browsingContext/siteTabRecovery"
 import { waitForTabComplete } from "~/services/browsingContext/tempPage/browserAdapter"
 import {
@@ -190,6 +191,16 @@ it("waits for a newly created tab without reloading it", async () => {
   ).resolves.toBe(9)
   expect(reloadTab).not.toHaveBeenCalled()
   expect(waitForTabComplete).toHaveBeenCalledExactlyOnceWith(9, { origin })
+})
+
+it("checks protection while an explicitly refreshed site tab is loading", async () => {
+  vi.mocked(getTab).mockResolvedValue(tab(9))
+  await waitForSiteTabReadyWithProtectionChecks(9, origin)
+  expect(waitForTabComplete).toHaveBeenCalledExactlyOnceWith(9, {
+    origin,
+    checkProtectionWhileLoading: true,
+  })
+  expect(getTab).toHaveBeenCalledOnce()
 })
 
 it("waits for the matching tab to start reloading before probing readiness and rechecks origin", async () => {

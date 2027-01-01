@@ -110,8 +110,27 @@ export async function waitForSiteTabReady(
   await assertSiteTabOrigin(tabId, origin)
 }
 
+/** Wait for a user-requested site reload while observing protection during load. */
+export async function waitForSiteTabReadyWithProtectionChecks(
+  tabId: number,
+  origin: string,
+  signal?: AbortSignal,
+) {
+  const adapter = await import("./tempPage/browserAdapter")
+  await adapter.waitForTabComplete(tabId, {
+    origin,
+    signal,
+    checkProtectionWhileLoading: true,
+  })
+  await assertSiteTabOrigin(tabId, origin)
+}
+
 /** Wait for the new navigation, then wait for its content handlers to be ready. */
-export async function reloadSiteTabByIdAndWait(tabId: number, origin: string) {
+export async function reloadSiteTabByIdAndWait(
+  tabId: number,
+  origin: string,
+  waitForReady = waitForSiteTabReady,
+) {
   const tab = await assertSiteTabOrigin(tabId, origin)
   let markReloadStarted: () => void = () => undefined
   const started = new Promise<void>((resolve) => {
@@ -135,13 +154,15 @@ export async function reloadSiteTabByIdAndWait(tabId: number, origin: string) {
   } finally {
     stopWatching()
   }
-  await waitForSiteTabReady(tabId, origin)
+  await waitForReady(tabId, origin)
 }
 
 type ReloadSiteTabOptions = {
   siteUrl: string
   preferredTabId?: number
   createIfMissing?: boolean
+  /** Override readiness for callers that need protection checks during load. */
+  waitForReady?: (tabId: number, origin: string) => Promise<void>
   /** Translate wait failures using the actual target, which can differ from the preferred tab. */
   mapWaitError?: (
     error: unknown,
@@ -161,12 +182,13 @@ export async function reloadSiteTabAndWait({
   siteUrl,
   preferredTabId,
   createIfMissing = false,
+  waitForReady = waitForSiteTabReady,
   mapWaitError,
 }: ReloadSiteTabOptions): Promise<number | null> {
   const wait = async (tabId: number, origin: string, existing: boolean) => {
     try {
-      if (existing) await reloadSiteTabByIdAndWait(tabId, origin)
-      else await waitForSiteTabReady(tabId, origin)
+      if (existing) await reloadSiteTabByIdAndWait(tabId, origin, waitForReady)
+      else await waitForReady(tabId, origin)
     } catch (error) {
       if (mapWaitError) throw await mapWaitError(error, tabId, origin)
       throw error

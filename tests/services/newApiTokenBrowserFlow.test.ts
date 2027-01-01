@@ -1069,7 +1069,10 @@ it.each([
       preferredMatches ? preferred : siteTab,
     )
     await vi.waitFor(() =>
-      expect(wait).toHaveBeenCalledWith(target, { origin: tokenSite }),
+      expect(wait).toHaveBeenCalledWith(target, {
+        origin: tokenSite,
+        checkProtectionWhileLoading: true,
+      }),
     )
     if (challenge) {
       reject(new ProtectionPageTimeoutError())

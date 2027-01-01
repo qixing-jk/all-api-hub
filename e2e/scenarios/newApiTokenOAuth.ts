@@ -9,7 +9,11 @@ import type {
 import { OPTIONS_PAGE_PATH, POPUP_PAGE_PATH } from "~/constants/extensionPages"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { TEMP_CONTEXT_MODES } from "~/constants/tempContextMode"
-import { INTERNAL_TAB_STORAGE_KEY_PREFIX } from "~/services/core/storageKeys"
+import {
+  ACCOUNT_STORAGE_KEYS,
+  INTERNAL_TAB_STORAGE_KEY_PREFIX,
+  NEW_API_TOKEN_ISSUANCE_KEY_PREFIX,
+} from "~/services/core/storageKeys"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import {
   E2E_NEW_API_RC22_AUTH,
@@ -56,6 +60,8 @@ const scenarios = {
     "missing-receiver-slow-image",
     "missing-receiver-protection",
     "missing-receiver-replacement-protection",
+    "missing-receiver-replacement-protection-clear-first",
+    "missing-receiver-replacement-protection-load-first",
     "missing-receiver-replacement-error",
     "missing-receiver-replacement-error-temp-tab",
     "blocked-parser",
@@ -465,7 +471,14 @@ function registerOAuthScenario(scenario: OAuthScenario) {
     extensionId,
     extensionDir,
   }) => {
-    if (process.env.AAH_VISUAL_CAPTURE_DIR || scenario.endsWith("-protection"))
+    const replacementProtection = scenario.startsWith(
+      "missing-receiver-replacement-protection",
+    )
+    if (
+      process.env.AAH_VISUAL_CAPTURE_DIR ||
+      scenario.endsWith("-protection") ||
+      replacementProtection
+    )
       test.setTimeout(160_000)
     if (scenario === "timeout") await page.clock.install()
     await page.emulateMedia({ reducedMotion: "reduce" })
@@ -495,6 +508,7 @@ function registerOAuthScenario(scenario: OAuthScenario) {
       status?: number
       failure?: string
     }> = []
+    const replacementEvents: Record<string, unknown>[] = []
     let storageReadback:
       | {
           localKeys: string[]
@@ -539,6 +553,76 @@ function registerOAuthScenario(scenario: OAuthScenario) {
         page,
         origin,
       )
+      if (replacementProtection) {
+        await page.exposeFunction(
+          "recordReplacementRecovery",
+          (event: Record<string, unknown>) => {
+            replacementEvents.push({ at: Date.now(), ...event })
+          },
+        )
+        await page.evaluate(
+          (actions) => {
+            const record = (event: Record<string, unknown>) =>
+              (
+                globalThis as typeof globalThis & {
+                  recordReplacementRecovery(
+                    event: Record<string, unknown>,
+                  ): Promise<void>
+                }
+              ).recordReplacementRecovery(event)
+            chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
+              if (change.status)
+                void record({
+                  type: "tab-status",
+                  tabId,
+                  status: change.status,
+                  url: tab.url,
+                })
+            })
+            const send = chrome.tabs.sendMessage
+            chrome.tabs.sendMessage = new Proxy(send, {
+              apply(target, receiver, args) {
+                const action = args[1]?.action
+                if (!actions.includes(action))
+                  return Reflect.apply(target, receiver, args)
+                void record({ type: "message", tabId: args[0], action })
+                return Promise.resolve(
+                  Reflect.apply(target, receiver, args),
+                ).then(
+                  (reply) => {
+                    void record({
+                      type: "reply",
+                      tabId: args[0],
+                      action,
+                      success: reply?.success,
+                      passed: reply?.passed,
+                      origin: reply?.origin,
+                      code: reply?.code,
+                    })
+                    return reply
+                  },
+                  (error: unknown) => {
+                    void record({
+                      type: "message-error",
+                      tabId: args[0],
+                      action,
+                      error: String(error),
+                    })
+                    throw error
+                  },
+                )
+              },
+            })
+          },
+          [
+            RuntimeActionIds.ContentCheckCapGuard,
+            RuntimeActionIds.ContentCheckCloudflareGuard,
+            RuntimeActionIds.ContentCheckAliyunGuard,
+            RuntimeActionIds.ContentNewApiDashboardSessionAuth,
+            RuntimeActionIds.ContentPrepareNewApiTokenSession,
+          ],
+        )
+      }
       const button = (name: string) =>
         dialog.getByRole("button", { name, exact: true })
       const pendingPage = async (protectedSite = true) => {
@@ -737,9 +821,20 @@ function registerOAuthScenario(scenario: OAuthScenario) {
       }
       const checkProtection = async (previous?: Page) => {
         const warning = dialog.getByRole("alert")
-        await expect(warning).toContainText("Complete the security check", {
-          timeout: 30_000,
-        })
+        try {
+          await expect(warning).toContainText("Complete the security check", {
+            timeout: 30_000,
+          })
+        } finally {
+          if (replacementProtection) {
+            replacementEvents.push({
+              at: Date.now(),
+              type: "warning",
+              text: await warning.textContent(),
+            })
+            await capture(scenario, warning)
+          }
+        }
         if (scenario === "blocked-parser-protection")
           expect(tracking.reconnectTab).toBeUndefined()
         if (scenario.startsWith("reload-protection")) {
@@ -750,7 +845,7 @@ function registerOAuthScenario(scenario: OAuthScenario) {
           })
           await expect(button("Open site page")).toBeInViewport({ ratio: 1 })
         }
-        await capture(scenario, warning)
+        if (!replacementProtection) await capture(scenario, warning)
         gates.checking.resolve()
         if (previous) {
           await expect(warning).toContainText("Refresh site page & retry")
@@ -770,6 +865,14 @@ function registerOAuthScenario(scenario: OAuthScenario) {
         } else await button("Reconnect website session").click()
         await expect(warning).toHaveCount(0)
         await expect(name).toBeEnabled()
+        if (replacementProtection) {
+          replacementEvents.push({
+            at: Date.now(),
+            type: "token-form-ready",
+            url: site.url(),
+          })
+          await capture(scenario + "-recovered", name)
+        }
         if (previous) expect(tracking.reconnectTab).toBe(site.url())
         expect(counts).toEqual({
           state: 0,
@@ -823,17 +926,90 @@ function registerOAuthScenario(scenario: OAuthScenario) {
         }
         return
       }
-      if (scenario === "missing-receiver-replacement-protection") {
+      if (replacementProtection) {
         const refresh = button("Refresh site page & retry")
         await expect(refresh).toBeVisible()
         const previous = site
         await previous.goto("about:blank")
-        site = (await createDialogWindowTab(page)).tab
-        await pendingPage()
+        const replacement = await createDialogWindowTab(page)
+        site = replacement.tab
+        await pendingPage(
+          scenario === "missing-receiver-replacement-protection",
+        )
+        if (scenario !== "missing-receiver-replacement-protection") {
+          await page.exposeFunction("afterReplacementGuard", async () => {
+            replacementEvents.push({
+              at: Date.now(),
+              type: "clear-guard-before-challenge",
+              readyState: await site.evaluate(() => document.readyState),
+            })
+            if (scenario.endsWith("-load-first")) {
+              gates.checking.resolve()
+              await site.waitForLoadState("load")
+              replacementEvents.push({
+                at: Date.now(),
+                type: "load-before-challenge",
+              })
+            }
+            await site.evaluate(() => {
+              const content = document.createElement("div")
+              content.id = "cf-content"
+              content.textContent = "Security verification required"
+              const guard = document.createElement("div")
+              guard.id = "cf-wrapper"
+              guard.textContent = "Security check"
+              document.body.append(content, guard)
+            })
+            const readyState = await site.evaluate(() => document.readyState)
+            replacementEvents.push({
+              at: Date.now(),
+              type: "challenge-visible",
+              readyState,
+            })
+            expect(readyState).toBe(
+              scenario.endsWith("-load-first") ? "complete" : "interactive",
+            )
+          })
+          await page.evaluate((action) => {
+            const send = chrome.tabs.sendMessage
+            chrome.tabs.sendMessage = new Proxy(send, {
+              apply(target, receiver, args) {
+                const result = Reflect.apply(target, receiver, args)
+                if (args[1]?.action !== action) return result
+                return Promise.resolve(result).then(async (reply) => {
+                  if (reply?.success && reply.passed) {
+                    chrome.tabs.sendMessage = send
+                    await (
+                      globalThis as typeof globalThis & {
+                        afterReplacementGuard(): Promise<void>
+                      }
+                    ).afterReplacementGuard()
+                  }
+                  return reply
+                })
+              },
+            })
+          }, RuntimeActionIds.ContentCheckCloudflareGuard)
+        }
+        replacementEvents.push({
+          at: Date.now(),
+          type: "before-refresh",
+          originalTabId,
+          replacementTabId: replacement.id,
+          originalUrl: previous.url(),
+          url: site.url(),
+          readyState: await site.evaluate(() => document.readyState),
+        })
         const reloaded = site.waitForEvent("domcontentloaded")
         tracking.active = true
         await refresh.click()
         await reloaded
+        replacementEvents.push({
+          at: Date.now(),
+          type: "reloaded-domcontentloaded",
+          url: site.url(),
+          readyState: await site.evaluate(() => document.readyState),
+        })
         await checkProtection(previous)
         return
       }
@@ -1517,6 +1693,35 @@ function registerOAuthScenario(scenario: OAuthScenario) {
         logout: 0,
       })
     } finally {
+      if (replacementProtection) {
+        const worker = await getServiceWorker(context)
+        const storedState = await worker.evaluate(async () => ({
+          local: await chrome.storage.local.get(null),
+          session: await chrome.storage.session.get(null),
+        }))
+        const readback = {
+          localKeys: Object.keys(storedState.local),
+          sessionKeys: Object.keys(storedState.session),
+          containsFixtureToken: JSON.stringify(storedState).includes(token),
+          hasSavedAccounts: Object.hasOwn(
+            storedState.local,
+            ACCOUNT_STORAGE_KEYS.ACCOUNTS,
+          ),
+          hasIssuanceRecord: Object.keys(storedState.local).some((key) =>
+            key.startsWith(NEW_API_TOKEN_ISSUANCE_KEY_PREFIX),
+          ),
+        }
+        storageReadback = readback
+        await test.info().attach("replacement-recovery-events.json", {
+          body: JSON.stringify({ replacementEvents, counts }, null, 2),
+          contentType: "application/json",
+        })
+        expect(readback).toMatchObject({
+          containsFixtureToken: false,
+          hasSavedAccounts: false,
+          hasIssuanceRecord: false,
+        })
+      }
       for (const gate of Object.values(gates)) gate.resolve()
       await site.close()
       if (

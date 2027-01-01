@@ -13,6 +13,7 @@ import {
   resolveOrCreateSiteTab,
   SITE_TAB_REINJECT_RETRY_OPTIONS,
   waitForSiteTabReady,
+  waitForSiteTabReadyWithProtectionChecks,
 } from "~/services/browsingContext/siteTabRecovery"
 import {
   checkTempContextProtectionGuards,
@@ -182,6 +183,7 @@ export async function reloadNewApiTokenTab(
     siteUrl,
     preferredTabId,
     createIfMissing: true,
+    waitForReady: waitForSiteTabReadyWithProtectionChecks,
     mapWaitError: (error, tabId, origin) =>
       error instanceof ProtectionPageTimeoutError
         ? siteChallengeError(

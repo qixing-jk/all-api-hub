@@ -1214,6 +1214,87 @@ describe("browserAdapter", () => {
   })
 
   describe("waitForTabComplete", () => {
+    it.each([false, true])(
+      "keeps unfinished non-protected tabs within the load deadline (loading checks %s)",
+      async (checkProtectionWhileLoading) => {
+        vi.useFakeTimers()
+        const origin = "https://example.com"
+        vi.spyOn(browserApi_tabs, "getTab").mockResolvedValue({
+          url: origin,
+          status: "loading",
+        } as browser.tabs.Tab)
+        const result = waitForTabComplete(7, {
+          origin,
+          checkProtectionWhileLoading,
+        }).then(
+          () => "ready",
+          (error: unknown) => error,
+        )
+        await vi.advanceTimersByTimeAsync(20_000)
+        expect(await result).toBeInstanceOf(Error)
+        expect(await result).not.toHaveProperty(
+          "name",
+          "ProtectionPageTimeoutError",
+        )
+        if (checkProtectionWhileLoading)
+          expect(checkTempContextProtectionGuards).toHaveBeenCalled()
+        else expect(checkTempContextProtectionGuards).not.toHaveBeenCalled()
+        expect(vi.getTimerCount()).toBe(0)
+      },
+    )
+
+    it("waits for full load after a clear loading guard before admitting the tab", async () => {
+      vi.useFakeTimers()
+      const origin = "https://example.com"
+      const tab = { status: "loading", url: origin } as browser.tabs.Tab
+      vi.spyOn(browserApi_tabs, "getTab").mockImplementation(async () => tab)
+      const ready = vi.fn()
+      const waiting = waitForTabComplete(7, {
+        origin,
+        checkProtectionWhileLoading: true,
+      }).then(ready)
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(ready).not.toHaveBeenCalled()
+      tab.status = "complete"
+      await vi.advanceTimersByTimeAsync(1000)
+      await waiting
+      expect(ready).toHaveBeenCalledOnce()
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it("recognizes protection while a refreshed tab is still loading within the original deadline", async () => {
+      vi.useFakeTimers()
+      vi.spyOn(browserApi_tabs, "getTab").mockResolvedValue({
+        id: 7,
+        url: "https://example.com/guard",
+        status: "loading",
+      } as browser.tabs.Tab)
+      vi.mocked(checkTempContextProtectionGuards).mockResolvedValue({
+        passed: false,
+        verificationRequired: true,
+        verificationMatchesOrigin: true,
+        capPassed: true,
+        cloudflarePassed: false,
+        aliyunPassed: true,
+      })
+      const result = waitForTabComplete(7, {
+        origin: "https://example.com",
+        checkProtectionWhileLoading: true,
+      }).catch((error: unknown) => error)
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(await result).toMatchObject({
+        name: "ProtectionPageTimeoutError",
+        verificationMatchesOrigin: true,
+      })
+      vi.mocked(checkTempContextProtectionGuards).mockResolvedValue({
+        passed: true,
+        verificationRequired: false,
+        capPassed: true,
+        cloudflarePassed: true,
+        aliyunPassed: true,
+      })
+    })
+
     it("resolves when tab completes and guards pass", async () => {
       vi.spyOn(browserApi_tabs, "getTab").mockResolvedValue({
         id: 7,
