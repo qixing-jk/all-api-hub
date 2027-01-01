@@ -6,6 +6,8 @@ const persistedLoginRequiredMessage =
   /sign in to the sub2api website|melde dich auf der sub2api-website an|inicia sesión en el sitio de sub2api|sub2api のウェブサイトにログイン|entre no site do sub2api|войдите на веб-сайт sub2api|đăng nhập trên trang web sub2api|请登录 sub2api 网站|請登入 sub2api 網站/i
 const persistedIndependentSessionMessage =
   /signing key.*unavailable|signaturschlüssel.*nicht verfügbar|clave de firma.*no está disponible|署名鍵を利用できません|chave de assinatura.*não está disponível|ключ подписи.*недоступен|khóa ký.*không có|không có khóa ký|签名密钥不可用|簽署金鑰無法使用/i
+const localizedRequestFailedStatusMessage =
+  /^(?:request failed|anfrage fehlgeschlagen|la solicitud falló|リクエストに失敗しました|requisição falhou|запрос не выполнен|yêu cầu thất bại|请求失败|請求失敗)[:：]\s*(\d{3})$/i
 const httpStatus401Message =
   /\b(?:http(?:\s+status(?:\s+code)?)?\s*[:#-]?\s*401|(?:request|response|server|upstream)\s+(?:failed|returned|responded(?:\s+with)?)\s*[:#-]?\s*(?:status(?:\s+code)?\s*)?401)\b/i
 const httpGatewayStatusMessage =
@@ -14,6 +16,8 @@ const httpGatewayStatusMessage =
 /** Old checks only stored display text. Keep unrecognized errors out of smart retry. */
 export function announcementFailureReason(message = "") {
   const error = message.trim()
+  const localizedRequestStatus =
+    localizedRequestFailedStatusMessage.exec(error)?.[1]
   if (
     error === t("messages:sub2api.refreshTokenInvalid") ||
     persistedExpiredRefreshTokenMessage.test(error) ||
@@ -28,6 +32,7 @@ export function announcementFailureReason(message = "") {
     persistedLoginRequiredMessage.test(error) ||
     persistedIndependentSessionMessage.test(error) ||
     httpStatus401Message.test(error) ||
+    localizedRequestStatus === "401" ||
     /请登录 Sub2API|sign in to the Sub2API website|not logged in|\bunauthorized\b/i.test(
       error,
     )
@@ -35,7 +40,13 @@ export function announcementFailureReason(message = "") {
     return "login"
   if (/token refresh failed|failed to refresh token/i.test(error))
     return "refresh"
-  if (httpGatewayStatusMessage.test(error)) return "gateway"
+  if (
+    httpGatewayStatusMessage.test(error) ||
+    (localizedRequestStatus !== undefined &&
+      (/^52\d$/.test(localizedRequestStatus) ||
+        localizedRequestStatus === "530"))
+  )
+    return "gateway"
   return "unknown"
 }
 

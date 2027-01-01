@@ -48,6 +48,39 @@ describe("classifyAnnouncementCheckFailure", () => {
     expect(classifyAnnouncementCheckFailure("request failed: 401")).toBe("auth")
   })
 
+  it("classifies RelayFor localized request-failure status fallbacks", () => {
+    const translations = [
+      ["de", deMessages],
+      ["en", enMessages],
+      ["es-419", es419Messages],
+      ["ja", jaMessages],
+      ["pt-BR", ptBrMessages],
+      ["ru", ruMessages],
+      ["vi", viMessages],
+      ["zh-CN", zhCnMessages],
+      ["zh-TW", zhTwMessages],
+    ] as const
+    for (const [language, messages] of translations) {
+      const requestFailed = messages.errors.api.requestFailed
+      expect(
+        classifyAnnouncementCheckFailure(
+          requestFailed.replace("{{status}}", "401"),
+        ),
+        `${language} 401`,
+      ).toBe("auth")
+      expect(
+        classifyAnnouncementCheckFailure(
+          requestFailed.replace("{{status}}", "522"),
+        ),
+        `${language} 522`,
+      ).toBe("retry")
+    }
+    expect(classifyAnnouncementCheckFailure("Account 522 is disabled")).toBe(
+      "unknown",
+    )
+    expect(classifyAnnouncementCheckFailure("model 401")).toBe("unknown")
+  })
+
   it("classifies stored Sub2API auth messages across supported locales", () => {
     const translations = [
       ["de", deMessages],
