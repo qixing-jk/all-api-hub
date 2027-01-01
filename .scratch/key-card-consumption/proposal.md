@@ -1,8 +1,7 @@
 # Pull request proposal
 
 **Target** `qixing-jk/key-card-consumption-design` → `main`\
-**Reviewed local head** `22bd268f8c46c04473728529b566b812ee13013c`\
-**Recommendation** Ready for review. No push or PR creation is authorized by this handoff.
+**Candidate** S1 local changes on source head `2d4512dad793d9cadc74c0c70556362d9e12ace2`, based on `origin/main` `7d3c8b04ae`. No push or PR creation is authorized by this handoff.
 
 ## Title
 
@@ -10,13 +9,13 @@
 
 ## Body
 
-Make key consumption easier to scan across account site types. Compact card summaries keep budget values together with adjacent facts, while expanded details use a shared aligned budget ledger.
+Make key consumption easier to scan across account site types. Compact summaries show a progress bar and percentage only when the same finite budget reports usage and a positive limit. Exact amounts remain below the bar. Cap-only, single-value, unmatched-window, unlimited and no-consumption cases do not gain inferred progress or amounts. Expanded details keep the A+C aligned budget ledger.
 
-The selected A+C layout is applied to OpenRouter and Nofxone. Nofxone retains exact point amounts in its summary and shows lifetime, 5-hour, daily, and weekly facts in details, including unknown reset boundaries. OpenRouter presents its limit through the shared ledger, avoids repeating the same remaining allowance, and retains independent usage windows and BYOK facts. Finite limits use a progress indicator only when limit and usage describe a compatible budget window.
+NofxOne retains exact point amounts, including 0.0033 and 7.1537 points, and shows `<0.1%` for the tiny ratio. OpenRouter retains independent usage windows and BYOK facts. The bar's accessible maximum is the observed limit, and the visual fills to the cap without changing exact amount labels.
 
 ## Evidence
 
-- [Acceptance report with matched Chromium captures and validation](./acceptance.md)
+- [Acceptance report with S1 matched Chromium captures and validation](./acceptance.md)
 - [Interactive design comparison](./comparison.html)
 
-Chromium matched captures now use baseline `41c5c0d32d` and final head `22bd268f8c` for Kling, NanoGPT, RelayFor, OpenRouter, APIONE, and NofxOne. Summary and available expanded states cover desktop light and 400px narrow viewports, with NofxOne at 400×1200 to keep the expanded row below the sticky toolbar. Eleven other families were not individually seeded. No live site accounts were used, so provider-side behavior remains unverified. Sample keys in evidence are masked. The refreshed manifests, comparison images, and per-image SHA-256 values are in the acceptance report.
+Chromium exercises matched saved-account fixtures for Kling, NanoGPT, RelayFor, OpenRouter, APIONE, and NofxOne in desktop light and 400px narrow dark viewports, with NofxOne at 400×1200. S1 visual comparisons pair prior local candidate `22bd268f8c` with the captured implementation based on `2d4512dad7`. Eleven other site families were not individually seeded. No live provider accounts were used, so provider-side behavior remains unverified. Fixture keys are masked. Captured manifests, comparison images and SHA-256 values are linked in the acceptance report.

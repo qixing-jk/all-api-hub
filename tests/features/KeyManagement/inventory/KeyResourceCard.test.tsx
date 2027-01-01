@@ -204,10 +204,10 @@ describe("KeyResourceCard", () => {
     const metrics = within(summary).getByRole("group", {
       name: "Spending budget",
     })
-    expect(metrics).toHaveTextContent("USD 2.47")
-    expect(metrics).toHaveTextContent("<USD 0.01")
+    expect(metrics).toHaveTextContent("USD 2.469776")
+    expect(metrics).toHaveTextContent("USD 2.469134")
+    expect(metrics).toHaveTextContent("USD 0.000642")
     expect(metrics).not.toHaveTextContent("N/A")
-    expect(metrics).not.toHaveTextContent("2.469134")
     await user.click(
       screen.getByRole("button", { name: "View details for Example key" }),
     )
@@ -261,6 +261,53 @@ describe("KeyResourceCard", () => {
     expect(progress).toHaveAttribute("aria-valuetext", percent)
   })
 
+  it("shows a proportional progress meter and exact amounts in the compact summary", () => {
+    const budget = keyBudgetFact(
+      {
+        accountId: "account",
+        siteType: SITE_TYPES.RELAYFOR,
+        scopeKey: "account",
+        resourceId: "key",
+      },
+      { authority: "https://fixture.invalid", observedAt: 1 },
+      {
+        fieldId: "daily",
+        operation: "fixture",
+        asset: { kind: ASSET_KINDS.Currency, code: "USD" },
+        limitState: BUDGET_LIMIT_STATES.Finite,
+        limit: "0.50",
+        used: "0.20",
+        remaining: "0.25",
+        window: {
+          kind: BUDGET_WINDOW_KINDS.Periodic,
+          period: BUDGET_PERIODS.Day,
+        },
+      },
+    )
+    renderKeyResourceCard(
+      <KeyResourceFactList
+        compact
+        facts={[
+          {
+            id: "daily",
+            label: "Spending budget",
+            value: "",
+            budget: budget.budget,
+            preserveExactBudgetSummary: true,
+          },
+        ]}
+      />,
+    )
+    const summary = screen.getByRole("group", { name: "Spending budget" })
+    const progress = within(summary).getByRole("progressbar", { name: "Used" })
+    expect(progress).toHaveAttribute("aria-valuenow", "0.2")
+    expect(progress).toHaveAttribute("aria-valuemax", "0.5")
+    expect(progress).toHaveAttribute("aria-valuetext", "40%")
+    expect(summary).toHaveTextContent("USD 0.2")
+    expect(summary).toHaveTextContent("USD 0.5")
+    expect(summary).toHaveTextContent("USD 0.25")
+  })
+
   it("shows unlimited allowance once in the compact summary", () => {
     const budget = keyBudgetFact(
       {
@@ -289,6 +336,44 @@ describe("KeyResourceCard", () => {
     )
     expect(screen.getAllByText("Unlimited Quota")).toHaveLength(1)
     expect(screen.getByText("USD 0.00")).toBeVisible()
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument()
+  })
+
+  it("does not draw a progress meter for a limit without usage", () => {
+    const budget = keyBudgetFact(
+      {
+        accountId: "account",
+        siteType: SITE_TYPES.NANOGPT,
+        scopeKey: "account",
+        resourceId: "key",
+      },
+      { authority: "https://fixture.invalid", observedAt: 1 },
+      {
+        fieldId: "monthly",
+        operation: "fixture",
+        asset: { kind: ASSET_KINDS.Currency, code: "USD" },
+        limitState: BUDGET_LIMIT_STATES.Finite,
+        limit: "25",
+        window: {
+          kind: BUDGET_WINDOW_KINDS.Unknown,
+          period: BUDGET_PERIODS.Month,
+        },
+      },
+    )
+    renderKeyResourceCard(
+      <KeyResourceFactList
+        compact
+        facts={[
+          {
+            id: "monthly",
+            label: "Monthly cap",
+            value: "",
+            budget: budget.budget,
+          },
+        ]}
+      />,
+    )
+    expect(screen.getByText(/USD\s*25\.00/)).toBeVisible()
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument()
   })
   beforeAll(() => {

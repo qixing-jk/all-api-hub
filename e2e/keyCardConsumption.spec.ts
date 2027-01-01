@@ -255,6 +255,12 @@ test("key consumption on saved accounts", async ({
       await expect(summary.getByText("无限额度", { exact: true })).toHaveCount(
         1,
       )
+    if (sample.id === "relay") {
+      await expect(summary.getByRole("progressbar")).toHaveCount(1)
+      await expect(summary.getByText("40%", { exact: true })).toHaveCount(1)
+    } else {
+      await expect(summary.getByRole("progressbar")).toHaveCount(0)
+    }
     if (sample.id !== "apione") {
       const budget = summary.getByRole("group").first()
       const [summaryBounds, budgetBounds] = await Promise.all([
@@ -389,6 +395,7 @@ test("Nofxone consumption on a saved account", async ({
     "永不过期",
     "7.1537 points",
     "0.0033 points",
+    "<0.1%",
   ])
     await expect(summary).toContainText(value)
   const toggle = row.getByRole("button", {

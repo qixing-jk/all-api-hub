@@ -41,8 +41,6 @@ export function KeyBudgetDetails({
         )
       })
     : metrics
-  const amount = (metric: (typeof metrics)[number]) =>
-    formatBudgetAmount(budget, metric, t, compact && !preserveExactSummary)
   // Only the indicator needs numbers; the ledger retains decimal precision.
   const limit = isKnownOrStaleObservation(budget.limit)
     ? Number(budget.limit.value)
@@ -55,11 +53,41 @@ export function KeyBudgetDetails({
     Number.isFinite(limit) &&
     limit > 0 &&
     Number.isFinite(used)
+  const amount = (metric: (typeof metrics)[number]) =>
+    formatBudgetAmount(
+      budget,
+      metric,
+      t,
+      compact && !preserveExactSummary && !showProgress,
+    )
+  const progressPercent = showProgress
+    ? Math.min(Math.max((used / limit) * 100, 0), 100)
+    : 0
+  const progressText =
+    progressPercent > 0 && progressPercent < 0.1
+      ? "<0.1%"
+      : `${Number(progressPercent.toFixed(1))}%`
   const rules = formatBudgetRules(budget, t, !compact)
+
+  const progress = showProgress ? (
+    <div className="flex min-w-0 items-center gap-2">
+      <Progress
+        aria-label={getBudgetMetricLabel(BUDGET_AMOUNT_FIELDS.Used, t)}
+        aria-valuetext={progressText}
+        value={used}
+        max={limit}
+        className="min-w-24 flex-1"
+      />
+      <span className="shrink-0 text-xs font-medium tabular-nums">
+        {progressText}
+      </span>
+    </div>
+  ) : null
 
   if (compact) {
     return (
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+        {progress ? <div className="basis-full">{progress}</div> : null}
         {visible.map((metric) => (
           <span key={metric} className="whitespace-nowrap">
             <span className="text-muted-foreground">
@@ -93,13 +121,7 @@ export function KeyBudgetDetails({
           ))}
         </dl>
       ) : null}
-      {showProgress ? (
-        <Progress
-          aria-label={getBudgetMetricLabel(BUDGET_AMOUNT_FIELDS.Used, t)}
-          value={used}
-          max={limit}
-        />
-      ) : null}
+      {progress}
       {rules.length ? (
         <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
           {rules.map((rule) => (
