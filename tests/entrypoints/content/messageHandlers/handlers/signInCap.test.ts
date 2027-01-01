@@ -627,6 +627,29 @@ describe("New API sign-in ALTCHA verification", () => {
     )
   })
 
+  it("clears captured ALTCHA state when the widget returns to unverified", async () => {
+    const response = waitForProof()
+    const { panel, widget } = mountAltchaWidget({ includeHiddenInput: false })
+    await vi.advanceTimersByTimeAsync(500)
+    widget.dispatchEvent(
+      new CustomEvent("statechange", {
+        detail: { state: "verified", payload: "stale-payload" },
+      }),
+    )
+    widget.dispatchEvent(
+      new CustomEvent("statechange", { detail: { state: "unverified" } }),
+    )
+    panel.dataset.state = "verified"
+    await vi.advanceTimersByTimeAsync(300)
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: "altcha",
+        token: null,
+        status: "timeout",
+      }),
+    )
+  })
+
   it.each(["error", "expired"] as const)(
     "respects reminder preference when sign-in ALTCHA enters %s (manual=false/true)",
     async (state) => {
@@ -882,6 +905,9 @@ describe("Flowbee check-in dialog ALTCHA proof capture", () => {
   function waitForDialogProof(overrides?: {
     allowManualVerification?: boolean
     expectedUserId?: string
+    skipIdentityCheck?: boolean
+    omitUrl?: boolean
+    origin?: string
     requestId?: string
     preTrigger?: TurnstilePreTrigger
     timeoutMs?: number
@@ -891,11 +917,13 @@ describe("Flowbee check-in dialog ALTCHA proof capture", () => {
       {
         requestId: overrides?.requestId ?? "flowbee-dialog-test",
         timeoutMs: overrides?.timeoutMs,
-        signInCapOrigin: location.origin,
+        signInCapOrigin: overrides?.origin ?? location.origin,
         allowDialogAltcha: true,
-        expectedUserId: overrides?.expectedUserId ?? "1109",
+        ...(!overrides?.skipIdentityCheck
+          ? { expectedUserId: overrides?.expectedUserId ?? "1109" }
+          : {}),
         siteType: SITE_TYPES.NEW_API,
-        url: location.href,
+        ...(!overrides?.omitUrl ? { url: location.href } : {}),
         allowManualVerification: overrides?.allowManualVerification ?? false,
         preTrigger: overrides?.preTrigger ?? {
           kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton,
@@ -1018,6 +1046,68 @@ describe("Flowbee check-in dialog ALTCHA proof capture", () => {
         success: true,
         status: "not_present",
         token: null,
+      }),
+    )
+  })
+
+  it.each([
+    ["different origin", { origin: "https://other.example.invalid" }],
+    [
+      "disabled pre-trigger",
+      { preTrigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.None } },
+    ],
+  ] as const)(
+    "does not click Check in now with %s",
+    async (_label, overrides) => {
+      const fixture = installFlowbeeCheckInDialog()
+      const response = waitForDialogProof(overrides)
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(fixture.getOpenCount()).toBe(0)
+      expect(fixture.checkboxClicked).not.toHaveBeenCalled()
+      expect(response).toHaveBeenCalledWith(
+        expect.objectContaining({ status: "not_present", token: null }),
+      )
+    },
+  )
+
+  it("captures dialog proof without an expected identity and defaults the identity URL", async () => {
+    const fixture = installFlowbeeCheckInDialog()
+    const response = waitForDialogProof({
+      skipIdentityCheck: true,
+      omitUrl: true,
+    })
+    await vi.advanceTimersByTimeAsync(1_500)
+    expect(fixture.getOpenCount()).toBe(1)
+    expect(verifyAccountBrowserIdentity).not.toHaveBeenCalled()
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "token_obtained",
+        token: "flowbee-dialog-proof",
+      }),
+    )
+  })
+
+  it("ignores verification events from a baseline widget while capturing the new dialog widget", async () => {
+    const baseline = document.createElement("altcha-widget")
+    baseline.innerHTML =
+      '<div class="altcha" data-state="unverified"><input type="hidden" name="altcha"></div>'
+    document.body.append(baseline)
+    const fixture = installFlowbeeCheckInDialog()
+    const response = waitForDialogProof()
+    await vi.advanceTimersByTimeAsync(500)
+    baseline.querySelector<HTMLElement>(".altcha")!.dataset.state = "verified"
+    baseline.dispatchEvent(
+      new CustomEvent("statechange", {
+        detail: { state: "verified", payload: "baseline-proof" },
+      }),
+    )
+    baseline.dispatchEvent(new CustomEvent("verified"))
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(fixture.checkboxClicked).toHaveBeenCalledOnce()
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "token_obtained",
+        token: "flowbee-dialog-proof",
       }),
     )
   })

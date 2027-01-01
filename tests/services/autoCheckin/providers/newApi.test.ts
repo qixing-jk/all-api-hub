@@ -5775,11 +5775,34 @@ describe("newApiProvider", () => {
       expect(tempWindowTurnstileFetch).not.toHaveBeenCalled()
     })
 
-    it("replays Flowbee ALTCHA proof via shared borrowing and confirms points readback without native click fallback", async () => {
+    it.each([
+      {
+        label: "remembers the verified page",
+        pageUrl: "https://flowbee.top/invite",
+        rejectRemember: false,
+        shouldRemember: true,
+      },
+      {
+        label: "continues when page remembrance fails",
+        pageUrl: "https://flowbee.top/invite",
+        rejectRemember: true,
+        shouldRemember: true,
+      },
+      {
+        label: "ignores a malformed verified page URL",
+        pageUrl: "https://[",
+        rejectRemember: false,
+        shouldRemember: false,
+      },
+    ])("replays Flowbee ALTCHA proof and $label", async (pageCase) => {
       const today = formatLocalDayKey()
-      const rememberSpy = vi
-        .spyOn(accountCheckInState, "rememberNativeCheckInPage")
-        .mockResolvedValue(true)
+      const rememberSpy = vi.spyOn(
+        accountCheckInState,
+        "rememberNativeCheckInPage",
+      )
+      if (pageCase.rejectRemember)
+        rememberSpy.mockRejectedValueOnce(new Error("storage unavailable"))
+      else rememberSpy.mockResolvedValue(true)
       onTestFinished(() => rememberSpy.mockRestore())
       const flowbeeAccount = {
         ...mockAccount,
@@ -5818,7 +5841,7 @@ describe("newApiProvider", () => {
           return {
             success: true,
             status: 200,
-            pageUrl: "https://flowbee.top/invite",
+            pageUrl: pageCase.pageUrl,
             data: { success: true, message: "签到成功" },
             turnstile: {
               provider: PAGE_VERIFICATION_PROVIDERS.Altcha,
@@ -5859,17 +5882,23 @@ describe("newApiProvider", () => {
         ],
         confirmation: { kind: "observed" },
       })
-      expect(rememberSpy).toHaveBeenCalledWith(
-        flowbeeAccount,
-        "https://flowbee.top/invite",
-      )
+      if (pageCase.shouldRemember)
+        expect(rememberSpy).toHaveBeenCalledWith(
+          flowbeeAccount,
+          pageCase.pageUrl,
+        )
+      else expect(rememberSpy).not.toHaveBeenCalled()
     })
 
-    it("reconciles Flowbee nativeSubmitted status readback without dispatching a second fallback attempt", async () => {
+    it("retries Flowbee nativeSubmitted status readback without dispatching a second fallback attempt", async () => {
+      vi.useFakeTimers()
+      onTestFinished(() => {
+        vi.useRealTimers()
+      })
       const today = formatLocalDayKey()
       const rememberSpy = vi
         .spyOn(accountCheckInState, "rememberNativeCheckInPage")
-        .mockResolvedValue(true)
+        .mockRejectedValueOnce(new Error("storage unavailable"))
       onTestFinished(() => rememberSpy.mockRestore())
       const flowbeeAccount = {
         ...mockAccount,
@@ -5881,6 +5910,11 @@ describe("newApiProvider", () => {
         data: null,
       })
       vi.mocked(newApiFamilyRequests.data)
+        .mockResolvedValueOnce({
+          enabled: true,
+          stats: { checked_in_today: false, records: [] },
+        })
+        .mockRejectedValueOnce(new Error("temporary readback failure"))
         .mockResolvedValueOnce({
           enabled: true,
           stats: { checked_in_today: false, records: [] },
@@ -5909,7 +5943,9 @@ describe("newApiProvider", () => {
           nativeSubmitted: true,
         },
       })
-      const result = await checkInForTest(flowbeeAccount)
+      const pendingResult = checkInForTest(flowbeeAccount)
+      await vi.runAllTimersAsync()
+      const result = await pendingResult
       expect(tempWindowTurnstileFetch).toHaveBeenCalledOnce()
       expect(result).toMatchObject({
         status: "success",
