@@ -10,6 +10,7 @@ import {
 import type { CalculatedModelItem } from "~/features/ModelList/presentation/modelListItems"
 import {
   createBatchVerifyModelItems,
+  getBatchVerifyOrigin,
   MODEL_LIST_BATCH_VERIFY_API_TYPE_MODES,
   resolveBatchVerifyApiType,
   selectBatchVerifyRuntimeKeys,
@@ -127,6 +128,74 @@ const pickBatchVerifyCompatibleRuntimeKey = (
 ) => selectBatchVerifyRuntimeKeys(...args).defaultRuntimeKey
 
 describe("model list batch verification helpers", () => {
+  it("keeps different accounts independent when URLs are missing", () => {
+    const source = (id: string) => ({
+      source: {
+        ...DEFAULT_ACCOUNT_SOURCE,
+        account: { ...createAccountFixture(), id, baseUrl: "" },
+      },
+    })
+    expect(getBatchVerifyOrigin(source("first"), "")).not.toBe(
+      getBatchVerifyOrigin(source("second"), ""),
+    )
+  })
+
+  it("normalizes origins for independent scheduling", () => {
+    const item = createBatchVerifyModelItems([
+      createCalculatedModelItem({
+        source: {
+          ...DEFAULT_ACCOUNT_SOURCE,
+          account: {
+            ...createAccountFixture(),
+            baseUrl: "HTTPS://API.Example.invalid/v1",
+          },
+        },
+      }),
+    ])[0]!
+    expect(getBatchVerifyOrigin(item, "HTTPS://API.Example.invalid/v1")).toBe(
+      "https://api.example.invalid",
+    )
+  })
+  it.each([
+    ["unknown", [], undefined],
+    ["compatible-priced-fallback", ["vip"], { supportedGroups: ["vip"] }],
+    ["known", [], []],
+    ["known", ["vip"], ["vip"]],
+    ["published", ["vip"], ["vip"]],
+  ] as const)(
+    "freezes key recovery evidence for %s %j",
+    (accessState, groups, expected) => {
+      const [row] = createBatchVerifyModelItems([
+        createCalculatedModelItem({
+          groupContext: {
+            accessState,
+            supportedGroups: [...groups],
+            usableGroups: [...groups],
+          },
+          comparisonGroup: "vip",
+        }),
+      ])
+      expect(row?.keyRecovery).toEqual({ groups: expected })
+      expect(row?.comparisonGroup).toBe("vip")
+    },
+  )
+
+  it("keeps verification without offering disabled key actions", () => {
+    const [row] = createBatchVerifyModelItems([
+      createCalculatedModelItem({
+        source: {
+          ...DEFAULT_ACCOUNT_SOURCE,
+          capabilities: {
+            ...DEFAULT_ACCOUNT_SOURCE.capabilities,
+            supportsTokenCompatibility: false,
+          },
+        },
+      }),
+    ])
+    expect(row).toBeDefined()
+    expect(row?.keyRecovery).toBeUndefined()
+  })
+
   it("uses the selected published group when matching a batch verification key", () => {
     const source = createAccountSource({
       ...createAccountFixture(),

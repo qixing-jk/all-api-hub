@@ -196,7 +196,9 @@ export function inferStructuredHttpStatus(error: unknown): number | undefined {
   // After the AI SDK exhausts its retries, only the final attempt describes the failure.
   if (errorRecord.name === SDK_RETRY_ERROR) {
     const lastError = readObjectRecord(errorRecord.lastError)
-    const lastStatus = readFiniteStatus(lastError?.statusCode)
+    const lastStatus =
+      readFiniteStatus(lastError?.statusCode) ??
+      readFiniteStatus(lastError?.status)
     if (lastStatus !== undefined) return lastStatus
   }
 

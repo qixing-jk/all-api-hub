@@ -102,13 +102,26 @@ vi.mock("~/features/ModelList/catalog/AccountSummaryBar", () => ({
 }))
 
 vi.mock("~/features/ModelList/verification/BatchVerifyModelsDialog", () => ({
-  BatchVerifyModelsDialog: () => <div data-testid="batch-verify-dialog" />,
+  BatchVerifyModelsDialog: ({
+    items,
+    onManageKey,
+  }: import("react").ComponentProps<
+    typeof import("~/features/ModelList/verification/BatchVerifyModelsDialog").BatchVerifyModelsDialog
+  >) => (
+    <button
+      data-testid="batch-verify-dialog"
+      onClick={() => onManageKey?.(atIndex(items, 0))}
+    >
+      manage-batch-key
+    </button>
+  ),
 }))
 
 vi.mock("~/features/ModelList/filtering/ControlPanel", () => ({
   ControlPanel: ({
     scopeChips,
     getFilteredResultCount,
+    onBatchVerifyModels,
     onJumpToResults,
     onClearFilters,
   }: {
@@ -117,10 +130,12 @@ vi.mock("~/features/ModelList/filtering/ControlPanel", () => ({
       searchTerm?: string
       selectedVerificationResults?: string[]
     }) => number
+    onBatchVerifyModels?: () => void
     onJumpToResults?: () => void
     onClearFilters?: () => void
   }) => (
     <div>
+      <button onClick={() => onBatchVerifyModels?.()}>open-batch</button>
       {scopeChips.map(({ label, clear }) => (
         <button key={label} onClick={clear}>
           {label}
@@ -1213,6 +1228,43 @@ describe("ModelList", () => {
     render(<ModelList />)
 
     expect(screen.getByText("unclassified-model")).toBeInTheDocument()
+  })
+
+  it("opens the frozen batch key target immediately even when the new catalog failed", async () => {
+    const user = userEvent.setup()
+    const original = {
+      ...createModelListData(),
+      filteredModels: [
+        withKnownGroupContexts(
+          { source: ACCOUNT_SOURCE, model: { model_name: "frozen-model" } },
+          ["vip"],
+        ),
+      ],
+    }
+    mockUseModelListData.mockReturnValue(original)
+    const { rerender } = render(<ModelList />)
+    await user.click(screen.getByText("open-batch"))
+    const other = { ...ACCOUNT, id: "account-2", name: "Account Two" }
+    mockUseModelListData.mockReturnValue({
+      ...createModelListData(),
+      selectedSource: { ...ACCOUNT_SOURCE, account: other },
+      selectedSourceValue: "account:account-2",
+      currentAccount: other,
+      pricingData: null,
+      totalModels: 0,
+      loadErrorMessage: "catalog failed",
+    })
+    rerender(<ModelList />)
+    await user.click(screen.getByText("manage-batch-key"))
+    expect(
+      screen.getByTestId(MODEL_LIST_TEST_IDS.modelKeyDialog),
+    ).toHaveTextContent("frozen-modelvip")
+    await user.click(screen.getByText("close-model-key"))
+    mockUseModelListData.mockReturnValue(original)
+    rerender(<ModelList />)
+    expect(
+      screen.queryByTestId(MODEL_LIST_TEST_IDS.modelKeyDialog),
+    ).not.toBeInTheDocument()
   })
 
   it("opens the model key dialog from an incompatible API verification token state", async () => {

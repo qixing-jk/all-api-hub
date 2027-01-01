@@ -41,6 +41,24 @@ export interface ActiveModelGroupContext {
   actionGroups: string[]
 }
 
+/** Only confirmed memberships can constrain creation. Other support is for matching. */
+export function modelActionGroups(
+  { accessState, supportedGroups }: ModelGroupContext,
+  active: ActiveModelGroupContext,
+): ModelActionGroups | undefined {
+  if (
+    accessState === MODEL_GROUP_ACCESS_STATES.KNOWN ||
+    accessState === MODEL_GROUP_ACCESS_STATES.PUBLISHED
+  )
+    return active.actionGroups
+  if (
+    accessState !== MODEL_GROUP_ACCESS_STATES.NOT_APPLICABLE &&
+    supportedGroups.length
+  )
+    return { supportedGroups }
+  return undefined
+}
+
 /** Only explicit group-access denial can hide a catalog row. */
 export function isModelKnownUnavailable(context: ModelGroupContext): boolean {
   // Group names (including `all`) are literal access identities. New API's

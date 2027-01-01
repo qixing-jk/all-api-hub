@@ -126,7 +126,7 @@ export async function captureModelDisclosure({
 
 export const MODEL_LIST_EDITOR_NAMES = {
   filters: "Filters",
-  view: "View & actions",
+  view: "View",
   scenario: /^Adjust comparison ·/,
 } as const
 

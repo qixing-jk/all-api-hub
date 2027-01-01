@@ -362,10 +362,8 @@ async function renderOptionsBatch(localeKey, requestedPages) {
           await p
             .getByRole("textbox", { name: copy.searchModels, exact: true })
             .fill("deepseek-chat")
-          await p
-            .getByRole("button", { name: copy.viewActions, exact: true })
-            .click()
-          const editor = p.getByRole("dialog", { name: copy.viewActions })
+          await p.getByRole("button", { name: copy.view, exact: true }).click()
+          const editor = p.getByRole("dialog", { name: copy.view })
           const endpoints = editor
             .getByText(copy.endpointTypes, { exact: true })
             .locator("..")

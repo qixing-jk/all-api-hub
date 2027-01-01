@@ -1,8 +1,7 @@
-import { Copy, FlaskConical, SlidersHorizontal } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 import Tooltip from "~/components/Tooltip"
-import { Button, Label, Switch } from "~/components/ui"
+import { Label, Switch } from "~/components/ui"
 import { InlineMessage } from "~/components/ui/InlineMessage"
 import {
   Select,
@@ -14,7 +13,6 @@ import {
 import { CURRENCY_DISPLAY_MODES, isSupportedCurrency } from "~/constants/money"
 import { ProductAnalyticsScope } from "~/contexts/ProductAnalyticsScopeContext"
 import {
-  PRODUCT_ANALYTICS_ACTION_IDS,
   PRODUCT_ANALYTICS_ENTRYPOINTS,
   PRODUCT_ANALYTICS_FEATURE_IDS,
   PRODUCT_ANALYTICS_SURFACE_IDS,
@@ -22,27 +20,20 @@ import {
 
 import { MODEL_LIST_GROUP_SEMANTICS } from "../catalog/modelManagementSources"
 import { resolvePriceCurrencies } from "../presentation/priceDisplay"
-import { MODEL_LIST_TEST_IDS } from "../testIds"
 import type { ControlPanelProps } from "./ControlPanel.types"
 import { isModelListPriceSortMode } from "./sortModes"
 
-/** Display preferences and actions on the current filtered set. */
+/** Display preferences for the current filtered set. */
 export function ModelViewOptions({
   options,
   showCurrencyControls,
   isAllAccountsSource,
   groupExpansion,
-  handleCopyModelNames,
-  onCompareRoutes,
-  onBatchVerifyModels,
 }: {
   options: ControlPanelProps
   showCurrencyControls: boolean
   isAllAccountsSource: boolean
   groupExpansion?: { label: string; hint: string }
-  handleCopyModelNames: () => void
-  onCompareRoutes?: () => void
-  onBatchVerifyModels?: () => void
 }) {
   const { t } = useTranslation(["modelList", "settings"])
   const {
@@ -66,7 +57,7 @@ export function ModelViewOptions({
       featureId={PRODUCT_ANALYTICS_FEATURE_IDS.ModelList}
       surfaceId={PRODUCT_ANALYTICS_SURFACE_IDS.OptionsModelListControlPanel}
     >
-      <div className="space-y-3">
+      <div className="space-y-3 [&_[data-slot=switch-thumb][data-state=unchecked]]:bg-background [&_[data-slot=switch][data-state=unchecked]]:bg-border">
         <fieldset className="w-full min-w-0">
           <legend className="sr-only">{t("displayOptions")}</legend>
           <div className="flex flex-col items-start gap-3 text-sm">
@@ -176,52 +167,6 @@ export function ModelViewOptions({
                 })}
               </InlineMessage>
             )}
-        </fieldset>
-
-        <fieldset className="w-full min-w-0 border-t pt-3">
-          <legend className="sr-only">
-            {t("controlPanelSections.actions")}
-          </legend>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-density-2 [@container(min-width:50rem)]:justify-end">
-            {onCompareRoutes && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={onCompareRoutes}
-                leftIcon={<SlidersHorizontal className="size-4" />}
-              >
-                {t("comparison.currentAccount")}
-              </Button>
-            )}
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleCopyModelNames}
-              leftIcon={<Copy className="h-4 w-4" />}
-              analyticsAction={
-                PRODUCT_ANALYTICS_ACTION_IDS.CopyVisibleModelNames
-              }
-            >
-              {t("copyAllNames")}
-            </Button>
-
-            {onBatchVerifyModels ? (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={onBatchVerifyModels}
-                disabled={filteredModels.length === 0}
-                data-testid={MODEL_LIST_TEST_IDS.batchVerifyButton}
-                leftIcon={<FlaskConical className="h-4 w-4" />}
-                analyticsAction={
-                  PRODUCT_ANALYTICS_ACTION_IDS.OpenBatchModelVerifyDialog
-                }
-              >
-                {t("batchVerify.actions.open")}
-              </Button>
-            ) : null}
-          </div>
         </fieldset>
       </div>
     </ProductAnalyticsScope>
