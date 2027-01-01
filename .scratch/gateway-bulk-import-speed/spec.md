@@ -111,32 +111,53 @@
 
 生产与测试构建均成功。使用工作树自己的依赖，没有建立检出目录链接。共享容量调度曾长期排队，部分测量按开发文档支持的 AAH_RESOURCE_SCHEDULING=off 单工人运行，未改共享调度实现，也未停止别人的任务。绝对时间已标明机器争用限制。
 
-仓库根目录执行以下 PowerShell。不得把模拟地址换成真实网关。
+在仓库根目录使用 PowerShell 执行整段命令。构建、探针或浏览器测试失败时停止，保留该轮诊断产物，不生成摘要。不得把模拟地址换成真实网关。
 
-    pnpm build
-    pnpm build:e2e
-    $feature = '.scratch/gateway-bulk-import-speed'
-    $run = Join-Path (Resolve-Path $feature).Path "artifacts/measurement-$([guid]::NewGuid().ToString('N'))"
-    $env:S0_ARTIFACTS_DIR = $run
-    $env:S0_N='1782'
-    $revision = git rev-parse HEAD
-    $packageVersion = node -p "require('./package.json').version"
-    pnpm exec vitest run -c .scratch/gateway-bulk-import-speed/vitest.config.ts
-    $env:S0_PROVIDER='1'
-    $env:S0_REVEAL='1'
-    pnpm exec vitest run -c .scratch/gateway-bulk-import-speed/vitest.config.ts service.test.ts
-    Remove-Item Env:S0_PROVIDER,Env:S0_REVEAL
-    $env:S0_N='12'
-    $env:S0_PROD='1'
-    pnpm exec playwright test -c .scratch/gateway-bulk-import-speed/config.ts --grep 'manual keys' --grep-invert 'local HTTP' --output (Join-Path $run 'browser-small')
-    Remove-Item Env:S0_PROD
-    $env:S0_N='1782'
-    pnpm exec playwright test -c .scratch/gateway-bulk-import-speed/config.ts --grep 'local HTTP' --output (Join-Path $run 'browser-http')
-    $env:S0_GROUP='1'
-    $env:S0_SITES='18'
-    pnpm exec playwright test -c .scratch/gateway-bulk-import-speed/config.ts --grep 'manual keys' --grep-invert 'local HTTP' --output (Join-Path $run 'browser-many-sources')
-    node .scratch/gateway-bulk-import-speed/summarize.mjs --artifacts $run --output (Join-Path $run 'measurements.json') --revision $revision --package-version $packageVersion
-    Remove-Item Env:S0_ARTIFACTS_DIR,Env:S0_N,Env:S0_GROUP,Env:S0_SITES
+    & {
+        $ErrorActionPreference = 'Stop'
+        function Invoke-GatewayMeasurementCommand($command) {
+            & $command @args
+            if ($LASTEXITCODE -ne 0) { throw "$command exited with code $LASTEXITCODE" }
+        }
+
+        Invoke-GatewayMeasurementCommand pnpm build
+        Invoke-GatewayMeasurementCommand pnpm build:e2e
+        $feature = '.scratch/gateway-bulk-import-speed'
+        $run = Join-Path (Resolve-Path $feature).Path "artifacts/measurement-$([guid]::NewGuid().ToString('N'))"
+        $revision = Invoke-GatewayMeasurementCommand git rev-parse HEAD
+        $packageVersion = Invoke-GatewayMeasurementCommand node -p "require('./package.json').version"
+        $measurementVars = 'S0_ARTIFACTS_DIR','S0_N','S0_PROVIDER','S0_REVEAL','S0_PROD','S0_GROUP','S0_SITES'
+        $previousValues = @{}
+        foreach ($name in $measurementVars) {
+            $previousValues[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+        }
+        try {
+            foreach ($name in $measurementVars) {
+                [Environment]::SetEnvironmentVariable($name, $null, 'Process')
+            }
+            $env:S0_ARTIFACTS_DIR = $run
+            $env:S0_N = '1782'
+            Invoke-GatewayMeasurementCommand pnpm exec vitest run -c "$feature/vitest.config.ts"
+            $env:S0_PROVIDER = '1'
+            $env:S0_REVEAL = '1'
+            Invoke-GatewayMeasurementCommand pnpm exec vitest run -c "$feature/vitest.config.ts" service.test.ts
+            Remove-Item Env:S0_PROVIDER,Env:S0_REVEAL
+            $env:S0_N = '12'
+            $env:S0_PROD = '1'
+            Invoke-GatewayMeasurementCommand pnpm exec playwright test -c "$feature/config.ts" --grep 'manual keys' --grep-invert 'local HTTP' --output (Join-Path $run 'browser-small')
+            Remove-Item Env:S0_PROD
+            $env:S0_N = '1782'
+            Invoke-GatewayMeasurementCommand pnpm exec playwright test -c "$feature/config.ts" --grep 'local HTTP' --output (Join-Path $run 'browser-http')
+            $env:S0_GROUP = '1'
+            $env:S0_SITES = '18'
+            Invoke-GatewayMeasurementCommand pnpm exec playwright test -c "$feature/config.ts" --grep 'manual keys' --grep-invert 'local HTTP' --output (Join-Path $run 'browser-many-sources')
+            Invoke-GatewayMeasurementCommand node "$feature/summarize.mjs" --artifacts $run --output (Join-Path $run 'measurements.json') --revision $revision --package-version $packageVersion
+        } finally {
+            foreach ($name in $measurementVars) {
+                [Environment]::SetEnvironmentVariable($name, $previousValues[$name], 'Process')
+            }
+        }
+    }
 
 每次从新的 `$run` 目录开始，两个服务探针自动创建该目录并写入本轮 JSONL，浏览器各场景写入不同的子目录。前一轮产物留在原路径。请使用实际构建的版本，若工作区有未提交的构建输入修改，省略 `--revision` 并在测量结果旁记录改动。仓库里的 `measurements.json` 保留 S0 历史结果。摘要脚本默认写入 `measurements-rerun.json`，未传版本时将来源标为 null。CPU 的 TaskDuration、ScriptDuration、LayoutDuration 保留 CDP 的秒单位，其他计时使用毫秒，Nodes 是节点数。
 
