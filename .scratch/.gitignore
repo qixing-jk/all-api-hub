@@ -1,6 +1,8 @@
 # Generated task runs. Specs, issues and reusable scripts stay visible.
 /*/**/artifacts/
-/*/**/evidence/
+/*/**/evidence/**
+!/*/evidence/contract.md
+!/*/evidence/contract-probes.md
 
 # Legacy captures and generated reports left at the feature root.
 /*/*.png
