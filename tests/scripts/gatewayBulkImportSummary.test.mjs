@@ -6,12 +6,34 @@ import path from "node:path"
 import { test } from "node:test"
 import { fileURLToPath } from "node:url"
 
+import { appendProbeRecord } from "../../.scratch/gateway-bulk-import-speed/probeArtifacts.mjs"
+
 const script = fileURLToPath(
   new URL(
     "../../.scratch/gateway-bulk-import-speed/summarize.mjs",
     import.meta.url,
   ),
 )
+
+test("service and budget probes append only to the selected run", async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "gateway-probes-"))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const run = path.join(root, "fresh-run")
+  const oldServiceLog = path.join(root, "service.jsonl")
+  await writeFile(oldServiceLog, '{"elapsed":100}\n')
+  appendProbeRecord("service.jsonl", { elapsed: 10 }, run)
+  appendProbeRecord("service.jsonl", { elapsed: 20 }, run)
+  appendProbeRecord("simulation.jsonl", { elapsed: 30 }, run)
+  assert.equal(
+    await readFile(path.join(run, "service.jsonl"), "utf8"),
+    '{"elapsed":10}\n{"elapsed":20}\n',
+  )
+  assert.equal(
+    await readFile(path.join(run, "simulation.jsonl"), "utf8"),
+    '{"elapsed":30}\n',
+  )
+  assert.equal(await readFile(oldServiceLog, "utf8"), '{"elapsed":100}\n')
+})
 
 test("measurement summaries retain explicit run provenance, units and historical output", async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), "gateway-summary-"))

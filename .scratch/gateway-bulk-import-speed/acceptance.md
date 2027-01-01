@@ -199,17 +199,17 @@ Should-Fix 的模型控件与验证按钮焦点丢失已由组件测试和真实
 
 | 场景或评审要求 | 修复前 | 本轮结果与证据 |
 | --- | --- | --- |
-| 延迟恢复期间用户转到另一行，再使该行离开范围 | 旧回调可能把焦点放回先前行的其他控件 | 新增双帧竞态组件回归，恢复时核对当前记忆行与排队行。红绿运行记录在 [本轮证据](artifacts/s4-resume/) |
-| 1782 条合成密钥，验证按钮离开范围并返回 | 测试只比较所有行共享的 test ID 和空 aria-label，可能误判原行 | 改为 `expect(verify(0)).toBeFocused()`。当前构建的 Chromium 场景通过，观察到首行卸载、scroller 托管及原行按钮恢复，写入为 0。[运行日志](artifacts/s4-resume/browser-focus.log)，[事件](artifacts/s4-resume/browser-focus/interaction-flow-verificat-d10d5-focus-through-row-recycling/events.json) |
-| 焦点相关覆盖率缺口 | PR 报告列出列表 1 个 missing 和 9 个 partial 行 | 补测未使用控件、移除行、外部焦点、延迟恢复中离开、SVG 焦点和稳定 item key，采用项目组件 renderer。[本轮覆盖率](artifacts/s4-resume/coverage/) |
-| 来源分组中的空 runtime base URL | `||` 账户地址回退只有空白字符串用例 | 对空字符串和空白字符串分别验证同一账户地址回退。其余 preview 文件报告缺口位于 PR 改动之外。[原远端逐行报告](artifacts/s4-resume/codecov-old-patch.json) |
+| 延迟恢复期间用户转到另一行，再使该行离开范围 | 旧回调可能把焦点放回先前行的其他控件 | 新增双帧竞态组件回归，移除 guard 时实测焦点错误落到旧行 `verify-0`，恢复后保留 scroller 焦点。独立 Chromium 控制相同时序后也保持 scroller 焦点，滚回后恢复 B 行验证按钮。[修复与测试](https://github.com/qixing-jk/all-api-hub/commit/ceadea87198056a9fe91658021876edf370e0c50) |
+| 1782 条合成密钥，验证按钮离开范围并返回 | 测试只比较所有行共享的 test ID 和空 aria-label，可能误判原行 | 改为 `expect(verify(0)).toBeFocused()`。当前构建的 Chromium 场景通过，观察到首行卸载、scroller 托管及原行按钮恢复，写入为 0。[浏览器场景](interaction-flow.spec.js) |
+| 焦点相关覆盖率缺口 | PR 报告列出列表 1 个 missing 和 9 个 partial 行 | 补测未使用控件、移除行、外部焦点、延迟恢复中离开、SVG 焦点和稳定 item key，采用项目组件 renderer。相关四个测试文件共 237 项通过，本地覆盖率分支证据涵盖可达焦点路径 |
+| 来源分组中的空 runtime base URL | `||` 账户地址回退只有空白字符串用例 | 对空字符串和空白字符串分别验证同一账户地址回退。本地分支证据确认两侧均命中，其余该文件报告缺口位于 PR 改动之外。[Codecov PR 报告](https://app.codecov.io/gh/qixing-jk/all-api-hub/pull/2300) |
 | 测量单位与复跑归属 | CPU 秒被统一标为毫秒，复跑会复用历史版本并覆盖历史摘要 | 保留原始值，分别标注秒、毫秒和节点数。支持独立输入、输出和版本参数，默认写入 `measurements-rerun.json`，未提供版本时记录 null。隔离脚本测试验证默认输出不覆盖历史文件，并纳入现有脚本 CI 命令 |
-| 全新检出的探针输出目录 | 直接 appendFile 可能遇到不存在的目录 | 文档在探针执行前创建 artifacts 目录，已有历史日志不移动、不删除 |
+| 单次测量的产物归属 | 探针使用固定目录追加 JSONL，同目录复跑可能混入先前结果 | [复跑步骤](spec.md#复跑与保留)让两个探针和 Playwright 写入同一个新目录，各浏览器场景分开。历史文件留在原处 |
 
 以下为当前扩展受控路由、1280×900 英文界面的原行验证按钮返回状态，已检查整个面板。修复不改变可视样式，原分支前后对照继续使用上文冻结基线。
 
-![1782 条预览中原行验证按钮恢复后的完整面板](artifacts/s4-resume/browser-focus/interaction-flow-verificat-d10d5-focus-through-row-recycling/verify-focus-returned.png)
+![1782 条预览中原行验证按钮恢复后的完整面板](https://github.com/user-attachments/assets/4e90c20e-e663-4795-abc7-f28e56914961)
 
-本轮仍未访问真实网关、真实密钥或登录，不把受控 fixture 结果扩展为实站性能结论。Firefox / Safari 未重跑。浏览器测试已关闭本轮隔离实例，无本工作区残留测试浏览器。原 baseline 检出及依赖保持原位，本轮未创建、借用或移除其他检出，也未清理任何目录。本地 BalanceDisplay 测试修改、未跟踪发布提案和离线图集均排除在修复提交之外。远端当前提交的检查、覆盖率、评审和线程最终状态见 [S4 交接记录](artifacts/s4-resume/report.md)，发布后还需由 Release 安排本轮增量独立复审，合并由 Orchestrator 执行。
+独立复审确认原行焦点、跨渲染范围 Tab、反向 Shift+Tab 和 Space 选择均保持预期。此轮未访问真实网关或凭据，未复跑 Firefox、Safari、移动或窄屏。原始运行日志和独立复审全文保留在本地。公开记录可通过[当前检查](https://github.com/qixing-jk/all-api-hub/pull/2300/checks)、[覆盖率](https://app.codecov.io/gh/qixing-jk/all-api-hub/pull/2300)和[评审与线程](https://github.com/qixing-jk/all-api-hub/pull/2300#discussion_r5117596851)查看，也可从仓库复跑对应测试。
 
 

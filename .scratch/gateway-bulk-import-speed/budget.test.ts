@@ -1,10 +1,11 @@
-import { appendFileSync } from "node:fs"
 import { expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
 import { getSiteRequestBudget } from "~/services/accountSiteDefinitions/requestLimits"
 import { createSiteRequestLeaseLimiter } from "~/services/apiTransport/siteRequestLimiter"
 import { mapBatchImportWithConcurrency } from "~/services/managedSites/batchImport/tokenBatchImportConcurrency"
+
+import { appendProbeRecord } from "./probeArtifacts.mjs"
 
 // Fixed transport time only. Includes the real per-origin scheduling and four-worker mapper.
 it("estimates preview time with independent New API sources", async () => {
@@ -65,18 +66,15 @@ it("estimates preview time with independent New API sources", async () => {
             await vi.runAllTimersAsync()
             await work
             expect(calls).toBe(n * (reveal ? 3 : 2) + sites)
-            appendFileSync(
-              ".scratch/gateway-bulk-import-speed/artifacts/simulation.jsonl",
-              JSON.stringify({
-                sites,
-                interleave,
-                latency,
-                reveal,
-                calls,
-                first,
-                elapsed,
-              }) + "\n",
-            )
+            appendProbeRecord("simulation.jsonl", {
+              sites,
+              interleave,
+              latency,
+              reveal,
+              calls,
+              first,
+              elapsed,
+            })
           }
   } finally {
     vi.useRealTimers()

@@ -1,4 +1,3 @@
-import { appendFileSync } from "node:fs"
 import { expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
@@ -12,12 +11,10 @@ import {
   buildNewApiToken,
 } from "~~/tests/test-utils/factories"
 
+import { appendProbeRecord } from "./probeArtifacts.mjs"
+
 it("manual New API batches with isolated transport", async () => {
-  const log = (value: unknown) =>
-    appendFileSync(
-      ".scratch/gateway-bulk-import-speed/artifacts/service.jsonl",
-      JSON.stringify(value) + "\n",
-    )
+  const log = (value: unknown) => appendProbeRecord("service.jsonl", value)
   const gateway = "https://gateway.example.invalid"
   const preferences = {
     ...(await userPreferences.getPreferences()),

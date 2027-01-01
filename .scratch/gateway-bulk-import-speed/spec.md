@@ -115,7 +115,12 @@
 
     pnpm build
     pnpm build:e2e
-    New-Item -ItemType Directory -Force .scratch/gateway-bulk-import-speed/artifacts | Out-Null
+    $feature = '.scratch/gateway-bulk-import-speed'
+    $run = Join-Path (Resolve-Path $feature).Path "artifacts/measurement-$([guid]::NewGuid().ToString('N'))"
+    $env:S0_ARTIFACTS_DIR = $run
+    $env:S0_N='1782'
+    $revision = git rev-parse HEAD
+    $packageVersion = node -p "require('./package.json').version"
     pnpm exec vitest run -c .scratch/gateway-bulk-import-speed/vitest.config.ts
     $env:S0_PROVIDER='1'
     $env:S0_REVEAL='1'
@@ -123,16 +128,17 @@
     Remove-Item Env:S0_PROVIDER,Env:S0_REVEAL
     $env:S0_N='12'
     $env:S0_PROD='1'
-    pnpm exec playwright test -c .scratch/gateway-bulk-import-speed/config.ts --grep '^manual keys'
+    pnpm exec playwright test -c .scratch/gateway-bulk-import-speed/config.ts --grep 'manual keys' --grep-invert 'local HTTP' --output (Join-Path $run 'browser-small')
     Remove-Item Env:S0_PROD
     $env:S0_N='1782'
-    pnpm exec playwright test -c .scratch/gateway-bulk-import-speed/config.ts --grep 'local HTTP'
+    pnpm exec playwright test -c .scratch/gateway-bulk-import-speed/config.ts --grep 'local HTTP' --output (Join-Path $run 'browser-http')
     $env:S0_GROUP='1'
     $env:S0_SITES='18'
-    pnpm exec playwright test -c .scratch/gateway-bulk-import-speed/config.ts --grep '^manual keys'
-    node .scratch/gateway-bulk-import-speed/summarize.mjs --artifacts <本次独立测量目录> --output <本次摘要路径> --revision <测量版本> --package-version <测量扩展版本>
+    pnpm exec playwright test -c .scratch/gateway-bulk-import-speed/config.ts --grep 'manual keys' --grep-invert 'local HTTP' --output (Join-Path $run 'browser-many-sources')
+    node .scratch/gateway-bulk-import-speed/summarize.mjs --artifacts $run --output (Join-Path $run 'measurements.json') --revision $revision --package-version $packageVersion
+    Remove-Item Env:S0_ARTIFACTS_DIR,Env:S0_N,Env:S0_GROUP,Env:S0_SITES
 
-摘要输入目录须只含同一测量版本的 events.json、service.jsonl 和 simulation.jsonl，避免把历史与当前测量混在一起。measurements.json 保留 S0 历史结果；摘要脚本默认写入 measurements-rerun.json，未传版本时将来源标为 null，不把当前运行归到历史版本。CPU 的 TaskDuration、ScriptDuration、LayoutDuration 保留 CDP 的秒单位，其他计时使用毫秒，Nodes 是节点数。
+每次从新的 `$run` 目录开始，两个服务探针自动创建该目录并写入本轮 JSONL，浏览器各场景写入不同的子目录。前一轮产物留在原路径。请使用实际构建的版本，若工作区有未提交的构建输入修改，省略 `--revision` 并在测量结果旁记录改动。仓库里的 `measurements.json` 保留 S0 历史结果。摘要脚本默认写入 `measurements-rerun.json`，未传版本时将来源标为 null。CPU 的 TaskDuration、ScriptDuration、LayoutDuration 保留 CDP 的秒单位，其他计时使用毫秒，Nodes 是节点数。
 
 S0_N 为数量，S0_SITES 为来源数，S0_GROUP=1 使用现有合并模式，S0_PROD=1 使用生产构建。服务探针固定 1 与 18 来源，预算探针固定 1782。Chromium 156.0.8078.4，1280×900，英文。fixture 关闭本轮专用浏览器并清理临时 profile，HTTP runner 关闭专用服务。本轮未新建或删除检出，当前工作树、独立依赖和构建保留。报告、数值摘要及复跑脚本保存在 Git 中，原始日志和截图留在本工作树的忽略目录 `artifacts/`。
 
