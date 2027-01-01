@@ -29,6 +29,23 @@ describe("classifyAnnouncementCheckFailure", () => {
     expect(classifyAnnouncementCheckFailure("unexpected response")).toBe(
       "unknown",
     )
+    expect(classifyAnnouncementCheckFailure("Account 522 is disabled")).toBe(
+      "unknown",
+    )
+    expect(
+      classifyAnnouncementCheckFailure("Invalid configuration for model 401"),
+    ).toBe("unknown")
+  })
+
+  it("classifies numeric codes only when they are presented as HTTP statuses", () => {
+    expect(classifyAnnouncementCheckFailure("HTTP 522 gateway timeout")).toBe(
+      "retry",
+    )
+    expect(classifyAnnouncementCheckFailure("request failed: 521")).toBe(
+      "retry",
+    )
+    expect(classifyAnnouncementCheckFailure("HTTP status 401")).toBe("auth")
+    expect(classifyAnnouncementCheckFailure("request failed: 401")).toBe("auth")
   })
 
   it("classifies stored Sub2API auth messages across supported locales", () => {
