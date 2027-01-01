@@ -34,6 +34,69 @@ beforeEach(() => {
   mocks.error.mockReset()
 })
 
+it("distinguishes same-name source rows and check actions by source scope", async () => {
+  const shared = {
+    siteName: "Xiaoen",
+    siteType: "new-api" as const,
+    baseUrl: "https://xiaoen.example",
+    records: [],
+  }
+  render(
+    <>
+      <AnnouncementCheckRow
+        categoryLabel=""
+        grouped
+        site={{
+          ...shared,
+          siteKey: "xiaoen-site",
+          accountId: "site-account",
+          sourceScope: "site",
+          status: "never",
+        }}
+        disabled={false}
+        checking={false}
+        cached={0}
+        onCheck={vi.fn()}
+      />
+      <AnnouncementCheckRow
+        categoryLabel=""
+        grouped
+        site={{
+          ...shared,
+          siteKey: "xiaoen-account",
+          accountId: "account-source",
+          sourceScope: "account",
+          status: "error",
+          lastError: "HTTP 522",
+        }}
+        disabled={false}
+        checking={false}
+        cached={0}
+        onCheck={vi.fn()}
+      />
+    </>,
+  )
+
+  const siteName = "Xiaoen · siteAnnouncements:checkResults.siteSource"
+  const accountName = "Xiaoen · siteAnnouncements:checkResults.accountSource"
+  expect(
+    await screen.findByRole("article", { name: siteName }),
+  ).toBeInTheDocument()
+  expect(
+    await screen.findByRole("article", { name: accountName }),
+  ).toBeInTheDocument()
+  expect(
+    screen.getByRole("button", {
+      name: `${siteName} · siteAnnouncements:actions.checkNow`,
+    }),
+  ).toBeInTheDocument()
+  expect(
+    screen.getByRole("button", {
+      name: `${accountName} · siteAnnouncements:checkResults.retry`,
+    }),
+  ).toBeInTheDocument()
+})
+
 it("keeps the re-login action available for a stored translated auth failure", async () => {
   const user = userEvent.setup()
   mocks.getAccountById.mockResolvedValue({ id: "account-1", disabled: false })

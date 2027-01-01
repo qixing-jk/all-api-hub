@@ -47,6 +47,12 @@ export function AnnouncementCheckRow({
   const { details } = useCheckResultLabels()
   const category = classifyAnnouncementCheckFailure(site.lastError)
   const auth = failed && category === "auth"
+  const sourceLabel = t(
+    site.sourceScope === "account"
+      ? "checkResults.accountSource"
+      : "checkResults.siteSource",
+  )
+  const rowLabel = `${site.siteName} · ${sourceLabel}`
   const sourceUrl = getAnnouncementSourceUrl(site) ?? site.baseUrl
   const openLogin = async () => {
     try {
@@ -66,7 +72,7 @@ export function AnnouncementCheckRow({
   }
   return (
     <article
-      aria-label={site.siteName}
+      aria-label={rowLabel}
       className="flex flex-wrap items-start justify-between gap-x-3 gap-y-density-2 border-b border-border py-density-3 text-sm last:border-0"
     >
       <div className="min-w-0 flex-1 basis-56 wrap-anywhere">
@@ -98,12 +104,7 @@ export function AnnouncementCheckRow({
           )}
         </div>
         <p className="mt-density-1 text-xs text-muted-foreground">
-          {announcementHost(site.baseUrl)} · {site.siteType} ·{" "}
-          {t(
-            site.sourceScope === "account"
-              ? "checkResults.accountSource"
-              : "checkResults.siteSource",
-          )}
+          {announcementHost(site.baseUrl)} · {site.siteType} · {sourceLabel}
         </p>
 
         {unsupported && !grouped && <p>{t("status.unsupported")}</p>}
@@ -165,6 +166,9 @@ export function AnnouncementCheckRow({
             loading={checking}
             onClick={onCheck}
             leftIcon={<RefreshCw className="size-3.5" />}
+            aria-label={`${rowLabel} · ${
+              failed ? t("checkResults.retry") : t("actions.checkNow")
+            }`}
           >
             {failed ? t("checkResults.retry") : t("actions.checkNow")}
           </Button>

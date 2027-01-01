@@ -233,7 +233,7 @@ describe("SiteAnnouncementsCheckStatus", () => {
       "aria-expanded",
       "false",
     )
-    expect(drawer.queryByRole("article", { name: "Healthy" })).toBeNull()
+    expect(drawer.queryByRole("article", { name: /^Healthy ·/ })).toBeNull()
     expect(
       drawer
         .getAllByRole("heading", { level: 4 })
@@ -244,7 +244,7 @@ describe("SiteAnnouncementsCheckStatus", () => {
       expect.stringContaining("checkResults.categories.unknown 1"),
     ])
     await user.click(within(headings[0]!).getByRole("button"))
-    expect(drawer.getByRole("article", { name: "Healthy" })).toBeVisible()
+    expect(drawer.getByRole("article", { name: /^Healthy ·/ })).toBeVisible()
     expect(
       screen.getAllByRole("button", { name: /checkResults.retry$/ }),
     ).toHaveLength(3)
@@ -277,7 +277,7 @@ describe("SiteAnnouncementsCheckStatus", () => {
         .querySelectorAll("button").length,
     ).toBeGreaterThan(0)
     expect(
-      screen.queryByRole("button", { name: /checkResults.retry/ }),
+      screen.queryByRole("button", { name: /checkResults.retry$/ }),
     ).toBeNull()
     expect(screen.getByRole("link")).toHaveAttribute(
       "href",
@@ -402,12 +402,16 @@ describe("SiteAnnouncementsCheckStatus", () => {
       drawer
         .getAllByRole("article")
         .map((article) => article.getAttribute("aria-label")),
-    ).toEqual(["Source C", "Source A", "Source B"])
+    ).toEqual([
+      "Source C · siteAnnouncements:checkResults.accountSource",
+      "Source A · siteAnnouncements:checkResults.accountSource",
+      "Source B · siteAnnouncements:checkResults.accountSource",
+    ])
     await user.click(drawer.getByRole("button", { name: /filters.cached/ }))
 
-    expect(drawer.getByRole("article", { name: "Source A" })).toBeVisible()
+    expect(drawer.getByRole("article", { name: /^Source A ·/ })).toBeVisible()
     expect(drawer.queryByRole("article", { name: "Source B" })).toBeNull()
-    expect(drawer.getByRole("article", { name: "Source C" })).toBeVisible()
+    expect(drawer.getByRole("article", { name: /^Source C ·/ })).toBeVisible()
     await user.click(
       drawer.getByRole("button", { name: /checkResults.retryVisible/ }),
     )
@@ -458,7 +462,7 @@ describe("SiteAnnouncementsCheckStatus", () => {
     await user.click(
       drawer.getByRole("button", { name: /filters.unavailable/ }),
     )
-    expect(drawer.getByRole("article", { name: "Source 9" })).toBeVisible()
+    expect(drawer.getByRole("article", { name: /^Source 9 ·/ })).toBeVisible()
     expect(drawer.getAllByRole("article")).toHaveLength(1)
   })
 

@@ -409,14 +409,14 @@ describe("SiteAnnouncementsPage", () => {
       within(rail).getByRole("button", { name: /checkResults.failed/ }),
     )
     expect(
-      drawer.getByRole("article", { name: "Alpha API" }),
+      drawer.getByRole("article", { name: /^Alpha API ·/ }),
     ).toHaveTextContent("siteAnnouncements:checkResults.siteSource")
     await user.click(
       within(rail).getByRole("button", { name: /checkResults.healthy/ }),
     )
-    expect(drawer.getByRole("article", { name: "Beta API" })).toHaveTextContent(
-      "siteAnnouncements:checkResults.accountSource",
-    )
+    expect(
+      drawer.getByRole("article", { name: /^Beta API ·/ }),
+    ).toHaveTextContent("siteAnnouncements:checkResults.accountSource")
   })
 
   it("shows unsupported and unchecked states in the result rows", async () => {
@@ -443,7 +443,7 @@ describe("SiteAnnouncementsPage", () => {
     )
     await user.click(screen.getByRole("option", { name: /Alpha API/ }))
     expect(
-      screen.getByRole("article", { name: "Alpha API" }),
+      screen.getByRole("article", { name: /^Alpha API ·/ }),
     ).toHaveTextContent("siteAnnouncements:checkResults.unsupported")
     await user.click(
       screen.getByRole("combobox", {
@@ -451,9 +451,9 @@ describe("SiteAnnouncementsPage", () => {
       }),
     )
     await user.click(screen.getByRole("option", { name: /Beta API/ }))
-    expect(screen.getByRole("article", { name: "Beta API" })).toHaveTextContent(
-      "siteAnnouncements:checkResults.never",
-    )
+    expect(
+      screen.getByRole("article", { name: /^Beta API ·/ }),
+    ).toHaveTextContent("siteAnnouncements:checkResults.never")
   })
 
   const expectCheckNowAnalyticsStarted = (surfaceId: string) => {
