@@ -13,6 +13,7 @@
     "markAllRead": "Marcar todo como leído",
     "markRead": "Marcar como leído",
     "pollingSettings": "Ajustes de sondeo",
+    "retryLoad": "Volver a cargar anuncios",
     "viewSource": "Ver anuncio del sitio"
   },
   "badges": {
@@ -21,6 +22,7 @@
     "unread": "Sin leer"
   },
   "checkResults": {
+    "accountSource": "Fuente de cuenta",
     "all": "Todos",
     "authHint": "Primero inicia sesión de nuevo o actualiza el token.",
     "back": "Volver a todos los sitios",
@@ -90,6 +92,7 @@
     "showMore_one": "Mostrar {{count}} fuente correcta más",
     "showMore_many": "Mostrar {{count}} fuentes correctas más",
     "showMore_other": "Mostrar {{count}} fuentes correctas más",
+    "siteSource": "Fuente del sitio",
     "subtitle_one": "{{count}} fuente · Selecciona un estado",
     "subtitle_many": "{{count}} fuentes · Selecciona un estado",
     "subtitle_other": "{{count}} fuentes · Selecciona un estado",

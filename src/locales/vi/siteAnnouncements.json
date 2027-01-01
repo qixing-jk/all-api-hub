@@ -13,6 +13,7 @@
     "markAllRead": "Đánh dấu tất cả đã đọc",
     "markRead": "Đánh dấu đã đọc",
     "pollingSettings": "Cài đặt lấy tự động",
+    "retryLoad": "Tải lại thông báo",
     "viewSource": "Xem thông báo trang web"
   },
   "badges": {
@@ -21,6 +22,7 @@
     "unread": "Chưa đọc"
   },
   "checkResults": {
+    "accountSource": "Nguồn tài khoản",
     "all": "Tất cả",
     "authHint": "Hãy đăng nhập lại hoặc cập nhật mã thông báo trước.",
     "back": "Về tất cả trang",
@@ -80,6 +82,7 @@
     "search": "Tìm theo trang, tên miền, loại hoặc lỗi",
     "showFewer": "Chỉ hiện 8 mục đầu",
     "showMore_other": "Hiện thêm {{count}} nguồn bình thường",
+    "siteSource": "Nguồn trang web",
     "subtitle_other": "{{count}} nguồn · Chọn trạng thái để xem chi tiết",
     "title": "Kết quả kiểm tra",
     "unavailable": "Nguồn đã thay đổi hoặc tài khoản không khả dụng. Đã bỏ qua.",

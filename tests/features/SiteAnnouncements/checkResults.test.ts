@@ -195,6 +195,20 @@ describe("site announcement check results", () => {
     ).toEqual(["newest", "alpha", "zeta"])
   })
 
+  it("places never-checked sources after checked sources in recent order", () => {
+    const checked = source({ siteKey: "checked", lastCheckedAt: 2 })
+    const neverChecked = source({ siteKey: "never", lastCheckedAt: undefined })
+    expect(
+      filterCheckResults(
+        [neverChecked, checked],
+        filters({ sort: "recent" }),
+        () => 0,
+        failureText,
+        compare,
+      ).map((site) => site.siteKey),
+    ).toEqual(["checked", "never"])
+  })
+
   it("counts each active control once and ignores blank search text", () => {
     expect(countCheckResultFilters(defaultCheckResultFilters)).toBe(0)
     expect(

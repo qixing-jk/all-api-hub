@@ -637,6 +637,15 @@ describe("siteAnnouncementScheduler", () => {
     expect(result).toMatchObject({ success: true, data: { checked: 0 } })
   })
 
+  it("returns an empty result for an explicitly empty selected scope", async () => {
+    for (const scope of [{ accountIds: [] }, { siteKeys: [] }]) {
+      const response = await resolveSiteAnnouncementsCheckNowMessage(scope)
+
+      expect(response).toMatchObject({ success: true, data: { checked: 0 } })
+    }
+    expect(handlerFetchMock).not.toHaveBeenCalled()
+  })
+
   it("filters explicit account ids down to existing enabled accounts", async () => {
     handlerFetchMock.mockResolvedValue({
       sourceScope: ANNOUNCEMENT_SOURCE_SCOPES.Site,

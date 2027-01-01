@@ -13,6 +13,7 @@
     "markAllRead": "全部已讀",
     "markRead": "標記已讀",
     "pollingSettings": "抓取設定",
+    "retryLoad": "重新載入公告",
     "viewSource": "查看網站公告"
   },
   "badges": {
@@ -21,6 +22,7 @@
     "unread": "未讀"
   },
   "checkResults": {
+    "accountSource": "帳戶來源",
     "all": "全部",
     "authHint": "請先重新登入或更新權杖",
     "back": "返回所有網站",
@@ -80,6 +82,7 @@
     "search": "搜尋站點名稱、網域、類型或錯誤關鍵字",
     "showFewer": "收合至前 8 筆",
     "showMore_other": "展開其餘 {{count}} 個正常來源",
+    "siteSource": "網站來源",
     "subtitle_other": "共 {{count}} 個來源 · 選擇狀態查看詳情",
     "title": "網站檢查結果",
     "unavailable": "來源已變更或帳號無法使用，無法檢查。",

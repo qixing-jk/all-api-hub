@@ -56,6 +56,7 @@ export default function SiteAnnouncementsPage({
     setUnreadFilter,
     expandedIds,
     loadError,
+    reloadData,
     siteOptions,
     selectedSites,
     onlyUnsupported,
@@ -219,14 +220,11 @@ export default function SiteAnnouncementsPage({
           icon={<Megaphone className="h-10 w-10" />}
           title={loadError}
           action={{
-            label: t("actions.checkNow"),
+            label: t("actions.retryLoad"),
             loadingLabel: t("common:status.checking"),
-            onClick: () =>
-              void handleCheckNow(
-                PRODUCT_ANALYTICS_SURFACE_IDS.OptionsSiteAnnouncementsEmptyState,
-              ),
-            disabled: !canRunManualCheck,
-            loading: isChecking,
+            onClick: () => void reloadData(),
+            disabled: isLoading,
+            loading: isLoading,
             leftIcon: <RefreshCw className="h-4 w-4" />,
           }}
         />
@@ -241,16 +239,16 @@ export default function SiteAnnouncementsPage({
           <EmptyState
             icon={<Megaphone className="h-10 w-10" />}
             title={
-              onlyUnsupported
-                ? t("status.unsupportedTitle")
-                : showNoAccountsSetup
-                  ? t("empty.noAccounts")
-                  : showFilteredEmptyState
-                    ? t("empty.filtered")
+              showFilteredEmptyState
+                ? t("empty.filtered")
+                : onlyUnsupported
+                  ? t("status.unsupportedTitle")
+                  : showNoAccountsSetup
+                    ? t("empty.noAccounts")
                     : t("empty.title")
             }
             description={
-              onlyUnsupported ? (
+              showFilteredEmptyState ? null : onlyUnsupported ? (
                 t("checkResults.unsupportedHint")
               ) : showNoAccountsSetup ? (
                 t("empty.noAccountsDesc")

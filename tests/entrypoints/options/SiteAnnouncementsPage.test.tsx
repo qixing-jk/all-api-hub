@@ -263,6 +263,162 @@ describe("SiteAnnouncementsPage", () => {
     expect(sendSiteAnnouncementsMessageMock).toHaveBeenCalledTimes(requests + 2)
   })
 
+  it("lets the load-error action reload data when the retained source is unsupported", async () => {
+    let listCalls = 0
+    sendSiteAnnouncementsMessageMock.mockImplementation(
+      async (type: string) => {
+        if (type === SiteAnnouncementsMessageTypes.ListRecords) {
+          listCalls += 1
+          if (listCalls === 2) return { success: false, error: "offline" }
+          return { success: true, data: records }
+        }
+        if (type === SiteAnnouncementsMessageTypes.GetStatus)
+          return {
+            success: true,
+            data: [{ ...status[0]!, status: "unsupported", records: [] }],
+          }
+        return { success: true }
+      },
+    )
+    const { rerender } = render(<SiteAnnouncementsPage />)
+    await waitFor(() => expect(listCalls).toBe(1))
+
+    rerender(<SiteAnnouncementsPage refreshKey={1} />)
+    const retry = await screen.findByRole("button", {
+      name: "siteAnnouncements:actions.retryLoad",
+    })
+    expect(retry).toBeEnabled()
+    await userEvent.setup().click(retry)
+
+    await waitFor(() => expect(listCalls).toBe(3))
+    expect(
+      screen.queryByText("siteAnnouncements:messages.loadFailed"),
+    ).toBeNull()
+    expect(
+      sendSiteAnnouncementsMessageMock.mock.calls.filter(
+        ([type]) => type === SiteAnnouncementsMessageTypes.CheckNow,
+      ),
+    ).toHaveLength(0)
+  })
+
+  it("keeps the filtered-empty message when unsupported sources have cached history", async () => {
+    const user = userEvent.setup()
+    sendSiteAnnouncementsMessageMock.mockImplementation(
+      async (type: string) => {
+        if (type === SiteAnnouncementsMessageTypes.GetStatus)
+          return {
+            success: true,
+            data: [{ ...status[0]!, status: "unsupported", records }],
+          }
+        return {
+          success: true,
+          data:
+            type === SiteAnnouncementsMessageTypes.ListRecords
+              ? records
+              : undefined,
+        }
+      },
+    )
+    render(<SiteAnnouncementsPage />)
+
+    await user.type(
+      await screen.findByRole("searchbox", {
+        name: "siteAnnouncements:search.placeholder",
+      }),
+      "no matching notice",
+    )
+
+    expect(
+      await screen.findByText("siteAnnouncements:empty.filtered"),
+    ).toBeVisible()
+    expect(
+      screen.queryByText("siteAnnouncements:status.unsupportedTitle"),
+    ).toBeNull()
+  })
+
+  it("returns from a selected source to the all-sites scope", async () => {
+    const user = userEvent.setup()
+    render(<SiteAnnouncementsPage />)
+    await user.click(
+      await screen.findByRole("combobox", {
+        name: "siteAnnouncements:filters.site",
+      }),
+    )
+    await user.click(screen.getByRole("option", { name: /Beta API/ }))
+
+    const back = await screen.findByRole("button", {
+      name: /checkResults.back/,
+    })
+    expect(
+      screen.getByRole("region", { name: /checkResults.currentSite/ }),
+    ).toBeVisible()
+    await user.click(back)
+    expect(
+      screen.queryByRole("region", { name: /checkResults.currentSite/ }),
+    ).toBeNull()
+  })
+
+  it("distinguishes same-origin account and site sources in result rows", async () => {
+    const user = userEvent.setup()
+    render(<SiteAnnouncementsPage />)
+    await user.click(
+      await screen.findByRole("button", {
+        name: /checkResults.viewResults/,
+      }),
+    )
+    const drawer = within(screen.getByTestId("site-announcements-check-drawer"))
+    const rail = drawer.getByRole("group", { name: /checkResults.railLabel/ })
+    await user.click(
+      within(rail).getByRole("button", { name: /checkResults.failed/ }),
+    )
+    expect(
+      drawer.getByRole("article", { name: "Alpha API" }),
+    ).toHaveTextContent("siteAnnouncements:checkResults.siteSource")
+    await user.click(
+      within(rail).getByRole("button", { name: /checkResults.healthy/ }),
+    )
+    expect(drawer.getByRole("article", { name: "Beta API" })).toHaveTextContent(
+      "siteAnnouncements:checkResults.accountSource",
+    )
+  })
+
+  it("shows unsupported and unchecked states in the result rows", async () => {
+    const user = userEvent.setup()
+    sendSiteAnnouncementsMessageMock.mockImplementation(
+      async (type: string) => ({
+        success: true,
+        data:
+          type === SiteAnnouncementsMessageTypes.ListRecords
+            ? records
+            : type === SiteAnnouncementsMessageTypes.GetStatus
+              ? [
+                  { ...status[0]!, status: "unsupported", records: [] },
+                  { ...status[1]!, status: "never", records: [] },
+                ]
+              : undefined,
+      }),
+    )
+    render(<SiteAnnouncementsPage />)
+    await user.click(
+      await screen.findByRole("combobox", {
+        name: "siteAnnouncements:filters.site",
+      }),
+    )
+    await user.click(screen.getByRole("option", { name: /Alpha API/ }))
+    expect(
+      screen.getByRole("article", { name: "Alpha API" }),
+    ).toHaveTextContent("siteAnnouncements:checkResults.unsupported")
+    await user.click(
+      screen.getByRole("combobox", {
+        name: "siteAnnouncements:filters.site",
+      }),
+    )
+    await user.click(screen.getByRole("option", { name: /Beta API/ }))
+    expect(screen.getByRole("article", { name: "Beta API" })).toHaveTextContent(
+      "siteAnnouncements:checkResults.never",
+    )
+  })
+
   const expectCheckNowAnalyticsStarted = (surfaceId: string) => {
     expect(startProductAnalyticsActionMock).toHaveBeenCalledWith({
       featureId: PRODUCT_ANALYTICS_FEATURE_IDS.SiteAnnouncements,

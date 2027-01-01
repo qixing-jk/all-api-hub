@@ -601,6 +601,7 @@ export function useSiteAnnouncementsWorkspace({
     setUnreadFilter,
     expandedIds,
     loadError,
+    reloadData: loadData,
     siteOptions,
     selectedSites,
     onlyUnsupported,

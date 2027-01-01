@@ -126,6 +126,12 @@ describe("SiteAnnouncementsCheckStatus", () => {
       name: /checkResults.railLabel/,
     })
     await user.selectOptions(reason, "auth")
+    const staleFilter = drawer.getByRole("button", { name: /filters.stale/ })
+    await user.click(staleFilter)
+    expect(staleFilter).toHaveAttribute("aria-pressed", "true")
+    await user.click(drawer.getByRole("button", { name: /checkResults.all/ }))
+    expect(reason).toHaveValue("")
+    expect(staleFilter).toHaveAttribute("aria-pressed", "true")
     await user.click(
       within(statusRail).getByRole("button", { name: /checkResults.failed/ }),
     )
@@ -370,10 +376,24 @@ describe("SiteAnnouncementsCheckStatus", () => {
       await screen.findByRole("button", { name: /checkResults.viewResults/ }),
     )
     const drawer = within(screen.getByTestId("site-announcements-check-drawer"))
+    const resultsList = screen
+      .getByTestId("site-announcements-check-drawer")
+      .querySelectorAll(".overflow-y-auto")
+      .item(1) as HTMLDivElement
+    let scrollTop = 80
+    const setScrollTop = vi.fn((value: number) => {
+      scrollTop = value
+    })
+    Object.defineProperty(resultsList, "scrollTop", {
+      configurable: true,
+      get: () => scrollTop,
+      set: setScrollTop,
+    })
     await user.selectOptions(
       drawer.getByRole("combobox", { name: /filters.sort/ }),
       "cached",
     )
+    expect(setScrollTop).toHaveBeenCalledWith(0)
     expect(
       drawer
         .getAllByRole("article")

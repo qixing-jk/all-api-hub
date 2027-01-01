@@ -13,6 +13,7 @@
     "markAllRead": "Mark all read",
     "markRead": "Mark read",
     "pollingSettings": "Polling settings",
+    "retryLoad": "Reload announcements",
     "viewSource": "View site announcement"
   },
   "badges": {
@@ -21,6 +22,7 @@
     "unread": "Unread"
   },
   "checkResults": {
+    "accountSource": "Account source",
     "all": "All",
     "authHint": "Sign in again or update the token first.",
     "back": "Back to all sites",
@@ -85,6 +87,7 @@
     "showFewer": "Show first 8 only",
     "showMore_one": "Show {{count}} more healthy source",
     "showMore_other": "Show {{count}} more healthy sources",
+    "siteSource": "Site source",
     "subtitle_one": "{{count}} source · Select a status for details",
     "subtitle_other": "{{count}} sources · Select a status for details",
     "title": "Site check results",

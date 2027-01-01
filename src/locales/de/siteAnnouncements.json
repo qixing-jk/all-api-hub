@@ -13,6 +13,7 @@
     "markAllRead": "Alles als gelesen markieren",
     "markRead": "Als gelesen markieren",
     "pollingSettings": "Abfrageeinstellungen",
+    "retryLoad": "Daten erneut laden",
     "viewSource": "Website-Ankündigung anzeigen"
   },
   "badges": {
@@ -21,6 +22,7 @@
     "unread": "Ungelesen"
   },
   "checkResults": {
+    "accountSource": "Kontenquelle",
     "all": "Alle",
     "authHint": "Zuerst erneut anmelden oder Token aktualisieren.",
     "back": "Zurück zu allen Websites",
@@ -85,6 +87,7 @@
     "showFewer": "Nur die ersten 8 anzeigen",
     "showMore_one": "{{count}} weitere erfolgreiche Quelle anzeigen",
     "showMore_other": "{{count}} weitere erfolgreiche Quellen anzeigen",
+    "siteSource": "Websitequelle",
     "subtitle_one": "{{count}} Quelle · Status für Details auswählen",
     "subtitle_other": "{{count}} Quellen · Status für Details auswählen",
     "title": "Prüfergebnisse",

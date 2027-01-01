@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react"
 import { beforeEach, expect, it, vi } from "vitest"
 
 import { useSiteAnnouncementsWorkspace } from "~/features/SiteAnnouncements/useSiteAnnouncementsWorkspace"
+import { PRODUCT_ANALYTICS_SURFACE_IDS } from "~/services/productAnalytics/contracts"
 import { SiteAnnouncementsMessageTypes } from "~/services/runtimeMessaging/messageTypes"
 import type {
   SiteAnnouncementRecordView,
@@ -192,6 +193,84 @@ it("suppresses manual checks when a complete inventory is unsupported", async ()
 
   expect(result.current.onlyUnsupported).toBe(true)
   expect(result.current.canRunManualCheck).toBe(false)
+})
+
+it("does not send an explicit retry when no selected sources remain available", async () => {
+  mocks.send.mockImplementation(async (type: string) => ({
+    success: true,
+    data: type === SiteAnnouncementsMessageTypes.ListRecords ? [] : [],
+  }))
+  const { result } = renderHook(() =>
+    useSiteAnnouncementsWorkspace({ pollingEnabled: false }),
+  )
+  await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+  await act(async () => {
+    await result.current.handleCheckAccounts([])
+  })
+
+  expect(result.current.checkFeedback).toBe(
+    "siteAnnouncements:checkResults.unavailable",
+  )
+  expect(mocks.send).not.toHaveBeenCalledWith(
+    SiteAnnouncementsMessageTypes.CheckNow,
+    expect.anything(),
+  )
+})
+
+it("excludes unavailable cached sources from an unscoped manual check", async () => {
+  const cached = {
+    id: "cached",
+    siteKey: "unavailable-source",
+    title: "Cached announcement",
+    content: "Message",
+    siteName: "Unavailable source",
+    siteType: "sub2api",
+    baseUrl: "https://example.com",
+    accountId: "disabled-account",
+    sourceScope: "account",
+    fingerprint: "cached",
+    firstSeenAt: 1,
+    lastSeenAt: 1,
+    read: false,
+  } as SiteAnnouncementRecordView
+  mocks.send.mockImplementation(async (type: string) => ({
+    success: true,
+    data:
+      type === SiteAnnouncementsMessageTypes.ListRecords
+        ? [cached]
+        : type === SiteAnnouncementsMessageTypes.GetStatus
+          ? [
+              {
+                siteKey: cached.siteKey,
+                siteName: cached.siteName,
+                siteType: cached.siteType,
+                baseUrl: cached.baseUrl,
+                accountId: cached.accountId,
+                sourceScope: "account",
+                status: "success",
+                unavailable: true,
+                records: [cached],
+              },
+            ]
+          : [],
+  }))
+  const { result } = renderHook(() =>
+    useSiteAnnouncementsWorkspace({ pollingEnabled: false }),
+  )
+  await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+  await act(async () => {
+    await result.current.handleCheckNow(
+      PRODUCT_ANALYTICS_SURFACE_IDS.OptionsSiteAnnouncementsPage,
+    )
+  })
+
+  expect(result.current.canRunManualCheck).toBe(false)
+  expect(mocks.send).not.toHaveBeenCalledWith(
+    SiteAnnouncementsMessageTypes.CheckNow,
+    expect.anything(),
+  )
 })
 
 it("retains the complete selected site scope when grouped source order changes after a check", async () => {

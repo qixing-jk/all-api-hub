@@ -85,6 +85,32 @@ describe("SiteAnnouncementsOverviewCard", () => {
     ).toHaveTextContent("Alpha API")
   })
 
+  it("includes the status in a site option label", async () => {
+    renderCard({
+      siteOptions: [
+        { value: "site-1", label: "Alpha API", announcementCount: 0 },
+      ],
+      status: [
+        {
+          siteKey: "site-1",
+          siteName: "Alpha API",
+          siteType: "new-api",
+          baseUrl: "https://alpha.example.com",
+          accountId: "account-1",
+          sourceScope: "account",
+          status: "never",
+          records: [],
+        } as any,
+      ],
+    })
+
+    const selector = await screen.findByRole("combobox", {
+      name: "siteAnnouncements:filters.site",
+    })
+    await userEvent.setup().click(selector)
+    expect(await screen.findByText(/checkResults.never/)).toBeVisible()
+  })
+
   it("offers every site with its announcement count and reports the selection", async () => {
     const user = userEvent.setup()
     const props = renderCard()

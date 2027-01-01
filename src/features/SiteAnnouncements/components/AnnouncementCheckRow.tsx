@@ -98,7 +98,12 @@ export function AnnouncementCheckRow({
           )}
         </div>
         <p className="mt-density-1 text-xs text-muted-foreground">
-          {announcementHost(site.baseUrl)} · {site.siteType}
+          {announcementHost(site.baseUrl)} · {site.siteType} ·{" "}
+          {t(
+            site.sourceScope === "account"
+              ? "checkResults.accountSource"
+              : "checkResults.siteSource",
+          )}
         </p>
 
         {unsupported && !grouped && <p>{t("status.unsupported")}</p>}

@@ -13,6 +13,7 @@
     "markAllRead": "すべて既読",
     "markRead": "既読にする",
     "pollingSettings": "取得設定",
+    "retryLoad": "お知らせを再読み込み",
     "viewSource": "サイト公告を表示"
   },
   "badges": {
@@ -21,6 +22,7 @@
     "unread": "未読"
   },
   "checkResults": {
+    "accountSource": "アカウントのソース",
     "all": "すべて",
     "authHint": "先に再ログインするかトークンを更新してください。",
     "back": "全サイトに戻る",
@@ -80,6 +82,7 @@
     "search": "サイト名、ドメイン、種類、エラーで検索",
     "showFewer": "先頭の 8 件のみ表示",
     "showMore_other": "残りの正常なソース {{count}} 件を表示",
+    "siteSource": "サイトのソース",
     "subtitle_other": "取得元 {{count}} 件 · 状態を選択して詳細を確認",
     "title": "サイトの確認結果",
     "unavailable": "取得元の変更またはアカウントが利用できないため確認できません。",

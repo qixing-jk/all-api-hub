@@ -13,6 +13,7 @@
     "markAllRead": "全部已读",
     "markRead": "标记已读",
     "pollingSettings": "抓取设置",
+    "retryLoad": "重新加载公告",
     "viewSource": "查看站点公告"
   },
   "badges": {
@@ -21,6 +22,7 @@
     "unread": "未读"
   },
   "checkResults": {
+    "accountSource": "账号来源",
     "all": "全部",
     "authHint": "请先重新登录或更新令牌",
     "back": "返回全部站点",
@@ -80,6 +82,7 @@
     "search": "搜索站点名、域名、类型或错误关键词",
     "showFewer": "收起至前 8 条",
     "showMore": "展开其余 {{count}} 个正常来源",
+    "siteSource": "站点来源",
     "subtitle": "共 {{count}} 个来源 · 选择状态查看详情",
     "title": "站点检查结果",
     "unavailable": "来源已变更或账号不可用，无法检查。",
