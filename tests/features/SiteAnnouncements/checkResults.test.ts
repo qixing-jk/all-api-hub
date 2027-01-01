@@ -67,7 +67,11 @@ describe("site announcement check results", () => {
   })
 
   it("combines status, failure, cache, age, availability, and query filters", () => {
-    const recent = source({ siteKey: "recent", lastCheckedAt: 9_000_000 })
+    const now = 8 * 24 * 60 * 60 * 1000
+    const recent = source({
+      siteKey: "recent",
+      lastCheckedAt: now - 2 * 24 * 60 * 60 * 1000,
+    })
     const stale = source({
       siteKey: "stale",
       siteName: "Stale auth source",
@@ -83,7 +87,6 @@ describe("site announcement check results", () => {
     const candidates = [recent, stale, healthy]
     const cachedCount = (site: SiteAnnouncementStatusView) =>
       site.siteKey === "stale" ? 2 : 0
-    const now = 8 * 24 * 60 * 60 * 1000
     expect(
       filterCheckResults(
         candidates,
@@ -112,6 +115,33 @@ describe("site announcement check results", () => {
         now,
       ),
     ).toEqual([recent, stale])
+  })
+
+  it("includes only sources older than the seven-day stale threshold", () => {
+    const now = 20 * 24 * 60 * 60 * 1000
+    const recent = source({
+      siteKey: "recent",
+      lastCheckedAt: now - 6 * 24 * 60 * 60 * 1000,
+    })
+    const boundary = source({
+      siteKey: "boundary",
+      lastCheckedAt: now - 7 * 24 * 60 * 60 * 1000,
+    })
+    const stale = source({
+      siteKey: "stale",
+      lastCheckedAt: now - 8 * 24 * 60 * 60 * 1000,
+    })
+
+    expect(
+      filterCheckResults(
+        [recent, boundary, stale],
+        filters({ stale: true }),
+        () => 0,
+        failureText,
+        compare,
+        now,
+      ),
+    ).toEqual([stale])
   })
 
   it("sorts by name, recent time, or cached count with stable name ties", () => {
