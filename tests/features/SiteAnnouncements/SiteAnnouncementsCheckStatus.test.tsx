@@ -410,7 +410,7 @@ describe("SiteAnnouncementsCheckStatus", () => {
     await user.click(drawer.getByRole("button", { name: /filters.cached/ }))
 
     expect(drawer.getByRole("article", { name: /^Source A ·/ })).toBeVisible()
-    expect(drawer.queryByRole("article", { name: "Source B" })).toBeNull()
+    expect(drawer.queryByRole("article", { name: /^Source B ·/ })).toBeNull()
     expect(drawer.getByRole("article", { name: /^Source C ·/ })).toBeVisible()
     await user.click(
       drawer.getByRole("button", { name: /checkResults.retryVisible/ }),
