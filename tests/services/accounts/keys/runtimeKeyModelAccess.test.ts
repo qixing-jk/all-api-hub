@@ -185,6 +185,36 @@ describe("runtime key model access", () => {
     }
   })
 
+  it.each([false, true])(
+    "prefers a known matching key over inherited auto scope (reversed %s)",
+    (reversed) => {
+      const auto = buildNewApiRuntimeKey(
+        account,
+        buildNewApiToken({
+          id: 1,
+          status: 1,
+          group: "auto",
+          auto_groups: null,
+        }),
+      )
+      const vip = buildNewApiRuntimeKey(
+        account,
+        buildNewApiToken({ id: 2, status: 1, group: "vip" }),
+      )
+      const { compatibleRuntimeKeys, defaultRuntimeKey } =
+        selectRuntimeKeysForModelAction(
+          reversed ? [vip, auto] : [auto, vip],
+          { id: "gpt-5", enableGroups: ["vip"] },
+          MODEL_KEY_ACTIONS.Copy,
+        )
+
+      expect(
+        compatibleRuntimeKeys.map((key) => key.modelAccess.groups),
+      ).toEqual([["vip"], null])
+      expect(defaultRuntimeKey?.id).toBe(vip.id)
+    },
+  )
+
   it.each<[string, Partial<NewApiToken>[]]>([
     // Inventory order must never make the explicit fast-only key eligible.
     [

@@ -415,6 +415,47 @@ describe("native account key creation", () => {
     },
   )
 
+  it.each(
+    [false, true].flatMap((reversed) =>
+      ["model", "group"].map((intentKind) => ({ reversed, intentKind })),
+    ),
+  )(
+    "prefers a known matching key over inherited auto scope ($intentKind intent, reversed $reversed)",
+    async ({ reversed, intentKind }) => {
+      const owner = account()
+      const { submit } = setup(owner)
+      const knownKey = buildNewApiRuntimeKey(
+        owner,
+        buildNewApiToken({ id: 7, group: "vip" }),
+      )
+      const inheritedKey = buildNewApiRuntimeKey(
+        owner,
+        buildNewApiToken({
+          id: 8,
+          group: "auto",
+          auto_groups: null,
+          cross_group_retry: true,
+        }),
+      )
+      inventory.mockResolvedValue(
+        reversed ? [knownKey, inheritedKey] : [inheritedKey, knownKey],
+      )
+
+      expect(
+        await ensureAccountKey(owner, {
+          intent:
+            intentKind === "model"
+              ? {
+                  modelContext: { modelId: "model-a" },
+                  allowedGroups: ["vip"],
+                }
+              : { preferredGroup: "vip" },
+        }),
+      ).toEqual({ kind: "ready", runtimeKey: knownKey })
+      expect(submit).not.toHaveBeenCalled()
+    },
+  )
+
   it.each([
     { autoGroups: ["fast"] },
     { autoGroups: undefined },

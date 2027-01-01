@@ -562,6 +562,26 @@ describe("model list batch verification helpers", () => {
     },
   )
 
+  it.each([false, true])(
+    "prefers a known VIP key over an inherited auto key (reversed %s)",
+    (reversed) => {
+      const auto = runtimeKeyFromToken({
+        id: 1,
+        group: "auto",
+        auto_groups: null,
+      })
+      const vip = runtimeKeyFromToken({ id: 2, group: "vip" })
+      const item = { modelId: "gpt-4o", enableGroups: ["vip"] }
+
+      expect(
+        pickBatchVerifyCompatibleRuntimeKey(
+          reversed ? [vip, auto] : [auto, vip],
+          item,
+        )?.id,
+      ).toBe(vip.id)
+    },
+  )
+
   it("omits rows whose source cannot provide verification credentials", () => {
     const supportedSource = createAccountSource(
       createAccountFixture("supported-account"),

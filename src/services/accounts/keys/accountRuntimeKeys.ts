@@ -308,6 +308,14 @@ export const MODEL_KEY_ACTIONS = { Copy: "copy", Verify: "verify" } as const
 type ModelKeyAction = (typeof MODEL_KEY_ACTIONS)[keyof typeof MODEL_KEY_ACTIONS]
 type RuntimeKeyModel = { id: string; enableGroups?: readonly string[] | null }
 
+/** Stable order for already-compatible candidates with a concrete group intent. */
+export const prioritizeKnownGroupMatches = (
+  keys: readonly AccountRuntimeKey[],
+): AccountRuntimeKey[] => [
+  ...keys.filter((key) => key.modelAccess.groups !== null),
+  ...keys.filter((key) => key.modelAccess.groups === null),
+]
+
 /** Scope only, including provisioning coverage even when disclosure is unavailable. */
 export const isAccountRuntimeKeyCompatibleWithModel = (
   runtimeKey: AccountRuntimeKey,
@@ -359,12 +367,16 @@ export function selectRuntimeKeysForModelAction(
     )
       unreadable = true
   }
+  const prioritizedRuntimeKeys =
+    model && Array.isArray(model.enableGroups)
+      ? prioritizeKnownGroupMatches(compatibleRuntimeKeys)
+      : compatibleRuntimeKeys
   return {
-    compatibleRuntimeKeys,
+    compatibleRuntimeKeys: prioritizedRuntimeKeys,
     hasUnreadableMatch: !compatibleRuntimeKeys.length && unreadable,
     defaultRuntimeKey: model
-      ? (compatibleRuntimeKeys[0] ?? null)
-      : findDefaultSelectableAccountRuntimeKey(compatibleRuntimeKeys, action),
+      ? (prioritizedRuntimeKeys[0] ?? null)
+      : findDefaultSelectableAccountRuntimeKey(prioritizedRuntimeKeys, action),
   }
 }
 
