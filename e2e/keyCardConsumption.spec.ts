@@ -213,7 +213,7 @@ test("key consumption on saved accounts", async ({
       id: "nano",
       account: nano,
       title: "Window caps",
-      summary: ["USD 2.50", "USD 10.00", "USD 25.00"],
+      summary: [/每日.*2\.50/, /每周.*10\.00/, /每月.*25\.00/],
       detail: "每日消费上限",
     },
     {
@@ -251,6 +251,11 @@ test("key consumption on saved accounts", async ({
     const summary = row.getByTestId(ids.keyResourceSummaryFacts)
     for (const value of sample.summary)
       await expect(summary).toContainText(value)
+    if (sample.id === "nano") {
+      await expect(summary).not.toContainText("剩余")
+      await expect(summary).not.toContainText("消费上限（USD）")
+      await expect(summary.getByRole("group")).toHaveCount(3)
+    }
     if (sample.id === "kling")
       await expect(summary.getByText("无限额度", { exact: true })).toHaveCount(
         1,
@@ -288,6 +293,7 @@ test("key consumption on saved accounts", async ({
         .click()
       const details = row.getByRole("region")
       await expect(details).toContainText(sample.detail)
+      if (sample.id === "nano") await expect(details).toContainText("N/A")
       if (sample.id === "openrouter") {
         await expect(details.getByText("剩余", { exact: true })).toHaveCount(1)
         await expect(details.getByRole("progressbar")).toHaveCount(0)

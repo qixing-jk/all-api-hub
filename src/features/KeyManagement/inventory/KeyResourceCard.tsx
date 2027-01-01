@@ -16,7 +16,10 @@ import {
 import { CredentialAssociationMenu } from "~/features/ApiCredentialProfiles/associations/CredentialAssociationMenu"
 import type { KeyCredentialAssociationStatus } from "~/features/KeyManagement/associations/credentialAssociations"
 import { BatchSelectionControl } from "~/features/KeyManagement/inventory/BatchSelectionControl"
-import { KeyBudgetDetails } from "~/features/KeyManagement/inventory/KeyBudgetDetails"
+import {
+  isCapOnlyBudgetSummary,
+  KeyBudgetDetails,
+} from "~/features/KeyManagement/inventory/KeyBudgetDetails"
 import {
   KEY_RESOURCE_CARD_STATUSES,
   KEY_RESOURCE_DETAIL_STATUSES,
@@ -381,9 +384,11 @@ export function KeyResourceFactList({
                 : "flex min-w-0 flex-wrap items-baseline gap-x-2 break-words"
           }
         >
-          <span className="text-xs text-muted-foreground sm:text-sm">
-            {fact.label}
-          </span>
+          {!(compact && fact.budget && isCapOnlyBudgetSummary(fact.budget)) ? (
+            <span className="text-xs text-muted-foreground sm:text-sm">
+              {fact.label}
+            </span>
+          ) : null}
           {fact.budget ? (
             <KeyBudgetDetails
               budget={fact.budget}

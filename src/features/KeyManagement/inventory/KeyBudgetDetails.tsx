@@ -6,6 +6,8 @@ import type { BudgetConstraint } from "~/services/amounts/budgets"
 import {
   BUDGET_AMOUNT_FIELDS,
   BUDGET_LIMIT_STATES,
+  BUDGET_PERIODS,
+  BUDGET_WINDOW_KINDS,
   OBSERVATION_STATUSES,
 } from "~/services/amounts/financialConstants"
 import {
@@ -13,6 +15,19 @@ import {
   formatBudgetRules,
   getBudgetMetricLabel,
 } from "~/utils/core/budgetPresentation"
+
+/** True when a periodic finite limit has no reported consumption amounts. */
+export function isCapOnlyBudgetSummary(budget: BudgetConstraint) {
+  return (
+    budget.limitState === BUDGET_LIMIT_STATES.Finite &&
+    budget.window.kind !== BUDGET_WINDOW_KINDS.Lifetime &&
+    budget.window.period !== undefined &&
+    isKnownOrStaleObservation(budget.limit) &&
+    !isKnownOrStaleObservation(budget.used) &&
+    !isKnownOrStaleObservation(budget.remaining) &&
+    !isKnownOrStaleObservation(budget.reserved)
+  )
+}
 
 /** A compact single-line summary and a shared, full-width metric ledger. */
 export function KeyBudgetDetails({
@@ -33,6 +48,8 @@ export function KeyBudgetDetails({
   ] as const
   const visible = compact
     ? metrics.filter((metric) => {
+        if (isCapOnlyBudgetSummary(budget))
+          return metric === BUDGET_AMOUNT_FIELDS.Limit
         const status = budget[metric].status
         return (
           metric === BUDGET_AMOUNT_FIELDS.Remaining ||
@@ -68,6 +85,23 @@ export function KeyBudgetDetails({
       ? "<0.1%"
       : `${Number(progressPercent.toFixed(1))}%`
   const rules = formatBudgetRules(budget, t, !compact)
+  const period =
+    budget.window.kind === BUDGET_WINDOW_KINDS.Lifetime
+      ? undefined
+      : budget.window.period
+  const periodLabel =
+    period === BUDGET_PERIODS.Day
+      ? t("keyManagement:financial.period.day")
+      : period === BUDGET_PERIODS.Week
+        ? t("keyManagement:financial.period.week")
+        : period === BUDGET_PERIODS.Month
+          ? t("keyManagement:financial.period.month")
+          : period === BUDGET_PERIODS.FiveHours
+            ? t("keyManagement:financial.period.5h")
+            : period === BUDGET_PERIODS.Year
+              ? t("keyManagement:financial.period.year")
+              : undefined
+  const capOnly = compact && isCapOnlyBudgetSummary(budget) && periodLabel
 
   const progress = showProgress ? (
     <div className="flex min-w-0 items-center gap-2">
@@ -85,6 +119,15 @@ export function KeyBudgetDetails({
   ) : null
 
   if (compact) {
+    if (capOnly)
+      return (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+          <span className="text-muted-foreground">{periodLabel}</span>
+          <span className="font-medium tabular-nums">
+            {amount(BUDGET_AMOUNT_FIELDS.Limit)}
+          </span>
+        </div>
+      )
     return (
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
         {progress ? <div className="basis-full">{progress}</div> : null}
