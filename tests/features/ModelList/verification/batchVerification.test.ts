@@ -941,6 +941,73 @@ describe("model list batch verification helpers", () => {
 })
 
 describe("favorites before catalog selection", () => {
+  it("requires an explicit account and key for a current shared provider quote", () => {
+    const account = { ...createAccountFixture(), siteType: SITE_TYPES.APIONE }
+    const row = createCalculatedModelItem({
+      source: createAccountSource(account),
+    })
+    expect(
+      createFavoriteTestItems("gpt-4o", [row], undefined, [account]),
+    ).toEqual([])
+  })
+
+  it.each([true, false])(
+    "preserves account identity and discards a stale test quotation time (stale=%s)",
+    (stale) => {
+      const account = createAccountFixture("acct")
+      const row = createCalculatedModelItem({
+        source: createAccountSource(account),
+      })
+      const [current] = createFavoriteTestItems(
+        "gpt-4o",
+        [row],
+        {
+          modelId: "gpt-4o",
+          capturedAt: 123,
+          sources: [
+            { id: "account:acct:", name: "Saved", accountId: "acct", stale },
+          ],
+        },
+        [account],
+      )
+      expect(current?.favorite?.quotedAt).toBe(stale ? undefined : 123)
+      const [saved] = createFavoriteTestItems(
+        "gpt-4o",
+        [],
+        {
+          modelId: "gpt-4o",
+          capturedAt: 123,
+          sources: [
+            { id: "account:acct:", name: "Saved", accountId: "acct", stale },
+          ],
+        },
+        [account],
+      )
+      expect(saved?.favorite?.quotedAt).toBe(stale ? undefined : 123)
+      expect(saved?.sourceIdentity).toMatchObject({
+        kind: MODEL_LIST_SOURCE_IDENTITY_KINDS.ACCOUNT,
+      })
+      expect(saved?.favorite?.chooseFrom).toBeUndefined()
+    },
+  )
+
+  it("does not reinterpret an unknown saved source as an account source", () => {
+    const account = createAccountFixture("acct")
+    expect(
+      createFavoriteTestItems(
+        "gpt-4o",
+        [],
+        {
+          modelId: "gpt-4o",
+          sources: [
+            { id: "unknown:", accountId: "acct", name: "Saved", stale: false },
+          ],
+        },
+        [account],
+      ),
+    ).toEqual([])
+  })
+
   it("ignores a manual row if its account has since been removed", () => {
     expect(
       createFavoriteTestItems(

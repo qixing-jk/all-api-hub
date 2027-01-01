@@ -18,16 +18,22 @@ describe("modelListWorkbench persistence", () => {
     await storage.set(MODEL_LIST_WORKBENCH_STORAGE_KEY, {
       schemaVersion: 1,
       favorites: [
+        null,
+        "invalid favorite",
         { id: " valid-id ", name: " Display ", vendor: " Vendor " },
         { id: "", name: "ignored" },
         { id: "bad", name: "" },
       ],
       snapshots: [
+        null,
+        "invalid snapshot",
         {
           modelId: " model ",
           capturedAt: 12,
           lowestPrice: { amount: 1, currency: "USD", unit: "unit" },
           sources: [
+            null,
+            "invalid source",
             {
               id: "source",
               name: "Source",
@@ -35,8 +41,19 @@ describe("modelListWorkbench persistence", () => {
               stale: true,
               staleReason: "failed",
               scenario: { key: "scenario", at: "now", timeDependent: true },
+              error: "previous refresh failed",
+            },
+            {
+              id: "invalid-price",
+              name: "Invalid price",
+              price: {
+                amount: Number.POSITIVE_INFINITY,
+                currency: "USD",
+                unit: "unit",
+              },
             },
             { id: 2, name: "discarded" },
+            { id: "untimed", name: "Untimed", scenario: { key: "scenario" } },
           ],
           missingSourceIds: ["source", 4],
         },
@@ -59,7 +76,15 @@ describe("modelListWorkbench persistence", () => {
             id: "source",
             staleReason: "failed",
             scenario: { key: "scenario", at: "now", timeDependent: true },
+            error: "previous refresh failed",
           }),
+          { id: "invalid-price", name: "Invalid price", stale: false },
+          {
+            id: "untimed",
+            name: "Untimed",
+            stale: false,
+            scenario: { key: "scenario" },
+          },
         ],
         missingSourceIds: ["source"],
       }),
@@ -69,7 +94,42 @@ describe("modelListWorkbench persistence", () => {
   it("does not write an invalid test summary", async () => {
     await storage.remove(MODEL_LIST_WORKBENCH_STORAGE_KEY)
     await storage.remove(MODEL_LIST_PREFERENCES_STORAGE_KEY)
-    await modelListWorkbench.saveTestSummary("", "", Number.NaN)
-    expect((await modelListWorkbench.read()).snapshots).toEqual([])
+    await modelListWorkbench.saveTestSummary("", "Valid summary", 100)
+    expect(await storage.get(MODEL_LIST_WORKBENCH_STORAGE_KEY)).toBeUndefined()
+    await modelListWorkbench.saveTestSummary("model", "", 100)
+    expect(await storage.get(MODEL_LIST_WORKBENCH_STORAGE_KEY)).toBeUndefined()
+    await modelListWorkbench.saveTestSummary(
+      "model",
+      "Valid summary",
+      Number.NaN,
+    )
+    expect(await storage.get(MODEL_LIST_WORKBENCH_STORAGE_KEY)).toBeUndefined()
+  })
+
+  it("drops a persisted price whose unit is not a string", async () => {
+    await storage.set(MODEL_LIST_PREFERENCES_STORAGE_KEY, {
+      favoriteModelIds: ["unit-check"],
+    })
+    await storage.set(MODEL_LIST_WORKBENCH_STORAGE_KEY, {
+      schemaVersion: 1,
+      favorites: [{ id: "unit-check", name: "Unit check" }],
+      snapshots: [
+        {
+          modelId: "unit-check",
+          capturedAt: 12,
+          sources: [
+            {
+              id: "bad-unit",
+              name: "Bad unit",
+              price: { amount: 1, currency: "USD", unit: 42 },
+            },
+          ],
+        },
+      ],
+    })
+
+    expect((await modelListWorkbench.read()).snapshots[0]?.sources).toEqual([
+      { id: "bad-unit", name: "Bad unit", stale: false },
+    ])
   })
 })

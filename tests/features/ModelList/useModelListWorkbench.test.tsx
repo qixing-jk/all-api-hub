@@ -37,19 +37,27 @@ describe("useModelListWorkbench", () => {
   })
 
   it("hydrates metadata names and updates after a mutation", async () => {
-    const { result } = renderHook(() =>
-      useModelListWorkbench([
-        { id: "gpt-4o", name: "GPT-4o", type: "chat" } as never,
-      ]),
-    )
+    const metadata = [{ id: "gpt-4o", name: "GPT-4o", type: "chat" } as never]
+    const { result } = renderHook(() => useModelListWorkbench(metadata))
     await waitFor(() =>
       expect(result.current.favorites[0]?.name).toBe("GPT-4o"),
     )
+    workbench.saveFavorite.mockResolvedValueOnce({
+      favorites: [{ id: "gpt-4o", name: "Updated GPT", type: "chat" }],
+      snapshots: [],
+    })
     await act(async () => {
       expect(
         await result.current.saveFavorite({ id: "gpt-4o", name: "GPT-4o" }),
       ).toBe(true)
     })
+    await waitFor(() =>
+      expect(result.current.favorites).toContainEqual({
+        id: "gpt-4o",
+        name: "Updated GPT",
+        type: "chat",
+      }),
+    )
     expect(workbench.saveFavorite).toHaveBeenCalledWith(
       { id: "gpt-4o", name: "GPT-4o" },
       expect.any(Function),
@@ -68,5 +76,53 @@ describe("useModelListWorkbench", () => {
       expect(await result.current.renameFavorite("gpt-4o", "New")).toBe(false)
     })
     expect(result.current.hasError).toBe(true)
+  })
+
+  it("ignores a rejected older read after a newer read succeeds", async () => {
+    let reject!: (error: Error) => void
+    workbench.read.mockReturnValueOnce(
+      new Promise((_resolve, fail) => {
+        reject = fail
+      }),
+    )
+    const { result } = renderHook(() => useModelListWorkbench())
+    await waitFor(() => expect(workbench.read).toHaveBeenCalledOnce())
+    workbench.read.mockResolvedValueOnce({
+      favorites: [{ id: "new", name: "New" }],
+      snapshots: [],
+    })
+    await act(async () => result.current.retry())
+    await act(async () => reject(new Error("late failure")))
+    expect(result.current.hasError).toBe(false)
+    expect(result.current.favorites).toEqual([{ id: "new", name: "New" }])
+  })
+
+  it("applies a saved snapshot mutation to hook state", async () => {
+    const { result } = renderHook(() => useModelListWorkbench())
+    await waitFor(() => expect(result.current.favorites).toEqual([]))
+    workbench.saveSnapshot.mockResolvedValueOnce({
+      favorites: [],
+      snapshots: [{ modelId: "gpt-4o", sources: [], testSummary: "Saved" }],
+    })
+
+    await act(async () => {
+      expect(
+        await result.current.saveSnapshot({ modelId: "gpt-4o", sources: [] }),
+      ).toBe(true)
+    })
+
+    await waitFor(() =>
+      expect(result.current.snapshots).toContainEqual({
+        modelId: "gpt-4o",
+        sources: [],
+        testSummary: "Saved",
+      }),
+    )
+    expect(workbench.saveSnapshot).toHaveBeenCalledWith(
+      expect.objectContaining({
+        modelId: "gpt-4o",
+        sharedCatalogs: expect.any(Map),
+      }),
+    )
   })
 })

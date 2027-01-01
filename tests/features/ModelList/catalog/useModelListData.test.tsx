@@ -308,6 +308,53 @@ describe("useModelListData", () => {
     },
   )
 
+  it("retries failed accounts after saved authentication is reloaded", async () => {
+    const retryFailedAccounts = vi.fn()
+    mockUseAccountData.mockReturnValue({
+      enabledDisplayData: [ACCOUNT],
+      loadAccountData: vi.fn().mockResolvedValue(true),
+    })
+    mockUseModelData.mockReturnValue({
+      pricingContexts: [],
+      accountQueryStates: [],
+      isLoading: false,
+      retryFailedAccounts,
+      loadPricingData: vi.fn(),
+    })
+    const { result } = renderHook(() => useModelListData())
+    act(() => result.current.setSelectedSourceValue(ALL_ACCOUNTS_SOURCE_VALUE))
+    await act(async () => result.current.retryAfterLogin())
+    expect(retryFailedAccounts).toHaveBeenCalledExactlyOnceWith({
+      includeProviderFallbacks: false,
+    })
+  })
+
+  it("exposes independent read recovery and retains a failed login reload", async () => {
+    const loadAccountData = vi.fn().mockResolvedValue(false)
+    const reloadProfiles = vi.fn()
+    mockUseAccountData.mockReturnValue({
+      enabledDisplayData: [ACCOUNT],
+      loadAccountData,
+      initialLoadFailed: true,
+    })
+    mockUseApiCredentialProfiles.mockReturnValue({
+      profiles: [PROFILE],
+      isLoading: false,
+      loadFailed: true,
+      reload: reloadProfiles,
+    })
+    const { result } = renderHook(() => useModelListData())
+    act(() =>
+      result.current.setSelectedSourceValue(toAccountSourceValue(ACCOUNT.id)),
+    )
+    await act(async () => result.current.retryInitialAccountRead?.())
+    expect(loadAccountData).toHaveBeenCalledOnce()
+    result.current.retryProfileRead?.()
+    expect(reloadProfiles).toHaveBeenCalledOnce()
+    await act(async () => result.current.retryAfterLogin())
+    expect(result.current.accountReadFailed).toBe(true)
+  })
+
   it("keeps each favorite's new group evidence separate from untouched models on the same source", () => {
     const context = (names: string[], group: string, ratio: number) => ({
       account: ACCOUNT,

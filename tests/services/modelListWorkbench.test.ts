@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { browser } from "wxt/browser"
 
 import { Storage } from "@plasmohq/storage"
@@ -827,8 +827,90 @@ describe("modelListWorkbench", () => {
     await expect(
       modelListWorkbench.saveFavorite({ id: "gpt-4o", name: "GPT-4o" }),
     ).rejects.toThrow("Unsupported model-list workbench storage version")
+    await expect(
+      modelListWorkbench.addFavorites(
+        [{ id: "gpt-4o", name: "GPT-4o", vendor: "Northstar" }],
+        (id) => id,
+      ),
+    ).rejects.toThrow("Unsupported model-list workbench storage version")
+    expect(
+      await storage.get(MODEL_LIST_PREFERENCES_STORAGE_KEY),
+    ).toBeUndefined()
     expect(await storage.get(MODEL_LIST_WORKBENCH_STORAGE_KEY)).toEqual(
       futureValue,
     )
+  })
+
+  it("keeps both favorite keys unchanged when a coordinated add fails and retries metadata", async () => {
+    await modelListWorkbench.saveFavorite({ id: "existing", name: "Existing" })
+    const preferencesBefore = await storage.get(
+      MODEL_LIST_PREFERENCES_STORAGE_KEY,
+    )
+    const workbenchBefore = await storage.get(MODEL_LIST_WORKBENCH_STORAGE_KEY)
+    const originalSet = browser.storage.local.set.bind(browser.storage.local)
+    const setSpy = vi
+      .spyOn(browser.storage.local, "set")
+      .mockImplementation(async (items) => {
+        if (MODEL_LIST_WORKBENCH_STORAGE_KEY in items)
+          throw new Error("workbench write failed")
+        await originalSet(items)
+      })
+
+    try {
+      await expect(
+        modelListWorkbench.addFavorites(
+          [{ id: "gpt-4o", name: "GPT-4o", vendor: "Northstar" }],
+          (id) => id,
+        ),
+      ).rejects.toThrow("workbench write failed")
+      expect(await storage.get(MODEL_LIST_PREFERENCES_STORAGE_KEY)).toEqual(
+        preferencesBefore,
+      )
+      expect(await storage.get(MODEL_LIST_WORKBENCH_STORAGE_KEY)).toEqual(
+        workbenchBefore,
+      )
+    } finally {
+      setSpy.mockRestore()
+    }
+
+    await modelListWorkbench.addFavorites(
+      [{ id: "gpt-4o", name: "GPT-4o", vendor: "Northstar" }],
+      (id) => id,
+    )
+    expect((await modelListWorkbench.read()).favorites).toContainEqual({
+      id: "gpt-4o",
+      name: "GPT-4o",
+      vendor: "Northstar",
+    })
+  })
+
+  it("keeps both favorite keys unchanged when a favorite update commit fails", async () => {
+    await modelListWorkbench.saveFavorite({ id: "existing", name: "Existing" })
+    const preferencesBefore = await storage.get(
+      MODEL_LIST_PREFERENCES_STORAGE_KEY,
+    )
+    const workbenchBefore = await storage.get(MODEL_LIST_WORKBENCH_STORAGE_KEY)
+    const originalSet = browser.storage.local.set.bind(browser.storage.local)
+    const setSpy = vi
+      .spyOn(browser.storage.local, "set")
+      .mockImplementation(async (items) => {
+        if (MODEL_LIST_WORKBENCH_STORAGE_KEY in items)
+          throw new Error("workbench write failed")
+        await originalSet(items)
+      })
+
+    try {
+      await expect(
+        modelListWorkbench.saveFavorite({ id: "gpt-4o", name: "GPT-4o" }),
+      ).rejects.toThrow("workbench write failed")
+      expect(await storage.get(MODEL_LIST_PREFERENCES_STORAGE_KEY)).toEqual(
+        preferencesBefore,
+      )
+      expect(await storage.get(MODEL_LIST_WORKBENCH_STORAGE_KEY)).toEqual(
+        workbenchBefore,
+      )
+    } finally {
+      setSpy.mockRestore()
+    }
   })
 })

@@ -65,12 +65,15 @@ const {
   emptyVerificationSummaries: {},
 }))
 
-const { toastInfoMock } = vi.hoisted(() => ({ toastInfoMock: vi.fn() }))
+const { toastInfoMock, toastErrorMock } = vi.hoisted(() => ({
+  toastInfoMock: vi.fn(),
+  toastErrorMock: vi.fn(),
+}))
 
 vi.mock("~/lib/notify", () => ({
   default: {
     info: (...args: unknown[]) => toastInfoMock(...args),
-    error: vi.fn(),
+    error: (...args: unknown[]) => toastErrorMock(...args),
     success: vi.fn(),
     warning: vi.fn(),
   },
@@ -542,6 +545,162 @@ function createModelListData() {
 }
 
 describe("ModelList", () => {
+  it.each([true, false])(
+    "retries expired authentication from favorites in all-account scope=%s",
+    async (allAccounts) => {
+      const user = userEvent.setup()
+      const fixture = createModelListData()
+      const retryAfterLogin = vi.fn()
+      mockUseModelListData.mockReturnValue({
+        ...fixture,
+        pricingData: null,
+        totalModels: 0,
+        authenticationExpired: true,
+        retryAfterLogin,
+        ...(allAccounts
+          ? {
+              selectedSource: {
+                kind: MODEL_MANAGEMENT_SOURCE_KINDS.ALL_ACCOUNTS,
+                value: ALL_ACCOUNTS_SOURCE_VALUE,
+                capabilities: CAPABILITIES,
+              },
+              selectedSourceValue: ALL_ACCOUNTS_SOURCE_VALUE,
+              currentAccount: undefined,
+              accountQueryStates: [
+                { account: ACCOUNT, authenticationExpired: true },
+              ],
+            }
+          : {}),
+      })
+      await modelListWorkbench.saveFavorite({
+        id: "retained",
+        name: "Retained",
+      })
+      const { unmount } = render(<ModelList />)
+      try {
+        await user.click(
+          await screen.findByRole("button", { name: /Favorite models/ }),
+        )
+        expect(
+          await screen.findByRole("link", { name: /Sign in to the site/ }),
+        ).toHaveAttribute("href", "https://example.com/login")
+        await user.click(screen.getByRole("button", { name: "Retry" }))
+        expect(retryAfterLogin).toHaveBeenCalledOnce()
+        expect(fixture.loadPricingData).not.toHaveBeenCalled()
+      } finally {
+        unmount()
+        await modelListWorkbench.removeFavorite("retained")
+      }
+    },
+  )
+
+  it.each(["online", "offline"])(
+    "retries an unavailable favorite catalog while %s without losing the favorite",
+    async (connection) => {
+      const user = userEvent.setup()
+      await modelListWorkbench.saveFavorite({
+        id: "retained",
+        name: "Retained",
+      })
+      const fixture = createModelListData()
+      mockUseModelListData.mockReturnValue({
+        ...fixture,
+        pricingData: null,
+        totalModels: 0,
+      })
+      const online = vi
+        .spyOn(navigator, "onLine", "get")
+        .mockReturnValue(connection === "online")
+      const { unmount } = render(<ModelList />)
+      try {
+        await user.click(
+          await screen.findByRole("button", { name: /Favorite models/ }),
+        )
+        await user.click(
+          await screen.findByRole("button", {
+            name: connection === "online" ? "Retry" : "Retry online",
+          }),
+        )
+        if (connection === "online")
+          expect(fixture.loadPricingData).toHaveBeenCalledOnce()
+        else {
+          expect(fixture.refreshAllAccountsPricingData).toHaveBeenCalledOnce()
+          expect(fixture.setSelectedSourceValue).toHaveBeenCalledWith(
+            ALL_ACCOUNTS_SOURCE_VALUE,
+          )
+        }
+        expect(screen.getByRole("heading", { name: "Retained" })).toBeVisible()
+      } finally {
+        unmount()
+        online.mockRestore()
+        await modelListWorkbench.removeFavorite("retained")
+      }
+    },
+  )
+
+  it("retries the chosen key catalog when its inventory is already available", async () => {
+    const user = userEvent.setup()
+    const fixture = createModelListData()
+    const loadCatalog = vi.fn()
+    const loadRuntimeKeys = vi.fn()
+    mockUseModelListData.mockReturnValue({
+      ...fixture,
+      pricingData: null,
+      totalModels: 0,
+      accountFallback: {
+        isAvailable: true,
+        isActive: false,
+        statusScope: "runtime-key",
+        hasLoadedRuntimeKeys: true,
+        runtimeKeys: [{ id: "chosen", label: "Chosen" }],
+        selectedRuntimeKeyId: "chosen",
+        loadCatalog,
+        loadRuntimeKeys,
+      },
+    })
+    await modelListWorkbench.saveFavorite({ id: "retained", name: "Retained" })
+    const { unmount } = render(<ModelList />)
+    try {
+      await user.click(
+        await screen.findByRole("button", { name: /Favorite models/ }),
+      )
+      await user.click(await screen.findByRole("button", { name: "Retry" }))
+      expect(loadCatalog).toHaveBeenCalledExactlyOnceWith()
+      expect(loadRuntimeKeys).not.toHaveBeenCalled()
+      expect(fixture.loadPricingData).not.toHaveBeenCalled()
+    } finally {
+      unmount()
+      await modelListWorkbench.removeFavorite("retained")
+    }
+  })
+
+  it("offers all-account recovery after locating a missing favorite", async () => {
+    const user = userEvent.setup()
+    const fixture = {
+      ...createModelListData(),
+      searchTerm: "missing",
+      filteredModels: [],
+    }
+    mockUseModelListData.mockReturnValue(fixture)
+    await modelListWorkbench.saveFavorite({ id: "missing", name: "Missing" })
+    const { unmount } = render(<ModelList />)
+    try {
+      await user.click(
+        await screen.findByRole("button", { name: /Favorite models/ }),
+      )
+      await user.click(
+        screen.getByRole("button", { name: "View in Model List" }),
+      )
+      await user.click(screen.getByRole("button", { name: "All accounts" }))
+      expect(fixture.setSelectedSourceValue).toHaveBeenCalledWith(
+        ALL_ACCOUNTS_SOURCE_VALUE,
+      )
+    } finally {
+      unmount()
+      await modelListWorkbench.removeFavorite("missing")
+    }
+  })
+
   it("offers support in the header when an account cannot provide a catalog", () => {
     mockUseModelListData.mockReturnValue({
       ...createModelListData(),
@@ -731,37 +890,41 @@ describe("ModelList", () => {
     expect(fixture.setAllAccountsFilterAccountIds).toHaveBeenCalledWith([])
   })
 
-  it("opens a favorite test even when the catalog is filtered to a different model", async () => {
-    const user = userEvent.setup()
-    await modelListWorkbench.saveFavorite({
-      id: "favorite-a",
-      name: "Favorite A",
-    })
-    const item = (model_name: string) =>
-      withKnownGroupContexts({
-        model: { model_name },
-        source: ACCOUNT_SOURCE,
-        calculatedPrice: {},
+  it.each([true, false])(
+    "opens a favorite test independently of the catalog results (loaded=%s)",
+    async (loaded) => {
+      const user = userEvent.setup()
+      await modelListWorkbench.saveFavorite({
+        id: "favorite-a",
+        name: "Favorite A",
       })
-    mockUseModelListData.mockReturnValue({
-      ...createModelListData(),
-      filteredModels: [item("other-b")],
-      favoriteModels: [item("favorite-a"), item("other-b")],
-      favoriteRefreshModels: [item("favorite-a"), item("other-b")],
-    })
-    try {
-      render(<ModelList />)
-      await user.click(
-        await screen.findByRole("button", { name: /Favorite models/ }),
-      )
-      await user.click(
-        await screen.findByRole("button", { name: "Test model" }),
-      )
-      expect(await screen.findByTestId("batch-verify-dialog")).toBeVisible()
-    } finally {
-      await modelListWorkbench.removeFavorite("favorite-a")
-    }
-  })
+      const item = (model_name: string) =>
+        withKnownGroupContexts({
+          model: { model_name },
+          source: ACCOUNT_SOURCE,
+          calculatedPrice: {},
+        })
+      mockUseModelListData.mockReturnValue({
+        ...createModelListData(),
+        filteredModels: [item("other-b")],
+        favoriteModels: [item("favorite-a"), item("other-b")],
+        favoriteRefreshModels: [item("favorite-a"), item("other-b")],
+        ...(!loaded ? { pricingData: null, totalModels: 0 } : {}),
+      })
+      try {
+        render(<ModelList />)
+        await user.click(
+          await screen.findByRole("button", { name: /Favorite models/ }),
+        )
+        await user.click(
+          await screen.findByRole("button", { name: "Test model" }),
+        )
+        expect(await screen.findByTestId("batch-verify-dialog")).toBeVisible()
+      } finally {
+        await modelListWorkbench.removeFavorite("favorite-a")
+      }
+    },
+  )
 
   it("adds and removes the displayed model with its favorite toggle", async () => {
     const user = userEvent.setup()
@@ -822,48 +985,95 @@ describe("ModelList", () => {
     }
   })
 
-  it("removes a favorite from the workbench and restores it with undo", async () => {
+  it("starts a related catalog search when a saved favorite has no current match", async () => {
     const user = userEvent.setup()
-    await modelListWorkbench.saveFavorite({
-      id: "gpt-test",
-      name: "GPT Test",
-    })
-    const model = withKnownGroupContexts({
-      model: { model_name: "gpt-test" },
-      source: ACCOUNT_SOURCE,
-      calculatedPrice: {},
-    })
+    const fixture = createModelListData()
     mockUseModelListData.mockReturnValue({
-      ...createModelListData(),
-      favoriteModels: [model],
-      favoriteRefreshModels: [model],
+      ...fixture,
+      filteredModels: [],
+      favoriteModels: [],
+      favoriteRefreshModels: [],
+    })
+    await modelListWorkbench.saveFavorite({
+      id: "vendor:model/legacy",
+      name: "Legacy",
     })
     try {
       render(<ModelList />)
       await user.click(
-        await screen.findByRole("button", { name: /Favorite models/ }),
+        await screen.findByRole("button", { name: "Favorite models 1" }),
       )
-      await user.click(screen.getByRole("button", { name: "More" }))
       await user.click(
-        screen.getByRole("menuitem", { name: "Remove from favorites" }),
+        screen.getByRole("button", {
+          name: "Find similar models in catalog",
+        }),
       )
-      await waitFor(async () =>
-        expect((await modelListWorkbench.read()).favorites).toEqual([]),
-      )
-      const notificationOptions = toastInfoMock.mock.calls.at(-1)?.[1] as
-        { action?: { onClick?: () => void | Promise<void> } } | undefined
-      await act(async () => {
-        await notificationOptions?.action?.onClick?.()
-      })
-      await waitFor(async () =>
-        expect((await modelListWorkbench.read()).favorites).toEqual([
-          { id: "gpt-test", name: "GPT Test" },
-        ]),
+      expect(fixture.setSearchTerm).toHaveBeenCalledWith("vendor:model")
+      expect(fixture.setSelectedProvider).toHaveBeenCalledWith(
+        MODEL_VENDOR_FILTER_VALUES.All,
       )
     } finally {
-      await modelListWorkbench.removeFavorite("gpt-test")
+      await modelListWorkbench.removeFavorite("vendor:model/legacy")
     }
   })
+
+  it.each([false, true])(
+    "restores a removed favorite with undo (retry=%s)",
+    async (retry) => {
+      const user = userEvent.setup()
+      await modelListWorkbench.saveFavorite({
+        id: "gpt-test",
+        name: "GPT Test",
+      })
+      const model = withKnownGroupContexts({
+        model: { model_name: "gpt-test" },
+        source: ACCOUNT_SOURCE,
+        calculatedPrice: {},
+      })
+      mockUseModelListData.mockReturnValue({
+        ...createModelListData(),
+        favoriteModels: [model],
+        favoriteRefreshModels: [model],
+      })
+      const addFavorites = vi.spyOn(modelListWorkbench, "addFavorites")
+      try {
+        render(<ModelList />)
+        await user.click(
+          await screen.findByRole("button", { name: /Favorite models/ }),
+        )
+        await user.click(screen.getByRole("button", { name: "More" }))
+        await user.click(
+          screen.getByRole("menuitem", { name: "Remove from favorites" }),
+        )
+        await waitFor(async () =>
+          expect((await modelListWorkbench.read()).favorites).toEqual([]),
+        )
+        const notificationOptions = toastInfoMock.mock.calls.at(-1)?.[1] as
+          { action?: { onClick?: () => void | Promise<void> } } | undefined
+        if (retry) {
+          addFavorites.mockRejectedValueOnce(new Error("storage unavailable"))
+          await act(async () => {
+            await notificationOptions?.action?.onClick?.()
+          })
+          expect(toastErrorMock).toHaveBeenCalledWith(
+            modelListResource.favorites.saveFailed,
+          )
+          expect((await modelListWorkbench.read()).favorites).toEqual([])
+        }
+        await act(async () => {
+          await notificationOptions?.action?.onClick?.()
+        })
+        await waitFor(async () =>
+          expect((await modelListWorkbench.read()).favorites).toEqual([
+            { id: "gpt-test", name: "GPT Test" },
+          ]),
+        )
+      } finally {
+        addFavorites.mockRestore()
+        await modelListWorkbench.removeFavorite("gpt-test")
+      }
+    },
+  )
 
   it("saves a summary from completed favorite test outcomes", async () => {
     const user = userEvent.setup()
@@ -1541,11 +1751,16 @@ describe("ModelList", () => {
       await user.type(dialog.getByLabelText("Model ID"), "alp")
       await user.click(dialog.getByRole("button", { name: /alpha/ }))
       expect(dialog.getByLabelText("Model ID")).toHaveValue("alpha")
+      await user.type(dialog.getByLabelText("Vendor"), "Example")
       await user.click(
         dialog.getByRole("tab", { name: "Choose from Model List" }),
       )
-      expect(dialog.getAllByRole("checkbox")).toHaveLength(2)
+      await user.type(dialog.getByRole("searchbox"), "alpha")
+      expect(dialog.getAllByRole("checkbox")).toHaveLength(1)
       await user.click(dialog.getByRole("checkbox", { name: /alpha/ }))
+      await user.clear(dialog.getByRole("searchbox"))
+      await user.click(dialog.getByRole("checkbox", { name: /beta/ }))
+      await user.click(dialog.getByRole("checkbox", { name: /beta/ }))
       await user.click(dialog.getByRole("checkbox", { name: /beta/ }))
       await user.click(
         dialog.getByRole("button", { name: "Add to favorites (2)" }),

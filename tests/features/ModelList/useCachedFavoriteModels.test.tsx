@@ -59,6 +59,57 @@ describe("useCachedFavoriteModels", () => {
     vi.restoreAllMocks()
   })
 
+  it("leaves live models unchanged when no favorite has a cached observation", async () => {
+    const accounts = [
+      buildDisplaySiteData({ id: "north", siteType: SITE_TYPES.NEW_API }),
+    ]
+    const read = vi.spyOn(modelPricingCache, "getEntry").mockResolvedValue(null)
+    const live = [testItem("north", "model")]
+    const { result } = renderHook(() =>
+      useCachedFavoriteModels(
+        true,
+        accounts,
+        new Set(["model"]),
+        (id) => id,
+        filters,
+        live,
+      ),
+    )
+    await waitFor(() => expect(read).toHaveBeenCalledOnce())
+    expect(result.current).toBe(live)
+    expect(
+      useFilteredModelsMock.mock.calls.at(-1)?.[0].pricingContexts,
+    ).toEqual([])
+  })
+
+  it("deduplicates shared provider observations and drops cached non-favorite rows", async () => {
+    const accounts = [
+      buildDisplaySiteData({ id: "first", siteType: SITE_TYPES.OPENROUTER }),
+      buildDisplaySiteData({ id: "second", siteType: SITE_TYPES.OPENROUTER }),
+    ]
+    vi.spyOn(modelPricingCache, "getEntry").mockResolvedValue({
+      pricing: pricing(["other-model"]),
+      lastUpdated: 123,
+    })
+    renderHook(() =>
+      useCachedFavoriteModels(
+        true,
+        accounts,
+        new Set(["favorite"]),
+        (id) => id,
+        filters,
+        [],
+      ),
+    )
+    await waitFor(() =>
+      expect(modelPricingCache.getEntry).toHaveBeenCalledTimes(2),
+    )
+    await act(async () => {})
+    expect(
+      useFilteredModelsMock.mock.calls.at(-1)?.[0].pricingContexts,
+    ).toEqual([])
+  })
+
   it("reads admitted direct-pricing cache, filters it to favorites, and merges unique sources", async () => {
     const account = buildDisplaySiteData({
       id: "north",

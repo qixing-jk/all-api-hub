@@ -24,6 +24,34 @@ function fallback(
 }
 
 describe("getFavoriteCatalogRecovery", () => {
+  it("omits a primary retry for an inactive account source without a failed key", () => {
+    const result = getFavoriteCatalogRecovery({
+      t: testI18n.getFixedT("en", "modelList"),
+      accountFallback: fallback(),
+      primarySource: { kind: PRIMARY_SOURCE_KINDS.Account, label: "Account" },
+      hasModelData: false,
+      hasRetainedError: false,
+      needsLogin: false,
+      isAllAccountsScope: false,
+    })
+    expect(result.getRecovery()).toBeUndefined()
+  })
+
+  it("offers the primary plaza retry without inventing a failed key", () => {
+    const accountFallback = fallback()
+    const result = getFavoriteCatalogRecovery({
+      t: testI18n.getFixedT("en", "modelList"),
+      accountFallback,
+      primarySource: { kind: PRIMARY_SOURCE_KINDS.Plaza, label: "Plaza" },
+      hasModelData: false,
+      hasRetainedError: false,
+      needsLogin: false,
+      isAllAccountsScope: false,
+    })
+    expect(result.getRecovery()?.retry).toBe(accountFallback.retryPrimary)
+    expect(result.getRecovery()?.retryKey).toBeUndefined()
+  })
+
   it("asks for key selection when a key-only catalog has multiple choices", () => {
     const accountFallback = fallback()
     const recovery = getFavoriteCatalogRecovery({
@@ -98,20 +126,35 @@ describe("getFavoriteCatalogRecovery", () => {
     const source = { kind: PRIMARY_SOURCE_KINDS.None }
     expect(
       getFavoriteCatalogRecovery({
-        t, accountFallback: fallback({ runtimeKeyLoadErrorMessage: "failed" }),
-        primarySource: source, hasModelData: false, hasRetainedError: false, needsLogin: false, isAllAccountsScope: false,
+        t,
+        accountFallback: fallback({ runtimeKeyLoadErrorMessage: "failed" }),
+        primarySource: source,
+        hasModelData: false,
+        hasRetainedError: false,
+        needsLogin: false,
+        isAllAccountsScope: false,
       }).getFailureMessage(),
     ).toBe(t("status.fallback.loadKeysFailedFallback"))
     expect(
       getFavoriteCatalogRecovery({
-        t, accountFallback: fallback({ catalogLoadErrorMessage: "failed" }),
-        primarySource: source, hasModelData: false, hasRetainedError: false, needsLogin: false, isAllAccountsScope: false,
+        t,
+        accountFallback: fallback({ catalogLoadErrorMessage: "failed" }),
+        primarySource: source,
+        hasModelData: false,
+        hasRetainedError: false,
+        needsLogin: false,
+        isAllAccountsScope: false,
       }).getFailureMessage(),
     ).toBe(t("status.fallback.catalogLoadFailedTitle"))
     expect(
       getFavoriteCatalogRecovery({
-        t, accountFallback: fallback({ runtimeKeys: [] }),
-        primarySource: { kind: PRIMARY_SOURCE_KINDS.None }, hasModelData: false, hasRetainedError: false, needsLogin: false, isAllAccountsScope: false,
+        t,
+        accountFallback: fallback({ runtimeKeys: [] }),
+        primarySource: { kind: PRIMARY_SOURCE_KINDS.None },
+        hasModelData: false,
+        hasRetainedError: false,
+        needsLogin: false,
+        isAllAccountsScope: false,
       }).getFailureMessage(),
     ).toBe(t("status.fallback.noKeysTitle"))
   })

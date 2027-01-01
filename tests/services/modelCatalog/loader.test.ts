@@ -6,6 +6,7 @@ import { createModelPricingQueryKey } from "~/features/ModelList/catalog/modelDa
 import { MODEL_LIST_QUERY_KEYS } from "~/features/ModelList/catalog/modelDataStates"
 import {
   createModelPricingCacheKey,
+  loadAccountCatalogModelSource,
   loadAccountModelCatalog,
   loadAccountModelCatalogForModel,
 } from "~/services/modelCatalog/loader"
@@ -22,6 +23,13 @@ vi.mock("~/services/models/modelPricingCache", () => ({
 }))
 
 describe("account catalog loader", () => {
+  it("rejects account catalog loading when no supported source route exists", async () => {
+    const account = buildDisplaySiteData({ siteType: SITE_TYPES.VO_API })
+    await expect(
+      loadAccountCatalogModelSource({ account, modelId: "gpt-4o" }),
+    ).rejects.toMatchObject({ code: expect.any(String) })
+  })
+
   it("loads only a requested model through the model-scoped pricing capability", async () => {
     const account = buildDisplaySiteData({ siteType: SITE_TYPES.NEW_API })
     const scopedPricing = {

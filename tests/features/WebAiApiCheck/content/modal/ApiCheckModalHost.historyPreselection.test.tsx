@@ -63,7 +63,7 @@ async function confirmHistory(user: User, name: string) {
   const list = await screen.findByRole("list", {
     name: "webAiApiCheck:modal.history.label",
   })
-  await user.click(within(list).getByRole("button", { name }))
+  await user.click(await within(list).findByRole("button", { name }))
 }
 
 function mockHistory(initial: WebAiApiCheckBaseUrlSuggestion[] = []) {
@@ -148,9 +148,7 @@ describe("web API check history preselection", () => {
         ? [history, candidate]
         : [candidate, history]) {
         await pick()
-        await waitFor(() => expect(address()).toHaveValue(b), {
-          timeout: 3000,
-        })
+        expect(address()).toHaveValue(b)
         expect.soft(protocol().textContent).toBe("OpenAI-compatible")
       }
     },
@@ -616,4 +614,3 @@ describe("web API check history preselection", () => {
     ])
   })
 })
-

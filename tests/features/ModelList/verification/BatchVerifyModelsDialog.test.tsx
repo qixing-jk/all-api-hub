@@ -509,6 +509,65 @@ describe("BatchVerifyModelsDialog", () => {
     )
   })
 
+  it.each([true, false])(
+    "previews a compatible favorite key with account selection=%s",
+    async (chooseFrom) => {
+      const user = userEvent.setup()
+      mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([
+        buildNewApiRuntimeKey(
+          account,
+          buildNewApiToken({ id: 7, name: "Key Seven", key: "secret-7" }),
+        ),
+        buildNewApiRuntimeKey(
+          account,
+          buildNewApiToken({ id: 8, name: "Key Eight", key: "secret-8" }),
+        ),
+      ])
+      const source = { kind: "account", account } as const
+      const key = "favorite:compatible"
+      renderDialog([
+        {
+          key,
+          modelId: "gpt-4o",
+          enableGroups: null,
+          source,
+          favorite: {
+            offerId: "account:acc-1:",
+            ...(chooseFrom ? { chooseFrom: [source] } : {}),
+          },
+        },
+      ])
+      if (chooseFrom) {
+        const picker = await screen.findByRole("combobox", {
+          name: "modelList:favorites.chooseAccountKey",
+        })
+        expect(
+          screen.getByTestId(getBatchVerifyModelCheckboxTestId(key)),
+        ).not.toBeChecked()
+        await user.click(picker)
+        await user.click(
+          screen.getByRole("option", { name: "Account One · Key Seven" }),
+        )
+        expect(
+          screen.getByTestId(getBatchVerifyModelCheckboxTestId(key)),
+        ).toBeChecked()
+        await user.click(picker)
+        await user.click(
+          screen.getByRole("option", { name: "Account One · Key Eight" }),
+        )
+        expect(picker).toHaveTextContent("Key Eight")
+      } else {
+        expect(
+          await screen.findByText("modelList:batchVerify.runtimeKeyUsed"),
+        ).toBeVisible()
+        expect(
+          screen.getByTestId(getBatchVerifyModelCheckboxTestId(key)),
+        ).toBeChecked()
+      }
+      expect(mockRunApiVerificationProbe).not.toHaveBeenCalled()
+    },
+  )
+
   it("reports an unavailable favorite key inventory", async () => {
     mockFetchDisplayAccountRuntimeKeys.mockRejectedValue(new Error("offline"))
     const source = { kind: "account", account } as const

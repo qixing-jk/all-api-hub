@@ -33,6 +33,101 @@ function catalog(overrides: Partial<FavoriteCatalog> = {}): FavoriteCatalog {
 }
 
 describe("FavoriteCatalogBar", () => {
+  it.each(["all", "account:north"])(
+    "keeps login and public fallback recovery visible for %s",
+    (selectedSourceValue) => {
+      const account = {
+        id: "north",
+        name: "Northstar",
+        siteType: "new-api",
+        baseUrl: "https://north.example.com",
+      } as unknown as NonNullable<FavoriteCatalog["expiredAccounts"]>[number]
+      render(
+        <FavoriteCatalogBar
+          catalog={catalog({
+            accounts: [account],
+            selectedSourceValue,
+            expiredAccounts: [account],
+            providerCatalogFallbackAccounts: [account],
+          })}
+          isOnline
+          isLoading={false}
+          isRefreshing={false}
+          hasModelData
+          onRetry={vi.fn()}
+        />,
+      )
+      expect(
+        screen.getByRole("link", {
+          name: new RegExp(modelList.status.siteLogin),
+        }),
+      ).toHaveAttribute("href", "https://north.example.com/login")
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        modelList.status.authenticationExpiredTitle,
+      )
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        selectedSourceValue === "all"
+          ? modelList.providerCatalogFallbackNotice.allAccountsDescription
+          : modelList.providerCatalogFallbackNotice.description,
+      )
+    },
+  )
+
+  it("retries saved account and credential reads independently", async () => {
+    const user = userEvent.setup()
+    const retryInitialAccountRead = vi.fn()
+    const retryProfileRead = vi.fn()
+    render(
+      <FavoriteCatalogBar
+        catalog={catalog({
+          accounts: [],
+          selectedSourceValue: "",
+          retryInitialAccountRead,
+          retryProfileRead,
+        })}
+        isOnline
+        isLoading={false}
+        isRefreshing={false}
+        hasModelData={false}
+        onRetry={vi.fn()}
+      />,
+    )
+    await user.click(screen.getByRole("button", { name: "Reload accounts" }))
+    await user.click(screen.getByRole("button", { name: "Reload credentials" }))
+    expect(retryInitialAccountRead).toHaveBeenCalledOnce()
+    expect(retryProfileRead).toHaveBeenCalledOnce()
+    expect(
+      screen.queryByRole("button", { name: "Load all accounts" }),
+    ).not.toBeInTheDocument()
+  })
+
+  it("distinguishes refreshing from loading and names an unknown selected source", () => {
+    const props = {
+      catalog: catalog({ selectedSourceValue: "missing" }),
+      isOnline: true,
+      isLoading: false,
+      isRefreshing: true,
+      hasModelData: true,
+      onRetry: vi.fn(),
+      onDismiss: vi.fn(),
+      onShowSources: vi.fn(),
+    }
+    const { rerender } = render(<FavoriteCatalogBar {...props} />)
+    expect(screen.getByRole("status")).toHaveTextContent(
+      common.status.refreshing,
+    )
+    rerender(
+      <FavoriteCatalogBar
+        {...props}
+        isRefreshing={false}
+        onDismiss={undefined}
+      />,
+    )
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Viewing source: Unknown source",
+    )
+  })
+
   it("dismisses a selected source panel without changing the catalog", async () => {
     const user = userEvent.setup()
     const onDismiss = vi.fn()
@@ -70,6 +165,43 @@ describe("FavoriteCatalogBar", () => {
 
     await user.click(screen.getByRole("button", { name: "Retry" }))
     expect(onRetry).toHaveBeenCalledOnce()
+  })
+
+  it("offers to reload runtime keys when the selected fallback failed to load them", async () => {
+    const user = userEvent.setup()
+    const loadRuntimeKeys = vi.fn()
+    render(
+      <FavoriteCatalogBar
+        catalog={catalog({
+          keyChoice: {
+            isAvailable: true,
+            isActive: false,
+            statusScope: "runtime-key",
+            runtimeKeys: [],
+            selectedRuntimeKeyId: null,
+            setSelectedRuntimeKeyId: vi.fn(),
+            isLoadingRuntimeKeys: false,
+            hasLoadedRuntimeKeys: true,
+            runtimeKeyLoadErrorMessage: "offline",
+            catalogLoadErrorMessage: null,
+            isLoadingCatalog: false,
+            activeRuntimeKeyName: null,
+            loadRuntimeKeys,
+            loadCatalog: vi.fn(),
+          },
+          selectedSourceValue: "account:north",
+          totalModels: 0,
+        })}
+        isOnline
+        isLoading={false}
+        isRefreshing={false}
+        hasModelData={false}
+        onRetry={vi.fn()}
+      />,
+    )
+
+    await user.click(screen.getByRole("button", { name: "Reload keys" }))
+    expect(loadRuntimeKeys).toHaveBeenCalledOnce()
   })
 
   it("offers an online retry without hiding the favorite list", async () => {

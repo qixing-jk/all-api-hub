@@ -35,4 +35,19 @@ describe("useModelSourceSelect", () => {
       toProfileSourceValue("profile"),
     )
   })
+
+  it("records unknown analytics source values without changing the selection contract", () => {
+    const setSelectedSourceValue = vi.fn()
+    const { result } = renderHook(() =>
+      useModelSourceSelect({
+        selectedSourceValue: "unknown-source",
+        setSelectedSourceValue,
+        accounts: [],
+        profiles: [],
+      }),
+    )
+
+    result.current.onChange("unknown-source")
+    expect(setSelectedSourceValue).toHaveBeenCalledWith("unknown-source")
+  })
 })

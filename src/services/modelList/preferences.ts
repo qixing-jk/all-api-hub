@@ -39,25 +39,6 @@ export async function setFavoriteModelId(
   })
 }
 
-/** Append only new identities and return the IDs inserted by this operation. */
-export async function appendFavoriteIds(
-  ids: string[],
-  identity: (id: string) => string,
-) {
-  const added = new Set<string>()
-  await updateFavoriteIds((current) => {
-    const existing = new Set(current.map((id) => identity(id.trim())))
-    for (const id of ids) {
-      const key = identity(id)
-      if (existing.has(key)) continue
-      existing.add(key)
-      added.add(id)
-    }
-    return [...current, ...added]
-  })
-  return added
-}
-
 /**
  * Prepare the replacement under the same preferences lock as every other ID write.
  * The workbench commits both records together so observers never see a half-renamed item.
@@ -92,7 +73,9 @@ async function updateFavoriteIds(update: (ids: string[]) => string[]) {
 /** Hold the lock through the caller's single or combined write. */
 function withUpdatedFavoriteIds<T>(
   update: (ids: string[]) => string[],
-  commit: (preferences: Record<string, unknown>) => Promise<T>,
+  commit: (
+    preferences: Record<string, unknown> & { favoriteModelIds: string[] },
+  ) => Promise<T>,
 ) {
   const storage = new Storage({ area: "local" })
   return withExtensionStorageWriteLock(
@@ -112,6 +95,16 @@ function withUpdatedFavoriteIds<T>(
       return commit(next)
     },
   )
+}
+
+/** Coordinate dependent favorite metadata with a preferences-ID update. */
+export function withFavoriteIdsUpdate<T>(
+  update: (ids: string[]) => string[],
+  commit: (
+    preferences: Record<string, unknown> & { favoriteModelIds: string[] },
+  ) => Promise<T>,
+) {
+  return withUpdatedFavoriteIds(update, commit)
 }
 
 /** Listens for favorites changed by another extension context. */

@@ -54,7 +54,47 @@ function renderRefreshHook(
 }
 
 describe("useFavoriteRefreshes", () => {
-  beforeEach(() => loadModelSource.mockReset())
+  beforeEach(() => {
+    loadModelSource.mockReset()
+  })
+
+  it("retains the account source identity after a thrown model refresh", async () => {
+    const account = buildDisplaySiteData({
+      id: "north",
+      siteType: SITE_TYPES.NEW_API,
+    })
+    const previous = context(account, "north")
+    delete previous.sourceIdentity
+    loadModelSource.mockRejectedValue(new Error("offline"))
+    const { result } = renderRefreshHook(
+      [account],
+      [{ data: { contexts: [previous] } }],
+    )
+    await act(async () => {
+      const outcome = await result.current.refreshModelPricingData!(
+        "gpt-4o",
+        (id) => id,
+      )
+      expect(outcome.failedSourceIds).toEqual(["north"])
+      expect(outcome.successfulSourceIds).toEqual([])
+    })
+  })
+
+  it("reports an attempted source even when a thrown refresh has no cached quote", async () => {
+    const account = buildDisplaySiteData({
+      id: "north",
+      siteType: SITE_TYPES.NEW_API,
+    })
+    loadModelSource.mockRejectedValue(new Error("offline"))
+    const { result } = renderRefreshHook([account])
+    await act(async () => {
+      const outcome = await result.current.refreshModelPricingData!(
+        "gpt-4o",
+        (id) => id,
+      )
+      expect(outcome.failedSourceIds).toEqual(["north"])
+    })
+  })
 
   it("turns an empty successful model response into a failed source outcome", async () => {
     const account = buildDisplaySiteData({

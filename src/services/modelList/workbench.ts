@@ -7,11 +7,11 @@ import {
 } from "~/services/core/storageKeys"
 import { withExtensionStorageWriteLock } from "~/services/core/storageWriteLock"
 import {
-  appendFavoriteIds,
   readFavoriteModelIds,
   setFavoriteModelId,
   subscribeFavoriteModelIds,
   withFavoriteIdReplacement,
+  withFavoriteIdsUpdate,
 } from "~/services/modelList/preferences"
 import { onStorageChanged } from "~/utils/browser/storage"
 
@@ -251,6 +251,44 @@ function mutate(
   )
 }
 
+/** Commit preference IDs and their metadata in a single storage operation. */
+function mutateFavorites(
+  update: (
+    ids: string[],
+    current: WorkbenchStorage,
+  ) => {
+    favoriteModelIds: string[]
+    details: Map<string, FavoriteModelIndexEntry>
+  },
+) {
+  return withExtensionStorageWriteLock(STORAGE_LOCKS.MODEL_LIST_WORKBENCH, () =>
+    withFavoriteIdsUpdate(
+      (ids) => ids,
+      async (preferences) => {
+        const current = await readStored()
+        const { favoriteModelIds, details } = update(
+          preferences.favoriteModelIds,
+          current,
+        )
+        const next = {
+          ...current,
+          favorites: [...new Set(favoriteModelIds.map((id) => id.trim()))].map(
+            (id) => details.get(id) ?? { id, name: id },
+          ),
+        }
+        await storage.setMany({
+          [MODEL_LIST_PREFERENCES_STORAGE_KEY]: {
+            ...preferences,
+            favoriteModelIds,
+          },
+          [MODEL_LIST_WORKBENCH_STORAGE_KEY]: next,
+        })
+        return next
+      },
+    ),
+  )
+}
+
 /** Replaces one model snapshot while retaining every other favorite model. */
 function replaceSnapshot(
   snapshots: FavoriteModelSnapshot[],
@@ -274,18 +312,19 @@ export const modelListWorkbench = {
   ): Promise<ModelListWorkbenchData> {
     const favorite = normalizeFavorite(entry)
     if (!favorite) return this.read()
-    const savedFavoriteId =
-      (await readFavoriteModelIds()).find(
-        (id) => identity(id) === identity(favorite.id),
-      ) ?? favorite.id
-    await setFavoriteModelId(savedFavoriteId, true, identity)
-    return mutate((current) => ({
-      ...current,
-      favorites: [
-        ...current.favorites.filter((item) => item.id !== savedFavoriteId),
-        { ...favorite, id: savedFavoriteId },
-      ],
-    }))
+    return mutateFavorites((ids, current) => {
+      const savedId =
+        current.favorites.find(
+          (item) => identity(item.id) === identity(favorite.id),
+        )?.id ?? favorite.id
+      const favoriteModelIds = [
+        ...ids.filter((id) => identity(id) !== identity(savedId)),
+        savedId,
+      ]
+      const details = new Map(current.favorites.map((item) => [item.id, item]))
+      details.set(savedId, { ...favorite, id: savedId })
+      return { favoriteModelIds, details }
+    })
   },
 
   /** Add a selection without renaming favorites already saved in another view. */
@@ -298,19 +337,18 @@ export const modelListWorkbench = {
       const favorite = normalizeFavorite(entry)
       if (favorite) incoming.set(favorite.id, favorite)
     }
-    return mutate(async (current) => {
-      const added = await appendFavoriteIds([...incoming.keys()], identity)
-      const favorites = await readFavoriteModelIds()
-      const previous = new Map(
-        current.favorites.map((entry) => [entry.id, entry]),
-      )
-      return {
-        ...current,
-        favorites: favorites.map(
-          (id) =>
-            (added.has(id) ? incoming : previous).get(id) ?? { id, name: id },
-        ),
+    return mutateFavorites((ids, current) => {
+      const existing = new Set(ids.map((id) => identity(id.trim())))
+      const favoriteModelIds = [...ids]
+      const details = new Map(current.favorites.map((item) => [item.id, item]))
+      for (const [id, favorite] of incoming) {
+        const key = identity(id)
+        if (existing.has(key)) continue
+        existing.add(key)
+        favoriteModelIds.push(id)
+        details.set(id, favorite)
       }
+      return { favoriteModelIds, details }
     })
   },
 

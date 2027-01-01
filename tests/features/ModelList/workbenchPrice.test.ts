@@ -6,6 +6,7 @@ import { CURRENCIES, type CURRENCY_TYPES } from "~/constants/money"
 import { SITE_TYPES } from "~/constants/siteType"
 import { MODEL_MANAGEMENT_SOURCE_KINDS } from "~/features/ModelList/catalog/modelManagementSources"
 import { MODEL_LIST_SORT_MODES } from "~/features/ModelList/filtering/sortModes"
+import type { CalculatedModelItem } from "~/features/ModelList/presentation/modelListItems"
 import {
   DEFAULT_MODEL_PRICE_COMPARISON_WEIGHTS,
   MODEL_PRICE_COMPARISON_PRESETS,
@@ -143,6 +144,24 @@ async function seedLegacySquare(first = "Alpha") {
 }
 
 describe("favorite quote comparison", () => {
+  it("retains a profile offer's own name and catalog timestamp", () => {
+    const item = quote("A")
+    item.source = {
+      kind: MODEL_MANAGEMENT_SOURCE_KINDS.PROFILE,
+      value: "profile:profile-one",
+      profile: { id: "profile-one", name: "Profile One" },
+    } as CalculatedModelItem["source"]
+    delete item.sourceIdentity
+    expect(
+      catalogQuote(item, new Map([["profile:profile-one", 123]])),
+    ).toMatchObject({
+      id: "profile:profile-one:a",
+      name: "Profile One",
+      catalogUpdatedAt: 123,
+    })
+    expect(toWorkbenchSourceSnapshot(item)).not.toHaveProperty("accountId")
+  })
+
   beforeEach(async () => {
     await new Storage({ area: "local" }).remove(
       MODEL_LIST_WORKBENCH_STORAGE_KEY,

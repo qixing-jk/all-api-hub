@@ -81,6 +81,26 @@ const createOverviewSnapshot = (
 })
 
 describe("useAccountData enabled slices", () => {
+  it("does not turn a newer successful overview into a failure after an older read rejects", async () => {
+    const oldRead = createDeferred<AccountOverviewSnapshot>()
+    mockGetAccountOverviewSnapshot
+      .mockResolvedValueOnce(createOverviewSnapshot())
+      .mockReturnValueOnce(oldRead.promise)
+      .mockResolvedValueOnce(createOverviewSnapshot())
+    const { result } = renderHook(() => useAccountData())
+    await waitFor(() => expect(result.current.isInitialLoad).toBe(false))
+    const prior = result.current.loadAccountData()
+    await act(async () => {
+      expect(await result.current.loadAccountData()).toBe(true)
+    })
+    await act(async () => {
+      oldRead.reject(new Error("late read failed"))
+      expect(await prior).toBe(false)
+    })
+    expect(result.current.initialLoadFailed).toBe(false)
+    expect(result.current.isInitialLoad).toBe(false)
+  })
+
   it.each(["old first", "new first"])(
     "keeps the newest requested overview (%s)",
     async (order) => {

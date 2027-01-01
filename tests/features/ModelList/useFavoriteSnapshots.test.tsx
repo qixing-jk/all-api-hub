@@ -57,8 +57,11 @@ describe("useFavoriteSnapshots", () => {
     )
 
     await waitFor(() => expect(state.saveSnapshot).toHaveBeenCalledOnce())
-    rerender(props)
-    expect(state.saveSnapshot).toHaveBeenCalledOnce()
+    rerender({
+      ...props,
+      favoriteRefreshModels: [...props.favoriteRefreshModels],
+    })
+    await waitFor(() => expect(state.saveSnapshot).toHaveBeenCalledOnce())
     expect(state.saveSnapshot).toHaveBeenCalledWith({
       modelId: "gpt-4o",
       sources: [
@@ -269,6 +272,30 @@ describe("useFavoriteSnapshots", () => {
     })
     expect(result.current.isRefreshing).toBe(false)
     expect(state.applyRefresh).not.toHaveBeenCalled()
+  })
+
+  it("retains a failed source identity when no saved quote can expand it", async () => {
+    const refreshModelPricingData = vi.fn().mockResolvedValue({
+      refreshedAt: 789,
+      successfulSourceIds: [],
+      failedSourceIds: ["new-source"],
+    })
+    const state = workbench()
+    const { result } = renderHook(() =>
+      useFavoriteSnapshots({
+        workbench: state,
+        favoriteRefreshModels: [],
+        catalogTimes: new Map(),
+        refreshModelPricingData,
+        isLoading: false,
+        isOnline: true,
+      }),
+    )
+    await act(async () => result.current.handleRefreshFavorite?.("gpt-4o"))
+    expect(state.applyRefresh).toHaveBeenCalledWith(
+      "gpt-4o",
+      expect.objectContaining({ failedSourceIds: ["new-source"] }),
+    )
   })
 
   it("drops a completed refresh if its favorite was removed meanwhile", async () => {

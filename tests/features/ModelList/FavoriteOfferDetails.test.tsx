@@ -52,6 +52,30 @@ function renderOffers(
 }
 
 describe("FavoriteOfferDetails", () => {
+  it("uses the original-key label when saved runtime and token names are absent", () => {
+    renderOffers({
+      offers: {
+        rows: [
+          { id: "runtime", name: "Runtime", price },
+          { id: "token", name: "Token", price },
+        ],
+        lowest: price,
+        count: 2,
+      },
+      testItems: [
+        {
+          favorite: { offerId: "runtime" },
+          sourceIdentity: { kind: "account-runtime-key" },
+        },
+        {
+          favorite: { offerId: "token" },
+          sourceIdentity: { kind: "account-token" },
+        },
+      ],
+    })
+    expect(screen.getAllByText(/Original key/)).toHaveLength(2)
+  })
+
   it("renders missing sources, reference prices, keys, and stale reasons", () => {
     const rows: WorkbenchSourceSnapshot[] = [
       {
@@ -149,7 +173,10 @@ describe("FavoriteOfferDetails", () => {
       testItems: [
         {
           favorite: { offerId: "account:north:" },
-          sourceIdentity: { kind: "account-runtime-key", runtimeKeyName: "Runtime One" },
+          sourceIdentity: {
+            kind: "account-runtime-key",
+            runtimeKeyName: "Runtime One",
+          },
         },
         {
           favorite: { offerId: "account:south:" },
