@@ -188,6 +188,10 @@ test("model authenticity is opt-in and ties findings to observed signals", async
       slots.startBatch()
       await retry.click()
     }
+    const startFreshCheck = async () => {
+      slots.startBatch()
+      await check.click()
+    }
     const details = detail.getByText("查看详情", { exact: true })
     await check.waitFor({ state: "visible" })
     await expect(detail).toContainText("3 次生成请求")
@@ -204,7 +208,7 @@ test("model authenticity is opt-in and ties findings to observed signals", async
     await context.route(downloads, (route) => route.abort("failed"), {
       times: 2,
     })
-    await check.click()
+    await startFreshCheck()
     await expect(detail.getByRole("alert")).toContainText("无法获取指纹库")
     await expect(detail.getByRole("alert")).toContainText("GitHub")
     await expect(detail.getByRole("alert")).toContainText("未发送生成请求")
@@ -508,7 +512,7 @@ test("model authenticity is opt-in and ties findings to observed signals", async
     await reopen("unknown-private-model")
     bankReads.length = 0
     const before = generations
-    await check.click()
+    await startFreshCheck()
     await expect(detail).toContainText("未发送生成请求")
     await expect(header).toContainText("未收录")
     await expect(detail).not.toContainText("预计发送")
@@ -528,7 +532,7 @@ test("model authenticity is opt-in and ties findings to observed signals", async
     })
     await reopen("gpt-5.5")
     replies = digits.match
-    await check.click()
+    await startFreshCheck()
     await expect(detail).toContainText("更接近 gpt-5.4")
     await expect(header).toContainText("可疑")
     expect(failures).toBe(0)
@@ -541,7 +545,7 @@ test("model authenticity is opt-in and ties findings to observed signals", async
     await page.clock.setFixedTime(new Date(Date.now() + 25 * 3_600_000))
     replies = digits.group
     responseIds = ["synthetic-key-a", "synthetic-key-b"]
-    await check.click()
+    await startFreshCheck()
     await expect(detail).toContainText("更接近 gpt-6-astra / gpt-6.1-sol")
     await expect(header).toContainText("可疑")
     await details.click()
@@ -557,7 +561,7 @@ test("model authenticity is opt-in and ties findings to observed signals", async
     responseIds = ["model-alias", "model-alias"]
     await page.clock.setFixedTime(new Date())
     await reopen("gpt-6.1-sol")
-    await check.click()
+    await startFreshCheck()
     await expect(detail).toContainText("归为一组")
     await expect(detail).not.toContainText("Dubias")
     await capture("group")
