@@ -248,6 +248,7 @@ export function useSiteAnnouncementsWorkspace({
   const availableScopedSites = scopedSites.filter((site) => !site.unavailable)
   const onlyUnsupported =
     availableScopedSites.length > 0 &&
+    !availableScopedSites.some((site) => site.sourceDiscoveryIncomplete) &&
     availableScopedSites.every(
       (site) => site.status === SITE_ANNOUNCEMENT_STATUS.Unsupported,
     )

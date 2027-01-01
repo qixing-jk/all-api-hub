@@ -236,6 +236,8 @@ export interface SiteAnnouncementSiteState {
 /** Read-only projection for the workspace. Historical sources keep their cache. */
 export interface SiteAnnouncementStatusView extends SiteAnnouncementSiteState {
   unavailable?: boolean
+  /** True when account discovery failed and cached statuses are incomplete. */
+  sourceDiscoveryIncomplete?: boolean
 }
 
 export interface SiteAnnouncementIdentityMarker {

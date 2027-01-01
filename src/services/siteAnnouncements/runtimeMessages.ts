@@ -135,7 +135,14 @@ export async function resolveSiteAnnouncementsGetStatusMessage(): Promise<
         return null
       }),
     ])
-    if (!accounts) return { success: true, data: cached }
+    if (!accounts)
+      return {
+        success: true,
+        data: cached.map((state) => ({
+          ...state,
+          sourceDiscoveryIncomplete: true,
+        })),
+      }
     const states = new Map<string, SiteAnnouncementStatusView>(
       cached.map((state) => [state.siteKey, { ...state, unavailable: true }]),
     )

@@ -143,6 +143,57 @@ it("keeps unavailable unsupported sources out of the unsupported-only state", as
   expect(result.current.canRunManualCheck).toBe(true)
 })
 
+it("allows manual recovery when cached unsupported status has incomplete source discovery", async () => {
+  const unsupported = {
+    siteKey: "cached-source",
+    siteName: "Cached source",
+    siteType: "sub2api",
+    baseUrl: "https://example.com",
+    accountId: "cached-account",
+    sourceScope: "account",
+    status: "unsupported",
+    sourceDiscoveryIncomplete: true,
+    records: [],
+  } as SiteAnnouncementStatusView
+  mocks.send.mockImplementation(async (type: string) => ({
+    success: true,
+    data: type === SiteAnnouncementsMessageTypes.GetStatus ? [unsupported] : [],
+  }))
+
+  const { result } = renderHook(() =>
+    useSiteAnnouncementsWorkspace({ pollingEnabled: false }),
+  )
+  await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+  expect(result.current.onlyUnsupported).toBe(false)
+  expect(result.current.canRunManualCheck).toBe(true)
+})
+
+it("suppresses manual checks when a complete inventory is unsupported", async () => {
+  const unsupported = {
+    siteKey: "unsupported-source",
+    siteName: "Unsupported source",
+    siteType: "sub2api",
+    baseUrl: "https://example.com",
+    accountId: "unsupported-account",
+    sourceScope: "account",
+    status: "unsupported",
+    records: [],
+  } as SiteAnnouncementStatusView
+  mocks.send.mockImplementation(async (type: string) => ({
+    success: true,
+    data: type === SiteAnnouncementsMessageTypes.GetStatus ? [unsupported] : [],
+  }))
+
+  const { result } = renderHook(() =>
+    useSiteAnnouncementsWorkspace({ pollingEnabled: false }),
+  )
+  await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+  expect(result.current.onlyUnsupported).toBe(true)
+  expect(result.current.canRunManualCheck).toBe(false)
+})
+
 it("retains the complete selected site scope when grouped source order changes after a check", async () => {
   const source = (siteKey: string, accountId: string) =>
     ({
