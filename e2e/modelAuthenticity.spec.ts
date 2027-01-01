@@ -580,3 +580,114 @@ test("model authenticity is opt-in and ties findings to observed signals", async
     server.close()
   }
 })
+
+test("offers similarity clues after a freely typed unlisted model is rechecked and explored", async ({
+  context,
+  extensionId,
+  extensionDir,
+  page,
+}) => {
+  test.setTimeout(150_000)
+  await stubLlmMetadataIndex(context)
+  await serveFingerprintBanks(context)
+  const customModel = "ghost-model-nonexistent"
+  const catalog = ["gpt-5.4", "gpt-5.5"]
+  const sent: { model?: string; stream?: boolean }[] = []
+  let generations = 0
+  let catalogs = 0
+  const server = http.createServer((request, response) => {
+    if (request.method === "GET") {
+      catalogs++
+      response.setHeader("Content-Type", "application/json")
+      response.end(JSON.stringify({ data: catalog.map((id) => ({ id })) }))
+      return
+    }
+    let body = ""
+    request.on("data", (chunk) => (body += chunk))
+    request.on("end", () => {
+      sent.push(JSON.parse(body) as { model?: string; stream?: boolean })
+      const index = generations++ % 3
+      response.setHeader("Content-Type", "text/event-stream")
+      const event = {
+        model: "model-alias",
+        choices: [
+          {
+            index: 0,
+            delta: { content: digits.match[index] },
+            finish_reason: "stop",
+          },
+        ],
+      }
+      response.end("data: " + JSON.stringify(event) + "\n\ndata: [DONE]\n\n")
+    })
+  })
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+  try {
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await page.setViewportSize(DESKTOP)
+    await forceExtensionLanguage(page, "zh-CN")
+    await seedApiCredentialProfiles(await getServiceWorker(context), [
+      createStoredApiCredentialProfile({
+        id: "identity-unlisted",
+        name: "Model API",
+        baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+        apiKey: "synthetic-key",
+        apiType: "openai-compatible",
+        telemetryConfig: { mode: "disabled" },
+      }),
+    ])
+    await page.goto(
+      `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#${MENU_ITEM_IDS.API_CREDENTIAL_PROFILES}`,
+    )
+    await waitForExtensionRoot(page)
+    await page.getByTestId(IDS.verifyButton).click()
+    const picker = page.getByTestId(IDS.verifyModelId)
+    await expect(picker).toBeVisible()
+    // Type a model ID that neither fingerprint library contains.
+    await picker.click()
+    await page.locator("[cmdk-input]").fill(customModel)
+    await page
+      .getByRole("option", { name: `使用“${customModel}”`, exact: true })
+      .click()
+    await expect(picker).toContainText(customModel)
+    const detail = identityDetail(page)
+    const header = page.getByTestId("verification-active-test")
+    const capture = (name: string) =>
+      captureIdentityPanel(page, extensionDir, name)
+    await page
+      .getByRole("button", { name: "模型真实性检测", exact: true })
+      .click()
+    await expect(detail).toBeVisible()
+    await detail.getByTestId("probe-intro-run-button").click()
+    await expect(detail).toContainText("未发送生成请求")
+    await expect(header).toContainText("未收录")
+    await expect(detail).not.toContainText("预计发送")
+    expect(generations).toBe(0)
+    await capture("unlisted")
+    // Recheck coverage without sending generation requests; it stays unlisted.
+    await detail.getByRole("button", { name: "重新检查覆盖（0 请求）" }).click()
+    await expect(detail).toContainText("未发送生成请求")
+    await expect(header).toContainText("未收录")
+    expect(generations).toBe(0)
+    // Opt into similarity exploration: the typed ID is sent and candidates show.
+    await detail
+      .getByRole("button", { name: "探测相似模型（3 次请求，可能逐次计费）" })
+      .click()
+    await expect.poll(() => generations).toBe(3)
+    await expect(header).toContainText("探索线索")
+    await expect(detail).toContainText("两库均指向 gpt-5.4")
+    await expect(detail).toContainText("Dubias · 候选排名")
+    await expect(detail).toContainText("ModelTrace · 候选排名")
+    await expect(detail.locator("ol li")).toHaveCount(6)
+    expect(sent).toHaveLength(3)
+    for (const body of sent) {
+      expect(body.model).toBe(customModel)
+      expect(body.stream).toBe(true)
+    }
+    await capture("unlisted-explore")
+    expect(catalogs).toBeGreaterThan(0)
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
+})
