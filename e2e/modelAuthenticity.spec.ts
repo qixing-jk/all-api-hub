@@ -18,6 +18,7 @@ import {
 } from "~~/e2e/utils/commonUserFlows"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { createRequestSlotAssigner } from "~~/e2e/utils/requestSlotAssigner"
 import { serveFingerprintBanks } from "~~/e2e/utils/verificationResultContract"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 import { digits } from "~~/tests/services/modelQuality/mockFingerprints"
@@ -83,8 +84,7 @@ test("model authenticity is opt-in and ties findings to observed signals", async
   let failureMessage = ""
   let partialFailure = false
   let failNext = 0
-  let nextSlot = 0
-  const slotByBody = new Map<string, number>()
+  const slots = createRequestSlotAssigner(3)
   const sentBodies: string[] = []
   const failedBodies: string[] = []
 
@@ -103,12 +103,7 @@ test("model authenticity is opt-in and ties findings to observed signals", async
       sentBodies.push(raw)
       // A retried sample reuses its original challenge, so its body maps back
       // to the same sample slot as the first dispatch.
-      let slot = slotByBody.get(raw)
-      if (slot === undefined) {
-        slot = nextSlot
-        nextSlot = (nextSlot + 1) % 3
-        slotByBody.set(raw, slot)
-      }
+      const slot = slots.getSlot(raw)
       if (held) return
       response.statusCode = status
       if (status !== 200 && (failNext > 0 || !partialFailure || slot === 1)) {
@@ -189,6 +184,10 @@ test("model authenticity is opt-in and ties findings to observed signals", async
     expect(generations).toBe(0)
     const check = page.getByRole("button", { name: "开始检测" })
     const retry = page.getByRole("button", { name: "重新检测" })
+    const startFreshBatch = async () => {
+      slots.startBatch()
+      await retry.click()
+    }
     const details = detail.getByText("查看详情", { exact: true })
     await check.waitFor({ state: "visible" })
     await expect(detail).toContainText("3 次生成请求")
@@ -223,7 +222,7 @@ test("model authenticity is opt-in and ties findings to observed signals", async
     await checkRail(RAIL.Danger)
     await capture("unavailable")
     holdAt = 3
-    await retry.click()
+    await startFreshBatch()
     await expect(detail).toContainText("已完成 2/3")
     await expect(detail.getByRole("progressbar")).toHaveAttribute(
       "aria-valuenow",
@@ -239,7 +238,7 @@ test("model authenticity is opt-in and ties findings to observed signals", async
     await page.setViewportSize(DESKTOP)
     await checkRail(RAIL.Neutral)
     await capture("stopped")
-    await retry.click()
+    await startFreshBatch()
     await expect(detail.getByText("未发现明显偏差")).toBeVisible()
     await expect(detail.getByText("model-alias")).not.toBeVisible()
     await expect(header).toContainText("已完成")
@@ -297,7 +296,7 @@ test("model authenticity is opt-in and ties findings to observed signals", async
       responseIds = name === "partial" ? [] : ["model-alias", "model-alias"]
       replies = fixture
       const before = generations
-      await retry.click()
+      await startFreshBatch()
       await expect(detail).toContainText(summary)
       // A non-numeric reply is unusable, so a 0/3 batch needs a retry instead
       // of an inconclusive verdict in the header.
@@ -346,7 +345,7 @@ test("model authenticity is opt-in and ties findings to observed signals", async
       failureMessage = message
       status = code
       const before = generations
-      await retry.click()
+      await startFreshBatch()
       await expect.poll(() => generations).toBe(before + 3)
       await expect(retry).toBeEnabled()
       await expect(detail.getByRole("alert")).toContainText(reason)
@@ -413,7 +412,7 @@ test("model authenticity is opt-in and ties findings to observed signals", async
     replies = digits.match
     const beforeMixed = generations
     const failedBeforeMixed = failedBodies.length
-    await retry.click()
+    await startFreshBatch()
     await expect(detail.getByText("HTTP 200", { exact: true })).toHaveCount(2)
     await expect(detail.getByText("HTTP 429", { exact: true })).toBeVisible()
     await expect(details).toBeVisible()
