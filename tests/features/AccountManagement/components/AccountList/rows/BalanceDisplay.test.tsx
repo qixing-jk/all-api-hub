@@ -2815,6 +2815,10 @@ describe("BalanceDisplay", () => {
   ] as const)(
     "renders provider usage and subscription details when account data exposes them (%s)",
     (locale, formattedTokens) => {
+      vi.setSystemTime(new Date("2026-07-15T12:00:00.000Z"))
+      onTestFinished(() => {
+        vi.useRealTimers()
+      })
       mockDefaultNumberFormatLocale(locale)
       render(
         <BalanceDisplay
