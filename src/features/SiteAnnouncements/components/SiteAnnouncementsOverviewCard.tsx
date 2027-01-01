@@ -3,13 +3,14 @@ import { useTranslation } from "react-i18next"
 
 import { Card, CardContent, SearchableSelect } from "~/components/ui"
 import { cn } from "~/lib/utils"
+import type { SiteAnnouncementSiteState } from "~/types/siteAnnouncements"
 
 import {
   ALL_ANNOUNCEMENT_SITES,
   ANNOUNCEMENT_READ_FILTERS,
   type UnreadFilter,
 } from "../types"
-import type { SiteAnnouncementSiteOption } from "../utils"
+import { announcementHost, type SiteAnnouncementSiteOption } from "../utils"
 
 const ANNOUNCEMENT_STAT_TONES = {
   Primary: "primary",
@@ -20,6 +21,7 @@ interface SiteAnnouncementsOverviewCardProps {
   siteKey: string
   unreadFilter: UnreadFilter
   siteOptions: SiteAnnouncementSiteOption[]
+  status?: SiteAnnouncementSiteState[]
   /**
    * The unscoped total across every site, used for the "All sites" row so its
    * count stays the sum of the per-site counts below it.
@@ -39,6 +41,7 @@ export function SiteAnnouncementsOverviewCard({
   siteKey,
   unreadFilter,
   siteOptions,
+  status = [],
   allSitesCount,
   totalCount,
   unreadCount,
@@ -46,6 +49,27 @@ export function SiteAnnouncementsOverviewCard({
   onUnreadFilterChange,
 }: SiteAnnouncementsOverviewCardProps) {
   const { t } = useTranslation("siteAnnouncements")
+
+  const byKey = new Map(status.map((site) => [site.siteKey, site]))
+  const labelFor = (option: SiteAnnouncementSiteOption) => {
+    const sources = (option.sourceKeys ?? [option.value]).map((key) =>
+      byKey.get(key),
+    )
+    const site =
+      sources.find((s) => s?.status === "error") ??
+      sources.find((s) => s?.status === "unsupported") ??
+      sources[0]
+    if (!site) return option.label
+    const state =
+      site.status === "error"
+        ? t("checkResults.failed")
+        : site.status === "unsupported"
+          ? t("checkResults.unsupported")
+          : site.status === "never"
+            ? t("checkResults.never")
+            : t("checkResults.healthy")
+    return [option.label, announcementHost(site.baseUrl), state].join(" · ")
+  }
 
   const stats: Array<{
     key: UnreadFilter
@@ -103,7 +127,7 @@ export function SiteAnnouncementsOverviewCard({
               },
               ...siteOptions.map((option) => ({
                 value: option.value,
-                label: option.label,
+                label: labelFor(option),
                 suffix: (
                   <span
                     aria-hidden="true"
@@ -117,7 +141,8 @@ export function SiteAnnouncementsOverviewCard({
             placeholder={t("filters.site")}
             searchPlaceholder={t("filters.searchSite")}
             aria-label={t("filters.site")}
-            className="w-full shrink-0 sm:w-56"
+            wrapOptionLabels
+            className="w-full shrink-0 sm:w-80"
           />
         </div>
 

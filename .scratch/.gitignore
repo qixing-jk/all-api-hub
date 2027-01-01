@@ -1,5 +1,20 @@
 # Generated task runs. Specs, issues and reusable scripts stay visible.
 /*/**/artifacts/
+/*/**/evidence/**
+!/*/evidence/contract.md
+!/*/evidence/contract-probes.md
+
+# Legacy captures and generated reports left at the feature root.
+/*/*.png
+/*/*.jpg
+/*/*.jpeg
+/*/*.webp
+/*/*.gif
+/*/*.avif
+/*/*.html
+!/*/prototype*.html
+/key-card-consumption/acceptance.md
+/key-card-consumption/proposal.md
 
 # Output locations of maintained visual and browser tools.
 /docs-screenshot-updates/
@@ -12,30 +27,17 @@
 /safari-native-cookie/real-nonce
 
 # Legacy live-run output from earlier checkouts.
-/*/evidence/cdp/
-/*/evidence/cdp-*/
-/*/evidence/live/
-/*/evidence/run-*/
-/*/evidence/ui-*/
-/dayaai-integration/evidence/
-/flowbee-altcha/**/evidence/
 /flowbee-altcha/**/report.md
 /flowbee-altcha/**/live-*.js
 /flowbee-altcha/**/live-*.mjs
 /issue-1670/screenshots/
-/nanogpt-adaptation/evidence/
 /permission-upgrade/crx-*/
-/pmapi-integration/evidence/
 /pmapi-integration/cdp-*.mjs
-/pmplan/evidence/
 /requesty-adaptation/live/
-/teamorouter-adaptation/evidence/
 /turnstile-channels/live-*/
-/xingya-checkin/**/evidence/
 
 # Legacy authenticated captures, local probes and the Vercel token file.
 /**/scout-audit-*.md
-/aimlapi-integration/evidence/*.png
 /aimlapi-integration/buttons.json
 /aimlapi-integration/capture-*.mjs
 /aimlapi-integration/cleanup-accounts.mjs
@@ -58,7 +60,6 @@
 /relayfor-parity-audit/*
 !/relayfor-parity-audit/spec.md
 !/relayfor-parity-audit/issues/
-/vercel-ai-gateway/evidence/
 
 # Legacy output written directly beside the ModelList prototype.
 /model-list-hub-enhancement/preview/*.json

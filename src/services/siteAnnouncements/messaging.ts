@@ -6,7 +6,7 @@ import type {
   SiteAnnouncementCheckResult,
   SiteAnnouncementPreferences,
   SiteAnnouncementRecordView,
-  SiteAnnouncementSiteState,
+  SiteAnnouncementStatusView,
 } from "~/types/siteAnnouncements"
 
 import type {
@@ -16,6 +16,8 @@ import type {
 
 export interface SiteAnnouncementsCheckNowRequest {
   accountIds?: string[]
+  /** Limit an explicit retry to the sources the user saw, even after an account edit. */
+  siteKeys?: string[]
 }
 
 export interface SiteAnnouncementsMarkReadRequest {
@@ -32,7 +34,7 @@ export interface SiteAnnouncementsUpdatePreferencesRequest {
 
 interface SiteAnnouncementsProtocolMap {
   [SiteAnnouncementsMessageTypes.GetStatus](): RuntimeMessageResponse<
-    SiteAnnouncementSiteState[]
+    SiteAnnouncementStatusView[]
   >
   [SiteAnnouncementsMessageTypes.ListRecords](): RuntimeMessageResponse<
     SiteAnnouncementRecordView[]
