@@ -23,6 +23,7 @@ import { STELLAISLE_ORIGIN } from "~/services/accountSiteDefinitions/identifiers
 import { OBSERVATION_STATUSES } from "~/services/amounts/financialConstants"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
+import { SiteRequestDeferred } from "~/services/apiTransport/siteRequestLimiter"
 import { ProtectionPageTimeoutError } from "~/services/browsingContext/tempPage/tempContextProtectionGuards"
 import { createCompatibilityCheckInConfig } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
 import { isCheckInMethodStatusCurrent } from "~/services/checkin/autoCheckin/domain"
@@ -35,6 +36,7 @@ import {
   createCheckInRequest,
   readNewApiAwards,
 } from "~/services/checkin/autoCheckin/providers/newApiProtocol"
+import { isVerificationRequiredMessage } from "~/services/checkin/autoCheckin/providers/newApiVerification"
 import { userPreferences } from "~/services/preferences/userPreferences"
 import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum, SiteHealthStatus } from "~/types"
@@ -246,6 +248,23 @@ function prepareAccountSession(
 }
 
 describe("newApiProvider", () => {
+  describe("verification message classification", () => {
+    it.each([
+      "ALTCHA token missing",
+      "ALTCHA verification required",
+      "ALTCHA 验证失败",
+      "Turnstile token invalid",
+    ])("recognizes proof-required response text %s", (message) => {
+      expect(isVerificationRequiredMessage(mockAccount, message)).toBe(true)
+    })
+
+    it.each(["ALTCHA ready", "Turnstile enabled", "captcha passed"])(
+      "does not classify unrelated response text %s as proof-required",
+      (message) => {
+        expect(isVerificationRequiredMessage(mockAccount, message)).toBe(false)
+      },
+    )
+  })
   describe("Stellaisle check-in", () => {
     const account = {
       ...mockAccount,
@@ -462,6 +481,18 @@ describe("newApiProvider", () => {
       )
       expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
       expect(newApiFamilyRequests.envelope).not.toHaveBeenCalled()
+    })
+
+    it("maps a deferred verified replay to a retryable verification result", async () => {
+      vi.mocked(newApiFamilyRequests.data).mockResolvedValueOnce(eligible)
+      vi.mocked(resolveAccountSiteRouteUrl).mockResolvedValue(siteStart)
+      vi.mocked(tempWindowTurnstileFetch).mockRejectedValueOnce(
+        new SiteRequestDeferred(),
+      )
+      await expect(runStellaisle()).resolves.toMatchObject({
+        kind: "executed",
+        result: { status: "failed" },
+      })
     })
 
     it.each([true, false])(

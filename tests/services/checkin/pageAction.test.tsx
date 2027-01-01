@@ -60,6 +60,22 @@ describe("native check-in page actions", () => {
     ).toMatchObject({ status: "target_not_found", clicked: false })
   })
 
+  it.each([
+    '<cap-widget data-cap-api-endpoint="/cap/site/"><div class="captcha"><div class="captcha-trigger" role="button"></div></div></cap-widget>',
+    '<altcha-widget challenge="/api/captcha/altcha"><div class="altcha" data-state="unverified"><input type="checkbox"></div></altcha-widget>',
+  ])("treats a visible sign-in proof widget as check-in evidence", (markup) => {
+    const originalUrl = location.href
+    history.replaceState(null, "", "/sign-in")
+    document.body.innerHTML = `<form><input type="password">${markup}</form>`
+    expect(
+      inspectCheckinPage(
+        { kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton },
+        true,
+      ),
+    ).toMatchObject({ hasTarget: true })
+    history.replaceState(null, "", originalUrl)
+  })
+
   it.each([new Error("Native click failed"), "Native click failed"])(
     "reports a thrown native click and does not retry it (%j)",
     (error) => {

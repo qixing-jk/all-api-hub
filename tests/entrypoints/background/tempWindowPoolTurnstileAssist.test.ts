@@ -585,6 +585,77 @@ describe("tempWindowPool Turnstile assist turns", () => {
     expect(respond.mock.calls[0]?.[0]).not.toHaveProperty("transportLifecycle")
   })
 
+  it("passes the account site type to native page source scanning and carries optional dialog fields only when present", async () => {
+    const original = sendMessageMock.getMockImplementation()!
+    sendMessageMock.mockImplementation(async (tabId, message) => {
+      if (message.action === RuntimeActionIds.ContentInspectCheckinPage) {
+        const inspections = sendMessageMock.mock.calls.filter(
+          ([, item]) =>
+            item.action === RuntimeActionIds.ContentInspectCheckinPage,
+        ).length
+        return inspections > 1
+          ? {
+              success: true,
+              hasTarget: true,
+              pageUrl: "https://flowbee.top/daily",
+            }
+          : { success: true, hasTarget: false, candidates: [] }
+      }
+      if (message.action === RuntimeActionIds.ContentCheckinFeedbackScan) {
+        return {
+          success: true,
+          data: {
+            pageCandidates: [{ path: "/daily", sources: ["script"] }],
+            status: "complete",
+            resources: { discovered: 0, scanned: 0 },
+          },
+        }
+      }
+      return original(tabId, message)
+    })
+    const respond = vi.fn()
+    const pending = fetchFromPool(
+      {
+        originUrl: "https://flowbee.top",
+        pageUrl: "https://flowbee.top/invite",
+        fetchUrl: "https://flowbee.top/api/user/checkin",
+        authType: AuthTypeEnum.AccessToken,
+        siteType: SITE_TYPES.NEW_API,
+        allowSignInCap: true,
+        allowDialogAltcha: true,
+        discoverCheckInPage: true,
+        turnstilePreTrigger: {
+          kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton,
+        },
+        requestId: "flowbee-scan",
+      },
+      respond,
+    )
+    await settleTempContextReadiness()
+    const { tabId } = createdContexts[0]!
+    const scanCall = sendMessageMock.mock.calls.find(
+      ([id, message]) =>
+        id === tabId &&
+        message.action === RuntimeActionIds.ContentCheckinFeedbackScan,
+    )
+    expect(scanCall?.[1]).toMatchObject({
+      params: { input: { siteType: SITE_TYPES.NEW_API } },
+    })
+    await advanceTempWindowTimersUntil(
+      () => contentWaits.size > 0 || respond.mock.calls.length > 0,
+      10_000,
+    )
+    if (contentWaits.size > 0) {
+      contentWaits.get(tabId)!.resolve({
+        success: true,
+        status: TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained,
+        token: "scan-token",
+        detection: { hasTurnstile: true },
+      })
+    }
+    await pending
+  })
+
   it("resets preTrigger to none in incognito when allowDialogAltcha is stripped so sign-in ALTCHA borrowing still runs", async () => {
     const respond = vi.fn()
     const pending = fetchFromPool(

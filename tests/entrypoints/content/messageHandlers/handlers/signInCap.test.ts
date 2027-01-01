@@ -4,7 +4,10 @@ import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { SITE_TYPES } from "~/constants/siteType"
 import { handleWaitForTurnstileToken } from "~/entrypoints/content/messageHandlers/handlers/turnstileGuard"
 import { verifyAccountBrowserIdentity } from "~/services/accountBrowserSession/identityVerification"
-import { TURNSTILE_PRE_TRIGGER_KINDS } from "~/types/turnstile"
+import {
+  TURNSTILE_PRE_TRIGGER_KINDS,
+  type TurnstilePreTrigger,
+} from "~/types/turnstile"
 import { sendRuntimeMessage } from "~/utils/browser/runtimeMessages"
 
 vi.mock("~/utils/browser/runtimeMessages", () => ({
@@ -875,6 +878,7 @@ describe("Flowbee check-in dialog ALTCHA proof capture", () => {
     allowManualVerification?: boolean
     expectedUserId?: string
     requestId?: string
+    preTrigger?: TurnstilePreTrigger
   }) {
     const response = vi.fn()
     handleWaitForTurnstileToken(
@@ -886,7 +890,9 @@ describe("Flowbee check-in dialog ALTCHA proof capture", () => {
         siteType: SITE_TYPES.NEW_API,
         url: location.href,
         allowManualVerification: overrides?.allowManualVerification ?? false,
-        preTrigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton },
+        preTrigger: overrides?.preTrigger ?? {
+          kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton,
+        },
       },
       response,
     )
@@ -1007,6 +1013,19 @@ describe("Flowbee check-in dialog ALTCHA proof capture", () => {
         token: null,
       }),
     )
+  })
+
+  it("returns not-present without clicking when the dialog trigger is missing", async () => {
+    const fixture = installFlowbeeCheckInDialog()
+    const response = waitForDialogProof({
+      preTrigger: {
+        kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
+        selector: "#missing-checkin-button",
+      },
+    })
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(fixture.getOpenCount()).toBe(0)
+    expect(response).not.toHaveBeenCalled()
   })
 
   it("uses the sign-in form ALTCHA widget without clicking Check in now when redirected to /sign-in", async () => {
