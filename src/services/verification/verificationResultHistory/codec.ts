@@ -92,6 +92,21 @@ function coercePositiveTimestamp(input: unknown) {
   return 0
 }
 
+/** Decode valid explicit-clear timestamps keyed by history target. */
+function coerceClearedAtByTarget(input: unknown): Record<string, number> {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return {}
+  return Object.fromEntries(
+    Object.entries(input as Record<string, unknown>).flatMap(
+      ([targetKey, clearedAt]) =>
+        typeof clearedAt === "number" &&
+        Number.isFinite(clearedAt) &&
+        clearedAt > 0
+          ? [[targetKey, Math.round(clearedAt)]]
+          : [],
+    ),
+  )
+}
+
 /**
  * Coerce persisted timestamps into positive integer epoch values.
  */
@@ -383,6 +398,7 @@ export function sanitizeConfig(
     lastOrphanSweepAt: coercePositiveTimestamp(value.lastOrphanSweepAt),
     clearRevisions: coerceClearRevisions(value.clearRevisions),
     writeRevisions: coerceWriteRevisions(value.writeRevisions),
+    clearedAtByTarget: coerceClearedAtByTarget(value.clearedAtByTarget),
   }
 }
 
@@ -440,6 +456,7 @@ export function coerceTrustedConfig(
     lastOrphanSweepAt: coercePositiveTimestamp(value.lastOrphanSweepAt),
     clearRevisions: coerceClearRevisions(value.clearRevisions),
     writeRevisions: coerceWriteRevisions(value.writeRevisions),
+    clearedAtByTarget: coerceClearedAtByTarget(value.clearedAtByTarget),
   }
 }
 

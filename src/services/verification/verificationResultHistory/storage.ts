@@ -369,15 +369,17 @@ class VerificationResultHistoryStorageService {
     if (incoming.length === 0) return []
 
     const now = Date.now()
-    // Within one batch the last entry wins, matching sequential upserts.
+    // Keep the newest result for each target, with last-entry precedence on ties.
     const batchNewestFirst: ApiVerificationHistorySummary[] = []
-    const batchKeys = new Set<string>()
-    for (let index = incoming.length - 1; index >= 0; index -= 1) {
-      const summary = incoming[index]!
-      if (batchKeys.has(summary.targetKey)) continue
-      batchKeys.add(summary.targetKey)
-      batchNewestFirst.push(summary)
+    const batchByKey = new Map<string, ApiVerificationHistorySummary>()
+    for (const summary of incoming) {
+      const previous = batchByKey.get(summary.targetKey)
+      if (!previous || summary.verifiedAt >= previous.verifiedAt) {
+        batchByKey.set(summary.targetKey, summary)
+      }
     }
+    batchNewestFirst.push(...Array.from(batchByKey.values()).reverse())
+    const batchKeys = new Set(batchByKey.keys())
 
     const draft = write?.draft
     const probeOrder =
@@ -385,8 +387,50 @@ class VerificationResultHistoryStorageService {
     const fresh = batchNewestFirst[0]!
     let failedBaseClearRevision: number | undefined
     let failedBaseWriteRevisions: Record<string, number> | undefined
-    const { sweepDue } = await this.mutateConfig(
+    const { sweepDue, stored } = await this.mutateConfig(
       (config) => {
+        failedBaseClearRevision = config.clearRevisions[fresh.targetKey] ?? 0
+        if (probeOrder) {
+          const clearedAt = config.clearedAtByTarget?.[fresh.targetKey]
+          if (clearedAt !== undefined && fresh.verifiedAt < clearedAt) {
+            batchNewestFirst.splice(0)
+            batchKeys.delete(fresh.targetKey)
+          }
+        }
+        if (!probeOrder) {
+          // A buffered batch can flush after a newer individual verification.
+          // Preserve last-entry precedence only for equal verification times.
+          for (
+            let index = batchNewestFirst.length - 1;
+            index >= 0;
+            index -= 1
+          ) {
+            const summary = batchNewestFirst[index]!
+            const clearedAt = config.clearedAtByTarget?.[summary.targetKey]
+            const current = selectLatestVerificationSummary(
+              config.summaries,
+              summary.targetKey,
+            )
+            if (
+              (clearedAt !== undefined && summary.verifiedAt <= clearedAt) ||
+              (current && current.verifiedAt > summary.verifiedAt)
+            ) {
+              batchNewestFirst.splice(index, 1)
+              batchKeys.delete(summary.targetKey)
+            }
+          }
+        }
+        if (batchNewestFirst.length === 0) {
+          return {
+            result: {
+              sweepDue:
+                now - config.lastOrphanSweepAt >= ORPHAN_SWEEP_INTERVAL_MS,
+              stored: [],
+            },
+            next: config,
+            changed: false,
+          }
+        }
         if (probeOrder) {
           const current = compatibleModelSummary(
             selectLatestVerificationSummary(config.summaries, fresh.targetKey),
@@ -401,6 +445,7 @@ class VerificationResultHistoryStorageService {
           ) {
             delete draft.unsaved
             delete draft.failedBaseClearRevision
+            draft.replace = false
           }
           const saved = draft?.replace ? null : current
           const currentWriteRevisions =
@@ -448,6 +493,9 @@ class VerificationResultHistoryStorageService {
           result: {
             sweepDue:
               now - config.lastOrphanSweepAt >= ORPHAN_SWEEP_INTERVAL_MS,
+            stored: retention.summaries.filter((summary) =>
+              batchKeys.has(summary.targetKey),
+            ),
           },
           next: {
             ...config,
@@ -466,8 +514,8 @@ class VerificationResultHistoryStorageService {
           if (!draft) return
           if (probeOrder) draft.unsaved = batchNewestFirst[0]
           else draft.unsaved = fresh
-          if (probeOrder && failedBaseClearRevision !== undefined)
-            draft.failedBaseClearRevision = failedBaseClearRevision
+          draft.failedBaseClearRevision =
+            failedBaseClearRevision ?? draft.failedBaseClearRevision ?? 0
           if (probeOrder && failedBaseWriteRevisions !== undefined) {
             const baseWriteRevisions = failedBaseWriteRevisions
             draft.failedBaseWriteRevisions = Object.fromEntries(
@@ -494,13 +542,13 @@ class VerificationResultHistoryStorageService {
       }
     }
 
-    return batchNewestFirst
+    return stored
   }
 
   async upsertLatestSummary(
     summary: ApiVerificationHistorySummary,
     expectedProfile?: { apiKey: string; baseUrl: string },
-  ): Promise<ApiVerificationHistorySummary> {
+  ): Promise<ApiVerificationHistorySummary | null> {
     const nextSummary = coerceHistorySummary(summary)
     if (!nextSummary) {
       throw new Error("Invalid verification history summary")
@@ -527,8 +575,8 @@ class VerificationResultHistoryStorageService {
         )
           throw new Error("Credential changed")
       })
-    await this.storeSummaries([nextSummary], validateOwner)
-    return nextSummary
+    const [stored] = await this.storeSummaries([nextSummary], validateOwner)
+    return stored ?? null
   }
 
   async getDrawingSummary(
@@ -704,6 +752,7 @@ class VerificationResultHistoryStorageService {
     draft?: VerificationHistoryDraft,
   ): Promise<boolean> {
     const targetKey = serializeVerificationHistoryTarget(target)
+    const now = Date.now()
 
     return this.mutateConfig(
       (config) => {
@@ -736,7 +785,11 @@ class VerificationResultHistoryStorageService {
               ...config.clearRevisions,
               [targetKey]: (config.clearRevisions[targetKey] ?? 0) + 1,
             },
-            lastUpdated: Date.now(),
+            clearedAtByTarget: {
+              ...config.clearedAtByTarget,
+              [targetKey]: now,
+            },
+            lastUpdated: now,
           },
           // Persist the revision even when no rows were present. A clear from
           // another dialog must invalidate a retained failed draft.

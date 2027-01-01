@@ -125,6 +125,8 @@ export type ApiVerificationHistoryConfig = {
   clearRevisions: Record<string, number>
   /** Monotonic per-target revisions used to order committed sibling writes. */
   writeRevisions: Record<string, Record<string, number>>
+  /** Timestamp of the last explicit clear for each target. */
+  clearedAtByTarget?: Record<string, number>
 }
 
 /** Persisted diagnostic values; keep these literals stable across readers and writers. */

@@ -247,7 +247,7 @@ describe("verificationResultHistoryStorage", () => {
         removeProfileIds: [profile.id],
       })
       read.mockClear()
-      let delayed!: Promise<ApiVerificationHistorySummary>
+      let delayed!: Promise<ApiVerificationHistorySummary | null>
       await withExtensionStorageWriteLock(
         STORAGE_LOCKS.API_VERIFICATION_HISTORY,
         async () => {
@@ -571,7 +571,9 @@ describe("verificationResultHistoryStorage", () => {
         { id: "models", status: "pass", latencyMs: 1, summary: "Available" },
       ],
     })!
-    await verificationResultHistoryStorage.upsertLatestSummary(expired)
+    await expect(
+      verificationResultHistoryStorage.upsertLatestSummary(expired),
+    ).resolves.toBeNull()
 
     // The write path itself expires old rows, so a fresh write is enough to
     // collect them without waiting for an orphan sweep.
@@ -1265,6 +1267,157 @@ describe("verificationResultHistoryStorage", () => {
     ).resolves.toHaveLength(3)
   })
 
+  it("keeps the most recently verified result across delayed flushes and within a batch", async () => {
+    const now = Date.now()
+    const summary = (id: string, verifiedAt: number) =>
+      createVerificationHistorySummary({
+        target: createProfileVerificationHistoryTarget(id)!,
+        apiType: API_TYPES.OPENAI,
+        verifiedAt,
+        results: [
+          {
+            id: "models",
+            status: verifiedAt === now ? "pass" : "fail",
+            latencyMs: 1,
+            summary: "Probe",
+          },
+        ],
+      })!
+    const latest = summary("profile-1", now)
+    const other = summary("profile-2", now)
+    await verificationResultHistoryStorage.upsertLatestSummary(latest)
+    await verificationResultHistoryStorage.upsertLatestSummaries([
+      summary("profile-1", now - 1),
+      other,
+      summary("profile-2", now - 2),
+    ])
+    expect(await verificationResultHistoryStorage.listSummaries()).toEqual([
+      other,
+      latest,
+    ])
+  })
+
+  it("merges a fresh probe after a clear without restoring a delayed result", async () => {
+    const target = createAccountModelVerificationHistoryTarget(
+      "account-1",
+      "model-a",
+    )!
+    const now = Date.now()
+    const result = (verifiedAt: number, id: "models" | "text-generation") =>
+      createVerificationHistorySummary({
+        target,
+        apiType: API_TYPES.OPENAI,
+        verifiedAt,
+        results: [{ id, status: "pass", latencyMs: 1, summary: "Probe" }],
+      })!
+    const store = verificationResultHistoryStorage
+    const order = ["models", "text-generation"] as const
+    await store.clearTarget(target)
+    await expect(
+      store.recoverLatestSummary(result(now - 1, "models"), {
+        mergeInOrder: [...order],
+      }),
+    ).resolves.toBeNull()
+    const fresh = Date.now() + 1
+    await store.upsertLatestSummary(result(fresh, "models"))
+    await store.recoverLatestSummary(result(fresh + 1, "text-generation"), {
+      mergeInOrder: [...order],
+    })
+    await store.upsertLatestSummaries([result(now - 1, "models")])
+    expect(
+      (await store.getLatestSummary(target))?.probes.map((p) => p.id),
+    ).toEqual(order)
+  })
+
+  it.each(["clear", "newer"])(
+    "acknowledges only accepted single writes after a competing %s",
+    async (action) => {
+      const target = createProfileModelVerificationHistoryTarget(
+        "profile-1",
+        "model-a",
+      )!
+      const summary = (verifiedAt: number, status: "pass" | "fail") =>
+        createVerificationHistorySummary({
+          target,
+          verifiedAt,
+          apiType: API_TYPES.OPENAI,
+          results: [
+            { id: "text-generation", status, latencyMs: 1, summary: "Probe" },
+          ],
+        })!
+      const now = Date.now()
+      const earlier = summary(now - 1, "fail")
+      const latest = summary(now, "pass")
+      const store = verificationResultHistoryStorage
+      if (action === "clear") await store.clearTarget(target)
+      else await store.upsertLatestSummaries([latest])
+
+      await expect(store.upsertLatestSummary(earlier)).resolves.toBeNull()
+      await expect(store.getLatestSummary(target)).resolves.toEqual(
+        action === "clear" ? null : latest,
+      )
+      const fresh = summary(Date.now() + 1, "fail")
+      await expect(store.upsertLatestSummary(fresh)).resolves.toEqual(fresh)
+      await expect(store.getLatestSummary(target)).resolves.toEqual(fresh)
+    },
+  )
+
+  it.each(["clear-first", "flush-first", "already-empty"])(
+    "keeps explicitly cleared history empty after a buffered write (%s)",
+    async (order) => {
+      const now = Date.now()
+      const target = createAccountModelVerificationHistoryTarget(
+        "account-1",
+        "model-a",
+      )!
+      const other = createAccountModelVerificationHistoryTarget(
+        "account-1",
+        "model-b",
+      )!
+      const result = (
+        historyTarget: typeof target,
+        verifiedAt: number,
+        status: "pass" | "fail",
+      ) =>
+        createVerificationHistorySummary({
+          target: historyTarget,
+          verifiedAt,
+          apiType: API_TYPES.OPENAI,
+          results: [{ id: "models", status, latencyMs: 1, summary: "Probe" }],
+        })!
+      const batch = [
+        result(target, now - 2, "fail"),
+        result(other, now - 2, "pass"),
+      ]
+      if (order !== "already-empty") {
+        await verificationResultHistoryStorage.upsertLatestSummary(
+          result(target, now - 1, "pass"),
+        )
+      }
+      if (order === "flush-first")
+        await verificationResultHistoryStorage.upsertLatestSummaries(batch)
+
+      expect(await verificationResultHistoryStorage.clearTarget(target)).toBe(
+        order !== "already-empty",
+      )
+      if (order !== "flush-first")
+        await verificationResultHistoryStorage.upsertLatestSummaries(batch)
+
+      await expect(
+        verificationResultHistoryStorage.getLatestSummary(target),
+      ).resolves.toBeNull()
+      await expect(
+        verificationResultHistoryStorage.getLatestSummary(other),
+      ).resolves.toEqual(batch[1])
+
+      const fresh = result(target, Date.now() + 1, "pass")
+      await verificationResultHistoryStorage.upsertLatestSummary(fresh)
+      await expect(
+        verificationResultHistoryStorage.getLatestSummary(target),
+      ).resolves.toEqual(fresh)
+    },
+  )
+
   it("lets the last entry win within one batch", async () => {
     const target = createProfileVerificationHistoryTarget("profile-1")!
     const passing = createVerificationHistorySummary({
@@ -1283,7 +1436,7 @@ describe("verificationResultHistoryStorage", () => {
     })!
 
     await verificationResultHistoryStorage.upsertLatestSummaries([
-      passing,
+      { ...passing, verifiedAt: failing.verifiedAt },
       failing,
     ])
 

@@ -1734,6 +1734,51 @@ describe("page API check session", () => {
     },
   )
 
+  it("dates probe history at Save even when the profile reply arrives later", async ({
+    onTestFinished,
+  }) => {
+    const pending = createDeferred<ApiCheckSaveProfileResponse>()
+    vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) => {
+      if (type === messages.FetchModels)
+        return { success: true, modelIds: ["model-a"] }
+      if (type === messages.RunProbe)
+        return {
+          success: true,
+          result: {
+            id: PROBE.TextGeneration,
+            status: STATUS.Fail,
+            latencyMs: 1,
+          },
+        }
+      if (type === messages.SaveProfile) return pending.promise
+      return { success: false }
+    })
+    const { result } = renderHook(useApiCheckModalViewModel)
+    await open()
+    await waitFor(() => expect(result.current.view.modelId).toBe("model-a"))
+    await act(async () => result.current.actions.runProbe(PROBE.TextGeneration))
+
+    const clickedAt = Date.now() + 1000
+    const clock = vi.spyOn(Date, "now").mockReturnValue(clickedAt)
+    onTestFinished(() => clock.mockRestore())
+    act(() => result.current.actions.saveProfile())
+    expect(getApiCheckMessageCalls(messages.SaveProfile)).toHaveLength(1)
+    expect(upsertVerificationHistorySummaryMock).not.toHaveBeenCalled()
+
+    clock.mockReturnValue(clickedAt + 1000)
+    await act(async () => pending.resolve(savedProfile))
+    expect(
+      upsertVerificationHistorySummaryMock,
+    ).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        targetKey: "profile:p:model:model-a",
+        status: STATUS.Fail,
+        verifiedAt: clickedAt,
+      }),
+      expect.anything(),
+    )
+  })
+
   it.each([null, PROBE.Models, PROBE.TextGeneration])(
     "protects a failed history write until its result is saved or replaced (B runs %s)",
     async (secondProbe) => {
