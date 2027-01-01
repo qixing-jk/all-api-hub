@@ -283,7 +283,7 @@ export async function expectSimilarModels(
   await stopBatch()
   stream.fail = true
   await batch()
-  await expect(detail.getByRole("alert")).toContainText("无法判断")
+  await expect(header).toContainText("探索线索")
   await expect(detail).toContainText("HTTP 429")
   await capture("failure")
   await setDarkMobile(true)
