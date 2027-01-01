@@ -499,6 +499,16 @@ describe("newApiProvider", () => {
       })
     })
 
+    it("rethrows unrelated errors from the assisted replay", async () => {
+      vi.mocked(newApiFamilyRequests.data).mockResolvedValueOnce(eligible)
+      vi.mocked(resolveAccountSiteRouteUrl).mockResolvedValue(siteStart)
+      vi.mocked(tempWindowTurnstileFetch).mockRejectedValueOnce(
+        new TypeError("network connection reset"),
+      )
+
+      await expect(runStellaisle()).rejects.toThrow("network connection reset")
+    })
+
     it.each([true, false])(
       "keeps the replay path with configured login %s",
       async (configured) => {
