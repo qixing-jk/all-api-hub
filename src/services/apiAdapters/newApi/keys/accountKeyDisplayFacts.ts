@@ -24,6 +24,7 @@ import {
   type ACCOUNT_KEY_PROVISIONING_COVERAGE,
   type AccountKeyResourceFacts,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
+import { projectLaozhangTokenModelAccess } from "~/services/apiAdapters/newApi/keys/laozhangTokenModelAccess"
 import { projectNewApiTokenModelAccess } from "~/services/apiAdapters/newApi/keys/tokenModelAccess"
 import { newApiFinancialAmount } from "~/services/apiService/newApiFamily/quotaAsset"
 import type { NewApiToken } from "~/services/apiService/newApiFamily/tokenTypes"
@@ -65,7 +66,10 @@ export const toFacts = (
     : {}),
   status: tokenStatus(token),
   runtimeKey: {
-    modelAccess: projectNewApiTokenModelAccess(token),
+    modelAccess:
+      ref.siteType === SITE_TYPES.LAOZHANG
+        ? projectLaozhangTokenModelAccess(token)
+        : projectNewApiTokenModelAccess(token),
     legacyTokenId: token.id,
     createdAt: projectTokenCreatedAt(token),
     notes: token.note,

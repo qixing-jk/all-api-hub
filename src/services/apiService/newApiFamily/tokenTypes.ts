@@ -19,6 +19,8 @@ export interface NewApiToken {
   group?: string
   cross_group_retry?: boolean
   auto_groups?: string[] | null
+  /** LaoZhang's ordered, comma-separated token fallback groups. */
+  fallback_groups?: string | null
   DeletedAt?: null
 }
 
