@@ -6061,13 +6061,25 @@ describe("newApiProvider", () => {
           data: { success: true, message: "Check-in successful" },
           turnstile: { status: "token_obtained", hasTurnstile: true },
         })
-      const result = await checkInForTest(mockAccount)
+      const flowbeeAccount = { ...mockAccount, site_url: "https://flowbee.top" }
+      const result = await checkInForTest(flowbeeAccount)
       expect(result.status).toBe("success")
       expect(tempWindowTurnstileFetch).toHaveBeenCalledTimes(2)
       const [first, second] = vi.mocked(tempWindowTurnstileFetch).mock.calls
       expect(first?.[0].useIncognito).toBe(true)
+      expect(first?.[0]).toMatchObject({
+        allowSignInCap: true,
+        allowDialogAltcha: true,
+        turnstilePreTrigger: {
+          kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton,
+        },
+      })
       expect(second?.[0].useIncognito).not.toBe(true)
       expect(second?.[0].allowSignInCap).toBe(false)
+      expect(second?.[0].allowDialogAltcha).toBe(false)
+      expect(second?.[0].turnstilePreTrigger).toEqual({
+        kind: TURNSTILE_PRE_TRIGGER_KINDS.None,
+      })
       expect(second?.[0].afterSignInCap).toBe(true)
     })
 

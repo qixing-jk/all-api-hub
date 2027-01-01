@@ -351,6 +351,7 @@ async function runAssistedAttempt(input: {
       ? {
           allowSignInCap: false,
           allowDialogAltcha: false,
+          turnstilePreTrigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.None },
           afterSignInCap: true,
         }
       : {}),
