@@ -1448,9 +1448,7 @@ it("keeps the conclusion and reports that an in-place completion was stopped", a
   await userEvent.click(
     screen.getByRole("button", { name: "Complete the result" }),
   )
-  await userEvent.click(
-    screen.getByRole("button", { name: "Stop", exact: true }),
-  )
+  await userEvent.click(screen.getByRole("button", { name: /^Stop$/ }))
   expect(screen.getByText(en.verifyDialog.tools.identity.stopped)).toBeVisible()
   expect(screen.getByText("Both libraries point to gpt-5.4.")).toBeVisible()
   await act(async () => pending.resolve(completedReport))
