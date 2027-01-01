@@ -20,12 +20,14 @@ export function VisibleKeySelection({
   visibleSelectionChecked,
   toggleFilteredSelection,
   showEligibilityHint,
+  actionLabel,
 }: {
   visibleCount: number
   selectedVisibleCount: number
   visibleSelectionChecked: boolean | "indeterminate"
   toggleFilteredSelection: () => void
   showEligibilityHint: boolean
+  actionLabel?: string
 }) {
   const { t } = useTranslation("keyManagement")
   const counts = { selected: selectedVisibleCount, total: visibleCount }
@@ -36,8 +38,13 @@ export function VisibleKeySelection({
           checked={visibleSelectionChecked}
           onCheckedChange={toggleFilteredSelection}
         />
-        {t("batchManagedSiteExport.selection.visible", counts)}
+        {actionLabel ?? t("batchManagedSiteExport.selection.visible", counts)}
       </label>
+      {selectedVisibleCount > 0 ? (
+        <span className="ml-auto text-xs whitespace-nowrap text-muted-foreground">
+          {t("batchSelection.currentResultsSelected")} {selectedVisibleCount}
+        </span>
+      ) : null}
       {showEligibilityHint ? (
         <IconButton
           type="button"
@@ -58,11 +65,13 @@ export function BatchExportToolbar({
   clearSelection,
   saving,
   onSave,
+  hint,
   ...exportProps
 }: BatchExportActionsProps & {
   clearSelection: () => void
   saving: boolean
   onSave: () => void
+  hint?: string
 }) {
   const selectedCount = exportProps.selectedEntries.length
   const { t } = useTranslation("keyManagement")
@@ -77,6 +86,7 @@ export function BatchExportToolbar({
       })}
       closeLabel={t("batchManagedSiteExport.actions.clearSelection")}
       onClose={clearSelection}
+      hint={hint}
     >
       <SelectionDockAction
         data-testid={KEY_MANAGEMENT_TEST_IDS.batchSaveToApiProfilesButton}

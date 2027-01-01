@@ -285,7 +285,7 @@ describe("TokenList batch export selection", () => {
       }
 
       const visibleSelection = await screen.findByRole("checkbox", {
-        name: "keyManagement:batchManagedSiteExport.selection.visible",
+        name: /^keyManagement:batchSelection\.selectCurrent(?:Eligible)?Results \(\d+\)$/,
       })
       const token1Selection = await screen.findByRole("checkbox", {
         name: "Token 1",
@@ -418,7 +418,7 @@ describe("TokenList batch export selection", () => {
     ).toBeDisabled()
     expect(
       screen.queryByRole("checkbox", {
-        name: "keyManagement:batchManagedSiteExport.selection.visible",
+        name: /^keyManagement:batchSelection\.selectCurrent(?:Eligible)?Results \(\d+\)$/,
       }),
     ).toBeNull()
     expect(
@@ -490,7 +490,7 @@ describe("TokenList batch export selection", () => {
     renderTokenList()
 
     const visibleSelection = await screen.findByRole("checkbox", {
-      name: "keyManagement:batchManagedSiteExport.selection.visible",
+      name: /^keyManagement:batchSelection\.selectCurrent(?:Eligible)?Results \(\d+\)$/,
     })
 
     await user.click(await screen.findByRole("checkbox", { name: "Token 1" }))
@@ -594,7 +594,7 @@ describe("TokenList batch export selection", () => {
     renderTokenList({ tokens, filteredTokens: tokens })
     await user.click(
       await screen.findByRole("checkbox", {
-        name: "keyManagement:batchManagedSiteExport.selection.visible",
+        name: /^keyManagement:batchSelection\.selectCurrent(?:Eligible)?Results \(\d+\)$/,
       }),
     )
     await user.click(
@@ -731,7 +731,7 @@ describe("TokenList batch export selection", () => {
     })
     await user.click(
       await screen.findByRole("checkbox", {
-        name: "keyManagement:batchManagedSiteExport.selection.visible",
+        name: /^keyManagement:batchSelection\.selectCurrent(?:Eligible)?Results \(\d+\)$/,
       }),
     )
     await user.click(

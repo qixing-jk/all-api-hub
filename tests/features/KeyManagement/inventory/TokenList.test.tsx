@@ -285,7 +285,7 @@ it("explains mixed batch eligibility on demand while keeping selection usable", 
     />,
   )
   const selectVisible = await screen.findByRole("checkbox", {
-    name: "keyManagement:batchManagedSiteExport.selection.visible",
+    name: "keyManagement:batchSelection.selectCurrentEligibleResults (1)",
   })
   expect(
     screen.queryByText("keyManagement:batchSelection.eligibilityNotice"),
@@ -318,6 +318,7 @@ it("explains mixed batch eligibility on demand while keeping selection usable", 
 })
 
 it("omits batch eligibility help when all visible keys can be selected", async () => {
+  const user = userEvent.setup()
   render(
     <TokenList
       isLoading={false}
@@ -331,7 +332,7 @@ it("omits batch eligibility help when all visible keys can be selected", async (
   )
   expect(
     await screen.findByRole("checkbox", {
-      name: "keyManagement:batchManagedSiteExport.selection.visible",
+      name: "keyManagement:batchSelection.selectCurrentResults (1)",
     }),
   ).toBeVisible()
   expect(
@@ -339,4 +340,12 @@ it("omits batch eligibility help when all visible keys can be selected", async (
       name: "keyManagement:batchSelection.helpLabel",
     }),
   ).not.toBeInTheDocument()
+  await user.click(
+    screen.getByText("keyManagement:batchSelection.selectCurrentResults (1)"),
+  )
+  expect(
+    screen.getByRole("checkbox", {
+      name: "keyManagement:batchSelection.selectCurrentResults (1)",
+    }),
+  ).toBeChecked()
 })

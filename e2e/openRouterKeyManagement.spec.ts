@@ -496,11 +496,7 @@ test("manages an OpenRouter key through its native one-time-secret lifecycle", a
   await expect(disabledSwitch).toBeChecked()
   await submitNativeKeyEditor(page)
 
-  const statusFilter = page.getByTestId(
-    KEY_MANAGEMENT_TEST_IDS.nativeStatusFilter,
-  )
-  await expect(statusFilter).toBeVisible()
-  await chooseOption(page, statusFilter, "Disabled")
+  await page.getByRole("button", { name: /^Disabled \d+$/ }).click()
   lifecycleRow = page
     .getByTestId(KEY_MANAGEMENT_TEST_IDS.nativeKeyRow)
     .filter({ hasText: "Lifecycle key edited" })
