@@ -220,6 +220,77 @@ it("uses native account-key facts for NofxOne instead of hiding its group and po
       (fact) => fact.id === NOFXONE_KEY_FIELDS.Quota,
     ),
   ).not.toHaveProperty("preserveExactBudgetSummary")
+
+  const differentBudget = keyBudgetFact(
+    {
+      accountId: "user-1",
+      siteType: SITE_TYPES.NOFXONE,
+      scopeKey: "account",
+      resourceId: "1",
+    },
+    { authority: "https://fixture.example", observedAt: 1 },
+    {
+      fieldId: NOFXONE_KEY_FIELDS.Day,
+      operation: "fixture",
+      asset: NOFXONE_POINTS_ASSET,
+      limitState: BUDGET_LIMIT_STATES.Finite,
+      limit: "12",
+      window: { kind: BUDGET_WINDOW_KINDS.Unknown, period: BUDGET_PERIODS.Day },
+    },
+  )
+  const differentBudgetCard = getAccountKeyResourceCardAdapter(
+    SITE_TYPES.NOFXONE,
+  ).buildPresentation(
+    {
+      ...row,
+      facts: {
+        ...row.facts,
+        detailAvailability: undefined,
+        displayFacts: [differentBudget],
+        fields: [],
+      },
+    },
+    t,
+    { hasAssociatedSecret: false },
+  )
+  expect(differentBudgetCard.summaryFacts[0]).toMatchObject({
+    id: NOFXONE_KEY_FIELDS.Day,
+    budget: expect.anything(),
+  })
+  expect(differentBudgetCard.summaryFacts[0]).not.toHaveProperty(
+    "preserveExactBudgetSummary",
+  )
+
+  const genericBudgetCard = getAccountKeyResourceCardAdapter(
+    SITE_TYPES.NEW_API,
+  ).buildPresentation(
+    {
+      ...row,
+      facts: {
+        ...row.facts,
+        ref: { ...row.facts.ref, siteType: SITE_TYPES.NEW_API },
+        detailAvailability: undefined,
+        displayFacts: [
+          fixtureBudget({
+            fieldId: "generic",
+            asset: { kind: ASSET_KINDS.Currency, code: CURRENCIES.USD },
+            limitState: BUDGET_LIMIT_STATES.Finite,
+            limit: 12,
+          }),
+        ],
+        fields: [],
+      },
+    },
+    t,
+    { hasAssociatedSecret: false },
+  )
+  expect(genericBudgetCard.summaryFacts[0]).toMatchObject({
+    id: "generic",
+    budget: expect.anything(),
+  })
+  expect(genericBudgetCard.summaryFacts[0]).not.toHaveProperty(
+    "preserveExactBudgetSummary",
+  )
 })
 
 it("renders a localized budget period from the extracted application resources", async () => {
