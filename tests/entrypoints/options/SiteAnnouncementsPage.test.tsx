@@ -1415,7 +1415,7 @@ describe("SiteAnnouncementsPage", () => {
         if (type === SiteAnnouncementsMessageTypes.GetStatus)
           return {
             success: true,
-            data: [{ ...status[0], lastError: "521" }, status[1]],
+            data: [{ ...status[0], lastError: "HTTP 521" }, status[1]],
           }
         if (type === SiteAnnouncementsMessageTypes.CheckNow)
           return { success: true, data: null }
