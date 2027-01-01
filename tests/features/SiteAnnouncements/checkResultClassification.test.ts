@@ -108,6 +108,12 @@ describe("classifyAnnouncementCheckFailure", () => {
         ),
         language,
       ).toBe("auth")
+      expect(
+        classifyAnnouncementCheckFailure(
+          messages.errors.api.browserProofLoginRequired,
+        ),
+        language,
+      ).toBe("auth")
     }
   })
 })

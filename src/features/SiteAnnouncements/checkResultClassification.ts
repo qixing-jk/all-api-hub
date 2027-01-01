@@ -6,6 +6,8 @@ const persistedLoginRequiredMessage =
   /sign in to the sub2api website|melde dich auf der sub2api-website an|inicia sesión en el sitio de sub2api|sub2api のウェブサイトにログイン|entre no site do sub2api|войдите на веб-сайт sub2api|đăng nhập trên trang web sub2api|请登录 sub2api 网站|請登入 sub2api 網站/i
 const persistedIndependentSessionMessage =
   /signing key.*unavailable|signaturschlüssel.*nicht verfügbar|clave de firma.*no está disponible|署名鍵を利用できません|chave de assinatura.*não está disponível|ключ подписи.*недоступен|khóa ký.*không có|không có khóa ký|签名密钥不可用|簽署金鑰無法使用/i
+const persistedBrowserProofLoginRequiredMessage =
+  /the extension could not sign this request with the current website session|die erweiterung konnte diese anfrage nicht mit der aktuellen website-sitzung signieren|la extensión no pudo firmar esta solicitud con la sesión actual del sitio|現在のサイトセッションを使ってリクエストに署名できませんでした|a extensão não conseguiu assinar esta solicitação com a sessão atual do site|расширению не удалось подписать запрос с текущим сеансом сайта|tiện ích không thể ký yêu cầu này bằng phiên hiện tại trên trang web|扩展无法用当前网站会话完成请求签名|擴充功能無法使用目前的網站工作階段完成請求簽章/i
 const localizedRequestFailedStatusMessage =
   /^(?:request failed|anfrage fehlgeschlagen|la solicitud falló|リクエストに失敗しました|requisição falhou|запрос не выполнен|yêu cầu thất bại|请求失败|請求失敗)[:：]\s*(\d{3})$/i
 const httpStatus401Message =
@@ -28,7 +30,9 @@ export function announcementFailureReason(message = "") {
     return "expired"
   if (
     error === t("messages:sub2api.loginRequired") ||
+    error === t("messages:errors.api.browserProofLoginRequired") ||
     error === t("messages:sub2api.independentSessionRequired") ||
+    persistedBrowserProofLoginRequiredMessage.test(error) ||
     persistedLoginRequiredMessage.test(error) ||
     persistedIndependentSessionMessage.test(error) ||
     httpStatus401Message.test(error) ||
