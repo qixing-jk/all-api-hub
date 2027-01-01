@@ -1157,43 +1157,46 @@ describe("managed-site token batch export", () => {
     )
   })
 
-  it("falls back to normalized account base URL for blank account-token runtime key base URLs", async () => {
-    const managedSite = buildService()
-    mockGetManagedSiteCapabilities.mockReturnValue(managedSite)
+  it.each(["", "   "])(
+    "falls back to normalized account base URL for blank account-token runtime key base URLs (%j)",
+    async (baseUrl) => {
+      const managedSite = buildService()
+      mockGetManagedSiteCapabilities.mockReturnValue(managedSite)
 
-    const { prepareManagedSiteTokenBatchExportPreview } =
-      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
+      const { prepareManagedSiteTokenBatchExportPreview } =
+        await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
 
-    const account = buildDisplaySiteData({
-      id: "account-1",
-      name: "Alpha",
-      baseUrl: "https://upstream.example.com/v1",
-    })
-    const token = buildAccountToken()
-    const runtimeKey = buildNewApiRuntimeKey(account, token)
+      const account = buildDisplaySiteData({
+        id: "account-1",
+        name: "Alpha",
+        baseUrl: "https://upstream.example.com/v1",
+      })
+      const token = buildAccountToken()
+      const runtimeKey = buildNewApiRuntimeKey(account, token)
 
-    await prepareManagedSiteTokenBatchExportPreview({
-      items: [
-        {
-          account,
-          runtimeKey: {
-            ...runtimeKey,
-            baseUrl: "   ",
+      await prepareManagedSiteTokenBatchExportPreview({
+        items: [
+          {
+            account,
+            runtimeKey: {
+              ...runtimeKey,
+              baseUrl,
+            },
           },
-        },
-      ],
-    })
+        ],
+      })
 
-    expect(managedSite.channelDrafts.prepareFormData).toHaveBeenCalledWith(
-      {
-        name: "Alpha | Token 11 (auto)",
-        baseUrl: "https://upstream.example.com",
-        apiKey: "token-secret",
-        modelHints: [],
-      },
-      expectBatchDraftOptions(),
-    )
-  })
+      expect(managedSite.channelDrafts.prepareFormData).toHaveBeenCalledWith(
+        {
+          name: "Alpha | Token 11 (auto)",
+          baseUrl: "https://upstream.example.com",
+          apiKey: "token-secret",
+          modelHints: [],
+        },
+        expectBatchDraftOptions(),
+      )
+    },
+  )
 
   it("falls back to normalized account base URL for blank service-credential runtime key base URLs", async () => {
     const managedSite = buildService()

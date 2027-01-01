@@ -12,7 +12,7 @@ import {
   validateNativeManagedChannelImportDraft,
 } from "~/services/apiAdapters/managedResources/channelImport"
 import { getManagedSiteCapabilities } from "~/services/apiAdapters/registry"
-import { mapBatchImportWithConcurrency } from "~/services/managedSites/batchImport/tokenBatchImportConcurrency"
+import { mapBatchImportWithFairSourceConcurrency } from "~/services/managedSites/batchImport/tokenBatchImportConcurrency"
 import { skipManagedSiteBatchDuplicates } from "~/services/managedSites/batchImport/tokenBatchImportDuplicates"
 import {
   createManagedSiteTokenBatchImportTarget,
@@ -75,10 +75,28 @@ import {
   type ResolvedManagedSiteTokenBatchExportItemInput,
 } from "~/types/managedSiteTokenBatchExport"
 import { createLogger } from "~/utils/core/logger"
+import { normalizeUrlForOriginKey } from "~/utils/core/urlParsing"
 
 const logger = createLogger("ManagedSiteTokenBatchExport")
 
 const FALLBACK_BLOCKING_MESSAGE = "Failed to prepare this key for batch import"
+
+const getPreviewInputSourceKey = (
+  input: ManagedSiteTokenBatchExportItemInput,
+): string => {
+  if (input.kind === MANAGED_SITE_TOKEN_BATCH_EXPORT_INPUT_KINDS.CREDENTIAL) {
+    return normalizeUrlForOriginKey(input.baseUrl, { lowerCase: true })
+  }
+  if (
+    input.kind === MANAGED_SITE_TOKEN_BATCH_EXPORT_INPUT_KINDS.BLOCKED_REFERENCE
+  ) {
+    return `blocked:${input.id}`
+  }
+  return normalizeUrlForOriginKey(
+    input.runtimeKey.baseUrl || input.account.baseUrl,
+    { lowerCase: true },
+  )
+}
 
 export const DEFAULT_MANAGED_SITE_TOKEN_BATCH_IMPORT_INTENT: ManagedSiteBatchImportIntent =
   {
@@ -550,7 +568,7 @@ export async function prepareManagedSiteTokenBatchExportPreview(params: {
   const operationContext = createManagedSiteOperationContext({
     freshChannelSearches: true,
   })
-  const items = await mapBatchImportWithConcurrency(
+  const items = await mapBatchImportWithFairSourceConcurrency(
     params.items,
     (input) => {
       if (
@@ -571,7 +589,7 @@ export async function prepareManagedSiteTokenBatchExportPreview(params: {
         signal: params.signal,
       })
     },
-    { signal: params.signal },
+    { signal: params.signal, sourceKey: getPreviewInputSourceKey },
   )
 
   return buildPreview(

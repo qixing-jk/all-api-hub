@@ -13,6 +13,7 @@ import {
 } from "~/services/verification/webAiApiCheck/messaging"
 
 import {
+  createDeferred,
   deferBaseUrlHistory,
   getApiCheckMessageCalls,
   openModal,
@@ -66,15 +67,24 @@ async function confirmHistory(user: User, name: string) {
   await user.click(within(list).getByRole("button", { name }))
 }
 
-function mockHistory(initial: WebAiApiCheckBaseUrlSuggestion[] = []) {
+function mockHistory(
+  initial: WebAiApiCheckBaseUrlSuggestion[] = [],
+  beforeModelResponse?: (baseUrl: string) => Promise<void>,
+) {
   let suggestions = initial
   vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type, data) => {
-    if (type === messages.FetchModels)
+    if (type === messages.FetchModels) {
+      await beforeModelResponse?.((data as { baseUrl: string }).baseUrl)
       return { success: true, modelIds: ["gpt-4o-mini"] }
+    }
     if (type === messages.RecordBaseUrlHistory) {
       const raw = (data as { baseUrl: string }).baseUrl
       const normalized = raw.replace(/\/v1(?:\/.*)?$/i, "")
-      suggestions = [{ baseUrl: normalized, lastUsedAt: 2, useCount: 1 }]
+      // Recording another address must retain history, as recordUse does.
+      suggestions = [
+        { baseUrl: normalized, lastUsedAt: 2, useCount: 1 },
+        ...suggestions.filter((item) => item.baseUrl !== normalized),
+      ]
     }
     if (
       type === messages.GetBaseUrlHistorySuggestions ||
@@ -112,15 +122,20 @@ describe("web API check history preselection", () => {
       "chat/completions responses",
       "responses chat/completions",
     ].flatMap((routes) =>
-      ["history", "candidate"].map((first) => ({ routes, first })),
+      ["history", "candidate"].flatMap((first) =>
+        ["before", "after"].map((discovery) => ({ routes, first, discovery })),
+      ),
     ),
   )(
-    "uses current B routes ($routes) instead of a previous B Responses session with $first first",
-    async ({ routes, first }) => {
+    "uses current B routes ($routes) instead of a previous B Responses session with $first first and A discovery $discovery selection",
+    async ({ routes, first, discovery }) => {
       const user = userEvent.setup()
       const b = "https://b.example.test"
       const a = "https://a.example.test"
-      mockHistory()
+      const aModels = createDeferred<void>()
+      mockHistory([], async (baseUrl) => {
+        if (baseUrl === a) await aModels.promise
+      })
       await openModal({
         ...opening,
         sourceText: `base_url=${b}/v1/responses\napi_key=sk-first-fixture`,
@@ -142,6 +157,23 @@ describe("web API check history preselection", () => {
         ].join("\n"),
       })
       expect(address()).toHaveValue(a)
+      await waitFor(
+        () =>
+          expect(fetches()).toContainEqual({
+            baseUrl: a,
+            apiType: "openai-compatible",
+            apiKey: "sk-second-fixture",
+          }),
+        { timeout: 3000 },
+      )
+      if (discovery === "before") {
+        await act(async () => aModels.resolve())
+        expect(
+          getApiCheckMessageCalls(messages.RecordBaseUrlHistory).map(
+            ([, data]) => (data as { baseUrl: string }).baseUrl,
+          ),
+        ).toEqual([b, a])
+      }
       const history = () => confirmHistory(user, b)
       const candidate = () => user.click(screen.getByTitle(b))
       for (const pick of first === "history"
@@ -151,6 +183,16 @@ describe("web API check history preselection", () => {
         expect(address()).toHaveValue(b)
         expect.soft(protocol().textContent).toBe("OpenAI-compatible")
       }
+      if (discovery === "after") {
+        await act(async () => aModels.resolve())
+        expect(
+          getApiCheckMessageCalls(messages.RecordBaseUrlHistory).map(
+            ([, data]) => (data as { baseUrl: string }).baseUrl,
+          ),
+        ).not.toContain(a)
+      }
+      expect(address()).toHaveValue(b)
+      expect(protocol().textContent).toBe("OpenAI-compatible")
     },
   )
 
@@ -463,20 +505,37 @@ describe("web API check history preselection", () => {
     ).not.toBeInTheDocument()
   })
 
-  it.each(
-    ["before", "after"].flatMap((order) =>
+  it.each([
+    ...["before", "after"].flatMap((order) =>
       ["Anthropic", "OpenAI", "OpenAI-compatible"].map((choice) => ({
         order,
         choice,
+        waitForOpeningDiscovery: false,
       })),
     ),
-  )(
-    "restores a manual $choice choice made $order delayed prefill",
-    async ({ order, choice }) => {
+    {
+      order: "before",
+      choice: "OpenAI-compatible",
+      waitForOpeningDiscovery: true,
+    },
+  ])(
+    "restores a manual $choice choice made $order delayed prefill (wait for opening discovery $waitForOpeningDiscovery)",
+    async ({ order, choice, waitForOpeningDiscovery }) => {
       const history = deferBaseUrlHistory()
       const user = userEvent.setup()
       await openModal(opening)
       expect(protocol().textContent).toBe("OpenAI")
+      if (waitForOpeningDiscovery) {
+        await waitFor(
+          () =>
+            expect(fetches()).toContainEqual({
+              apiType: "openai",
+              baseUrl: "https://relay.example.test",
+              apiKey: "sk-opening-fixture",
+            }),
+          { timeout: 3000 },
+        )
+      }
       const choose = async () => {
         if (choice === protocol().textContent)
           await chooseProtocol(user, "Google")
@@ -484,6 +543,8 @@ describe("web API check history preselection", () => {
       }
       if (order === "before") await choose()
       await user.clear(address())
+      // Opening credentials can discover models while history is pending.
+      const fetchesBeforeHistoryPrefill = fetches()
       await act(async () =>
         history.resolve({
           success: true,
@@ -496,7 +557,7 @@ describe("web API check history preselection", () => {
       await close(user)
       await reopenModal(opening)
       await pastDebounce()
-      expect.soft(fetches()).toEqual([])
+      expect.soft(fetches()).toEqual(fetchesBeforeHistoryPrefill)
       expect(address()).toHaveValue(prior)
       expect(protocol().textContent).toBe(choice)
       expect(
