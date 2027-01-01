@@ -3,6 +3,24 @@ import {
   type ApiVerificationHistorySummary,
 } from "~/services/verification/verificationResultHistory/types"
 
+/**
+ * Older dialogs could save an edited model under the opening model's key.
+ * Keep the raw record for model suggestions, but never reuse conflicting
+ * verdicts. Legacy summaries without a resolved ID still belong to their key.
+ */
+export function compatibleModelSummary(
+  summary: ApiVerificationHistorySummary | null,
+) {
+  if (
+    summary?.target.kind ===
+      API_VERIFICATION_HISTORY_TARGET_KINDS.AccountModel &&
+    summary.resolvedModelId &&
+    summary.resolvedModelId !== summary.target.modelId
+  )
+    return null
+  return summary
+}
+
 /** Finds the stored summary for one serialized target identity. */
 export function selectLatestVerificationSummary(
   summaries: ApiVerificationHistorySummary[],
@@ -28,7 +46,7 @@ export function selectLatestVerificationSummaries(
   const matched: Record<string, ApiVerificationHistorySummary> = {}
 
   for (const targetKey of targetKeys) {
-    const summary = byKey.get(targetKey)
+    const summary = compatibleModelSummary(byKey.get(targetKey) ?? null)
     if (summary) matched[targetKey] = summary
   }
 

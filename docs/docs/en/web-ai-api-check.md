@@ -36,6 +36,8 @@ Perform the following operations without leaving the current webpage:
 
 The dialog splits the credentials into `Base URL`, `API key`, `API type`, `Model ID`, `Test mode`, and `Client simulation`. Each probe on the right runs independently and shows its latency once it passes; when one fails, expand **"Execution result"** to read the raw request and response.
 
+When you first open a test, a full URL ending in `/responses` in the source text preselects `OpenAI` for that gateway. If the same gateway also lists `/chat/completions`, or you only have an address from history, `/v1` or `/models`, the dialog starts with `OpenAI-compatible`. Your manual choice takes priority and stays with a restored draft. Switching types alone leaves a prefilled history address unconfirmed. Select it from the history list to fetch models automatically.
+
 Changing the API type or simulated client keeps the current model ID. If it isn’t listed, test it directly or choose a suggestion. You can retry both failed and empty lists. When you return to an API type, click its previous model name to restore it. Changing the URL or key clears the selection. Closing the panel clears the shortcuts.
 
 To **check the webpage**, select **Minimize** (—) in the title bar. You can scroll, expand instructions, or copy text. Use **Return to API testing** in the lower right to pick up where you left off. Tests keep running and you can stop them there. Opening a different selection lets you **Continue original test** or **Use new selection**. The latter replaces your draft and results once you stop the tests or they finish.
@@ -51,6 +53,14 @@ Saving an existing credential leaves its notes, tags and expiry unchanged. A val
 Each routine test keeps its latest result. Running the same test on another model replaces the previous result.
 
 If the credentials are saved but the verification history write fails, reopen on the same page and switch back to the original model to see the result without saving the credentials again. Saving another model keeps that result as long as it remains in the draft.
+
+Ordinary API tests, new webpage tests and batch tests start without simulation. A CLI shortcut or a manual CLI selection turns on **Enhanced CLI simulation** by default. The extra client context can increase input costs. You can turn it off before testing. The current panel and restored webpage draft keep your choice. Select **Ordinary API** to stop simulation.
+
+If a generation error explicitly requires a client or tools, choose a client beside the error to retry with enhanced simulation using the protocol shown. Only a click resends that test, keeping its model, prompt and streaming mode. Compare the original error with the new result. This retry leaves the settings and original history unchanged. Success on a different protocol does not establish support for the original one.
+
+With **Codex CLI** and **OpenAI** (Responses API), **Claude Code** and **Anthropic**, or **Gemini CLI** and **Google/Gemini**, text generation offers an optional local clock tool (`verify_tool`) even when enhanced simulation is off. Structured output also offers the clock when the original JSON schema can be preserved. For models such as `gemini-2.5-flash-lite`, the test keeps native structured output and omits the clock. Tests that already use a dedicated tool keep it. For example, some Claude models use the `json` tool for structured output. The text must still include **OK**, and structured output must match the requested JSON schema. Calling the clock alone cannot pass either test. The separate tool calling test checks for the requested tool call in a single round.
+
+On Safari, CLI simulation needs to override the `User-Agent` header. If the extension reports missing network rule permission, it has not sent that model request. In the extension, open **Settings → Permissions**, allow **Network request rules**, and retry the same test.
 
 ### 4. Pelican drawing test
 

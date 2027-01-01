@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from "vitest"
 
+import { getCliRetries } from "~/features/Verification/api/cliRetry"
 import { executeDialogProbe } from "~/features/Verification/api/probeExecution"
-import { buildProbeState } from "~/features/Verification/api/probeState"
+import {
+  buildProbeState,
+  extractProbeResults,
+} from "~/features/Verification/api/probeState"
 import { isVerificationAbortError } from "~/features/Verification/verificationDialogUtils"
 import {
   API_TYPES,
@@ -9,6 +13,7 @@ import {
   API_VERIFICATION_PROBE_IDS,
   type ApiVerificationProbeResult,
 } from "~/services/verification/aiApiVerification"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 
 function createExecution() {
   let probes = buildProbeState(API_TYPES.OPENAI_COMPATIBLE)
@@ -202,6 +207,68 @@ describe("dialog probe execution", () => {
       options.readProbes().filter((probe) => probe.attempts === 1),
     ).toHaveLength(2)
   })
+
+  it.each(["models first", "stop first"])(
+    "keeps the original history through a comparison and cancelled rerun (%s)",
+    async (order) => {
+      const { options, acceptResult } = createExecution()
+      const probeId = API_VERIFICATION_PROBE_IDS.TextGeneration
+      const original: ApiVerificationProbeResult = {
+        id: probeId,
+        mode: options.mode,
+        status: "fail",
+        latencyMs: 5,
+        summary: "Codex CLI required",
+        input: {
+          apiType: API_TYPES.OPENAI_COMPATIBLE,
+          modelId: "model",
+          prompt: "OK",
+        },
+        output: { inferredHttpStatus: 400 },
+      }
+      const pass = { ...original, status: "pass" as const, summary: "OK" }
+      const text = { ...options, probeId }
+      await executeDialogProbe({ ...text, execute: async () => original })
+      await executeDialogProbe({
+        ...text,
+        cliRetry: getCliRetries(original)[0],
+        execute: async () => ({
+          ...pass,
+          requestProfile: "codex",
+          requestProfileEnhanced: true,
+        }),
+      })
+      const pending = createDeferred<ApiVerificationProbeResult>()
+      let stopped = false
+      const rerun = executeDialogProbe({
+        ...text,
+        isStopped: () => stopped,
+        execute: () => pending.promise,
+      })
+      const stop = async () => {
+        stopped = true
+        pending.resolve(pass)
+        await rerun
+      }
+      const models: ApiVerificationProbeResult = {
+        id: options.probeId,
+        status: "pass",
+        latencyMs: 4,
+        summary: "Models found",
+      }
+      if (order === "stop first") await stop()
+      await executeDialogProbe({ ...options, execute: async () => models })
+      if (order === "models first") await stop()
+      const [snapshot] = acceptResult.mock.lastCall!
+      expect(extractProbeResults(snapshot)).toEqual([models, original])
+      expect(
+        options.readProbes().find((p) => p.definition.id === probeId)?.result
+          ?.summaryKey,
+      ).toBe("verifyDialog.summaries.stopped")
+      await executeDialogProbe({ ...text, execute: async () => pass })
+      expect(extractProbeResults(options.readProbes())).toEqual([models, pass])
+    },
+  )
 
   it("settles a late successful response as stopped without persisting it", async () => {
     const { options, acceptResult } = createExecution()

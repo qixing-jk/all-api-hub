@@ -40,9 +40,10 @@ If you need stable and CLI-friendly API interfaces to fill your credential libra
 
 - [APINEBULA](https://apinebula.cc/ref/97b659cbbcbd035f): Use Claude, GPT, Gemini and more through one API. Prices start at 6% of the regular price, with 6.3 Astra at 4.7% for a limited time. Sign up through this link and enter `AIHUB` when you top up for 10% off.
 - [PackyCode](https://www.packyapi.ai/register?aff=all-api-hub): Enter the `all-api-hub` promo code during recharge to get 10% off. [Setup guide](./sponsor-guides/packycode.md)
+- [Sidrune AI](https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor): GPT for enterprise customers starts at 0.0865× and CC Max at 0.865×. Get $3 when you sign up.
+- [Modelflare](https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub): Low-cost access to 80+ models, including GPT, Claude, Gemini, Grok, and image and video generation models. Sign up through this link for US$0.25 in free credits.
 - [APIONE](https://apione.ai/?source=all-api-hub): APIONE pledges zero model substitution and zero prompt injection. Use Claude, GPT and Gemini with Claude Code or Codex. Special reseller rates and volume discounts are available.
 - [Suixiang AI Relay](https://sui-xiang.com/): API relay services for Claude, Codex, Gemini, and more, with pay-as-you-go billing, daily check-in test credits, redundant routes, and automatic failover. [Setup guide](./service-guides/suixiang.md)
-- [88API Token Aggregation Platform](https://88api.net/sign-up?aff=XcTj): A one-stop multi-model API platform operated by a Hong Kong company, with a unified API for text, image, speech, and video models. Supports adding and switching providers in CC Switch, major international payment methods, and invoicing. Register through the dedicated link for bonus credits.
 - [noonoo.ai](https://noonoo.ai/login?aff=Y3u6): A one-stop AI API platform for developers and businesses with Claude, GPT, Gemini, and other models, compatible with OpenAI and Anthropic APIs. Several Claude models cost as little as approximately 7.5% of official list prices; input or output rates for some GPT models are as low as approximately 7%.
 - [KejiCode](https://kejicode.com/register?aff=ALLAPIHUB26) — GPT and Claude each start at 0.12x. The exclusive GPT “破甲” route costs 0.35x. Special rates for Kimi, DeepSeek and GLM start at 0.15x. Generate true 4K images for CNY 0.03 each. Alipay and WeChat Pay are accepted. Invoices are available.
 - [Dola Seed on BytePlus ModelArk](https://www.byteplus.com/en/product/modelark?utm_campaign=hw&utm_content=all-api-hub&utm_medium=devrel_tool_web&utm_source=OWO&utm_term=all-api-hub): Register through BytePlus ModelArk to get 500,000 free inference tokens per model.
@@ -72,6 +73,8 @@ Currently supports classification and verification by API type. Common types inc
 - `Google`
 
 ![Add an API credential](../static/image/api-credential-profile-create.png)
+
+When you add a credential, a full URL ending in `/responses` (for example, `https://example.com/v1/responses`) preselects `OpenAI`, whether you enter it or it comes prefilled. A gateway URL, `/v1` or `/models` alone keeps `OpenAI-compatible` selected. Adding from a group uses its address only to fill in the `Base URL`. Once you choose an API type, editing the URL keeps your choice. Existing credentials keep their saved type.
 
 If you are unsure which type to choose, follow the provider's documentation. When it gives no specific guidance, try `OpenAI Compatible` first. If you temporarily use another API type for verification, the interface will clearly indicate that this is only a temporary override and will not change the saved credential type.
 

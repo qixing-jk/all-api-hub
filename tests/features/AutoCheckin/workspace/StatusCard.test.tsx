@@ -4,9 +4,11 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import StatusCard from "~/features/AutoCheckin/workspace/StatusCard"
 import {
   AUTO_CHECKIN_RUN_RESULT,
+  AUTO_CHECKIN_SKIP_REASON,
   CHECKIN_RESULT_STATUS,
   type AutoCheckinPreferences,
   type AutoCheckinRunSummary,
+  type CheckinAccountResult,
 } from "~/types/autoCheckin"
 import { render } from "~~/tests/test-utils/render"
 
@@ -24,6 +26,30 @@ const preferences: AutoCheckinPreferences = {
     maxAttemptsPerDay: 3,
   },
 }
+
+const recordedResult = <
+  Status extends Exclude<
+    CheckinAccountResult["status"],
+    typeof CHECKIN_RESULT_STATUS.UNCERTAIN
+  >,
+>(
+  id: string,
+  status: Status,
+) => ({
+  accountId: id,
+  accountName: id,
+  status,
+  timestamp: 1,
+})
+
+const duplicateSkip = (id: string) => ({
+  ...recordedResult(id, CHECKIN_RESULT_STATUS.SKIPPED),
+  reasonCode: AUTO_CHECKIN_SKIP_REASON.ALREADY_CHECKED_TODAY,
+})
+
+const summaryValue = (key: string) =>
+  screen.getByText("autoCheckin:status.summary." + key).nextElementSibling
+    ?.textContent
 
 describe("AutoCheckin StatusCard", () => {
   afterEach(() => vi.useRealTimers())
@@ -81,35 +107,50 @@ describe("AutoCheckin StatusCard", () => {
     },
   )
 
-  it("shows a warning for a failed run consisting only of limited accounts", () => {
-    vi.useFakeTimers()
-    render(
-      <StatusCard
-        preferences={preferences}
-        status={{
-          lastRunResult: AUTO_CHECKIN_RUN_RESULT.FAILED,
-          perAccount: {
-            only: {
-              accountId: "only",
-              accountName: "Only",
-              timestamp: Date.now(),
-              status: CHECKIN_RESULT_STATUS.FAILED,
-              messageParams: { siteRetryAt: Date.now() + 10000 },
+  it.each([true, false])(
+    "shows a warning for a failed run consisting only of limited accounts (saved summary: %s)",
+    (withSummary) => {
+      vi.useFakeTimers()
+      render(
+        <StatusCard
+          preferences={preferences}
+          status={{
+            lastRunResult: AUTO_CHECKIN_RUN_RESULT.FAILED,
+            summary: withSummary
+              ? {
+                  totalEligible: 1,
+                  executed: 1,
+                  successCount: 0,
+                  alreadyCheckedCount: 0,
+                  failedCount: 1,
+                  uncertainCount: 0,
+                  skippedCount: 0,
+                  needsRetry: false,
+                }
+              : undefined,
+            perAccount: {
+              only: {
+                accountId: "only",
+                accountName: "Only",
+                timestamp: Date.now(),
+                status: CHECKIN_RESULT_STATUS.FAILED,
+                messageParams: { siteRetryAt: Date.now() + 10000 },
+              },
             },
-          },
-        }}
-      />,
-      { withThemeProvider: false, withUserPreferencesProvider: false },
-    )
-    const result = screen.getByText(
-      "autoCheckin:execution.statistics.result",
-    ).parentElement!
-    expect(result).toHaveTextContent("common:siteWait.limited")
-    act(() => {
-      vi.advanceTimersByTime(10000)
-    })
-    expect(result).toHaveTextContent("common:siteWait.wasLimited")
-  })
+          }}
+        />,
+        { withThemeProvider: false, withUserPreferencesProvider: false },
+      )
+      const result = screen.getByText(
+        "autoCheckin:execution.statistics.result",
+      ).parentElement!
+      expect(result).toHaveTextContent("common:siteWait.limited")
+      act(() => {
+        vi.advanceTimersByTime(10000)
+      })
+      expect(result).toHaveTextContent("common:siteWait.wasLimited")
+    },
+  )
 
   it("moves each account from pending to past limits at its own deadline", () => {
     vi.useFakeTimers()
@@ -161,24 +202,73 @@ describe("AutoCheckin StatusCard", () => {
     expect(count(past)).toHaveTextContent("2")
   })
 
-  it("derives distinct success counts when persisted account results have no summary", () => {
+  it.each([true, false])(
+    "shows skipped accounts confirmed checked as already checked (saved summary: %s)",
+    (withSummary) => {
+      render(
+        <StatusCard
+          preferences={preferences}
+          status={{
+            summary: withSummary
+              ? {
+                  totalEligible: 4,
+                  executed: 2,
+                  successCount: 2,
+                  alreadyCheckedCount: 1,
+                  failedCount: 0,
+                  skippedCount: 2,
+                  needsRetry: false,
+                }
+              : undefined,
+            perAccount: {
+              success: recordedResult("success", CHECKIN_RESULT_STATUS.SUCCESS),
+              already: recordedResult(
+                "already",
+                CHECKIN_RESULT_STATUS.ALREADY_CHECKED,
+              ),
+              confirmed: duplicateSkip("confirmed"),
+              waiting: {
+                ...recordedResult("waiting", CHECKIN_RESULT_STATUS.SKIPPED),
+                reasonCode: AUTO_CHECKIN_SKIP_REASON.NETWORK_ERROR,
+              },
+            },
+          }}
+        />,
+        {
+          withReleaseUpdateStatusProvider: false,
+          withThemeProvider: false,
+          withUserPreferencesProvider: false,
+        },
+      )
+      expect(summaryValue("eligible")).toBe("4")
+      expect(summaryValue("executed")).toBe(withSummary ? "2" : "4")
+      expect(summaryValue("success")).toBe("1")
+      expect(summaryValue("alreadyChecked")).toBe("2")
+      expect(summaryValue("skipped")).toBe("1")
+    },
+  )
+
+  it("does not add mapped duplicate skips twice when the run summary omits zero already-checked", () => {
     render(
       <StatusCard
         preferences={preferences}
         status={{
+          summary: {
+            totalEligible: 20,
+            executed: 5,
+            successCount: 5,
+            failedCount: 0,
+            skippedCount: 19,
+            needsRetry: false,
+          },
           perAccount: {
-            success: {
-              accountId: "success",
-              accountName: "Success",
-              status: CHECKIN_RESULT_STATUS.SUCCESS,
-              timestamp: 1,
-            },
-            already: {
-              accountId: "already",
-              accountName: "Already",
-              status: CHECKIN_RESULT_STATUS.ALREADY_CHECKED,
-              timestamp: 1,
-            },
+            success: recordedResult("success", CHECKIN_RESULT_STATUS.SUCCESS),
+            ...Object.fromEntries(
+              Array.from({ length: 19 }, (_, index) => [
+                `duplicate-${index}`,
+                duplicateSkip(`duplicate-${index}`),
+              ]),
+            ),
           },
         }}
       />,
@@ -188,13 +278,10 @@ describe("AutoCheckin StatusCard", () => {
         withUserPreferencesProvider: false,
       },
     )
-    expect(
-      screen.getByText("autoCheckin:status.summary.success").parentElement,
-    ).toHaveTextContent("1")
-    expect(
-      screen.getByText("autoCheckin:status.summary.alreadyChecked")
-        .parentElement,
-    ).toHaveTextContent("1")
+
+    expect(summaryValue("success")).toBe("5")
+    expect(summaryValue("alreadyChecked")).toBe("19")
+    expect(summaryValue("skipped")).toBe("0")
   })
 
   it("shows successful, already-checked, and pending-confirmation counts separately", () => {

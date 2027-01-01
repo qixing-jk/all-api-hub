@@ -37,4 +37,25 @@ describe("sanitizeSensitiveErrorText", () => {
       ),
     ).toBe("Request https://api.example.invalid/v1 failed; token=[REDACTED]")
   })
+
+  it.each(["?route=internal", "#private"])(
+    "strips credentials from a root URL with %s alongside a known secret",
+    (suffix) => {
+      expect(
+        sanitizeSensitiveErrorText(
+          `Rejected demo-session at https://reader:sample@upstream.invalid${suffix}`,
+          ["demo-session"],
+        ),
+      ).toBe("Rejected [REDACTED] at https://upstream.invalid/")
+    },
+  )
+
+  it("removes URL credentials even when masking the host makes it unparseable", () => {
+    const message = sanitizeSensitiveErrorText(
+      "Rejected https://reader:sample@tenant.invalid/v1",
+      ["tenant"],
+    )
+    expect(message).toContain("Rejected")
+    expect(message).not.toMatch(/reader|sample|tenant/)
+  })
 })

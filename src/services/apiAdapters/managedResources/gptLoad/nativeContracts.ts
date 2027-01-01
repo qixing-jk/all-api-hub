@@ -92,7 +92,13 @@ export type GptLoadNativeResourceOperations = {
   loadSecret(
     locator: number,
     options?: ResourceOperationOptions,
+    credentials?: readonly GptLoadCredential[],
   ): Promise<CredentialRecord[]>
+  removeCredentials(
+    locator: number,
+    credentialIds: readonly number[],
+    options?: ResourceOperationOptions,
+  ): Promise<ManagedSiteMutationResult<void>>
   create(
     command: GptLoadGroupEditorCommand,
     options?: ResourceOperationOptions,

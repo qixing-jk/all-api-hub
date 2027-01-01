@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 
 import { RuntimeMessageTypes } from "~/constants/runtimeActions"
 import { useUserPreferencesContext } from "~/contexts/UserPreferencesContext"
+import type { ApiCredentialProfileAddPrefill } from "~/features/ApiCredentialProfiles/editor/apiCredentialProfileDialogContracts"
 import { useApiCredentialProfileExportSession } from "~/features/ApiCredentialProfiles/export/useApiCredentialProfileExportSession"
 import { useApiCredentialProfileCommands } from "~/features/ApiCredentialProfiles/workspace/useApiCredentialProfileCommands"
 import { useApiCredentialProfiles } from "~/features/ApiCredentialProfiles/workspace/useApiCredentialProfiles"
@@ -18,13 +19,6 @@ import type { Tag } from "~/types"
 import type { ApiCredentialProfile } from "~/types/apiCredentialProfiles"
 import { onRuntimeMessage } from "~/utils/browser/runtimeMessages"
 import { openModelsPage } from "~/utils/navigation"
-
-type ApiCredentialProfileAddPrefill = {
-  name?: string
-  baseUrl?: string
-  apiKeyCreateUrl?: string
-  apiKeyCreateHint?: string
-}
 
 /**
  * Normalizes add-dialog prefill fields before they reach controlled inputs or links.
@@ -43,6 +37,9 @@ function normalizeApiCredentialProfileAddPrefill(
   const prefill = {
     ...(name ? { name } : {}),
     ...(baseUrl ? { baseUrl } : {}),
+    ...(baseUrl && record.isGroupBaseUrl === true
+      ? { isGroupBaseUrl: true }
+      : {}),
     ...(apiKeyCreateUrl ? { apiKeyCreateUrl } : {}),
     ...(apiKeyCreateHint ? { apiKeyCreateHint } : {}),
   }

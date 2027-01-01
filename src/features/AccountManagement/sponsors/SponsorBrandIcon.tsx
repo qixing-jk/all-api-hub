@@ -1,13 +1,14 @@
 import { useMemo, useState } from "react"
 
 import { cn } from "~/lib/utils"
-import api88Icon from "~~/resources/partners/icons/88api.jpg"
 import apinebulaIcon from "~~/resources/partners/icons/apinebula.png"
 import apioneIcon from "~~/resources/partners/icons/apione.png"
 import defaultSponsorIcon from "~~/resources/partners/icons/default.png"
 import kejicodeIcon from "~~/resources/partners/icons/kejicode.png"
+import modelflareIcon from "~~/resources/partners/icons/modelflare.png"
 import noonooIcon from "~~/resources/partners/icons/noonoo-ai.jpg"
 import packycodeIcon from "~~/resources/partners/icons/packycode.png"
+import sidruneIcon from "~~/resources/partners/icons/sidrune-ai.png"
 import suixiangIcon from "~~/resources/partners/icons/suixiang.png"
 import volcengineIcon from "~~/resources/partners/icons/volcengine-coding-plan.png"
 
@@ -40,10 +41,11 @@ export interface SponsorBrandIconProps {
 const LOCAL_SPONSOR_ICONS: Record<string, string> = {
   apinebula: apinebulaIcon,
   packycode: packycodeIcon,
+  "sidrune-ai": sidruneIcon,
+  modelflare: modelflareIcon,
   apione: apioneIcon,
   suixiang: suixiangIcon,
   "volcengine-coding-plan": volcengineIcon,
-  "88api": api88Icon,
   "noonoo-ai": noonooIcon,
   kejicode: kejicodeIcon,
 }

@@ -26,6 +26,7 @@ export const apioneCapabilities: SiteTypeCapabilities = {
   account: {
     inviteLink: { fetchInviteLink },
     modelPricing: apioneModelPricing,
+    verifyCatalogModelsIndividually: true,
     keyResourceManagement: apioneKeyResources,
     usageHistory: {
       // No APIONE event history adapter. Never fall through to New API logs.

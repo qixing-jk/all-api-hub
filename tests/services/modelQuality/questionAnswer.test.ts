@@ -54,6 +54,33 @@ describe("question and answer testing", () => {
     vi.useRealTimers()
     vi.unstubAllEnvs()
   })
+  it("keeps the generated Codex session out of the visible question failure", async () => {
+    vi.stubEnv("BROWSER", "firefox")
+    const onProgress = vi.fn()
+    let session: string | null = null
+    server.use(
+      http.post(baseUrl + "/v1/responses", ({ request }) => {
+        session = request.headers.get("session-id")
+        return HttpResponse.json(
+          { error: { message: "Rejected session " + session } },
+          { status: 400 },
+        )
+      }),
+    )
+    await expect(
+      runQuestionAnswerTest({
+        ...params,
+        apiType: "openai",
+        requestProfile: "codex",
+        onProgress,
+      }),
+    ).rejects.toThrow("Rejected session [REDACTED]")
+    expect(session).toBeTruthy()
+    expect(onProgress.mock.calls.at(-1)?.[0].parts).toMatchObject([
+      { type: "error", text: "Rejected session [REDACTED]" },
+    ])
+    expect(JSON.stringify(onProgress.mock.calls)).not.toContain(session)
+  })
   it("uses the selected client identity and custom headers for question requests", async () => {
     vi.stubEnv("BROWSER", "firefox")
     let headers!: Headers

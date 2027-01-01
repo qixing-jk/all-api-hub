@@ -2199,8 +2199,7 @@ test("aligns the credential verification meta fields in the request panel", asyn
     name: "Enhanced CLI simulation",
     exact: true,
   })
-  await expect(enhanced).not.toBeChecked()
-  await enhanced.click()
+  await expect(enhanced).toBeChecked()
   await expect(shortcutHint).toHaveCount(0)
   await captureVisualViews({
     page,
@@ -2227,8 +2226,6 @@ test("aligns the credential verification meta fields in the request panel", asyn
     name: "Enhanced CLI simulation",
     exact: true,
   })
-  await expect(cliEnhanced).not.toBeChecked()
-  await cliEnhanced.click()
   await expect(cliEnhanced).toBeChecked()
   await captureVisualViews({
     page,

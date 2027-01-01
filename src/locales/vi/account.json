@@ -341,10 +341,12 @@
     "filteredSubtotal": "Tổng phụ đã lọc",
     "financialDetails": "Chi tiết tài chính",
     "fullDay": "Cả ngày",
+    "fullDayOn": "Cả ngày {{date}}",
     "granted": "Được tặng",
     "lastKnown": "Giá trị đã biết gần nhất",
     "ledger": "Số dư sổ sách",
     "legacy": "Bản ghi cũ; làm mới để xác nhận",
+    "localTime": "giờ địa phương",
     "manual": "Số dư nhập tay",
     "manualContribution": "Bao gồm số dư nhập tay",
     "manualSelection": "Đang chọn số dư nhập tay; giá trị nhà cung cấp báo cáo được giữ bên dưới.",
@@ -367,6 +369,7 @@
     "observedThrough": "Đến {{time}}",
     "olderRecord": "Được ghi lại bởi phiên bản cũ",
     "pendingCharge": "Phí chờ ghi nhận",
+    "period": "Khoảng thời gian",
     "permanentBalance": "Hạn mức vĩnh viễn",
     "planBase": "Điểm cơ bản của gói",
     "planBonus": "Điểm tặng kèm gói",
@@ -398,6 +401,7 @@
     "summaryDetails": "Chi tiết",
     "technicalDetails": "Thông tin kỹ thuật (gỡ lỗi)",
     "timedBalance": "Hạn mức có thời hạn",
+    "timeRange": "{{start}} – {{end}}",
     "timingUnknown": "Chưa rõ ranh giới thời gian hoặc múi giờ",
     "today": "Hôm nay",
     "totalTokens": "Tổng Token",
@@ -408,7 +412,8 @@
     "usagePeriod": "Mức sử dụng trong kỳ",
     "validityUnknown": "Thời hạn chưa xác minh",
     "voucher": "Hạn mức phiếu ưu đãi",
-    "window": "Khoảng quan sát"
+    "window": "Khoảng quan sát",
+    "zonedTime": "{{time}} ({{zone}})"
   },
   "healthStatus": {
     "apiError": "Lỗi API",

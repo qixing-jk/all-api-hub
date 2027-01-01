@@ -40,9 +40,10 @@
 
 - [APINEBULA](https://apinebula.cc/ref/97b659cbbcbd035f)：1 つの API で Claude、GPT、Gemini などを利用できます。料金は通常価格の 6% からで、6.3 Astra は期間限定で通常価格の 4.7% です。このリンクから登録し、チャージ時に `AIHUB` を入力すると 10% オフになります。
 - [PackyCode](https://www.packyapi.ai/register?aff=all-api-hub)：チャージ時に `all-api-hub` クーポンコードを入力すると 10% オフになります。[設定ガイド](./sponsor-guides/packycode.md)
+- [Sidrune AI](https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor)：企業顧客向け GPT は割引後 0.0865 倍から、CC Max は 0.865 倍から。登録で 3 ドル分のクレジットがもらえます。
+- [Modelflare](https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub)：GPT、Claude、Gemini、Grok、画像・動画生成など 80 種類以上のモデルを低コストで利用できます。専用リンクからの登録で US$0.25 分のクレジットがもらえます。
 - [APIONE](https://apione.ai/?source=all-api-hub)：モデルのすり替えゼロ、プロンプト注入ゼロを掲げ、Claude、GPT、Gemini に対応。Claude Code や Codex でも利用できます。代理店向けの特別料金や大口割引があります。
 - [Suixiang AI Relay](https://sui-xiang.com/)：Claude、Codex、Gemini などの API 中継サービスを提供し、従量課金、毎日のチェックインによるテストクレジット、複数回線冗長、自動フェイルオーバーに対応します。[設定ガイド](./service-guides/suixiang.md)
-- [88API Token集約プラットフォーム](https://88api.net/sign-up?aff=XcTj)：香港企業が運営するマルチモデル API プラットフォーム。統一 API でテキスト・画像・音声・動画モデルに接続し、CC Switch での Provider 追加・切り替え、主要な国際決済、請求書発行に対応します。専用リンクから登録すると特典クレジットを受け取れます。
 - [noonoo.ai](https://noonoo.ai/login?aff=Y3u6)：開発者と企業向けのワンストップ AI API プラットフォーム。Claude、GPT、Gemini などを提供し、OpenAI と Anthropic の API に対応。複数の Claude モデルは公式定価の約 7.5% から、一部の GPT モデルの入力または出力単価は公式定価の約 7% から利用できます。
 - [KejiCode](https://kejicode.com/register?aff=ALLAPIHUB26)：GPT と Claude はそれぞれ 0.12 倍から、独自の GPT「破甲」専用回線は 0.35 倍。Kimi・DeepSeek・GLM の特別料金は最安 0.15 倍で、ネイティブ 4K 画像生成は 1 枚 0.03 元です。Alipay・WeChat Pay に対応し、請求書も発行できます。
 - [Dola Seed on BytePlus ModelArk](https://www.byteplus.com/en/product/modelark?utm_campaign=hw&utm_content=all-api-hub&utm_medium=devrel_tool_web&utm_source=OWO&utm_term=all-api-hub)：BytePlus ModelArk から登録すると、各モデルにつき 500,000 トークン分の無料推論枠を受け取れます。
@@ -72,6 +73,8 @@
 - `Google`
 
 ![API 認証情報の追加](../static/image/api-credential-profile-create.png)
+
+認証情報を新規追加するとき、入力した URL または事前に入力された URL が `https://example.com/v1/responses` のように `/responses` で終わる完全なエンドポイントなら、`OpenAI` が選択されます。ゲートウェイの URL、`/v1`、`/models` だけの場合は `OpenAI-compatible` のままです。グループから追加するときは、グループのアドレスは `Base URL` の入力にだけ使われます。API タイプを手動で選ぶと、URL を変更してもその選択が維持されます。既存の認証情報を編集するときも、保存済みのタイプが維持されます。
 
 どのタイプを選ぶか分からない場合は、サービスのドキュメントに従ってください。特に指定がなければ、まず `OpenAI Compatible` を試します。一時的に別の API タイプを検証に使用しても、今回だけの上書きであり、保存済みの認証情報タイプは変更されません。
 

@@ -245,7 +245,15 @@
         "label": "每個金鑰的每分鐘請求上限"
       },
       "magpieModels": {
-        "help": "可選擇已探索到的模型，或輸入模型 ID 後按 Enter 新增。填寫連線資訊後可取得模型；清空選擇將使用 MAGPIE 的自動模型目錄。"
+        "help": "請至少選取一個模型。填寫連線資訊後可載入清單，也可輸入模型 ID 後按 Enter 新增。"
+      },
+      "magpieModelSource": {
+        "explicit": "僅所選模型",
+        "help": "Magpie 預設自動更新供應商清單。也可只使用每個系列的最新模型，或僅使用你選取的模型。",
+        "label": "模型來源",
+        "latestPerFamily": "每系最新",
+        "none": "不選模型（全部封鎖）",
+        "providerCatalog": "供應商清單（自動更新）"
       },
       "magpieModelsURL": {
         "help": "選填完整模型清單 URL，使用目前金鑰與請求標頭查詢。留空使用協定網址。預設供應商僅供檢視。",

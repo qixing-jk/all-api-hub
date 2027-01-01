@@ -127,8 +127,8 @@ describe("web API verification modes", () => {
     })
     act(() => result.current.actions.runProbe("models"))
     await waitFor(() => expect(result.current.view.canClose).toBe(false))
-    act(() => result.current.actions.setRequestProfileEnhanced(true))
-    expect(result.current.view.requestProfileEnhanced).toBe(false)
+    act(() => result.current.actions.setRequestProfileEnhanced(false))
+    expect(result.current.view.requestProfileEnhanced).toBe(true)
     await act(async () => {
       pending.resolve({
         success: true,
@@ -512,13 +512,8 @@ describe("web API verification modes", () => {
       document.querySelector('[data-slot="api-check-portal-container"]'),
     ).toContainElement(option)
     await user.click(option)
-    expect(
-      screen.queryByRole("switch", { name: /enhancedLabel/ }),
-    ).not.toBeInTheDocument()
-    await user.click(screen.getByRole("button", { name: /enhancedLabel/ }))
     const enhanced = screen.getByRole("switch", { name: /enhancedLabel/ })
-    expect(enhanced).not.toBeChecked()
-    await user.click(enhanced)
+    expect(enhanced).toBeChecked()
     await user.click(
       screen.getByRole("combobox", {
         name: "webAiApiCheck:modal.fields.apiType",

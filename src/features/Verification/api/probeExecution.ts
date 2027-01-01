@@ -1,4 +1,8 @@
-import { withStoppedProbe } from "~/features/Verification/api/probeState"
+import type { CliRetry } from "~/features/Verification/api/cliRetry"
+import {
+  createIdleProbe,
+  withStoppedProbe,
+} from "~/features/Verification/api/probeState"
 import type { ProbeItemState } from "~/features/Verification/api/types"
 import {
   API_VERIFICATION_PROBE_IDS,
@@ -16,7 +20,9 @@ import {
 
 type ProbeExecution = {
   probeId: ApiVerificationProbeId
+  cliRetry?: CliRetry
   targetKey?: string
+  targetModelId?: string
   mode: ApiVerificationMode
   signal?: AbortSignal
   isStopped: () => boolean
@@ -43,6 +49,8 @@ type ProbeExecution = {
 export async function executeDialogProbe({
   probeId,
   targetKey,
+  targetModelId,
+  cliRetry,
   mode,
   signal,
   isStopped,
@@ -60,18 +68,25 @@ export async function executeDialogProbe({
 }> {
   if (!isCurrent()) return { result: null }
   replaceProbes(
-    readProbes().map((probe) =>
-      probe.definition.id === probeId
-        ? {
-            ...probe,
-            isRunning: true,
-            progress: undefined,
-            startedAt: Date.now(),
-            historical: false,
-            attempts: probe.attempts + 1,
-          }
-        : probe,
-    ),
+    readProbes().map((stored) => {
+      if (stored.definition.id !== probeId) return stored
+      const probe =
+        targetKey && stored.targetKey && stored.targetKey !== targetKey
+          ? createIdleProbe(stored.definition)
+          : stored
+      return {
+        ...probe,
+        isRunning: true,
+        targetKey,
+        targetModelId,
+        cliRetry,
+        historyResult: probe.cliRetry?.original ?? probe.historyResult,
+        progress: undefined,
+        startedAt: Date.now(),
+        historical: false,
+        attempts: probe.attempts + 1,
+      }
+    }),
   )
 
   let settled = false
@@ -87,8 +102,8 @@ export async function executeDialogProbe({
         ? {
             ...probe,
             isRunning: false,
+            historyResult: undefined,
             result,
-            targetKey,
             progress:
               result.status === API_VERIFICATION_PROBE_STATUSES.Pass
                 ? undefined

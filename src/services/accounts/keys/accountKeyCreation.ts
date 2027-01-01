@@ -103,7 +103,12 @@ export async function prepareDefaultAccountKeyCreationInSession(
       options,
       options.intent,
     )
-    if (!editor.validate(editor.initialValues).valid)
+    // A provider can permit a deliberate override in its foreground editor.
+    // Such a choice must never be made by the automatic path.
+    if (
+      editor.checkModelGroup?.(editor.initialValues).matches === false ||
+      !editor.validate(editor.initialValues).valid
+    )
       return { kind: "input-required" }
     let result: Promise<AccountKeyCreationResult> | undefined
     return {

@@ -5,7 +5,24 @@ import {
   CLAUDE_CLI_VERSION,
   prepareClaudeProfileRequest,
 } from "./claudeRequestProfile"
-import { API_TYPES, type ApiVerificationRequestProfile } from "./types"
+import {
+  API_TYPES,
+  type ApiVerificationApiType,
+  type ApiVerificationRequestProfile,
+} from "./types"
+import {
+  VERIFICATION_TOOL_CHOICES,
+  VERIFY_TOOL_DESCRIPTION,
+  VERIFY_TOOL_INPUT_SCHEMA,
+  VERIFY_TOOL_NAME,
+} from "./verificationToolSchema"
+
+const CODEX_HEADERS = {
+  Session: "session-id",
+  Thread: "thread-id",
+  Window: "x-codex-window-id",
+  Turn: "x-codex-turn-metadata",
+} as const
 
 const VERIFICATION_REQUEST_PROFILE_API_TYPES = {
   [API_VERIFICATION_REQUEST_PROFILES.Codex]: API_TYPES.OPENAI,
@@ -34,6 +51,56 @@ export function getVerificationRequestProfileApiType(
     : VERIFICATION_REQUEST_PROFILE_API_TYPES[profile]
 }
 
+export type CliConnection = {
+  requestProfile?: ApiVerificationRequestProfile
+  apiType: ApiVerificationApiType
+}
+
+/** A manual protocol override keeps the selected transport without adding CLI tools. */
+export function matchesCliProtocol({ requestProfile, apiType }: CliConnection) {
+  return (
+    requestProfile != null &&
+    getVerificationRequestProfileApiType(requestProfile) === apiType
+  )
+}
+
+const GOOGLE_FUNCTION_CALLING_MODE = { Auto: "AUTO" } as const
+
+/** Only raw identity challenges bypass the SDK's native tool serialization. */
+export function getRawCliTools(connection: CliConnection) {
+  if (!matchesCliProtocol(connection)) return {}
+  const tool = { name: VERIFY_TOOL_NAME, description: VERIFY_TOOL_DESCRIPTION }
+  switch (connection.apiType) {
+    case API_TYPES.ANTHROPIC:
+      return {
+        tools: [{ ...tool, input_schema: VERIFY_TOOL_INPUT_SCHEMA }],
+        tool_choice: { type: VERIFICATION_TOOL_CHOICES.Auto },
+      }
+    case API_TYPES.GOOGLE:
+      return {
+        tools: [
+          {
+            functionDeclarations: [
+              { ...tool, parametersJsonSchema: VERIFY_TOOL_INPUT_SCHEMA },
+            ],
+          },
+        ],
+        toolConfig: {
+          functionCallingConfig: { mode: GOOGLE_FUNCTION_CALLING_MODE.Auto },
+        },
+      }
+    case API_TYPES.OPENAI:
+      return {
+        tools: [
+          { type: "function", ...tool, parameters: VERIFY_TOOL_INPUT_SCHEMA },
+        ],
+        tool_choice: VERIFICATION_TOOL_CHOICES.Auto,
+      }
+    default:
+      return {}
+  }
+}
+
 /** Ordinary requests omit simulation metadata at every UI dispatch boundary. */
 export function getVerificationRequestProfileOptions(
   profile: ApiVerificationRequestProfile,
@@ -50,55 +117,97 @@ export function getVerificationRequestProfileOptions(
       }
 }
 
+/** JSON escapes use UTF-16 code units, including both halves of a surrogate pair. */
+function serializeTurnHeader(turn: Record<string, unknown>) {
+  return JSON.stringify(turn).replace(
+    /[^\x20-\x7e]/g,
+    (unit) => "\\u" + unit.charCodeAt(0).toString(16).padStart(4, "0"),
+  )
+}
+
+/** Gateways can echo individual fields or embed the header in escaped client_metadata. */
+function codexTurnIdentifiers(header: string) {
+  try {
+    const turn = JSON.parse(header)
+    return [
+      turn?.installation_id,
+      turn?.session_id,
+      turn?.thread_id,
+      turn?.window_id,
+      turn?.turn_id,
+      turn?.root_turn_id,
+    ].filter((value): value is string => typeof value === "string")
+  } catch {
+    // A non-JSON override remains protected verbatim. Leave validation to the transport.
+    return []
+  }
+}
+
 /**
  * API-key client fingerprints pinned in .scratch/cli-request-simulation/research.md.
  * Identities are generated for this probe, never copied from a logged-in client.
  */
-export function createVerificationProfileHeaders(
+export function prepareVerificationProfileHeaders(
   profile: ApiVerificationRequestProfile | undefined,
   overrides?: Record<string, string>,
   modelId?: string,
   enhanced = false,
-): Record<string, string> | undefined {
+): {
+  requestHeaders?: Record<string, string>
+  sensitiveHeaderValues?: string[]
+} {
   if (!profile || profile === API_VERIFICATION_REQUEST_PROFILES.Default)
-    return overrides
+    return { requestHeaders: overrides }
   const sessionId = crypto.randomUUID()
   const custom = normalizeHeaderOverrides(overrides)
+  // Public fingerprints such as "cli" and "0" occur in ordinary diagnostics.
+  // User overrides remain private even when they replace a fingerprint.
+  const prepare = (
+    fingerprint: Record<string, string>,
+    identifiers: Record<string, string> = {},
+  ) => ({
+    requestHeaders: { ...fingerprint, ...identifiers, ...custom },
+    sensitiveHeaderValues: Object.values({ ...identifiers, ...custom }),
+  })
   if (profile === API_VERIFICATION_REQUEST_PROFILES.Gemini) {
-    return {
-      "user-agent": `GeminiCLI/0.65.0/${modelId ?? ""} (win32; x64; cli)`,
-      ...custom,
-    }
+    // Preserve printable model paths and version tags in the CLI fingerprint.
+    const model = (modelId ?? "").replace(/[^\x20-\x7e]+/g, encodeURIComponent)
+    return prepare({
+      "user-agent": `GeminiCLI/0.65.0/${model} (win32; x64; cli)`,
+    })
   }
   if (profile === API_VERIFICATION_REQUEST_PROFILES.Claude) {
-    return {
-      "user-agent": `claude-cli/${CLAUDE_CLI_VERSION} (external, cli)`,
-      ...(enhanced
-        ? {
-            "x-stainless-lang": "js",
-            "x-stainless-package-version": "0.128.0",
-            "x-stainless-os": "Windows",
-            "x-stainless-arch": "x64",
-            "x-stainless-runtime": "node",
-            "x-stainless-runtime-version": "v26.3.0",
-            "x-stainless-retry-count": "0",
-            "x-stainless-timeout": "600",
-          }
-        : {}),
-      "x-app": "cli",
-      "anthropic-version": "2023-06-01",
-      "x-claude-code-session-id": sessionId,
-      ...custom,
-    }
+    return prepare(
+      {
+        "user-agent": `claude-cli/${CLAUDE_CLI_VERSION} (external, cli)`,
+        ...(enhanced
+          ? {
+              "x-stainless-lang": "js",
+              "x-stainless-package-version": "0.128.0",
+              "x-stainless-os": "Windows",
+              "x-stainless-arch": "x64",
+              "x-stainless-runtime": "node",
+              "x-stainless-runtime-version": "v26.3.0",
+              "x-stainless-retry-count": "0",
+              "x-stainless-timeout": "600",
+            }
+          : {}),
+        "x-app": "cli",
+        "anthropic-version": "2023-06-01",
+      },
+      { "x-claude-code-session-id": sessionId },
+    )
   }
-  const threadId = enhanced ? custom?.["thread-id"] ?? sessionId : sessionId
-  const effectiveSessionId = enhanced
-    ? custom?.["session-id"] ?? sessionId
+  const threadId = enhanced
+    ? (custom?.[CODEX_HEADERS.Thread] ?? sessionId)
     : sessionId
-  const windowId = custom?.["x-codex-window-id"] ?? `${threadId}:0`
+  const effectiveSessionId = enhanced
+    ? (custom?.[CODEX_HEADERS.Session] ?? sessionId)
+    : sessionId
+  const windowId = custom?.[CODEX_HEADERS.Window] ?? `${threadId}:0`
   const turnId = crypto.randomUUID()
   const turnMetadata = enhanced
-    ? JSON.stringify({
+    ? serializeTurnHeader({
         installation_id: crypto.randomUUID(),
         session_id: effectiveSessionId,
         thread_id: threadId,
@@ -112,16 +221,30 @@ export function createVerificationProfileHeaders(
         turn_started_at_unix_ms: Date.now(),
       })
     : undefined
-  return {
-    "user-agent": "codex_cli_rs/0.164.0 (Windows 10.0; x86_64)",
-    originator: "codex_cli_rs",
-    "session-id": effectiveSessionId,
-    "thread-id": threadId,
-    "x-client-request-id": enhanced ? threadId : crypto.randomUUID(),
-    ...(turnMetadata ? { "x-codex-turn-metadata": turnMetadata } : {}),
-    "x-codex-window-id": windowId,
-    ...custom,
-  }
+  const prepared = prepare(
+    {
+      "user-agent": "codex_cli_rs/0.164.0 (Windows 10.0; x86_64)",
+      originator: "codex_cli_rs",
+    },
+    {
+      [CODEX_HEADERS.Session]: effectiveSessionId,
+      [CODEX_HEADERS.Thread]: threadId,
+      "x-client-request-id": enhanced ? threadId : crypto.randomUUID(),
+      ...(turnMetadata ? { [CODEX_HEADERS.Turn]: turnMetadata } : {}),
+      [CODEX_HEADERS.Window]: windowId,
+    },
+  )
+  const turn = prepared.requestHeaders[CODEX_HEADERS.Turn]
+  if (enhanced && turn)
+    prepared.sensitiveHeaderValues.push(...codexTurnIdentifiers(turn))
+  return prepared
+}
+
+/** Transport-only callers do not need the probe's diagnostic metadata. */
+export function createVerificationProfileHeaders(
+  ...args: Parameters<typeof prepareVerificationProfileHeaders>
+) {
+  return prepareVerificationProfileHeaders(...args).requestHeaders
 }
 
 /** Preserve the SDK's response parsing and the existing isolated header transport. */
@@ -189,18 +312,18 @@ export function createVerificationProfileFetch(
     ]
     body.client_metadata = {
       ...body.client_metadata,
-      session_id: headers.get("session-id"),
-      thread_id: headers.get("thread-id"),
-      "x-codex-window-id": headers.get("x-codex-window-id"),
+      session_id: headers.get(CODEX_HEADERS.Session),
+      thread_id: headers.get(CODEX_HEADERS.Thread),
+      [CODEX_HEADERS.Window]: headers.get(CODEX_HEADERS.Window),
     }
     if (params.requestProfileEnhanced) {
-      const turn = headers.get("x-codex-turn-metadata")
+      const turn = headers.get(CODEX_HEADERS.Turn)
       if (turn) {
-        body.client_metadata["x-codex-turn-metadata"] = turn
+        body.client_metadata[CODEX_HEADERS.Turn] = turn
         body.client_metadata["x-codex-installation-id"] =
           JSON.parse(turn).installation_id
       }
-      body.prompt_cache_key = headers.get("session-id")
+      body.prompt_cache_key = headers.get(CODEX_HEADERS.Session)
       body.input = [
         {
           type: "message",
@@ -219,7 +342,7 @@ export function createVerificationProfileFetch(
                 content: [{ type: "input_text", text: body.input }],
               },
             ]
-          : body.input ?? []),
+          : (body.input ?? [])),
       ]
     }
     return fetch(new Request(request, { body: JSON.stringify(body) }))

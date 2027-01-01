@@ -27,6 +27,11 @@ export type ModelGroupAccessEvidence =
 export interface ModelCatalogModel extends ModelPricing {
   /** A producer may have different access evidence for an individual model. */
   groupAccess?: ModelGroupAccessEvidence
+  /** Limit account checks when a model uses a protocol our probes cannot generate. */
+  verification?: {
+    supportsCliVerification: false
+    modelsOnly?: true
+  }
 }
 
 /** Product facts returned by catalog producers; no selected/effective groups. */

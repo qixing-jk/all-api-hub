@@ -4,6 +4,9 @@ import { defineConfig } from "vitest/config"
 
 import { DurationBalancedSequencer } from "./vitest.shardSequencer.ts"
 
+// Direct and package runs share the same CLI mode and admission decision.
+if (process.env.VITEST) await import("./scripts/schedule-check.mjs")
+
 const rootDir = path.dirname(fileURLToPath(import.meta.url))
 // Bundle dependency barrels once instead of loading their module graphs in each
 // isolated test file. Application modules and test mocks still run through Vitest.
@@ -41,6 +44,9 @@ export default defineConfig({
   test: {
     dir: "tests",
     pool: "threads",
+    ...(process.env.AAH_LOCAL_CHECK_WORKERS && !process.env.CI
+      ? { maxWorkers: Number(process.env.AAH_LOCAL_CHECK_WORKERS) }
+      : {}),
 
     // Persist transforms for CI iterations; every test and coverage probe still runs.
     fsModuleCache: process.env.VITEST_FS_MODULE_CACHE !== "0",

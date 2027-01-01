@@ -45,6 +45,7 @@ export function AccountVerificationConfiguration({
     | "isLoadingRuntimeKeys"
     | "accountRuntimeKeys"
     | "selectedRuntimeKeyId"
+    | "targetLocked"
     | "setSelectedRuntimeKeyId"
     | "apiType"
     | "setApiType"
@@ -54,6 +55,7 @@ export function AccountVerificationConfiguration({
     | "verificationMode"
     | "setVerificationMode"
     | "requestProfile"
+    | "canChangeRequestProfile"
     | "showRequestProfileHint"
     | "requestProfileEnhanced"
     | "setRequestProfileEnhanced"
@@ -82,6 +84,7 @@ export function AccountVerificationConfiguration({
     isLoadingRuntimeKeys,
     accountRuntimeKeys,
     selectedRuntimeKeyId,
+    targetLocked,
     setSelectedRuntimeKeyId,
     apiType,
     setApiType,
@@ -91,6 +94,7 @@ export function AccountVerificationConfiguration({
     verificationMode,
     setVerificationMode,
     requestProfile,
+    canChangeRequestProfile,
     showRequestProfileHint,
     requestProfileEnhanced,
     setRequestProfileEnhanced,
@@ -131,7 +135,7 @@ export function AccountVerificationConfiguration({
               value={requestProfile}
               apiType={apiType}
               onChange={setRequestProfile}
-              disabled={!canClose}
+              disabled={!canChangeRequestProfile}
             />
           </div>
 
@@ -183,7 +187,7 @@ export function AccountVerificationConfiguration({
               value={isLoadingRuntimeKeys ? "" : selectedRuntimeKeyId}
               onChange={setSelectedRuntimeKeyId}
               loading={isLoadingRuntimeKeys}
-              disabled={isLoadingRuntimeKeys}
+              disabled={isLoadingRuntimeKeys || targetLocked}
               placeholder={runtimeKeyPlaceholder}
             />
             {runtimeKeyCompatibilityHint ||
@@ -227,7 +231,7 @@ export function AccountVerificationConfiguration({
               value={modelId}
               onChange={(e) => setModelId(e.target.value)}
               placeholder={t("verifyDialog.meta.modelPlaceholder")}
-              disabled={isRunning || tools.isRunning}
+              disabled={isRunning || tools.isRunning || targetLocked}
             />
             <VerificationModelFeedback
               apiType={apiType}

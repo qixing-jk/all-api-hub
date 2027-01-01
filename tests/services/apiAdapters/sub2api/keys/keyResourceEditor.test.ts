@@ -30,6 +30,82 @@ const nativeKey = (
 })
 
 describe("sub2api key editor create payload", () => {
+  const choices = [
+    { id: 3, displayName: "default", description: "Base", ratio: 1 },
+    { id: 7, displayName: "VIP", description: "Plus", ratio: 2 },
+    { id: 8, displayName: "VIP", description: "Other", ratio: 3 },
+    { id: 9, displayName: "7", description: "Numeric", ratio: 1 },
+  ]
+  it("requires confirmation for a plaza mismatch, including an unavailable or ambiguous default", async () => {
+    for (const available of [
+      choices,
+      choices.slice(1),
+      [...choices, { ...choices[0]!, id: 10 }],
+    ]) {
+      const editor = createSub2ApiKeyEditor(
+        request,
+        undefined,
+        { preferredGroup: "default", modelSupportedGroups: ["7"] },
+        available,
+      )
+      expect(editor.validate(editor.initialValues).valid).toBe(false)
+      const options = await editor.loadOptions!(
+        "group_id",
+        editor.initialValues,
+      )
+      expect(options.map((g) => g.value)).toEqual(["7"])
+      expect(
+        editor.validate({ ...editor.initialValues, group_id: "8" }).valid,
+      ).toBe(false)
+      const selected = { ...editor.initialValues, group_id: "7" }
+      expect(editor.validate(selected).valid).toBe(true)
+      expect(editor.buildCommand(selected).create.group_id).toBe(7)
+    }
+  })
+  it("preselects only a unique allowed ID when there is no preference", () => {
+    const single = createSub2ApiKeyEditor(
+      request,
+      undefined,
+      { allowedGroups: ["7"] },
+      choices,
+    )
+    expect(single.buildCommand(single.initialValues).create.group_id).toBe(7)
+    const multiple = createSub2ApiKeyEditor(
+      request,
+      undefined,
+      { allowedGroups: ["7", "8"] },
+      choices,
+    )
+    expect(multiple.validate(multiple.initialValues).valid).toBe(false)
+    expect(
+      multiple.buildCommand({ ...multiple.initialValues, group_id: "8" }).create
+        .group_id,
+    ).toBe(8)
+  })
+
+  it("matches a known key rate by ID even when a different group is named like the ID", () => {
+    const intent = { preferredGroup: "7", allowedGroups: ["7"] }
+    const editor = createSub2ApiKeyEditor(request, undefined, intent, choices)
+    expect(editor.buildCommand(editor.initialValues).create.group_id).toBe(7)
+    const removed = createSub2ApiKeyEditor(
+      request,
+      undefined,
+      intent,
+      choices.filter((g) => g.id !== 7),
+    )
+    expect(removed.validate(removed.initialValues).valid).toBe(false)
+    const matching = createSub2ApiKeyEditor(
+      request,
+      undefined,
+      { preferredGroup: "default", modelSupportedGroups: ["3"] },
+      choices,
+    )
+    expect(matching.validate(matching.initialValues).valid).toBe(true)
+    expect(matching.buildCommand(matching.initialValues).create.group_id).toBe(
+      3,
+    )
+  })
+
   it("omits an empty ip whitelist from the create payload", () => {
     const editor = createSub2ApiKeyEditor(request, undefined, undefined, [
       ...groups,

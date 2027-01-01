@@ -1,6 +1,10 @@
 import { useCallback, useState } from "react"
 
-import type { ApiVerificationApiType } from "~/services/verification/aiApiVerification"
+import {
+  API_VERIFICATION_REQUEST_PROFILES,
+  type ApiVerificationApiType,
+  type ApiVerificationRequestProfile,
+} from "~/services/verification/aiApiVerification/types"
 
 export type VerificationModelSwitch = {
   carried?: string
@@ -29,7 +33,7 @@ export function useVerificationModelSwitch(
 
   const recordSwitch = (
     next: ApiVerificationApiType,
-    clientChanged = false,
+    nextClient?: ApiVerificationRequestProfile,
   ) => {
     const changed = next !== apiType
     setSession((previous) => ({
@@ -39,7 +43,8 @@ export function useVerificationModelSwitch(
           : (previous?.last ?? {}),
       carried: changed ? current : previous?.carried,
       resultsReset: hasResults,
-      enhancementReset: clientChanged && enhanced,
+      enhancementReset:
+        nextClient === API_VERIFICATION_REQUEST_PROFILES.Default && enhanced,
     }))
   }
 

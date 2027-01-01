@@ -46,6 +46,7 @@ export const RESOURCE_FAILURE_CODES = {
   PermissionDenied: "permission_denied",
   ValidationFailed: "validation_failed",
   ResourceChanged: "resource_changed",
+  InheritedGroupChanged: "inherited_group_changed",
   NotFound: "not_found",
   MutationStateUncertain: "mutation_state_uncertain",
   Unavailable: "unavailable",
@@ -55,6 +56,7 @@ export const RESOURCE_FAILURE_CODES = {
 } as const
 
 export const RESOURCE_FAILURE_RECOVERY_HINTS = {
+  ConfigurationReadFailed: "configuration_read_failed",
   InteractiveVerification: "interactive_verification",
   KeyRevealPermission: "key_reveal_permission",
 } as const

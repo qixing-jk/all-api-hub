@@ -13,8 +13,8 @@ const tempDirs: string[] = []
 
 /** Create an isolated environment-file directory registered for test cleanup. */
 async function createTempDir() {
-  const tempDir = await fs.mkdtemp(
-    path.join(os.tmpdir(), "aah-playwright-env-"),
+  const tempDir = await fs.realpath(
+    await fs.mkdtemp(path.join(os.tmpdir(), "aah-playwright-env-")),
   )
   tempDirs.push(tempDir)
   return tempDir
@@ -185,6 +185,20 @@ describe("loadPlaywrightEnvFiles", () => {
     const empty = {} as NodeJS.ProcessEnv
     loadPlaywrightEnvFiles({ cwd: await createTempDir(), env: empty })
     expect(empty).toEqual({})
+  })
+
+  it("does not treat a symlink to the primary checkout as a linked worktree", async () => {
+    const { primary } = await createWorktrees()
+    const root = await createTempDir()
+    const alias = path.join(root, "checkout alias")
+    const linkType = process.platform === "win32" ? "junction" : "dir"
+    await fs.symlink(primary, alias, linkType)
+    const env = {} as NodeJS.ProcessEnv
+    expect(loadPlaywrightEnvFiles({ cwd: alias, env })).toEqual({
+      files: [path.join(alias, ".env"), path.join(alias, ".env.local")],
+      sharedDir: alias,
+    })
+    expect(env.WXT_SECRET).toBe("hidden")
   })
 
   it("tolerates an absent auto-discovered shared file without reading primary branch defaults", async () => {

@@ -1,4 +1,4 @@
-import { Cpu, Plus, RefreshCw, ShieldCheck, Wrench } from "lucide-react"
+import { Plus, RefreshCw, ShieldCheck, Wrench } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -8,12 +8,11 @@ import { WorkflowTransitionIcon } from "~/components/icons/WorkflowTransitionIco
 import { PageActions } from "~/components/PageActions"
 import { PageHeader } from "~/components/PageHeader"
 import Tooltip from "~/components/Tooltip"
-import { Button, IconButton } from "~/components/ui"
+import { Button } from "~/components/ui"
 import { ProductAnalyticsScope } from "~/contexts/ProductAnalyticsScopeContext"
 import { KEY_MANAGEMENT_TEST_IDS } from "~/features/KeyManagement/testIds"
 import { useAccountKeyProvisioningActions } from "~/features/TokenProvisioning/creation/AccountKeyProvisioningScopeItems"
 import {
-  PRODUCT_ANALYTICS_ACTION_IDS,
   PRODUCT_ANALYTICS_ENTRYPOINTS,
   PRODUCT_ANALYTICS_FEATURE_IDS,
   PRODUCT_ANALYTICS_SURFACE_IDS,
@@ -27,7 +26,6 @@ interface HeaderProps {
   isProvisioningKeys?: boolean
   onRepairMissingKeys?: () => void
   onRefresh: () => void
-  onOpenSelectedAccountModels?: () => void
   keyConsoleUrl?: string | null
   onOpenSelectedAccountConsole?: () => void
   onRefreshManagedSiteStatus?: () => void
@@ -49,7 +47,6 @@ export function Header({
   isProvisioningKeys = false,
   onRepairMissingKeys,
   onRefresh,
-  onOpenSelectedAccountModels,
   keyConsoleUrl,
   onOpenSelectedAccountConsole,
   onRefreshManagedSiteStatus,
@@ -125,27 +122,8 @@ export function Header({
           icon={AccountKeyIcon}
           title={t("title")}
           titleActionsTestId={KEY_MANAGEMENT_TEST_IDS.titleActions}
-          titleActions={
-            onOpenSelectedAccountModels ? (
-              <Tooltip content={t("actions.openSelectedAccountModels")}>
-                <IconButton
-                  type="button"
-                  onClick={onOpenSelectedAccountModels}
-                  size="sm"
-                  variant="outline"
-                  aria-label={t("actions.openSelectedAccountModels")}
-                  data-testid={
-                    KEY_MANAGEMENT_TEST_IDS.openSelectedAccountModelsButton
-                  }
-                  analyticsAction={
-                    PRODUCT_ANALYTICS_ACTION_IDS.OpenAccountModelListFromKeyManagement
-                  }
-                >
-                  <Cpu className="h-4 w-4" />
-                </IconButton>
-              </Tooltip>
-            ) : undefined
-          }
+          spacing="none"
+          className="mb-density-2"
           description={description}
           showDescriptionOnMobile
           actions={

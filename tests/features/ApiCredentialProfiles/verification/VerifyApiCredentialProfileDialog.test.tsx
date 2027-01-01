@@ -330,6 +330,89 @@ describe("VerifyApiCredentialProfileDialog", () => {
     initialModelId: "model",
   }
 
+  it("retries only the rejected item with the original input and keeps both results", async () => {
+    const user = userEvent.setup()
+    mockProbeDefinitions.mockReturnValue([
+      { id: PROBE.TextGeneration, requiresModelId: true },
+    ])
+    const summary =
+      "Use a coding agent with tool calls. Plain chat and requests without tools are not supported. This request did not use any quota."
+    mockRunApiVerificationProbe
+      .mockResolvedValueOnce({
+        id: PROBE.TextGeneration,
+        mode: MODE.Streaming,
+        status: "fail",
+        latencyMs: 2,
+        input: {
+          apiType: API_TYPES.OPENAI_COMPATIBLE,
+          modelId: "model",
+          prompt: "original OK",
+        },
+        output: { inferredHttpStatus: 400 },
+        summary,
+      })
+      .mockResolvedValueOnce({
+        ...acceptedProbe,
+        requestProfile: "codex",
+        requestProfileEnhanced: true,
+      })
+    const i18n = await createResourceTestI18n({
+      en: {
+        common: (await import("~/locales/en/common.json")).default,
+        aiApiVerification: (await import("~/locales/en/aiApiVerification.json"))
+          .default,
+      },
+    })
+    render(
+      <I18nextProvider i18n={i18n}>
+        <VerifyApiCredentialProfileDialog {...sessionProps} />
+      </I18nextProvider>,
+    )
+    const run = await screen.findByTestId(
+      API_CREDENTIAL_PROFILES_TEST_IDS.verifyProbeRunButton,
+    )
+    await user.click(run)
+    const alert = await screen.findByRole("alert")
+    expect(alert).toHaveTextContent(summary)
+    expect(within(alert).queryAllByRole("button")).toHaveLength(0)
+    const panel = screen.getByRole("region", {
+      name: "Retry this test with enhanced simulation · Streaming",
+    })
+    expect(panel).toHaveTextContent("From OpenAI-compatible")
+    expect(panel).toHaveTextContent("Settings & history unchanged")
+    expect(panel).toHaveTextContent("may increase input costs")
+    const choices = within(panel).getAllByRole("button")
+    expect(choices).toHaveLength(3)
+    expect(choices[0]).toHaveAccessibleName("Codex CLI OpenAI Responses Retry")
+    expect(choices[1]).toHaveAccessibleName("Claude Code Anthropic Retry")
+    expect(choices[2]).toHaveAccessibleName("Gemini CLI Google/Gemini Retry")
+    expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(choices[0]).toBeEnabled())
+    await user.click(choices[0]!)
+    await waitFor(() =>
+      expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(2),
+    )
+    expect(mockRunApiVerificationProbe).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        probeId: PROBE.TextGeneration,
+        apiType: API_TYPES.OPENAI,
+        mode: MODE.Streaming,
+        modelId: "model",
+        requestProfile: "codex",
+        requestProfileEnhanced: true,
+        probePromptOverrides: { [PROBE.TextGeneration]: "original OK" },
+      }),
+    )
+    expect(screen.getByText(/Enhanced retry/)).toHaveTextContent(
+      "Codex CLI · OpenAI Responses.",
+    )
+    expect(
+      screen.getByRole("combobox", { name: "API type" }),
+    ).toHaveTextContent("OpenAI-compatible")
+    expect(await screen.findByText(summary)).toBeVisible()
+    expect(screen.getByText("Accepted")).toBeInTheDocument()
+  })
+
   it("switches a rejected chat probe to Responses for the next run only", async () => {
     const user = userEvent.setup()
     const summary =
@@ -438,12 +521,15 @@ describe("VerifyApiCredentialProfileDialog", () => {
         "aiApiVerification:verifyDialog.requestProfiles.shortcutHint",
       ),
     ).toBeVisible()
+    expect(screen.getByRole("switch", { name: /enhancedLabel/ })).toBeChecked()
     await user.click(screen.getByRole("switch", { name: /enhancedLabel/ }))
     await user.selectOptions(getApiTypeSelect(), API_TYPES.OPENAI_COMPATIBLE)
     expect(
       screen.getByRole("combobox", { name: /requestProfile/ }),
     ).toHaveTextContent("aiApiVerification:verifyDialog.requestProfiles.gemini")
-    expect(screen.getByRole("switch", { name: /enhancedLabel/ })).toBeChecked()
+    expect(
+      screen.getByRole("switch", { name: /enhancedLabel/ }),
+    ).not.toBeChecked()
     expect(
       screen.queryByText(
         "aiApiVerification:verifyDialog.requestProfiles.shortcutHint",
@@ -472,6 +558,31 @@ describe("VerifyApiCredentialProfileDialog", () => {
     summary: "Accepted",
   }
 
+  it("does not attribute a later opt-out to a switch between CLI clients", async () => {
+    const { result } = renderHook(useProfileVerification, {
+      initialProps: sessionProps,
+    })
+    await waitFor(() => expect(result.current.isFetchingModels).toBe(false))
+    act(() =>
+      result.current.setRequestProfile(API_VERIFICATION_REQUEST_PROFILES.Codex),
+    )
+    act(() =>
+      result.current.setRequestProfile(
+        API_VERIFICATION_REQUEST_PROFILES.Claude,
+      ),
+    )
+    expect(result.current.requestProfileEnhanced).toBe(true)
+    act(() => result.current.setRequestProfileEnhanced(false))
+    expect(result.current.modelSwitch.enhancementReset).toBeFalsy()
+    act(() => result.current.setRequestProfileEnhanced(true))
+    act(() =>
+      result.current.setRequestProfile(
+        API_VERIFICATION_REQUEST_PROFILES.Default,
+      ),
+    )
+    expect(result.current.modelSwitch.enhancementReset).toBe(true)
+  })
+
   it("locks enhanced simulation and identity during an active probe", async () => {
     const pending = createDeferred<ApiVerificationProbeResult>()
     mockRunApiVerificationProbe.mockReturnValue(pending.promise)
@@ -491,10 +602,10 @@ describe("VerifyApiCredentialProfileDialog", () => {
     })
     await waitFor(() => expect(result.current.canClose).toBe(false))
     act(() => {
-      result.current.setRequestProfileEnhanced(true)
+      result.current.setRequestProfileEnhanced(false)
       result.current.setRequestProfile(API_VERIFICATION_REQUEST_PROFILES.Claude)
     })
-    expect(result.current.requestProfileEnhanced).toBe(false)
+    expect(result.current.requestProfileEnhanced).toBe(true)
     expect(result.current.requestProfile).toBe(
       API_VERIFICATION_REQUEST_PROFILES.Codex,
     )
@@ -723,7 +834,7 @@ describe("VerifyApiCredentialProfileDialog", () => {
     expect(selector).toHaveTextContent(/default/)
   })
 
-  it("sends enhanced simulation only after opting in", async () => {
+  it("sends enhanced simulation by default for a CLI shortcut", async () => {
     const user = userEvent.setup()
     mockFetchAnthropicModelCatalog.mockResolvedValue({
       ids: ["model"],
@@ -742,8 +853,7 @@ describe("VerifyApiCredentialProfileDialog", () => {
     const enhanced = await screen.findByRole("switch", {
       name: /enhancedLabel/,
     })
-    expect(enhanced).not.toBeChecked()
-    await user.click(enhanced)
+    expect(enhanced).toBeChecked()
     const probe = screen.getByTestId(
       getApiCredentialProfileVerifyProbeTestId("text-generation"),
     )
@@ -764,7 +874,7 @@ describe("VerifyApiCredentialProfileDialog", () => {
     expect(getVerificationHeader(probe)).toHaveTextContent("Accepted")
   })
 
-  it("resets enhanced simulation when returning to ordinary requests", async () => {
+  it("keeps an explicit opt-out across ordinary requests in this session", async () => {
     const user = userEvent.setup()
     mockFetchAnthropicModelCatalog.mockResolvedValue({
       ids: ["model"],
@@ -782,8 +892,9 @@ describe("VerifyApiCredentialProfileDialog", () => {
     const enhanced = await screen.findByRole("switch", {
       name: /enhancedLabel/,
     })
-    await user.click(enhanced)
     expect(enhanced).toBeChecked()
+    await user.click(enhanced)
+    expect(enhanced).not.toBeChecked()
     const selector = screen.getByRole("combobox", { name: /requestProfile/ })
     await user.click(selector)
     await user.click(screen.getByRole("option", { name: /default/ }))

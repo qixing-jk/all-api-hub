@@ -5,8 +5,10 @@ import {
   MANAGED_RESOURCE_FAILURE_CODES,
   ManagedResourceError,
   type ManagedChannelImportCreateSeed,
+  type ManagedResourceKeyCleanup,
   type ResourceOperationOptions,
 } from "~/services/apiAdapters/contracts/managedResourceNative"
+import { magpieCleanupBaseUrls } from "~/services/apiAdapters/managedResources/magpie/displayFacts"
 import type { MagpieProviderCommand } from "~/services/apiAdapters/managedResources/magpie/editorProjection"
 import {
   applyMagpieKeyPool,
@@ -20,6 +22,8 @@ import { withImportDispatch } from "~/services/apiAdapters/managedResources/shar
 import { magpieKeyFingerprint } from "~/services/apiService/magpie/keyIdentity"
 import {
   deleteMagpieProvider,
+  mutateMagpieProviderKey,
+  readMagpieProviderKey,
   saveMagpieProvider,
   setMagpieProviderEnabled,
   type MagpieProvider,
@@ -29,6 +33,7 @@ import { MagpieApiError } from "~/services/apiService/magpie/request"
 import {
   MANAGED_SITE_MUTATION_EFFECT_KINDS,
   MANAGED_SITE_MUTATION_FINAL_STATES,
+  MANAGED_SITE_MUTATION_OUTCOMES,
   type ManagedSiteMutationConfirmedEffect,
 } from "~/services/managedSites/mutations/contracts"
 import { createManagedSiteMutationSequence } from "~/services/managedSites/mutations/execution"
@@ -355,6 +360,15 @@ export async function deleteMagpieResource(
   options?: ResourceOperationOptions,
 ) {
   requireMagpieApiProvider(await getMagpieProvider(config, id, options))
+  return deleteCheckedMagpieProvider(config, id, options)
+}
+
+/** Dispatch without opening another gap between the checked inventory and the write. */
+function deleteCheckedMagpieProvider(
+  config: MagpieConfig,
+  id: string,
+  options?: ResourceOperationOptions,
+) {
   return mutate(async (step) =>
     step(
       effect(MANAGED_SITE_MUTATION_EFFECT_KINDS.ResourceDeleted, id),
@@ -370,4 +384,84 @@ export async function deleteMagpieResource(
       },
     ),
   )
+}
+
+/**
+ * 0.1.1126 always reveals the primary key even when asked for another ref.
+ * Only use the single-key reveal on inventories without a native key list.
+ */
+async function cleanupRefs(
+  config: MagpieConfig,
+  provider: MagpieProvider,
+  options?: ResourceOperationOptions,
+) {
+  if (provider.account) return []
+  if (provider.keyList?.length) {
+    const refs = provider.keyList.map((key) => key.id)
+    if (refs.some((ref) => !/^[\da-f]{10}$/u.test(ref)))
+      throw new ManagedResourceError({
+        code: MANAGED_RESOURCE_FAILURE_CODES.Unavailable,
+      })
+    return refs
+  }
+  if (!provider.key.set) return []
+  const key = await readMagpieProviderKey(config, provider.id, options)
+  if (!hasUsableManagedSiteChannelKey(key))
+    throw new ManagedResourceError({
+      code: MANAGED_RESOURCE_FAILURE_CODES.Unavailable,
+    })
+  return [await magpieKeyFingerprint(key)]
+}
+
+/** Bind selections to native refs and re-evaluate the last-key decision immediately before writing. */
+export async function openMagpieKeyCleanup(
+  config: MagpieConfig,
+  detail: MagpieProvider,
+  options?: ResourceOperationOptions,
+): Promise<ManagedResourceKeyCleanup> {
+  const keyRefs = await cleanupRefs(config, detail, options)
+  return {
+    baseUrls: magpieCleanupBaseUrls(detail),
+    keys: keyRefs,
+    keyRefs,
+    async remove(indices, writeOptions) {
+      const selected = new Set(indices.map((index) => keyRefs[index]))
+      const current = requireMagpieApiProvider(
+        await getMagpieProvider(config, detail.id, writeOptions),
+      )
+      if (
+        MAGPIE_ENDPOINT_FIELDS.some((field) => current[field] !== detail[field])
+      )
+        throw new ManagedResourceError({
+          code: MANAGED_RESOURCE_FAILURE_CODES.ResourceChanged,
+        })
+      const latest = await cleanupRefs(config, current, writeOptions)
+      const targets = latest.filter((ref) => selected.has(ref))
+      if (targets.length && targets.length === latest.length)
+        return deleteCheckedMagpieProvider(config, current.id, writeOptions)
+      const retained = latest.filter((ref) => !selected.has(ref))
+      for (const ref of targets) {
+        const result = await mutateMagpieProviderKey(
+          config,
+          "remove",
+          { id: current.id, ref },
+          writeOptions,
+        )
+        const saved = result.find((item) => item.id === current.id)
+        if (
+          !saved?.keyList ||
+          saved.keyList.some((key) => key.id === ref) ||
+          retained.some((id) => !saved.keyList?.some((key) => key.id === id))
+        )
+          throw new ManagedResourceError({
+            code: MANAGED_RESOURCE_FAILURE_CODES.MutationStateUncertain,
+          })
+      }
+      return {
+        outcome: MANAGED_SITE_MUTATION_OUTCOMES.Succeeded,
+        data: undefined,
+        confirmedEffects: [],
+      }
+    },
+  }
 }

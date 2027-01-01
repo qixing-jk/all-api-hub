@@ -133,6 +133,32 @@ footer: "AGPL-3.0 Licensed | Copyright 2025-present All API Hub"
 
 <div class="readme-sponsor">
   <div class="readme-sponsor-logo">
+    <a href="https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor">
+      <img class="sponsor-logo-small" src="../../resources/partners/sidrune-ai.png" alt="Sidrune AI">
+    </a>
+  </div>
+  <p class="readme-sponsor-copy">
+    <a href="https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor">Sidrune AI（星言 AI）</a> 由香港资管公司孵化，服务全球 100+ 家企业，注册用户超 8 万，每月处理超 5 万亿 Token。自营 GPT 和 Claude 逆向号池，企业客户 GPT 低至 0.0865×，CC Max 低至 0.865×。注册即领 $3。
+  </p>
+</div>
+
+<hr class="readme-sponsor-divider">
+
+<div class="readme-sponsor">
+  <div class="readme-sponsor-logo">
+    <a href="https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub">
+      <img src="../../resources/partners/modelflare.png" alt="Modelflare">
+    </a>
+  </div>
+  <p class="readme-sponsor-copy">
+    <a href="https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub">Modelflare</a> 由美国 Havenbyte LLC 运营，主打满血稳定不掺水，低成本使用 GPT、Claude、Gemini、Grok 及图片、视频等 80+ 模型，部分 OpenAI 分组还享缓存补偿。单笔充值 US$20 可解锁 GPT 0.015 倍特惠分组，US$50 可解锁 Claude 0.1 倍特惠分组。专属链接注册即送 US$0.25。支持全球（含中国大陆）正规商务合作及企业咨询。
+  </p>
+</div>
+
+<hr class="readme-sponsor-divider">
+
+<div class="readme-sponsor">
+  <div class="readme-sponsor-logo">
     <a href="https://apione.ai/?source=all-api-hub">
       <img src="../../resources/partners/apione.png" alt="APIONE">
     </a>
@@ -152,19 +178,6 @@ footer: "AGPL-3.0 Licensed | Copyright 2025-present All API Hub"
   </div>
   <p class="readme-sponsor-copy">
     随想AI中转站 是一家可靠高效的 API 中继服务提供商，提供 Claude、Codex、Gemini 等的中继服务。注重隐私的中转站无数据倒卖无模型掺水，隐私，透明，极速售后。新账户注册每日签到就送 0.5 元测试额度，充值额度 1:1，无需订阅，按量付费。多线路冗余、跨区域容灾、自动故障切换，长链路 SSE 不中断。99.9% 可用性，关键调用从不掉队。欢迎通过<a href="https://sui-xiang.com/">此链接</a>了解和使用（<a href="./service-guides/suixiang.md">使用教程</a>）。
-  </p>
-</div>
-
-<hr class="readme-sponsor-divider">
-
-<div class="readme-sponsor">
-  <div class="readme-sponsor-logo">
-    <a href="https://88api.net/sign-up?aff=XcTj">
-      <img src="../../resources/partners/88api.jpg" alt="88API Token聚合平台">
-    </a>
-  </div>
-  <p class="readme-sponsor-copy">
-    <strong>88API Token聚合平台</strong> 由香港企业运营的一站式多模型 API 平台，面向开发者、创作者与 AI 应用用户，通过统一接口接入文本、图片、语音和视频模型，覆盖 AI 编程、智能翻译、内容创作、配音、图像生成、视频生成等常见工作流。可直接在 CC Switch 中添加并切换 Provider，支持国际主流付款方式、发票与企业级稳定服务。 <a href="https://88api.net/sign-up?aff=XcTj">通过专属链接注册可获取赠送额度！</a>
   </p>
 </div>
 

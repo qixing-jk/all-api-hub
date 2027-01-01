@@ -11,7 +11,7 @@
 - 🎯 **Usage-based estimates**: Select a scenario such as regular chat, code completion, or coding agent, or adjust input, output, and cache proportions yourself.
 - 🏷️ **Search, filter, and sort**: Search names and descriptions; filter by vendor, billing method, capability, group, or verification result; and sort by price, latency, and other fields.
 - ✅ **Model verification**: Run individual probes, routine tests, or bulk verification to check whether a model or endpoint currently works and whether it is CLI-compatible. Routine tests for text models run multiple probes and may incur charges on paid endpoints.
-- 📦 **Keys for a model**: Select a compatible key or, when supported, create a Token restricted to that model.
+- 📦 **Keys for a model**: Select a compatible key for the current model or create a new key if the site supports it.
 
 ## How to Access
 
@@ -54,7 +54,9 @@ Select a Sub2API account to see the models and group prices visible to that acco
 
 ### 2. Search, Filter, and Sort
 
-Switch sources in the page header. If a source returns no models, select **Refresh Data** in the header to retry. Search and vendor tabs stay visible as you scroll. When comparing accounts, choose accounts in **Filters** or select an account on an offer.
+Use the account bar below the header to switch sources. Select a site account and choose **Keys** to see its keys. To return, choose **Models**. This button appears only for accounts that support model listings. If you select **All accounts**, both views keep that selection. When using an API credential profile, switch to a site account first to manage its keys.
+
+If a source returns no models, select **Refresh Data** in the header to retry. Search and vendor tabs stay visible as you scroll. When comparing accounts, choose accounts in **Filters** or select an account on an offer.
 
 Use the toolbar to search and sort. Open **Filters** for billing, groups and test results. Remove individual filters on the toolbar to keep your search. Select the result count to jump to the list.
 
@@ -137,6 +139,14 @@ Click **`View details`** to see the number of valid replies, candidate rankings,
 
 Changing API types or simulated clients keeps the model ID. Key suggestions are a guide. Use **Check model list** to query the selected protocol with the current key. You can still test an unlisted ID with a compatible key. Return to a previous API type and click its last model name to restore it while the dialog is open.
 
+Ordinary API tests, new webpage tests and batch tests start without simulation. A CLI shortcut or a manual CLI selection turns on **Enhanced CLI simulation** by default. The extra client context can increase input costs. You can turn it off before testing. The current panel and restored webpage draft keep your choice. Select **Ordinary API** to stop simulation.
+
+If a generation error explicitly requires a client or tools, choose a client beside the error to retry with enhanced simulation using the protocol shown. Only a click resends that test, keeping its model, prompt and streaming mode. Compare the original error with the new result. This retry leaves the settings and original history unchanged. Success on a different protocol does not establish support for the original one.
+
+With **Codex CLI** and **OpenAI** (Responses API), **Claude Code** and **Anthropic**, or **Gemini CLI** and **Google/Gemini**, text generation offers an optional local clock tool (`verify_tool`) even when enhanced simulation is off. Structured output also offers the clock when the original JSON schema can be preserved. For models such as `gemini-2.5-flash-lite`, the test keeps native structured output and omits the clock. Tests that already use a dedicated tool keep it. For example, some Claude models use the `json` tool for structured output. The text must still include **OK**, and structured output must match the requested JSON schema. Calling the clock alone cannot pass either test. The separate tool calling test checks for the requested tool call in a single round.
+
+On Safari, CLI simulation needs to override the `User-Agent` header. If the extension reports missing network rule permission, it has not sent that model request. In the extension, open **Settings → Permissions**, allow **Network request rules**, and retry the same test.
+
 > - An individual test runs the selected probe; routine tests for a text model run multiple model probes. Results do not prove long-term availability or permanent failure.
 > - CLI compatibility testing **does not launch a real external CLI**. It performs a protocol-level simulation only.
 
@@ -181,7 +191,19 @@ Open **View** and select **Batch test** to open the batch testing dialog.
 Click the key button on a model card to open **`Keys for Model`**:
 
 - Select a compatible key. Only keys whose group or capabilities match are listed.
-- When supported, **`Quick Create`** a new Token restricted to this model or use **`Custom Create`**.
+- If the site supports key creation, use **`Quick Create`** or **`Custom Create`**. A key made with Quick Create may also allow access to other models. If you need to restrict access and the site supports model restrictions, use Custom Create to set and review the list of allowed models.
+
+On New API, PM-API and Sub2API, candidate groups show which groups support the model. Your account may have access to only some of them. When the model row provides group information, Quick Create checks the groups available to your account. If the preselected group does not match, check the price and select a group before saving. If none match, check your site permissions or choose another model.
+
+- If New API cannot load your groups, no key is created. Try again later.
+- PM-API uses the group you select. When following your account group, creation stops if the group has changed before submission. Use Custom Create to choose a group. If the editor is already open, you can select a group without losing your draft.
+- Sub2API matches groups by ID. Check the ID when names repeat.
+
+For **APIONE**, Quick Create uses the site default group if it matches the model. Otherwise the editor opens. Check the price before choosing a suggested group, then save and associate the full key. You can keep a different group, but the key will be unavailable on this model row.
+
+Even when the group matches, model restrictions can exclude the current model. Check the warning before saving and add the model to the allowlist if needed.
+
+For an existing key, check its group and model restrictions in Key Management. Changing the group may affect costs for other apps using that key. Once you have linked the full key, reopen the model row to copy the key or run a check. If you only have the masked value, recover the full key or create and save a new one.
 
 > This changes a key or Token. It does not edit the model catalog itself.
 

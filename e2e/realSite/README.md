@@ -129,7 +129,7 @@ AAH_E2E_REAL_SITE_CATEGORY=managed-site AAH_E2E_MANAGED_SITE_TARGET=gpt-load pnp
 
 ## Magpie managed gateway
 
-`magpie-managed-site` runs `magpieProviders.spec.ts`. The four scenarios share their UI and native-readback implementation with `pnpm e2e:cdp:magpie` under `scripts/suites/magpie/`. Required deployment configuration:
+`magpie-managed-site` runs `magpieProviders.spec.ts` and `magpieLinkedCleanup.spec.ts`. The four provider scenarios share their UI and native-readback implementation with `pnpm e2e:cdp:magpie` under `scripts/suites/magpie/`. The cleanup scenarios exercise both checkbox states, pooled keys, and retry after rejection. Their API routes preserve the configured path prefix when the management URL includes one. Required deployment configuration:
 
 ```env
 AAH_E2E_MAGPIE_BASE_URL=http://127.0.0.1:3430
@@ -165,7 +165,7 @@ The CDP default is a read-only protocol probe; UI mutations require `--write` an
 
 ### Disposable pinned backend
 
-The verified backend is [yetone/magpie](https://github.com/yetone/magpie) CLI `0.1.1126`, source revision `ea6f8f89f83143e39b139582e75a1dda1fcff4cf`. Use the official release's Windows CLI executable. Its verified SHA256 is `d00d43152e981046a60d706cead35f6600c9f413c3e71405a5ed67a2f677e135`. The wrapper verifies this checksum before execution, creates a new home plus XDG config/data/cache directories, sets `DO_NOT_TRACK=1`, and starts `web --addr 127.0.0.1:<free-port> --no-open` with a random fixed Web key. Isolating XDG directories alone does not isolate Magpie's saved CLI accounts.
+The disposable backend requires Magpie CLI `0.1.2110` or newer because earlier versions accept `bestInFamily` but do not serve the provider's newest model in that family. The pin is [yetone/magpie v0.1.2110](https://github.com/yetone/magpie/releases/tag/v0.1.2110), source revision `e887139e7a0b8c73a9f16eb1a021e4c8b3e31415`. The release notes describe the best-in-family behavior change. Its Windows CLI asset is [magpie-cli-windows-amd64.exe](https://github.com/yetone/magpie/releases/download/v0.1.2110/magpie-cli-windows-amd64.exe), with SHA256 `05c4274e2ddc32ce20dce9075c9969f5c2a051d2b024963fb3caefcdbb1d23c5`. This was checked against the release asset's SHA256 digest from the GitHub Releases API and by downloading the asset and hashing it locally; the binary reports `magpie 0.1.2110`. The wrapper verifies this checksum before execution, creates a new home plus XDG config/data/cache directories, sets `DO_NOT_TRACK=1`, and starts `web --addr 127.0.0.1:<free-port> --no-open` with a random fixed Web key. Isolating XDG directories alone does not isolate Magpie's saved CLI accounts.
 
 Set the binary path in your shell or shared `.env.local`, then use PowerShell:
 

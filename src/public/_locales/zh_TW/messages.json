@@ -1,9 +1,9 @@
 {
   "manifest_name": {
-    "message": "All API Hub - 你的全能 AI 資產管家"
+    "message": "All API Hub - AI 中轉站帳號與 API 金鑰管理"
   },
   "manifest_description": {
-    "message": "一站式管理 New API 相容中轉站帳號：餘額/用量看板、自動簽到、金鑰一鍵匯出到常用應用、網頁內 API 可用性測試、渠道與模型同步/重新導向"
+    "message": "管理多個 AI 中轉站帳號：餘額用量、模型比價、自動簽到、網頁內 API 測試、金鑰一鍵匯出到常用客戶端、閘道渠道同步與模型重新導向。"
   },
   "manifest_commands_sidebar_action": {
     "message": "在側邊欄中開啟 All API Hub"

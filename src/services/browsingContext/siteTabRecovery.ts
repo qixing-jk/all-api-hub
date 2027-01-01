@@ -1,4 +1,5 @@
 import { runAbortableTask } from "~/services/apiTransport/abortableTask"
+import { excludeInternalTabs } from "~/services/browsingContext/internalTabs"
 import {
   createTab,
   focusTab,
@@ -21,19 +22,23 @@ const RELOAD_START_TIMEOUT_MS = 5000
 export async function findMatchingSiteTab(
   siteUrl: string,
   preferredTabId?: number,
+  scope: "all" | "user" = "all",
 ) {
   const site = tryParseHttpUrl(siteUrl)
   if (!site) throw new Error("INVALID_SITE_TAB_URL")
   const { origin, protocol, hostname } = site
   const current = (await getCurrentTab()) ?? (await getActiveTab())
   const tabs = await queryTabs({ url: `${protocol}//${hostname}/*` })
-  const matching = tabs.filter(
+  const candidates = tabs.filter(
     (tab) =>
       tab.id != null &&
       tryParseHttpUrl(tab.url)?.origin === origin &&
       tab.incognito === (current?.incognito ?? false) &&
       (!current?.cookieStoreId || tab.cookieStoreId === current.cookieStoreId),
   )
+  // A detection tab can outlive its request and close during the user's retry.
+  const matching =
+    scope === "user" ? await excludeInternalTabs(candidates) : candidates
   const tab =
     matching.find((tab) => tab.id === preferredTabId) ??
     matching.find((tab) => tab.active && tab.windowId === current?.windowId) ??
@@ -50,6 +55,7 @@ export async function resolveOrCreateSiteTab(
   const { origin, current, tab } = await findMatchingSiteTab(
     siteUrl,
     preferredTabId,
+    "user",
   )
   if (tab?.id != null) return { tabId: tab.id, origin, existing: true }
   const created = await createTab(origin, true, {
@@ -68,7 +74,8 @@ export async function assertSiteTabOrigin(
   const tab = await getTab(tabId)
   if (tryParseHttpUrl(tab.url)?.origin !== expectedOrigin)
     throw new Error("SITE_TAB_ORIGIN_CHANGED")
-  return tab
+  // tryParseHttpUrl accepts only strings, so a matching tab has a URL.
+  return tab as typeof tab & { url: string }
 }
 
 /** Open or focus the exact site so the user can restore its session. */
@@ -81,9 +88,25 @@ export async function focusSiteTab(siteUrl: string, preferredTabId?: number) {
 }
 
 /** Wait for site readiness and confirm that navigation stayed on the requested origin. */
-export async function waitForSiteTabReady(tabId: number, origin: string) {
-  const { waitForTabComplete } = await import("./tempPage/browserAdapter")
-  await waitForTabComplete(tabId, { origin })
+export async function waitForSiteTabReady(
+  tabId: number,
+  origin: string,
+  signal?: AbortSignal,
+  interactive?: {
+    url: string
+    prepareForProbe: (signal: AbortSignal) => Promise<void>
+  },
+) {
+  const adapter = await import("./tempPage/browserAdapter")
+  if (interactive)
+    await adapter.waitForTabDocumentReady(tabId, interactive.url, {
+      origin,
+      signal,
+      prepareForProbe: interactive.prepareForProbe,
+      probeInteractiveImmediately: true,
+      allowLoadedRedirect: true,
+    })
+  else await adapter.waitForTabComplete(tabId, { origin, signal })
   await assertSiteTabOrigin(tabId, origin)
 }
 
@@ -119,6 +142,12 @@ type ReloadSiteTabOptions = {
   siteUrl: string
   preferredTabId?: number
   createIfMissing?: boolean
+  /** Translate wait failures using the actual target, which can differ from the preferred tab. */
+  mapWaitError?: (
+    error: unknown,
+    tabId: number,
+    origin: string,
+  ) => Error | Promise<Error>
 }
 
 /** Reload the matching site tab, optionally opening a fresh tab if it is missing. */
@@ -132,22 +161,27 @@ export async function reloadSiteTabAndWait({
   siteUrl,
   preferredTabId,
   createIfMissing = false,
+  mapWaitError,
 }: ReloadSiteTabOptions): Promise<number | null> {
+  const wait = async (tabId: number, origin: string, existing: boolean) => {
+    try {
+      if (existing) await reloadSiteTabByIdAndWait(tabId, origin)
+      else await waitForSiteTabReady(tabId, origin)
+    } catch (error) {
+      if (mapWaitError) throw await mapWaitError(error, tabId, origin)
+      throw error
+    }
+    return tabId
+  }
   if (createIfMissing) {
     const { tabId, origin, existing } = await resolveOrCreateSiteTab(
       siteUrl,
       preferredTabId,
     )
-    if (existing) {
-      await reloadSiteTabByIdAndWait(tabId, origin)
-    } else {
-      await waitForSiteTabReady(tabId, origin)
-    }
-    return tabId
+    return wait(tabId, origin, existing)
   }
 
   const { origin, tab } = await findMatchingSiteTab(siteUrl, preferredTabId)
   if (tab?.id == null) return null
-  await reloadSiteTabByIdAndWait(tab.id, origin)
-  return tab.id
+  return wait(tab.id, origin, true)
 }

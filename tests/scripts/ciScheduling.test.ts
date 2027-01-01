@@ -149,7 +149,7 @@ it("runs release-diff regression checks once when ordinary preflight jobs are sk
     "test:ci:scripts"
   ]
   expect(tooling).toContain(
-    "node --test tests/scripts/release-pr-check.test.mjs",
+    "node scripts/schedule-check.mjs --test tests/scripts/release-pr-check.test.mjs",
   )
   expect(tooling).toContain("tests/scripts/check-unit-test-reports.test.mjs")
   for (let shard = 1; shard <= 6; shard++) {

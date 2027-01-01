@@ -4,6 +4,8 @@ export const SUBMISSION_FEEDBACK = {
   COPY_FAILED: "copyFailed",
   OPEN_FAILED: "openFailed",
   OPENED: "opened",
+  UNAVAILABLE: "unavailable",
+  UNCONFIRMED: "unconfirmed",
   PASTE: "paste",
 } as const
 

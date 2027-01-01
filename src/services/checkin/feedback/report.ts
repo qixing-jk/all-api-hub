@@ -252,6 +252,30 @@ export function composeCheckInFeedback(input: {
     .join("\n\n")
 }
 
+/** Keep short fields in priority order and flag any omission for full-report recovery. */
+function fitShortFields(url: URL): boolean {
+  if (url.href.length <= CHECKIN_FEEDBACK_ISSUE_LIMITS.urlLength) return true
+  const params = new URLSearchParams(url.search)
+  const optional = [
+    fields.VERSION,
+    fields.SITE_URL,
+    fields.BROWSER_INFO,
+    fields.SUMMARY,
+  ]
+  for (const field of optional) url.searchParams.delete(field)
+  let complete = true
+  for (const field of optional) {
+    const value = params.get(field)
+    if (!value) continue
+    url.searchParams.set(field, value)
+    if (url.href.length > CHECKIN_FEEDBACK_ISSUE_LIMITS.urlLength) {
+      url.searchParams.delete(field)
+      complete = false
+    }
+  }
+  return complete
+}
+
 /** Prefills the form without treating an incomplete report as complete feedback. */
 export function buildCheckInFeedbackIssue(
   body: string,
@@ -310,35 +334,18 @@ export function buildCheckInFeedbackIssue(
     context?.feedbackBody !== undefined &&
     (context.notes.length > CHECKIN_FEEDBACK_ISSUE_LIMITS.summaryLength ||
       !context.feedbackBody.trim())
-  url.searchParams.set(
-    fields.FEEDBACK,
-    useFullReport ? body : (context?.feedbackBody ?? body),
-  )
+  const feedback = useFullReport ? body : (context?.feedbackBody ?? body)
+  const native = new URL(url)
   if (useFullReport) {
-    url.searchParams.delete(fields.SITE_URL)
-    url.searchParams.delete(fields.SUMMARY)
+    native.searchParams.delete(fields.SITE_URL)
+    native.searchParams.delete(fields.SUMMARY)
   }
-  const needsCopy = url.href.length > CHECKIN_FEEDBACK_ISSUE_LIMITS.urlLength
-  if (needsCopy) {
-    // Leave the required feedback field empty so GitHub asks for the full report.
-    url.searchParams.delete(fields.FEEDBACK)
-    // The copied report already contains these sections; do not add them twice.
-    if (context?.feedbackBody !== undefined) {
-      url.searchParams.delete(fields.SITE_URL)
-      url.searchParams.delete(fields.SUMMARY)
-    }
-    for (const field of [
-      fields.SUMMARY,
-      fields.SITE_URL,
-      fields.BROWSER_INFO,
-      fields.VERSION,
-    ]) {
-      if (url.href.length <= CHECKIN_FEEDBACK_ISSUE_LIMITS.urlLength) break
-      url.searchParams.delete(field)
-    }
-  }
+  native.searchParams.set(fields.FEEDBACK, feedback)
+  const needsCopy = native.href.length > CHECKIN_FEEDBACK_ISSUE_LIMITS.urlLength
+  const omittedFields = needsCopy && !fitShortFields(url)
   return {
-    url: url.href,
+    url: needsCopy ? url.href : native.href,
+    assistedFeedback: needsCopy ? (omittedFields ? body : feedback) : undefined,
     // Use the encoded title in case truncation split a Unicode surrogate pair.
     title: url.searchParams.get(fields.TITLE) ?? "",
     titleSiteName,

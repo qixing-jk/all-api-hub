@@ -90,6 +90,8 @@ export type AccountKeyCreationIntent = {
   readonly nameHint?: string
   readonly preferredGroup?: string
   readonly allowedGroups?: readonly string[]
+  /** Model support without evidence of personal access. Never selects a replacement group. */
+  readonly modelSupportedGroups?: readonly string[]
   readonly modelContext?: {
     readonly modelId: string
   }
@@ -412,7 +414,27 @@ export class AccountKeyResourceError extends Error {
   }
 }
 
+export const MODEL_RESTRICTION_RECOVERY = {
+  Disable: "disable",
+  Clear: "clear",
+} as const
+
+/** Personal choices compatible with a model row. Native IDs are opaque to consumers. */
+export type ModelKeyGroupCheck = {
+  readonly fieldId: string
+  readonly needsSelection: boolean
+  readonly matching: readonly ResourceFieldOption[]
+  readonly matches: boolean
+  readonly canSubmit: boolean
+  /** An active allowlist may exclude every model, including when empty. */
+  readonly modelRestriction?: {
+    readonly allowedModels: readonly string[]
+    readonly recovery: (typeof MODEL_RESTRICTION_RECOVERY)[keyof typeof MODEL_RESTRICTION_RECOVERY]
+  }
+}
+
 export interface AccountKeyResourceEditor {
+  checkModelGroup?: (values: EditableResourceProjection) => ModelKeyGroupCheck
   readonly action?: AccountKeyResourceEditAction
   readonly fields: readonly ResourceFieldDescriptor[]
   readonly initialValues: EditableResourceProjection
@@ -526,6 +548,8 @@ export interface AccountKeyResourcePolicy {
   readonly requiresCookiePage?: boolean
   /** Declares whether an inventory item can yield a complete runtime secret. */
   readonly inventorySecretAvailability?: InventorySecretAvailability
+  /** The personal editor can compare its native group against model-row candidates. */
+  readonly checksModelGroups?: boolean
   /** The adapter decides whether its defaults are safe to submit without a form. */
   readonly defaultCreation?: AccountKeyDefaultCreationPolicy
 }

@@ -38,6 +38,7 @@
     "invalidItems_one": "已略過 {{count}} 個無效項目。",
     "invalidItems_other": "已略過 {{count}} 個無效項目。",
     "invalidProtocolResponse": "無法將回應解析為 {{protocol}}。",
+    "inventoryMissing": "此清單中沒有 {{model}}。",
     "listingUnavailable": "部分閘道會停用模型清單，但仍允許直接呼叫模型。",
     "localReference": "本機參考資料",
     "locate": "定位",
@@ -99,6 +100,15 @@
       "openaiCompatible": "OpenAI 相容"
     },
     "associatedCredentialHint": "此網站不支援重新讀取完整金鑰。測試會使用 API 憑據庫中與所選金鑰關聯的完整 Key；若尚未關聯，請先前往金鑰管理儲存或關聯金鑰。",
+    "cliRetry": {
+      "comparison": "增強重試 · {{client}} · {{protocol}}。設定和歷史紀錄仍保留原配置。",
+      "cost": "會加入用戶端上下文，可能增加輸入費用。",
+      "from": "目前為 {{protocol}} · 設定與歷史紀錄保留原設定",
+      "original": "原請求 · {{client}} · {{protocol}}",
+      "same": "沿用目前的協定 · 設定與歷史紀錄保留原設定",
+      "single": "以增強 CLI 模擬重試此項 · {{mode}}",
+      "title": "選擇用戶端，以增強模擬重試此項 · {{mode}}"
+    },
     "composer": {
       "autoSave": "自動儲存",
       "keyboardHint": "Enter 執行 · Shift+Enter 換行",
@@ -171,6 +181,8 @@
       "clear": "清除歷史",
       "lastVerified": "最近測試",
       "previousResult": "上次{{result}}",
+      "previousTargetError": "其他模型或金鑰傳回的錯誤",
+      "sharedAcrossKeys": "同一模型的歷史記錄由各金鑰共用。",
       "storage": {
         "context": "歷史記錄保留測量結果，未儲存逐次請求明細。",
         "drawing": "歷史記錄未儲存作品與執行明細。",
@@ -209,6 +221,7 @@
     },
     "modalityNotice": {
       "image": "此模型為圖像生成模型，測試調用將按次產生額度消耗。",
+      "modelsOnly": "擴充功能暫不支援測試此模型的音訊或影片生成。這裡只能查詢金鑰可用的模型，查詢成功不代表能生成音訊或影片。",
       "quotaCost": "按次計費",
       "video": "生成影片並等待最多兩分鐘以供播放。停止只會結束本地等待；伺服器任務可能繼續並產生費用。"
     },
@@ -218,6 +231,7 @@
       "empty": "{{protocol}} 未傳回模型，無法核對 {{model}}。仍可直接測試。",
       "enhancementReset": "切換用戶端後已關閉增強 CLI 模擬。",
       "failed": "無法取得 {{protocol}} 模型清單，無法核對 {{model}}。仍可直接測試。",
+      "inventoryFailed": "無法載入 {{protocol}} 模型清單。",
       "lastUsed": "上次使用",
       "loading": "已保留 {{model}}，正在核對 {{protocol}} 模型清單…",
       "missing": "{{protocol}} 清單中未找到 {{model}}，仍可直接測試。",

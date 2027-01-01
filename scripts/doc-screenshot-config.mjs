@@ -8,6 +8,7 @@ export const DOC_SCREENSHOT_PAGES = {
   models: ["model-list.png"],
   keys: ["api-key-list.png"],
   profiles: ["api-credential-profile-list.png"],
+  "export-menu": ["export-to-cherry-studio/all-api-hub-export-menu.png"],
   checkin: ["auto-check-in.png"],
   usage: ["account-model-usage-overview.png"],
   latency: ["account-model-latency-overview.png"],

@@ -1,4 +1,5 @@
 import { SITE_TYPES } from "~/constants/siteType"
+import { REQUEST_SCHEDULING_PRIORITIES } from "~/services/apiTransport/requestScheduling"
 import {
   reportSiteRateLimitResponse,
   withSiteApiRequestTask,
@@ -32,6 +33,7 @@ export interface ActionSignalHandle {
 export type GptLoadRequestOptions = {
   signal?: AbortSignal
   timeoutMs?: number
+  linkedKeyCleanup?: { queueTimeoutMs: number }
 }
 
 export type GptLoadErrorEvidence = {
@@ -327,14 +329,21 @@ export async function callGptLoad<T>(input: GptLoadRequestInput): Promise<T> {
             )
           }
 
-          if (input.expectsJson === false) return undefined as T
-          return unwrapGptLoadSuccess<T>(payload)
+          // Void writes still carry business errors on HTTP success.
+          const data = unwrapGptLoadSuccess<T>(payload)
+          return input.expectsJson === false ? (undefined as T) : data
         } finally {
           actionSignal.cleanup()
         }
       },
       callerSignal,
-      undefined,
+      input.options?.linkedKeyCleanup
+        ? {
+            priority: REQUEST_SCHEDULING_PRIORITIES.Foreground,
+            deadlineAt:
+              Date.now() + input.options.linkedKeyCleanup.queueTimeoutMs,
+          }
+        : undefined,
       SITE_TYPES.GPT_LOAD,
     )
   } catch (error) {

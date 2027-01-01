@@ -987,13 +987,16 @@ describe("AccountBalanceSummary", () => {
         netInflowTotals: buildNetInflowTotals(sites),
         prevTotalConsumption: { USD: 0, CNY: 0 },
       })
-      render(<AccountBalanceSummary />)
+      const i18n = await createResourceTestI18n({ en: { account: enAccount } })
+      render(
+        <I18nextProvider i18n={i18n}>
+          <AccountBalanceSummary />
+        </I18nextProvider>,
+      )
       expect(screen.getByText(/CNY\s*1\.00$/)).toBeVisible()
       if (!fullDay)
         expect(
-          screen.getByText(
-            testI18n.t("account:todayMetricAvailability.partial"),
-          ),
+          screen.getByText(enAccount.todayMetricAvailability.partial),
         ).toBeVisible()
       expect(
         screen.queryByText(/CNY\s*1\.000000000000000017/),
@@ -1003,28 +1006,24 @@ describe("AccountBalanceSummary", () => {
       ).not.toBeInTheDocument()
       await user.click(
         screen.getByRole("button", {
-          name: testI18n.t("account:financial.summary"),
+          name: enAccount.financial.summary,
         }),
       )
       expect(screen.getByText(/CNY\s*1\.000000000000000017/)).toBeVisible()
       const interval = screen.getByRole("button", {
-        name: /account:financial\.window/,
+        name: /Reporting period/,
       })
-      expect(interval).toHaveTextContent(
-        testI18n.t(
-          fullDay
-            ? "account:financial.fullDay"
-            : "account:financial.observedThrough",
-        ),
-      )
+      expect(interval).toHaveTextContent(fullDay ? "All day" : "Through 12:00")
       expect(interval).not.toHaveTextContent("00:00")
       expect(interval).not.toHaveTextContent(timeZone)
       await user.click(interval)
       const tooltip = await screen.findByRole("tooltip")
       expect(tooltip).toHaveTextContent(
-        fullDay ? /11.*00:00:00.*12.*00:00:00/ : /00:00:00.*12:00:00/,
+        fullDay
+          ? "Nov 11, 2026, all day (local time)"
+          : "Nov 11, 2026 00:00 – 12:00 (local time)",
       )
-      expect(tooltip).toHaveTextContent(timeZone)
+      expect(tooltip).not.toHaveTextContent(timeZone)
       expect(screen.queryByText(/999/)).not.toBeInTheDocument()
     },
   )

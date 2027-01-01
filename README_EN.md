@@ -171,6 +171,28 @@ Thank you to all our sponsors for supporting the project's long-term feature dev
 <hr>
 
 <div>
+  <a href="https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor">
+    <img src="resources/partners/sidrune-ai.png" alt="Sidrune AI" width="64" height="64" align="left" hspace="10" vspace="4">
+  </a>
+  <p>
+    <a href="https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor">Sidrune AI</a> was incubated by a Hong Kong asset management firm. It serves 100+ companies worldwide, has over 80,000 registered users and processes more than 5 trillion tokens a month. It runs its own pools of GPT and Claude accounts using reverse-engineered interfaces. GPT for enterprise customers starts at 0.0865× and CC Max at 0.865×. Get $3 when you sign up.
+  </p>
+</div>
+
+<hr>
+
+<div>
+  <a href="https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub">
+    <img src="resources/partners/modelflare.png" alt="Modelflare" width="128" align="left" hspace="10" vspace="4">
+  </a>
+  <p>
+    Operated by U.S.-based Havenbyte LLC, <a href="https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub">Modelflare</a> offers reliable, low-cost access to 80+ full-performance models, including GPT, Claude, Gemini, Grok, and image and video generation models. Select OpenAI groups also offer cache hit rate compensation. A single US$20 top-up unlocks GPT at 0.015× pricing, while US$50 unlocks Claude at 0.1× pricing. Sign up through the exclusive link to receive US$0.25 in free credits. Business partnerships and enterprise consulting are available worldwide.
+  </p>
+</div>
+
+<hr>
+
+<div>
   <a href="https://apione.ai/?source=all-api-hub">
     <img src="resources/partners/apione.png" alt="APIONE" width="128" align="left" hspace="10" vspace="4">
   </a>
@@ -188,17 +210,6 @@ Thank you to all our sponsors for supporting the project's long-term feature dev
   <p>
     Suixiang AI Relay is a reliable and efficient API relay service provider for Claude, Codex, Gemini, and more. It focuses on privacy, transparency, fast support, no data resale, and no model dilution. New accounts can receive ¥0.5 in daily check-in test credits, with 1:1 top-ups, pay-as-you-go billing, redundant routes, cross-region disaster recovery, automatic failover, uninterrupted long-lived SSE streams, and 99.9% availability. Learn more through
     <a href="https://sui-xiang.com/">this link</a> (<a href="https://all-api-hub.qixing1217.top/en/service-guides/suixiang.html">setup guide</a>).
-  </p>
-</div>
-
-<hr>
-
-<div>
-  <a href="https://88api.net/sign-up?aff=XcTj">
-    <img src="resources/partners/88api.jpg" alt="88API Token Aggregation Platform" width="180" align="left" hspace="10" vspace="4">
-  </a>
-  <p>
-    Thank you to 88API Token Aggregation Platform for sponsoring this project! A one-stop multi-model API platform operated by a Hong Kong company for developers, creators, and AI application users. Its unified API connects text, image, speech, and video models for AI coding, translation, content creation, voiceovers, image generation, and video generation. Add and switch providers directly in CC Switch, with major international payment methods, invoicing, and stable enterprise services. <a href="https://88api.net/sign-up?aff=XcTj">Register through the dedicated link to receive bonus credits!</a>
   </p>
 </div>
 

@@ -1,5 +1,4 @@
 import type { VerificationGenerationMetrics } from "~/services/verification/aiApiVerification/generationMetrics"
-import { createSafeGenerationProgressCallback } from "~/services/verification/aiApiVerification/generationProgress"
 import type {
   VerificationGenerationProgress,
   VerificationProgressCallback,
@@ -8,7 +7,7 @@ import { API_VERIFICATION_REQUEST_PROFILES } from "~/services/verification/aiApi
 import { getProbePromptOverrides } from "~/services/verification/probePromptStore"
 
 import { apiVerificationProbeRegistry } from "./probeRegistry"
-import { createVerificationProfileHeaders } from "./requestProfiles"
+import { prepareVerificationProfileHeaders } from "./requestProfiles"
 import {
   API_VERIFICATION_MODES,
   API_VERIFICATION_PROBE_STATUSES,
@@ -57,13 +56,13 @@ export async function runApiVerificationProbe(
   const resolvedModelId =
     params.modelId?.trim() || params.fallbackModelId?.trim() || undefined
 
+  const profile = params.requestProfile
   const enhanced =
-    params.requestProfile &&
-    params.requestProfile !== API_VERIFICATION_REQUEST_PROFILES.Default &&
+    profile &&
+    profile !== API_VERIFICATION_REQUEST_PROFILES.Default &&
     params.requestProfileEnhanced
       ? { requestProfileEnhanced: true as const }
       : {}
-  const profile = params.requestProfile
 
   // Resolve prompts once per call: the saved preference is the shared source,
   // and an explicit parameter still wins for tests and one-off callers.
@@ -71,24 +70,17 @@ export async function runApiVerificationProbe(
     params.probePromptOverrides ?? (await getProbePromptOverrides())
 
   let generation: VerificationGenerationProgress | undefined
-  const onProgress = createSafeGenerationProgressCallback(
-    (progress) => {
-      generation = progress
-      params.onProgress?.(progress)
-    },
-    [params.apiKey, ...Object.values(params.requestHeaders ?? {})],
-  )
   let metrics: VerificationGenerationMetrics[] | undefined
   const runnerParams = {
     baseUrl: params.baseUrl,
     apiKey: params.apiKey,
-    requestHeaders: createVerificationProfileHeaders(
-      params.requestProfile,
+    ...prepareVerificationProfileHeaders(
+      profile,
       params.requestHeaders,
       resolvedModelId,
       params.requestProfileEnhanced,
     ),
-    requestProfile: params.requestProfile,
+    requestProfile: profile,
     requestProfileEnhanced: params.requestProfileEnhanced,
     apiType: params.apiType,
     modelId: resolvedModelId,
@@ -96,21 +88,21 @@ export async function runApiVerificationProbe(
     probePromptOverrides,
     onProgress: (progress: Parameters<VerificationProgressCallback>[0]) => {
       metrics = progress.metrics ?? metrics
-      onProgress?.(progress)
+      generation = progress
+      params.onProgress?.(progress)
     },
     abortSignal: params.abortSignal,
   }
 
+  let result: ApiVerificationProbeResult
   if (!registryEntry.requiresModelId) {
-    const result = await registryEntry.run(runnerParams)
-    if (metrics) result.metrics = metrics
-    if (generation) result.generation = generation
-    return profile
-      ? { ...result, requestProfile: profile, ...enhanced }
-      : result
-  }
-
-  if (!resolvedModelId) {
+    result = await registryEntry.run(runnerParams)
+  } else if (resolvedModelId) {
+    result = await registryEntry.run({
+      ...runnerParams,
+      modelId: resolvedModelId,
+    })
+  } else {
     return {
       id: params.probeId,
       ...(profile ? { requestProfile: profile } : {}),
@@ -126,13 +118,7 @@ export async function runApiVerificationProbe(
     }
   }
 
-  const result = await registryEntry.run({
-    ...runnerParams,
-    modelId: resolvedModelId,
-  })
   if (metrics) result.metrics = metrics
   if (generation) result.generation = generation
-  return params.requestProfile
-    ? { ...result, requestProfile: params.requestProfile, ...enhanced }
-    : result
+  return profile ? { ...result, requestProfile: profile, ...enhanced } : result
 }

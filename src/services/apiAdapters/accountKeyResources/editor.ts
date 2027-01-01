@@ -74,8 +74,14 @@ export function createAccountKeyResourceEditor<
         resolution.status ===
         NATIVE_RESOURCE_MUTATION_RESOLUTION_STATUSES.NotApplied
       ) {
+        const failure = mapFailure(resolution.failure)
+        if (
+          failure.code ===
+          ACCOUNT_KEY_RESOURCE_FAILURE_CODES.InheritedGroupChanged
+        )
+          editorDefinition.invalidateInheritedGroup?.()
         throw new AccountKeyResourceError(
-          mapFailure(resolution.failure),
+          failure,
           NATIVE_RESOURCE_MUTATION_CERTAINTIES.NotApplied,
         )
       }
@@ -104,6 +110,7 @@ export function createAccountKeyResourceEditor<
   })
   return {
     action: editorDefinition.action,
+    checkModelGroup: editorDefinition.checkModelGroup,
     fields: editorDefinition.fields,
     initialValues: editorDefinition.initialValues,
     validate,

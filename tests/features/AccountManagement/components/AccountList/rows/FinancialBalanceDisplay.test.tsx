@@ -57,6 +57,7 @@ import { AuthTypeEnum } from "~/types"
 import { toggleDevUnlocked } from "~/utils/core/devMode"
 import { server } from "~~/tests/msw/server"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
+import { expectedPeriodZone } from "~~/tests/test-utils/financialPeriod"
 import { createResourceTestI18n, testI18n } from "~~/tests/test-utils/i18n"
 import { render, screen, within } from "~~/tests/test-utils/render"
 
@@ -2248,9 +2249,9 @@ it("shows the observation window and its reset separately from expiry in details
   )
   const dialog = screen.getByRole("region")
   expect(dialog).toHaveTextContent(
-    `${i18n.t("account:financial.resetsAt")}: 1/3/2026, 8:00:00 AM GMT+8 · Asia/Shanghai`,
+    `${i18n.t("account:financial.resetsAt")}: Jan 3, 2026 08:00 (${expectedPeriodZone("Asia/Shanghai")})`,
   )
-  expect(dialog).toHaveTextContent(`${i18n.t("account:financial.window")}:`)
+  expect(dialog).toHaveTextContent(`${i18n.t("account:financial.period")}:`)
   expect(dialog).toHaveTextContent(
     i18n.t("account:financial.expires", {
       date: new Date(1767484800000).toLocaleString(i18n.language),

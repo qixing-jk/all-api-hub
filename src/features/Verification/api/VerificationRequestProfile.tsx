@@ -16,7 +16,7 @@ import { getVerificationRequestProfileApiType } from "~/services/verification/ai
 import { API_VERIFICATION_REQUEST_PROFILES } from "~/services/verification/aiApiVerification/types"
 
 /** Resolve the same client name for arrival guidance and recorded results. */
-function getRequestProfileLabel(
+export function getRequestProfileLabel(
   t: TFunction,
   profile: ApiVerificationRequestProfile,
 ) {
@@ -125,7 +125,7 @@ export function VerificationRequestProfileSelect({
   )
 }
 
-/** Explicit opt-in because additional client context can affect cost and output. */
+/** Show the cost of additional client context next to the switch. */
 export function VerificationRequestProfileEnhancement({
   value,
   onChange,

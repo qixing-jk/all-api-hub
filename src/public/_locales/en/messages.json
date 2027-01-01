@@ -1,9 +1,9 @@
 {
   "manifest_name": {
-    "message": "All API Hub - Your All-in-One AI Asset Manager"
+    "message": "All API Hub - AI Accounts and API Keys"
   },
   "manifest_description": {
-    "message": "balance/usage, auto check‑in, one‑click key export to popular clients, in‑page API checks, channel/model sync & redirect"
+    "message": "Balances & usage, price compare, auto check-in, one-click key export to clients, in-page API tests, channel/model sync & redirect."
   },
   "manifest_commands_sidebar_action": {
     "message": "Open All API Hub in sidebar"

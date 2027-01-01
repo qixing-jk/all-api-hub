@@ -42,6 +42,8 @@ export const createDefaultConfig = (): ApiVerificationHistoryConfig => ({
   summaries: [],
   lastUpdated: Date.now(),
   lastOrphanSweepAt: 0,
+  clearRevisions: {},
+  writeRevisions: {},
 })
 
 /**
@@ -98,6 +100,36 @@ function normalizeTimestamp(input: unknown) {
     return Math.round(input)
   }
   return Date.now()
+}
+
+/** Keep clear invalidation markers bounded to finite non-negative integers. */
+function coerceClearRevisions(input: unknown): Record<string, number> {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return {}
+  return Object.fromEntries(
+    Object.entries(input as Record<string, unknown>).flatMap(
+      ([targetKey, revision]) => {
+        if (
+          typeof revision !== "number" ||
+          !Number.isFinite(revision) ||
+          revision < 0
+        )
+          return []
+        return [[targetKey, Math.round(revision)]]
+      },
+    ),
+  )
+}
+
+/** Decode per-target, per-probe write ordering markers. */
+function coerceWriteRevisions(
+  input: unknown,
+): Record<string, Record<string, number>> {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return {}
+  return Object.fromEntries(
+    Object.entries(input as Record<string, unknown>).map(
+      ([targetKey, revisions]) => [targetKey, coerceClearRevisions(revisions)],
+    ),
+  )
 }
 
 /**
@@ -349,6 +381,8 @@ export function sanitizeConfig(
       : {}),
     lastUpdated: normalizeTimestamp(value.lastUpdated),
     lastOrphanSweepAt: coercePositiveTimestamp(value.lastOrphanSweepAt),
+    clearRevisions: coerceClearRevisions(value.clearRevisions),
+    writeRevisions: coerceWriteRevisions(value.writeRevisions),
   }
 }
 
@@ -404,6 +438,8 @@ export function coerceTrustedConfig(
       : {}),
     lastUpdated: value.lastUpdated,
     lastOrphanSweepAt: coercePositiveTimestamp(value.lastOrphanSweepAt),
+    clearRevisions: coerceClearRevisions(value.clearRevisions),
+    writeRevisions: coerceWriteRevisions(value.writeRevisions),
   }
 }
 

@@ -1,19 +1,41 @@
 import { toVersionedProtocolMount } from "~/services/aiApi/protocolAddress"
 import { createHeaderOverrideFetch } from "~/services/apiTransport/headerOverrides"
 
+import type { VerificationProgressCallback } from "../generationProgress"
 import type {
   ApiVerificationApiType,
+  ApiVerificationMode,
   ApiVerificationProbePromptOverrides,
+  ApiVerificationRequestProfile,
 } from "../types"
+import type { ProbeCredentials } from "../utils"
 
-export type ModelProbeParams = {
+export type ModelProbeParams = ProbeCredentials & {
   baseUrl: string
-  apiKey: string
-  requestHeaders?: Record<string, string>
   apiType: ApiVerificationApiType
   modelId: string
   probePromptOverrides?: ApiVerificationProbePromptOverrides
   abortSignal?: AbortSignal
+}
+
+export type GenerationProbeParams = ModelProbeParams & {
+  requestProfile?: ApiVerificationRequestProfile
+  requestProfileEnhanced?: boolean
+  mode?: ApiVerificationMode
+  onProgress?: VerificationProgressCallback
+}
+
+/** Forward only the model connection, keeping diagnostics and progress local. */
+export function getGenerationConnection(params: GenerationProbeParams) {
+  return {
+    baseUrl: params.baseUrl,
+    apiKey: params.apiKey,
+    ...(params.requestHeaders ? { requestHeaders: params.requestHeaders } : {}),
+    apiType: params.apiType,
+    requestProfile: params.requestProfile,
+    requestProfileEnhanced: params.requestProfileEnhanced,
+    modelId: params.modelId,
+  }
 }
 
 export const PROBE_PATHS = {

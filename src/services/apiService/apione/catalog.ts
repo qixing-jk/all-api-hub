@@ -52,6 +52,7 @@ export function parseSquare(payload: unknown) {
       throw new ApiError("Invalid APIONE model")
     return {
       id: item.id,
+      family: typeof item.family === "string" ? item.family : undefined,
       name: typeof item.name === "string" ? item.name : undefined,
       owner: typeof item.ownedBy === "string" ? item.ownedBy : undefined,
       available:

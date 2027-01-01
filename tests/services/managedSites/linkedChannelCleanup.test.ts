@@ -10,14 +10,18 @@ import {
 import {
   deleteWithLinkedChannelCleanup,
   finishLinkedChannelCleanup,
+  getLinkedChannelCleanupSnapshot,
   getLinkedChannelCleanupTasks,
-  getPendingLinkedChannelCleanupTasks,
   prepareLinkedChannelCleanup,
   runLinkedChannelCleanup,
 } from "~/services/managedSites/linkedChannelCleanup"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
+const getPendingLinkedChannelCleanupTasks = async () =>
+  (await getLinkedChannelCleanupSnapshot()).pending
+
 const mocks = vi.hoisted(() => ({
+  siteType: "new-api",
   stored: new Map<string, unknown>(),
   list: vi.fn(),
   openKeys: vi.fn(),
@@ -27,13 +31,20 @@ const mocks = vi.hoisted(() => ({
   config: vi.fn(),
   open: vi.fn(),
   sourceGet: vi.fn(),
+  readFailure: 0,
+  write: vi.fn(),
 }))
 vi.mock("@plasmohq/storage", () => ({
   Storage: class {
     async get(key: string) {
+      if (mocks.readFailure > 0) {
+        mocks.readFailure -= 1
+        throw new Error("readback offline")
+      }
       return structuredClone(mocks.stored.get(key))
     }
     async set(key: string, value: unknown) {
+      mocks.write()
       mocks.stored.set(key, structuredClone(value))
     }
   },
@@ -45,7 +56,6 @@ vi.mock("~/services/accounts/utils/apiServiceRequest", () => ({
   createAccountApiRequestFromStoredAccount: () => ({ request: {} }),
 }))
 vi.mock("~/services/apiAdapters/registry", () => ({
-  getManagedSiteCapabilities: () => ({ config: { get: mocks.config } }),
   getSiteTypeCapabilities: () => ({
     account: {
       keyResourceManagement: {
@@ -71,7 +81,10 @@ vi.mock("~/services/apiAdapters/registry", () => ({
   }),
 }))
 vi.mock("~/services/managedSites/configuration/runtimeConfig", () => ({
-  getCurrentManagedSiteType: async () => "new-api",
+  getCurrentManagedSiteRuntimeConfigStrict: async () => {
+    const config = await mocks.config()
+    return config ? { siteType: mocks.siteType, config } : null
+  },
 }))
 vi.mock("~/services/apiAdapters/managedResources/registry", () => ({
   getManagedResourceRegistration: () => ({
@@ -101,9 +114,11 @@ const input = {
 const prepare = () => prepareLinkedChannelCleanup(input)
 
 beforeEach(() => {
+  mocks.siteType = SITE_TYPES.NEW_API
   vi.clearAllMocks()
   vi.stubGlobal("crypto", webcrypto)
   mocks.stored.clear()
+  mocks.readFailure = 0
   mocks.open.mockResolvedValue({
     list: mocks.list,
     openKeyCleanup: mocks.openKeys,
@@ -265,10 +280,179 @@ describe("linked channel cleanup", () => {
   it("rejects unreadable source keys and unsupported cleanup workspaces before deletion", async () => {
     await expect(
       prepareLinkedChannelCleanup({ ...input, key: "sk-****" }),
-    ).rejects.toThrow()
+    ).rejects.toMatchObject({
+      name: "LinkedChannelCleanupPrepareError",
+      reason: "source_key_unavailable",
+      failure: { code: "unavailable" },
+    })
     mocks.open.mockResolvedValue({ list: mocks.list })
-    await expect(prepare()).rejects.toThrow()
+    await expect(prepare()).rejects.toMatchObject({
+      name: "LinkedChannelCleanupPrepareError",
+      reason: "unsupported",
+      failure: { code: "unavailable" },
+    })
     expect(await getLinkedChannelCleanupTasks()).toEqual([])
+  })
+
+  it.each([
+    ["permission_denied", "permission_denied"],
+    ["authentication_failed", "authentication_failed"],
+    ["unavailable", "unavailable"],
+  ] as const)(
+    "classifies pre-delete %s failures from deleteWithLinkedChannelCleanup",
+    async (code, expectedReason) => {
+      mocks.openKeys.mockRejectedValueOnce(new ManagedResourceError({ code }))
+      const deleteSource = vi.fn()
+      await expect(
+        deleteWithLinkedChannelCleanup(input, deleteSource),
+      ).rejects.toMatchObject({
+        name: "LinkedChannelCleanupPrepareError",
+        reason: expectedReason,
+        failure: { code },
+      })
+      expect(deleteSource).not.toHaveBeenCalled()
+      expect(await getLinkedChannelCleanupTasks()).toEqual([])
+    },
+  )
+
+  it.each(["configuration_required", "invalid_configuration"] as const)(
+    "keeps the source and identifies New API workspace error %s before retry",
+    async (code) => {
+      mocks.open.mockRejectedValueOnce(new ManagedResourceError({ code }))
+      const deleteSource = vi.fn()
+      await expect(
+        deleteWithLinkedChannelCleanup(input, deleteSource),
+      ).rejects.toMatchObject({
+        reason: "configuration_unavailable",
+        failure: { code },
+      })
+      expect(deleteSource).not.toHaveBeenCalled()
+      expect(mocks.list).not.toHaveBeenCalled()
+      expect(await getLinkedChannelCleanupTasks()).toEqual([])
+      await expect(
+        deleteWithLinkedChannelCleanup(input, deleteSource),
+      ).resolves.toEqual({ pendingTargetsCount: 0 })
+      expect(deleteSource).toHaveBeenCalledOnce()
+    },
+  )
+
+  it("treats a failed strict managed-site read as an unavailable configuration", async () => {
+    mocks.config.mockRejectedValueOnce(new Error("settings unreadable"))
+    const deleteSource = vi.fn()
+
+    await expect(
+      deleteWithLinkedChannelCleanup(input, deleteSource),
+    ).rejects.toMatchObject({
+      reason: "configuration_unavailable",
+      failure: { code: "unavailable" },
+    })
+    expect(deleteSource).not.toHaveBeenCalled()
+    expect(await getLinkedChannelCleanupTasks()).toEqual([])
+  })
+
+  it("normalizes managed-resource configuration-read and unexpected errors", async () => {
+    const deleteSource = vi.fn()
+    mocks.open.mockRejectedValueOnce(
+      new ManagedResourceError({
+        code: "unavailable",
+        recoveryHint: "configuration_read_failed",
+      }),
+    )
+    await expect(
+      deleteWithLinkedChannelCleanup(input, deleteSource),
+    ).rejects.toMatchObject({
+      reason: "configuration_unavailable",
+      failure: { code: "unavailable" },
+    })
+    expect(deleteSource).not.toHaveBeenCalled()
+
+    mocks.open.mockRejectedValueOnce(new Error("workspace unavailable"))
+    await expect(
+      deleteWithLinkedChannelCleanup(input, deleteSource),
+    ).rejects.toMatchObject({
+      reason: "unavailable",
+      failure: { code: "unavailable" },
+    })
+    expect(deleteSource).not.toHaveBeenCalled()
+  })
+
+  it("keeps the source on local save failure and accepts a retry", async () => {
+    const deleteSource = vi.fn()
+    mocks.write.mockImplementationOnce(() => {
+      throw new Error("local storage full")
+    })
+    await expect(
+      deleteWithLinkedChannelCleanup(input, deleteSource),
+    ).rejects.toMatchObject({ reason: "save_failed" })
+    expect(deleteSource).not.toHaveBeenCalled()
+    expect(await getLinkedChannelCleanupTasks()).toEqual([])
+    await expect(
+      deleteWithLinkedChannelCleanup(input, deleteSource),
+    ).resolves.toEqual({ pendingTargetsCount: 0 })
+    expect(deleteSource).toHaveBeenCalledOnce()
+  })
+
+  it("distinguishes interactive verification from missing permissions before deleting", async () => {
+    mocks.openKeys.mockRejectedValueOnce(
+      new ManagedResourceError({
+        code: "permission_denied",
+        recoveryHint: "interactive_verification",
+      }),
+    )
+    const deleteSource = vi.fn()
+    await expect(
+      deleteWithLinkedChannelCleanup(input, deleteSource),
+    ).rejects.toMatchObject({
+      reason: "interactive_verification",
+    })
+    expect(deleteSource).not.toHaveBeenCalled()
+    expect(await getLinkedChannelCleanupTasks()).toEqual([])
+  })
+
+  it("reports remaining pending targets after source deletion completes", async () => {
+    channels.get("multi")!.fail = true
+    const result = await deleteWithLinkedChannelCleanup(input, vi.fn())
+    expect(result).toEqual({
+      pendingTaskId: atIndex(await getPendingLinkedChannelCleanupTasks(), 0).id,
+      pendingTargetsCount: 1,
+      siteType: SITE_TYPES.NEW_API,
+    })
+    expect(await getPendingLinkedChannelCleanupTasks()).toHaveLength(1)
+  })
+
+  it("reports zero pending targets when cleanup finishes or is skipped", async () => {
+    await expect(
+      deleteWithLinkedChannelCleanup(null, vi.fn()),
+    ).resolves.toEqual({ pendingTargetsCount: 0 })
+    await expect(
+      deleteWithLinkedChannelCleanup(input, vi.fn()),
+    ).resolves.toEqual({ pendingTargetsCount: 0 })
+  })
+
+  it("reports saved targets when execution fails but the final read succeeds", async () => {
+    const task = await prepare()
+    mocks.open.mockRejectedValueOnce(new Error("workspace offline"))
+    await expect(finishLinkedChannelCleanup(task)).resolves.toEqual({
+      pendingTaskId: task?.id,
+      pendingTargetsCount: 2,
+      siteType: SITE_TYPES.NEW_API,
+    })
+    const pending = await getPendingLinkedChannelCleanupTasks()
+    expect(pending).toMatchObject([{ sourceDeleted: true }])
+    await runLinkedChannelCleanup(atIndex(pending, 0))
+    expect(await getLinkedChannelCleanupTasks()).toEqual([])
+  })
+
+  it("reports source deletion while marking cleanup readback as unconfirmed", async () => {
+    channels = new Map([
+      ["single", { keys: ["target-secret"], url: sourceUrl }],
+    ])
+    const task = await prepare()
+    mocks.readFailure = 2
+    await expect(finishLinkedChannelCleanup(task)).resolves.toEqual({
+      pendingTargetsCount: 0,
+      cleanupStatus: "unconfirmed",
+    })
   })
 
   it("retains an ambiguous delete until readback confirms the intended key disappeared", async () => {
@@ -484,6 +668,156 @@ describe("linked channel cleanup", () => {
       expect(await getLinkedChannelCleanupTasks()).toEqual([])
     },
   )
+  it.each(
+    [["9da9e8325a"], ["9da9e8325a", "21849da930"]].map((keys) => ({ keys })),
+  )(
+    "keeps rejected native cleanup retryable while the source ref remains in $keys",
+    async ({ keys }) => {
+      mocks.list.mockResolvedValue({
+        items: [{ ref: ref("relay"), displayName: "Relay" }],
+      })
+      const remove = vi.fn().mockRejectedValue(new Error("denied"))
+      mocks.removeChannel.mockImplementation(remove)
+      mocks.openKeys.mockImplementation(async () => ({
+        baseUrls: [sourceUrl],
+        keys,
+        keyRefs: keys,
+        remove,
+      }))
+      await finishLinkedChannelCleanup(await prepare())
+      const pending = await getPendingLinkedChannelCleanupTasks()
+      expect(pending).toHaveLength(1)
+      expect(remove).toHaveBeenCalledOnce()
+      remove.mockResolvedValue({ outcome: "succeeded" })
+      await runLinkedChannelCleanup(atIndex(pending, 0))
+      expect(remove).toHaveBeenCalledTimes(2)
+      expect(await getLinkedChannelCleanupTasks()).toEqual([])
+    },
+  )
+
+  it.each([
+    { reason: "missing", refs: [] },
+    { reason: "invalid", refs: ["broken"] },
+    { reason: "duplicate", refs: ["59dfc7686e", "59dfc7686e"] },
+  ])("preserves the source when native refs are $reason", async ({ refs }) => {
+    mocks.siteType = SITE_TYPES.MAGPIE
+    const deleteSource = vi.fn()
+    mocks.list.mockResolvedValue({
+      items: [
+        {
+          ref: { ...ref("relay"), siteType: SITE_TYPES.MAGPIE },
+          displayName: "Relay",
+        },
+      ],
+    })
+    mocks.openKeys.mockResolvedValue({
+      baseUrls: [sourceUrl],
+      keys: refs.length ? refs : ["59dfc7686e"],
+      keyRefs: refs,
+    })
+    await expect(
+      deleteWithLinkedChannelCleanup(input, deleteSource),
+    ).rejects.toMatchObject({
+      failure: { code: "unavailable" },
+    })
+    expect(deleteSource).not.toHaveBeenCalled()
+    expect(await getLinkedChannelCleanupTasks()).toEqual([])
+  })
+
+  it.each([
+    {
+      sourceType: SITE_TYPES.NEW_API,
+      key: "target-secret",
+      nativeRef: "59dfc7686e",
+      matches: true,
+    },
+    {
+      sourceType: SITE_TYPES.NEW_API,
+      key: "sk-target-secret",
+      nativeRef: "9da9e8325a",
+      matches: true,
+    },
+    {
+      sourceType: SITE_TYPES.SUB2API,
+      key: "target-secret",
+      nativeRef: "59dfc7686e",
+      matches: false,
+    },
+  ])(
+    "matches Magpie import formatting only for optional-prefix sources ($sourceType, $nativeRef)",
+    async ({ sourceType, key, nativeRef, matches }) => {
+      mocks.siteType = SITE_TYPES.MAGPIE
+      mocks.list.mockResolvedValue({
+        items: [
+          {
+            ref: { ...ref("relay"), siteType: SITE_TYPES.MAGPIE },
+            displayName: "Relay",
+          },
+        ],
+      })
+      const keyRefs = [nativeRef]
+      const remove = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("denied"))
+        .mockResolvedValue({ outcome: "succeeded" })
+      mocks.openKeys.mockResolvedValue({
+        baseUrls: [sourceUrl],
+        keys: keyRefs,
+        keyRefs,
+        remove,
+      })
+      const task = await prepareLinkedChannelCleanup({
+        ...input,
+        key,
+        source: {
+          accountId: "account",
+          ref: {
+            accountId: "account",
+            siteType: sourceType,
+            scopeKey: "keys",
+            resourceId: "7",
+          },
+        },
+      })
+      expect(Boolean(task)).toBe(matches)
+      if (!matches) return
+      await finishLinkedChannelCleanup(task)
+      const pending = await getPendingLinkedChannelCleanupTasks()
+      expect(pending).toHaveLength(1)
+      expect(JSON.stringify(pending)).not.toContain("target-secret")
+      await runLinkedChannelCleanup(atIndex(pending, 0))
+      expect(remove).toHaveBeenCalledTimes(2)
+      expect(await getPendingLinkedChannelCleanupTasks()).toEqual([])
+    },
+  )
+  it("matches and removes Magpie-native refs without re-reading ambiguous secrets", async () => {
+    channels = new Map([
+      ["multi", { keys: ["opaque-key-ref", "retained-ref"], url: sourceUrl }],
+    ])
+    mocks.list.mockResolvedValue({
+      items: [{ ref: ref("multi"), displayName: "Relay" }],
+      total: 1,
+    })
+    mocks.openKeys.mockImplementation(async (reference: ManagedResourceRef) => {
+      const current = channels.get(reference.resourceId)!
+      return {
+        baseUrls: [current.url],
+        keys: [...current.keys],
+        keyRefs: ["9da9e8325a", "21849da930"],
+        remove: async (indices: readonly number[]) => {
+          current.keys = current.keys.filter(
+            (_, index) => !indices.includes(index),
+          )
+          return { outcome: "succeeded" }
+        },
+      }
+    })
+    await finishLinkedChannelCleanup(await prepare())
+    expect(channels.get("multi")?.keys).toEqual(["retained-ref"])
+    expect(mocks.removeChannel).not.toHaveBeenCalled()
+    expect(await getLinkedChannelCleanupTasks()).toEqual([])
+  })
+
   it("keeps only failed targets and retries using durable fingerprints after source deletion", async () => {
     const task = await prepare()
     channels.get("multi")!.fail = true
@@ -543,10 +877,20 @@ describe("linked channel cleanup", () => {
     })
     expect(await getLinkedChannelCleanupTasks()).toEqual([])
   })
-  it("does not scan or persist work without a configured managed site", async () => {
-    mocks.config.mockResolvedValue(null)
-    expect(await prepare()).toBeNull()
+  it("keeps the source when the selected configuration is unavailable and accepts a retry", async () => {
+    const deleteSource = vi.fn()
+    mocks.config.mockResolvedValueOnce(null)
+    await expect(
+      deleteWithLinkedChannelCleanup(input, deleteSource),
+    ).rejects.toMatchObject({ reason: "configuration_unavailable" })
+    expect(deleteSource).not.toHaveBeenCalled()
     expect(mocks.list).not.toHaveBeenCalled()
+    expect(await getLinkedChannelCleanupTasks()).toEqual([])
+    await expect(
+      deleteWithLinkedChannelCleanup(input, deleteSource),
+    ).resolves.toEqual({ pendingTargetsCount: 0 })
+    expect(deleteSource).toHaveBeenCalledOnce()
+    expect(mocks.removeChannel).toHaveBeenCalledOnce()
   })
 })
 
@@ -589,7 +933,10 @@ describe("cleanup activity", () => {
     }))
     vi.stubGlobal("navigator", { locks: { query } })
     try {
-      expect(await getPendingLinkedChannelCleanupTasks()).toEqual([])
+      expect(await getLinkedChannelCleanupSnapshot()).toEqual({
+        stored: [task],
+        pending: [],
+      })
       query.mockResolvedValue({ held: [], pending: [] })
       expect(await getPendingLinkedChannelCleanupTasks()).toHaveLength(1)
     } finally {

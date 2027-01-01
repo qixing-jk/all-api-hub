@@ -45,7 +45,7 @@ it("labels same-asset totals with their own window and keeps contributions with 
     name: "account:stats.estimatedNetInflow",
   })
   const windows = screen.getAllByRole("button", {
-    name: /account:financial.window/,
+    name: /account:financial.period/,
   })
   expect(windows).toHaveLength(2)
   expect(windows[0]?.getAttribute("aria-label")).not.toBe(
@@ -60,7 +60,7 @@ it("labels same-asset totals with their own window and keeps contributions with 
   const alpha = screen.getByText(/^Alpha ·/)
   const group = alpha.closest("div")!
   expect(
-    within(group).getByRole("button", { name: /account:financial.window/ }),
+    within(group).getByRole("button", { name: /account:financial.period/ }),
   ).toBeVisible()
   expect(within(group).queryByText(/^Beta ·/)).not.toBeInTheDocument()
 })

@@ -1,8 +1,12 @@
 import { QUOTA_PER_USD } from "~/constants/money"
 import { DEFAULT_AUTO_PROVISION_KEY_NAME } from "~/services/accounts/keys/accountKeyNames"
 import type { AccountKeyResourceEditorDefinition } from "~/services/apiAdapters/accountKeyResources/definition"
+import { bindModelKeyGroup } from "~/services/apiAdapters/accountKeyResources/groupCreationIntent"
 import { ACCOUNT_KEY_RESOURCE_EDIT_ACTIONS as editActions } from "~/services/apiAdapters/contracts/accountKeyResource"
-import type { AccountKeyResourceEditIntent } from "~/services/apiAdapters/contracts/accountKeyResource"
+import type {
+  AccountKeyCreationIntent,
+  AccountKeyResourceEditIntent,
+} from "~/services/apiAdapters/contracts/accountKeyResource"
 import {
   RESOURCE_FIELD_TYPES as fieldTypes,
   RESOURCE_FIELD_ISSUE_CODES as issueCodes,
@@ -25,8 +29,7 @@ export type PmApiKeyEditCommand = {
   rotate: boolean
   payload: Partial<PmApiKeyInput> & {
     status?:
-      | typeof PMAPI_KEY_STATUSES.Enabled
-      | typeof PMAPI_KEY_STATUSES.Disabled
+      typeof PMAPI_KEY_STATUSES.Enabled | typeof PMAPI_KEY_STATUSES.Disabled
   }
 }
 
@@ -48,9 +51,11 @@ export function createPmApiKeyEditor(params: {
   groups: readonly PmApiTokenGroup[]
   models: readonly string[]
   detail?: PmApiKey
-  nameHint?: string
+  intent?: AccountKeyCreationIntent
+  inheritedGroup?: string
 }): AccountKeyResourceEditorDefinition<PmApiKeyInput> {
-  const { groups, models, detail, nameHint } = params
+  const { groups, models, detail, intent, inheritedGroup } = params
+  const selected = intent?.allowedGroups ? intent.preferredGroup : undefined
   // The empty value is the nullable "follows account group" option, which the
   // presentation policy labels; listing it again here would duplicate it.
   const groupOptions =
@@ -61,7 +66,7 @@ export function createPmApiKeyEditor(params: {
       displayLabel: group.description ?? group.name,
       secondaryLabel: `×${group.ratio}`,
     }))
-  return {
+  const editor: AccountKeyResourceEditorDefinition<PmApiKeyInput> = {
     fields: [
       { fieldId: fields.Name, type: fieldTypes.Text, nullable: true },
       {
@@ -100,8 +105,9 @@ export function createPmApiKeyEditor(params: {
     ],
     initialValues: {
       [fields.Name]:
-        detail?.name ?? (nameHint?.trim() || DEFAULT_AUTO_PROVISION_KEY_NAME),
-      [fields.Group]: detail?.grp || null,
+        detail?.name ??
+        (intent?.nameHint?.trim() || DEFAULT_AUTO_PROVISION_KEY_NAME),
+      [fields.Group]: detail?.grp || selected || null,
       [fields.Unlimited]: detail ? detail.unlimited : true,
       [fields.Quota]: detail ? detail.remainQuota / QUOTA_PER_USD : 0,
       [fields.ExpiresAt]:
@@ -183,6 +189,9 @@ export function createPmApiKeyEditor(params: {
       const rpm = Number(values[fields.Rpm] ?? 0)
       return {
         name: String(values[fields.Name] ?? "").trim(),
+        ...(!values[fields.Group] && inheritedGroup
+          ? { expectedInheritedGroup: inheritedGroup }
+          : {}),
         grp: values[fields.Group] === null ? "" : String(values[fields.Group]),
         unlimited: values[fields.Unlimited] === true,
         remainQuota:
@@ -204,6 +213,12 @@ export function createPmApiKeyEditor(params: {
       }
     },
   }
+  return bindModelKeyGroup(editor, intent, {
+    fieldId: fields.Group,
+    options: groupOptions,
+    inheritedGroup,
+    modelAllowlist: { fieldId: fields.Models },
+  })
 }
 
 /**

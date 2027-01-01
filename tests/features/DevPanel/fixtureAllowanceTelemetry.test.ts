@@ -28,6 +28,7 @@ describe("dev allowance fixtures", () => {
       "monthly-healthy": API_CREDENTIAL_ALLOWANCE_LEVELS.Normal,
       "balance-runway-critical": API_CREDENTIAL_ALLOWANCE_LEVELS.Critical,
       "balance-without-spend": API_CREDENTIAL_ALLOWANCE_LEVELS.Unknown,
+      "stale-after-refresh-error": API_CREDENTIAL_ALLOWANCE_LEVELS.Unknown,
       "percent-window": API_CREDENTIAL_ALLOWANCE_LEVELS.Normal,
       "no-telemetry": "no-telemetry",
     })

@@ -72,9 +72,9 @@ function RequestSummary({
     ? feedbackToneStyles.warning
     : feedbackToneStyles.success
   return (
-    <span className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-density-3 gap-y-density-1 @md/requests:grid-cols-[auto_auto_minmax(0,1fr)_auto]">
-      <span className="flex items-center gap-density-2 text-sm font-medium text-foreground tabular-nums">
-        <Icon aria-hidden="true" className={cn("size-4", indicator)} />
+    <span className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-density-3 gap-y-density-1 @md/requests:grid-cols-[auto_auto_minmax(0,1fr)_auto]">
+      <span className="flex min-w-0 items-center gap-density-2 text-sm font-medium [overflow-wrap:anywhere] whitespace-normal text-foreground tabular-nums">
+        <Icon aria-hidden="true" className={cn("size-4 shrink-0", indicator)} />
         {title}
       </span>
       <span className="truncate font-medium tabular-nums">

@@ -11,12 +11,13 @@ import {
   createBatchVerifyModelItems,
   type BatchVerifyModelItem,
 } from "~/features/ModelList/verification/batchVerification"
+import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import type { DisplaySiteData } from "~/types"
 import type { ApiCredentialProfile } from "~/types/apiCredentialProfiles"
 
 type ModelListVerificationWorkflowInput = Pick<
   ReturnType<typeof useModelListData>,
-  "selectedSource" | "sourceCapabilities"
+  "selectedSource" | "sourceCapabilities" | "pricingContexts" | "pricingData"
 > & {
   displayedModels: CalculatedModelItem[]
 }
@@ -36,12 +37,15 @@ type ModelKeyTarget = ReturnType<typeof resolveKeyGroups> & {
 /** Owns verification dialog transitions and freezes each batch's open-time targets. */
 export function useModelListVerificationWorkflow({
   displayedModels,
+  pricingContexts,
+  pricingData,
   selectedSource,
   sourceCapabilities,
 }: ModelListVerificationWorkflowInput) {
   const [verifyContext, setVerifyContext] = useState<
     | (ModelKeyTarget & {
         supportedEndpointTypes?: string[]
+        modelsOnly?: true
       })
     | null
   >(null)
@@ -103,6 +107,7 @@ export function useModelListVerificationWorkflow({
 
       setVerifyContext({
         account: source.account,
+        modelsOnly: source.capabilities.modelsOnly,
         modelId,
         ...resolveKeyGroups(groups),
         supportedEndpointTypes,
@@ -166,7 +171,25 @@ export function useModelListVerificationWorkflow({
   const handleCloseCliVerification = () => setVerifyCliContext(null)
   const handleCloseProfileVerification = () => setVerifyProfileContext(null)
   const handleCloseBatchVerification = () => setBatchVerifyContext(null)
+  // The dialog can switch to models hidden by the current search or filters.
+  const verificationAccount =
+    verifyContext?.account ??
+    (verifyCliContext?.source.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT
+      ? verifyCliContext.source.account
+      : undefined)
+  const modelCatalog =
+    verificationAccount &&
+    getSiteTypeCapabilities(verificationAccount.siteType).account
+      ?.verifyCatalogModelsIndividually
+      ? ((pricingContexts?.length
+          ? pricingContexts.find(
+              ({ account }) => account.id === verificationAccount.id,
+            )?.pricing
+          : pricingData
+        )?.data ?? [])
+      : undefined
   return {
+    modelCatalog,
     verifyContext,
     verifyCliContext,
     verifyProfileContext,

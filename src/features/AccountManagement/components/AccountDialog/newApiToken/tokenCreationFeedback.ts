@@ -1,3 +1,5 @@
+import type { TFunction } from "i18next"
+
 import type { NewApiTokenVerification } from "~/services/apiService/newApiFamily/accessTokens/creation"
 import {
   NEW_API_TOKEN_CREATION_ERRORS as CREATION_ERRORS,
@@ -5,7 +7,38 @@ import {
   NEW_API_TOKEN_VERIFICATION_METHODS as METHODS,
   NEW_API_TOKEN_VERIFICATION_ERRORS as VERIFICATION_ERRORS,
 } from "~/services/apiService/newApiFamily/accessTokens/protocol"
+import {
+  isTokenSessionChallenge,
+  isTokenSessionRejected,
+  isTokenTabDisconnected,
+  NewApiTokenSessionError,
+  NEW_API_TOKEN_SESSION_ERRORS as SESSION_ERRORS,
+} from "~/services/apiService/newApiFamily/accessTokens/sessionError"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
+
+/** A challenge can interrupt a required reload before the site is ready. */
+export type TokenConnectionFailure = {
+  code: NewApiTokenSessionError["code"]
+  tabId?: number
+  reloadRequired: boolean
+}
+
+/** Successful list reads clear the warning while retaining a pending tab reload. */
+export type TokenReviewConnection = Omit<TokenConnectionFailure, "code"> & {
+  code?: TokenConnectionFailure["code"]
+}
+
+/** Match the post-challenge instructions to the retry action in the dialog. */
+export function tokenChallengeMessage(
+  t: TFunction<"accountDialog">,
+  reloadRequired?: boolean,
+) {
+  return reloadRequired
+    ? t("tokenCreation.connection.challengeReload", {
+        action: t("tokenCreation.connection.reloadAndRetry"),
+      })
+    : t("tokenCreation.connection.challenge")
+}
 
 export const TOKEN_CREATION_FEEDBACK = {
   UNAVAILABLE: "unavailable",
@@ -17,6 +50,10 @@ export const TOKEN_CREATION_FEEDBACK = {
   LIMIT: "limit",
   IDENTITY: "identity",
   SESSION: "session",
+  UNCONFIRMED: "unconfirmed",
+  CHALLENGE: "challenge",
+  DISCONNECTED: "disconnected",
+  RESTART: "restart",
   INVALID_PASSWORD: "invalidPassword",
   INVALID_CODE: "invalidCode",
   CANCELLED: "cancelled",
@@ -26,13 +63,20 @@ export const TOKEN_CREATION_FEEDBACK = {
 export type TokenCreationError =
   (typeof TOKEN_CREATION_FEEDBACK)[keyof typeof TOKEN_CREATION_FEEDBACK]
 
+export const connectionErrors = new Set<TokenCreationError>([
+  TOKEN_CREATION_FEEDBACK.SESSION,
+  TOKEN_CREATION_FEEDBACK.UNCONFIRMED,
+  TOKEN_CREATION_FEEDBACK.CHALLENGE,
+  TOKEN_CREATION_FEEDBACK.DISCONNECTED,
+  TOKEN_CREATION_FEEDBACK.IDENTITY,
+])
 export const siteFallbackErrors = new Set<TokenCreationError>([
   TOKEN_CREATION_FEEDBACK.UNAVAILABLE,
   TOKEN_CREATION_FEEDBACK.FAILED,
   TOKEN_CREATION_FEEDBACK.LOCKED,
   TOKEN_CREATION_FEEDBACK.LIMIT,
-  TOKEN_CREATION_FEEDBACK.IDENTITY,
-  TOKEN_CREATION_FEEDBACK.SESSION,
+  ...connectionErrors,
+  TOKEN_CREATION_FEEDBACK.RESTART,
   TOKEN_CREATION_FEEDBACK.TIMEOUT,
 ])
 export const secretErrors = new Set<TokenCreationError>([
@@ -75,6 +119,21 @@ export function classifyVerificationError(
   error: unknown,
   method: NewApiTokenVerification["method"],
 ): TokenCreationError {
+  if (error instanceof NewApiTokenSessionError) {
+    switch (error.code) {
+      case SESSION_ERRORS.IDENTITY_MISMATCH:
+        return TOKEN_CREATION_FEEDBACK.IDENTITY
+      case SESSION_ERRORS.LOGIN_REQUIRED:
+        return TOKEN_CREATION_FEEDBACK.SESSION
+      case SESSION_ERRORS.CHALLENGE:
+        return TOKEN_CREATION_FEEDBACK.CHALLENGE
+      case SESSION_ERRORS.RELOAD_REQUIRED:
+        return TOKEN_CREATION_FEEDBACK.DISCONNECTED
+      default:
+        return TOKEN_CREATION_FEEDBACK.UNCONFIRMED
+    }
+  }
+  if (isTokenTabDisconnected(error)) return TOKEN_CREATION_FEEDBACK.DISCONNECTED
   if (error instanceof ApiError) {
     const code = error.upstreamCode ?? error.code
     if (code === VERIFICATION_ERRORS.LOCKED)
@@ -85,7 +144,9 @@ export function classifyVerificationError(
       code === API_ERROR_CODES.ACCOUNT_IDENTITY_MISMATCH
     )
       return TOKEN_CREATION_FEEDBACK.IDENTITY
-    if (error.statusCode === 401) return TOKEN_CREATION_FEEDBACK.SESSION
+    if (isTokenSessionChallenge(error)) return TOKEN_CREATION_FEEDBACK.CHALLENGE
+    if (isTokenSessionRejected(error)) return TOKEN_CREATION_FEEDBACK.SESSION
+    if (error.statusCode === 401) return TOKEN_CREATION_FEEDBACK.UNCONFIRMED
     if (isRejectedVerification(error)) {
       if (method === METHODS.PASSWORD)
         return TOKEN_CREATION_FEEDBACK.INVALID_PASSWORD
@@ -100,6 +161,16 @@ export function classifyVerificationError(
       error.message === VERIFICATION_ERRORS.OAUTH_CANCELLED
     )
       return TOKEN_CREATION_FEEDBACK.CANCELLED
+    if (
+      [
+        VERIFICATION_ERRORS.OAUTH_CALLBACK_INVALID,
+        VERIFICATION_ERRORS.OAUTH_CALLBACK_UNAVAILABLE,
+        VERIFICATION_ERRORS.OAUTH_NAVIGATION_FAILED,
+        VERIFICATION_ERRORS.OAUTH_TAB_UNAVAILABLE,
+        VERIFICATION_ERRORS.OAUTH_STATE_INVALID,
+      ].some((code) => code === error.message)
+    )
+      return TOKEN_CREATION_FEEDBACK.RESTART
     if (error.message === VERIFICATION_ERRORS.OAUTH_TIMEOUT)
       return TOKEN_CREATION_FEEDBACK.TIMEOUT
   }

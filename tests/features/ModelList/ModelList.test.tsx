@@ -72,40 +72,30 @@ vi.mock(
   },
 )
 
-vi.mock("~/features/ModelList/catalog/AccountSelector", () => ({
-  AccountSelector: ({
-    setSelectedSourceValue,
-    sourceActions,
-  }: {
-    setSelectedSourceValue: (value: string) => void
-    sourceActions?: ReactNode
-  }) => (
-    <div data-testid="account-selector">
-      {sourceActions}
-      <button
-        type="button"
-        onClick={() => setSelectedSourceValue("account:account-1")}
-      >
-        select-account-source
-      </button>
-      <button
-        type="button"
-        onClick={() => setSelectedSourceValue("profile:profile-1")}
-      >
-        select-profile-source
-      </button>
-      <button
-        type="button"
-        onClick={() => setSelectedSourceValue(ALL_ACCOUNTS_SOURCE_VALUE)}
-      >
-        select-all-sources
-      </button>
-      <button type="button" onClick={() => setSelectedSourceValue("")}>
-        clear-source
-      </button>
-    </div>
-  ),
-}))
+vi.mock(
+  "~/features/ModelList/catalog/AccountSelector",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("~/features/ModelList/catalog/AccountSelector")
+      >()
+    return {
+      AccountSelector: (
+        props: Parameters<typeof actual.AccountSelector>[0],
+      ) => (
+        <>
+          <actual.AccountSelector {...props} />
+          <button
+            type="button"
+            onClick={() => props.setSelectedSourceValue("")}
+          >
+            clear-source
+          </button>
+        </>
+      ),
+    }
+  },
+)
 
 vi.mock("~/features/ModelList/catalog/AccountSummaryBar", () => ({
   AccountSummaryBar: () => <div data-testid="account-summary-bar" />,
@@ -1056,25 +1046,38 @@ describe("ModelList", () => {
     ).toBeInTheDocument()
   })
 
-  it("opens key management for the selected account beside the source selector", async () => {
+  it("switches to the selected account's keys from the model view without rerouting the active view", async () => {
     const user = userEvent.setup()
-
     render(<ModelList />)
-
-    await user.click(
-      within(screen.getByTestId("account-selector")).getByTestId(
-        MODEL_LIST_TEST_IDS.openSelectedAccountKeysButton,
-      ),
-    )
-
-    expect(openKeysPageMock).toHaveBeenCalledWith(ACCOUNT.id)
+    const views = screen.getByRole("group", {
+      name: testI18n.t("common:accountViews.label"),
+    })
+    const models = within(views).getByRole("button", {
+      name: testI18n.t("common:accountViews.models"),
+      pressed: true,
+    })
+    const keys = within(views).getByRole("button", {
+      name: testI18n.t("common:accountViews.keys"),
+      pressed: false,
+    })
+    await user.click(models)
+    expect(openKeysPageMock).not.toHaveBeenCalled()
+    await user.click(keys)
+    expect(openKeysPageMock).toHaveBeenCalledExactlyOnceWith(ACCOUNT.id)
   })
 
   it.each([
-    ["select-account-source", "account:account-1", { accountId: ACCOUNT.id }],
-    ["select-profile-source", "profile:profile-1", { profileId: PROFILE.id }],
+    [ACCOUNT.name, "account:account-1", { accountId: ACCOUNT.id }],
     [
-      "select-all-sources",
+      testI18n.t("modelList:sourceLabels.profileOption", {
+        name: PROFILE.name,
+        host: "profile.example.com",
+      }),
+      "profile:profile-1",
+      { profileId: PROFILE.id },
+    ],
+    [
+      testI18n.t("modelList:allAccounts"),
       ALL_ACCOUNTS_SOURCE_VALUE,
       { accountId: ALL_ACCOUNTS_SOURCE_VALUE },
     ],
@@ -1092,7 +1095,14 @@ describe("ModelList", () => {
 
       render(<ModelList />)
 
-      await user.click(screen.getByRole("button", { name: buttonName }))
+      if (buttonName === "clear-source") {
+        await user.click(screen.getByRole("button", { name: buttonName }))
+      } else {
+        await user.click(screen.getByTestId(MODEL_LIST_TEST_IDS.sourceSelector))
+        await user.click(
+          await screen.findByRole("option", { name: buttonName }),
+        )
+      }
 
       expect(setSelectedSourceValue).toHaveBeenCalledWith(selectedValue)
       expect(replaceWithinOptionsPageMock).toHaveBeenCalledWith(
@@ -1114,15 +1124,16 @@ describe("ModelList", () => {
     )
   })
 
-  it("does not show the key-management title shortcut for non-account sources", () => {
+  it("keeps all accounts selected when switching to keys and keeps group filtering available", async () => {
+    const user = userEvent.setup()
     mockUseModelListData.mockReturnValue({
       ...createModelListData(),
       selectedSource: {
         kind: MODEL_MANAGEMENT_SOURCE_KINDS.ALL_ACCOUNTS,
-        value: "all-accounts",
+        value: ALL_ACCOUNTS_SOURCE_VALUE,
         capabilities: CAPABILITIES,
       },
-      selectedSourceValue: "all-accounts",
+      selectedSourceValue: ALL_ACCOUNTS_SOURCE_VALUE,
       currentAccount: null,
       pricingContexts: [],
       pricingData: null,
@@ -1132,10 +1143,58 @@ describe("ModelList", () => {
     render(<ModelList />)
 
     expect(
-      within(screen.getByTestId("account-selector")).queryByTestId(
-        MODEL_LIST_TEST_IDS.openSelectedAccountKeysButton,
-      ),
+      within(
+        screen.getByTestId(MODEL_LIST_TEST_IDS.titleActions),
+      ).queryByTestId(MODEL_LIST_TEST_IDS.openSelectedAccountKeysButton),
     ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole("button", {
+        name: testI18n.t("modelList:accountGroupFilter.trigger"),
+      }),
+    ).toBeEnabled()
+    expect(
+      screen.queryByRole("button", {
+        name: testI18n.t("modelList:actions.copySiteUrl"),
+      }),
+    ).toBeNull()
+    await user.click(
+      screen.getByRole("button", {
+        name: testI18n.t("common:accountViews.keys"),
+      }),
+    )
+    expect(openKeysPageMock).toHaveBeenCalledExactlyOnceWith("all")
+  })
+
+  it("explains why site keys are unavailable for a credential profile without using its address", async () => {
+    const user = userEvent.setup()
+    mockUseModelListData.mockReturnValue({
+      ...createModelListData(),
+      profiles: [PROFILE],
+      currentAccount: null,
+      selectedSourceValue: "profile:profile-1",
+      selectedSource: {
+        kind: MODEL_MANAGEMENT_SOURCE_KINDS.PROFILE,
+        value: "profile:profile-1",
+        profile: PROFILE,
+        capabilities: CAPABILITIES,
+      },
+    })
+    render(<ModelList />)
+
+    const keys = screen.getByRole("button", {
+      name: testI18n.t("common:accountViews.keys"),
+    })
+    expect(keys).toBeDisabled()
+    expect(keys).toHaveAccessibleDescription(
+      testI18n.t("common:accountViews.profileHint"),
+    )
+    expect(
+      screen.queryByRole("button", {
+        name: testI18n.t("modelList:actions.copySiteUrl"),
+      }),
+    ).toBeNull()
+    await user.click(keys)
+    expect(openKeysPageMock).not.toHaveBeenCalled()
   })
 
   it("renders unclassified model content in the effective unclassified tab panel", () => {

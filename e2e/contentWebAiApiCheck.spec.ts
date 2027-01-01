@@ -2745,7 +2745,8 @@ test("web Responses recovery follows the failed URL, key and model", async ({
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.emulateMedia({ reducedMotion: "reduce" })
   const requests: string[] = []
-  const message = "Only the OpenAI Responses API is supported."
+  const message =
+    "Chat completions are disabled. Please use the Responses API instead."
   await context.route(TEST_PAGE_ORIGIN + "/api*/v1/**", (route) => {
     const path = new URL(route.request().url()).pathname
     requests.push(path)
@@ -3048,12 +3049,6 @@ test("selects CLI simulation inside the page API check shadow portal", async ({
     name: "Enhanced CLI simulation",
     exact: true,
   })
-  await expect(enhanced).toHaveCount(0)
-  await modal
-    .getByRole("button", { name: "Enhanced CLI simulation", exact: true })
-    .click()
-  await expect(enhanced).not.toBeChecked()
-  await enhanced.click()
   await expect(enhanced).toBeChecked()
   await selector.scrollIntoViewIfNeeded()
   if (process.env.AAH_VISUAL_CAPTURE_DIR) {

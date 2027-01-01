@@ -360,10 +360,12 @@
     "filteredSubtotal": "Filtered subtotals",
     "financialDetails": "Financial details",
     "fullDay": "All day",
+    "fullDayOn": "{{date}}, all day",
     "granted": "Granted",
     "lastKnown": "Last known value",
     "ledger": "Ledger balance",
     "legacy": "Older record; refresh to confirm",
+    "localTime": "local time",
     "manual": "Manual balance",
     "manualContribution": "Includes manual balances",
     "manualSelection": "Manual balance selected; provider-reported values are retained below.",
@@ -386,6 +388,7 @@
     "observedThrough": "Through {{time}}",
     "olderRecord": "Recorded by an older version",
     "pendingCharge": "Pending charges",
+    "period": "Reporting period",
     "permanentBalance": "Permanent credit",
     "planBase": "Base plan",
     "planBonus": "Plan bonus",
@@ -418,6 +421,7 @@
     "summaryDetails": "Details",
     "technicalDetails": "Technical details (debug)",
     "timedBalance": "Timed credit",
+    "timeRange": "{{start}} – {{end}}",
     "timingUnknown": "Time boundary or timezone unknown",
     "today": "Today",
     "totalTokens": "Total Token",
@@ -428,7 +432,8 @@
     "usagePeriod": "Period consumption",
     "validityUnknown": "Validity unverified",
     "voucher": "Voucher credit",
-    "window": "Observation window"
+    "window": "Observation window",
+    "zonedTime": "{{time}} ({{zone}})"
   },
   "healthStatus": {
     "apiError": "API error",

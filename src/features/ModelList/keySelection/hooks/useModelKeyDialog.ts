@@ -9,6 +9,7 @@ import {
 } from "react"
 import { useTranslation } from "react-i18next"
 
+import { feedbackDescription } from "~/features/KeyManagement/resources/accountKeyResourceEditorFeedback"
 import { modelKeyName } from "~/features/ModelList/keySelection/modelKeyName"
 import toast from "~/lib/notify"
 import {
@@ -32,7 +33,10 @@ import {
   canListAccountRuntimeKeys,
 } from "~/services/accounts/keys/keyProductCapabilities"
 import { fetchDisplayAccountRuntimeKeys } from "~/services/accounts/utils/apiServiceRequest"
-import { AccountKeyResourceError } from "~/services/apiAdapters/contracts/accountKeyResource"
+import {
+  AccountKeyResourceError,
+  ACCOUNT_KEY_RESOURCE_FAILURE_CODES as failureCodes,
+} from "~/services/apiAdapters/contracts/accountKeyResource"
 import { AuthTypeEnum, type DisplaySiteData } from "~/types"
 import { sleep } from "~/utils/core/async"
 import { getErrorMessage } from "~/utils/core/error"
@@ -49,6 +53,7 @@ const feedbackKinds = {
   CreatedWithoutSecret: "created-without-secret",
   Unsupported: "unsupported",
   GroupRequired: "group-required",
+  InheritedGroupChanged: "inherited-group-changed",
   NoCompatibleKey: "no-compatible-key",
   Failed: "failed",
   ReadbackFailed: "readback-failed",
@@ -58,7 +63,9 @@ type CreateFeedback =
   | { kind: typeof feedbackKinds.CreatedWithoutSecret }
   | {
       kind:
-        typeof feedbackKinds.Unsupported | typeof feedbackKinds.GroupRequired
+        | typeof feedbackKinds.Unsupported
+        | typeof feedbackKinds.GroupRequired
+        | typeof feedbackKinds.InheritedGroupChanged
     }
   | { kind: typeof feedbackKinds.NoCompatibleKey; modelId: string }
   | {
@@ -108,12 +115,17 @@ function presentCreateFeedback(feedback: CreateFeedback | null, t: TFunction) {
         ...failed,
         description: t("modelList:keyDialog.createGroupRequired"),
       }
+    case feedbackKinds.InheritedGroupChanged:
+      return {
+        ...failed,
+        description: t("modelList:keyDialog.quickGroupChanged", {
+          action: t("modelList:keyDialog.createCustomKey"),
+        }),
+      }
     case feedbackKinds.Failed:
       return {
         ...failed,
-        description: t("modelList:keyDialog.createFailed", {
-          error: feedback.message || t("messages:errors.unknown"),
-        }),
+        description: feedback.message || t("messages:errors.unknown"),
       }
   }
 }
@@ -146,6 +158,10 @@ type UseModelKeyDialogParams = {
 export function useModelKeyDialog(params: UseModelKeyDialogParams) {
   const { isOpen, account, modelId, modelEnableGroups } = params
   const compatibleGroups = modelEnableGroups ?? params.compatibleGroups
+  const modelSupportedGroups =
+    modelEnableGroups === undefined && compatibleGroups?.length
+      ? compatibleGroups
+      : undefined
   const sourceKey = JSON.stringify([
     isOpen,
     account?.id,
@@ -520,6 +536,7 @@ export function useModelKeyDialog(params: UseModelKeyDialogParams) {
             nameHint: modelKeyName(account.siteType, normalizedGroup),
             preferredGroup: normalizedGroup,
             allowedGroups: modelEnableGroups,
+            modelSupportedGroups,
           },
         })
         if (sourceRef.current !== sourceKey || controller.signal.aborted)
@@ -532,21 +549,29 @@ export function useModelKeyDialog(params: UseModelKeyDialogParams) {
         }
         return await refreshRuntimeKeysAfterCreate(created)
       } catch (error) {
-        if (
-          error instanceof AccountKeyResourceError &&
-          error.failure.code === "mutation_state_uncertain"
-        )
+        const failure =
+          error instanceof AccountKeyResourceError ? error.failure : undefined
+        if (failure?.code === failureCodes.MutationStateUncertain)
           uncertainSources.current.add(writeKey)
         if (sourceRef.current !== sourceKey)
           return MODEL_KEY_CREATE_RESULTS.Skipped
-        const errorMessage = getErrorMessage(error)
+        const groupChanged =
+          failure?.code === failureCodes.InheritedGroupChanged
+        const errorMessage =
+          groupChanged || failure?.code === failureCodes.Unavailable
+            ? feedbackDescription(failure, t)
+            : getErrorMessage(error)
         logger.error("Failed to create default token (model key dialog)", {
           message: errorMessage,
           accountId: account.id,
           baseUrl: account.baseUrl,
           siteType: account.siteType,
         })
-        setCreateFeedback({ kind: feedbackKinds.Failed, message: errorMessage })
+        setCreateFeedback(
+          groupChanged
+            ? { kind: feedbackKinds.InheritedGroupChanged }
+            : { kind: feedbackKinds.Failed, message: errorMessage },
+        )
         return MODEL_KEY_CREATE_RESULTS.Failure
       } finally {
         if (sourceRef.current === sourceKey) {
@@ -558,13 +583,16 @@ export function useModelKeyDialog(params: UseModelKeyDialogParams) {
     [
       account,
       canCreateToken,
+      modelSupportedGroups,
       modelEnableGroups,
       refreshRuntimeKeysAfterCreate,
       sourceKey,
+      t,
     ],
   )
 
   return {
+    modelSupportedGroups,
     runtimeKeys,
     compatibleRuntimeKeys,
     hasUnreadableMatch,

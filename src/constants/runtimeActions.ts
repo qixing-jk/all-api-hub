@@ -44,6 +44,7 @@ export const RuntimeMessageTypes = {
  */
 export const RuntimeActionIds = {
   ContentPrepareNewApiTokenSession: "prepareNewApiTokenSession",
+  ContentCancelNewApiTokenSession: "cancelNewApiTokenSession",
   ContentNewApiTokenPasskey: "newApiTokenPasskey",
   ContentCancelNewApiTokenPasskey: "cancelNewApiTokenPasskey",
   ContentSyncDahlKeyNames: "contentSyncDahlKeyNames",

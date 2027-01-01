@@ -83,6 +83,8 @@ type PresentationPolicy = {
       label: (t: TFunction) => string
       icon: LucideIcon
     }[]
+    /** The provider keeps a revoked record even though it leaves the active list. */
+    deleteIsRevocation?: boolean
     deleteLabel: (t: TFunction) => string
     deleteTitle: (t: TFunction) => string
     deleteDescription: (t: TFunction, name: string) => string
@@ -188,6 +190,7 @@ const policies = {
           icon: ArrowDownToLine,
         },
       ],
+      deleteIsRevocation: true,
       deleteLabel: (t) => t("keyManagement:native.editor.dahl.revoke"),
       deleteTitle: (t) => t("keyManagement:native.editor.dahl.revokeTitle"),
       deleteDescription: (t, name) =>

@@ -665,7 +665,7 @@ test("keeps comparison reachable above the full-width initial source picker", as
   )
 
   const header = page.getByTestId(MODEL_LIST_TEST_IDS.page).locator("header")
-  const selector = header.getByTestId(MODEL_LIST_TEST_IDS.sourceSelector)
+  const selector = page.getByTestId(MODEL_LIST_TEST_IDS.sourceSelector)
   const compare = header.getByTestId(
     MODEL_LIST_TEST_IDS.headerPriceComparisonButton,
   )
@@ -703,9 +703,7 @@ test("keeps comparison reachable above the full-width initial source picker", as
   await expect(page.getByRole("option", { name: "All accounts" })).toBeVisible()
   await compare.click()
   await expect(selector).toHaveText("All accounts")
-  await expect(header.getByText("Select Source", { exact: true })).toHaveCount(
-    0,
-  )
+  await expect(page.getByText("Select Source", { exact: true })).toHaveCount(0)
   await expect(
     page.getByTestId(MODEL_LIST_TEST_IDS.controlPanel),
   ).toContainText("Cheapest First Per Model")
@@ -754,8 +752,8 @@ test("keeps all-account sources with their group controls", async ({
   for (const width of [390, 744]) {
     await page.setViewportSize({ width, height: 940 })
     await expect(refresh).toBeVisible()
-    expect(await verticalCenter(refresh)).toBeGreaterThanOrEqual(
-      (await verticalCenter(selector)) - 1,
+    expect(await verticalCenter(refresh)).toBeLessThan(
+      await verticalCenter(selector),
     )
   }
   await page.setViewportSize({ width: 660, height: 940 })

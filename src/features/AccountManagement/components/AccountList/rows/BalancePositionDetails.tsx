@@ -14,7 +14,6 @@ import type { CurrencyType } from "~/types"
 import {
   formatBalanceScope,
   formatBalanceSource,
-  formatBalanceWindow,
   getBalanceFundingLabel,
   getBalanceObservationDescription,
   getBalanceQualifiers,
@@ -22,6 +21,7 @@ import {
 } from "~/utils/core/balancePresentation"
 import { useDevUnlocked } from "~/utils/core/devMode"
 import { convertCurrencyAmount } from "~/utils/core/money"
+import { formatObservationWindow } from "~/utils/core/observationWindow"
 
 import { FinancialObservationDetails } from "../../FinancialObservationDetails"
 import { FinancialObservationTime } from "../../FinancialObservationTime"
@@ -174,7 +174,7 @@ export function BalancePositionDetails({
           {line}
         </dd>
       ))}
-      {formatBalanceWindow(p.window, t, i18n.language).map((line) => (
+      {formatObservationWindow(p.window, t, i18n.language).map((line) => (
         <dd key={line} className="col-span-2 break-words">
           {line}
         </dd>

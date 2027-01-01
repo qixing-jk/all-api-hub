@@ -46,7 +46,10 @@ vi.mock(
     ...(await original<
       typeof import("~/services/managedSites/configuration/runtimeConfig")
     >()),
-    getCurrentManagedSiteType: async () => "done-hub",
+    getCurrentManagedSiteRuntimeConfigStrict: async () => ({
+      siteType: "done-hub",
+      config,
+    }),
   }),
 )
 vi.mock("~/services/apiAdapters/managedResources/registry", () => ({

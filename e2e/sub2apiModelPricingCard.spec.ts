@@ -3,6 +3,7 @@ import type { Locator, Page } from "@playwright/test"
 import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import { SITE_TYPES } from "~/constants/siteType"
 import { SUB2API_PANEL_PROOF_REASONS } from "~/constants/sub2api"
+import { KEY_MANAGEMENT_TEST_IDS } from "~/features/KeyManagement/testIds"
 import { MODEL_LIST_TEST_IDS } from "~/features/ModelList/testIds"
 import { LITELLM_MODEL_PRICE_TABLE_URL } from "~/services/modelPricing/modelPriceTable"
 import { AuthTypeEnum } from "~/types"
@@ -481,6 +482,30 @@ for (const selected of runtimeKeys) {
       id: `sub2api-key-catalog-${selected.id}`,
     })
     await checkPricing(selected)
+    if (selected.group_id === 1) {
+      // Key-rate rows identify the group by ID even when the editor displays a name.
+      await modelCard
+        .getByTestId(MODEL_LIST_TEST_IDS.modelKeyDialogButton)
+        .click()
+      const dialog = page.getByTestId(MODEL_LIST_TEST_IDS.modelKeyDialog)
+      await expect(
+        dialog.getByRole("combobox", { name: "Compatible key" }),
+      ).toContainText(selected.name)
+      await dialog
+        .getByTestId(MODEL_LIST_TEST_IDS.createCustomKeyButton)
+        .click()
+      const editor = page.getByTestId(KEY_MANAGEMENT_TEST_IDS.nativeEditor)
+      await expect(
+        editor.getByRole("combobox", { name: /Group/ }),
+      ).toContainText("Standard")
+      await expect(
+        editor.getByTestId(KEY_MANAGEMENT_TEST_IDS.nativeEditorSubmitButton),
+      ).toBeEnabled()
+      await editor.getByRole("button", { name: "Cancel" }).click()
+      await expect(editor).toHaveCount(0)
+      await page.keyboard.press("Escape")
+      await expect(dialog).toHaveCount(0)
+    }
     expect(authorizations).toEqual([`Bearer ${selected.key}`])
     await captureCard(
       page,

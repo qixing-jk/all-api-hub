@@ -331,18 +331,14 @@ async function preparePlan(
                     : Certainty.PossiblyApplied,
                 )
               const { ref, createdSecret } = result.value
-              // Capture the response before any optional detail read can stall or lose it.
-              if (options.backgroundAdd)
-                return { ref, facts: null, createdSecret }
-              let facts: AccountKeyCreationResult["facts"] = null
-              try {
-                facts = await (
-                  await session.openCollection(ref.scopeKey, options)
-                ).get(ref, options)
-              } catch {
-                /* A failed detail read cannot undo a confirmed write. */
+              // The provisioning dialog consumes the confirmed reference and
+              // one-time secret. A detail read here only delays the next group
+              // and is not used by this workflow.
+              return {
+                ref,
+                facts: null,
+                ...(createdSecret ? { createdSecret } : {}),
               }
-              return { ref, facts, ...(createdSecret ? { createdSecret } : {}) }
             },
           ),
         })

@@ -1,7 +1,12 @@
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
 
-import { ActionGroup, Button, BUTTON_LOADING_BEHAVIORS } from "~/components/ui"
+import {
+  ActionGroup,
+  Button,
+  BUTTON_LOADING_BEHAVIORS,
+  InlineMessage,
+} from "~/components/ui"
 import { Modal } from "~/components/ui/Dialog/Modal"
 import { sanitizePelicanSvg } from "~/features/Verification/api/pelicanSvgSanitizer"
 import { getVerificationProbeSummary } from "~/features/Verification/api/probeSummary"
@@ -16,7 +21,10 @@ import { VerificationTestSection } from "~/features/Verification/api/Verificatio
 import { VerificationProbeRow } from "~/features/Verification/api/VerificationProbeRow"
 import { VerificationRunAllButton } from "~/features/Verification/api/VerificationRunAllButton"
 import { VerificationToolsPanel } from "~/features/Verification/api/VerificationToolsPanel"
-import { API_VERIFICATION_PROBE_IDS } from "~/services/verification/aiApiVerification"
+import {
+  API_VERIFICATION_PROBE_IDS,
+  MODELS_ONLY,
+} from "~/services/verification/aiApiVerification"
 import { getApiVerificationProbeLabel } from "~/services/verification/aiApiVerification/i18n"
 import {
   MODEL_LIST_FAILURE_KINDS,
@@ -36,6 +44,8 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
     account,
     initialRequestProfile,
     initialModelId,
+    initialModelsOnly,
+    modelCatalog,
     initialSupportedEndpointTypes,
     modelEnableGroups,
     onManageModelKey,
@@ -46,6 +56,8 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
     isOpen,
     account,
     initialModelId,
+    initialModelsOnly,
+    modelCatalog,
     initialRequestProfile,
     initialSupportedEndpointTypes,
     modelEnableGroups,
@@ -58,7 +70,7 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
     modelId,
     setModelId,
     historyTarget,
-    probes,
+    visibleProbes: probes,
     persistedSummary,
     selectedRuntimeKey,
     selectedRuntimeKeyIsCompatible,
@@ -78,15 +90,9 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
   const modelsProbe = probes.find(
     (probe) => probe.definition.id === API_VERIFICATION_PROBE_IDS.Models,
   )
-  // A rerun keeps the previous result in the rail until the new request settles.
-  const differentKey =
-    !modelsProbe?.historical &&
-    controller.modelsProbeKeyId !== undefined &&
-    controller.modelsProbeKeyId !== controller.selectedRuntimeKeyId
   const liveModelsProbe = modelsProbe && {
-    isRunning: !differentKey && modelsProbe.isRunning,
+    isRunning: modelsProbe.isRunning,
     result:
-      !differentKey &&
       !modelsProbe.historical &&
       !modelsProbe.isRunning &&
       modelsProbe.result?.summaryKey !== "verifyDialog.summaries.stopped"
@@ -153,7 +159,12 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div>
         {historyTarget ? (
-          <Button variant="outline" onClick={clearHistory} disabled={!canClose}>
+          <Button
+            variant="outline"
+            onClick={clearHistory}
+            disabled={!canClose || controller.isClearingHistory}
+            loading={controller.isClearingHistory}
+          >
             {t("verifyDialog.history.clear")}
           </Button>
         ) : null}
@@ -188,13 +199,18 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
         <VerificationDialogHeader
           title={t("verifyDialog.title")}
           subtitle={
-            <VerificationSourceSubtitle
-              sourceKind={VERIFICATION_SOURCE_KINDS.Account}
-              baseUrl={account.baseUrl}
-              name={account.name}
-            />
+            <>
+              <VerificationSourceSubtitle
+                sourceKind={VERIFICATION_SOURCE_KINDS.Account}
+                baseUrl={account.baseUrl}
+                name={account.name}
+              />
+              {persistedSummary && controller.accountRuntimeKeys.length > 1 && (
+                <span>{t("verifyDialog.history.sharedAcrossKeys")}</span>
+              )}
+            </>
           }
-          historySummary={historyTarget ? persistedSummary : undefined}
+          historySummary={persistedSummary}
         />
       }
       footer={footer}
@@ -205,6 +221,13 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
     >
       <div className="space-y-density-3 sm:space-y-density-4">
         <VerificationTestSection
+          source={
+            controller.modelModality === MODELS_ONLY ? (
+              <InlineMessage tone="info" role="note" className="mx-4 my-2">
+                <p>{t("verifyDialog.modalityNotice.modelsOnly")}</p>
+              </InlineMessage>
+            ) : undefined
+          }
           configurationWarning={
             isLoadingRuntimeKeys ? undefined : runtimeKeysLoadFailed ? (
               <div className="flex flex-wrap items-center gap-2">
@@ -229,6 +252,7 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
           running={isRunning}
           model={{
             modelId,
+            modelsOnly: controller.modelModality === MODELS_ONLY,
             onModelChange: setModelId,
             options: suggestedModelOptions,
             disabled: !canClose || isLoadingRuntimeKeys,
@@ -245,15 +269,16 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
             />
           }
           tools={
-            <VerificationToolsPanel
-              controller={tools}
-              sanitizePelicanSvg={sanitizePelicanSvg}
-            />
+            controller.modelModality === MODELS_ONLY ? null : (
+              <VerificationToolsPanel
+                controller={tools}
+                sanitizePelicanSvg={sanitizePelicanSvg}
+              />
+            )
           }
         >
           {probes.map((probe) => {
-            const otherKeyCatalog = probe === modelsProbe && differentKey
-            const result = otherKeyCatalog ? null : probe.result
+            const { result } = probe
             const isDisabledForModel =
               probe.definition.requiresModelId && !controller.hasProbeModel
             const resultSummary = isDisabledForModel
@@ -265,6 +290,10 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
                 data-testid={`verify-probe-${probe.definition.id}`}
               >
                 <VerificationProbeRow
+                  cliRetry={probe.cliRetry}
+                  onCliRetry={(retry) =>
+                    runSingleProbe(probe.definition.id, retry)
+                  }
                   protocol={{
                     apiType: controller.apiType,
                     matchesTarget: () =>
@@ -277,6 +306,7 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
                   progress={probe.progress}
                   startedAt={probe.startedAt}
                   historical={probe.historical}
+                  previousTargetError={probe.previousTargetError}
                   isRunning={probe.isRunning}
                   controller={tools}
                   probeId={probe.definition.id}
@@ -306,7 +336,7 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
                           isDisabledForModel)),
                     children: probe.isRunning
                       ? t("verifyDialog.actions.stop")
-                      : probe.attempts > 0 && !otherKeyCatalog
+                      : probe.attempts > 0
                         ? t("common:actions.retry")
                         : t("verifyDialog.actions.runOne"),
                   }}

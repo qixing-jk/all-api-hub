@@ -30,8 +30,37 @@ import { createModelDisplayLabel as label } from "~/services/models/modelDisplay
 
 import { squarePlan } from "./pricing"
 
+const MEDIA_FAMILIES = {
+  Image: "image",
+  Video: "video",
+  Audio: "audio",
+} as const
+
+/** APIONE's /v1/videos and speech protocols have no matching generation probe. */
+function modelChecks(
+  family?: string,
+): Pick<ModelCatalogModel, "supported_endpoint_types" | "verification"> {
+  switch (family) {
+    case MEDIA_FAMILIES.Image:
+      return {
+        supported_endpoint_types: ["/v1/images/generations"],
+        verification: { supportsCliVerification: false },
+      }
+    case MEDIA_FAMILIES.Video:
+    case MEDIA_FAMILIES.Audio:
+      return {
+        supported_endpoint_types:
+          family === MEDIA_FAMILIES.Video ? ["/v1/videos"] : [],
+        verification: { supportsCliVerification: false, modelsOnly: true },
+      }
+    default:
+      return { supported_endpoint_types: [] }
+  }
+}
+
 /** Public offers do not establish which group a personal key can use. */
 export const apioneModelPricing: ModelPricingCapability = {
+  cacheVersion: "model-actions-v1",
   runtimeKeyFallback: "account-pricing",
   async fetchPricing(request) {
     return buildApioneCatalog(await fetchSquare(request))
@@ -65,6 +94,7 @@ function projectModel({
   id,
   name,
   owner,
+  family,
   available,
   price,
   groups,
@@ -94,7 +124,7 @@ function projectModel({
           ),
         }
       : { groupAccess: { kind: access.NOT_APPLICABLE } }),
-    supported_endpoint_types: [],
+    ...modelChecks(family),
     presentation: {
       summaryFacts: [
         {
@@ -160,10 +190,6 @@ export function buildApioneCatalog(models: Square): ModelCatalogSnapshot {
       actionPolicy: {
         supportsGroupFiltering: true,
         supportsAccountSummary: false,
-        supportsTokenCompatibility: false,
-        supportsCredentialVerification: false,
-        supportsBatchCredentialVerification: false,
-        supportsCliVerification: false,
       },
     },
   }

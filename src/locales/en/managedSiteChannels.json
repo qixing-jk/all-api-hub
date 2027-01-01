@@ -245,7 +245,15 @@
         "label": "Requests per minute per key"
       },
       "magpieModels": {
-        "help": "Select discovered models or type a model ID and press Enter. Fetch models after filling in the connection details. Leave the selection empty to use MAGPIE’s automatic model catalog."
+        "help": "Select at least one model. Load models after entering connection details, or type an ID and press Enter."
+      },
+      "magpieModelSource": {
+        "explicit": "Selected models",
+        "help": "Magpie uses the provider list by default and updates it automatically. Choose the latest model in each family or limit the provider to your selections.",
+        "label": "Model source",
+        "latestPerFamily": "Latest per family",
+        "none": "No models (block all)",
+        "providerCatalog": "Provider list (automatic updates)"
       },
       "magpieModelsURL": {
         "help": "Optional full model-list URL, queried with the current key and headers. Leave empty to use the protocol endpoints. Read-only for preset providers.",

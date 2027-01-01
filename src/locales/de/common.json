@@ -1,4 +1,12 @@
 {
+  "accountViews": {
+    "keys": "Schlüssel",
+    "keysHint": "API-Schlüssel der ausgewählten Konten",
+    "label": "Kontoansichten",
+    "models": "Modelle",
+    "modelsHint": "Modelle und Preise dieser Quelle",
+    "profileHint": "Wähle ein Website-Konto aus, um dessen Schlüssel zu verwalten."
+  },
   "actions": {
     "add": "Hinzufügen",
     "cancel": "Abbrechen",

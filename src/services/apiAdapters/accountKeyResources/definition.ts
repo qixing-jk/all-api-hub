@@ -56,6 +56,8 @@ export type AccountKeyResourceEditorDefinition<TCommand> = {
   action?: AccountKeyResourceEditor["action"]
   /** Local metadata commits do not read or mutate server resource state. */
   mutationKind?: typeof ACCOUNT_KEY_RESOURCE_LOCAL_METADATA
+  invalidateInheritedGroup?: () => void
+  checkModelGroup?: AccountKeyResourceEditor["checkModelGroup"]
   fields: AccountKeyResourceEditor["fields"]
   initialValues: EditableResourceProjection
   validate(values: EditableResourceProjection): ResourceValidationResult

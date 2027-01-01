@@ -90,7 +90,7 @@ describe("check-in feedback report", () => {
   })
 
   it.each(["description", "diagnostics"] as const)(
-    "preserves the full report without duplicate form sections for a long %s",
+    "retains short fields when the URL cannot fit the full report for a long %s",
     (section) => {
       const notes =
         section === "description"
@@ -106,12 +106,19 @@ describe("check-in feedback report", () => {
         feedbackBody: details,
       })
       const url = new URL(issue.url)
-      expect(url.searchParams.has("site-url")).toBe(false)
-      expect(url.searchParams.has("summary")).toBe(false)
+      expect(url.searchParams.get("site-url")).toBe(
+        section === "diagnostics" ? "https://example.com" : null,
+      )
+      expect(url.searchParams.get("summary")).toBe(
+        section === "diagnostics" ? notes : null,
+      )
       expect(url.searchParams.get("feedback")).toBe(
         section === "diagnostics" ? null : fullReport,
       )
       expect(issue.needsCopy).toBe(section === "diagnostics")
+      expect(issue.assistedFeedback).toBe(
+        section === "diagnostics" ? details : undefined,
+      )
     },
   )
 
@@ -548,7 +555,7 @@ describe("check-in feedback report", () => {
       clues: "",
     })
     expect(body).toContain("## What happened\n\n签到失败 & + #\nkeep my edits")
-    expect(body).toContain('<td colspan="2">edited details</td>')
+    expect(body).toContain("```text\nedited details\n```")
     const issue = buildCheckInFeedbackIssue(body, "请求 & help")
     const url = new URL(issue.url)
     expect(url.searchParams.get("feedback")).toBe(body)
@@ -574,9 +581,7 @@ describe("check-in feedback report", () => {
       details: "```\n</details>\nkeep this",
       clues: "route_hint: /checkin",
     })
-    expect(body).toContain(
-      '<td colspan="2">```<br>&lt;/details&gt;<br>keep this</td>',
-    )
+    expect(body).toContain("````text\n```\n</details>\nkeep this\n````")
     expect(body).not.toContain("## Site")
     expect(body).toContain("<summary>Clues</summary>")
   })
@@ -622,36 +627,73 @@ describe("check-in feedback report", () => {
     expect(new URL(oversized.url).searchParams.has("feedback")).toBe(false)
   })
 
-  it("lays out flat diagnostic fields while preserving literal values and nested evidence", () => {
+  it("switches only above 6000 encoded characters and still prefills every short field", () => {
+    const context = {
+      origin: "https://example.com",
+      version: "4.16.0",
+      notes: "上次签到需要登录",
+      browserInfo: "Chrome 156",
+    }
+    const build = (details: string) =>
+      buildCheckInFeedbackIssue(`${context.notes}\n${details}`, "签到", {
+        ...context,
+        feedbackBody: details,
+      })
+    const details = "x".repeat(6000 - build("x").url.length + 1)
+    const exact = build(details)
+    expect(exact.url).toHaveLength(6000)
+    expect(exact.needsCopy).toBe(false)
+    const expected = new URL(exact.url).searchParams
+    expect(expected.get("feedback")).toBe(details)
+    expected.delete("feedback")
+    const overflow = build(details + "x")
+    expect(overflow.needsCopy).toBe(true)
+    expect(overflow.assistedFeedback).toBe(details + "x")
+    expect(new URL(overflow.url).searchParams.toString()).toBe(
+      expected.toString(),
+    )
+  })
+
+  it("skips an oversized address without dropping other short fields", () => {
+    const issue = buildCheckInFeedbackIssue("full report", "Check-in", {
+      origin: "https://" + "a".repeat(6500) + ".example.com",
+      notes: "test",
+      version: "4.16.0",
+      browserInfo: "Chrome 156",
+      feedbackBody: "details",
+    })
+    const params = new URL(issue.url).searchParams
+    expect(params.has("site-url")).toBe(false)
+    expect(params.get("summary")).toBe("test")
+    expect(params.get("browser-info")).toBe("Chrome 156")
+    expect(issue.assistedFeedback).toBe("full report")
+  })
+  it("fits a multi-method report in the URL with every literal line intact", () => {
+    const methods = Array.from(
+      { length: 20 },
+      (_, i) =>
+        `  - service-${i}:daily-checkin: matched\n    savedStatus: known; today: checked`,
+    )
+    const details = [
+      "app: 1 (chromium)",
+      "methods:",
+      ...methods,
+      "executionMessage: <img src=x> & **literal** | value",
+      "accountRefreshMessage: 请重新登录",
+    ].join("\n")
+    const clues =
+      "scan: partial\nGET /api/checkin: 200; shape: unknown\nresources: 1/1\nroute_hint: /custom/checkin"
     const body = composeCheckInFeedback({
       labels,
       origin: null,
       notes: "",
-      details:
-        "app: 1 (chromium)\nexecutionMessage: <img src=x> & **literal** | value\nmethods:\n  - new-api:daily-checkin: matched\n    savedStatus: known; today: checked\n  - sub2api-pro:daily-checkin: unknown",
-      clues:
-        "scan: partial\nGET /api/checkin: 200; shape: unknown\nresources: 1/1\nroute_hint: /custom/checkin",
+      details,
+      clues,
     })
-    expect(body).toContain('<th scope="row">app</th><td>1 (chromium)</td>')
-    expect(body).toContain(
-      '<th scope="row">execution message</th><td>&lt;img src=x&gt; &amp; **literal** | value</td>',
-    )
-    expect(body).toContain(
-      '<th scope="row">new-api:daily-checkin</th><td>matched</td>',
-    )
-    expect(body).not.toContain("<img")
-    expect(body).toContain(
-      '<th scope="row">saved status</th><td>known; today: checked</td>',
-    )
-    expect(body).toContain(
-      '<th scope="row">sub2api-pro:daily-checkin</th><td>unknown</td>',
-    )
-    expect(body).toContain(
-      '<th scope="row">GET /api/checkin</th><td>200; shape: unknown</td>',
-    )
-    expect(body).toContain(
-      '<th scope="row">route hint</th><td>/custom/checkin</td>',
-    )
-    expect(body).not.toContain("```")
+    const issue = buildCheckInFeedbackIssue(body, "[Check-in]")
+    expect(issue.needsCopy).toBe(false)
+    expect(new URL(issue.url).searchParams.get("feedback")).toBe(body)
+    expect(body).toContain("```text\n" + details + "\n```")
+    expect(body).toContain("```text\n" + clues + "\n```")
   })
 })

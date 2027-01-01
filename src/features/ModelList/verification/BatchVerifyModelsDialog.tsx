@@ -89,6 +89,8 @@ function getRowSummary(t: TFunction, row: BatchVerifyRow): string {
       return t("modelList:batchVerify.messages.noCompatibleRuntimeKey")
     case BATCH_VERIFY_ROW_SUMMARIES.NoProbes:
       return t("modelList:batchVerify.messages.noApplicableProbes")
+    case BATCH_VERIFY_ROW_SUMMARIES.InventoryOnly:
+      return t("aiApiVerification:verifyDialog.status.unverified")
     case BATCH_VERIFY_ROW_SUMMARIES.Stopped:
       return t("modelList:batchVerify.messages.stopped")
     case BATCH_VERIFY_ROW_SUMMARIES.NotSelected:

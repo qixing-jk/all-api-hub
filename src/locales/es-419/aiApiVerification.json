@@ -41,6 +41,7 @@
     "invalidItems_many": "Se omitieron {{count}} elementos no válidos.",
     "invalidItems_other": "Se omitieron {{count}} elementos no válidos.",
     "invalidProtocolResponse": "No se pudo interpretar la respuesta como {{protocol}}.",
+    "inventoryMissing": "{{model}} no está en esta lista.",
     "listingUnavailable": "Algunas puertas de enlace desactivan la lista de modelos, pero permiten llamadas directas a modelos.",
     "localReference": "Datos de referencia locales",
     "locate": "Ubicar",
@@ -104,6 +105,15 @@
       "openaiCompatible": "Compatible con OpenAI"
     },
     "associatedCredentialHint": "Este sitio no permite recuperar la clave completa. Las pruebas usan la clave completa guardada en la biblioteca de credenciales API y vinculada a la clave seleccionada. Si no hay ninguna vinculada, primero guarda o vincula la clave en la administración de claves.",
+    "cliRetry": {
+      "comparison": "Reintento mejorado · {{client}} · {{protocol}}. Los ajustes y el historial conservan la configuración original.",
+      "cost": "Se añade contexto del cliente y puede aumentar el costo de entrada.",
+      "from": "Desde {{protocol}} · La configuración y el historial no cambian",
+      "original": "Solicitud original · {{client}} · {{protocol}}",
+      "same": "Se mantienen el protocolo, la configuración y el historial",
+      "single": "Reintentar con simulación mejorada · {{mode}}",
+      "title": "Reintentar esta prueba con simulación mejorada · {{mode}}"
+    },
     "composer": {
       "autoSave": "Guardado automático",
       "keyboardHint": "Enter ejecuta · Shift+Enter agrega una línea",
@@ -176,6 +186,8 @@
       "clear": "Borrar historial",
       "lastVerified": "Última prueba",
       "previousResult": "Anterior: {{result}}",
+      "previousTargetError": "Error de otro modelo o clave",
+      "sharedAcrossKeys": "Las claves comparten el historial de este modelo.",
       "storage": {
         "context": "El historial conserva las mediciones, sin detalles de cada solicitud.",
         "drawing": "El historial no conserva el dibujo ni los detalles de ejecución.",
@@ -214,6 +226,7 @@
     },
     "modalityNotice": {
       "image": "Este es un modelo de generación de imágenes; las llamadas de prueba consumen cuota por solicitud.",
+      "modelsOnly": "La extensión no puede probar la generación de audio o video de este modelo. Solo puede consultar los modelos disponibles para tu clave. Obtener la lista no confirma que la generación funcione.",
       "quotaCost": "Por llamada",
       "video": "Crea un video y espera hasta dos minutos para reproducirlo. Detener solo interrumpe la espera local; la tarea del servidor puede continuar y generar cargos."
     },
@@ -223,6 +236,7 @@
       "empty": "{{protocol}} no devolvió modelos. Puedes probar {{model}} directamente.",
       "enhancementReset": "El cambio de cliente desactivó la simulación CLI mejorada.",
       "failed": "No se pudo cargar la lista de modelos de {{protocol}}. Puedes probar {{model}} directamente.",
+      "inventoryFailed": "No se pudo cargar la lista de modelos de {{protocol}}.",
       "lastUsed": "Último uso",
       "loading": "Se conservó {{model}}. Verificando la lista de {{protocol}}…",
       "missing": "No se encontró {{model}} en la lista de {{protocol}}. Puedes probarlo directamente.",

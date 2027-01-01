@@ -21,10 +21,14 @@ import type {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
-const readItems = (payload: unknown): unknown[] => {
+const readItems = (payload: unknown): unknown[] =>
+  readGptLoadCollectionItems(payload) ?? []
+
+/** Inventory walks must distinguish missing data from an explicit empty array. */
+export function readGptLoadCollectionItems(payload: unknown): unknown[] | null {
   if (Array.isArray(payload)) return payload
   if (isRecord(payload) && Array.isArray(payload.items)) return payload.items
-  return []
+  return null
 }
 
 const isGroup = (value: unknown): value is GptLoadGroup => {

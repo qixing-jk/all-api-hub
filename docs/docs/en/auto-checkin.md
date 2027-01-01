@@ -62,7 +62,10 @@ Settings take effect after saving, without restarting the extension. Upgrades pr
 - The Quick Check-in calendar icon at the top of the popup or side panel opens the check-in page and starts a manual batch.
 - Failed rows can offer Retry, Manual Check-in, External Check-in, or Open Site. Manual Check-in requires you to finish the action on the site.
 - "Pending confirmation" offers **Verify Status** only when the method can read today's status. Methods without that read offer **Try Again** instead of a verification action that cannot succeed. Automatic retries follow the [execution and retry rules](#auto-checkin-retry-rules) below. For methods that cannot safely repeat a claim, confirm the result on the site first.
-- To report a problem, choose check-in feedback or a support request in the account menu or result row. Review the report before copying it or opening it on GitHub to submit.
+- Use the account menu or a result row to report a check-in problem or request site support. Review the report and remove anything you want to keep private before copying it or opening GitHub. The extension never submits the issue for you.
+  - If the report is too long, the extension copies the full report before opening GitHub. It still prefills fields that fit in the link, such as the site address (if selected), extension version, browser and summary. It tries to insert the diagnostics into the empty **Problem description or extension feedback** field.
+  - If the field already contains a draft, the extension keeps it intact. You can choose **Append to draft**. Use the undo button in the page notification to restore the original text before making any edits.
+  - Check that the diagnostics are complete before submitting. If they are missing, paste the copied report. If copying failed, expand the submission preview in the extension and copy the full report manually.
 
 ### 4. Handle Detection and Execution States
 

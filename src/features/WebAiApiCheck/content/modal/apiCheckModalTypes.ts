@@ -1,3 +1,4 @@
+import type { CliRetry } from "~/features/Verification/api/cliRetry"
 import type { VerificationModelSwitch } from "~/features/Verification/api/useVerificationModelSwitch"
 import type { VerificationToolsController } from "~/features/Verification/api/useVerificationTools"
 import { type ApiCheckOpenModalDetail } from "~/features/WebAiApiCheck/content/events"
@@ -27,6 +28,7 @@ export interface ProbeItemState {
   progress?: VerificationGenerationProgress
   startedAt?: number
   isRunning: boolean
+  cliRetry?: CliRetry
   attempts: number
   result: ApiVerificationProbeResult | null
 }
@@ -86,6 +88,13 @@ export interface ApiCheckModalViewModel {
   apiTypeOptions: Array<{ value: ApiVerificationApiType; label: string }>
 }
 
+export const BASE_URL_EDIT_SOURCES = {
+  Input: "input",
+  Candidate: "candidate",
+} as const
+export type BaseUrlEditSource =
+  (typeof BASE_URL_EDIT_SOURCES)[keyof typeof BASE_URL_EDIT_SOURCES]
+
 export interface ApiCheckModalActions {
   close: () => void
   minimize: () => void
@@ -94,7 +103,7 @@ export interface ApiCheckModalActions {
   useSelection: () => void
   stopActiveTests: () => void
   setSourceText: (value: string) => void
-  updateBaseUrl: (value: string) => void
+  updateBaseUrl: (value: string, source?: BaseUrlEditSource) => void
   setIsBaseUrlHistoryPickerOpen: (isOpen: boolean) => void
   selectBaseUrlHistory: (baseUrl: string) => void
   removeBaseUrlHistory: (baseUrl: string) => void
@@ -115,7 +124,7 @@ export interface ApiCheckModalActions {
   createTag: (name: string) => Promise<Tag>
   renameTag: (tagId: string, name: string) => Promise<Tag>
   fetchModels: () => void
-  runProbe: (probeId: ApiVerificationProbeId) => void
+  runProbe: (probeId: ApiVerificationProbeId, cliRetry?: CliRetry) => void
   stopProbe: (probeId: ApiVerificationProbeId) => void
   runAll: () => void
   stopRunAll: () => void

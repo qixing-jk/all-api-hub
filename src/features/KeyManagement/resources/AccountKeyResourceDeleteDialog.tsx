@@ -3,13 +3,19 @@ import { RefreshCw } from "lucide-react"
 import { useCallback, useId, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 
-import { Alert, Checkbox, ConfirmDialog, Label } from "~/components/ui"
+import {
+  Alert,
+  Checkbox,
+  ConfirmDialog,
+  InlineMessage,
+  Label,
+  NoticeActionButton,
+} from "~/components/ui"
 import type { useKeyCredentialAssociations } from "~/features/KeyManagement/associations/useKeyCredentialAssociations"
 import { LinkedChannelCleanupOption } from "~/features/KeyManagement/managedSite/LinkedChannelCleanup"
 import { getKeyResourcePresentationPolicy } from "~/features/KeyManagement/presentation/keyResourcePresentationPolicy"
 import type { useAccountKeyResourceController } from "~/features/KeyManagement/resources/workflows/useAccountKeyResourceController"
 import { KEY_MANAGEMENT_TEST_IDS } from "~/features/KeyManagement/testIds"
-import toast from "~/lib/notify"
 import {
   ACCOUNT_CREDENTIAL_IDENTITY_STATUSES,
   resolveAccountCredentialIdentity,
@@ -22,7 +28,83 @@ import {
 import { canRecoverInventorySecret } from "~/services/accounts/keys/keyProductCapabilities"
 import { hasAccountKeyManagementPermission } from "~/services/apiAdapters/accountKeyResources/displayFacts"
 import { ACCOUNT_KEY_RESOURCE_FAILURE_CODES } from "~/services/apiAdapters/contracts/accountKeyResource"
+import {
+  LINKED_CHANNEL_CLEANUP_PREPARE_REASONS,
+  type LinkedChannelCleanupPrepareReason,
+} from "~/services/managedSites/linkedChannelCleanup"
 import type { DisplaySiteData } from "~/types"
+import { sanitizeSensitiveErrorText } from "~/utils/core/sanitizeSensitiveErrorText"
+
+const linkedCleanupPrepareFailureMessage = (
+  reason: LinkedChannelCleanupPrepareReason,
+  code: string | undefined,
+  t: TFunction,
+  isDahlRevocation: boolean,
+  confirmAction: string,
+) => {
+  if (isDahlRevocation) {
+    const reasonKey = (() => {
+      switch (reason) {
+        case LINKED_CHANNEL_CLEANUP_PREPARE_REASONS.InteractiveVerification:
+          return "interactiveVerification"
+        case LINKED_CHANNEL_CLEANUP_PREPARE_REASONS.PermissionDenied:
+          return "permissionDenied"
+        case LINKED_CHANNEL_CLEANUP_PREPARE_REASONS.AuthenticationFailed:
+          return "authenticationFailed"
+        case LINKED_CHANNEL_CLEANUP_PREPARE_REASONS.Unsupported:
+          return "unsupported"
+        case LINKED_CHANNEL_CLEANUP_PREPARE_REASONS.ConfigurationUnavailable:
+          if (code === ACCOUNT_KEY_RESOURCE_FAILURE_CODES.ConfigurationRequired)
+            return "configurationRequired"
+          if (code === ACCOUNT_KEY_RESOURCE_FAILURE_CODES.InvalidConfiguration)
+            return "invalidConfiguration"
+          return "configurationUnavailable"
+        case LINKED_CHANNEL_CLEANUP_PREPARE_REASONS.SaveFailed:
+          return "saveFailed"
+        case LINKED_CHANNEL_CLEANUP_PREPARE_REASONS.SourceKeyUnavailable:
+          return "sourceKeyUnavailable"
+        default:
+          return "unavailable"
+      }
+    })()
+    return [
+      t("keyManagement:linkedCleanup.revocationReason." + reasonKey),
+      t("keyManagement:linkedCleanup.revocationGuidance", {
+        action: confirmAction,
+      }),
+    ].join(" ")
+  }
+  switch (reason) {
+    case LINKED_CHANNEL_CLEANUP_PREPARE_REASONS.InteractiveVerification:
+      return t(
+        "keyManagement:linkedCleanup.prepareFailed.interactiveVerification",
+      )
+    case LINKED_CHANNEL_CLEANUP_PREPARE_REASONS.PermissionDenied:
+      return t("keyManagement:linkedCleanup.prepareFailed.permissionDenied")
+    case LINKED_CHANNEL_CLEANUP_PREPARE_REASONS.AuthenticationFailed:
+      return t("keyManagement:linkedCleanup.prepareFailed.authenticationFailed")
+    case LINKED_CHANNEL_CLEANUP_PREPARE_REASONS.Unsupported:
+      return t("keyManagement:linkedCleanup.prepareFailed.unsupported")
+    case LINKED_CHANNEL_CLEANUP_PREPARE_REASONS.ConfigurationUnavailable:
+      if (code === ACCOUNT_KEY_RESOURCE_FAILURE_CODES.ConfigurationRequired)
+        return t(
+          "keyManagement:linkedCleanup.prepareFailed.configurationRequired",
+        )
+      if (code === ACCOUNT_KEY_RESOURCE_FAILURE_CODES.InvalidConfiguration)
+        return t(
+          "keyManagement:linkedCleanup.prepareFailed.invalidConfiguration",
+        )
+      return t(
+        "keyManagement:linkedCleanup.prepareFailed.configurationUnavailable",
+      )
+    case LINKED_CHANNEL_CLEANUP_PREPARE_REASONS.SaveFailed:
+      return t("keyManagement:linkedCleanup.prepareFailed.saveFailed")
+    case LINKED_CHANNEL_CLEANUP_PREPARE_REASONS.SourceKeyUnavailable:
+      return t("keyManagement:linkedCleanup.prepareFailed.sourceKeyUnavailable")
+    default:
+      return t("keyManagement:linkedCleanup.prepareFailed.unavailable")
+  }
+}
 
 const nativeDeleteFailureMessage = (
   code: string | undefined,
@@ -66,6 +148,7 @@ export function AccountKeyResourceDeleteDialog({
   return (
     <AccountKeyResourceDeleteSession
       key={JSON.stringify([
+        nativeKeys.deleteState.operation,
         ref.accountId,
         ref.siteType,
         ref.scopeKey,
@@ -85,8 +168,10 @@ function AccountKeyResourceDeleteSession({
 }: DeleteDialogInput) {
   const { t } = useTranslation(["keyManagement", "common"])
   const isRevoke = nativeKeys.deleteState.operation === "revoke"
+  // Once offered, keep the selection mounted for this dialog. Unlinking a
+  // profile changes what the next check can read, not what the user requested.
   const [nativeCleanupLinkedChannels, setNativeCleanupLinkedChannels] =
-    useState(false)
+    useState<boolean>()
   const [
     accountCredentialWarningAcknowledged,
     setAccountCredentialWarningAcknowledged,
@@ -95,6 +180,11 @@ function AccountKeyResourceDeleteSession({
   const labels = getKeyResourcePresentationPolicy(
     nativeKeys.deleteState.ref?.siteType,
   ).actions
+  const presentsRevocation = isRevoke || labels?.deleteIsRevocation === true
+  const isDahlRevocation = labels?.deleteIsRevocation === true
+  const confirmAction = isRevoke
+    ? t("keyManagement:native.actions.revoke")
+    : (labels?.deleteLabel(t) ?? t("keyManagement:native.delete.confirm"))
   const nativeDeleteFacts = nativeKeys.deleteState.ref
     ? nativeKeys.allRows.find(
         (facts) =>
@@ -174,28 +264,24 @@ function AccountKeyResourceDeleteSession({
       await nativeKeys.refresh()
       return
     }
-    const keyName = nativeDeleteFacts?.displayName
-    const success = await nativeKeys.confirmDelete(
-      canResolveDeleteKeySecret && nativeCleanupLinkedChannels,
-    )
-    if (success) {
-      toast.success(
-        isRevoke
-          ? t("keyManagement:native.revoke.success")
-          : keyName
-            ? t("keyManagement:messages.keyDeleted", { name: keyName })
-            : t("keyManagement:messages.keyDeletedSimple"),
-      )
+    await nativeKeys.confirmDelete(nativeCleanupLinkedChannels ?? false)
+  }, [nativeCleanupLinkedChannels, nativeDeleteIsUncertain, nativeKeys])
+  const linkedCleanupPrepareContext =
+    !isRevoke &&
+    nativeKeys.deleteState.failureContext?.stage === "linked_cleanup_prepare"
+      ? nativeKeys.deleteState.failureContext
+      : null
+  const safeLinkedCleanupDetail = (() => {
+    const raw = nativeKeys.deleteState.failure?.message?.trim()
+    if (!raw || !linkedCleanupPrepareContext) return null
+    if (
+      raw === nativeKeys.deleteState.failure?.code ||
+      raw === linkedCleanupPrepareContext.reason
+    ) {
+      return null
     }
-  }, [
-    canResolveDeleteKeySecret,
-    isRevoke,
-    nativeCleanupLinkedChannels,
-    nativeDeleteFacts?.displayName,
-    nativeDeleteIsUncertain,
-    nativeKeys,
-    t,
-  ])
+    return sanitizeSensitiveErrorText(raw)
+  })()
   return (
     <ConfirmDialog
       intent={nativeDeleteIsUncertain || isRevoke ? "warning" : "destructive"}
@@ -224,15 +310,12 @@ function AccountKeyResourceDeleteSession({
       confirmLabel={
         nativeDeleteIsUncertain
           ? t("keyManagement:native.delete.refresh")
-          : isRevoke
-            ? t("keyManagement:native.actions.revoke")
-            : (labels?.deleteLabel(t) ??
-              t("keyManagement:native.delete.confirm"))
+          : confirmAction
       }
       workingLabel={
         nativeDeleteIsUncertain
           ? t("common:status.refreshing")
-          : isRevoke
+          : presentsRevocation
             ? t("keyManagement:native.revoke.working")
             : t("common:status.deleting")
       }
@@ -288,21 +371,74 @@ function AccountKeyResourceDeleteSession({
               </Label>
             </div>
           ) : null}
-          {canResolveDeleteKeySecret ? (
+          {canResolveDeleteKeySecret ||
+          nativeCleanupLinkedChannels !== undefined ? (
             <LinkedChannelCleanupOption
-              checked={nativeCleanupLinkedChannels}
+              checked={nativeCleanupLinkedChannels ?? false}
               onCheckedChange={setNativeCleanupLinkedChannels}
               disabled={nativeKeys.deleteState.isExecuting}
             />
           ) : null}
-          {nativeKeys.deleteState.failure ? (
+          {linkedCleanupPrepareContext ? (
+            nativeCleanupLinkedChannels ? (
+              <Alert
+                variant="warning"
+                role="alert"
+                title={
+                  linkedCleanupPrepareContext.reason ===
+                  LINKED_CHANNEL_CLEANUP_PREPARE_REASONS.SaveFailed
+                    ? t(
+                        isDahlRevocation
+                          ? "keyManagement:linkedCleanup.revocationSaveFailedTitle"
+                          : "keyManagement:linkedCleanup.prepareFailed.saveFailedTitle",
+                      )
+                    : t(
+                        isDahlRevocation
+                          ? "keyManagement:linkedCleanup.revocationCheckFailedTitle"
+                          : "keyManagement:linkedCleanup.prepareFailed.title",
+                      )
+                }
+                description={linkedCleanupPrepareFailureMessage(
+                  linkedCleanupPrepareContext.reason,
+                  nativeKeys.deleteState.failure?.code,
+                  t,
+                  isDahlRevocation,
+                  confirmAction,
+                )}
+              >
+                {safeLinkedCleanupDetail ? (
+                  <p className="text-xs break-words text-muted-foreground">
+                    {safeLinkedCleanupDetail}
+                  </p>
+                ) : null}
+                <div className="pt-density-1">
+                  <NoticeActionButton
+                    className="text-sm text-warning-soft-foreground underline hover:text-foreground"
+                    disabled={nativeKeys.deleteState.isExecuting}
+                    onClick={() => setNativeCleanupLinkedChannels(false)}
+                  >
+                    {t("keyManagement:linkedCleanup.uncheckOption")}
+                  </NoticeActionButton>
+                </div>
+              </Alert>
+            ) : (
+              <InlineMessage tone="info" role="note" size="sm">
+                {t(
+                  presentsRevocation
+                    ? "keyManagement:linkedCleanup.uncheckedAfterRevocationFailure"
+                    : "keyManagement:linkedCleanup.uncheckedAfterFailure",
+                  { action: confirmAction },
+                )}
+              </InlineMessage>
+            )
+          ) : nativeKeys.deleteState.failure ? (
             <Alert
               variant="warning"
               role="alert"
               title={nativeDeleteFailureMessage(
                 nativeKeys.deleteState.failure.code,
                 t,
-                isRevoke,
+                presentsRevocation,
               )}
             >
               {nativeKeys.deleteState.failure.message}

@@ -25,6 +25,7 @@ import { classifyContextError } from "./contextErrors"
 import { runContextGeneration } from "./contextGeneration"
 import { getDeclaredInputLimit } from "./contextLimits"
 import type { ContextCounterInfo } from "./contextTokens"
+import { prepareQualityRequest } from "./qualityRequest"
 
 export type RunContextCapacityParams = {
   baseUrl: string
@@ -147,9 +148,10 @@ export async function runContextCapacity(
           outcome: CONTEXT_ATTEMPT_OUTCOMES.Inconclusive,
           message: "Test input exceeds the 32 MiB request limit",
         }
+      const request = prepareQualityRequest(params)
       try {
         const generation = await runContextGeneration(
-          params,
+          request,
           {
             prompt,
             maxOutputTokens,
@@ -195,10 +197,7 @@ export async function runContextCapacity(
             ? { failureReason: CONTEXT_ATTEMPT_FAILURE_REASONS.Timeout }
             : {}),
           localInputTokens,
-          message: toSanitizedErrorSummary(error, [
-            params.apiKey,
-            ...Object.values(params.requestHeaders ?? {}),
-          ]),
+          message: toSanitizedErrorSummary(error, request.secrets),
         }
       }
     },

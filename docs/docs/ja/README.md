@@ -137,6 +137,32 @@ AI の時代には、節約したり別のモデルを試したりするため�
 
 <div class="readme-sponsor">
   <div class="readme-sponsor-logo">
+    <a href="https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor">
+      <img class="sponsor-logo-small" src="../../../resources/partners/sidrune-ai.png" alt="Sidrune AI">
+    </a>
+  </div>
+  <p class="readme-sponsor-copy">
+    <a href="https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor">Sidrune AI</a> は香港の資産運用会社が立ち上げたサービスです。世界 100 社以上の企業が利用し、登録者は 8 万人を超え、月間処理量は 5 兆トークンを超えます。リバースエンジニアリングを活用した GPT と Claude のアカウントプールを自社で運営。企業顧客向け GPT は割引後 0.0865 倍から、CC Max は 0.865 倍から利用でき、登録で 3 ドル分のクレジットがもらえます。
+  </p>
+</div>
+
+<hr class="readme-sponsor-divider">
+
+<div class="readme-sponsor">
+  <div class="readme-sponsor-logo">
+    <a href="https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub">
+      <img src="../../../resources/partners/modelflare.png" alt="Modelflare">
+    </a>
+  </div>
+  <p class="readme-sponsor-copy">
+    米国の Havenbyte LLC が運営する <a href="https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub">Modelflare</a> では、GPT、Claude、Gemini、Grok、画像・動画生成など 80 種類以上のモデルを、本来の性能のまま安定して低コストで利用できます。一部の OpenAI グループではキャッシュヒット率に応じた補償もあります。1 回のチャージで US$20 を入金すると GPT を通常料金の 0.015 倍で、US$50 を入金すると Claude を 0.1 倍で利用できる特別グループが解放されます。専用リンクからの登録で US$0.25 分のクレジットがもらえます。中国本土を含む世界各地で業務提携や法人向けのご相談を受け付けています。
+  </p>
+</div>
+
+<hr class="readme-sponsor-divider">
+
+<div class="readme-sponsor">
+  <div class="readme-sponsor-logo">
     <a href="https://apione.ai/?source=all-api-hub">
       <img src="../../../resources/partners/apione.png" alt="APIONE">
     </a>
@@ -156,19 +182,6 @@ AI の時代には、節約したり別のモデルを試したりするため�
   </div>
   <p class="readme-sponsor-copy">
     Suixiang AI Relay は、Claude、Codex、Gemini などの中継サービスを提供する、信頼性と効率性に優れた API 中継サービスプロバイダーです。プライバシー、透明性、迅速なサポートを重視し、データ転売やモデル品質の水増しを行いません。新規アカウントは毎日のチェックインで ¥0.5 のテストクレジットを受け取れ、1:1 チャージ、従量課金、複数回線冗長、リージョン間 DR、自動フェイルオーバー、長時間 SSE 接続の維持、99.9% の可用性に対応します。詳しくは <a href="https://sui-xiang.com/">こちらのリンク</a> をご覧ください（<a href="./service-guides/suixiang.md">設定ガイド</a>）。
-  </p>
-</div>
-
-<hr class="readme-sponsor-divider">
-
-<div class="readme-sponsor">
-  <div class="readme-sponsor-logo">
-    <a href="https://88api.net/sign-up?aff=XcTj">
-      <img src="../../../resources/partners/88api.jpg" alt="88API Token集約プラットフォーム">
-    </a>
-  </div>
-  <p class="readme-sponsor-copy">
-    <strong>88API Token集約プラットフォーム</strong> 香港企業が運営する、開発者・クリエイター・AI アプリユーザー向けのマルチモデル API プラットフォームです。統一 API でテキスト・画像・音声・動画モデルに接続し、AI コーディング、翻訳、コンテンツ制作、ナレーション、画像生成、動画生成に対応します。CC Switch で直接 Provider を追加・切り替えでき、主要な国際決済、請求書発行、安定した企業向けサービスにも対応します。 <a href="https://88api.net/sign-up?aff=XcTj">専用リンクから登録すると、特典クレジットを受け取れます！</a>
   </p>
 </div>
 

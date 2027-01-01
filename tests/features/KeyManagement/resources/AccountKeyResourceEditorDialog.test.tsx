@@ -17,12 +17,14 @@ import {
 } from "~/features/KeyManagement/resources/AccountKeyResourceEditorDialog"
 import { useAccountKeyResourceEditorDraft } from "~/features/KeyManagement/resources/useAccountKeyResourceEditorDraft"
 import { KEY_MANAGEMENT_TEST_IDS } from "~/features/KeyManagement/testIds"
+import { modelGroupNotice } from "~/features/ModelList/keySelection/modelGroupNotice"
 import { NATIVE_RESOURCE_EDITOR_LOADING_REVEALS } from "~/features/ResourceEditor/opening/nativeResourceEditorOpeningState"
 import { OneTimeSecretDialog } from "~/features/TokenProvisioning/secretDelivery/OneTimeSecretDialog"
 import zhKeyManagement from "~/locales/zh-CN/keyManagement.json"
 import { createAimlApiKeyEditor } from "~/services/apiAdapters/aimlapi/keyEditor"
 import { APIONE_KEY_FIELD_IDS as apione } from "~/services/apiAdapters/apione/keyResourceFields"
 import { createBananaRouterKeyEditor } from "~/services/apiAdapters/bananarouter/keyEditor"
+import { ACCOUNT_KEY_RESOURCE_FAILURE_CODES as failureCodes } from "~/services/apiAdapters/contracts/accountKeyResource"
 import {
   RESOURCE_FIELD_OPTION_LOAD_TRIGGERS,
   RESOURCE_FIELD_TYPES as types,
@@ -416,6 +418,73 @@ it("keeps Novita model entry enabled when console options fall back to an empty 
       name: "keyManagement:native.editor.novita.excludedModels",
     }),
   ).toBeEnabled()
+})
+
+it("keeps a PM-API draft blocked until a matching group replaces changed inheritance", () => {
+  const definition = createPmApiKeyEditor({
+    groups: [{ name: "Free", ratio: 0, description: "Trial" }],
+    models: ["other"],
+    intent: { modelSupportedGroups: ["Free"] },
+    inheritedGroup: "base",
+  })
+  const draft = {
+    ...definition.initialValues,
+    name: "My draft",
+    models: ["other"],
+  }
+  const state: AccountKeyResourceEditorDialogState = {
+    editorId: 1,
+    siteType: SITE_TYPES.PMAPI,
+    mode: editorModes.Create,
+    fields: definition.fields,
+    initialValues: definition.initialValues,
+    values: draft,
+    checkModelGroup: definition.checkModelGroup,
+    feedback: { code: failureCodes.InheritedGroupChanged },
+  }
+  const translate = vi.fn((key: string) => key)
+  const notice = (editor: AccountKeyResourceEditorDialogState) =>
+    modelGroupNotice(
+      translate as unknown as Parameters<typeof modelGroupNotice>[0],
+      "gpt-4",
+      editor,
+    )
+  expect(notice({ ...state, checkModelGroup: undefined })).toBeUndefined()
+  expect(notice({ ...state, feedback: undefined })).toMatchObject({
+    description: "modelList:keyDialog.groupChoose",
+  })
+  expect(translate).toHaveBeenCalledWith("modelList:keyDialog.groupChoose", {
+    modelId: "gpt-4",
+    groups: "Trial (Free)",
+  })
+  expect(notice(state)).toBeUndefined()
+  const view = (editor: AccountKeyResourceEditorDialogState) => (
+    <AccountKeyResourceEditorDialog
+      editor={editor}
+      notice={notice(editor)}
+      onClose={vi.fn()}
+      onSubmit={vi.fn()}
+      onValuesChange={vi.fn()}
+    />
+  )
+  const { rerender } = render(view(state), {
+    withUserPreferencesProvider: false,
+    withThemeProvider: false,
+  })
+  const feedback = "keyManagement:native.editor.feedback.inheritedGroupChanged"
+  expect(screen.getByText(feedback)).toBeVisible()
+  const submit = () =>
+    screen.getByTestId(KEY_MANAGEMENT_TEST_IDS.nativeEditorSubmitButton)
+  expect(submit()).toBeDisabled()
+  rerender(view({ ...state, values: { ...draft, grp: "Free" } }))
+  expect(screen.queryByText(feedback)).not.toBeInTheDocument()
+  expect(screen.getByDisplayValue("My draft")).toBeVisible()
+  expect(screen.getByText("modelList:keyDialog.modelExcluded")).toBeVisible()
+  expect(submit()).toBeEnabled()
+  rerender(view({ ...state, values: { ...draft, grp: "Free", models: [] } }))
+  expect(
+    screen.queryByText("modelList:keyDialog.modelExcluded"),
+  ).not.toBeInTheDocument()
 })
 
 it("shows the account-group choice for a PM-API token without an explicit group", () => {

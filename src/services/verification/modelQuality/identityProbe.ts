@@ -16,6 +16,7 @@ import {
 import {
   createVerificationProfileFetch,
   createVerificationProfileHeaders,
+  getRawCliTools,
 } from "../aiApiVerification/requestProfiles"
 import { API_TYPES } from "../aiApiVerification/types"
 import { toSanitizedErrorSummary } from "../aiApiVerification/utils"
@@ -118,6 +119,8 @@ async function collect(
       ":streamGenerateContent?alt=sse",
   }
   const body = completionBody(config, prompt)
+  if (body.tools == null && body.tool_choice == null && body.toolConfig == null)
+    Object.assign(body, getRawCliTools(target))
   if (apiType === API_TYPES.OPENAI) delete body.max_output_tokens
   if (apiType === API_TYPES.OPENAI_COMPATIBLE) {
     delete body.max_tokens

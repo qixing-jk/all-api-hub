@@ -5,8 +5,8 @@ import { useTranslation } from "react-i18next"
 
 import { Button, InlineMessage } from "~/components/ui"
 import type { NewApiAccessTokenCreation } from "~/services/apiService/newApiFamily/accessTokens/creation"
-import type { NewApiTokenSessionError } from "~/services/apiService/newApiFamily/accessTokens/sessionError"
 
+import { NewApiTokenCreationActions } from "./NewApiTokenCreationActions"
 import { NewApiTokenDetails } from "./NewApiTokenDetails"
 import { NewApiTokenPermissions } from "./NewApiTokenPermissions"
 import { NewApiTokenRecovery } from "./NewApiTokenRecovery"
@@ -18,19 +18,25 @@ import {
 } from "./NewApiTokenSiteFallback"
 import { NewApiTokenVerificationFields } from "./NewApiTokenVerificationFields"
 import {
+  connectionErrors,
   TOKEN_CREATION_FEEDBACK as FEEDBACK,
   siteFallbackErrors,
   type TokenCreationError,
+  type TokenReviewConnection,
 } from "./tokenCreationFeedback"
 import { useNewApiTokenCreation } from "./useNewApiTokenCreation"
 
 /** Explicit, draft-bound management credential creation. */
 export function NewApiAccessTokenForm({
   flow,
+  loginRequired,
+  openSiteAction,
+  openSiteError,
   onCreated,
   onReconnect,
   reconnecting = false,
-  reconnectError,
+  reviewConnection,
+  onReviewListLoaded,
   sessionRevision,
   loadStartedAt,
   renderSiteFallback,
@@ -41,11 +47,15 @@ export function NewApiAccessTokenForm({
   onReviewingChange,
   onReturnToAccount,
 }: {
+  loginRequired?: string
+  openSiteAction?: ReactNode
+  openSiteError?: ReactNode
   flow: NewApiAccessTokenCreation
   onCreated: (token: string) => void
   onReconnect?: () => void
   reconnecting?: boolean
-  reconnectError?: NewApiTokenSessionError
+  reviewConnection?: TokenReviewConnection
+  onReviewListLoaded?: () => void
   sessionRevision?: unknown
   loadStartedAt?: number
   renderSiteFallback?: (reason: NewApiTokenSiteFallbackReason) => ReactNode
@@ -64,15 +74,10 @@ export function NewApiAccessTokenForm({
     verification,
     hasAvailableMethods,
     complete,
-    created,
     disabled,
-    pending,
-    canSubmit,
-    canCancel,
-    cancelVerification,
+    actions: creationActions,
     error,
     retryLoad,
-    submit,
     recovery,
   } = useNewApiTokenCreation({
     flow,
@@ -85,12 +90,42 @@ export function NewApiAccessTokenForm({
     reviewing,
     onReviewingChange,
   })
+  const { created, pending, submit } = creationActions
   const { uncertain } = recovery
   const uncertaintyNotice = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     if (uncertain && !reviewing) uncertaintyNotice.current?.focus()
   }, [uncertain, reviewing])
 
+  const connectionError = error !== "" && connectionErrors.has(error)
+  const connectionNotice = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (!connectionError) return
+    const notice = connectionNotice.current
+    notice?.focus()
+    // Focus alone may leave both recovery actions below the sticky footer.
+    notice?.scrollIntoView?.({ block: "center" })
+  }, [connectionError, error])
+  const errorCopy: Record<TokenCreationError, string> = {
+    [FEEDBACK.UNAVAILABLE]: t("tokenCreation.unavailable"),
+    [FEEDBACK.VALIDATION_FAILED]: t("tokenCreation.validationFailed"),
+    [FEEDBACK.UNCERTAIN]: t("tokenCreation.uncertain"),
+    [FEEDBACK.BUSY]: t("tokenCreation.busy"),
+    [FEEDBACK.FAILED]: t("tokenCreation.failed"),
+    [FEEDBACK.LOCKED]: t("tokenCreation.locked"),
+    [FEEDBACK.LIMIT]: t("tokenCreation.limit"),
+    [FEEDBACK.IDENTITY]: t("tokenCreation.identity"),
+    [FEEDBACK.SESSION]:
+      loginRequired ?? t("tokenCreation.connection.unconfirmed"),
+    [FEEDBACK.UNCONFIRMED]: t("tokenCreation.connection.unconfirmed"),
+    [FEEDBACK.CHALLENGE]: t("tokenCreation.connection.challenge"),
+    [FEEDBACK.DISCONNECTED]: t("tokenCreation.connection.disconnected"),
+    [FEEDBACK.RESTART]: t("tokenCreation.oauth.restart"),
+    [FEEDBACK.INVALID_PASSWORD]: t("tokenCreation.invalidPassword"),
+    [FEEDBACK.INVALID_CODE]: t("tokenCreation.invalidCode"),
+    [FEEDBACK.CANCELLED]: t("tokenCreation.cancelled"),
+    [FEEDBACK.TIMEOUT]: t("tokenCreation.timeout"),
+  }
   if (complete) return <p role="status">{t("tokenCreation.complete")}</p>
   if (!capabilities) {
     if (!error || reconnecting)
@@ -103,20 +138,26 @@ export function NewApiAccessTokenForm({
     return (
       <NewApiTokenSetupError
         title={t("tokenCreation.connection.optionsTitle")}
-        message={t("tokenCreation.unavailable")}
+        message={errorCopy[error]}
         tone="destructive"
         footer={footer}
         actions={
-          <Button
-            type="button"
-            disabled={siteOpening}
-            leftIcon={<RefreshCw className="size-4" />}
-            onClick={retryLoad}
-          >
-            {t("common:actions.retry")}
-          </Button>
+          <>
+            {connectionError && openSiteAction}
+            <Button
+              type="button"
+              disabled={siteOpening}
+              leftIcon={<RefreshCw className="size-4" />}
+              onClick={retryLoad}
+            >
+              {connectionError
+                ? t("tokenCreation.reconnect")
+                : t("common:actions.retry")}
+            </Button>
+          </>
         }
       >
+        {connectionError && openSiteError}
         {renderSiteFallback?.(TOKEN_SITE_FALLBACK_REASONS.UNAVAILABLE)}
       </NewApiTokenSetupError>
     )
@@ -132,7 +173,11 @@ export function NewApiAccessTokenForm({
         onPendingChange={recovery.setRecoveryPending}
         onReconnect={onReconnect}
         reconnecting={reconnecting}
-        reconnectError={reconnectError}
+        reviewConnection={reviewConnection}
+        onListLoaded={onReviewListLoaded}
+        loginRequired={loginRequired}
+        openSiteAction={openSiteAction}
+        openSiteError={openSiteError}
         sessionRevision={sessionRevision}
         onReviewed={recovery.finishReview}
         onRevokedCreated={recovery.clearCreated}
@@ -176,45 +221,18 @@ export function NewApiAccessTokenForm({
     !created &&
     !reconnecting &&
     ((error !== "" && siteFallbackErrors.has(error)) || !hasAvailableMethods)
-  const errorCopy: Record<TokenCreationError, string> = {
-    [FEEDBACK.UNAVAILABLE]: t("tokenCreation.unavailable"),
-    [FEEDBACK.VALIDATION_FAILED]: t("tokenCreation.validationFailed"),
-    [FEEDBACK.UNCERTAIN]: t("tokenCreation.uncertain"),
-    [FEEDBACK.BUSY]: t("tokenCreation.busy"),
-    [FEEDBACK.FAILED]: t("tokenCreation.failed"),
-    [FEEDBACK.LOCKED]: t("tokenCreation.locked"),
-    [FEEDBACK.LIMIT]: t("tokenCreation.limit"),
-    [FEEDBACK.IDENTITY]: t("tokenCreation.identity"),
-    [FEEDBACK.SESSION]: t("tokenCreation.sessionRequired"),
-    [FEEDBACK.INVALID_PASSWORD]: t("tokenCreation.invalidPassword"),
-    [FEEDBACK.INVALID_CODE]: t("tokenCreation.invalidCode"),
-    [FEEDBACK.CANCELLED]: t("tokenCreation.cancelled"),
-    [FEEDBACK.TIMEOUT]: t("tokenCreation.timeout"),
-  }
+  const provider = capabilities.verification.oauth_providers.find(
+    ({ slug }) => slug === verification.provider,
+  )
   const actions = (
-    <div className="flex flex-wrap items-center justify-end gap-2">
-      {canCancel && (
-        <Button type="button" variant="outline" onClick={cancelVerification}>
-          {t("common:actions.cancel")}
-        </Button>
-      )}
-      <Button
-        type="button"
-        onClick={() => void submit()}
-        disabled={pending || !canSubmit}
-        loading={pending}
-      >
-        {pending
-          ? t("tokenCreation.verifying")
-          : created
-            ? t("tokenCreation.retryValidation")
-            : t("tokenCreation.create")}
-      </Button>
-    </div>
+    <NewApiTokenCreationActions
+      {...creationActions}
+      provider={provider?.name || verification.provider}
+      connectionError={connectionError}
+    />
   )
   const showReconnect =
-    onReconnect &&
-    (error === FEEDBACK.SESSION || error === FEEDBACK.VALIDATION_FAILED)
+    onReconnect && (connectionError || error === FEEDBACK.VALIDATION_FAILED)
   const showReview =
     error === FEEDBACK.LIMIT || error === FEEDBACK.VALIDATION_FAILED
 
@@ -235,6 +253,7 @@ export function NewApiAccessTokenForm({
           <NewApiTokenVerificationFields
             verification={capabilities.verification}
             {...verification}
+            feedbackRef={connectionError ? connectionNotice : undefined}
             feedbackMessage={error ? errorCopy[error] : undefined}
             feedbackTone={
               error === FEEDBACK.CANCELLED ? "neutral" : "destructive"
@@ -254,6 +273,7 @@ export function NewApiAccessTokenForm({
                   {t("tokenCreation.reconnect")}
                 </Button>
               )}
+              {connectionError && openSiteAction}
               {showReview && (
                 <Button
                   type="button"
@@ -267,6 +287,7 @@ export function NewApiAccessTokenForm({
               )}
             </div>
           )}
+          {connectionError && openSiteError}
           {!hasAvailableMethods && (
             <InlineMessage role="alert" tone="destructive" size="sm">
               {t("tokenCreation.noMethods")}

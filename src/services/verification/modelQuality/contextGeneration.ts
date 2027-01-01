@@ -1,11 +1,13 @@
 import { APICallError, StreamProviderError } from "ai"
 
-import { createSafeGenerationProgressCallback } from "~/services/verification/aiApiVerification/generationProgress"
 import type { VerificationProgressCallback } from "~/services/verification/aiApiVerification/generationProgress"
 import { runProbeGeneration } from "~/services/verification/aiApiVerification/probes/probeGeneration"
 import { createModel } from "~/services/verification/aiApiVerification/providers"
 import type { ApiVerificationMode } from "~/services/verification/aiApiVerification/types"
+import { optionalCliTools } from "~/services/verification/aiApiVerification/verificationTool"
 import { isRecord } from "~/utils/core/object"
+
+import type { prepareQualityRequest } from "./qualityRequest"
 
 /** Read the supported SSE error envelopes without interpreting provider codes. */
 function streamErrorDetails(value: unknown) {
@@ -23,7 +25,7 @@ function streamErrorDetails(value: unknown) {
 
 /** Preserve request-local error evidence for capacity and retrieval measurements. */
 export async function runContextGeneration(
-  connection: Parameters<typeof createModel>[0],
+  { connection, secrets }: ReturnType<typeof prepareQualityRequest>,
   options: {
     onProgress?: VerificationProgressCallback
     prompt: string
@@ -38,10 +40,7 @@ export async function runContextGeneration(
     return await runProbeGeneration(
       {
         ...options,
-        onProgress: createSafeGenerationProgressCallback(options.onProgress, [
-          connection.apiKey,
-          ...Object.values(connection.requestHeaders ?? {}),
-        ]),
+        ...optionalCliTools(connection),
         model: createModel({
           ...connection,
           onResponse: (response) => {
@@ -63,6 +62,7 @@ export async function runContextGeneration(
         },
       },
       mode,
+      secrets,
     )
   } catch (error) {
     const streamed = StreamProviderError.isInstance(error)

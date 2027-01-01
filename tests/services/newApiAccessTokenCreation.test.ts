@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { NewApiAccessTokenCreation } from "~/services/apiService/newApiFamily/accessTokens/creation"
 import { createTokenIssuanceJournal } from "~/services/apiService/newApiFamily/accessTokens/issuanceJournal"
-import { API_ERROR_CODES } from "~/services/apiTransport/errors"
+import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { AuthTypeEnum } from "~/types"
 import { server } from "~~/tests/msw/server"
@@ -83,6 +83,158 @@ describe("New API management token creation", () => {
       const flow = new NewApiAccessTokenCreation(request, "42")
       const other = new NewApiAccessTokenCreation(replacement, identity)
       expect(() => flow.reconnect(other)).toThrow("ACCOUNT_IDENTITY_MISMATCH")
+    },
+  )
+
+  it.each([
+    "renewed",
+    "still rejected",
+    "HTML",
+    "status echo",
+    "standalone message",
+    "changed user",
+    "state rejected",
+  ] as const)(
+    "limits OAuth recovery to read-only setup (%s)",
+    async (scenario) => {
+      let probes = 0
+      server.use(
+        http.get(origin + "/api/user/self", ({ request }) => {
+          probes++
+          if (scenario === "HTML")
+            return HttpResponse.html("<html>Gateway</html>", { status: 401 })
+          if (scenario === "standalone message")
+            return HttpResponse.json(
+              { message: "Unauthorized" },
+              { status: 401 },
+            )
+          if (scenario === "status echo")
+            return HttpResponse.json(
+              { code: 401, message: "Unauthorized" },
+              { status: 401 },
+            )
+          if (
+            scenario === "state rejected" ||
+            (request.headers.get("authorization") === "Bearer renewed" &&
+              scenario !== "still rejected")
+          )
+            return HttpResponse.json({
+              success: true,
+              data: { id: scenario === "changed user" ? 9 : 42 },
+            })
+          return HttpResponse.json(
+            { success: false, message: "Expired" },
+            { status: 401 },
+          )
+        }),
+        http.get(origin + "/api/verify/methods", () =>
+          HttpResponse.json({
+            success: true,
+            data: {
+              scope: "access_token.generate",
+              methods: [{ method: "oauth", available: true }],
+              oauth_providers: [{ slug: "github", name: "GitHub" }],
+              password_encryption_enabled: false,
+            },
+          }),
+        ),
+      )
+      const recover = vi
+        .fn()
+        .mockResolvedValue({ token: "renewed", sessionId: "renewed-id" })
+      const verify = vi
+        .fn()
+        .mockRejectedValue(new ApiError("expired", 401, "/api/oauth/state"))
+      const flow = new NewApiAccessTokenCreation(request, "42", {
+        verify,
+        recover,
+      })
+      await expect(
+        flow.create(draft, { method: "oauth", provider: "github" }),
+      ).rejects.toThrow()
+      const renewed = ![
+        "HTML",
+        "status echo",
+        "standalone message",
+        "state rejected",
+      ].includes(scenario)
+      expect(recover).toHaveBeenCalledTimes(renewed ? 1 : 0)
+      expect(probes).toBe(renewed ? 2 : 1)
+      expect(verify).toHaveBeenCalledTimes(
+        scenario === "renewed" || scenario === "state rejected" ? 1 : 0,
+      )
+      if (scenario === "renewed")
+        expect(verify.mock.calls[0]![2]).toMatchObject({
+          auth: { accessToken: "renewed" },
+          newApiSessionId: "renewed-id",
+        })
+    },
+  )
+
+  it.each(["identity", "recovery", "status"] as const)(
+    "releases the creator before a cancelled OAuth %s check returns and ignores late results",
+    async (stage) => {
+      const waiting = createDeferred<void>()
+      const release = createDeferred<void>()
+      const hold = async () => {
+        waiting.resolve()
+        await release.promise
+      }
+      const identities: (string | null)[] = []
+      server.use(
+        http.get(origin + "/api/user/self", async ({ request }) => {
+          identities.push(request.headers.get("authorization"))
+          if (identities.length === 1) {
+            if (stage === "identity") await hold()
+            if (stage === "recovery")
+              return HttpResponse.json(
+                { success: false, message: "Expired" },
+                { status: 401 },
+              )
+          }
+          return HttpResponse.json({ success: true, data: { id: 42 } })
+        }),
+      )
+      const verify = vi.fn()
+      const prepareOAuth = vi.fn(async () => {
+        await hold()
+        return {}
+      })
+      const recovery = release.promise.then(() => ({
+        token: "late",
+        sessionId: "late",
+      }))
+      const flow = new NewApiAccessTokenCreation(request, "42", {
+        verify,
+        prepareOAuth,
+        recover() {
+          waiting.resolve()
+          return recovery
+        },
+      })
+      const settled = vi.fn()
+      const attempt = flow
+        .create(draft, { method: "oauth", provider: "github" })
+        .catch(settled)
+      try {
+        await waiting.promise
+        flow.cancelVerification()
+        await vi.waitFor(() => expect(settled).toHaveBeenCalledOnce())
+        await expect(flow.reviewRecovery()).resolves.toBe(false)
+      } finally {
+        release.resolve()
+        // The cancelled attempt already settled. Let prepareCreation resume
+        // from this same promise before checking which session load uses.
+        if (stage === "recovery") await recovery
+        await attempt
+      }
+      await flow.load()
+      expect(identities).toEqual([
+        "Bearer dashboard-session",
+        "Bearer dashboard-session",
+      ])
+      expect(prepareOAuth).toHaveBeenCalledTimes(stage === "status" ? 1 : 0)
+      expect(verify).not.toHaveBeenCalled()
     },
   )
 

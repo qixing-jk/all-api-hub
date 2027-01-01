@@ -10,6 +10,7 @@ import {
   NewApiTokenSessionError,
   NEW_API_TOKEN_SESSION_ERRORS as SESSION_ERRORS,
 } from "~/services/apiService/newApiFamily/accessTokens/sessionError"
+import { tryParseHttpUrl } from "~/utils/core/urlParsing"
 
 import { NewApiAccessTokenForm } from "./NewApiAccessTokenForm"
 import { NewApiTokenSetupError } from "./NewApiTokenSetupError"
@@ -19,6 +20,11 @@ import {
   TOKEN_SITE_FALLBACK_REASONS,
   type NewApiTokenSiteFallbackReason,
 } from "./NewApiTokenSiteFallback"
+import {
+  tokenChallengeMessage,
+  type TokenConnectionFailure,
+  type TokenReviewConnection,
+} from "./tokenCreationFeedback"
 
 type TokenSession = Awaited<ReturnType<typeof openNewApiAccessTokenCreation>>
 
@@ -45,9 +51,9 @@ export function NewApiTokenCreator({
   const { t } = useTranslation("accountDialog")
   const [session, setSession] = useState<TokenSession>()
   const [pending, setPending] = useState(false)
-  const [failure, setFailure] = useState<NewApiTokenSessionError>()
-  const [reviewReconnectError, setReviewReconnectError] =
-    useState<NewApiTokenSessionError>()
+  const [failure, setFailure] = useState<TokenConnectionFailure>()
+  const [reviewConnection, setReviewConnection] =
+    useState<TokenReviewConnection>()
   const [loadStartedAt, setLoadStartedAt] = useState<number>()
   const [siteOpening, setSiteOpening] = useState(false)
   const [openingSiteTab, setOpeningSiteTab] = useState(false)
@@ -58,28 +64,35 @@ export function NewApiTokenCreator({
     session?: TokenSession
   }>({ active: false, opening: false })
   const open = useCallback(
-    async (tabId?: number, refresh = false, inReview = false) => {
+    async (retry?: {
+      tabId?: number
+      refresh?: boolean
+      inReview?: boolean
+    }) => {
+      const { tabId, refresh = false, inReview = false } = retry ?? {}
       const current = owner.current
       if (!current.active || current.opening) return
       current.opening = true
       setLoadStartedAt(Date.now())
       setPending(true)
       setSiteTabOpenFailed(false)
-      if (inReview) setReviewReconnectError(undefined)
+      if (inReview) setReviewConnection(undefined)
       let reloading = refresh
+      let targetTabId = tabId ?? current.session?.tabId
       try {
         const { openNewApiAccessTokenCreation, reloadNewApiTokenTab } =
           await import("~/services/apiService/newApiFamily/accessTokens/client")
         if (!current.active) return
-        const targetTabId = refresh
-          ? await reloadNewApiTokenTab(siteUrl, tabId)
-          : tabId
+        if (refresh) targetTabId = await reloadNewApiTokenTab(siteUrl, tabId)
         reloading = false
         if (!current.active) return
         const session = await openNewApiAccessTokenCreation(
           siteUrl,
           userId,
-          targetTabId,
+          retry && { preferredTabId: targetTabId },
+          (selected) => {
+            targetTabId = selected
+          },
         )
         if (!current.active) {
           session.cancel()
@@ -96,16 +109,19 @@ export function NewApiTokenCreator({
       } catch (error) {
         if (!current.active) return
         const sessionError =
-          error instanceof NewApiTokenSessionError
-            ? error
-            : new NewApiTokenSessionError(
-                reloading
-                  ? SESSION_ERRORS.RELOAD_REQUIRED
-                  : SESSION_ERRORS.UNAVAILABLE,
-                tabId,
-              )
-        if (inReview) setReviewReconnectError(sessionError)
-        else setFailure(sessionError)
+          error instanceof NewApiTokenSessionError ? error : undefined
+        const code =
+          sessionError?.code ??
+          (reloading
+            ? SESSION_ERRORS.RELOAD_REQUIRED
+            : SESSION_ERRORS.UNAVAILABLE)
+        const connection = {
+          code,
+          tabId: sessionError?.tabId ?? targetTabId,
+          reloadRequired: reloading || code === SESSION_ERRORS.RELOAD_REQUIRED,
+        }
+        if (inReview) setReviewConnection(connection)
+        else setFailure(connection)
       } finally {
         current.opening = false
         if (current.active) setPending(false)
@@ -132,8 +148,14 @@ export function NewApiTokenCreator({
     }
   }, [open])
   useEffect(() => {
-    if (!reviewing) setReviewReconnectError(undefined)
+    if (!reviewing) setReviewConnection(undefined)
   }, [reviewing])
+  const onReviewListLoaded = useCallback(() => {
+    setReviewConnection((current) =>
+      current?.code ? { ...current, code: undefined } : current,
+    )
+    setSiteTabOpenFailed(false)
+  }, [])
 
   const siteTarget = getNewApiWebsiteTokenCreationTarget(siteUrl)
   const renderSiteFallback = (
@@ -165,7 +187,11 @@ export function NewApiTokenCreator({
     try {
       const { focusNewApiTokenTab } =
         await import("~/services/apiService/newApiFamily/accessTokens/client")
-      if (current.active) await focusNewApiTokenTab(siteUrl, failure?.tabId)
+      if (current.active)
+        await focusNewApiTokenTab(
+          siteUrl,
+          failure?.tabId ?? reviewConnection?.tabId ?? current.session?.tabId,
+        )
     } catch {
       if (current.active) setSiteTabOpenFailed(true)
     } finally {
@@ -173,9 +199,43 @@ export function NewApiTokenCreator({
     }
   }
 
-  const reloadRequired = failure?.code === SESSION_ERRORS.RELOAD_REQUIRED
+  const loginRequired = t("tokenCreation.connection.sessionRequired", {
+    site: tryParseHttpUrl(siteUrl)?.host,
+    userId,
+  })
+  const openSiteAction = (
+    <Button
+      type="button"
+      variant="outline"
+      size={session && !failure ? "sm" : "default"}
+      loading={openingSiteTab}
+      disabled={pending || siteOpening}
+      leftIcon={<WorkflowTransitionIcon className="size-4" />}
+      onClick={() => void openSite()}
+    >
+      {t("tokenCreation.connection.openSite")}
+    </Button>
+  )
+  const openSiteError = siteTabOpenFailed && (
+    <InlineMessage role="alert" tone="warning" size="sm">
+      {t("tokenCreation.connection.openSiteFailed")}
+    </InlineMessage>
+  )
+  const reloadRequired = failure?.reloadRequired
   const unsupported = failure?.code === SESSION_ERRORS.UNSUPPORTED
   const promoteSite = unsupported && Boolean(siteTarget)
+  const failureMessages = {
+    [SESSION_ERRORS.RELOAD_REQUIRED]: t(
+      "tokenCreation.connection.reloadRequired",
+    ),
+    [SESSION_ERRORS.IDENTITY_MISMATCH]: t(
+      "tokenCreation.connection.identityMismatch",
+    ),
+    [SESSION_ERRORS.UNSUPPORTED]: t("tokenCreation.connection.unsupported"),
+    [SESSION_ERRORS.LOGIN_REQUIRED]: loginRequired,
+    [SESSION_ERRORS.CHALLENGE]: tokenChallengeMessage(t, reloadRequired),
+    [SESSION_ERRORS.UNAVAILABLE]: t("tokenCreation.connection.unconfirmed"),
+  }
   const retry = failure && (
     <Button
       type="button"
@@ -183,11 +243,17 @@ export function NewApiTokenCreator({
       loading={pending}
       disabled={siteOpening || openingSiteTab}
       leftIcon={<RefreshCw className="size-4" />}
-      onClick={() => void open(failure.tabId, reloadRequired)}
+      onClick={() =>
+        void open({ tabId: failure.tabId, refresh: reloadRequired })
+      }
     >
       {reloadRequired
         ? t("tokenCreation.connection.reloadAndRetry")
-        : t("common:actions.retry")}
+        : failure.code === SESSION_ERRORS.UNAVAILABLE ||
+            failure.code === SESSION_ERRORS.LOGIN_REQUIRED ||
+            failure.code === SESSION_ERRORS.CHALLENGE
+          ? t("tokenCreation.reconnect")
+          : t("common:actions.retry")}
     </Button>
   )
 
@@ -197,6 +263,9 @@ export function NewApiTokenCreator({
         <div hidden={Boolean(failure)}>
           <NewApiAccessTokenForm
             flow={session.flow}
+            loginRequired={loginRequired}
+            openSiteAction={openSiteAction}
+            openSiteError={openSiteError}
             onCreated={(token) => {
               if (owner.current.active) onCreated(token)
             }}
@@ -207,15 +276,16 @@ export function NewApiTokenCreator({
             onReturnToAccount={onReturnToAccount}
             onReconnect={() => {
               if (reviewing) {
-                void open(
-                  reviewReconnectError?.tabId,
-                  reviewReconnectError?.code === SESSION_ERRORS.RELOAD_REQUIRED,
-                  true,
-                )
-              } else void open()
+                void open({
+                  tabId: reviewConnection?.tabId,
+                  refresh: reviewConnection?.reloadRequired,
+                  inReview: true,
+                })
+              } else void open({})
             }}
             reconnecting={pending}
-            reconnectError={reviewReconnectError}
+            reviewConnection={reviewConnection}
+            onReviewListLoaded={onReviewListLoaded}
             sessionRevision={session}
             loadStartedAt={loadStartedAt}
             renderSiteFallback={failure ? undefined : renderSiteFallback}
@@ -235,41 +305,20 @@ export function NewApiTokenCreator({
               ? t("tokenCreation.connection.unsupportedTitle")
               : t("tokenCreation.connection.title")
           }
-          message={
-            reloadRequired
-              ? t("tokenCreation.connection.reloadRequired")
-              : failure.code === SESSION_ERRORS.IDENTITY_MISMATCH
-                ? t("tokenCreation.connection.identityMismatch")
-                : unsupported
-                  ? t("tokenCreation.connection.unsupported")
-                  : t("tokenCreation.connection.sessionRequired")
-          }
+          message={failureMessages[failure.code]}
           footer={footer}
           actions={
             promoteSite ? undefined : (
               <>
-                {!unsupported && !reloadRequired && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    loading={openingSiteTab}
-                    disabled={pending || siteOpening}
-                    leftIcon={<WorkflowTransitionIcon className="size-4" />}
-                    onClick={() => void openSite()}
-                  >
-                    {t("tokenCreation.connection.openSite")}
-                  </Button>
-                )}
+                {!unsupported &&
+                  failure.code !== SESSION_ERRORS.RELOAD_REQUIRED &&
+                  openSiteAction}
                 {retry}
               </>
             )
           }
         >
-          {siteTabOpenFailed && (
-            <InlineMessage role="alert" tone="warning" size="sm">
-              {t("tokenCreation.connection.openSiteFailed")}
-            </InlineMessage>
-          )}
+          {openSiteError}
           {renderSiteFallback(
             TOKEN_SITE_FALLBACK_REASONS.UNAVAILABLE,
             promoteSite ? retry : undefined,

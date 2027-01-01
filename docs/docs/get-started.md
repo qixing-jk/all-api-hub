@@ -45,9 +45,10 @@
 
 - [APINEBULA](https://apinebula.cc/ref/97b659cbbcbd035f)：通过一个 API 使用 Claude、GPT、Gemini 等模型，价格低至 0.6 折，6.3 Astra 限时 0.47 折。通过此链接注册并在充值时填写优惠码 `AIHUB` 可享九折优惠。
 - [PackyCode](https://www.packyapi.ai/register?aff=all-api-hub)：注册并充值时填写 `all-api-hub` 优惠码可享 9 折。[使用教程](./sponsor-guides/packycode.md)
+- [Sidrune AI（星言 AI）](https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor)：企业客户 GPT 低至 0.0865×，CC Max 低至 0.865×。注册即领 $3。
+- [Modelflare](https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub)：稳定低成本使用 GPT、Claude、Gemini、Grok 及图片、视频等 80+ 模型。专属链接注册即送 US$0.25。
 - [APIONE](https://apione.ai/?source=all-api-hub)：0 掺水、0 注入，支持 Claude、GPT、Gemini，兼容 Claude Code、Codex 等工具。提供专属代理价格，量大更优惠！
 - [随想AI中转站](https://sui-xiang.com/)：提供 Claude、Codex、Gemini 等 API 中继服务，按量付费，支持每日签到测试额度、多线路冗余和自动故障切换。[使用教程](./service-guides/suixiang.md)
-- [88API Token聚合平台](https://88api.net/sign-up?aff=XcTj)：由香港企业运营的一站式多模型 API 平台，通过统一接口接入文本、图片、语音和视频模型，支持在 CC Switch 中添加并切换 Provider、国际主流付款方式及开票。通过专属链接注册可获取赠送额度。
 - [noonoo.ai](https://noonoo.ai/login?aff=Y3u6)：面向开发者与企业的一站式 AI API 服务平台，接入 Claude、GPT、Gemini 等模型，兼容 OpenAI 与 Anthropic API 协议。多款 Claude 模型价格低至官方标价约 0.75 折，部分 GPT 模型输入或输出单价低至官方标价约 0.7 折。
 - [KejiCode](https://kejicode.com/register?aff=ALLAPIHUB26)：GPT 0.12x 起、Claude 0.12x 起，独家 GPT 破甲专线 0.35x、国模专属倍率（Kimi / DeepSeek / GLM 0.15x 起）、真 4K 生图 ¥0.03/张。支持支付宝、微信支付，可开发票。
 - [火山引擎方舟 Coding-Plan](https://dis.chatdesks.cn/chatdesk/hsyqallapihub.html)：Lite 套餐 9.9 元/月起，并有邀请返利及首单优惠。

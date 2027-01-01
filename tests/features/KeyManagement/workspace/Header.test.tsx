@@ -188,7 +188,6 @@ describe("KeyManagement Header", () => {
         onAddToken={vi.fn()}
         onRepairMissingKeys={vi.fn()}
         onRefresh={onRefresh}
-        onOpenSelectedAccountModels={vi.fn()}
         onRefreshManagedSiteStatus={vi.fn()}
         isLoading={false}
         isManagedSiteStatusRefreshing={false}

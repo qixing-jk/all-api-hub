@@ -38,6 +38,7 @@
     "invalidItems_one": "Skipped {{count}} invalid entry.",
     "invalidItems_other": "Skipped {{count}} invalid entries.",
     "invalidProtocolResponse": "The response could not be parsed as {{protocol}}.",
+    "inventoryMissing": "{{model}} is not in this list.",
     "listingUnavailable": "Some gateways disable model listing while still allowing direct model calls.",
     "localReference": "Local reference data",
     "locate": "Locate",
@@ -99,6 +100,15 @@
       "openaiCompatible": "OpenAI-compatible"
     },
     "associatedCredentialHint": "This site cannot return the full key again. Tests use the full key saved in the API Credential Library and linked to the selected key. If none is linked, open key management to save or associate the key first.",
+    "cliRetry": {
+      "comparison": "Enhanced retry · {{client}} · {{protocol}}. Settings and history keep the original configuration.",
+      "cost": "Adds client context and may increase input costs.",
+      "from": "From {{protocol}} · Settings & history unchanged",
+      "original": "Original · {{client}} · {{protocol}}",
+      "same": "Current protocol kept · Settings & history unchanged",
+      "single": "Retry with enhanced simulation · {{mode}}",
+      "title": "Retry this test with enhanced simulation · {{mode}}"
+    },
     "composer": {
       "autoSave": "Auto-save",
       "keyboardHint": "Enter runs · Shift+Enter adds a line",
@@ -171,6 +181,8 @@
       "clear": "Clear history",
       "lastVerified": "Last tested",
       "previousResult": "Previously: {{result}}",
+      "previousTargetError": "Error from a different model or key",
+      "sharedAcrossKeys": "Model history is shared across keys.",
       "storage": {
         "context": "History keeps measurements, without individual request details.",
         "drawing": "History does not retain the drawing or execution details.",
@@ -209,6 +221,7 @@
     },
     "modalityNotice": {
       "image": "This is an image generation model; test calls incur per-request quota consumption.",
+      "modelsOnly": "This extension can only list the models available to your key here. It cannot test audio or video generation for this model. A successful list request does not confirm generation works.",
       "quotaCost": "Per-call",
       "video": "Creates a video and waits up to two minutes for playback. Stopping only ends local waiting; the server task may continue and incur charges."
     },
@@ -218,6 +231,7 @@
       "empty": "{{protocol}} returned no models. You can still test {{model}} directly.",
       "enhancementReset": "Changing clients turned off enhanced CLI simulation.",
       "failed": "Couldn’t load the {{protocol}} model list. You can still test {{model}} directly.",
+      "inventoryFailed": "Couldn’t load the {{protocol}} model list.",
       "lastUsed": "Last used",
       "loading": "Kept {{model}}. Checking the {{protocol}} model list…",
       "missing": "{{model}} wasn’t found in the {{protocol}} list. You can still test it directly.",

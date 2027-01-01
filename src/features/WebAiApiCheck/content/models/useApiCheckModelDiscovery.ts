@@ -47,6 +47,11 @@ function modelFetchKey(
   return `${apiType}::${baseUrl.trim()}::${apiKey.trim()}`
 }
 
+/** History confirmation follows the credential target even if the protocol changes. */
+function historyPrefillTargetKey(baseUrl: string, apiKey: string) {
+  return `${baseUrl.trim()}::${apiKey.trim()}`
+}
+
 type UseApiCheckModelDiscoveryOptions = {
   t: TFunction<["webAiApiCheck", "common", "aiApiVerification"]>
   isOpen: boolean
@@ -128,8 +133,8 @@ export function useApiCheckModelDiscovery({
   }, [])
 
   const setHistoryPrefilledFetchKey = useCallback(
-    (nextApiType: ApiVerificationApiType, url: string, key: string) => {
-      historyPrefilledFetchKeyRef.current = modelFetchKey(nextApiType, url, key)
+    (url: string, key: string) => {
+      historyPrefilledFetchKeyRef.current = historyPrefillTargetKey(url, key)
     },
     [],
   )
@@ -312,14 +317,15 @@ export function useApiCheckModelDiscovery({
     if (!trimmedBaseUrl || !trimmedApiKey) return
 
     const fetchKey = modelFetchKey(apiType, trimmedBaseUrl, trimmedApiKey)
-    if (historyPrefilledFetchKeyRef.current === fetchKey) return
+    const historyTarget = historyPrefillTargetKey(trimmedBaseUrl, trimmedApiKey)
+    if (historyPrefilledFetchKeyRef.current === historyTarget) return
     if (lastAutoFetchKeyRef.current === fetchKey) return
     if (isFetchingModels) return
 
     const timeoutId = window.setTimeout(() => {
       // Double-check inside timer to avoid firing after state has moved on.
       if (!isOpen) return
-      if (historyPrefilledFetchKeyRef.current === fetchKey) return
+      if (historyPrefilledFetchKeyRef.current === historyTarget) return
       if (lastAutoFetchKeyRef.current === fetchKey) return
       if (isFetchingModels) return
       lastAutoFetchKeyRef.current = fetchKey

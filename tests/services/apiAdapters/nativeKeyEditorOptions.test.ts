@@ -158,20 +158,41 @@ it("loads AIHubMix models with cancellation and converts expiry/quota only at su
   ).toMatchObject({ remain_quota: 1000000, expired_time: 1893456000 })
 })
 
-it("loads only allowed New API groups and keeps the model catalogue separate", async () => {
+it("loads ordinary New API groups on demand with cancellation", async () => {
+  const variant = resolveNewApiKeyVariant(SITE_TYPES.NEW_API)
+  const fetchUserGroups = vi
+    .fn()
+    .mockResolvedValue({ VIP: { desc: "Priority" } })
+  const editor = createNewApiKeyEditor(
+    { ...variant, transport: { ...variant.transport, fetchUserGroups } },
+    request,
+  )
+  expect(fetchUserGroups).not.toHaveBeenCalled()
+  const signal = new AbortController().signal
+  await expect(
+    editor.loadOptions!("group", editor.initialValues, { signal }),
+  ).resolves.toEqual([
+    { value: "VIP", displayLabel: "VIP", secondaryLabel: "Priority" },
+  ])
+  expect(fetchUserGroups).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ abortSignal: signal }),
+  )
+})
+
+it("uses the preloaded New API groups for model creation and loads models separately", async () => {
+  const variant = resolveNewApiKeyVariant(SITE_TYPES.NEW_API)
   const transport = {
-    ...resolveNewApiKeyVariant(SITE_TYPES.NEW_API).transport,
-    fetchUserGroups: vi.fn().mockResolvedValue({
-      VIP: { desc: "Priority" },
-      Other: { desc: "Other" },
-    }),
+    ...variant.transport,
+    fetchUserGroups: vi.fn(),
     fetchAccountAvailableModels: vi.fn().mockResolvedValue(["model-a"]),
   }
   const editor = createNewApiKeyEditor(
-    { ...resolveNewApiKeyVariant(SITE_TYPES.NEW_API), transport: transport },
+    { ...variant, transport },
     request,
     undefined,
     { allowedGroups: ["VIP"] },
+    SITE_TYPES.NEW_API,
+    { VIP: { desc: "Priority", ratio: 1 }, Other: { desc: "Other", ratio: 2 } },
   )
   expect(
     editor.validate({ ...editor.initialValues, group: "Other" }),
@@ -186,13 +207,13 @@ it("loads only allowed New API groups and keeps the model catalogue separate", a
     { value: "VIP", displayLabel: "VIP", secondaryLabel: "Priority" },
   ])
   await expect(
-    editor.loadOptions!("model_limits", editor.initialValues),
+    editor.loadOptions!("model_limits", editor.initialValues, { signal }),
   ).resolves.toEqual([{ value: "model-a", displayLabel: "model-a" }])
   await expect(
     editor.loadOptions!("name", editor.initialValues),
   ).resolves.toEqual([])
-  expect(transport.fetchUserGroups).toHaveBeenCalledExactlyOnceWith(
+  expect(transport.fetchUserGroups).not.toHaveBeenCalled()
+  expect(transport.fetchAccountAvailableModels).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ abortSignal: signal }),
   )
-  expect(transport.fetchAccountAvailableModels).toHaveBeenCalledTimes(1)
 })

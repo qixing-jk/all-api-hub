@@ -31,15 +31,20 @@ export function buildStoppedProbeResult(
   }
 }
 
-/**
- * Redact any known secret strings from a message.
- */
-function redactSecrets(text: string, secrets: string[]): string {
-  if (!text) return ""
+export type ProbeCredentials = {
+  apiKey: string
+  requestHeaders?: Record<string, string>
+  /** Profile requests distinguish private values from public client metadata. */
+  sensitiveHeaderValues?: string[]
+}
 
-  return secrets
-    .filter(Boolean)
-    .reduce((acc, secret) => acc.split(secret).join("[REDACTED]"), text)
+/** Direct callers without profile metadata supply only custom headers. */
+export function getProbeSecrets(params: ProbeCredentials) {
+  return [
+    params.apiKey,
+    ...(params.sensitiveHeaderValues ??
+      Object.values(params.requestHeaders ?? {})),
+  ]
 }
 
 /**
@@ -50,7 +55,7 @@ export function toSanitizedErrorSummary(
   secretsToRedact: string[],
 ): string {
   const raw = getErrorMessage(error)
-  return sanitizeSensitiveErrorText(redactSecrets(raw, secretsToRedact))
+  return sanitizeSensitiveErrorText(raw, secretsToRedact)
 }
 
 /**
@@ -111,6 +116,12 @@ export function buildSafeProbeFailureDiagnostics(
 ) {
   const displayStatus = inferHttpStatus(error, sanitizedMessage)
   const analyticsStatus = inferStructuredHttpStatus(error)
+  // The compatible SDK keeps the decoded error in data, separate from its message.
+  // Retain only this known recovery code, never arbitrary provider data or codes.
+  const data = readObjectRecord(readObjectRecord(error)?.data)
+  const chatDisabled =
+    analyticsStatus === 400 &&
+    readObjectRecord(data?.error)?.code === "chat_completions_disabled"
 
   return {
     summaryKey: isRequestTimeoutError(error)
@@ -120,10 +131,23 @@ export function buildSafeProbeFailureDiagnostics(
       typeof displayStatus === "number" ? { status: displayStatus } : undefined,
     output:
       typeof analyticsStatus === "number" && analyticsStatus !== 200
-        ? { inferredHttpStatus: analyticsStatus }
+        ? {
+            inferredHttpStatus: analyticsStatus,
+            ...(chatDisabled
+              ? { upstreamCode: "chat_completions_disabled" }
+              : {}),
+          }
         : undefined,
   }
 }
+
+/** Derive display text and structured diagnostics from the same sanitized failure. */
+export function getProbeFailureDetails(error: unknown, secrets: string[]) {
+  const summary = toSanitizedErrorSummary(error, secrets)
+  return { summary, ...buildSafeProbeFailureDiagnostics(error, summary) }
+}
+
+const SDK_RETRY_ERROR = "AI_RetryError"
 
 /** Reads valid HTTP status integers from structured status fields. */
 function readFiniteStatus(value: unknown): number | undefined {
@@ -168,6 +192,13 @@ export function inferStructuredHttpStatus(error: unknown): number | undefined {
     readFiniteStatus(responseRecord?.status) ??
     readFiniteStatus(responseRecord?.statusCode)
   if (typeof responseStatus === "number") return responseStatus
+
+  // After the AI SDK exhausts its retries, only the final attempt describes the failure.
+  if (errorRecord.name === SDK_RETRY_ERROR) {
+    const lastError = readObjectRecord(errorRecord.lastError)
+    const lastStatus = readFiniteStatus(lastError?.statusCode)
+    if (lastStatus !== undefined) return lastStatus
+  }
 
   if (errorRecord.cause && errorRecord.cause !== error) {
     return inferStructuredHttpStatus(errorRecord.cause)

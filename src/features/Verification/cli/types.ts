@@ -1,3 +1,4 @@
+import type { VerifyApiDialogProps } from "~/features/Verification/api/types"
 import {
   type API_VERIFICATION_REQUEST_PROFILES,
   type ApiVerificationRequestProfile,
@@ -21,6 +22,7 @@ type VerifyCliSupportDialogBaseProps = {
 export type VerifyCliSupportDialogProps =
   | (VerifyCliSupportDialogBaseProps & {
       account: DisplaySiteData
+      modelCatalog?: VerifyApiDialogProps["modelCatalog"]
       modelEnableGroups?: string[]
       profile?: never
     })

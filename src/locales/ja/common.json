@@ -1,4 +1,12 @@
 {
+  "accountViews": {
+    "keys": "キー",
+    "keysHint": "選択したアカウントの API キー",
+    "label": "アカウント表示",
+    "models": "モデル",
+    "modelsHint": "この提供元のモデルと料金",
+    "profileHint": "キーを管理するにはサイトのアカウントを選択してください。"
+  },
   "actions": {
     "add": "追加",
     "cancel": "キャンセル",

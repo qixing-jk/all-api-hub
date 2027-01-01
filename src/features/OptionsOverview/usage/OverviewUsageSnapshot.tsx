@@ -17,12 +17,12 @@ import {
 import { getDisplayCurrency } from "~/services/preferences/currencyDisplay"
 import type { AccountMetricCoverage } from "~/types"
 import { ACCOUNT_TODAY_METRIC_STATUSES } from "~/types/accountTodayStats"
-import { formatBalanceWindow } from "~/utils/core/balancePresentation"
 import {
   formatTokenCount,
   getTodayMetricPresentation,
 } from "~/utils/core/formatters"
 import { formatAssetAmount } from "~/utils/core/money"
+import { formatObservationWindow } from "~/utils/core/observationWindow"
 
 interface OverviewUsageSnapshotProps {
   snapshot: OptionsOverviewUsageSnapshot
@@ -121,7 +121,11 @@ export function OverviewUsageSnapshot({
                         coverage={group.coverage}
                         t={t}
                       />
-                      {formatBalanceWindow(group.window, t).map((line) => (
+                      {formatObservationWindow(
+                        group.window,
+                        t,
+                        i18n.language,
+                      ).map((line) => (
                         <div
                           key={line}
                           className="mt-1 text-xs font-normal text-muted-foreground"

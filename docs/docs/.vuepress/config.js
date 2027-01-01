@@ -105,6 +105,7 @@ export default defineUserConfig({
               '/ldoh-site-lookup',
               '/supported-export-tools',
               '/quick-export',
+              '/export-to-cherry-studio',
             ]
           },
           {
@@ -204,6 +205,7 @@ export default defineUserConfig({
               '/en/ldoh-site-lookup',
               '/en/supported-export-tools',
               '/en/quick-export',
+              '/en/export-to-cherry-studio',
             ]
           },
           {
@@ -303,6 +305,7 @@ export default defineUserConfig({
               '/ja/ldoh-site-lookup',
               '/ja/supported-export-tools',
               '/ja/quick-export',
+              '/ja/export-to-cherry-studio',
             ]
           },
           {

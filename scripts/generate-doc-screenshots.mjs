@@ -292,7 +292,9 @@ async function renderOptionsBatch(localeKey, requestedPages) {
       if (scrollToSelector) await scrollDocPageToAnchor(p, scrollToSelector)
       await waitForDocVisuals(p)
 
-      if (key === "latency") {
+      if (key === "export-menu") {
+        await captureExportMenu(p, savePath, locale.ui)
+      } else if (key === "latency") {
         // Scrolling to the last section is clamped by the bottom of the page.
         await p
           .locator(scrollToSelector)
@@ -442,12 +444,7 @@ async function renderOptionsBatch(localeKey, requestedPages) {
             undefined,
             { timeout: 10000 },
           )
-          const copy = JSON.parse(
-            await fs.readFile(
-              path.join(root, "src/locales", locale.ui, "keyManagement.json"),
-              "utf8",
-            ),
-          )
+          const copy = await readKeyManagementCopy(locale.ui)
           await p
             .getByText(copy.managedSiteStatus.badges.added, { exact: true })
             .first()
@@ -475,17 +472,7 @@ async function renderOptionsBatch(localeKey, requestedPages) {
               "Expected a confirmed imported key in documentation",
             )
           }
-          await p
-            .getByTestId("key-management-export-menu-button")
-            .first()
-            .click()
-          const menu = p.getByRole("menu")
-          await menu.waitFor({ state: "visible" })
-          if ((await menu.getByRole("menuitem").count()) !== 7) {
-            throw new Error(
-              "Expected all seven documentation export destinations",
-            )
-          }
+          await openExportMenu(p, "key-management-export-menu-button")
         },
       },
     )
@@ -509,6 +496,13 @@ async function renderOptionsBatch(localeKey, requestedPages) {
             .waitFor({ state: "visible" })
         },
       },
+    )
+
+    await capturePage(
+      "export-menu",
+      "apiCredentialProfiles",
+      DOC_SCREENSHOT_PAGES["export-menu"][0],
+      { frameHeight: 1200 },
     )
 
     // 6. Auto Check-in
@@ -684,6 +678,64 @@ async function renderOptionsBatch(localeKey, requestedPages) {
     await context.close()
     await fs.rm(userDataDir, { recursive: true, force: true }).catch(() => {})
   }
+}
+
+/** Read the same localized labels used by both export entry points. */
+async function readKeyManagementCopy(language) {
+  return JSON.parse(
+    await fs.readFile(
+      path.join(root, "src/locales", language, "keyManagement.json"),
+      "utf8",
+    ),
+  )
+}
+
+/** Both the key list and the credential library expose the same destinations. */
+async function openExportMenu(page, testId) {
+  const trigger = page.getByTestId(testId).first()
+  await trigger.click()
+  const menu = page.getByRole("menu")
+  await menu.waitFor({ state: "visible" })
+  if ((await menu.getByRole("menuitem").count()) !== 7) {
+    throw new Error("Expected all seven documentation export destinations")
+  }
+  return { trigger, menu }
+}
+
+/** Keep the credential card's export icon and the entire dropdown in one crop. */
+async function captureExportMenu(page, savePath, language) {
+  const { trigger, menu } = await openExportMenu(
+    page,
+    "api-credential-profile-export-menu-button",
+  )
+  await waitForDocVisuals(page)
+  const copy = await readKeyManagementCopy(language)
+  const cherry = menu.getByRole("menuitem", {
+    name: copy.actions.useInCherry,
+    exact: true,
+  })
+  if (!(await menu.getByRole("menuitem").first().and(cherry).isVisible())) {
+    throw new Error("Expected Cherry Studio first in the localized export menu")
+  }
+  const button = await trigger.boundingBox()
+  const dropdown = await menu.boundingBox()
+  if (!button || !dropdown || dropdown.y < button.y + button.height) {
+    throw new Error("Expected the full export menu below its trigger")
+  }
+  // Render this detail at 2x without changing the batch's device scale.
+  const session = await page.context().newCDPSession(page)
+  const { data } = await session.send("Page.captureScreenshot", {
+    clip: {
+      // Leave the toolbar separator to the right of the export button out.
+      x: dropdown.x - 12,
+      y: button.y - 10,
+      width: dropdown.width + 20,
+      height: dropdown.y + dropdown.height - button.y + 44,
+      scale: 2,
+    },
+  })
+  await fs.mkdir(path.dirname(savePath), { recursive: true })
+  await fs.writeFile(savePath, Buffer.from(data, "base64"))
 }
 
 /** Run a doc-capture spec and collect its registered images. */

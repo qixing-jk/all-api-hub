@@ -372,6 +372,62 @@ describe("ApiCheckModalHost", () => {
     })
   })
 
+  it("keeps an unlabelled normalized history endpoint compatible and only fetches after confirmation", async () => {
+    const user = userEvent.setup()
+    vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) => {
+      if (type === WebAiApiCheckMessageTypes.GetBaseUrlHistorySuggestions)
+        return {
+          success: true,
+          suggestions: [
+            {
+              baseUrl: "https://prior.example.test/api/v3/responses",
+              lastUsedAt: 2,
+              useCount: 1,
+              matchedSourceOrigin: "https://example.com",
+            },
+          ],
+        }
+      if (type === WebAiApiCheckMessageTypes.FetchModels)
+        return { success: true, modelIds: ["history-responses-model"] }
+      return { success: false }
+    })
+
+    await openModal({
+      sourceText: "API Key: sk-responses-history-fixture",
+    })
+    const baseUrlInput = await screen.findByDisplayValue(
+      "https://prior.example.test/api/v3/responses",
+    )
+    expect(
+      screen.getByLabelText("webAiApiCheck:modal.fields.apiType"),
+    ).toHaveTextContent("OpenAI-compatible")
+    expect(
+      getApiCheckMessageCalls(WebAiApiCheckMessageTypes.FetchModels),
+    ).toHaveLength(0)
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "webAiApiCheck:modal.history.trigger",
+      }),
+    )
+    await user.click(
+      await screen.findByRole("button", {
+        name: "https://prior.example.test/api/v3/responses",
+      }),
+    )
+
+    await waitFor(() =>
+      expectTypedApiCheckMessage(WebAiApiCheckMessageTypes.FetchModels, {
+        apiType: "openai-compatible",
+        baseUrl: "https://prior.example.test/api/v3/responses",
+        apiKey: "sk-responses-history-fixture",
+      }),
+    )
+    expect(baseUrlInput).toHaveValue(
+      "https://prior.example.test/api/v3/responses",
+    )
+  })
+
   it("reconciles the current history picker with the record response", async () => {
     const user = userEvent.setup()
     vi.mocked(sendWebAiApiCheckMessage).mockImplementation(

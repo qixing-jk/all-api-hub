@@ -13,6 +13,7 @@ import {
   API_VERIFICATION_PROBE_IDS as PROBE,
   REQUEST_TIMEOUT_SUMMARY_KEY,
   API_VERIFICATION_PROBE_STATUSES as STATUS,
+  type ApiVerificationApiType,
   type ApiVerificationProbeResult,
 } from "~/services/verification/aiApiVerification/types"
 import { server } from "~~/tests/msw/server"
@@ -27,7 +28,13 @@ const target = {
 
 async function show(
   result: ApiVerificationProbeResult,
-  { hasLiveProgress = true, historical = false, matchesTarget = true } = {},
+  {
+    hasLiveProgress = true,
+    historical = false,
+    matchesTarget = true,
+    isRunning = false,
+    apiType = API_TYPES.OPENAI_COMPATIBLE as ApiVerificationApiType,
+  } = {},
 ) {
   const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
   const summary = result.summaryKey
@@ -41,9 +48,10 @@ async function show(
   render(
     <I18nextProvider i18n={i18n}>
       <VerificationProbeRow
+        isRunning={isRunning}
         historical={historical}
         protocol={{
-          apiType: API_TYPES.OPENAI_COMPATIBLE,
+          apiType,
           disabled: false,
           matchesTarget: () => matchesTarget,
           switchToResponses: () => {},
@@ -113,12 +121,183 @@ it.each([
   },
 )
 
+describe.each([MODE.Streaming, MODE.NonStreaming] as const)(
+  "disabled Chat recovery in %s mode",
+  (mode) => {
+    it.each([
+      ["本站已停用 Chat，请改用 Responses", undefined],
+      ["Chat 已禁用，請切換至 Responses API。", undefined],
+      [
+        "Chat completions are disabled for this endpoint. Please use the Responses API instead.",
+        undefined,
+      ],
+      [
+        "Chat Completions is no longer supported. Switch to /v1/responses.",
+        undefined,
+      ],
+      ["This endpoint is unavailable.", "chat_completions_disabled"],
+    ])("offers a manual Responses switch for %s (%s)", async (reason, code) => {
+      server.use(
+        http.post(target.baseUrl + "/v1/chat/completions", () =>
+          HttpResponse.json(
+            {
+              error: {
+                code,
+                message: reason + " " + target.apiKey,
+                type: "invalid_request_error",
+              },
+            },
+            { status: 400 },
+          ),
+        ),
+      )
+      const result = await runApiVerificationProbe({
+        ...target,
+        modelId: "gpt-5",
+        apiType: API_TYPES.OPENAI_COMPATIBLE,
+        probeId: PROBE.TextGeneration,
+        mode,
+      })
+      await show(result)
+      expect(result.summary).toContain(reason)
+      expect(result.summary).not.toContain("chat_completions_disabled")
+      expect(result.summary).not.toContain(target.apiKey)
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        en.verifyDialog.responsesOnly.switch,
+      )
+    })
+  },
+)
+
+describe.each(["message", "code"])(
+  "disabled Chat %s recovery guards",
+  (source) => {
+    it.each([
+      "history",
+      "different target",
+      "running",
+      "current protocol",
+      "recorded protocol",
+      "passed",
+      "non-generation",
+    ])("does not offer a switch for %s", async (scenario) => {
+      await show(
+        {
+          id: PROBE.TextGeneration,
+          mode: scenario === "non-generation" ? undefined : MODE.Streaming,
+          status: scenario === "passed" ? STATUS.Pass : STATUS.Fail,
+          latencyMs: 1,
+          summary:
+            source === "message"
+              ? "本站已停用 Chat，请改用 Responses"
+              : "This endpoint is unavailable.",
+          input: {
+            apiType:
+              scenario === "recorded protocol"
+                ? API_TYPES.OPENAI
+                : API_TYPES.OPENAI_COMPATIBLE,
+          },
+          output: {
+            inferredHttpStatus: 400,
+            ...(source === "code"
+              ? { upstreamCode: "chat_completions_disabled" }
+              : {}),
+          },
+        },
+        {
+          historical: scenario === "history",
+          matchesTarget: scenario !== "different target",
+          isRunning: scenario === "running",
+          apiType:
+            scenario === "current protocol"
+              ? API_TYPES.OPENAI
+              : API_TYPES.OPENAI_COMPATIBLE,
+        },
+      )
+      expect(
+        screen.queryByRole("button", {
+          name: en.verifyDialog.responsesOnly.switch,
+        }),
+      ).not.toBeInTheDocument()
+    })
+  },
+)
+
+it.each([
+  ["chat_completions_disabled", 403],
+  ["chat_completions_disabled_extra", 400],
+  [target.apiKey, 400],
+])(
+  "does not infer Responses from code %s with HTTP %s",
+  async (code, status) => {
+    server.use(
+      http.post(target.baseUrl + "/v1/chat/completions", () =>
+        HttpResponse.json(
+          {
+            error: {
+              code,
+              message: "Unsupported parameter: temperature",
+              type: "invalid_request_error",
+            },
+          },
+          { status },
+        ),
+      ),
+    )
+    const result = await runApiVerificationProbe({
+      ...target,
+      apiType: API_TYPES.OPENAI_COMPATIBLE,
+      probeId: PROBE.TextGeneration,
+      mode: MODE.NonStreaming,
+    })
+    await show(result)
+    expect(JSON.stringify(result)).not.toContain(target.apiKey)
+    expect(
+      screen.queryByRole("button", {
+        name: en.verifyDialog.responsesOnly.switch,
+      }),
+    ).not.toBeInTheDocument()
+  },
+)
+
 const exclusive = "仅开放 OpenAI Responses 协议（/v1/responses）"
 it.each([
   ["invalid parameter", "Unsupported parameter: temperature", 400],
   ["weak mention", "Invalid JSON schema. /v1/responses uses text.format", 400],
   ["parameter limitation", "Only /v1/responses supports this parameter", 400],
   ["mode restriction", "Stream must be set to true", 400],
+  ["Chat disabled without a destination", "Chat completions are disabled", 400],
+  [
+    "Responses guidance without a disabled Chat endpoint",
+    "Please use the Responses API for this parameter",
+    400,
+  ],
+  [
+    "disabled parameter",
+    "The temperature parameter is disabled for Chat. Please use the Responses API",
+    400,
+  ],
+  [
+    "Chat explicitly enabled",
+    "Chat completions are not disabled. Please use the Responses API for this parameter",
+    400,
+  ],
+  [
+    "Chat explicitly enabled in Chinese",
+    "本站未停用 Chat，请改用 Responses 格式的参数",
+    400,
+  ],
+  [
+    "Responses use explicitly denied",
+    "Chat completions are disabled. You cannot use the Responses API with this key.",
+    400,
+  ],
+  [
+    "Responses use explicitly forbidden",
+    "Chat completions are disabled. Do not use the Responses API with this key.",
+    400,
+  ],
+  ["only a code in prose", "Invalid parameter chat_completions_disabled", 400],
   ["other HTTP status", exclusive, 403],
   ["missing status", exclusive, undefined],
   ["already using Responses", exclusive, 400, API_TYPES.OPENAI],

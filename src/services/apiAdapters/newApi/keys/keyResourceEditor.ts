@@ -1,8 +1,14 @@
 import type { SiteType } from "~/constants/siteType"
 import { getDefaultAccountKeyName } from "~/services/accounts/keys/accountKeyNames"
 import type { AccountKeyResourceEditorDefinition } from "~/services/apiAdapters/accountKeyResources/definition"
-import type { AccountKeyCreationIntent } from "~/services/apiAdapters/contracts/accountKeyResource"
+import { bindModelKeyGroup } from "~/services/apiAdapters/accountKeyResources/groupCreationIntent"
 import {
+  AccountKeyResourceError,
+  type AccountKeyCreationIntent,
+} from "~/services/apiAdapters/contracts/accountKeyResource"
+import {
+  RESOURCE_FIELD_ISSUE_CODES as issueCodes,
+  RESOURCE_FAILURE_CODES,
   RESOURCE_FIELD_TYPES,
   type EditableResourceProjection,
   type ResourceFieldIssue,
@@ -16,6 +22,18 @@ import type {
   NewApiTokenWrite,
 } from "~/services/apiService/newApiFamily/tokenTypes"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
+import { isRecord } from "~/utils/core/object"
+
+/** Only model-scoped creation can require an eager personal group lookup. */
+export function needsModelGroupDirectory(
+  variant: NewApiKeyVariant,
+  intent?: AccountKeyCreationIntent,
+) {
+  return (
+    variant.group.editable &&
+    Boolean(intent?.modelSupportedGroups || intent?.allowedGroups)
+  )
+}
 
 const NEW_API_KEY_FIELD_IDS = {
   Name: "name",
@@ -110,6 +128,9 @@ export function createNewApiKeyEditor(
   token?: NewApiToken,
   intent?: AccountKeyCreationIntent,
   siteType: SiteType | undefined = request.siteType,
+  personalGroups?: Awaited<
+    ReturnType<NewApiKeyVariant["transport"]["fetchUserGroups"]>
+  >,
 ): AccountKeyResourceEditorDefinition<NewApiKeyEditCommand> {
   const { transport } = variant
   const quotaScale = newApiFinancialAmount(
@@ -123,6 +144,15 @@ export function createNewApiKeyEditor(
   const initialGroup =
     intent?.preferredGroup ??
     (intent?.allowedGroups?.length === 1 ? (intent.allowedGroups[0] ?? "") : "")
+  const allowedGroups = token ? undefined : intent?.allowedGroups
+  const groupOptions = (groups: NonNullable<typeof personalGroups>) =>
+    Object.entries(groups)
+      .filter(([value]) => !allowedGroups || allowedGroups.includes(value))
+      .map(([value, info]) => ({
+        value,
+        displayLabel: value,
+        secondaryLabel: info.desc,
+      }))
   const baseline: NewApiTokenWriteBody = token
     ? toNewApiTokenWrite(token, variant)
     : {
@@ -136,7 +166,6 @@ export function createNewApiKeyEditor(
         allow_ips: "",
         group: initialGroup,
       }
-  const allowedGroups = token ? undefined : intent?.allowedGroups
   // Rix API 6.x owns columns this editor presents; a probed older generation
   // keeps the New API projection only.
   const exposesDeploymentFields = variant.exposesDeploymentFields(request)
@@ -215,7 +244,7 @@ export function createNewApiKeyEditor(
             {
               fieldId: field.Group,
               type: RESOURCE_FIELD_TYPES.Select,
-              nullable: variant.group.nullable,
+              nullable: !allowedGroups && variant.group.nullable,
               options: baseline.group
                 ? [{ value: baseline.group, displayLabel: baseline.group }]
                 : [],
@@ -266,11 +295,11 @@ export function createNewApiKeyEditor(
         typeof values[field.Name] !== "string" ||
         !String(values[field.Name]).trim()
       ) {
-        issues.push({ fieldId: field.Name, code: "required" })
+        issues.push({ fieldId: field.Name, code: issueCodes.Required })
       }
       for (const id of [field.Unlimited, field.ModelLimitsEnabled]) {
         if (typeof values[id] !== "boolean")
-          issues.push({ fieldId: id, code: "invalid_value" })
+          issues.push({ fieldId: id, code: issueCodes.InvalidValue })
       }
       const quota = values[quotaFieldId]
       if (
@@ -281,38 +310,38 @@ export function createNewApiKeyEditor(
           quota < 0 ||
           !Number.isSafeInteger(toRawQuota(quota)))
       ) {
-        issues.push({ fieldId: quotaFieldId, code: "out_of_range" })
+        issues.push({ fieldId: quotaFieldId, code: issueCodes.OutOfRange })
       }
       const expiry = values[field.ExpiresAt]
       if (
         expiry &&
         (typeof expiry !== "string" || !Number.isFinite(Date.parse(expiry)))
       ) {
-        issues.push({ fieldId: field.ExpiresAt, code: "invalid_value" })
+        issues.push({ fieldId: field.ExpiresAt, code: issueCodes.InvalidValue })
       }
       const group = values[field.Group]
       if (allowedGroups && !allowedGroups.includes(String(group ?? ""))) {
-        issues.push({ fieldId: field.Group, code: "required" })
+        issues.push({ fieldId: field.Group, code: issueCodes.Required })
       }
       if (
         (group != null && typeof group !== "string") ||
         (variant.group.editable && !variant.group.nullable && !group)
       ) {
-        issues.push({ fieldId: field.Group, code: "required" })
+        issues.push({ fieldId: field.Group, code: issueCodes.Required })
       }
       const models = values[field.Models]
       if (
         !Array.isArray(models) ||
         models.some((id) => typeof id !== "string")
       ) {
-        issues.push({ fieldId: field.Models, code: "invalid_value" })
+        issues.push({ fieldId: field.Models, code: issueCodes.InvalidValue })
       }
       if (typeof values[field.AllowIps] !== "string")
-        issues.push({ fieldId: field.AllowIps, code: "invalid_value" })
+        issues.push({ fieldId: field.AllowIps, code: issueCodes.InvalidValue })
       if (exposesDeploymentFields) {
         for (const id of [field.CountUnlimited, field.GroupOnly]) {
           if (typeof values[id] !== "boolean")
-            issues.push({ fieldId: id, code: "invalid_value" })
+            issues.push({ fieldId: id, code: issueCodes.InvalidValue })
         }
         const remainingCount = values[field.RemainingCount]
         if (
@@ -323,11 +352,14 @@ export function createNewApiKeyEditor(
         ) {
           issues.push({
             fieldId: field.RemainingCount,
-            code: "out_of_range",
+            code: issueCodes.OutOfRange,
           })
         }
         if (typeof values[field.ExcludeIps] !== "string")
-          issues.push({ fieldId: field.ExcludeIps, code: "invalid_value" })
+          issues.push({
+            fieldId: field.ExcludeIps,
+            code: issueCodes.InvalidValue,
+          })
         const storageLocation = values[field.StorageLocation]
         if (
           storageLocation != null &&
@@ -338,12 +370,12 @@ export function createNewApiKeyEditor(
         ) {
           issues.push({
             fieldId: field.StorageLocation,
-            code: "unsupported_option",
+            code: issueCodes.UnsupportedOption,
           })
         }
         // Pinning a key to its group leaves no fallback, so it needs one.
         if (values[field.GroupOnly] === true && !String(group ?? "").trim()) {
-          issues.push({ fieldId: field.Group, code: "required" })
+          issues.push({ fieldId: field.Group, code: issueCodes.Required })
         }
       }
       return issues.length ? { valid: false, issues } : { valid: true }
@@ -354,14 +386,7 @@ export function createNewApiKeyEditor(
         ...(options?.signal ? { abortSignal: options.signal } : {}),
       }
       if (fieldId === field.Group) {
-        const groups = await transport.fetchUserGroups(optionRequest)
-        return Object.entries(groups)
-          .filter(([value]) => !allowedGroups || allowedGroups.includes(value))
-          .map(([value, info]) => ({
-            value,
-            displayLabel: value,
-            secondaryLabel: info.desc,
-          }))
+        return groupOptions(await transport.fetchUserGroups(optionRequest))
       }
       if (fieldId === field.Models)
         return (await transport.fetchAccountAvailableModels(optionRequest)).map(
@@ -408,5 +433,28 @@ export function createNewApiKeyEditor(
       }
     },
   }
-  return variant.extendEditor(definition)
+  const editor = variant.extendEditor(definition)
+  if (token || !needsModelGroupDirectory(variant, intent)) return editor
+  // A successful envelope may still carry null or malformed group metadata.
+  // An empty directory is valid and yields no matching choices.
+  if (
+    !isRecord(personalGroups) ||
+    Object.entries(personalGroups).some(
+      ([name, info]) =>
+        !name.trim() ||
+        !isRecord(info) ||
+        (info.desc != null && typeof info.desc !== "string"),
+    )
+  )
+    throw new AccountKeyResourceError({
+      code: RESOURCE_FAILURE_CODES.Unavailable,
+    })
+  return bindModelKeyGroup(editor, intent, {
+    fieldId: field.Group,
+    options: groupOptions(personalGroups),
+    modelAllowlist: {
+      fieldId: field.Models,
+      enabledFieldId: field.ModelLimitsEnabled,
+    },
+  })
 }

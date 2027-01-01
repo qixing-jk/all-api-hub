@@ -1,3 +1,5 @@
+import type { CliRetry } from "~/features/Verification/api/cliRetry"
+import type { ModelCatalogModel } from "~/services/modelCatalog/snapshot"
 import type {
   ApiVerificationProbeId,
   ApiVerificationProbeResult,
@@ -15,6 +17,8 @@ export type VerifyApiDialogProps = {
   account: DisplaySiteData
   initialRequestProfile?: ApiVerificationRequestProfile
   initialModelId?: string
+  initialModelsOnly?: boolean
+  modelCatalog?: readonly ModelCatalogModel[]
   initialSupportedEndpointTypes?: string[]
   modelEnableGroups?: string[]
   onManageModelKey?: () => void
@@ -28,10 +32,17 @@ export type ProbeItemState = {
   isRunning: boolean
   progress?: VerificationGenerationProgress
   startedAt?: number
+  cliRetry?: CliRetry
+  /** Original result retained when an ordinary rerun replaces a comparison, until it settles successfully or fails. */
+  historyResult?: ApiVerificationProbeResult
   attempts: number
   result: ApiVerificationProbeResult | null
+  /** Display-only message. Never use another target's verdict or request. */
+  previousTargetError?: string
   /** Local selection at execution time, never part of request details or history. */
   targetKey?: string
+  /** Model owning this live row, independent of the currently selected key. */
+  targetModelId?: string
   /** The displayed result was restored from a persisted summary. */
   historical?: boolean
 }

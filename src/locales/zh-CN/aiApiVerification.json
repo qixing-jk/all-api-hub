@@ -35,6 +35,7 @@
     "input": "输入",
     "invalidItems": "已跳过 {{count}} 个无效条目。",
     "invalidProtocolResponse": "无法按 {{protocol}} 解析此响应。",
+    "inventoryMissing": "此列表中没有 {{model}}。",
     "listingUnavailable": "部分网关会禁用模型列表接口，但仍允许直接调用模型。",
     "localReference": "本地参考资料",
     "locate": "定位",
@@ -94,6 +95,15 @@
       "openaiCompatible": "OpenAI 兼容"
     },
     "associatedCredentialHint": "此站点不支持重新读取完整密钥。测试会使用 API 凭据库中与所选密钥关联的完整 Key；若尚未关联，请先前往密钥管理保存或关联密钥。",
+    "cliRetry": {
+      "comparison": "增强重试 · {{client}} · {{protocol}}。设置和历史记录仍保留原配置。",
+      "cost": "会补充客户端上下文，可能增加输入费用。",
+      "from": "当前 {{protocol}} · 设置与历史保留原配置",
+      "original": "原请求 · {{client}} · {{protocol}}",
+      "same": "沿用当前协议 · 设置与历史保留原配置",
+      "single": "用增强 CLI 模拟重试本项 · {{mode}}",
+      "title": "选择客户端，用增强模拟重试本项 · {{mode}}"
+    },
     "composer": {
       "autoSave": "自动保存",
       "keyboardHint": "Enter 运行 · Shift+Enter 换行",
@@ -166,6 +176,8 @@
       "clear": "清除历史",
       "lastVerified": "最近测试",
       "previousResult": "上次{{result}}",
+      "previousTargetError": "其他模型或密钥返回的错误",
+      "sharedAcrossKeys": "同一模型的历史记录由各密钥共享。",
       "storage": {
         "context": "历史记录保留测量结果，未保存逐次请求明细。",
         "drawing": "历史记录未保存作品和执行明细。",
@@ -204,6 +216,7 @@
     },
     "modalityNotice": {
       "image": "此模型为图像生成模型，测试调用将按次产生额度消耗。",
+      "modelsOnly": "扩展暂不支持测试此模型的音视频生成。这里只能查询密钥可用的模型，查询成功不代表能生成音频或视频。",
       "quotaCost": "按次计费",
       "video": "生成视频并等待最多两分钟以供播放。停止只会结束本地等待；服务端任务可能继续并产生费用。"
     },
@@ -213,6 +226,7 @@
       "empty": "{{protocol}} 未返回模型，无法核对 {{model}}。仍可直接测试。",
       "enhancementReset": "切换客户端后已关闭增强 CLI 模拟。",
       "failed": "{{protocol}} 模型列表获取失败，无法核对 {{model}}。仍可直接测试。",
+      "inventoryFailed": "无法加载 {{protocol}} 模型列表。",
       "lastUsed": "上次使用",
       "loading": "已保留 {{model}}，正在核对 {{protocol}} 模型列表…",
       "missing": "{{protocol}} 列表中未找到 {{model}}，仍可直接测试。",

@@ -384,13 +384,25 @@ export async function verifyAccountStatus(
     let updatedResult: CheckinAccountResult
 
     if (isCheckedInToday) {
+      // A cached "already checked" skip can overwrite the row while another
+      // results page still offers verification. That read confirms completion,
+      // with no evidence of a new grant. Retry skips can omit the method ID.
+      const alreadyObserved =
+        currentResult &&
+        (!currentResult.methodId ||
+          currentResult.methodId === selectedMethodId) &&
+        (currentResult.status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED ||
+          (currentResult.status === CHECKIN_RESULT_STATUS.SKIPPED &&
+            currentResult.reasonCode ===
+              AUTO_CHECKIN_SKIP_REASON.ALREADY_CHECKED_TODAY))
       updatedResult = {
         accountId: account.id,
         accountName,
         ...createConfirmedCheckInResult({
-          status:
-            currentResult?.methodId === selectedMethodId &&
-            currentResult.status === CHECKIN_RESULT_STATUS.SUCCESS
+          status: alreadyObserved
+            ? CHECKIN_RESULT_STATUS.ALREADY_CHECKED
+            : currentResult?.methodId === selectedMethodId &&
+                currentResult.status === CHECKIN_RESULT_STATUS.SUCCESS
               ? CHECKIN_RESULT_STATUS.SUCCESS
               : getObservedCompletionStatus(selectedMethodId),
         }),
@@ -404,6 +416,13 @@ export async function verifyAccountStatus(
     ) {
       // Checking before the website action is complete is still a skip.
       updatedResult = { ...currentResult, accountName, timestamp }
+    } else if (
+      !currentResult ||
+      currentResult.status === CHECKIN_RESULT_STATUS.SKIPPED
+    ) {
+      // A read can update the saved account without creating a failed attempt
+      // for a run in which the account did not participate.
+      return { patch: null, result: verifiedToday }
     } else {
       const reasonCode =
         currentResult?.reasonCode ??

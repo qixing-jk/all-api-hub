@@ -1,5 +1,6 @@
 import type { TFunction } from "i18next"
 
+import type { CliRetry } from "~/features/Verification/api/cliRetry"
 import type { VerificationProtocol } from "~/features/Verification/api/ResponsesRecovery"
 import type { VerificationToolsController } from "~/features/Verification/api/useVerificationTools"
 import { VerificationProbeRow } from "~/features/Verification/api/VerificationProbeRow"
@@ -15,7 +16,7 @@ type ApiCheckProbeListProps = {
   probes: ProbeItemState[]
   isRunningAll: boolean
   waitingForModel: boolean
-  onRunProbe: (probeId: ApiVerificationProbeId) => void
+  onRunProbe: (probeId: ApiVerificationProbeId, cliRetry?: CliRetry) => void
   onStopProbe: (probeId: ApiVerificationProbeId) => void
 }
 
@@ -52,6 +53,8 @@ export function ApiCheckProbeList({
           >
             <VerificationProbeRow
               protocol={protocol}
+              cliRetry={probe.cliRetry}
+              onCliRetry={(retry) => onRunProbe(probe.id, retry)}
               progress={probe.progress}
               startedAt={probe.startedAt}
               isRunning={probe.isRunning}

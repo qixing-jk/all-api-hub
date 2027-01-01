@@ -38,6 +38,7 @@
     "invalidItems_one": "Đã bỏ qua {{count}} mục không hợp lệ.",
     "invalidItems_other": "Đã bỏ qua {{count}} mục không hợp lệ.",
     "invalidProtocolResponse": "Không thể phân tích phản hồi theo giao thức {{protocol}}.",
+    "inventoryMissing": "{{model}} không có trong danh sách này.",
     "listingUnavailable": "Một số cổng tắt tính năng liệt kê mô hình nhưng vẫn cho phép gọi mô hình trực tiếp.",
     "localReference": "Dữ liệu tham khảo cục bộ",
     "locate": "Định vị",
@@ -99,6 +100,15 @@
       "openaiCompatible": "Tương thích OpenAI"
     },
     "associatedCredentialHint": "Trang web này không cho phép đọc lại khóa đầy đủ. Các bài kiểm tra dùng khóa đầy đủ được lưu trong Thư viện thông tin xác thực API và liên kết với khóa đã chọn. Nếu chưa liên kết, hãy lưu hoặc liên kết khóa trong phần quản lý khóa trước.",
+    "cliRetry": {
+      "comparison": "Thử lại nâng cao · {{client}} · {{protocol}}. Cài đặt và lịch sử vẫn giữ cấu hình ban đầu.",
+      "cost": "Bổ sung ngữ cảnh của ứng dụng và có thể tăng chi phí đầu vào.",
+      "from": "Từ {{protocol}} · Giữ nguyên cài đặt và lịch sử",
+      "original": "Yêu cầu ban đầu · {{client}} · {{protocol}}",
+      "same": "Giữ nguyên giao thức, cài đặt và lịch sử",
+      "single": "Thử lại với mô phỏng nâng cao · {{mode}}",
+      "title": "Thử lại phép thử này với mô phỏng nâng cao · {{mode}}"
+    },
     "composer": {
       "autoSave": "Tự động lưu",
       "keyboardHint": "Enter chạy · Shift+Enter xuống dòng",
@@ -171,6 +181,8 @@
       "clear": "Xóa lịch sử",
       "lastVerified": "Lần kiểm tra gần nhất",
       "previousResult": "Lần trước: {{result}}",
+      "previousTargetError": "Lỗi từ mô hình hoặc khóa khác",
+      "sharedAcrossKeys": "Các khóa dùng chung lịch sử của mô hình này.",
       "storage": {
         "context": "Lịch sử giữ kết quả đo, không giữ chi tiết từng yêu cầu.",
         "drawing": "Lịch sử không giữ bản vẽ hoặc chi tiết thực thi.",
@@ -209,6 +221,7 @@
     },
     "modalityNotice": {
       "image": "Đây là mô hình tạo hình ảnh; lệnh gọi thử nghiệm sẽ tiêu tốn hạn mức theo từng lượt.",
+      "modelsOnly": "Tiện ích chưa hỗ trợ kiểm tra khả năng tạo âm thanh hoặc video của mô hình này. Bạn chỉ có thể xem danh sách mô hình dùng được với khóa của mình. Lấy danh sách thành công không đảm bảo mô hình có thể tạo nội dung.",
       "quotaCost": "Tính theo lượt",
       "video": "Tạo video và đợi tối đa hai phút để phát. Dừng chỉ kết thúc việc chờ tại máy; tác vụ trên máy chủ có thể tiếp tục và phát sinh phí."
     },
@@ -218,6 +231,7 @@
       "empty": "{{protocol}} không trả về mô hình nào. Bạn vẫn có thể thử trực tiếp {{model}}.",
       "enhancementReset": "Việc đổi ứng dụng khách đã tắt mô phỏng CLI nâng cao.",
       "failed": "Không tải được danh sách mô hình {{protocol}}. Bạn vẫn có thể thử trực tiếp {{model}}.",
+      "inventoryFailed": "Không thể tải danh sách mô hình {{protocol}}.",
       "lastUsed": "Dùng lần trước",
       "loading": "Đã giữ {{model}}. Đang kiểm tra danh sách {{protocol}}…",
       "missing": "Không tìm thấy {{model}} trong danh sách {{protocol}}. Bạn vẫn có thể thử trực tiếp.",

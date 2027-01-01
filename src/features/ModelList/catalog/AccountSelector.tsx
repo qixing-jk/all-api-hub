@@ -1,10 +1,11 @@
-import type { ReactNode } from "react"
-import { useId, useState } from "react"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
-import { Label, SearchableSelect } from "~/components/ui"
+import { AccountScopeBar } from "~/components/AccountScopeBar"
+import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import {
   ALL_ACCOUNTS_SOURCE_VALUE,
+  isProfileSourceValue,
   toAccountSourceValue,
   toProfileSourceValue,
 } from "~/features/ModelList/catalog/modelManagementSources"
@@ -27,9 +28,9 @@ import type { ApiCredentialProfile } from "~/types/apiCredentialProfiles"
 import { tryParseUrl } from "~/utils/core/urlParsing"
 
 interface AccountSelectorProps {
-  showLabel?: boolean
+  onOpenKeys?: () => void
   selectedSourceValue: string
-  sourceActions?: ReactNode
+  siteUrl?: string
   setSelectedSourceValue: (sourceValue: string) => void
   accounts: DisplaySiteData[]
   profiles: ApiCredentialProfile[]
@@ -64,7 +65,7 @@ function resolveAnalyticsSourceKind(sourceValue: string) {
 /**
  * Dropdown selector for choosing which source's models to view.
  * @param props Component props.
- * @param props.showLabel Give the initial source selection a labelled row of its own.
+ * @param props.onOpenKeys Open the keys for the current account scope.
  * @param props.selectedSourceValue Currently selected source value.
  * @param props.setSelectedSourceValue Setter to update the selected source.
  * @param props.accounts Available accounts to display.
@@ -77,9 +78,9 @@ function resolveAnalyticsSourceKind(sourceValue: string) {
  * @returns Source picker with optional account and group actions.
  */
 export function AccountSelector({
-  showLabel = false,
+  onOpenKeys,
   selectedSourceValue,
-  sourceActions,
+  siteUrl,
   setSelectedSourceValue,
   accounts,
   profiles,
@@ -90,9 +91,9 @@ export function AccountSelector({
   setAllAccountsExcludedGroupsByAccountId,
 }: AccountSelectorProps) {
   const { t } = useTranslation("modelList")
-  const selectorId = useId()
   const [isAccountGroupFilterOpen, setIsAccountGroupFilterOpen] =
     useState(false)
+  const pickerValue = selectedSourceValue ?? ""
   const handleSourceChange = (sourceValue: string) => {
     setSelectedSourceValue(sourceValue)
     void trackProductAnalyticsActionCompleted({
@@ -110,54 +111,45 @@ export function AccountSelector({
   }
 
   return (
-    <div
-      className={
-        showLabel
-          ? "flex min-w-0 basis-full flex-col gap-1.5"
-          : "flex min-w-0 flex-[1_1_11.5rem] items-center gap-2 [@container(min-width:42rem)]:mr-auto [@container(min-width:42rem)]:w-[min(42%,24rem)] [@container(min-width:42rem)]:flex-none"
+    <AccountScopeBar
+      view={MENU_ITEM_IDS.MODELS}
+      label={t("selectSource")}
+      switchTestId={MODEL_LIST_TEST_IDS.openSelectedAccountKeysButton}
+      onSwitchView={onOpenKeys}
+      keysDisabledReason={
+        isProfileSourceValue(pickerValue)
+          ? t("common:accountViews.profileHint")
+          : undefined
       }
+      siteUrl={siteUrl}
+      selector={{
+        "data-testid": MODEL_LIST_TEST_IDS.sourceSelector,
+        options: [
+          ...(accounts.length > 0
+            ? [
+                {
+                  value: ALL_ACCOUNTS_SOURCE_VALUE,
+                  label: t("allAccounts"),
+                },
+              ]
+            : []),
+          ...accounts.map((account) => ({
+            value: toAccountSourceValue(account.id),
+            label: account.name,
+          })),
+          ...profiles.map((profile) => ({
+            value: toProfileSourceValue(profile.id),
+            label: t("sourceLabels.profileOption", {
+              name: profile.name,
+              host: tryParseUrl(profile.baseUrl)?.hostname ?? profile.baseUrl,
+            }),
+          })),
+        ],
+        value: pickerValue,
+        onChange: handleSourceChange,
+        placeholder: t("pleaseSelectSource"),
+      }}
     >
-      {showLabel && (
-        <Label htmlFor={selectorId} className="self-start leading-5">
-          {t("selectSource")}
-        </Label>
-      )}
-      <div className="flex min-w-0 flex-1 items-center gap-1">
-        <div className="min-w-0 flex-1">
-          <SearchableSelect
-            id={selectorId}
-            aria-label={t("selectSource")}
-            data-testid={MODEL_LIST_TEST_IDS.sourceSelector}
-            options={[
-              ...(accounts.length > 0
-                ? [
-                    {
-                      value: ALL_ACCOUNTS_SOURCE_VALUE,
-                      label: t("allAccounts"),
-                    },
-                  ]
-                : []),
-              ...accounts.map((account) => ({
-                value: toAccountSourceValue(account.id),
-                label: account.name,
-              })),
-              ...profiles.map((profile) => ({
-                value: toProfileSourceValue(profile.id),
-                label: t("sourceLabels.profileOption", {
-                  name: profile.name,
-                  host:
-                    tryParseUrl(profile.baseUrl)?.hostname ?? profile.baseUrl,
-                }),
-              })),
-            ]}
-            value={selectedSourceValue ?? ""}
-            onChange={handleSourceChange}
-            placeholder={t("pleaseSelectSource")}
-          />
-        </div>
-        {sourceActions}
-      </div>
-
       {showAllAccountsGroupFilter &&
         setAllAccountsExcludedGroupsByAccountId && (
           <AllAccountsGroupFilterMenu
@@ -174,6 +166,6 @@ export function AccountSelector({
             onOpenChange={setIsAccountGroupFilterOpen}
           />
         )}
-    </div>
+    </AccountScopeBar>
   )
 }

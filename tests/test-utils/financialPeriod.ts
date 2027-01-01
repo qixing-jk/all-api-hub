@@ -61,3 +61,10 @@ export function buildPeriodIncome(
   const { settlement: _settlement, ...fact } = buildPeriodConsumption(...args)
   return { ...fact, classification: INCOME_CLASSIFICATIONS.Unclassified }
 }
+
+/** English period assertions must also work when CI runs in the fixture's zone. */
+export function expectedPeriodZone(timeZone: string) {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone === timeZone
+    ? "local time"
+    : timeZone
+}

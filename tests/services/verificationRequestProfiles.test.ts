@@ -57,6 +57,25 @@ describe("request profile transport preservation", () => {
     })
   })
 
+  it("adds Codex context without inventing a user turn when input is absent", async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(new Response())
+    const transport = createVerificationProfileFetch(fetch, {
+      requestProfile: API_VERIFICATION_REQUEST_PROFILES.Codex,
+      requestProfileEnhanced: true,
+    })
+    await transport("https://example.invalid/v1/responses", {
+      method: "POST",
+      body: JSON.stringify({ instructions: "Original instructions" }),
+    })
+    const request = fetch.mock.calls[0]![0] as Request
+    expect(await request.json()).toMatchObject({
+      instructions: "Original instructions",
+      input: [{ role: "developer" }],
+    })
+  })
+
   it.each([false, true])(
     "retains Claude system, tools and existing cache points (enhanced=%s)",
     async (enhanced) => {

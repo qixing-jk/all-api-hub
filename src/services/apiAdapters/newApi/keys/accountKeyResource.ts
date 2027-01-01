@@ -16,6 +16,7 @@ import {
 import {
   collectValidatedInventoryTokens,
   readEditableToken,
+  requestWithOptions,
   resolveRuntimeKey,
 } from "~/services/apiAdapters/newApi/keys/accountKeyInventory"
 import {
@@ -28,7 +29,10 @@ import {
   provisionRequirement,
   renameProvisionedResource,
 } from "~/services/apiAdapters/newApi/keys/accountKeyProvisioning"
-import { createNewApiKeyEditor } from "~/services/apiAdapters/newApi/keys/keyResourceEditor"
+import {
+  createNewApiKeyEditor,
+  needsModelGroupDirectory,
+} from "~/services/apiAdapters/newApi/keys/keyResourceEditor"
 import {
   resolveNewApiKeyVariant,
   type NewApiKeyVariant,
@@ -61,6 +65,7 @@ export const createNewApiAccountKeyResources = (
       !resourceValuesEqual(command.baseline, command.values),
     operations: variant.operations,
     inventorySecretAvailability: INVENTORY_SECRET_AVAILABILITIES.Recoverable,
+    checksModelGroups: variant.group.editable,
     defaultCreation: variant.defaultCreation,
     openConfig: async (input) => ({
       account: input.account,
@@ -103,13 +108,18 @@ export const createNewApiAccountKeyResources = (
       projectActions(toFacts(token, ref, context)),
     toDetailFacts: (token, ref, context) =>
       projectActions(toFacts(token, ref, context)),
-    createEditor: async (config, _scope, _options, _inventory, intent) =>
+    createEditor: async (config, _scope, options, _inventory, intent) =>
       createNewApiKeyEditor(
         config.variant,
         config.request,
         undefined,
         intent,
         siteType,
+        needsModelGroupDirectory(variant, intent)
+          ? await config.transport.fetchUserGroups(
+              requestWithOptions(config, options),
+            )
+          : undefined,
       ),
     editEditor: (config, _scope, detail) =>
       createNewApiKeyEditor(
