@@ -1,4 +1,9 @@
 import { RuntimeActionIds } from "~/constants/runtimeActions"
+import {
+  composeAbortSignals,
+  isTimeoutError,
+  runAbortableTask,
+} from "~/services/apiTransport/abortableTask"
 import { API_OPERATION_SEMANTICS } from "~/services/apiTransport/type"
 import {
   assertSiteTabOrigin,
@@ -23,34 +28,89 @@ import {
   NEW_API_TOKEN_SESSION_ERRORS as SESSION_ERRORS,
 } from "./sessionError"
 import { tokenSessionRequest } from "./sessionRequest"
+import { siteChallengeError } from "./siteChallenge"
 
 /** Promote a verified guard on the selected tab ahead of generic read feedback. */
-async function confirmSiteProtection(tabId: number, origin: string) {
-  const tab = await assertSiteTabOrigin(tabId, origin)
-  const guards = await checkTempContextProtectionGuards({
-    tabId,
-    expectedOrigin: origin,
-  })
-  if (guards.verificationRequired)
-    throw new NewApiTokenSessionError(SESSION_ERRORS.CHALLENGE, tabId)
-  if (tab.status !== "loading") return true
-
-  const abort = new AbortController()
-  let timeout: ReturnType<typeof setTimeout> | undefined
+async function confirmSiteProtection(
+  tabId: number,
+  origin: string,
+  callerSignal?: AbortSignal,
+) {
+  const cleanup = new AbortController()
+  let dispose = () => {}
   try {
-    return await Promise.race([
-      waitForSiteTabReady(tabId, origin, abort.signal).then(() => true),
-      new Promise<boolean>((resolve) => {
-        timeout = setTimeout(() => resolve(false), 3000)
-      }),
-    ])
+    return await runAbortableTask(
+      async (deadlineSignal) => {
+        const composed = composeAbortSignals([deadlineSignal, cleanup.signal])
+        dispose = composed.dispose
+        const signal = composed.signal
+        const check = async () => {
+          signal?.throwIfAborted()
+          const tab = await assertSiteTabOrigin(tabId, origin)
+          const guards = await checkTempContextProtectionGuards({
+            tabId,
+            expectedOrigin: origin,
+            abortSignal: signal,
+          })
+          signal?.throwIfAborted()
+          if (guards.verificationRequired)
+            throw await siteChallengeError(
+              tabId,
+              origin,
+              guards.verificationMatchesOrigin === true,
+            )
+          const current = await assertSiteTabOrigin(tabId, origin)
+          // A load observed on either side of the guard still needs readiness.
+          return {
+            ...current,
+            status: tab.status === "loading" ? "loading" : current.status,
+          }
+        }
+        const tab = await check()
+        if (tab.status !== "loading") return true
+        const ready = waitForSiteTabReady(tabId, origin, signal).then(
+          async () => {
+            await check()
+            return true
+          },
+          async (error: unknown) => {
+            if (error instanceof ProtectionPageTimeoutError)
+              throw await siteChallengeError(
+                tabId,
+                origin,
+                error.verificationMatchesOrigin,
+              )
+            throw error
+          },
+        )
+        const protection = (async (): Promise<never> => {
+          while (true) {
+            let timer: ReturnType<typeof setTimeout> | undefined
+            try {
+              await runAbortableTask(
+                () =>
+                  new Promise<void>((resolve) => {
+                    timer = setTimeout(resolve, 100)
+                  }),
+                { signals: [signal] },
+              )
+            } finally {
+              clearTimeout(timer)
+            }
+            await check()
+          }
+        })()
+        return Promise.race([ready, protection])
+      },
+      { timeoutMs: 3000, signals: [callerSignal] },
+    )
   } catch (error) {
-    if (error instanceof ProtectionPageTimeoutError)
-      throw new NewApiTokenSessionError(SESSION_ERRORS.CHALLENGE, tabId)
-    return false
+    callerSignal?.throwIfAborted()
+    if (isTimeoutError(error)) return false
+    throw error
   } finally {
-    if (timeout) clearTimeout(timeout)
-    abort.abort()
+    cleanup.abort()
+    dispose()
   }
 }
 
@@ -60,8 +120,8 @@ export function createNewApiTokenInteraction(
   origin: string,
 ): NewApiTokenInteraction {
   return {
-    confirmProtectionAfterReadInterruption() {
-      return confirmSiteProtection(tabId, origin)
+    confirmProtectionAfterReadInterruption(signal) {
+      return confirmSiteProtection(tabId, origin, signal)
     },
     async prepareOAuth(request) {
       await assertSiteTabOrigin(tabId, origin)
@@ -72,7 +132,7 @@ export function createNewApiTokenInteraction(
         })
       } catch (error) {
         if (isTokenSessionReadInterruption(error)) {
-          await confirmSiteProtection(tabId, origin)
+          await confirmSiteProtection(tabId, origin, request.abortSignal)
           throw new NewApiTokenSessionError(SESSION_ERRORS.UNAVAILABLE, tabId)
         }
         throw error

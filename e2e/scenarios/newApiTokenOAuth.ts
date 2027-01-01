@@ -70,6 +70,8 @@ const scenarios = {
     "foreign-wait-navigation-protection",
     "initial-protection",
     "reload-protection",
+    "reload-protection-clear-first",
+    "reload-protection-load-first",
     "challenge",
     "login",
   ],
@@ -298,6 +300,8 @@ async function setupOAuthRoutes(
         [
           "reload",
           "reload-protection",
+          "reload-protection-clear-first",
+          "reload-protection-load-first",
           "reload-blocked-parser",
           "reload-response-first-parser",
           "cancel-read",
@@ -738,7 +742,7 @@ function registerOAuthScenario(scenario: OAuthScenario) {
         })
         if (scenario === "blocked-parser-protection")
           expect(tracking.reconnectTab).toBeUndefined()
-        if (scenario === "reload-protection") {
+        if (scenario.startsWith("reload-protection")) {
           await expect(warning).toBeFocused()
           await expect(warning).toBeInViewport({ ratio: 1 })
           await expect(button("Reconnect website session")).toBeInViewport({
@@ -953,7 +957,7 @@ function registerOAuthScenario(scenario: OAuthScenario) {
       if (
         scenario === "reload-blocked-parser" ||
         scenario === "reload-response-first-parser" ||
-        scenario === "reload-protection" ||
+        scenario.startsWith("reload-protection") ||
         scenario === "cancel-loading" ||
         scenario === "reload"
       ) {
@@ -1134,12 +1138,80 @@ function registerOAuthScenario(scenario: OAuthScenario) {
           await button("Verify and create token").click()
         }
       }
-      if (scenario === "reload-protection") {
+      if (scenario.startsWith("reload-protection")) {
         await interruptedRead.promise
-        await pendingPage()
+        if (scenario !== "reload-protection") {
+          await page.exposeFunction("afterClearProtectionGuards", async () => {
+            pageReadEvents.push({
+              type: "initial-guards-clear",
+              url: site.url(),
+            })
+            if (scenario === "reload-protection-load-first") {
+              gates.checking.resolve()
+              await site.waitForLoadState("load")
+              pageReadEvents.push({
+                type: "load-before-challenge",
+                url: site.url(),
+              })
+            }
+            await site.evaluate(() => {
+              const content = document.createElement("div")
+              content.id = "cf-content"
+              content.textContent = "Security verification required"
+              const guard = document.createElement("div")
+              guard.id = "cf-wrapper"
+              guard.textContent = "Security check"
+              document.body.append(content, guard)
+            })
+            pageReadEvents.push({ type: "challenge-visible", url: site.url() })
+          })
+          await page.evaluate(
+            (actions) => {
+              const send = chrome.tabs.sendMessage
+              const cleared = new Set<string>()
+              chrome.tabs.sendMessage = new Proxy(send, {
+                apply(target, receiver, args) {
+                  const result = Reflect.apply(target, receiver, args)
+                  if (!actions.includes(args[1]?.action)) return result
+                  return Promise.resolve(result).then(async (reply) => {
+                    if (reply?.success && reply.passed)
+                      cleared.add(args[1].action)
+                    if (cleared.size === actions.length) {
+                      cleared.clear()
+                      chrome.tabs.sendMessage = send
+                      await (
+                        globalThis as typeof globalThis & {
+                          afterClearProtectionGuards(): Promise<void>
+                        }
+                      ).afterClearProtectionGuards()
+                    }
+                    return reply
+                  })
+                },
+              })
+            },
+            [
+              RuntimeActionIds.ContentCheckCapGuard,
+              RuntimeActionIds.ContentCheckCloudflareGuard,
+              RuntimeActionIds.ContentCheckAliyunGuard,
+            ],
+          )
+        }
+        await pendingPage(scenario === "reload-protection")
         gates.connecting.resolve()
         await checkProtection()
         await expect(name).toHaveValue("My draft")
+        pageReadEvents.push({ type: "final-ui-draft-ready", url: site.url() })
+        const storedState = await worker.evaluate(async () => ({
+          local: await chrome.storage.local.get(null),
+          session: await chrome.storage.session.get(null),
+        }))
+        storageReadback = {
+          localKeys: Object.keys(storedState.local),
+          sessionKeys: Object.keys(storedState.session),
+          containsFixtureToken: JSON.stringify(storedState).includes(token),
+        }
+        expect(storageReadback.containsFixtureToken).toBe(false)
         return
       }
       if (
@@ -1151,8 +1223,36 @@ function registerOAuthScenario(scenario: OAuthScenario) {
         await (
           scenario === "cancel-recovery" ? interruptedRefresh : interruptedRead
         ).promise
-        if (scenario === "cancel-loading")
+        const guardStarted = createDeferred<void>()
+        const releaseGuard = createDeferred<void>()
+        if (scenario === "cancel-loading") {
+          await beforeNextTabMessage(
+            page,
+            RuntimeActionIds.ContentCheckCloudflareGuard,
+            async () => {
+              pageReadEvents.push({
+                type: "guard-wait-started",
+                url: site.url(),
+              })
+              guardStarted.resolve()
+              await releaseGuard.promise
+              pageReadEvents.push({
+                type: "stale-guard-released-after-cancel",
+                url: site.url(),
+              })
+            },
+          )
+          await pendingPage(false)
+          expect(await site.evaluate(() => document.readyState)).toBe(
+            "interactive",
+          )
           await expect(button("Cancel")).toBeVisible()
+          await guardStarted.promise
+          pageReadEvents.push({
+            type: "cancel-during-document-loading",
+            url: site.url(),
+          })
+        }
         await button("Cancel").click()
         const retry = button("Verify and create token")
         await expect(retry).toBeEnabled({ timeout: 2000 })
@@ -1167,7 +1267,17 @@ function registerOAuthScenario(scenario: OAuthScenario) {
         })
         if (!readCache) gates.connecting.resolve()
         if (scenario === "cancel-loading") {
+          releaseGuard.resolve()
           gates.checking.resolve()
+          await site.waitForLoadState("load")
+          await expect(retry).toBeEnabled()
+          await expect(name).toHaveValue("My draft")
+          expect(counts.state).toBe(0)
+          expect(counts.issue).toBe(0)
+          pageReadEvents.push({
+            type: "late-read-released-retry-still-ready",
+            url: site.url(),
+          })
           await site.goto(origin)
         }
         await retry.click()
@@ -1412,7 +1522,7 @@ function registerOAuthScenario(scenario: OAuthScenario) {
       if (
         scenario === "reload-blocked-parser" ||
         scenario === "reload-response-first-parser" ||
-        scenario === "reload-protection" ||
+        scenario.startsWith("reload-protection") ||
         scenario === "cancel-loading" ||
         scenario === "reload"
       )

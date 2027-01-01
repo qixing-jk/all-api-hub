@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw"
-import { beforeEach, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { createNewApiTokenInteraction } from "~/services/apiService/newApiFamily/accessTokens/browser"
@@ -12,6 +12,7 @@ import {
   NEW_API_TOKEN_VERIFICATION_ERRORS as VERIFICATION_ERRORS,
 } from "~/services/apiService/newApiFamily/accessTokens/protocol"
 import { ApiError } from "~/services/apiTransport/errors"
+import * as protectionGuards from "~/services/browsingContext/tempPage/tempContextProtectionGuards"
 import {
   ProtectionPageTimeoutError,
   TabLoadTimeoutError,
@@ -21,6 +22,167 @@ import { server } from "~~/tests/msw/server"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 
 const tokenSite = "https://session-token.example"
+
+describe("interrupted session read protection", () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it.each(["timeout", "abort"] as const)(
+    "settles pending guard message replies on %s",
+    async (mode) => {
+      mockOwningSiteTab()
+      const started = createDeferred<void>()
+      const send = vi
+        .spyOn(browser.tabs, "sendMessage")
+        .mockImplementation(() => {
+          started.resolve()
+          return new Promise<never>(() => {})
+        })
+      const abort = new AbortController()
+      vi.useFakeTimers()
+      try {
+        const result = createNewApiTokenInteraction(9, tokenSite)
+          .confirmProtectionAfterReadInterruption!(abort.signal)
+        const outcome =
+          mode === "abort"
+            ? expect(result).rejects.toMatchObject({ name: "AbortError" })
+            : expect(result).resolves.toBe(false)
+        await started.promise
+        if (mode === "abort") abort.abort()
+        else await vi.advanceTimersByTimeAsync(3000)
+        await outcome
+        expect(send).toHaveBeenCalledTimes(3)
+        expect(vi.getTimerCount()).toBe(0)
+      } finally {
+        vi.useRealTimers()
+      }
+    },
+  )
+
+  it.each(["challenge-before-load", "load-before-challenge"] as const)(
+    "keeps challenge attribution when guard and readiness order is %s",
+    async (order) => {
+      const tab = mockOwningSiteTab()
+      tab.status = "loading"
+      const guard = vi
+        .spyOn(protectionGuards, "checkTempContextProtectionGuards")
+        .mockResolvedValueOnce({
+          verificationRequired: false,
+        } as Awaited<
+          ReturnType<typeof protectionGuards.checkTempContextProtectionGuards>
+        >)
+        .mockResolvedValue({
+          verificationRequired: true,
+          verificationMatchesOrigin: true,
+        } as Awaited<
+          ReturnType<typeof protectionGuards.checkTempContextProtectionGuards>
+        >)
+      const adapter =
+        await import("~/services/browsingContext/tempPage/browserAdapter")
+      const ready = vi.spyOn(adapter, "waitForTabComplete").mockImplementation(
+        () =>
+          new Promise<void>((resolve) => {
+            if (order === "load-before-challenge")
+              setTimeout(() => {
+                tab.status = "complete"
+                resolve()
+              }, 50)
+          }),
+      )
+      vi.useFakeTimers()
+      try {
+        const confirmed = createNewApiTokenInteraction(9, tokenSite)
+          .confirmProtectionAfterReadInterruption!()
+        const outcome = expect(confirmed).rejects.toMatchObject({
+          code: "SITE_CHALLENGE",
+        })
+        await vi.advanceTimersByTimeAsync(
+          order === "load-before-challenge" ? 60 : 150,
+        )
+        await outcome
+        expect(guard.mock.calls.length).toBeGreaterThan(1)
+        expect(ready).toHaveBeenCalledOnce()
+        const calls = guard.mock.calls.length
+        await vi.advanceTimersByTimeAsync(3500)
+        expect(guard).toHaveBeenCalledTimes(calls)
+      } finally {
+        vi.useRealTimers()
+      }
+    },
+  )
+
+  it("bounds an unanswered initial guard check and propagates caller abort", async () => {
+    mockOwningSiteTab()
+    const pending = new Promise<never>(() => {})
+    vi.spyOn(
+      protectionGuards,
+      "checkTempContextProtectionGuards",
+    ).mockReturnValue(pending)
+    vi.useFakeTimers()
+    try {
+      const interaction = createNewApiTokenInteraction(9, tokenSite)
+      const started = interaction.confirmProtectionAfterReadInterruption!()
+      await vi.advanceTimersByTimeAsync(3100)
+      await expect(started).resolves.toBe(false)
+
+      const abort = new AbortController()
+      const aborted = interaction.confirmProtectionAfterReadInterruption!(
+        abort.signal,
+      )
+      abort.abort(new DOMException("Stopped", "AbortError"))
+      await expect(aborted).rejects.toMatchObject({ name: "AbortError" })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it.each(["foreign-reply", "navigated-during-guard"] as const)(
+    "does not attribute a challenge to a selected site after %s",
+    async (outcome) => {
+      const tab = mockOwningSiteTab()
+      vi.spyOn(
+        protectionGuards,
+        "checkTempContextProtectionGuards",
+      ).mockImplementation(async () => {
+        if (outcome === "navigated-during-guard")
+          tab.url = "https://other.example"
+        return {
+          verificationRequired: true,
+          verificationMatchesOrigin: outcome !== "foreign-reply",
+        } as Awaited<
+          ReturnType<typeof protectionGuards.checkTempContextProtectionGuards>
+        >
+      })
+      await expect(
+        createNewApiTokenInteraction(9, tokenSite)
+          .confirmProtectionAfterReadInterruption!(),
+      ).rejects.toMatchObject({ code: "AUTH_SESSION_UNAVAILABLE", tabId: 9 })
+    },
+  )
+
+  it.each(["No tab with id: 9", "SITE_TAB_ORIGIN_CHANGED"])(
+    "preserves readiness failure %s during an interrupted read",
+    async (message) => {
+      const tab = mockOwningSiteTab()
+      tab.status = "loading"
+      vi.spyOn(
+        protectionGuards,
+        "checkTempContextProtectionGuards",
+      ).mockResolvedValue({
+        verificationRequired: false,
+      } as Awaited<
+        ReturnType<typeof protectionGuards.checkTempContextProtectionGuards>
+      >)
+      const adapter =
+        await import("~/services/browsingContext/tempPage/browserAdapter")
+      const failure = new Error(message)
+      vi.spyOn(adapter, "waitForTabComplete").mockRejectedValueOnce(failure)
+      await expect(
+        createNewApiTokenInteraction(9, tokenSite)
+          .confirmProtectionAfterReadInterruption!(),
+      ).rejects.toBe(failure)
+    },
+  )
+})
 
 beforeEach(() => {
   vi.spyOn(browser.runtime, "sendMessage").mockResolvedValue({

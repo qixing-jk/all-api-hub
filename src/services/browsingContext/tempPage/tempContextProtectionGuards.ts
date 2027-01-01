@@ -64,25 +64,40 @@ export async function checkTempContextProtectionGuards(params: {
   tabId: number
   requestId?: string
   expectedOrigin?: string
+  abortSignal?: AbortSignal
 }): Promise<TempContextProtectionGuardStatus> {
+  params.abortSignal?.throwIfAborted()
   const request = {
     requestId: params.requestId,
     ...(params.expectedOrigin && { includeOrigin: true }),
   }
   const [capResult, cloudflareResult, aliyunResult] = await Promise.allSettled([
-    sendTabMessageWithRetry(params.tabId, {
-      action: RuntimeActionIds.ContentCheckCapGuard,
-      ...request,
-    }),
-    sendTabMessageWithRetry(params.tabId, {
-      action: RuntimeActionIds.ContentCheckCloudflareGuard,
-      ...request,
-    }),
-    sendTabMessageWithRetry(params.tabId, {
-      action: RuntimeActionIds.ContentCheckAliyunGuard,
-      ...request,
-    }),
+    sendTabMessageWithRetry(
+      params.tabId,
+      {
+        action: RuntimeActionIds.ContentCheckCapGuard,
+        ...request,
+      },
+      params.abortSignal ? { abortSignal: params.abortSignal } : undefined,
+    ),
+    sendTabMessageWithRetry(
+      params.tabId,
+      {
+        action: RuntimeActionIds.ContentCheckCloudflareGuard,
+        ...request,
+      },
+      params.abortSignal ? { abortSignal: params.abortSignal } : undefined,
+    ),
+    sendTabMessageWithRetry(
+      params.tabId,
+      {
+        action: RuntimeActionIds.ContentCheckAliyunGuard,
+        ...request,
+      },
+      params.abortSignal ? { abortSignal: params.abortSignal } : undefined,
+    ),
   ])
+  params.abortSignal?.throwIfAborted()
 
   const cap = parseGuardCheckResult(capResult)
   const cloudflare = parseGuardCheckResult(cloudflareResult)

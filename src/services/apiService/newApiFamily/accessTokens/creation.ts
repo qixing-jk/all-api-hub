@@ -158,7 +158,9 @@ export interface TokenOAuthContext {
 }
 
 export interface NewApiTokenInteraction {
-  confirmProtectionAfterReadInterruption?(): Promise<boolean | void>
+  confirmProtectionAfterReadInterruption?(
+    signal?: AbortSignal,
+  ): Promise<boolean | void>
   recover?(signal?: AbortSignal): Promise<{ token: string; sessionId: string }>
   prepareOAuth?(request: ApiServiceRequest): Promise<Record<string, unknown>>
   verify(
@@ -246,7 +248,9 @@ export class NewApiAccessTokenCreation {
       if (abortSignal?.aborted) throw error
 
       const canRetry =
-        await this.interaction?.confirmProtectionAfterReadInterruption?.()
+        await this.interaction?.confirmProtectionAfterReadInterruption?.(
+          abortSignal ?? undefined,
+        )
       if (canRetry === false)
         throw new NewApiTokenSessionError(SESSION_ERRORS.UNAVAILABLE)
       abortSignal?.throwIfAborted()
@@ -256,7 +260,9 @@ export class NewApiAccessTokenCreation {
         if (!isTokenSessionReadInterruption(retryError)) throw retryError
         if (!abortSignal?.aborted) {
           const canRetry =
-            await this.interaction?.confirmProtectionAfterReadInterruption?.()
+            await this.interaction?.confirmProtectionAfterReadInterruption?.(
+              abortSignal ?? undefined,
+            )
           if (canRetry === false)
             throw new NewApiTokenSessionError(SESSION_ERRORS.UNAVAILABLE)
         }

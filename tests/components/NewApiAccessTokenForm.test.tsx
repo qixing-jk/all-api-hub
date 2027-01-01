@@ -196,6 +196,35 @@ it("rechecks protection after an interrupted session identity read", async () =>
   expect(confirmProtection).toHaveBeenCalledTimes(2)
 })
 
+it.each(["caller", "session"] as const)(
+  "passes %s cancellation to an interrupted-read guard check",
+  async (owner) => {
+    const origin = "https://token-form.example"
+    const abort = new AbortController()
+    const confirmProtection = vi.fn().mockResolvedValue(false)
+    server.use(http.get(`${origin}/api/user/self`, () => HttpResponse.error()))
+    const flow = new NewApiAccessTokenCreation(
+      {
+        baseUrl: origin,
+        directRequestReason: "provider_protocol",
+        auth: { authType: AuthTypeEnum.AccessToken, accessToken: "session" },
+        ...(owner === "session" && { abortSignal: abort.signal }),
+      },
+      "42",
+      {
+        confirmProtectionAfterReadInterruption: confirmProtection,
+        verify: vi.fn(),
+      },
+    )
+    await expect(
+      flow.load(owner === "caller" ? abort.signal : undefined),
+    ).rejects.toMatchObject({
+      code: NEW_API_TOKEN_SESSION_ERRORS.UNAVAILABLE,
+    })
+    expect(confirmProtection).toHaveBeenCalledExactlyOnceWith(abort.signal)
+  },
+)
+
 it("preserves a confirmed challenge from the interrupted-read protection check", async () => {
   const origin = "https://token-form.example"
   server.use(http.get(`${origin}/api/user/self`, () => HttpResponse.error()))
