@@ -138,7 +138,11 @@ test("Stellaisle keeps website claims and saved credential failures separate", a
   page,
 }) => {
   const calls: string[] = []
-  const claimPosts: Array<{ frame: string; token: string | undefined }> = []
+  const claimPosts: Array<{
+    frame: string
+    token: string | undefined
+    authorization: string | undefined
+  }> = []
   let checked = false
   let eligibleReads = 0
   const worker = await prepareStellaisle(context)
@@ -149,6 +153,7 @@ test("Stellaisle keeps website claims and saved credential failures separate", a
       claimPosts.push({
         frame: request.frame().url(),
         token: request.headers()["x-turnstile-token"],
+        authorization: request.headers().authorization,
       })
       checked = true
       return route.fulfill({
@@ -246,7 +251,11 @@ test("Stellaisle keeps website claims and saved credential failures separate", a
   expect(eligibleReads).toBeGreaterThanOrEqual(2)
   expect(calls.every((method) => method === "GET")).toBe(true)
   expect(claimPosts).toEqual([
-    { frame: origin + "/start", token: "fixture-token" },
+    {
+      frame: origin + "/start",
+      token: "fixture-token",
+      authorization: "Bearer eligible",
+    },
   ])
   for (const id of ["expired", "missing"]) {
     await expect(
@@ -277,7 +286,7 @@ test("Stellaisle keeps website claims and saved credential failures separate", a
   })
 })
 
-test("Stellaisle preserves the monthly gate and completes eligible check-in through the native page with verification help", async ({
+test("Stellaisle preserves the monthly gate and completes eligible check-in by replaying the page-borrowed Turnstile token in X-Turnstile-Token", async ({
   context,
   extensionDir,
   extensionId,
@@ -291,7 +300,11 @@ test("Stellaisle preserves the monthly gate and completes eligible check-in thro
     recharged: false,
   }
   const calls: string[] = []
-  const claimPosts: Array<{ frame: string; token: string | undefined }> = []
+  const claimPosts: Array<{
+    frame: string
+    token: string | undefined
+    authorization: string | undefined
+  }> = []
   const worker = await prepareStellaisle(context)
   await stubNewApiSiteRoutes(context, {
     baseUrl: origin,
@@ -314,6 +327,7 @@ test("Stellaisle preserves the monthly gate and completes eligible check-in thro
       claimPosts.push({
         frame: request.frame().url(),
         token: request.headers()["x-turnstile-token"],
+        authorization: request.headers().authorization,
       })
       status.checked_today = true
       return route.fulfill({
@@ -461,7 +475,11 @@ test("Stellaisle preserves the monthly gate and completes eligible check-in thro
     })
     .toBe("success")
   expect(claimPosts).toEqual([
-    { frame: origin + "/start", token: "fixture-token" },
+    {
+      frame: origin + "/start",
+      token: "fixture-token",
+      authorization: "Bearer e2e-token",
+    },
   ])
   await expect(run).toBeEnabled()
   await captureVisualViews({
@@ -470,7 +488,7 @@ test("Stellaisle preserves the monthly gate and completes eligible check-in thro
     extensionDir,
     id: "assisted-result",
   })
-  // The site's own claim made the next readback show completion.
+  // The replay's claim made the next readback show completion.
   await run.click()
   await expect
     .poll(async () => (await readResults(worker))?.[id], { timeout: 15000 })

@@ -130,6 +130,25 @@ it("lets a lost POST result escape exactly once and does not deadlock two parall
   expect(post).toHaveBeenCalledTimes(2)
 })
 
+it("admits a verified replay after an 11.12s pre-replay status read while still on the same day", async () => {
+  vi.useFakeTimers()
+  const url = "https://slow-read.example"
+  const now = Date.now()
+  const post = vi.fn(async (recheck) => {
+    await recheck()
+    return { status: 200, success: true }
+  })
+  const deliver = verifiedDelivery(url, async () => {
+    vi.setSystemTime(now + 11_120)
+    return async () => {}
+  })
+  await expect(deliver(post, now)).resolves.toMatchObject({
+    status: 200,
+    success: true,
+  })
+  expect(post).toHaveBeenCalledOnce()
+})
+
 it.each(["expired", "cooldown", "identity delayed", "delivery delayed"])(
   "discards a dashboard verification proof (%s)",
   async (scenario) => {
@@ -141,7 +160,7 @@ it.each(["expired", "cooldown", "identity delayed", "delivery delayed"])(
       .mockReset()
       .mockImplementationOnce(async () => {
         if (scenario === "cooldown") reportSiteRateLimit(url, "60")
-        if (scenario === "identity delayed") vi.setSystemTime(now + 8001)
+        if (scenario === "identity delayed") vi.setSystemTime(now + 30_001)
       })
     const outcome = deliverVerifiedReward(
       buildSiteAccount({ site_url: url }),
@@ -153,11 +172,11 @@ it.each(["expired", "cooldown", "identity delayed", "delivery delayed"])(
       undefined,
       url,
       async (recheck) => {
-        if (scenario === "delivery delayed") vi.setSystemTime(now + 8001)
+        if (scenario === "delivery delayed") vi.setSystemTime(now + 30_001)
         await recheck()
         send()
       },
-      scenario === "expired" ? now - 8000 : now,
+      scenario === "expired" ? now - 30_000 : now,
     ).catch((error) => error)
     await vi.advanceTimersByTimeAsync(60001)
     expect(await outcome).toMatchObject({

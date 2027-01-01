@@ -5,7 +5,7 @@ import {
   VERIFICATION_REMINDER_WAIT_MS,
 } from "~/constants/turnstile"
 import {
-  PAGE_VERIFICATION_PROVIDERS,
+  isSignInProofProvider,
   PAGE_VERIFICATION_STATUSES,
   type PageVerificationProvider,
   type PageVerificationResult,
@@ -96,7 +96,7 @@ export async function waitForVerificationCompletion(
         // Cap has stopped processing. Only a delivered reminder or an opened
         // verification window should extend the wait for a manual retry.
         if (
-          provider === PAGE_VERIFICATION_PROVIDERS.Cap &&
+          isSignInProofProvider(provider) &&
           state === VERIFICATION_INTERACTION_STATES.Required
         )
           deadline = Date.now()

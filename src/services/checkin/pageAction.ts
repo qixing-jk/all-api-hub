@@ -7,6 +7,12 @@ import { collectNativeCheckInPageCandidates } from "~/services/checkin/discovery
 import { isCheckInElementShown } from "~/services/checkin/discovery/evidence/visibility"
 import type { NativeCheckInPageProbe } from "~/services/checkin/discovery/nativePageDiscovery"
 import {
+  altchaWidget,
+  capWidget,
+  isSignInAltchaWidget,
+  isSignInCapWidget,
+} from "~/services/checkin/nativeProof"
+import {
   detectTurnstileWidget,
   readTurnstileTokenFromDom,
 } from "~/services/checkin/turnstile/dom"
@@ -321,7 +327,15 @@ export function inspectCheckinPage(
           document.querySelectorAll(
             `${TURNSTILE_CONTAINER_SELECTOR}, ${TURNSTILE_IFRAME_SELECTOR}`,
           ),
-        ).some(isCheckInElementShown)))
+        ).some(isCheckInElementShown) ||
+        Array.from(document.querySelectorAll(capWidget.selector)).some(
+          (element) =>
+            isSignInCapWidget(element) && isCheckInElementShown(element),
+        ) ||
+        Array.from(document.querySelectorAll(altchaWidget.selector)).some(
+          (element) =>
+            isSignInAltchaWidget(element) && isCheckInElementShown(element),
+        )))
   return {
     success: true,
     hasTarget: ready,

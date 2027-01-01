@@ -5672,8 +5672,16 @@ describe("tempWindowPool window fallback", () => {
     })
   })
 
-  /** Acquires a verified temporary context and attempts the supplied JSON body. */
-  async function runTurnstileJsonBody(body: string) {
+  /** Acquires a verified temporary context and attempts the supplied replay request. */
+  async function runTurnstileReplay(input: {
+    body?: string
+    placement?: "query" | "json-body" | "header"
+    paramName?: string
+    headers?: Record<string, string>
+    fetchUrl?: string
+    provider?: "cap"
+    allowSignInCap?: boolean
+  }) {
     tempContextMode = "tab"
     isProtectionBypassFirefoxEnvMock.mockReturnValue(true)
     createTabMock.mockResolvedValueOnce({ id: 811 })
@@ -5694,6 +5702,7 @@ describe("tempWindowPool window fallback", () => {
               detection: {
                 hasTurnstile: true,
               },
+              ...(input.provider === "cap" ? { provider: "cap" } : {}),
             }
           case RuntimeActionIds.ContentPerformTempWindowFetch:
             return {
@@ -5718,16 +5727,20 @@ describe("tempWindowPool window fallback", () => {
       {
         originUrl: "https://example.com",
         pageUrl: "https://example.com/checkin",
-        fetchUrl: "https://example.com/api/token-checkin",
+        fetchUrl: input.fetchUrl ?? "https://example.com/api/token-checkin",
         fetchOptions: {
           method: "POST",
           credentials: "omit",
-          body,
+          ...(input.body === undefined ? {} : { body: input.body }),
+          ...(input.headers ? { headers: input.headers } : {}),
         },
         authType: AuthTypeEnum.AccessToken,
-        requestId: "req-turnstile-json-body",
-        turnstileTokenPlacement: "json-body",
-        turnstileParamName: "turnstile_token",
+        requestId: "req-turnstile-replay",
+        ...(input.placement
+          ? { turnstileTokenPlacement: input.placement }
+          : {}),
+        ...(input.paramName ? { turnstileParamName: input.paramName } : {}),
+        ...(input.allowSignInCap ? { allowSignInCap: true } : {}),
       },
       sendResponse,
     )
@@ -5742,6 +5755,13 @@ describe("tempWindowPool window fallback", () => {
 
     return { fetchCall, sendResponse }
   }
+
+  const runTurnstileJsonBody = (body: string) =>
+    runTurnstileReplay({
+      body,
+      placement: "json-body",
+      paramName: "turnstile_token",
+    })
 
   it("attaches Turnstile to a JSON object while preserving fields and keeping it out of the URL", async () => {
     const { fetchCall } = await runTurnstileJsonBody(
@@ -5776,6 +5796,75 @@ describe("tempWindowPool window fallback", () => {
       )
     },
   )
+
+  it("attaches Turnstile in a request header without changing the URL or body", async () => {
+    const { fetchCall, sendResponse } = await runTurnstileReplay({
+      fetchUrl: "https://example.com/api/user/checkin",
+      body: "{}",
+      placement: "header",
+      paramName: "X-Turnstile-Token",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer saved-token",
+      },
+    })
+
+    expect(fetchCall?.[1].fetchUrl).toBe("https://example.com/api/user/checkin")
+    expect(fetchCall?.[1].fetchOptions.body).toBe("{}")
+    const headers = new Headers(fetchCall?.[1].fetchOptions.headers)
+    expect(headers.get("X-Turnstile-Token")).toBe("token-xyz")
+    expect(headers.get("Content-Type")).toBe("application/json")
+    expect(headers.get("Authorization")).toBe("Bearer saved-token")
+    expect(headers.get("X-Auth-Mode")).toBe(AUTH_MODE.TOKEN_AUTH_MODE)
+    expect(sendResponse).toHaveBeenCalledWith(
+      expect.objectContaining({ success: true }),
+    )
+    expect(removeTempWindowCookieRuleMock).not.toHaveBeenCalled()
+  })
+
+  it("attaches a Cap-obtained token in a configured request header", async () => {
+    const { fetchCall, sendResponse } = await runTurnstileReplay({
+      fetchUrl: "https://example.com/api/user/checkin",
+      body: "{}",
+      placement: "header",
+      paramName: "X-Turnstile-Token",
+      provider: "cap",
+      allowSignInCap: true,
+    })
+
+    const waitCall = sendMessageMock.mock.calls.find(
+      ([, message]) =>
+        message.action === RuntimeActionIds.ContentWaitForTurnstileToken,
+    )
+    expect(waitCall?.[1].signInCapOrigin).toBe("https://example.com")
+    expect(
+      new Headers(fetchCall?.[1].fetchOptions.headers).get("X-Turnstile-Token"),
+    ).toBe("token-xyz")
+    expect(fetchCall?.[1].fetchUrl).toBe("https://example.com/api/user/checkin")
+    expect(sendResponse).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: true,
+        turnstile: expect.objectContaining({ provider: "cap" }),
+      }),
+    )
+  })
+
+  it("rejects a reserved Turnstile token header name before dispatch", async () => {
+    const { fetchCall, sendResponse } = await runTurnstileReplay({
+      fetchUrl: "https://example.com/api/user/checkin",
+      body: "{}",
+      placement: "header",
+      paramName: "Authorization",
+    })
+
+    expect(fetchCall).toBeUndefined()
+    expect(sendResponse).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: false,
+        error: expect.stringContaining("Invalid Turnstile token header name"),
+      }),
+    )
+  })
 
   it("defaults to Firefox cookie-auth mode headers when turnstile fetches have no explicit auth hints", async () => {
     tempContextMode = "tab"

@@ -70,6 +70,8 @@ const CAPTCHA = {
   Interactive: "interactive",
   Altcha: "altcha",
   AltchaShadow: "altcha-shadow",
+  AltchaSignIn: "altcha-sign-in",
+  AltchaSignInError: "altcha-sign-in-error",
 } as const
 type CaptchaFixture = (typeof CAPTCHA)[keyof typeof CAPTCHA]
 
@@ -224,8 +226,12 @@ async function createNativeCheckinFixture(
 ) {
   const usesScript = discoverySource !== DISCOVERY_SOURCE.Navigation
   const usesCap = captcha === CAPTCHA.Cap || captcha === CAPTCHA.CapError
+  const usesAltchaSignIn =
+    captcha === CAPTCHA.AltchaSignIn || captcha === CAPTCHA.AltchaSignInError
   const signedOut =
-    captcha === CAPTCHA.CapSignIn || captcha === CAPTCHA.CapSignInError
+    captcha === CAPTCHA.CapSignIn ||
+    captcha === CAPTCHA.CapSignInError ||
+    usesAltchaSignIn
   const usesTurnstileParam =
     captcha === CAPTCHA.TurnstileAuto || usesCap || signedOut
   const counts = {
@@ -251,7 +257,44 @@ async function createNativeCheckinFixture(
       if (url.pathname === "/sign-in") {
         fulfillHtml(
           response,
-          `<!doctype html>
+          usesAltchaSignIn
+            ? `<!doctype html>
+          <form method="post" action="/api/user/login">
+            <input type="password"><button type="submit">Sign in</button>
+            <altcha-widget challenge="/api/captcha/altcha" name="altcha">
+              <div class="altcha" data-state="unverified">
+                <label><input type="checkbox">I am not a robot</label>
+                <input type="hidden" name="altcha">
+              </div>
+            </altcha-widget>
+          </form>
+          <script>
+            document.cookie = "unrelated=fixture; path=/"
+            const widget = document.querySelector("altcha-widget")
+            const panel = widget.querySelector(".altcha")
+            const checkbox = widget.querySelector('input[type="checkbox"]')
+            const hidden = widget.querySelector('input[type="hidden"][name="altcha"]')
+            const startVerify = async (retry = false) => {
+              panel.dataset.state = "verifying"
+              await fetch("/native-pow-started", {method:"POST"})
+              if (${captcha === CAPTCHA.AltchaSignInError} && !retry) {
+                panel.dataset.state = "error"
+                const btn = document.createElement("button")
+                btn.type = "button"
+                btn.textContent = "Complete verification"
+                btn.onclick = () => startVerify(true)
+                widget.append(btn)
+                return
+              }
+              hidden.value = "fixture-sign-in"
+              panel.dataset.state = "verified"
+              widget.dispatchEvent(new CustomEvent("statechange", {
+                detail: { state: "verified", payload: "fixture-sign-in" }
+              }))
+            }
+            checkbox.addEventListener("click", () => { void startVerify(false) })
+          </script>`
+            : `<!doctype html>
           <form method="post" action="/api/user/login">
             <input type="password"><button>Sign in</button>
             <cap-widget data-cap-api-endpoint="/cap/site/"><input type="hidden" name="cap-token"></cap-widget>
@@ -364,9 +407,11 @@ async function createNativeCheckinFixture(
         await beforeDirectPostResponse?.()
         fulfillJson(response, 200, {
           success: false,
-          message: usesTurnstileParam
-            ? "Turnstile token is empty"
-            : "dynamic check-in requires page action",
+          message: usesAltchaSignIn
+            ? "ALTCHA verification failed"
+            : usesTurnstileParam
+              ? "Turnstile token is empty"
+              : "dynamic check-in requires page action",
           data: null,
         })
         return
@@ -905,6 +950,7 @@ for (const { order, captcha, discover } of [
   { order: "daily-first", captcha: CAPTCHA.AltchaShadow, discover: false },
   { order: "daily-first", captcha: CAPTCHA.Cap, discover: false },
   { order: "daily-first", captcha: CAPTCHA.CapSignIn, discover: false },
+  { order: "daily-first", captcha: CAPTCHA.AltchaSignIn, discover: false },
   { order: "daily-first", captcha: CAPTCHA.TurnstileAuto, discover: false },
 ] as const) {
   test(`${discover ? "discovered: " : ""}${captcha ? `${captcha}: ` : ""}${order}: overlapping automatic and manual runs perform one native check-in`, async ({
@@ -918,7 +964,9 @@ for (const { order, captcha, discover } of [
     const postResponse = new Promise<void>((resolve) => {
       releasePost = resolve
     })
-    const isCap = captcha === CAPTCHA.Cap || captcha === CAPTCHA.CapSignIn
+    const isSignInProof =
+      captcha === CAPTCHA.CapSignIn || captcha === CAPTCHA.AltchaSignIn
+    const isCap = captcha === CAPTCHA.Cap || isSignInProof
     const nativePagePath = captcha && !isCap ? DAILY_REWARDS_PATH : undefined
     const nativeFixture = await createNativeCheckinFixture(
       captcha,
@@ -1078,14 +1126,16 @@ for (const { order, captcha, discover } of [
           id:
             captcha === CAPTCHA.CapSignIn
               ? "signed-out-cap-result"
-              : "native-cap-result",
+              : captcha === CAPTCHA.AltchaSignIn
+                ? "signed-out-altcha-result"
+                : "native-cap-result",
           extensionDir,
         })
       }
       expect(nativeFixture.counts.directCheckinPostCount).toBe(1)
       expect(nativeFixture.counts.nativePageClickCount).toBe(1)
       expect(nativeFixture.counts.nativePowStartCount).toBe(captcha ? 1 : 0)
-      if (captcha === CAPTCHA.CapSignIn) {
+      if (isSignInProof) {
         expect(nativeFixture.counts.loginPosts).toBe(0)
         expect(nativeFixture.counts.confirmedReads).toBeGreaterThan(0)
       }
@@ -1376,6 +1426,8 @@ for (const { captcha, completeVerification } of [
   { captcha: CAPTCHA.CapError, completeVerification: true },
   { captcha: CAPTCHA.CapSignInError, completeVerification: false },
   { captcha: CAPTCHA.CapSignInError, completeVerification: true },
+  { captcha: CAPTCHA.AltchaSignInError, completeVerification: false },
+  { captcha: CAPTCHA.AltchaSignInError, completeVerification: true },
 ] as const) {
   test(
     `${captcha}: ` +
@@ -1384,7 +1436,9 @@ for (const { captcha, completeVerification } of [
         : "native-page captcha result explains the recovery when verification is not completed"),
     async ({ context, extensionId, extensionDir, page }) => {
       const serviceWorker = await getServiceWorker(context)
-      const signedOut = captcha === CAPTCHA.CapSignInError
+      const signedOut =
+        captcha === CAPTCHA.CapSignInError ||
+        captcha === CAPTCHA.AltchaSignInError
       const isCapError = captcha === CAPTCHA.CapError || signedOut
       const capturePrefix = {
         [CAPTCHA.Turnstile]: "native-captcha",
@@ -1392,6 +1446,7 @@ for (const { captcha, completeVerification } of [
         [CAPTCHA.Interactive]: "native-interactive",
         [CAPTCHA.CapError]: "native-cap",
         [CAPTCHA.CapSignInError]: "signed-out-cap",
+        [CAPTCHA.AltchaSignInError]: "signed-out-altcha",
       }[captcha]
       const nativeFixture = await createNativeCheckinFixture(captcha)
       try {

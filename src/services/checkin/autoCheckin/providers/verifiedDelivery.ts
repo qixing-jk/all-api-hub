@@ -23,7 +23,9 @@ import type { TempWindowTurnstileFetch } from "~/types/tempWindowFetch"
 
 import type { AutoCheckinProviderOutcome } from "./types"
 
-const VERIFICATION_ADMISSION_TIMEOUT_MS = 8_000
+// Real-site pre-replay status reads can spike above 11s; keep a bounded 30s
+// cap well below typical verification proof lifetimes (e.g. Turnstile ~300s).
+const VERIFICATION_ADMISSION_TIMEOUT_MS = 30_000
 
 /** Bound the useful wait after token receipt, independently of the time spent solving. */
 export function verificationScheduling(receivedAt: number): RequestScheduling {

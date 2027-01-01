@@ -126,17 +126,32 @@ export type TempWindowTurnstileStatus =
 
 export interface TempWindowTurnstileMeta {
   provider?: TurnstileTokenWaitResult["provider"]
+  /** True when a native dialog verification completed without extension interception. */
+  nativeSubmitted?: boolean
   /** Admitted handoff to the verification tab, excluding unavailable receivers. */
   replayDispatchedAt?: number
   status: TempWindowTurnstileStatus
   hasTurnstile: boolean
 }
 
+export const TURNSTILE_TOKEN_PLACEMENTS = {
+  Query: "query",
+  JsonBody: "json-body",
+  Header: "header",
+} as const
+
+export type TurnstileTokenPlacement =
+  (typeof TURNSTILE_TOKEN_PLACEMENTS)[keyof typeof TURNSTILE_TOKEN_PLACEMENTS]
+
 export interface TempWindowTurnstileFetchParams extends TempWindowFetchParams {
   /** False keeps the automatic attempt but stops before prompting the user. */
   allowManualVerification?: boolean
   /** Explore same-site links only when the default page has no check-in target. */
   discoverCheckInPage?: boolean
+  /** Previously verified same-origin path; inspect it again before any action. */
+  learnedPagePath?: string
+  /** Saved account identity required before triggering a signed-in dialog action. */
+  expectedUserId?: string
   /** Page URL used to render Turnstile in the temporary context. */
   pageUrl: string
   /**
@@ -151,12 +166,17 @@ export interface TempWindowTurnstileFetchParams extends TempWindowFetchParams {
   turnstileTimeoutMs?: number
   /** New API can use a same-origin sign-in Cap widget on a signed-out page. */
   allowSignInCap?: boolean
+  /** Allow borrowing same-origin ALTCHA proof from a triggered check-in dialog. */
+  allowDialogAltcha?: boolean
   /** A regular-context Turnstile attempt following a tokenless incognito Cap. */
   afterSignInCap?: boolean
-  /** Token field name (default: `turnstile`); applies to the chosen placement. */
+  /**
+   * Token field name (default: `turnstile`); applies to the chosen placement.
+   * Header placement requires an explicit valid header name.
+   */
   turnstileParamName?: string
-  /** Defaults to query for existing callers; JSON APIs can opt into body attachment. */
-  turnstileTokenPlacement?: "query" | "json-body"
+  /** Defaults to query; JSON APIs and header-authenticated APIs can opt in. */
+  turnstileTokenPlacement?: TurnstileTokenPlacement
   /** Optional pre-trigger used to render the Turnstile widget (best-effort). */
   turnstilePreTrigger?: TurnstilePreTrigger
 }

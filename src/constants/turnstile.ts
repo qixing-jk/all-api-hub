@@ -39,6 +39,35 @@ export const TURNSTILE_MESSAGE_EVENTS = {
 
 export const TURNSTILE_DEFAULT_QUERY_PARAM_NAME = "turnstile" as const
 
+const TURNSTILE_TOKEN_HEADER_NAME_PATTERN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/
+const FORBIDDEN_TURNSTILE_TOKEN_HEADER_NAMES = new Set([
+  "authorization",
+  "cookie",
+  "host",
+  "origin",
+  "referer",
+  "content-length",
+  "connection",
+  "proxy-authorization",
+])
+
+/**
+ * Header placement may only name a non-reserved token field, never a header
+ * that controls the request's credentials or framing.
+ */
+export function isValidTurnstileTokenHeaderName(
+  value: unknown,
+): value is string {
+  if (typeof value !== "string") return false
+  const name = value.trim()
+  return (
+    name.length > 0 &&
+    name.length <= 128 &&
+    TURNSTILE_TOKEN_HEADER_NAME_PATTERN.test(name) &&
+    !FORBIDDEN_TURNSTILE_TOKEN_HEADER_NAMES.has(name.toLowerCase())
+  )
+}
+
 /** Initial wait and fallback grace period when widget interaction is unknown. */
 export const TURNSTILE_DEFAULT_WAIT_TIMEOUT_MS = 12_000
 
