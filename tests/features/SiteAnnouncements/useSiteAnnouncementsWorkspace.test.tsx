@@ -113,6 +113,36 @@ it("accepts legacy mark-all replies without numeric counts and reloads records",
   ).toHaveLength(2)
 })
 
+it("keeps unavailable unsupported sources out of the unsupported-only state", async () => {
+  const unavailableUnsupported = {
+    siteKey: "disabled-source",
+    siteName: "Disabled source",
+    siteType: "sub2api",
+    baseUrl: "https://example.com",
+    accountId: "disabled-account",
+    sourceScope: "account",
+    status: "unsupported",
+    unavailable: true,
+    records: [],
+  } as SiteAnnouncementStatusView
+  mocks.send.mockImplementation(async (type: string) => ({
+    success: true,
+    data:
+      type === SiteAnnouncementsMessageTypes.GetStatus
+        ? [unavailableUnsupported]
+        : [],
+  }))
+
+  const { result } = renderHook(() =>
+    useSiteAnnouncementsWorkspace({ pollingEnabled: false }),
+  )
+  await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+  expect(result.current.onlyUnsupported).toBe(false)
+  expect(result.current.showNoAccountsSetup).toBe(true)
+  expect(result.current.canRunManualCheck).toBe(true)
+})
+
 it("retains the complete selected site scope when grouped source order changes after a check", async () => {
   const source = (siteKey: string, accountId: string) =>
     ({

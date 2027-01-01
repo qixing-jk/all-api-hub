@@ -245,9 +245,10 @@ export function useSiteAnnouncementsWorkspace({
   )
   const scopedSites =
     siteKey === ALL_ANNOUNCEMENT_SITES ? status : selectedSites
+  const availableScopedSites = scopedSites.filter((site) => !site.unavailable)
   const onlyUnsupported =
-    scopedSites.length > 0 &&
-    scopedSites.every(
+    availableScopedSites.length > 0 &&
+    availableScopedSites.every(
       (site) => site.status === SITE_ANNOUNCEMENT_STATUS.Unsupported,
     )
   const manualCheckAccountIds = useMemo(() => {

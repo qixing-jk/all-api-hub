@@ -175,6 +175,7 @@ export function SiteAnnouncementsCheckStatus({
   >({})
   const [showAllHealthy, setShowAllHealthy] = useState(false)
   const entryGroup = useRef<CheckGroup | undefined>(undefined)
+  const openerRef = useRef<HTMLButtonElement | null>(null)
   const groupNodes = useRef<Partial<Record<CheckGroup, HTMLDivElement | null>>>(
     {},
   )
@@ -215,8 +216,9 @@ export function SiteAnnouncementsCheckStatus({
   const visibleFailures = groupCheckFailures(visible.failed)
   const retryable = visibleFailures.retry.filter((site) => !site.unavailable)
   const recoverable = failures.retry.filter((site) => !site.unavailable)
-  const show = (target?: CheckGroup) => {
+  const show = (target: CheckGroup | undefined, opener: HTMLButtonElement) => {
     entryGroup.current = target
+    openerRef.current = opener
     setFilters(defaultCheckResultFilters)
     setDisclosures(target ? { [target]: true } : {})
     setShowAllHealthy(false)
@@ -462,7 +464,7 @@ export function SiteAnnouncementsCheckStatus({
                   <button
                     key={key}
                     type="button"
-                    onClick={() => show(key)}
+                    onClick={(event) => show(key, event.currentTarget)}
                     className={cn(
                       "rounded-sm px-2 py-1 text-left hover:bg-muted",
                       key === "failed"
@@ -489,7 +491,11 @@ export function SiteAnnouncementsCheckStatus({
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
             {recoverable.length > 0 &&
               batch(recoverable, t("checkResults.retryRecoverable"), true)}
-            <Button size="xs" variant="outline" onClick={() => show()}>
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={(event) => show(undefined, event.currentTarget)}
+            >
               {t("checkResults.viewResults")}
             </Button>
           </div>
@@ -535,6 +541,13 @@ export function SiteAnnouncementsCheckStatus({
             event.preventDefault()
             trigger.focus({ preventScroll: true })
             trigger.scrollIntoView?.({ block: "start" })
+          }}
+          onCloseAutoFocus={(event) => {
+            const opener = openerRef.current
+            openerRef.current = null
+            if (!opener?.isConnected) return
+            event.preventDefault()
+            opener.focus({ preventScroll: true })
           }}
         >
           <SheetHeader className="shrink-0 border-b border-border pr-12">

@@ -1,10 +1,18 @@
 import { t } from "~/utils/i18n/core"
 
+const persistedExpiredRefreshTokenMessage =
+  /refresh token.*(?:no longer renew|expired|invalid)|aktualisierungstoken.*nicht mehr erneuern|token de renovación.*ya no puede renovar|リフレッシュトークン.*更新できません|token de renovação.*não pode mais renovar|токен обновления.*больше не может возобновлять|mã làm mới.*không còn gia hạn được|刷新令牌已无法续期|更新權杖已無法續期/i
+const persistedLoginRequiredMessage =
+  /sign in to the sub2api website|melde dich auf der sub2api-website an|inicia sesión en el sitio de sub2api|sub2api のウェブサイトにログイン|entre no site do sub2api|войдите на веб-сайт sub2api|đăng nhập trên trang web sub2api|请登录 sub2api 网站|請登入 sub2api 網站/i
+const persistedIndependentSessionMessage =
+  /signing key.*unavailable|signaturschlüssel.*nicht verfügbar|clave de firma.*no está disponible|署名鍵を利用できません|chave de assinatura.*não está disponível|ключ подписи.*недоступен|khóa ký.*không có|không có khóa ký|签名密钥不可用|簽署金鑰無法使用/i
+
 /** Old checks only stored display text. Keep unrecognized errors out of smart retry. */
 export function announcementFailureReason(message = "") {
   const error = message.trim()
   if (
     error === t("messages:sub2api.refreshTokenInvalid") ||
+    persistedExpiredRefreshTokenMessage.test(error) ||
     /刷新令牌已无法续期|refresh token (?:can no longer renew|expired|invalid)|invalid refresh token/i.test(
       error,
     )
@@ -13,6 +21,8 @@ export function announcementFailureReason(message = "") {
   if (
     error === t("messages:sub2api.loginRequired") ||
     error === t("messages:sub2api.independentSessionRequired") ||
+    persistedLoginRequiredMessage.test(error) ||
+    persistedIndependentSessionMessage.test(error) ||
     /请登录 Sub2API|sign in to the Sub2API website|not logged in|\bunauthorized\b|\b401\b/i.test(
       error,
     )

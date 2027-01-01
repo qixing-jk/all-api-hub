@@ -5,6 +5,7 @@ import {
   ANNOUNCEMENT_READ_FILTERS,
 } from "~/features/SiteAnnouncements/types"
 import {
+  announcementHost,
   buildSiteOptions,
   filterSiteAnnouncements,
   getAnnouncementSourceUrl,
@@ -49,6 +50,10 @@ const record: SiteAnnouncementRecord = {
 }
 
 describe("SiteAnnouncements utils", () => {
+  it("uses the original value as the host label when a URL is invalid", () => {
+    expect(announcementHost("not a URL")).toBe("not a URL")
+  })
+
   it.each(["new-api", "cubence", "laozhang", "sub2api"] as const)(
     "orders cached %s announcements by publication time rather than discovery time",
     (siteType) => {

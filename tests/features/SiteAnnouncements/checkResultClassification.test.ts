@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest"
 
 import { classifyAnnouncementCheckFailure } from "~/features/SiteAnnouncements/checkResultClassification"
+import deMessages from "~/locales/de/messages.json"
+import enMessages from "~/locales/en/messages.json"
+import es419Messages from "~/locales/es-419/messages.json"
+import jaMessages from "~/locales/ja/messages.json"
+import ptBrMessages from "~/locales/pt-BR/messages.json"
+import ruMessages from "~/locales/ru/messages.json"
+import viMessages from "~/locales/vi/messages.json"
+import zhCnMessages from "~/locales/zh-CN/messages.json"
+import zhTwMessages from "~/locales/zh-TW/messages.json"
 
 describe("classifyAnnouncementCheckFailure", () => {
   it("separates authentication failures from retryable upstream failures", () => {
@@ -20,5 +29,35 @@ describe("classifyAnnouncementCheckFailure", () => {
     expect(classifyAnnouncementCheckFailure("unexpected response")).toBe(
       "unknown",
     )
+  })
+
+  it("classifies stored Sub2API auth messages across supported locales", () => {
+    const translations = [
+      ["de", deMessages],
+      ["en", enMessages],
+      ["es-419", es419Messages],
+      ["ja", jaMessages],
+      ["pt-BR", ptBrMessages],
+      ["ru", ruMessages],
+      ["vi", viMessages],
+      ["zh-CN", zhCnMessages],
+      ["zh-TW", zhTwMessages],
+    ] as const
+    for (const [language, messages] of translations) {
+      expect(
+        classifyAnnouncementCheckFailure(messages.sub2api.refreshTokenInvalid),
+        language,
+      ).toBe("auth")
+      expect(
+        classifyAnnouncementCheckFailure(messages.sub2api.loginRequired),
+        language,
+      ).toBe("auth")
+      expect(
+        classifyAnnouncementCheckFailure(
+          messages.sub2api.independentSessionRequired,
+        ),
+        language,
+      ).toBe("auth")
+    }
   })
 })

@@ -33,7 +33,13 @@ import { showResultToast } from "~/utils/feedback/operationFeedback"
 import { openSettingsTab } from "~/utils/navigation"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
-import { act, render, screen, waitFor } from "~~/tests/test-utils/render"
+import {
+  act,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "~~/tests/test-utils/render"
 
 const {
   sendSiteAnnouncementsMessageMock,
@@ -1111,6 +1117,103 @@ describe("SiteAnnouncementsPage", () => {
         name: /siteAnnouncements:checkResults.failed/,
       }),
     ).toBeVisible()
+  })
+
+  it("opens cached history with cleared search and read-state filters", async () => {
+    const user = userEvent.setup()
+    render(<SiteAnnouncementsPage />)
+
+    await screen.findByText("siteAnnouncements:overview.title")
+    const search = screen.getByPlaceholderText(
+      "siteAnnouncements:search.placeholder",
+    )
+    await user.type(search, "not a match")
+    await user.click(
+      screen.getByRole("button", {
+        name: /siteAnnouncements:summary\.unread/,
+      }),
+    )
+    await user.click(
+      screen.getByRole("button", {
+        name: /siteAnnouncements:checkResults.healthy/,
+      }),
+    )
+    const drawer = await screen.findByTestId("site-announcements-check-drawer")
+    await user.click(
+      within(drawer).getAllByRole("button", {
+        name: /siteAnnouncements:checkResults.viewHistory/,
+      })[0]!,
+    )
+
+    expect(search).toHaveValue("")
+    expect(screen.getByRole("heading", { name: "Beta update" })).toBeVisible()
+  })
+
+  it("keeps unavailable unsupported status from hiding account setup", async () => {
+    vi.mocked(accountQueries.getAllAccounts).mockResolvedValue([])
+    sendSiteAnnouncementsMessageMock.mockImplementation(
+      async (type: string) => ({
+        success: true,
+        data:
+          type === SiteAnnouncementsMessageTypes.GetStatus
+            ? [
+                {
+                  ...status[0]!,
+                  status: "unsupported",
+                  unavailable: true,
+                  records: [],
+                },
+              ]
+            : [],
+      }),
+    )
+
+    render(<SiteAnnouncementsPage />)
+
+    expect(
+      await screen.findByText("siteAnnouncements:empty.noAccounts"),
+    ).toBeVisible()
+    expect(
+      screen.getByRole("button", {
+        name: "siteAnnouncements:empty.addAccount",
+      }),
+    ).toBeEnabled()
+  })
+
+  it("shows the unsupported-only hint without a manual action when a source is available", async () => {
+    vi.mocked(accountQueries.getAllAccounts).mockResolvedValue([
+      { id: "account-1", disabled: false },
+    ] as any)
+    sendSiteAnnouncementsMessageMock.mockImplementation(
+      async (type: string) => ({
+        success: true,
+        data:
+          type === SiteAnnouncementsMessageTypes.GetStatus
+            ? [
+                {
+                  ...status[0]!,
+                  status: "unsupported",
+                  unavailable: false,
+                  records: [],
+                },
+              ]
+            : [],
+      }),
+    )
+
+    render(<SiteAnnouncementsPage />)
+
+    expect(
+      await screen.findByText("siteAnnouncements:status.unsupportedTitle"),
+    ).toBeVisible()
+    expect(
+      screen.getByText("siteAnnouncements:checkResults.unsupportedHint"),
+    ).toBeVisible()
+    expect(
+      screen.queryByRole("button", {
+        name: "siteAnnouncements:actions.checkNow",
+      }),
+    ).toBeNull()
   })
 
   it("registers its fixture controls as a dev panel section on this page", async () => {

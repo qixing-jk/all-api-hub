@@ -84,6 +84,104 @@ describe("SiteAnnouncementsCheckStatus", () => {
     ).toBeEnabled()
   })
 
+  it("restores focus to the button that opened the drawer", async () => {
+    const user = userEvent.setup()
+    render(
+      <SiteAnnouncementsCheckStatus
+        status={[sites[3]!]}
+        records={[]}
+        isChecking={false}
+        onRetryAccounts={vi.fn()}
+        onViewHistory={vi.fn()}
+      />,
+    )
+    const opener = await screen.findByRole("button", {
+      name: /checkResults.viewResults/,
+    })
+    await user.click(opener)
+    expect(
+      await screen.findByTestId("site-announcements-check-drawer"),
+    ).toBeVisible()
+    await user.keyboard("{Escape}")
+    expect(opener).toHaveFocus()
+  })
+
+  it("clears an auth filter when a status-only group replaces failed", async () => {
+    const user = userEvent.setup()
+    render(
+      <SiteAnnouncementsCheckStatus
+        status={sites}
+        records={[]}
+        isChecking={false}
+        onRetryAccounts={vi.fn()}
+        onViewHistory={vi.fn()}
+      />,
+    )
+    await user.click(
+      await screen.findByRole("button", { name: /checkResults.viewResults/ }),
+    )
+    const drawer = within(screen.getByTestId("site-announcements-check-drawer"))
+    const reason = drawer.getByRole("combobox", { name: /filters.reason/ })
+    const statusRail = drawer.getByRole("group", {
+      name: /checkResults.railLabel/,
+    })
+    await user.selectOptions(reason, "auth")
+    await user.click(
+      within(statusRail).getByRole("button", { name: /checkResults.failed/ }),
+    )
+    await user.click(
+      within(statusRail).getByRole("button", { name: /checkResults.healthy/ }),
+    )
+    await user.click(
+      within(statusRail).getByRole("button", { name: /checkResults.failed/ }),
+    )
+    expect(reason).toHaveValue("")
+
+    await user.type(drawer.getByRole("searchbox"), "no match")
+    expect(drawer.getByText(/checkResults.noMatches/)).toBeVisible()
+    await user.click(drawer.getByRole("button", { name: /search.clear/ }))
+    expect(drawer.getByRole("searchbox")).toHaveValue("")
+    const advanced = drawer.getByRole("button", {
+      name: /checkResults.filters.title/,
+    })
+    await user.click(advanced)
+    expect(reason).not.toBeVisible()
+    await user.click(advanced)
+    expect(reason).toBeVisible()
+  })
+
+  it("keeps a selected site type visible after its source disappears", async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(
+      <SiteAnnouncementsCheckStatus
+        status={sites}
+        records={[]}
+        isChecking={false}
+        onRetryAccounts={vi.fn()}
+        onViewHistory={vi.fn()}
+      />,
+    )
+    await user.click(
+      await screen.findByRole("button", { name: /checkResults.viewResults/ }),
+    )
+    const drawer = within(screen.getByTestId("site-announcements-check-drawer"))
+    const type = drawer.getByRole("combobox", { name: /filters.type/ })
+    await user.selectOptions(type, "sub2api")
+    rerender(
+      <SiteAnnouncementsCheckStatus
+        status={[sites[3]!]}
+        records={[]}
+        isChecking={false}
+        onRetryAccounts={vi.fn()}
+        onViewHistory={vi.fn()}
+      />,
+    )
+    expect(type).toHaveValue("sub2api")
+    expect(
+      within(type).getByRole("option", { name: "sub2api (0)" }),
+    ).toBeInTheDocument()
+  })
+
   it("orders the collapsible groups and retains the two manual batch scopes", async () => {
     const user = userEvent.setup()
     const onRetryAccounts = vi.fn(async () => {})
@@ -298,12 +396,13 @@ describe("SiteAnnouncementsCheckStatus", () => {
   })
   it("keeps the healthy preview bounded until expanded and exposes every type in the summary", async () => {
     const user = userEvent.setup()
+    const types = ["new-api", "sub2api", "laozhang", "cubence"] as const
     const healthy = Array.from({ length: 10 }, (_, index) => ({
       ...sites[3]!,
       siteKey: String(index),
       siteName: "Source " + index,
       baseUrl: "https://host" + index + ".example",
-      siteType: index < 9 ? ("new-api" as const) : ("sub2api" as const),
+      siteType: types[index % types.length]!,
       unavailable: index === 9,
     }))
     render(
@@ -319,7 +418,7 @@ describe("SiteAnnouncementsCheckStatus", () => {
       await screen.findByRole("button", { name: /checkResults.viewResults/ }),
     )
     const drawer = within(screen.getByTestId("site-announcements-check-drawer"))
-    expect(drawer.getByText("sub2api · 1")).toBeVisible()
+    expect(drawer.getByText(/checkResults.otherTypes/)).toBeVisible()
     await user.click(
       drawer.getByRole("button", { name: /checkResults.expandHealthy/ }),
     )
@@ -337,5 +436,27 @@ describe("SiteAnnouncementsCheckStatus", () => {
     )
     expect(drawer.getByRole("article", { name: "Source 9" })).toBeVisible()
     expect(drawer.getAllByRole("article")).toHaveLength(1)
+  })
+
+  it("retries one failed source from its result row", async () => {
+    const user = userEvent.setup()
+    const onRetryAccounts = vi.fn()
+    render(
+      <SiteAnnouncementsCheckStatus
+        status={sites}
+        records={[]}
+        isChecking={false}
+        onRetryAccounts={onRetryAccounts}
+        onViewHistory={vi.fn()}
+      />,
+    )
+    await user.click(
+      await screen.findByRole("button", { name: /checkResults.viewResults/ }),
+    )
+    const drawer = within(screen.getByTestId("site-announcements-check-drawer"))
+    await user.click(
+      drawer.getAllByRole("button", { name: /checkResults.retry$/ })[0]!,
+    )
+    expect(onRetryAccounts).toHaveBeenCalledWith([sites[0]])
   })
 })
