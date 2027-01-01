@@ -279,6 +279,16 @@ test("key consumption on saved accounts", async ({
       } else {
         await expect(summary).not.toContainText("消费预算")
       }
+      await expect(
+        summary.evaluate(
+          (element) => element.scrollWidth <= element.clientWidth + 1,
+        ),
+      ).resolves.toBe(true)
+      await expect(
+        row.evaluate(
+          (element) => element.scrollWidth <= element.clientWidth + 1,
+        ),
+      ).resolves.toBe(true)
     }
     await captureVisualViews({
       page,
@@ -301,6 +311,16 @@ test("key consumption on saved accounts", async ({
         await expect(details).toContainText(sample.detail!)
         const detailsBounds = await details.boundingBox()
         expect(detailsBounds).not.toBeNull()
+        await expect(
+          details.evaluate(
+            (element) => element.scrollWidth <= element.clientWidth + 1,
+          ),
+        ).resolves.toBe(true)
+        await expect(
+          row.evaluate(
+            (element) => element.scrollWidth <= element.clientWidth + 1,
+          ),
+        ).resolves.toBe(true)
         if (sample.id === "nano") await expect(details).toContainText("N/A")
         if (sample.id === "openrouter") {
           await expect(details.getByText("剩余", { exact: true })).toHaveCount(
