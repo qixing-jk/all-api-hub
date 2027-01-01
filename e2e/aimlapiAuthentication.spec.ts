@@ -669,20 +669,23 @@ test("AIMLAPI budget details preserve unknown and independently reported counter
   await expect(rows).toHaveCount(4)
   for (const record of records) {
     const row = rows.filter({ hasText: record.name })
-    await expect(row).toContainText(/USD\s*9(?:\.00)?/)
+    await expect(row).toContainText(/USD\s*9(?:\.00)?(?![\d.])/)
     await expect(row).toContainText("Monthly")
   }
   for (const record of records) {
     const row = rows.filter({ hasText: record.name })
     await row.getByRole("button", { name: /View details/ }).click()
     const budget = row.getByRole("region")
-    await expect(budget).toContainText(/Limit\s*USD\s*9(?:\.00)?/)
+    await expect(budget).toContainText(/Limit\s*USD\s*9(?:\.00)?(?![\d.])/)
     if (record.limit.spent_usd === undefined)
       await expect(budget).toContainText(/Used\s*N\/A/)
-    else await expect(budget).toContainText(/Used\s*USD\s*2(?:\.00)?/)
+    else await expect(budget).toContainText(/Used\s*USD\s*2(?:\.00)?(?![\d.])/)
     if (record.limit.remaining_usd === undefined)
       await expect(budget).toContainText(/Remaining\s*N\/A/)
-    else await expect(budget).toContainText(/Remaining\s*USD\s*3(?:\.00)?/)
+    else
+      await expect(budget).toContainText(
+        /Remaining\s*USD\s*3(?:\.00)?(?![\d.])/,
+      )
   }
   const reported = rows.filter({ hasText: "Reported counters" })
   await expect(reported.getByRole("region")).toContainText("Resets")
