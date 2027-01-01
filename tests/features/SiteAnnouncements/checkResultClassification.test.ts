@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 
 import { classifyAnnouncementCheckFailure } from "~/features/SiteAnnouncements/checkResultClassification"
@@ -10,6 +11,14 @@ import ruMessages from "~/locales/ru/messages.json"
 import viMessages from "~/locales/vi/messages.json"
 import zhCnMessages from "~/locales/zh-CN/messages.json"
 import zhTwMessages from "~/locales/zh-TW/messages.json"
+
+const classifierSource = readFileSync(
+  new URL(
+    "../../../src/features/SiteAnnouncements/checkResultClassification.ts",
+    import.meta.url,
+  ),
+  "utf8",
+)
 
 describe("classifyAnnouncementCheckFailure", () => {
   it("separates authentication failures from retryable upstream failures", () => {
@@ -46,6 +55,65 @@ describe("classifyAnnouncementCheckFailure", () => {
     )
     expect(classifyAnnouncementCheckFailure("HTTP status 401")).toBe("auth")
     expect(classifyAnnouncementCheckFailure("request failed: 401")).toBe("auth")
+  })
+
+  it("classifies long refresh-token messages and keeps their phrase order", () => {
+    const repeatedMessage = "refresh token ".repeat(12_000)
+    expect(classifyAnnouncementCheckFailure(repeatedMessage)).toBe("unknown")
+
+    expect(
+      classifyAnnouncementCheckFailure(
+        `refresh token ${"x".repeat(20_000)} expired`,
+      ),
+    ).toBe("auth")
+    expect(
+      classifyAnnouncementCheckFailure("expired, then refresh token"),
+    ).toBe("unknown")
+    expect(
+      classifyAnnouncementCheckFailure(
+        `${"x".repeat(20_000)} HTTP 521 refresh token`,
+      ),
+    ).toBe("retry")
+  })
+
+  it("classifies long signing-key messages while preserving their phrase order", () => {
+    const repeatedMessage = "signing key ".repeat(12_000)
+    expect(classifyAnnouncementCheckFailure(repeatedMessage)).toBe("unknown")
+    expect(
+      classifyAnnouncementCheckFailure(
+        `signing key ${"x".repeat(20_000)} unavailable`,
+      ),
+    ).toBe("auth")
+  })
+
+  it("does not use unbounded wildcard regexes for persisted errors", () => {
+    expect(classifierSource).not.toMatch(/\/[^/\r\n]*\.\*[^/\r\n]*\//)
+  })
+
+  it("keeps persisted refresh-token wording across supported locales", () => {
+    for (const message of [
+      "refresh token expired",
+      "Aktualisierungstoken kann nicht mehr erneuern",
+      "token de renovación ya no puede renovar",
+      "リフレッシュトークンを更新できません",
+      "token de renovação não pode mais renovar",
+      "токен обновления больше не может возобновлять",
+      "mã làm mới không còn gia hạn được",
+      "刷新令牌已无法续期",
+      "更新權杖已無法續期",
+      "signing key is unavailable",
+      "Signaturschlüssel ist nicht verfügbar",
+      "clave de firma no está disponible",
+      "署名鍵を利用できません",
+      "chave de assinatura não está disponível",
+      "ключ подписи недоступен",
+      "khóa ký không có",
+      "không có khóa ký",
+      "签名密钥不可用",
+      "簽署金鑰無法使用",
+    ]) {
+      expect(classifyAnnouncementCheckFailure(message), message).toBe("auth")
+    }
   })
 
   it("classifies RelayFor localized request-failure status fallbacks", () => {
