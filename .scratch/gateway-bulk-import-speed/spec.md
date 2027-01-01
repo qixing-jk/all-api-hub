@@ -115,9 +115,11 @@
 
     & {
         $ErrorActionPreference = 'Stop'
-        function Invoke-GatewayMeasurementCommand($command) {
-            & $command @args
-            if ($LASTEXITCODE -ne 0) { throw "$command exited with code $LASTEXITCODE" }
+        function Invoke-GatewayMeasurementCommand {
+            $nativeProgram = $args[0]
+            $nativeArguments = @($args | Select-Object -Skip 1)
+            & $nativeProgram @nativeArguments
+            if ($LASTEXITCODE -ne 0) { throw "$nativeProgram exited with code $LASTEXITCODE" }
         }
 
         Invoke-GatewayMeasurementCommand pnpm build
@@ -126,7 +128,7 @@
         $run = Join-Path (Resolve-Path $feature).Path "artifacts/measurement-$([guid]::NewGuid().ToString('N'))"
         $revision = Invoke-GatewayMeasurementCommand git rev-parse HEAD
         $packageVersion = Invoke-GatewayMeasurementCommand node -p "require('./package.json').version"
-        $measurementVars = 'S0_ARTIFACTS_DIR','S0_N','S0_PROVIDER','S0_REVEAL','S0_PROD','S0_GROUP','S0_SITES'
+        $measurementVars = 'S0_ARTIFACTS_DIR','S0_N','S0_PROVIDER','S0_REVEAL','S0_PROD','S0_GROUP','S0_SITES','S0_EXERCISE','S0_PREVIEW_ONLY','S0_CAPTURE_LOADING'
         $previousValues = @{}
         foreach ($name in $measurementVars) {
             $previousValues[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
