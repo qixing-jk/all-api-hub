@@ -37,6 +37,30 @@ export function isTokenSessionChallenge(error: unknown) {
   )
 }
 
+/** A read failed before HTTP could provide a refusal or challenge response. */
+export function isTokenSessionReadInterruption(error: unknown) {
+  if (!error || typeof error !== "object") return false
+  const candidate = error as {
+    code?: unknown
+    message?: unknown
+    name?: unknown
+    statusCode?: unknown
+  }
+  if (
+    candidate.name === "TypeError" ||
+    candidate.name === "AbortError" ||
+    candidate.message === "Failed to fetch" ||
+    (typeof candidate.message === "string" &&
+      candidate.message.includes("net::ERR_ABORTED"))
+  )
+    return true
+  return (
+    candidate.name === "ApiError" &&
+    candidate.statusCode == null &&
+    candidate.code == null
+  )
+}
+
 /** These errors require a different user action even when the HTTP status is 401. */
 function hasSpecificRejection(error: ApiError) {
   return [

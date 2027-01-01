@@ -1,4 +1,10 @@
-import type { BrowserContext, Locator, Page, Route } from "@playwright/test"
+import type {
+  BrowserContext,
+  Locator,
+  Page,
+  Request,
+  Route,
+} from "@playwright/test"
 
 import { OPTIONS_PAGE_PATH, POPUP_PAGE_PATH } from "~/constants/extensionPages"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
@@ -221,6 +227,7 @@ async function setupOAuthRoutes(
   }
   const interruptedRefresh = createDeferred<void>()
   const interruptedRead = createDeferred<void>()
+  const statusReadStarted = createDeferred<void>()
   const late401 = scenario === "cancel-late-401"
   const lateIdentity = scenario === "cancel-late-identity"
   let identityReads = 0
@@ -334,6 +341,14 @@ async function setupOAuthRoutes(
     }
     return route.fallback()
   })
+  if (scenario === "reload-response-first-parser")
+    await context.route(origin + "/api/status", async (route) => {
+      if (tracking.active) {
+        statusReadStarted.resolve()
+        await gates.checking.promise
+      }
+      return route.fallback()
+    })
   await context.route(origin + "/api/user/access_tokens/catalog", (route) =>
     ok(route, {
       default_expiry_days: 10,
@@ -417,6 +432,7 @@ async function setupOAuthRoutes(
     tracking,
     interruptedRefresh,
     interruptedRead,
+    statusReadStarted,
     late401,
     lateIdentity,
   }
@@ -455,9 +471,23 @@ function registerOAuthScenario(scenario: OAuthScenario) {
       tracking,
       interruptedRefresh,
       interruptedRead,
+      statusReadStarted,
       late401,
       lateIdentity,
     } = await setupOAuthRoutes(context, scenario)
+    const pageReadEvents: Array<{
+      type: string
+      url: string
+      status?: number
+      failure?: string
+    }> = []
+    let storageReadback:
+      | {
+          localKeys: string[]
+          sessionKeys: string[]
+          containsFixtureToken: boolean
+        }
+      | undefined
     try {
       const worker = await getServiceWorker(context)
       await seedUserPreferences(worker, {
@@ -896,6 +926,52 @@ function registerOAuthScenario(scenario: OAuthScenario) {
       const foreign = "https://other-oauth-flow.example.invalid"
       const foreignRequests: string[] = []
       const manualWait = scenario === "foreign-wait-navigation-protection"
+      const pendingPageReads = new Set<Request>()
+      const isPageRead = (request: Request) => {
+        const url = new URL(request.url())
+        return (
+          url.origin === origin &&
+          request.method() === "GET" &&
+          [
+            "/api/user/self",
+            "/api/status",
+            "/api/user/access_tokens/catalog",
+            "/api/verify/methods",
+          ].includes(url.pathname)
+        )
+      }
+      if (
+        scenario === "reload-blocked-parser" ||
+        scenario === "reload-response-first-parser"
+      ) {
+        context.on("request", (request) => {
+          if (!isPageRead(request)) return
+          pendingPageReads.add(request)
+          pageReadEvents.push({ type: "request", url: request.url() })
+        })
+        context.on("response", (response) => {
+          if (!isPageRead(response.request())) return
+          pageReadEvents.push({
+            type: "response",
+            url: response.url(),
+            status: response.status(),
+          })
+        })
+        context.on("requestfinished", (request) => {
+          if (!isPageRead(request)) return
+          pendingPageReads.delete(request)
+          pageReadEvents.push({ type: "requestfinished", url: request.url() })
+        })
+        context.on("requestfailed", (request) => {
+          if (!isPageRead(request)) return
+          pendingPageReads.delete(request)
+          pageReadEvents.push({
+            type: "requestfailed",
+            url: request.url(),
+            failure: request.failure()?.errorText,
+          })
+        })
+      }
       tracking.active = true
       if (manualWait) {
         await button("Verify and create token").click()
@@ -986,31 +1062,60 @@ function registerOAuthScenario(scenario: OAuthScenario) {
           )
           gates.connecting.resolve()
           await selfResponse
+          await statusReadStarted.promise
+          await expect
+            .poll(
+              () =>
+                [...pendingPageReads].filter(
+                  (request) =>
+                    new URL(request.url()).pathname !== "/api/status",
+                ).length,
+            )
+            .toBe(0)
+          const statusResponse = context.waitForEvent(
+            "response",
+            (response) =>
+              response.url() === origin + "/api/status" &&
+              response.request().method() === "GET",
+          )
+          gates.checking.resolve()
+          await statusResponse
+          await expect.poll(() => pendingPageReads.size).toBe(0)
         }
         await blockParser()
         if (scenario === "reload-blocked-parser") gates.connecting.resolve()
-        await expect(dialog.getByRole("alert")).toContainText(
-          "We can’t confirm",
-          { timeout: 30_000 },
-        )
-        await expect(name).toHaveValue("My draft")
-        expect(counts).toEqual({
-          state: 0,
-          callback: 0,
-          issue: 0,
-          refresh: 0,
-          logout: 0,
-        })
-        const storedState = await worker.evaluate(async () => ({
-          local: await chrome.storage.local.get(null),
-          session: await chrome.storage.session.get(null),
-        }))
-        expect(JSON.stringify(storedState)).not.toContain(token)
-        gates.checking.resolve()
-        await site.waitForLoadState("load")
-        await reconnectFromOtherTab()
-        await expect(name).toHaveValue("My draft")
-        await button("Verify and create token").click()
+        if (scenario === "reload-response-first-parser") {
+          await site.waitForLoadState("load")
+          await expect(name).toHaveValue("My draft")
+        } else {
+          await expect(dialog.getByRole("alert")).toContainText(
+            "We can’t confirm",
+            { timeout: 30_000 },
+          )
+          await expect(name).toHaveValue("My draft")
+          expect(counts).toEqual({
+            state: 0,
+            callback: 0,
+            issue: 0,
+            refresh: 0,
+            logout: 0,
+          })
+          const storedState = await worker.evaluate(async () => ({
+            local: await chrome.storage.local.get(null),
+            session: await chrome.storage.session.get(null),
+          }))
+          expect(JSON.stringify(storedState)).not.toContain(token)
+          storageReadback = {
+            localKeys: Object.keys(storedState.local),
+            sessionKeys: Object.keys(storedState.session),
+            containsFixtureToken: JSON.stringify(storedState).includes(token),
+          }
+          gates.checking.resolve()
+          await site.waitForLoadState("load")
+          await reconnectFromOtherTab()
+          await expect(name).toHaveValue("My draft")
+          await button("Verify and create token").click()
+        }
       }
       if (scenario === "reload-protection") {
         await interruptedRead.promise
@@ -1234,6 +1339,17 @@ function registerOAuthScenario(scenario: OAuthScenario) {
         await expect.poll(() => counts.callback).toBe(1)
         await expect.poll(() => counts.issue).toBe(1)
         await expect(accessTokenInput).toHaveValue(token)
+        if (scenario === "reload-response-first-parser") {
+          const storedState = await worker.evaluate(async () => ({
+            local: await chrome.storage.local.get(null),
+            session: await chrome.storage.session.get(null),
+          }))
+          storageReadback = {
+            localKeys: Object.keys(storedState.local),
+            sessionKeys: Object.keys(storedState.session),
+            containsFixtureToken: JSON.stringify(storedState).includes(token),
+          }
+        }
         if (scenario === "popup")
           await expect(
             dialog.getByPlaceholder("Optional, enter notes"),
@@ -1251,7 +1367,6 @@ function registerOAuthScenario(scenario: OAuthScenario) {
                 "expired",
                 "reload",
                 "reload-blocked-parser",
-                "reload-response-first-parser",
                 "cancel-recovery",
               ].includes(scenario)
             ? 1
@@ -1261,6 +1376,19 @@ function registerOAuthScenario(scenario: OAuthScenario) {
     } finally {
       for (const gate of Object.values(gates)) gate.resolve()
       await site.close()
+      if (
+        scenario === "reload-blocked-parser" ||
+        scenario === "reload-response-first-parser"
+      )
+        await test.info().attach("page-recovery-read-events.json", {
+          body: JSON.stringify(pageReadEvents, null, 2),
+          contentType: "application/json",
+        })
+      if (storageReadback)
+        await test.info().attach("page-recovery-storage-readback.json", {
+          body: JSON.stringify(storageReadback, null, 2),
+          contentType: "application/json",
+        })
     }
   })
 }

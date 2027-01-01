@@ -28,7 +28,13 @@ import {
   NEW_API_TOKEN_OAUTH_STAGES as STAGES,
   NEW_API_TOKEN_VERIFICATION_ERRORS as VERIFICATION_ERRORS,
 } from "./protocol"
-import { isTokenSessionRejected, isTokenTabDisconnected } from "./sessionError"
+import {
+  isTokenSessionReadInterruption,
+  isTokenSessionRejected,
+  isTokenTabDisconnected,
+  NewApiTokenSessionError,
+  NEW_API_TOKEN_SESSION_ERRORS as SESSION_ERRORS,
+} from "./sessionError"
 import {
   tokenSessionRequest,
   type NewApiTokenSessionRequest,
@@ -231,7 +237,11 @@ export class NewApiAccessTokenCreation {
     return tokenSessionRequest<T>(
       { ...this.request, abortSignal: signal ?? this.request.abortSignal },
       { endpoint, options },
-    )
+    ).catch((error: unknown) => {
+      if (isTokenSessionReadInterruption(error))
+        throw new NewApiTokenSessionError(SESSION_ERRORS.UNAVAILABLE)
+      throw error
+    })
   }
 
   /** Confirm the remote identity before exposing account-specific grant choices. */

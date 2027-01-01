@@ -113,19 +113,11 @@ export async function verifyNewApiSessionIdentity(
   identity: string,
   beforeDispatch?: () => Promise<void>,
 ) {
-  let self
-  try {
-    self = await newApiFamilyRequests.envelope(request, {
-      endpoint: "/api/user/self",
-      ...(beforeDispatch ? { beforeDispatch } : {}),
-      options: { method: HTTP_METHODS.Get, cache: "no-store" },
-    })
-  } catch (cause) {
-    throw new NewApiSessionResponseError(
-      "New API dashboard account identity could not be confirmed",
-      { cause },
-    )
-  }
+  const self = await newApiFamilyRequests.envelope(request, {
+    endpoint: "/api/user/self",
+    ...(beforeDispatch ? { beforeDispatch } : {}),
+    options: { method: HTTP_METHODS.Get, cache: "no-store" },
+  })
   if (self.success !== true || !isRecord(self.data))
     throw new NewApiSessionResponseError(
       "New API dashboard account identity is unconfirmed",
@@ -133,9 +125,5 @@ export async function verifyNewApiSessionIdentity(
   assertSessionIdentity(self.data.id, identity)
 }
 
-/** An unavailable or invalid self response cannot confirm the dashboard identity. */
-export class NewApiSessionResponseError extends Error {
-  constructor(message: string, options?: ErrorOptions) {
-    super(message, options)
-  }
-}
+/** An invalid self envelope does not establish whether the browser changed users. */
+export class NewApiSessionResponseError extends Error {}

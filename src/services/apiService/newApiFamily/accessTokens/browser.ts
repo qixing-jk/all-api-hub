@@ -10,6 +10,11 @@ import {
   NEW_API_TOKEN_VERIFICATION_METHODS as METHODS,
   NEW_API_TOKEN_VERIFICATION_ERRORS as VERIFICATION_ERRORS,
 } from "./protocol"
+import {
+  isTokenSessionReadInterruption,
+  NewApiTokenSessionError,
+  NEW_API_TOKEN_SESSION_ERRORS as SESSION_ERRORS,
+} from "./sessionError"
 import { tokenSessionRequest } from "./sessionRequest"
 
 /** Runs site-bound security verification while the extension retains the token draft. */
@@ -20,10 +25,16 @@ export function createNewApiTokenInteraction(
   return {
     async prepareOAuth(request) {
       await assertSiteTabOrigin(tabId, origin)
-      return tokenSessionRequest<Record<string, unknown>>(request, {
-        endpoint: ENDPOINTS.STATUS,
-        operationSemantics: API_OPERATION_SEMANTICS.Read,
-      })
+      try {
+        return await tokenSessionRequest<Record<string, unknown>>(request, {
+          endpoint: ENDPOINTS.STATUS,
+          operationSemantics: API_OPERATION_SEMANTICS.Read,
+        })
+      } catch (error) {
+        if (isTokenSessionReadInterruption(error))
+          throw new NewApiTokenSessionError(SESSION_ERRORS.UNAVAILABLE, tabId)
+        throw error
+      }
     },
     async verify(input, operation, request, oauth) {
       await assertSiteTabOrigin(tabId, origin)

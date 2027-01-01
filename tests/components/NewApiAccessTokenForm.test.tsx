@@ -23,6 +23,10 @@ import {
   NEW_API_TOKEN_OAUTH_STAGES as STAGES,
   NEW_API_TOKEN_VERIFICATION_ERRORS as VERIFICATION_ERRORS,
 } from "~/services/apiService/newApiFamily/accessTokens/protocol"
+import {
+  isTokenSessionReadInterruption,
+  NEW_API_TOKEN_SESSION_ERRORS,
+} from "~/services/apiService/newApiFamily/accessTokens/sessionError"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { AuthTypeEnum } from "~/types"
 import { server } from "~~/tests/msw/server"
@@ -152,6 +156,44 @@ it.each([
     expect(classifyVerificationError(error, "password")).toBe(expected)
   },
 )
+
+it("maps an interrupted session identity read to unconfirmed", async () => {
+  const origin = "https://token-form.example"
+  server.use(http.get(`${origin}/api/user/self`, () => HttpResponse.error()))
+  const flow = new NewApiAccessTokenCreation(
+    {
+      baseUrl: origin,
+      directRequestReason: "provider_protocol",
+      auth: { authType: AuthTypeEnum.AccessToken, accessToken: "session" },
+    },
+    "42",
+  )
+  await expect(flow.load()).rejects.toMatchObject({
+    code: NEW_API_TOKEN_SESSION_ERRORS.UNAVAILABLE,
+  })
+})
+
+it("recognizes serialized transport interruptions but leaves HTTP outcomes intact", () => {
+  expect(
+    isTokenSessionReadInterruption({
+      name: "TypeError",
+      message: "Failed to fetch",
+    }),
+  ).toBe(true)
+  expect(
+    isTokenSessionReadInterruption({
+      name: "ApiError",
+      statusCode: 403,
+      code: API_ERROR_CODES.ROBOT_CHALLENGE,
+    }),
+  ).toBe(false)
+  expect(
+    isTokenSessionReadInterruption({
+      name: "ApiError",
+      statusCode: 401,
+    }),
+  ).toBe(false)
+})
 
 async function selectExpiration(
   user: ReturnType<typeof userEvent.setup>,
