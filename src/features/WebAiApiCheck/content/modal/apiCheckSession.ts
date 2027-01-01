@@ -3,9 +3,11 @@ import {
   API_TYPES,
   API_VERIFICATION_MODES,
   API_VERIFICATION_REQUEST_PROFILES,
+  getResponsesEndpointPreselection,
   type ApiVerificationProbeResult,
 } from "~/services/verification/aiApiVerification"
 import { normalizeProbeBaseUrl } from "~/services/verification/webAiApiCheck/credentialExtraction/baseUrlCandidates"
+import type { ApiCheckCandidate } from "~/services/verification/webAiApiCheck/credentialExtraction/candidateContract"
 import { extractApiCheckCredentialsFromText } from "~/services/verification/webAiApiCheck/extractCredentials"
 import type { ApiCheckProfileField } from "~/services/verification/webAiApiCheck/types"
 
@@ -20,6 +22,15 @@ export const API_CHECK_DEFAULTS = {
   enhanced: false,
 } as const
 
+/** Only literal addresses from the source are protocol evidence. */
+export function readLiteralBaseUrlEvidence(
+  candidates: readonly ApiCheckCandidate[],
+): string[] {
+  return candidates
+    .filter((candidate) => candidate.baseUrlSource)
+    .map((candidate) => candidate.value)
+}
+
 /** Keep the original selection separate from the editable connection. */
 export function readApiCheckSelection(detail: ApiCheckOpenModalDetail) {
   const sourceText = String(detail.sourceText ?? "")
@@ -33,6 +44,12 @@ export function readApiCheckSelection(detail: ApiCheckOpenModalDetail) {
   }
   const candidate = extraction.candidates.baseUrls[0]
   const baseUrl = candidate?.value ?? extracted.baseUrl ?? ""
+  // A caller can omit source labels or send only a subset of the routes.
+  // Opening and candidate picks must consider every route in this selection.
+  const literalUrls = readLiteralBaseUrlEvidence([
+    ...(detail.extraction?.candidates.baseUrls ?? []),
+    ...extracted.candidates.baseUrls,
+  ])
   return {
     trigger: detail.trigger,
     pageUrl: detail.pageUrl || window.location.href,
@@ -40,6 +57,10 @@ export function readApiCheckSelection(detail: ApiCheckOpenModalDetail) {
     apiKeyCleanupPatterns,
     extraction,
     baseUrl,
+    literalUrls,
+    initialApiType:
+      getResponsesEndpointPreselection({ baseUrl, literalUrls }) ??
+      API_CHECK_DEFAULTS.apiType,
     apiKey: extraction.candidates.apiKeys[0]?.value ?? extracted.apiKey ?? "",
   }
 }
@@ -87,7 +108,13 @@ function gatewayRoots(
 
 /** A changed selection can overlap the old draft without identifying a unique gateway. */
 export function resolveApiCheckSelection(
-  { origin, chosenBaseUrl, chosenApiKey, editedBaseUrls }: ApiCheckSession,
+  {
+    origin,
+    chosenBaseUrl,
+    chosenApiKey,
+    editedBaseUrls,
+    historyPrefilled,
+  }: ApiCheckSession,
   next: ApiCheckSelection,
   view: Pick<
     ApiCheckModalViewModel,
@@ -102,7 +129,7 @@ export function resolveApiCheckSelection(
   if (
     sameText &&
     origin.apiKey === next.apiKey &&
-    origin.baseUrl === next.baseUrl
+    (origin.baseUrl === next.baseUrl || historyPrefilled)
   )
     return "resume"
   if (!next.apiKey || !next.baseUrl) return "replace"
@@ -161,6 +188,9 @@ export function resolveApiCheckSelection(
 export interface ApiCheckSession {
   origin: ApiCheckSelection
   initialBaseUrl: string
+  /** Late history must not reset the baseline after an address edit. */
+  baseUrlEdited: boolean
+  historyPrefilled?: boolean
   /** Explicit choices survive subsequent edits to the source text. */
   chosenBaseUrl?: string
   chosenApiKey?: string
@@ -292,6 +322,7 @@ export function hasDraftChanges(view: DraftView, session: ApiCheckSession) {
     baseUrl: initialBaseUrl,
     apiKey: origin.apiKey,
     ...API_CHECK_DEFAULTS,
+    apiType: origin.initialApiType,
     notes: "",
     sourceUrl: normalizeApiCheckSourceUrl(origin.pageUrl) ?? "",
     expiresAt: "",

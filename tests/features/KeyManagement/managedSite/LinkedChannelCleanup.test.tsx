@@ -718,4 +718,87 @@ describe("linked cleanup controls", () => {
       expect(mocks.run).not.toHaveBeenCalled()
     },
   )
+
+  it("renders pending tasks in a spaced warning Notice with formatted site labels and an outline retry button", async () => {
+    mocks.pending.mockResolvedValue([
+      {
+        id: "task-1",
+        siteType: "cli-proxy-api",
+        targets: [
+          { name: "Target", ref: { resourceId: "ch-1" } },
+          { name: "OpenAI Prod Pool", ref: { resourceId: "ch-2" } },
+        ],
+      },
+      {
+        id: "task-2",
+        siteType: "new-api",
+        targets: [{ name: "Claude Backup", ref: { resourceId: "42" } }],
+      },
+    ])
+
+    render(<LinkedChannelCleanupPending />)
+
+    const button = await screen.findByRole("button", {
+      name: "keyManagement:linkedCleanup.retry",
+    })
+    const banner = screen.getByRole("alert")
+    expect(banner).toContainElement(button)
+    expect(banner).toHaveAttribute("aria-live", "assertive")
+    expect(banner).toHaveAttribute("data-tone", "warning")
+    expect(banner).toHaveClass("mb-density-4")
+    expect(button).toHaveAttribute("data-variant", "outline")
+
+    expect(
+      screen.getByRole("heading", {
+        level: 5,
+        name: "keyManagement:linkedCleanup.pending",
+      }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText("keyManagement:linkedCleanup.retryDescription"),
+    ).toBeInTheDocument()
+
+    const items = screen.getAllByRole("listitem")
+    expect(items).toHaveLength(3)
+    expect(items[0]).toHaveTextContent("settings:managedSite.cliProxyApi")
+    expect(items[0]).toHaveTextContent("Target")
+    expect(items[1]).toHaveTextContent("settings:managedSite.cliProxyApi")
+    expect(items[1]).toHaveTextContent("OpenAI Prod Pool")
+    expect(items[2]).toHaveTextContent("settings:managedSite.newApi")
+    expect(items[2]).toHaveTextContent("Claude Backup")
+  })
+
+  it("keeps the full channel name available when a narrow chip truncates it", async () => {
+    const name = "OpenAI Production Pool / Asia Pacific / Secondary Route"
+    mocks.pending.mockResolvedValue([
+      {
+        id: "pending",
+        siteType: "new-api",
+        targets: [{ name, ref: { resourceId: "1" } }],
+      },
+    ])
+    render(<LinkedChannelCleanupPending />)
+    expect(await screen.findByText(name)).toHaveAttribute("title", name)
+  })
+
+  it("keeps every pending target in normal page flow without clipping the list", async () => {
+    mocks.pending.mockResolvedValue([
+      {
+        id: "many-targets",
+        siteType: "gpt-load",
+        targets: Array.from({ length: 10 }, (_, index) => ({
+          name: `Channel ${index + 1}`,
+          ref: { resourceId: `channel-${index + 1}` },
+        })),
+      },
+    ])
+
+    render(<LinkedChannelCleanupPending />)
+
+    const items = await screen.findAllByRole("listitem")
+    expect(items).toHaveLength(10)
+    const list = items[0]!.closest("ul")
+    expect(list).not.toHaveClass("max-h-40")
+    expect(list).not.toHaveClass("overflow-y-auto")
+  })
 })

@@ -6,7 +6,14 @@ import { getVerificationHeader } from "~~/tests/test-utils/verificationWorkspace
 
 import "./apiCheckModalHostMocks"
 
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import {
+  act,
+  fireEvent,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
@@ -14,6 +21,7 @@ import {
   dispatchOpenApiCheckModal,
   type ApiCheckOpenModalDetail,
 } from "~/features/WebAiApiCheck/content/events"
+import { useApiCheckModelDiscovery } from "~/features/WebAiApiCheck/content/models/useApiCheckModelDiscovery"
 import {
   getWebAiApiCheckProbeTestId,
   WEB_AI_API_CHECK_TEST_IDS,
@@ -51,6 +59,33 @@ import {
 
 describe("ApiCheckModalHost", () => {
   setupApiCheckModalHostTest()
+
+  it("skips a scheduled model fetch when history prefills the same target", async () => {
+    const baseUrl = "https://history-prefill.example.com/api"
+    const apiKey = "sk-history-prefill-fixture"
+    const { result } = renderHook(() =>
+      useApiCheckModelDiscovery({
+        t: ((key: string) => key) as never,
+        isOpen: true,
+        sessionId: 1,
+        apiType: "openai-compatible",
+        baseUrl,
+        apiKey,
+        historyConfirmationCount: 0,
+        setValidationError: vi.fn(),
+        recordBaseUrlHistory: vi.fn(),
+      }),
+    )
+
+    act(() => result.current.setHistoryPrefilledFetchKey(baseUrl, apiKey))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+
+    expect(
+      getApiCheckMessageCalls(WebAiApiCheckMessageTypes.FetchModels),
+    ).toHaveLength(0)
+  })
 
   it("locks the request model selector while an individual probe runs", async () => {
     const user = userEvent.setup()

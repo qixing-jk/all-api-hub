@@ -1,3 +1,4 @@
+import { RotateCw } from "lucide-react"
 import {
   useCallback,
   useEffect,
@@ -10,7 +11,7 @@ import { useTranslation } from "react-i18next"
 
 import { Storage } from "@plasmohq/storage"
 
-import { Alert, Button, Checkbox, Label } from "~/components/ui"
+import { Button, Checkbox, Heading5, Label, Notice } from "~/components/ui"
 import { getKeyResourcePresentationPolicy } from "~/features/KeyManagement/presentation/keyResourcePresentationPolicy"
 import toast from "~/lib/notify"
 import { getManagedSiteCapabilities } from "~/services/apiAdapters/registry"
@@ -21,6 +22,7 @@ import {
   runLinkedChannelCleanup,
   type LinkedChannelCleanupTask,
 } from "~/services/managedSites/linkedChannelCleanup"
+import { getManagedSiteLabel } from "~/services/managedSites/utils/managedSite"
 
 /** Explicitly limits linked deletion to the currently configured managed site. */
 export function LinkedChannelCleanupOption({
@@ -85,7 +87,7 @@ export function LinkedChannelCleanupPending({
   cleanupNotices?: RefObject<LinkedCleanupNotices | null>
   unconfirmedCleanup?: { acknowledge: () => void; revoked: boolean } | null
 }) {
-  const { t } = useTranslation("keyManagement")
+  const { t } = useTranslation(["keyManagement", "settings"])
   const [tasks, setTasks] = useState<LinkedChannelCleanupTask[]>([])
   const [snapshotUnreadable, setSnapshotUnreadable] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -185,93 +187,120 @@ export function LinkedChannelCleanupPending({
       ? t("linkedCleanup.retryDescriptionMixed")
       : t("linkedCleanup.retryDescriptionAfterSourceDeleted")
   })()
+  const targetItems = tasks.flatMap((task) =>
+    task.targets.map((target) => ({
+      key: `${task.id}:${target.ref.resourceId}`,
+      siteLabel: getManagedSiteLabel(t, task.siteType),
+      name: target.name,
+    })),
+  )
   return (
-    <Alert
-      variant="warning"
+    <Notice
+      tone="warning"
+      role="alert"
+      aria-live="assertive"
+      data-slot="linked-cleanup-pending"
+      className="mb-density-4"
       title={
-        tasks.length
-          ? t("linkedCleanup.pending", {
-              count: tasks.reduce(
-                (total, task) => total + task.targets.length,
-                0,
-              ),
-            })
-          : undefined
+        tasks.length ? (
+          <Heading5>
+            {t("linkedCleanup.pending", { count: targetItems.length })}
+          </Heading5>
+        ) : undefined
+      }
+      description={
+        <>
+          {unconfirmedCleanup ? (
+            <span className="block">
+              {unconfirmedCleanup.revoked
+                ? t("linkedCleanup.revokedUnconfirmed")
+                : t("linkedCleanup.cleanupUnconfirmed")}
+            </span>
+          ) : !tasks.length && !retryFailure ? (
+            <span className="block">
+              {t("linkedCleanup.statusUnavailable")}
+            </span>
+          ) : null}
+          {tasks.length > 0 && (!unconfirmedCleanup || hasUnconfirmedSource) ? (
+            <span className="block">{description}</span>
+          ) : null}
+          {retryFailure && !busy ? (
+            <span className="mt-density-2 block font-medium text-warning-soft-foreground">
+              {retryFailure === "readback"
+                ? t("linkedCleanup.retryReadbackFailed")
+                : retryFailure === "source"
+                  ? t("linkedCleanup.retrySourceUnconfirmed")
+                  : t("linkedCleanup.retryFailed")}
+            </span>
+          ) : null}
+        </>
+      }
+      actionsLayout="inline"
+      actions={
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={busy}
+          loading={busy}
+          leftIcon={<RotateCw className="size-3.5" aria-hidden="true" />}
+          onClick={async () => {
+            busyRef.current = true
+            setBusy(true)
+            setRetryFailure(null)
+            try {
+              // Include tasks saved since the last poll. A failed refresh must
+              // still allow retrying known tasks, rechecked under their own locks.
+              const fresh = await readSnapshot().catch(() => null)
+              if (fresh) acceptSnapshot(fresh)
+              else if (!tasks.length) {
+                setRetryFailure("readback")
+                return
+              }
+              const retryTasks = fresh?.pending ?? tasks
+              attemptedIds.current = new Set(retryTasks.map((task) => task.id))
+              for (const task of retryTasks) {
+                try {
+                  await runLinkedChannelCleanup(task)
+                } catch {
+                  /* Keep pending work visible and surface retry failure below. */
+                }
+              }
+              if (retryTasks.length) acceptSnapshot(await readSnapshot())
+            } catch {
+              setRetryFailure("readback")
+            } finally {
+              // An in-flight poll may have excluded the tasks while retry held their locks.
+              refreshGeneration.current++
+              setBusy(false)
+              busyRef.current = false
+            }
+          }}
+        >
+          {busy ? t("linkedCleanup.retrying") : t("linkedCleanup.retry")}
+        </Button>
       }
     >
-      {unconfirmedCleanup ? (
-        <p>
-          {unconfirmedCleanup.revoked
-            ? t("linkedCleanup.revokedUnconfirmed")
-            : t("linkedCleanup.cleanupUnconfirmed")}
-        </p>
-      ) : !tasks.length && !retryFailure ? (
-        <p>{t("linkedCleanup.statusUnavailable")}</p>
+      {targetItems.length ? (
+        <ul className="mt-density-2 flex flex-wrap gap-1.5">
+          {targetItems.map((item) => (
+            <li
+              key={item.key}
+              className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-sm border border-border/70 bg-card px-2 py-0.5 text-xs leading-normal text-foreground"
+            >
+              <span className="shrink-0 text-2xs font-medium text-muted-foreground">
+                {item.siteLabel}
+              </span>
+              <span
+                aria-hidden="true"
+                className="h-2.5 w-px shrink-0 bg-border-strong"
+              />
+              <span className="truncate font-medium" title={item.name}>
+                {item.name}
+              </span>
+            </li>
+          ))}
+        </ul>
       ) : null}
-      {tasks.length > 0 ? (
-        <>
-          {!unconfirmedCleanup || hasUnconfirmedSource ? (
-            <p>{description}</p>
-          ) : null}
-          <ul className="my-density-2 text-sm">
-            {tasks.flatMap((task) =>
-              task.targets.map((target) => (
-                <li key={`${task.id}:${target.ref.resourceId}`}>
-                  {task.siteType} · {target.name}
-                </li>
-              )),
-            )}
-          </ul>
-        </>
-      ) : null}
-      {retryFailure && !busy ? (
-        <p className="mb-density-2 text-xs font-medium text-warning-soft-foreground">
-          {retryFailure === "readback"
-            ? t("linkedCleanup.retryReadbackFailed")
-            : retryFailure === "source"
-              ? t("linkedCleanup.retrySourceUnconfirmed")
-              : t("linkedCleanup.retryFailed")}
-        </p>
-      ) : null}
-      <Button
-        size="sm"
-        disabled={busy}
-        loading={busy}
-        onClick={async () => {
-          busyRef.current = true
-          setBusy(true)
-          setRetryFailure(null)
-          try {
-            // Include tasks saved since the last poll. A failed refresh must
-            // still allow retrying known tasks, rechecked under their own locks.
-            const fresh = await readSnapshot().catch(() => null)
-            if (fresh) acceptSnapshot(fresh)
-            else if (!tasks.length) {
-              setRetryFailure("readback")
-              return
-            }
-            const retryTasks = fresh?.pending ?? tasks
-            attemptedIds.current = new Set(retryTasks.map((task) => task.id))
-            for (const task of retryTasks) {
-              try {
-                await runLinkedChannelCleanup(task)
-              } catch {
-                /* Keep pending work visible and surface retry failure below. */
-              }
-            }
-            if (retryTasks.length) acceptSnapshot(await readSnapshot())
-          } catch {
-            setRetryFailure("readback")
-          } finally {
-            // An in-flight poll may have excluded the tasks while retry held their locks.
-            refreshGeneration.current++
-            setBusy(false)
-            busyRef.current = false
-          }
-        }}
-      >
-        {busy ? t("linkedCleanup.retrying") : t("linkedCleanup.retry")}
-      </Button>
-    </Alert>
+    </Notice>
   )
 }

@@ -33,6 +33,7 @@ test("account Responses recovery follows the failed model and runtime key", asyn
   extensionDir,
 }) => {
   const baseUrl = "https://responses-account.example.test"
+  const message = "本站已停用 Chat，请改用 Responses"
   await stubLlmMetadataIndex(context)
   await forceExtensionLanguage(page, "en")
   await stubNewApiSiteRoutes(context, {
@@ -47,7 +48,7 @@ test("account Responses recovery follows the failed model and runtime key", asyn
     requests.push(new URL(route.request().url()).pathname)
     return route.fulfill({
       status: 400,
-      json: { error: { message: exclusive } },
+      json: { error: { message } },
     })
   })
   await seedStoredAccounts(await getServiceWorker(context), [
@@ -88,7 +89,7 @@ test("account Responses recovery follows the failed model and runtime key", asyn
     await expect(probe.locator("[data-verification-summary]")).toContainText(
       en.verifyDialog.status.pending,
     )
-    const diagnostic = page.getByRole("alert").filter({ hasText: exclusive })
+    const diagnostic = page.getByRole("alert").filter({ hasText: message })
     await expect(diagnostic).toBeVisible()
     await expect(diagnostic).toContainText(
       en.verifyDialog.history.previousTargetError,
@@ -131,6 +132,9 @@ for (const [scenario, language, width, theme] of [
   ["normal", "en", 1440, "light"],
   ["weak", "zh-CN", 1440, "dark"],
   ["models", "en", 1440, "light"],
+  ["disabled-desktop", "zh-CN", 1440, "light"],
+  ["disabled-narrow", "en", 390, "dark"],
+  ["disabled-code", "en", 1440, "light"],
 ] as const)
   test(
     "Responses recovery " + scenario,
@@ -138,12 +142,22 @@ for (const [scenario, language, width, theme] of [
       const copy = (language === "en" ? en : zh).verifyDialog
       const baseUrl = "https://responses.example.test"
       const requests: string[] = []
+      const offersRecovery =
+        scenario === "desktop" ||
+        scenario === "narrow" ||
+        scenario.startsWith("disabled-")
       const message =
         scenario === "normal"
           ? "Invalid request: unsupported parameter 'temperature'"
           : scenario === "weak"
             ? "Invalid JSON schema for parameter 'response_format'. Note: /v1/responses uses 'text.format'."
-            : exclusive
+            : scenario === "disabled-desktop"
+              ? "本站已停用 Chat，请改用 Responses"
+              : scenario === "disabled-narrow"
+                ? "Chat completions are disabled. Please use the Responses API instead."
+                : scenario === "disabled-code"
+                  ? "This endpoint is unavailable."
+                  : exclusive
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
       await page.emulateMedia({ reducedMotion: "reduce", colorScheme: theme })
       await forceExtensionLanguage(page, language)
@@ -166,7 +180,10 @@ for (const [scenario, language, width, theme] of [
             error: {
               type: "invalid_request_error",
               message,
-              code: "invalid_request",
+              code:
+                scenario === "disabled-code"
+                  ? "chat_completions_disabled"
+                  : "invalid_request",
             },
           },
         })
@@ -226,7 +243,7 @@ for (const [scenario, language, width, theme] of [
         name: copy.responsesOnly.switch,
         exact: true,
       })
-      if (scenario !== "desktop" && scenario !== "narrow") {
+      if (!offersRecovery) {
         await expect(change).toHaveCount(0)
         return
       }
@@ -276,7 +293,7 @@ for (const [scenario, language, width, theme] of [
         "/v1/chat/completions",
         "/v1/responses",
       ])
-      if (scenario === "desktop") {
+      if (scenario === "desktop" || scenario === "disabled-desktop") {
         await page.getByTestId(IDS.verifyDialogCloseButton).click()
         await page.getByTestId(IDS.verifyButton).click()
         await expect(

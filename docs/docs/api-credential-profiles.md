@@ -74,6 +74,8 @@ API Key 会以完整值保存在扩展的本地 Storage。列表里的遮罩只�
 
 ![添加 API 凭据](./static/image/api-credential-profile-create.png)
 
+新建凭据时，如果预填或输入的完整地址以 `/responses` 结尾（例如 `https://example.com/v1/responses`），扩展会预选 `OpenAI`。只有网关地址、`/v1` 或 `/models` 时，仍预选 `OpenAI-compatible`。从分组添加时，分组地址只用来填入 `Base URL`。手动选择 API 类型后，修改地址不会覆盖你的选择。编辑已有凭据时保留原来的类型。
+
 如果你不确定选哪种，可以先按服务商文档选择；没有特别说明时，通常先尝试 `OpenAI Compatible`。如果你临时用另一种 API 类型做验证，界面会明确提示这只是本次验证的临时覆盖，不会改写已保存的凭证类型。
 
 ### 请求头覆盖

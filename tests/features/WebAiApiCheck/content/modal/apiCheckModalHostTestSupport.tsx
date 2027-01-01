@@ -10,6 +10,7 @@ import {
 import { ApiCheckModalHost } from "~/features/WebAiApiCheck/content/modal/ApiCheckModalHost"
 import { WEB_AI_API_CHECK_TEST_IDS } from "~/features/WebAiApiCheck/content/testIds"
 import toast from "~/lib/notify/content"
+import type { WebAiApiCheckBaseUrlSuggestion } from "~/services/verification/webAiApiCheck/baseUrlHistory"
 import {
   sendWebAiApiCheckMessage,
   WebAiApiCheckMessageTypes,
@@ -33,6 +34,21 @@ export function createDeferred<T>() {
     reject = promiseReject
   })
   return { promise, resolve, reject }
+}
+
+export function deferBaseUrlHistory(options?: { modelIds: string[] }) {
+  const history = createDeferred<{
+    success: true
+    suggestions: WebAiApiCheckBaseUrlSuggestion[]
+  }>()
+  vi.mocked(sendWebAiApiCheckMessage).mockImplementation(async (type) => {
+    if (type === WebAiApiCheckMessageTypes.GetBaseUrlHistorySuggestions)
+      return history.promise
+    if (options && type === WebAiApiCheckMessageTypes.FetchModels)
+      return { success: true, modelIds: options.modelIds }
+    return { success: false }
+  })
+  return history
 }
 
 /**
@@ -162,8 +178,12 @@ export const openModal = async (
   })
   await hostReady
 
+  await reopenModal({ ...defaultDetail, ...detailOverrides })
+}
+
+export const reopenModal = async (detail: ApiCheckOpenModalDetail) => {
   await act(async () => {
-    dispatchOpenApiCheckModal({ ...defaultDetail, ...detailOverrides })
+    dispatchOpenApiCheckModal(detail)
   })
   const user = userEvent.setup()
   const settings = screen.queryByRole("button", {

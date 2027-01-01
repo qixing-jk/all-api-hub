@@ -19,16 +19,20 @@ export type SaveProfileInput = {
   telemetryConfig?: ApiCredentialTelemetryConfig
 }
 
+export type ApiCredentialProfileAddPrefill = {
+  name?: string
+  baseUrl?: string
+  /** A group contains a normalized root, even when its path ends in /responses. */
+  isGroupBaseUrl?: boolean
+  apiKeyCreateUrl?: string
+  apiKeyCreateHint?: string
+}
+
 export interface ApiCredentialProfileDialogProps {
   isOpen: boolean
   onClose: () => void
   profile?: ApiCredentialProfile | null
-  addPrefill?: {
-    name?: string
-    baseUrl?: string
-    apiKeyCreateUrl?: string
-    apiKeyCreateHint?: string
-  } | null
+  addPrefill?: ApiCredentialProfileAddPrefill | null
   tags: Tag[]
   createTag: (name: string) => Promise<Tag>
   renameTag: (tagId: string, name: string) => Promise<Tag>
