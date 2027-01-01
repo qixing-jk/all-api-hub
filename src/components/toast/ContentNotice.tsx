@@ -3,6 +3,7 @@ import type { ComponentProps, ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
 import { Button } from "~/components/ui/button"
+import { DevIdentityBadge } from "~/entrypoints/content/shared/DevIdentityBadge"
 import { cn } from "~/lib/utils"
 
 /** Contextual notice for injected pages; leaves page focus untouched. */
@@ -33,22 +34,25 @@ export function ContentNotice({
       {...props}
       aria-label={title}
       className={cn(
-        "border-border bg-background text-foreground ring-border/50 pointer-events-auto min-w-0 overflow-hidden rounded-xl border text-sm break-words shadow-lg ring-1",
+        "pointer-events-auto min-w-0 overflow-hidden rounded-xl border border-border bg-background text-sm break-words text-foreground shadow-lg ring-1 ring-border/50",
         className,
       )}
     >
-      <header className="border-border/50 flex min-w-0 items-center gap-2 border-b px-4 py-2">
+      <header className="flex min-w-0 items-center gap-2 border-b border-border/50 px-4 py-2">
         <Icon
           aria-hidden="true"
           className={cn(
-            "text-link size-4 shrink-0",
+            "size-4 shrink-0 text-link",
             iconClassName,
             props["aria-busy"] && "animate-spin motion-reduce:animate-none",
           )}
         />
-        <h3 className="min-w-0 flex-1 text-sm leading-snug font-semibold">
-          <span id={titleId}>{title}</span>
-        </h3>
+        <div data-slot="notice-title-group" className="min-w-0 flex-1">
+          <h3 className="min-w-0 text-sm leading-snug font-semibold">
+            <span id={titleId}>{title}</span>
+          </h3>
+          <DevIdentityBadge className="mt-1 max-w-full" />
+        </div>
         {onClose && (
           <Button
             type="button"
@@ -56,7 +60,7 @@ export function ContentNotice({
             size="icon-xs"
             analyticsAction={closeAnalyticsAction}
             aria-label={t("common:actions.close")}
-            className="text-muted-foreground hover:text-foreground shrink-0"
+            className="shrink-0 text-muted-foreground hover:text-foreground"
             onClick={(event) => {
               event.stopPropagation()
               onClose()
@@ -68,12 +72,12 @@ export function ContentNotice({
       </header>
       <div
         data-slot="notice-body"
-        className="text-secondary-foreground flex min-w-0 flex-col gap-3 px-4 py-3"
+        className="flex min-w-0 flex-col gap-3 px-4 py-3 text-secondary-foreground"
       >
         {children}
       </div>
       {actions && (
-        <footer className="border-border/50 flex flex-wrap items-center justify-end gap-2 border-t px-4 pt-2 pb-3">
+        <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-border/50 px-4 pt-2 pb-3">
           {actions}
         </footer>
       )}
@@ -98,7 +102,7 @@ export function ContentNoticeAction({
           ? "h-auto min-h-0 max-w-full p-0 text-left whitespace-normal"
           : "min-h-7 max-w-full px-2 py-1 text-xs leading-4 shadow-none",
         variant === "secondary" &&
-          "border-border hover:bg-muted bg-transparent",
+          "border-border bg-transparent hover:bg-muted",
         className,
       )}
     />

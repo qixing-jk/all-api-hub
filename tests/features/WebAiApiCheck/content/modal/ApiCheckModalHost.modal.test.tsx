@@ -8,7 +8,7 @@ import {
   within,
 } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
   API_CHECK_MODAL_CLOSE_REASONS,
@@ -30,6 +30,11 @@ import {
   sendWebAiApiCheckMessage,
   WebAiApiCheckMessageTypes,
 } from "~/services/verification/webAiApiCheck/messaging"
+import { EMPTY_DEV_IDENTITY } from "~/utils/core/devIdentity"
+import {
+  buildDevIdentity,
+  DEV_IDENTITY_FIXTURE_PATH_TAIL,
+} from "~~/tests/test-utils/devIdentityFixtures"
 import { render } from "~~/tests/test-utils/render"
 
 import {
@@ -46,8 +51,34 @@ import {
   setupApiCheckModalHostTest,
 } from "./apiCheckModalHostTestSupport"
 
+const { getDevIdentityMock } = vi.hoisted(() => ({
+  getDevIdentityMock: vi.fn(),
+}))
+
+vi.mock("~/utils/browser/extensionIdentity", () => ({
+  getDevIdentity: (...args: unknown[]) => getDevIdentityMock(...args),
+}))
+
 describe("ApiCheckModalHost", () => {
   setupApiCheckModalHostTest()
+
+  beforeEach(() => {
+    getDevIdentityMock.mockReturnValue(EMPTY_DEV_IDENTITY)
+  })
+
+  it("shows the development identity in the API test panel", async () => {
+    getDevIdentityMock.mockReturnValue(buildDevIdentity())
+
+    await openModal()
+
+    const badges = screen.getAllByTestId("dev-identity-badge")
+    expect(badges).toHaveLength(2)
+    for (const badge of badges) {
+      expect(badge).toHaveTextContent(DEV_IDENTITY_FIXTURE_PATH_TAIL)
+    }
+    expect(badges[0]).toHaveClass("max-sm:hidden")
+    expect(badges[1]).toHaveClass("sm:hidden", "mr-auto")
+  })
 
   it("keeps model actions inside the dropdown rather than the footer", async () => {
     await openModal({
@@ -94,6 +125,9 @@ describe("ApiCheckModalHost", () => {
       within(dialog).getByRole("button", { name: "common:actions.close" }),
     ).toBeEnabled()
     expect(dialog).toHaveAccessibleName("webAiApiCheck:modal.title")
+    expect(
+      within(dialog).queryByTestId("dev-identity-badge"),
+    ).not.toBeInTheDocument()
   })
 
   it("opens with empty inputs for manual trigger without selection", async () => {
