@@ -1,0 +1,761 @@
+{
+  "revision": "8f22594cb51a4e320c728cc6387bcfe493128205",
+  "packageVersion": "4.17.0",
+  "units": "timing marks, request spans, service timings and virtual-clock results are milliseconds; cpu.* TaskDuration, ScriptDuration and LayoutDuration are seconds; cpu.* Nodes are counts",
+  "ui": [
+    {
+      "prod": true,
+      "n": 12,
+      "sites": 1,
+      "grouped": false,
+      "version": "156.0.8078.4",
+      "marks": {
+        "click": 4782,
+        "preview": 16417,
+        "start": 17483,
+        "confirm": 18528,
+        "result": 44687
+      },
+      "counts": {
+        "setup GET /api/token/": 2,
+        "setup GET /api/channel/search": 1,
+        "preview GET /api/token/#": 12,
+        "preview GET /api/channel/search": 1,
+        "preview GET /v#/models": 12,
+        "execute GET /api/channel/": 24,
+        "execute POST /api/channel/": 12,
+        "execute GET /api/channel/#": 12
+      },
+      "channels": 12,
+      "unexpected": [],
+      "transport": "playwright-interception",
+      "spans": {
+        "preview": {
+          "firstRequest": 4865,
+          "lastRequest": 14232,
+          "lastFinished": null,
+          "requests": 25
+        },
+        "execute": {
+          "firstRequest": 20618,
+          "lastRequest": 42797,
+          "lastFinished": null,
+          "requests": 48
+        }
+      },
+      "artifact": "artifacts/ui-1798745546528/flow-manual-keys-to-New-API/events.json"
+    },
+    {
+      "prod": false,
+      "n": 1782,
+      "sites": 1,
+      "grouped": true,
+      "version": "156.0.8078.4",
+      "marks": {
+        "click": 4496,
+        "preview": 43729,
+        "start": 143998,
+        "confirm": 155331
+      },
+      "counts": {
+        "setup GET /api/token/": 2,
+        "setup GET /api/channel/search": 1,
+        "preview GET /api/token/#": 1782,
+        "preview GET /api/channel/search": 1,
+        "preview GET /v#/models": 1782
+      },
+      "cpu": {
+        "beforePreview": {
+          "Nodes": 908,
+          "LayoutDuration": 0.016415,
+          "ScriptDuration": 0.912994,
+          "TaskDuration": 1.248852
+        },
+        "afterPreview": {
+          "Nodes": 134616,
+          "LayoutDuration": 0.366495,
+          "ScriptDuration": 25.098892,
+          "TaskDuration": 36.039406
+        },
+        "beforeExecute": {
+          "Nodes": 140078,
+          "LayoutDuration": 0.39397,
+          "ScriptDuration": 37.312433,
+          "TaskDuration": 58.316235
+        }
+      },
+      "channels": 0,
+      "unexpected": [],
+      "browserErrors": [],
+      "transport": "playwright-interception",
+      "spans": {
+        "preview": {
+          "firstRequest": 7022,
+          "lastRequest": 29194,
+          "lastFinished": 29196,
+          "requests": 3565
+        },
+        "execute": {
+          "lastFinished": null,
+          "requests": 0
+        }
+      },
+      "artifact": "artifacts/ui-1798745758428/flow-manual-keys-to-New-API/events.json"
+    },
+    {
+      "prod": false,
+      "n": 1782,
+      "sites": 18,
+      "grouped": true,
+      "version": "156.0.8078.4",
+      "marks": {
+        "click": 8811,
+        "preview": 51508,
+        "start": 60459,
+        "confirm": 67725,
+        "result": 81109
+      },
+      "counts": {
+        "setup GET /api/token/": 36,
+        "setup GET /api/channel/search": 3,
+        "preview GET /api/token/#": 1782,
+        "preview GET /api/channel/search": 33,
+        "preview GET /v#/models": 1782,
+        "execute GET /api/channel/": 36,
+        "execute POST /api/channel/": 18,
+        "execute GET /api/channel/#": 18
+      },
+      "cpu": {
+        "beforePreview": {
+          "Nodes": 1289,
+          "LayoutDuration": 0.023641,
+          "ScriptDuration": 1.280871,
+          "TaskDuration": 1.844243
+        },
+        "afterPreview": {
+          "Nodes": 134990,
+          "LayoutDuration": 0.346346,
+          "ScriptDuration": 28.749038,
+          "TaskDuration": 38.622178
+        },
+        "beforeExecute": {
+          "Nodes": 142741,
+          "LayoutDuration": 0.383568,
+          "ScriptDuration": 38.61051,
+          "TaskDuration": 54.775896
+        },
+        "afterExecute": {
+          "Nodes": 146353,
+          "LayoutDuration": 0.564033,
+          "ScriptDuration": 42.674988,
+          "TaskDuration": 68.035391
+        }
+      },
+      "channels": 18,
+      "unexpected": [],
+      "browserErrors": [],
+      "transport": "playwright-interception",
+      "spans": {
+        "preview": {
+          "firstRequest": 11977,
+          "lastRequest": 38610,
+          "lastFinished": 38614,
+          "requests": 3597
+        },
+        "execute": {
+          "firstRequest": 74250,
+          "lastRequest": 78107,
+          "lastFinished": 78110,
+          "requests": 72
+        }
+      },
+      "artifact": "artifacts/ui-1798746111540/flow-manual-keys-to-New-API/events.json"
+    },
+    {
+      "prod": false,
+      "n": 1782,
+      "sites": 1,
+      "grouped": false,
+      "version": "156.0.8078.4",
+      "marks": {
+        "click": 5460,
+        "preview": 37266,
+        "start": 38905,
+        "confirm": 65676,
+        "post200": 119871,
+        "post400": 141143,
+        "post600": 185056,
+        "post800": 229758,
+        "post1000": 300536,
+        "post1200": 414190
+      },
+      "counts": {
+        "setup GET /api/token/": 2,
+        "setup GET /api/channel/search": 1,
+        "preview GET /api/token/#": 1782,
+        "preview GET /api/channel/search": 1,
+        "preview GET /v#/models": 1782,
+        "execute GET /api/channel/": 18104,
+        "execute POST /api/channel/": 1297,
+        "execute GET /api/channel/#": 1296
+      },
+      "cpu": {
+        "beforePreview": {
+          "Nodes": 889,
+          "LayoutDuration": 0.015118,
+          "ScriptDuration": 0.851155,
+          "TaskDuration": 1.162906
+        },
+        "afterPreview": {
+          "Nodes": 134620,
+          "LayoutDuration": 0.293762,
+          "ScriptDuration": 20.828837,
+          "TaskDuration": 30.326838
+        },
+        "beforeExecute": {
+          "Nodes": 132865,
+          "LayoutDuration": 0.294641,
+          "ScriptDuration": 23.848252,
+          "TaskDuration": 35.445995
+        }
+      },
+      "channels": 1297,
+      "posted": 1297,
+      "unexpected": [],
+      "browserErrors": [],
+      "transport": "playwright-interception",
+      "spans": {
+        "preview": {
+          "firstRequest": 7759,
+          "lastRequest": 24855,
+          "lastFinished": 24857,
+          "requests": 3565
+        },
+        "execute": {
+          "firstRequest": 100694,
+          "lastRequest": 459579,
+          "lastFinished": 459585,
+          "requests": 20697
+        }
+      },
+      "artifact": "artifacts/ui-1798746217899/flow-manual-keys-to-New-API/events.json"
+    },
+    {
+      "prod": false,
+      "n": 1782,
+      "sites": 1,
+      "grouped": false,
+      "version": "156.0.8078.4",
+      "marks": {
+        "click": 3714,
+        "preview": 31868,
+        "start": 32434,
+        "confirm": 44896,
+        "post200": 90700,
+        "post400": 119162,
+        "post600": 150214,
+        "post800": 188019,
+        "post1000": 247768,
+        "post1200": 320128,
+        "post1400": 446778,
+        "post1600": 545628,
+        "result": 669541
+      },
+      "counts": {
+        "setup GET /api/token/": 2,
+        "setup GET /api/channel/search": 1,
+        "preview GET /api/token/#": 1782,
+        "preview GET /api/channel/search": 1,
+        "preview GET /v#/models": 1782,
+        "execute GET /api/channel/": 33535,
+        "execute POST /api/channel/": 1782,
+        "execute GET /api/channel/#": 1782
+      },
+      "cpu": {
+        "beforePreview": {
+          "Nodes": 881,
+          "LayoutDuration": 0.014298,
+          "ScriptDuration": 0.843186,
+          "TaskDuration": 1.138452
+        },
+        "afterPreview": {
+          "Nodes": 134618,
+          "LayoutDuration": 0.206523,
+          "ScriptDuration": 17.845319,
+          "TaskDuration": 25.812068
+        },
+        "beforeExecute": {
+          "Nodes": 132865,
+          "LayoutDuration": 0.207546,
+          "ScriptDuration": 19.653768,
+          "TaskDuration": 29.100876
+        },
+        "afterExecute": {
+          "Nodes": 122184,
+          "LayoutDuration": 0.410266,
+          "ScriptDuration": 38.324461,
+          "TaskDuration": 506.70874
+        }
+      },
+      "channels": 1782,
+      "posted": 1782,
+      "unexpected": [],
+      "browserErrors": [],
+      "transport": "loopback-http",
+      "spans": {
+        "preview": {
+          "firstRequest": 5587,
+          "lastRequest": 21318,
+          "lastFinished": 21320,
+          "requests": 3565
+        },
+        "execute": {
+          "firstRequest": 77991,
+          "lastRequest": 663783,
+          "lastFinished": 663783,
+          "requests": 37099
+        }
+      },
+      "artifact": "artifacts/ui-1798746736231/http-flow-local-HTTP-manual-keys-to-New-API/events.json"
+    }
+  ],
+  "service": [
+    {
+      "phase": "preview",
+      "n": 1782,
+      "sites": 1,
+      "counts": {
+        "search": 1,
+        "models": 1782
+      },
+      "ms": {
+        "search": 1.0938999999998487,
+        "models": 34.08029999999417
+      },
+      "rows": 0,
+      "first": 20.69210000000021,
+      "last": 885.7712999999999,
+      "total": 918.5176999999999,
+      "trace": [
+        "search",
+        "models",
+        "models",
+        "models",
+        "models",
+        "models",
+        "models",
+        "models",
+        "models",
+        "models",
+        "models",
+        "models"
+      ],
+      "unexpected": [],
+      "ready": 1782,
+      "blocked": 0
+    },
+    {
+      "phase": "grouped",
+      "n": 1782,
+      "sites": 1,
+      "counts": {
+        "lists": 2,
+        "create": 1,
+        "detail": 1
+      },
+      "ms": {
+        "lists": 0.24809999999979482,
+        "create": 0.3580000000001746,
+        "detail": 0.08799999999973807
+      },
+      "rows": 1,
+      "first": 50.181800000000294,
+      "last": 54.614700000000084,
+      "total": 56.5618000000004,
+      "trace": ["lists", "create", "lists", "detail"],
+      "unexpected": [],
+      "created": 1782,
+      "failed": 0,
+      "uncertain": 0,
+      "units": 1
+    },
+    {
+      "phase": "independent",
+      "n": 1782,
+      "sites": 1,
+      "counts": {
+        "lists": 33535,
+        "create": 1782,
+        "detail": 1782
+      },
+      "ms": {
+        "lists": 3667.0791999999237,
+        "create": 51.83740000000398,
+        "detail": 35.6216999999433
+      },
+      "rows": 3175524,
+      "first": 48.40970000000016,
+      "last": 11457.337,
+      "total": 11458.537400000001,
+      "trace": [
+        "lists",
+        "create",
+        "lists",
+        "detail",
+        "lists",
+        "create",
+        "lists",
+        "detail",
+        "lists",
+        "create",
+        "lists",
+        "detail"
+      ],
+      "unexpected": [],
+      "created": 1782,
+      "failed": 0,
+      "uncertain": 0,
+      "units": 1782
+    },
+    {
+      "phase": "preview",
+      "n": 1782,
+      "sites": 18,
+      "counts": {
+        "search": 18,
+        "models": 1782
+      },
+      "ms": {
+        "search": 0.21010000000205764,
+        "models": 26.135899999972025
+      },
+      "rows": 0,
+      "first": 7.828499999999622,
+      "last": 830.1034999999993,
+      "total": 859.8269999999993,
+      "trace": [
+        "search",
+        "search",
+        "search",
+        "search",
+        "models",
+        "models",
+        "models",
+        "models",
+        "search",
+        "search",
+        "search",
+        "search"
+      ],
+      "unexpected": [],
+      "ready": 1782,
+      "blocked": 0
+    },
+    {
+      "phase": "grouped",
+      "n": 1782,
+      "sites": 18,
+      "counts": {
+        "lists": 36,
+        "create": 18,
+        "detail": 18
+      },
+      "ms": {
+        "lists": 1.0925000000024738,
+        "create": 0.4543000000012398,
+        "detail": 0.23889999999664724
+      },
+      "rows": 324,
+      "first": 39.263200000001234,
+      "last": 55.75250000000233,
+      "total": 56.34710000000268,
+      "trace": [
+        "lists",
+        "create",
+        "lists",
+        "detail",
+        "lists",
+        "create",
+        "lists",
+        "detail",
+        "lists",
+        "create",
+        "lists",
+        "detail"
+      ],
+      "unexpected": [],
+      "created": 1782,
+      "failed": 0,
+      "uncertain": 0,
+      "units": 18
+    },
+    {
+      "phase": "independent",
+      "n": 1782,
+      "sites": 18,
+      "counts": {
+        "lists": 33535,
+        "create": 1782,
+        "detail": 1782
+      },
+      "ms": {
+        "lists": 3579.6347999998907,
+        "create": 44.11379999994824,
+        "detail": 33.28670000001148
+      },
+      "rows": 3175524,
+      "first": 48.77729999999792,
+      "last": 10681.1021,
+      "total": 10682.7278,
+      "trace": [
+        "lists",
+        "create",
+        "lists",
+        "detail",
+        "lists",
+        "create",
+        "lists",
+        "detail",
+        "lists",
+        "create",
+        "lists",
+        "detail"
+      ],
+      "unexpected": [],
+      "created": 1782,
+      "failed": 0,
+      "uncertain": 0,
+      "units": 1782
+    },
+    {
+      "phase": "preview",
+      "n": 1782,
+      "sites": 1,
+      "provider": true,
+      "reveal": true,
+      "counts": {
+        "sourceDetail": 1782,
+        "reveal": 1782,
+        "search": 1,
+        "models": 1782
+      },
+      "ms": {
+        "sourceDetail": 34.21340000003693,
+        "reveal": 23.040299999960553,
+        "search": 0.14840000000003783,
+        "models": 21.823100000045088
+      },
+      "rows": 0,
+      "first": 133.7472999999991,
+      "last": 1579.3242999999984,
+      "total": 1602.1005999999998,
+      "trace": [
+        "sourceDetail",
+        "sourceDetail",
+        "sourceDetail",
+        "sourceDetail",
+        "reveal",
+        "reveal",
+        "reveal",
+        "reveal",
+        "search",
+        "models",
+        "models",
+        "models"
+      ],
+      "unexpected": [],
+      "ready": 1782,
+      "blocked": 0
+    },
+    {
+      "phase": "preview",
+      "n": 1782,
+      "sites": 1,
+      "provider": true,
+      "reveal": true,
+      "counts": {
+        "sourceDetail": 1782,
+        "reveal": 1782,
+        "search": 1,
+        "models": 1782
+      },
+      "ms": {
+        "sourceDetail": 40.314599999990605,
+        "reveal": 24.90320000000429,
+        "search": 0.16129999999975553,
+        "models": 24.166199999999662
+      },
+      "rows": 0,
+      "first": 55.18260000000009,
+      "last": 1583.8756000000003,
+      "total": 1609.6859000000004,
+      "trace": [
+        "sourceDetail",
+        "sourceDetail",
+        "sourceDetail",
+        "sourceDetail",
+        "reveal",
+        "reveal",
+        "reveal",
+        "reveal",
+        "search",
+        "models",
+        "models",
+        "models"
+      ],
+      "unexpected": [],
+      "ready": 1782,
+      "blocked": 0
+    },
+    {
+      "phase": "preview",
+      "n": 1782,
+      "sites": 18,
+      "provider": true,
+      "reveal": true,
+      "counts": {
+        "sourceDetail": 1782,
+        "reveal": 1782,
+        "search": 18,
+        "models": 1782
+      },
+      "ms": {
+        "sourceDetail": 32.98449999998775,
+        "reveal": 20.7259999999751,
+        "search": 0.2371000000002823,
+        "models": 24.319600000010723
+      },
+      "rows": 0,
+      "first": 1.515599999999722,
+      "last": 1459.0411999999997,
+      "total": 1486.7861000000003,
+      "trace": [
+        "sourceDetail",
+        "sourceDetail",
+        "sourceDetail",
+        "sourceDetail",
+        "reveal",
+        "reveal",
+        "reveal",
+        "reveal",
+        "search",
+        "search",
+        "search",
+        "search"
+      ],
+      "unexpected": [],
+      "ready": 1782,
+      "blocked": 0
+    }
+  ],
+  "virtualClock": [
+    {
+      "sites": 1,
+      "interleave": false,
+      "latency": 50,
+      "reveal": false,
+      "calls": 3565,
+      "first": 150,
+      "elapsed": 1975606
+    },
+    {
+      "sites": 1,
+      "interleave": false,
+      "latency": 50,
+      "reveal": true,
+      "calls": 5347,
+      "first": 606,
+      "elapsed": 2965606
+    },
+    {
+      "sites": 1,
+      "interleave": false,
+      "latency": 250,
+      "reveal": false,
+      "calls": 3565,
+      "first": 750,
+      "elapsed": 1975806
+    },
+    {
+      "sites": 1,
+      "interleave": false,
+      "latency": 250,
+      "reveal": true,
+      "calls": 5347,
+      "first": 1250,
+      "elapsed": 2965806
+    },
+    {
+      "sites": 18,
+      "interleave": false,
+      "latency": 50,
+      "reveal": false,
+      "calls": 3582,
+      "first": 150,
+      "elapsed": 1862023
+    },
+    {
+      "sites": 18,
+      "interleave": false,
+      "latency": 50,
+      "reveal": true,
+      "calls": 5364,
+      "first": 606,
+      "elapsed": 2823684
+    },
+    {
+      "sites": 18,
+      "interleave": false,
+      "latency": 250,
+      "reveal": false,
+      "calls": 3582,
+      "first": 750,
+      "elapsed": 1865067
+    },
+    {
+      "sites": 18,
+      "interleave": false,
+      "latency": 250,
+      "reveal": true,
+      "calls": 5364,
+      "first": 1250,
+      "elapsed": 2827284
+    },
+    {
+      "sites": 18,
+      "interleave": true,
+      "latency": 50,
+      "reveal": false,
+      "calls": 3582,
+      "first": 150,
+      "elapsed": 110190
+    },
+    {
+      "sites": 18,
+      "interleave": true,
+      "latency": 50,
+      "reveal": true,
+      "calls": 5364,
+      "first": 200,
+      "elapsed": 164934
+    },
+    {
+      "sites": 18,
+      "interleave": true,
+      "latency": 250,
+      "reveal": false,
+      "calls": 3582,
+      "first": 750,
+      "elapsed": 226195
+    },
+    {
+      "sites": 18,
+      "interleave": true,
+      "latency": 250,
+      "reveal": true,
+      "calls": 5364,
+      "first": 1000,
+      "elapsed": 336751
+    }
+  ]
+}

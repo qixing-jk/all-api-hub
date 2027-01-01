@@ -413,13 +413,12 @@ export default function ModelList(props: {
   const handleToggleFavorite = useCallback(
     async (item: CalculatedModelItem) => {
       const modelId = item.model.model_name
-      if (favoriteIds.has(identity(modelId))) {
-        await removeFavorite(modelId)
-        return
-      }
-      await saveFavorite(favoriteFromModel(item))
+      const saved = favoriteIds.has(identity(modelId))
+        ? await removeFavorite(modelId)
+        : await saveFavorite(favoriteFromModel(item))
+      if (!saved) toast.error(t("favorites.saveFailed"))
     },
-    [favoriteIds, identity, removeFavorite, saveFavorite],
+    [favoriteIds, identity, removeFavorite, saveFavorite, t],
   )
 
   const favoriteOffers = useCachedFavoriteModels(

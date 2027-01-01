@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { Storage } from "@plasmohq/storage"
 
+import { ThemeAwareToaster } from "~/components/ThemeAwareToaster"
 import { NotificationMessage } from "~/components/toast/NotificationMessage"
 import { MODEL_LIST_ACCOUNT_ERROR_TYPES } from "~/features/ModelList/catalog/modelDataStates"
 import {
@@ -25,6 +26,7 @@ import { BATCH_VERIFY_ROW_STATUSES } from "~/features/ModelList/verification/bat
 import commonResource from "~/locales/en/common.json"
 import modelListResource from "~/locales/en/modelList.json"
 import uiResource from "~/locales/en/ui.json"
+import zhCnModelListResource from "~/locales/zh-CN/modelList.json"
 import {
   MODEL_LIST_PREFERENCES_STORAGE_KEY,
   MODEL_LIST_WORKBENCH_STORAGE_KEY,
@@ -34,6 +36,10 @@ import { readFavoriteModelIds } from "~/services/modelList/preferences"
 import { MODEL_UNAVAILABLE_PRICE_REASONS } from "~/services/modelList/pricingModel"
 import { modelListWorkbench } from "~/services/modelList/workbench"
 import { QUOTE_STATUSES } from "~/services/modelPricing/pricingConstants"
+import {
+  createModelIdentityIndex,
+  resolveComparableModelIdentity,
+} from "~/services/models/modelMetadata/modelIdentityIndex"
 import { MODEL_VENDOR_FILTER_VALUES } from "~/services/models/modelVendor"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
 import { testI18n } from "~~/tests/test-utils/i18n"
@@ -44,6 +50,13 @@ import { renderModelList as render } from "~~/tests/test-utils/renderModelList"
 testI18n.addResourceBundle("en", "common", commonResource, true, true)
 testI18n.addResourceBundle("en", "ui", uiResource, true, true)
 testI18n.addResourceBundle("en", "modelList", modelListResource, true, true)
+testI18n.addResourceBundle(
+  "zh-CN",
+  "modelList",
+  zhCnModelListResource,
+  true,
+  true,
+)
 function deferred<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void
   const promise = new Promise<T>((next) => {
@@ -264,6 +277,7 @@ vi.mock("~/features/ModelList/presentation/ModelDisplay", () => ({
   ModelDisplay: memo(
     ({
       models,
+      favoriteModelIds,
       onVerifyModel,
       onToggleFavorite,
       onModelGroupChange,
@@ -272,6 +286,7 @@ vi.mock("~/features/ModelList/presentation/ModelDisplay", () => ({
       duplicateAccountNames,
     }: {
       models?: CalculatedModelItem[]
+      favoriteModelIds?: ReadonlySet<string>
       onVerifyModel?: (...args: any[]) => void
       onToggleFavorite?: (item: CalculatedModelItem) => Promise<void>
       onModelGroupChange?: (key: string, group: string | undefined) => void
@@ -279,6 +294,7 @@ vi.mock("~/features/ModelList/presentation/ModelDisplay", () => ({
       handleGroupClick: (group: string) => void
       duplicateAccountNames?: ReadonlySet<string>
     }) => {
+      const firstModel = models?.[0]
       modelDisplayRenderSpy()
       const navigation = usePricingScenarioNavigation()
       return (
@@ -308,9 +324,12 @@ vi.mock("~/features/ModelList/presentation/ModelDisplay", () => ({
           </button>
           <button
             type="button"
+            aria-pressed={Boolean(
+              firstModel?.comparableModelIdentity &&
+              favoriteModelIds?.has(firstModel.comparableModelIdentity.key),
+            )}
             onClick={() => {
-              const item = models?.[0]
-              if (item) void onToggleFavorite?.(item)
+              if (firstModel) void onToggleFavorite?.(firstModel)
             }}
           >
             toggle-model-favorite
@@ -927,33 +946,89 @@ describe("ModelList", () => {
     },
   )
 
-  it("adds and removes the displayed model with its favorite toggle", async () => {
-    const user = userEvent.setup()
-    const fixture = createModelListData()
-    const model = withKnownGroupContexts({
-      model: { model_name: "gpt-test" },
-      source: ACCOUNT_SOURCE,
-      calculatedPrice: {},
-    })
-    mockUseModelListData.mockReturnValue({
-      ...fixture,
-      filteredModels: [model],
-    })
-    render(<ModelList />)
+  it.each([
+    ["en", "add", modelListResource.favorites.saveFailed],
+    ["en", "remove", modelListResource.favorites.saveFailed],
+    ["zh-CN", "add", zhCnModelListResource.favorites.saveFailed],
+    ["zh-CN", "remove", zhCnModelListResource.favorites.saveFailed],
+  ] as const)(
+    "shows localized feedback in %s when favorite %s fails and permits retry",
+    async (language, operation, errorMessage) => {
+      const { default: notify } =
+        await vi.importActual<typeof import("~/lib/notify")>("~/lib/notify")
+      const languageBefore = testI18n.language
+      const user = userEvent.setup()
+      const initiallyFavorite = operation === "remove"
+      const model = withKnownGroupContexts({
+        model: { model_name: "gpt-test" },
+        comparableModelIdentity: resolveComparableModelIdentity(
+          createModelIdentityIndex([]),
+          "gpt-test",
+        ),
+        source: ACCOUNT_SOURCE,
+        calculatedPrice: {},
+      })
+      mockUseModelListData.mockReturnValue({
+        ...createModelListData(),
+        filteredModels: [model],
+      })
+      const write = vi.spyOn(
+        modelListWorkbench,
+        initiallyFavorite ? "removeFavorite" : "saveFavorite",
+      )
+      const toggle = () =>
+        screen.getByRole("button", { name: "toggle-model-favorite" })
+      const favoriteIds = async () =>
+        (await modelListWorkbench.read()).favorites.map(({ id }) => id)
+      const expectFavorite = async (isFavorite: boolean) => {
+        await waitFor(() =>
+          expect(toggle()).toHaveAttribute("aria-pressed", String(isFavorite)),
+        )
+        expect(await favoriteIds()).toEqual(isFavorite ? ["gpt-test"] : [])
+      }
+      const measureToast = vi
+        .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+        .mockReturnValue(new DOMRect(0, 0, 320, 48))
+      let unmount: (() => void) | undefined
 
-    await user.click(
-      screen.getByRole("button", { name: "toggle-model-favorite" }),
-    )
-    await waitFor(async () =>
-      expect((await modelListWorkbench.read()).favorites).toHaveLength(1),
-    )
-    await user.click(
-      screen.getByRole("button", { name: "toggle-model-favorite" }),
-    )
-    await waitFor(async () =>
-      expect((await modelListWorkbench.read()).favorites).toEqual([]),
-    )
-  })
+      try {
+        await testI18n.changeLanguage(language)
+        if (initiallyFavorite) {
+          await modelListWorkbench.saveFavorite({
+            id: "gpt-test",
+            name: "GPT Test",
+          })
+        }
+        toastErrorMock.mockImplementation(notify.error)
+        unmount = render(
+          <>
+            <ModelList />
+            <ThemeAwareToaster />
+          </>,
+        ).unmount
+        await expectFavorite(initiallyFavorite)
+
+        write.mockRejectedValueOnce(new Error("storage unavailable"))
+        await user.click(toggle())
+        expect(await screen.findByText(errorMessage)).toBeVisible()
+        await expectFavorite(initiallyFavorite)
+        act(() => notify.remove())
+
+        await user.click(toggle())
+        await expectFavorite(!initiallyFavorite)
+        expect(toastErrorMock).toHaveBeenCalledTimes(1)
+        expect(screen.queryByText(errorMessage)).not.toBeInTheDocument()
+      } finally {
+        unmount?.()
+        notify.remove()
+        toastErrorMock.mockReset()
+        measureToast.mockRestore()
+        write.mockRestore()
+        await modelListWorkbench.removeFavorite("gpt-test")
+        await testI18n.changeLanguage(languageBefore)
+      }
+    },
+  )
 
   it("locates a saved favorite in the catalog and clears the location", async () => {
     const user = userEvent.setup()
