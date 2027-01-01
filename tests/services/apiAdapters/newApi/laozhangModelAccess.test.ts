@@ -9,6 +9,7 @@ import {
   selectRuntimeKeysForModelAction,
 } from "~/services/accounts/keys/accountRuntimeKeys"
 import { createNewApiAccountKeyResources } from "~/services/apiAdapters/newApi/keys/accountKeyResource"
+import { NEW_API_TOKEN_STATUS_VALUES } from "~/services/apiService/newApiFamily/tokenTypes"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { AuthTypeEnum } from "~/types"
 import { server } from "~~/tests/msw/server"
@@ -180,7 +181,9 @@ describe("LaoZhang model key candidates", () => {
     const [limitedKey] = await readKeys([
       { ...token, models: "some-other-model" },
     ])
-    const [disabledKey] = await readKeys([{ ...token, status: 2 }])
+    const [disabledKey] = await readKeys([
+      { ...token, status: NEW_API_TOKEN_STATUS_VALUES.Disabled },
+    ])
     for (const key of [limitedKey!, disabledKey!]) {
       expect(
         selectRuntimeKeysForModelAction([key], model, MODEL_KEY_ACTIONS.Copy)

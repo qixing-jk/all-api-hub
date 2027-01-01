@@ -1,3 +1,14 @@
+/** Native token inventory values retained by the resource projection. */
+export const NEW_API_TOKEN_STATUS_VALUES = {
+  Enabled: 1,
+  Disabled: 2,
+} as const
+
+/** Native token expiry sentinels shared by editing and resource facts. */
+export const NEW_API_TOKEN_EXPIRY_VALUES = {
+  Never: -1,
+} as const
+
 /** New API-family wire data. Keep protocol fields inside the provider seam. */
 export interface NewApiToken {
   id: number
