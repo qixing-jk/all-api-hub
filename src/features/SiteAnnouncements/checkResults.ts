@@ -16,7 +16,7 @@ export const failureReasons = ["auth", "retry", "unknown"] as const
 export type CheckGroup = (typeof checkGroupOrder)[number]
 type FailureReason = (typeof failureReasons)[number]
 
-export const checkGroupForStatus = {
+const checkGroupForStatus = {
   success: "healthy",
   error: "failed",
   unsupported: "unsupported",
