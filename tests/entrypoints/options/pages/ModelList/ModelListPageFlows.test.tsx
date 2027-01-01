@@ -218,7 +218,7 @@ vi.mock("~/features/ModelList/filtering/ControlPanel", () => ({
       {accountFilters}
       Control Panel total:{totalModels} filtered:{filteredModels.length}
       {onBatchVerifyModels ? (
-        <button type="button" onClick={onBatchVerifyModels}>
+        <button type="button" onClick={() => onBatchVerifyModels()}>
           Batch verify
         </button>
       ) : null}

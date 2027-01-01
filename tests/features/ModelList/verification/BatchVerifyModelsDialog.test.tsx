@@ -32,6 +32,7 @@ import {
   buildServiceCredentialRuntimeKey,
 } from "~/services/accounts/keys/accountRuntimeKeys"
 import { AccountRuntimeKeySecretUnavailableError } from "~/services/accounts/utils/apiServiceRequest"
+import { toVersionedProtocolMount } from "~/services/aiApi/protocolAddress"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
   PRODUCT_ANALYTICS_ENTRYPOINTS,
@@ -477,7 +478,7 @@ describe("BatchVerifyModelsDialog", () => {
           expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(5),
         )
         expect(screen.getByRole("status")).toHaveTextContent(
-          "The site limited the test speed. Retrying one at a time. Your setting of 2 is unchanged.",
+          "The site limited the test speed. Retrying one at a time per site. Your setting of 2 is unchanged.",
         )
         expect(mockUpsertLatestSummaries).not.toHaveBeenCalled()
         const stop = screen.getByRole("button", {
@@ -965,13 +966,20 @@ describe("BatchVerifyModelsDialog", () => {
         ["ab", "xy", false],
         ["aa", "xx", false],
         ["ab", "xx", true],
+        ["ab", "xx", false, true],
       ] as const
-    ).flatMap(([accounts, gateways, retry]) =>
-      [0, 1].map((first) => ({ accounts, gateways, retry, first })),
+    ).flatMap(([accounts, gateways, retry, schemeLess = false]) =>
+      [0, 1].map((first) => ({
+        accounts,
+        gateways,
+        retry,
+        first,
+        schemeLess,
+      })),
     ),
   )(
-    "limits actual probe origins $accounts → $gateways (429 retry $retry, first $first)",
-    async ({ accounts, gateways, retry, first }) => {
+    "limits actual probe origins $accounts → $gateways (429 retry $retry, first $first, scheme-less $schemeLess)",
+    async ({ accounts, gateways, retry, first, schemeLess }) => {
       const events: string[] = []
       const releaseKey: Array<() => void> = []
       let finish!: () => void
@@ -997,7 +1005,11 @@ describe("BatchVerifyModelsDialog", () => {
           }
           return {
             ...key,
-            baseUrl: "https://" + gateways[i] + ".example.invalid/v" + i,
+            baseUrl:
+              (schemeLess && i === 0 ? "" : "https://") +
+              gateways[i] +
+              ".example.invalid/v" +
+              i,
           }
         },
       )
@@ -1011,7 +1023,9 @@ describe("BatchVerifyModelsDialog", () => {
               latencyMs: 1,
               summary: "Limited",
             }
-          const origin = new URL(baseUrl).origin
+          const origin = new URL(
+            toVersionedProtocolMount(API_TYPES.OPENAI, baseUrl)!,
+          ).origin
           const target = modelId + "@" + origin
           events.push("+" + target)
           await blocked

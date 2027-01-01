@@ -80,7 +80,7 @@
       "failed_other": "{{count}} thất bại",
       "finished": "Đã kiểm tra xong",
       "passed_other": "{{count}} đạt",
-      "rateLimited": "Trang web đã giới hạn tốc độ kiểm tra. Đang thử lại từng mô hình. Giá trị đã đặt ({{configured}}) được giữ nguyên.",
+      "rateLimited": "Trang web đã giới hạn tốc độ kiểm tra. Đang thử lại từng mô hình trên mỗi trang web. Giá trị đã đặt ({{configured}}) được giữ nguyên.",
       "ready_other": "Có thể kiểm tra {{count}} mô hình",
       "running_other": "Đã kiểm tra xong {{completed}} / {{count}} mô hình",
       "skipped_other": "{{count}} bỏ qua",

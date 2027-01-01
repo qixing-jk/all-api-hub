@@ -85,7 +85,7 @@
       "finished": "Test abgeschlossen",
       "passed_one": "{{count}} bestanden",
       "passed_other": "{{count}} bestanden",
-      "rateLimited": "Die Website hat die Testgeschwindigkeit begrenzt. Modelle werden einzeln erneut getestet. Deine Einstellung von {{configured}} bleibt erhalten.",
+      "rateLimited": "Die Website hat die Testgeschwindigkeit begrenzt. Pro Website wird jeweils ein Modell erneut getestet. Deine Einstellung von {{configured}} bleibt erhalten.",
       "ready_one": "{{count}} Modell kann getestet werden",
       "ready_other": "{{count}} Modelle können getestet werden",
       "running_one": "{{completed}} / {{count}} Modell getestet",

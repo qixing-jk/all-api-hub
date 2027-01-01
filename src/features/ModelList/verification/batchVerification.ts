@@ -30,6 +30,7 @@ import {
   type ApiVerificationApiType,
   type VerificationApiTypeContext,
 } from "~/services/verification/aiApiVerification"
+import { normalizeHttpUrl } from "~/utils/core/url"
 
 export const MODEL_LIST_BATCH_VERIFY_CONCURRENCY = 2
 
@@ -40,7 +41,7 @@ export function getBatchVerifyOrigin(
 ) {
   const source = item.source
   try {
-    const { origin } = new URL(baseUrl)
+    const { origin } = new URL(normalizeHttpUrl(baseUrl) ?? baseUrl)
     if (origin !== "null") return origin
   } catch {
     // Missing or relative URLs have no origin.

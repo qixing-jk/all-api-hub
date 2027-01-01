@@ -80,7 +80,7 @@
       "failed": "{{count}} 个失败",
       "finished": "测试完成",
       "passed": "{{count}} 个通过",
-      "rateLimited": "网站限制了测试速度，正在逐个重试。设置仍为 {{configured}}。",
+      "rateLimited": "网站限制了测试速度，正在按网站逐个重试。设置仍为 {{configured}}。",
       "ready": "{{count}} 个模型可以测试",
       "running": "已完成 {{completed}} / {{count}} 个模型",
       "skipped": "{{count}} 个跳过",

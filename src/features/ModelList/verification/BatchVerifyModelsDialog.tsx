@@ -881,7 +881,7 @@ export function BatchVerifyModelsDialog({
           {isRunning ? (
             <Button
               variant="outline"
-              className="border-destructive text-destructive-text hover:bg-destructive/10"
+              className="border-destructive text-destructive-text hover:bg-destructive-soft"
               onClick={stopBatch}
               analyticsAction={
                 PRODUCT_ANALYTICS_ACTION_IDS.StopBatchModelVerify

@@ -77,7 +77,7 @@ Use the toolbar to search and sort. Open **Filters** for billing, groups and tes
 
 **Across accounts** — Select **Compare Prices** to keep your search, switch to all accounts and put the lowest price for each model first. This clears billing, free-only and user group filters. The model count uses distinct IDs, while the offer count includes each matching quote. If some accounts fail to load, expand the warning for details and select **Retry** to reload the affected sources.
 
-**Within one account** — When a result has multiple routes, choose **Compare routes · keep filters, lowest first** under **View**. This sorts prices in ascending order and keeps your account, search and filters. If sorting by price is already active, select the scenario on the toolbar to adjust it.
+**Within one account** — When a result has multiple routes, choose **Compare routes · keep filters, lowest first** below the toolbar. This sorts prices in ascending order and keeps your account, search and filters. If sorting by price is already active, select the scenario on the toolbar to adjust it.
 
 **Missing rates** — A known subtotal marked “Not comparable” is excluded from ranking. If cache rates are missing, select **Adjust comparison** on the quote to change the weights to match your usage and see updated quotes.
 

@@ -90,7 +90,7 @@
       "passed_one": "{{count}} aprovado",
       "passed_many": "{{count}} aprovados",
       "passed_other": "{{count}} aprovados",
-      "rateLimited": "O site limitou a velocidade dos testes. Os modelos estão sendo testados novamente, um por vez. O valor definido, {{configured}}, será mantido.",
+      "rateLimited": "O site limitou a velocidade dos testes. Os modelos são testados novamente um por vez em cada site. O valor definido, {{configured}}, será mantido.",
       "ready_one": "{{count}} modelo pode ser testado",
       "ready_many": "{{count}} modelos podem ser testados",
       "ready_other": "{{count}} modelos podem ser testados",

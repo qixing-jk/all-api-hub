@@ -85,7 +85,7 @@
       "finished": "Test complete",
       "passed_one": "{{count}} passed",
       "passed_other": "{{count}} passed",
-      "rateLimited": "The site limited the test speed. Retrying one at a time. Your setting of {{configured}} is unchanged.",
+      "rateLimited": "The site limited the test speed. Retrying one at a time per site. Your setting of {{configured}} is unchanged.",
       "ready_one": "{{count}} model can be tested",
       "ready_other": "{{count}} models can be tested",
       "running_one": "Completed {{completed}} / {{count}} model",

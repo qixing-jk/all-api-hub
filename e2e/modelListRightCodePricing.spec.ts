@@ -218,9 +218,8 @@ test("preserves RightCode channel offers and distinguishes missing from zero req
   await page.getByRole("option", { name: "Restore auto" }).click()
   await expect(locked).toHaveCount(0)
   await expect(routeSelector).toContainText("Output channel")
-  await openModelListEditor(page, "view")
   await page
-    .getByRole("dialog")
+    .getByTestId(MODEL_LIST_TEST_IDS.controlPanel)
     .getByRole("button", { name: /Compare routes · keep filters/ })
     .click()
   await expect(search).toHaveValue(model)

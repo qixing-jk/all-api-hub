@@ -90,7 +90,7 @@
       "passed_one": "{{count}} aprobado",
       "passed_many": "{{count}} aprobados",
       "passed_other": "{{count}} aprobados",
-      "rateLimited": "El sitio limitó la velocidad de las pruebas. Se reintenta de a un modelo por vez. Tu ajuste de {{configured}} se conserva.",
+      "rateLimited": "El sitio limitó la velocidad de las pruebas. Se reintenta un modelo a la vez por sitio. Tu ajuste de {{configured}} se conserva.",
       "ready_one": "Se puede probar {{count}} modelo",
       "ready_many": "Se pueden probar {{count}} modelos",
       "ready_other": "Se pueden probar {{count}} modelos",

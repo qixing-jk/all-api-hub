@@ -392,6 +392,19 @@ class VerificationResultHistoryStorageService {
         failedBaseClearRevision = config.clearRevisions[fresh.targetKey] ?? 0
         if (probeOrder) {
           const clearedAt = config.clearedAtByTarget?.[fresh.targetKey]
+          // A failed storage read left the draft's clear revision unknown.
+          // Use the durable clear time to distinguish an earlier clear from one
+          // that happened after the unsaved probe completed.
+          if (
+            draft?.unsaved &&
+            draft.failedBaseClearRevision === undefined &&
+            clearedAt !== undefined &&
+            draft.unsaved.verifiedAt <= clearedAt
+          ) {
+            delete draft.unsaved
+            delete draft.failedBaseWriteRevisions
+            draft.replace = false
+          }
           if (clearedAt !== undefined && fresh.verifiedAt < clearedAt) {
             batchNewestFirst.splice(0)
             batchKeys.delete(fresh.targetKey)
@@ -447,18 +460,31 @@ class VerificationResultHistoryStorageService {
             delete draft.failedBaseClearRevision
             draft.replace = false
           }
-          const saved = draft?.replace ? null : current
           const currentWriteRevisions =
             config.writeRevisions[fresh.targetKey] ?? {}
           const draftWriteRevisions = draft?.failedBaseWriteRevisions
+          const failedDraft = draft?.unsaved
+          if (
+            draft?.replace &&
+            draft.failedBaseClearRevision === undefined &&
+            current &&
+            draft.unsaved &&
+            current.verifiedAt > draft.unsaved.verifiedAt
+          ) {
+            // A read failure hid a newer concurrent writer. Preserve it instead
+            // of letting a replacement based on the unknown snapshot erase it.
+            draft.replace = false
+          }
+          const saved = draft?.replace ? null : current
           const preservedWins = new Set<ApiVerificationProbeId>()
-          for (const probe of draft?.unsaved?.probes ?? []) {
+          for (const probe of failedDraft?.probes ?? []) {
             const failedRevision = draftWriteRevisions?.[probe.id]
             const currentRevision = currentWriteRevisions[probe.id] ?? 0
-            if (
-              failedRevision === undefined ||
-              currentRevision <= failedRevision
-            ) {
+            const draftWins =
+              failedRevision === undefined
+                ? !current || current.verifiedAt <= failedDraft!.verifiedAt
+                : currentRevision <= failedRevision
+            if (draftWins) {
               preservedWins.add(probe.id)
             }
           }
@@ -514,8 +540,9 @@ class VerificationResultHistoryStorageService {
           if (!draft) return
           if (probeOrder) draft.unsaved = batchNewestFirst[0]
           else draft.unsaved = fresh
-          draft.failedBaseClearRevision =
-            failedBaseClearRevision ?? draft.failedBaseClearRevision ?? 0
+          if (failedBaseClearRevision !== undefined) {
+            draft.failedBaseClearRevision = failedBaseClearRevision
+          }
           if (probeOrder && failedBaseWriteRevisions !== undefined) {
             const baseWriteRevisions = failedBaseWriteRevisions
             draft.failedBaseWriteRevisions = Object.fromEntries(

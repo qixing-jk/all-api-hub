@@ -1920,6 +1920,78 @@ describe("verificationResultHistoryStorage", () => {
     ).resolves.toEqual(summary)
   })
 
+  it.each(
+    (["replace", "merge"] as const).flatMap((mode) =>
+      (["earlier clear", "later clear", "newer write"] as const).map(
+        (interleaving) => ({ mode, interleaving }),
+      ),
+    ),
+  )(
+    "recovers after a $mode read failure with $interleaving",
+    async ({ mode, interleaving }) => {
+      const target = createProfileModelVerificationHistoryTarget(
+        `unknown-clear-revision-${mode}`,
+        "model",
+      )!
+      const store = verificationResultHistoryStorage
+      const order = [
+        API_VERIFICATION_PROBE_IDS.Models,
+        API_VERIFICATION_PROBE_IDS.TextGeneration,
+      ]
+      const clearedAt = Date.now()
+      vi.spyOn(Date, "now").mockReturnValueOnce(clearedAt)
+      await store.clearTarget(target)
+      const verifiedAt = clearedAt + 10
+      const result = (
+        id: (typeof order)[number],
+        timestamp: number,
+        text: string = id,
+      ) =>
+        createVerificationHistorySummary({
+          target,
+          apiType: API_TYPES.OPENAI,
+          verifiedAt: timestamp,
+          results: [{ id, status: "pass", latencyMs: 1, summary: text }],
+        })!
+      const draft = { replace: mode === "replace" }
+      const read = vi.spyOn(browser.storage.local, "get")
+      read.mockRejectedValueOnce(new Error("history read unavailable"))
+      if (mode === "merge") {
+        read.mockRejectedValueOnce(new Error("history read unavailable"))
+      }
+      try {
+        await expect(
+          store.recoverLatestSummary(
+            result(order[0]!, verifiedAt),
+            mode === "merge"
+              ? { draft, mergeInOrder: order }
+              : { draft, replace: true },
+          ),
+        ).rejects.toThrow("history read unavailable")
+      } finally {
+        read.mockRestore()
+      }
+      if (interleaving === "later clear") {
+        vi.spyOn(Date, "now").mockReturnValueOnce(verifiedAt + 1)
+        await store.clearTarget(target)
+      } else if (interleaving === "newer write") {
+        await store.upsertLatestSummary(
+          result(order[0]!, verifiedAt + 1, "Committed newer result"),
+        )
+      }
+      await store.recoverLatestSummary(result(order[1]!, verifiedAt + 2), {
+        draft,
+        mergeInOrder: order,
+      })
+      const saved = await store.getLatestSummary(target)
+      expect(saved?.probes.map((p) => p.id)).toEqual(
+        interleaving === "later clear" ? [order[1]] : order,
+      )
+      if (interleaving === "newer write")
+        expect(saved?.probes[0]?.summary).toBe("Committed newer result")
+    },
+  )
+
   it("preserves unsaved siblings after an ordinary write", async () => {
     const target = createProfileModelVerificationHistoryTarget(
       "ordinary-write-profile",

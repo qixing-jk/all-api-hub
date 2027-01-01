@@ -711,7 +711,11 @@ test("captures filtered-empty results and dark plaza styling", async ({
     id: "plaza-matrix-dark-account-visible-plaza",
   })
   await page.getByRole("textbox", { name: "搜索模型" }).fill("no-match")
-  await expect(page.getByText("没有找到匹配的模型")).toBeVisible()
+  await expect(
+    page
+      .getByRole("region", { name: "搜索结果" })
+      .getByText("没有找到匹配的模型"),
+  ).toBeVisible()
   await expect(
     page.getByRole("button", { name: "清除筛选和搜索词" }),
   ).toBeInViewport()

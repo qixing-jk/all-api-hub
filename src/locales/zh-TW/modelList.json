@@ -80,7 +80,7 @@
       "failed_other": "{{count}} 個失敗",
       "finished": "測試完成",
       "passed_other": "{{count}} 個通過",
-      "rateLimited": "網站限制了測試速度，正在逐個重試。設定仍為 {{configured}}。",
+      "rateLimited": "網站限制了測試速度，正在依網站逐個重試。設定仍為 {{configured}}。",
       "ready_other": "{{count}} 個模型可以測試",
       "running_other": "已完成 {{completed}} / {{count}} 個模型",
       "skipped_other": "{{count}} 個略過",

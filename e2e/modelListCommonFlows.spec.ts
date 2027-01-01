@@ -284,7 +284,9 @@ test("filters the catalog to free model offers and restores the full list", asyn
     .getByRole("option", { name: "Per-call billing", exact: true })
     .click()
   await expect(
-    page.getByText("No matching models found", { exact: true }),
+    page
+      .getByRole("region", { name: "Search results" })
+      .getByText("No matching models found", { exact: true }),
   ).toBeVisible()
   await page
     .getByRole("combobox")
@@ -313,7 +315,9 @@ test("filters the catalog to free model offers and restores the full list", asyn
   const search = panel.getByRole("textbox", { name: "Search models" })
   await search.fill(paidModel)
   await expect(panel.getByText("0 models", { exact: true })).toBeVisible()
-  const noMatches = page.getByText("No matching models found", { exact: true })
+  const noMatches = page
+    .getByRole("region", { name: "Search results" })
+    .getByText("No matching models found", { exact: true })
   await expect(noMatches).toBeVisible()
   await captureVisualViews({
     page,
@@ -943,7 +947,11 @@ test("keeps a loading account selection removable when both catalogs omit accoun
   ).toBeVisible()
   const search = panel.getByRole("textbox", { name: "Search models" })
   await search.fill("group-chat")
-  await expect(page.getByText("No matching models found")).toBeVisible()
+  await expect(
+    page
+      .getByRole("region", { name: "Search results" })
+      .getByText("No matching models found", { exact: true }),
+  ).toBeVisible()
   await clear.click()
   await expect(search).toHaveValue("group-chat")
   await expect(results).toContainText("group-chat")
@@ -1284,8 +1292,8 @@ test("keeps batch settings compact and groups search and status filtering", asyn
   extensionDir,
   page,
 }) => {
-  await forceExtensionLanguage(page, "en")
   await stubLlmMetadataIndex(context)
+  await forceExtensionLanguage(page, "en")
   await seedModelListAccount(
     context,
     PRICING_MODELS,
@@ -1555,8 +1563,8 @@ test("keeps narrow batch settings reachable after manual and automatic collapse"
   extensionId,
   page,
 }) => {
-  await forceExtensionLanguage(page, "en")
   await stubLlmMetadataIndex(context)
+  await forceExtensionLanguage(page, "en")
   await seedModelListAccount(context)
   await verifyAccountModelCatalogUsage({
     page,
@@ -3397,6 +3405,13 @@ async function openVariableHeightComparison(
   await page
     .getByRole("button", { name: "Refresh Data", exact: true })
     .click({ trial: true })
+  if (scheduledModel) {
+    // The scheduled offer can sort above the shared model in the virtual list.
+    // Scroll it into view before checking both fixtures together.
+    await page
+      .getByRole("region", { name: "Search results" })
+      .evaluate((node) => node.scrollIntoView({ block: "start" }))
+  }
   await expect(
     page.getByRole("region", {
       name: `${PRICE_COMPARISON_MODEL_ID} Token-based billing`,

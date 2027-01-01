@@ -80,7 +80,7 @@
       "failed_other": "{{count}} 件失敗",
       "finished": "テスト完了",
       "passed_other": "{{count}} 件成功",
-      "rateLimited": "サイトがテスト速度を制限したため、1 件ずつ再試行しています。設定値 {{configured}} は維持されます。",
+      "rateLimited": "サイトがテスト速度を制限したため、サイトごとに 1 件ずつ再試行しています。設定値 {{configured}} は維持されます。",
       "ready_other": "{{count}} 件のモデルをテストできます",
       "running_other": "{{completed}} / {{count}} 件のモデルをテスト済み",
       "skipped_other": "{{count}} 件スキップ",
