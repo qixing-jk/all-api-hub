@@ -1625,7 +1625,7 @@ describe("siteAnnouncementScheduler", () => {
     })
   })
 
-  it("returns cached status without marking sources unavailable when account storage cannot be read", async () => {
+  it("marks cached status incomplete when account storage cannot be read", async () => {
     getPreferencesMock.mockResolvedValue({
       siteAnnouncementNotifications: { enabled: false },
     })
@@ -1643,7 +1643,10 @@ describe("siteAnnouncementScheduler", () => {
 
     await expect(resolveSiteAnnouncementsGetStatusMessage()).resolves.toEqual({
       success: true,
-      data: cached,
+      data: cached.map((state) => ({
+        ...state,
+        sourceDiscoveryIncomplete: true,
+      })),
     })
     expect(handlerFetchMock).not.toHaveBeenCalled()
     expect(await siteAnnouncementStorage.getStatus()).toEqual(cached)
