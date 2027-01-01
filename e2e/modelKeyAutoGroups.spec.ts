@@ -1,3 +1,6 @@
+import { mkdir } from "node:fs/promises"
+import path from "node:path"
+
 import { MODEL_LIST_TEST_IDS as ids } from "~/features/ModelList/testIds"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import { runModelListCatalogScenario } from "~~/e2e/scenarios/modelListCatalog"
@@ -35,6 +38,7 @@ const vip = buildNewApiToken({
   group: "vip",
   status: 1,
 })
+const inheritedAuto = { ...auto, name: "Inherited auto key", auto_groups: null }
 const scenarios = [
   {
     id: "explicit-match",
@@ -51,10 +55,48 @@ const scenarios = [
   { id: "explicit-mismatch", tokens: [auto], label: null, secret: null },
   { id: "auto-first", tokens: [auto, vip], label: vip.name, secret: vip.key },
   { id: "vip-first", tokens: [vip, auto], label: vip.name, secret: vip.key },
+  {
+    id: "inherited-auto-first",
+    tokens: [inheritedAuto, vip],
+    label: vip.name,
+    secret: vip.key,
+    evidenceModes: ["s3", "fixed"],
+    expectedSecretByMode: {
+      s3: inheritedAuto.key,
+      fixed: vip.key,
+    },
+    expectedOptionNamesByMode: {
+      s3: [inheritedAuto.name, vip.name],
+      fixed: [vip.name, inheritedAuto.name],
+    },
+  },
+  {
+    id: "inherited-vip-first",
+    tokens: [vip, inheritedAuto],
+    label: vip.name,
+    secret: vip.key,
+    evidenceModes: ["s3", "fixed"],
+    expectedSecretByMode: {
+      s3: vip.key,
+      fixed: vip.key,
+    },
+    expectedOptionNamesByMode: {
+      s3: [vip.name, inheritedAuto.name],
+      fixed: [vip.name, inheritedAuto.name],
+    },
+  },
 ]
-const evidenceMode = process.env.AAH_AUTO_GROUP_EVIDENCE_MODE ?? "fixed"
+type EvidenceMode = "fixed" | "main" | "r1" | "s3"
+const evidenceMode = (process.env.AAH_AUTO_GROUP_EVIDENCE_MODE ??
+  "fixed") as EvidenceMode
 
 for (const scenario of scenarios) {
+  if (
+    "evidenceModes" in scenario &&
+    !scenario.evidenceModes.includes(evidenceMode)
+  )
+    continue
+
   test(`auto-group model keys ${scenario.id}`, async ({
     context,
     page,
@@ -119,13 +161,17 @@ for (const scenario of scenarios) {
             ? auto.name
             : scenario.label
     const expectedCandidateCount =
-      scenario.id === "auto-first" || scenario.id === "vip-first"
-        ? evidenceMode === "r1"
-          ? 2
-          : 1
-        : expectedLabel
-          ? 1
-          : 0
+      "expectedOptionNamesByMode" in scenario
+        ? scenario.expectedOptionNamesByMode[
+            evidenceMode === "s3" ? "s3" : "fixed"
+          ].length
+        : scenario.id === "auto-first" || scenario.id === "vip-first"
+          ? evidenceMode === "r1"
+            ? 2
+            : 1
+          : expectedLabel
+            ? 1
+            : 0
     await captureVisualViews({
       page,
       ready: dialog,
@@ -138,7 +184,53 @@ for (const scenario of scenarios) {
       ],
     })
     const select = dialog.getByRole("combobox", { name: "Compatible key" })
-    if (expectedLabel) {
+    if ("expectedOptionNamesByMode" in scenario) {
+      const comparisonMode = evidenceMode === "s3" ? "s3" : "fixed"
+      const expectedOptionNames =
+        scenario.expectedOptionNamesByMode[comparisonMode]
+      await expect(select).toHaveText("Select a key")
+      await expect(select).toBeEnabled()
+      const defaultSelection = (await select.textContent())?.trim() ?? ""
+      await select.click()
+      const options = page.getByRole("option")
+      const observedOptions = (await options.allTextContents()).map((text) =>
+        text.trim(),
+      )
+      const observedOptionNames = observedOptions.map((text) =>
+        text.split(" · ")[0].trim(),
+      )
+      const screenshotDirectory =
+        process.env.AAH_AUTO_GROUP_EVIDENCE_CAPTURE_DIR
+      if (screenshotDirectory) {
+        await mkdir(screenshotDirectory, { recursive: true })
+        await page.screenshot({
+          path: path.join(screenshotDirectory, `${scenario.id}-options.png`),
+          animations: "disabled",
+        })
+      }
+      expect(observedOptionNames).toEqual(expectedOptionNames)
+      const firstOptionName = expectedOptionNames[0]
+      await options.first().click()
+      await expect(select).toContainText(firstOptionName)
+      const expectedSecret = scenario.expectedSecretByMode[comparisonMode]
+      await dialog
+        .getByRole("button", { name: "Copy Key", exact: true })
+        .click()
+      await expect
+        .poll(() => readClipboardWrites(page))
+        .toEqual([expectedSecret])
+      console.log(
+        `[model-key-evidence] ${JSON.stringify({
+          mode: evidenceMode,
+          scenario: scenario.id,
+          browser: context.browser()?.version() ?? "unknown",
+          defaultSelection,
+          options: observedOptions,
+          chosen: firstOptionName,
+          copied: await readClipboardWrites(page),
+        })}`,
+      )
+    } else if (expectedLabel) {
       await expect(select).toContainText(expectedLabel)
       if (expectedCandidateCount === 1) await expect(select).toBeDisabled()
       const expectedSecret =
