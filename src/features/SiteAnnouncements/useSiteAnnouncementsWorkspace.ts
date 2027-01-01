@@ -25,7 +25,7 @@ import type {
   SiteAnnouncementCheckResult,
   SiteAnnouncementRecord,
   SiteAnnouncementRecordView,
-  SiteAnnouncementSiteState,
+  SiteAnnouncementStatusView,
 } from "~/types/siteAnnouncements"
 import { SITE_ANNOUNCEMENT_STATUS } from "~/types/siteAnnouncements"
 import { getErrorMessage } from "~/utils/core/error"
@@ -78,9 +78,11 @@ export function useSiteAnnouncementsWorkspace({
   // Language changes update rendered text without restarting data loads.
   const i18nT = i18n.t
   const [records, setRecords] = useState<SiteAnnouncementRecordView[]>([])
-  const [status, setStatus] = useState<SiteAnnouncementSiteState[]>([])
+  const [status, setStatus] = useState<SiteAnnouncementStatusView[]>([])
   const [isLoading, setIsLoading] = useState(true)
-  const [isChecking, setIsChecking] = useState(false)
+  const [checkingKeys, setCheckingKeys] = useState<string[] | null>(null)
+  const isChecking = checkingKeys !== null
+  const [checkFeedback, setCheckFeedback] = useState("")
   const readActions = useSingleFlightActions<string>()
   // A manual check can fetch its list before a read succeeds but finish later
   // while waiting for status. Only replay confirmations that overlap that load.
@@ -187,11 +189,23 @@ export function useSiteAnnouncementsWorkspace({
     [records, status],
   )
 
+  // A grouped option keeps one stable value even when a status refresh changes
+  // which source arrives first. Reconcile an older source selection to that
+  // value before the selector can lose its visible selection.
+  useEffect(() => {
+    if (siteKey === ALL_ANNOUNCEMENT_SITES) return
+    const option = siteOptions.find(
+      (candidate) =>
+        candidate.value === siteKey || candidate.sourceKeys?.includes(siteKey),
+    )
+    if (option && option.value !== siteKey) setSiteKey(option.value)
+  }, [siteKey, siteOptions])
+
   const selectedSourceKeys = useMemo(
     () =>
-      siteOptions.find((option) => option.value === siteKey)?.sourceKeys ?? [
-        siteKey,
-      ],
+      siteOptions.find((option) => option.value === siteKey)?.sourceKeys ??
+      siteOptions.find((option) => option.sourceKeys?.includes(siteKey))
+        ?.sourceKeys ?? [siteKey],
     [siteOptions, siteKey],
   )
 
@@ -226,22 +240,24 @@ export function useSiteAnnouncementsWorkspace({
     [visibleRecords, searchQuery],
   )
 
-  const selectedStatus =
-    status.find(
-      (item) =>
-        selectedSourceKeys.includes(item.siteKey) &&
-        item.status === SITE_ANNOUNCEMENT_STATUS.Error,
-    ) ?? status.find((item) => selectedSourceKeys.includes(item.siteKey))
-  const aggregateFailedSiteCount = status.filter(
-    (item) => item.status === SITE_ANNOUNCEMENT_STATUS.Error,
-  ).length
-  const aggregateUnsupportedSiteCount = status.filter(
-    (item) => item.status === SITE_ANNOUNCEMENT_STATUS.Unsupported,
-  ).length
-  const hasAggregateIssues =
-    aggregateFailedSiteCount + aggregateUnsupportedSiteCount > 0
+  const selectedSites = status.filter((site) =>
+    selectedSourceKeys.includes(site.siteKey),
+  )
+  const scopedSites =
+    siteKey === ALL_ANNOUNCEMENT_SITES ? status : selectedSites
+  const availableScopedSites = scopedSites.filter((site) => !site.unavailable)
+  const onlyUnsupported =
+    availableScopedSites.length > 0 &&
+    !availableScopedSites.some((site) => site.sourceDiscoveryIncomplete) &&
+    availableScopedSites.every(
+      (site) => site.status === SITE_ANNOUNCEMENT_STATUS.Unsupported,
+    )
   const manualCheckAccountIds = useMemo(() => {
-    const accountIds = visibleRecords.map((record) => record.accountId)
+    const byKey = new Map(status.map((site) => [site.siteKey, site]))
+    const accountIds = visibleRecords.flatMap((record) => {
+      const source = byKey.get(record.siteKey)
+      return source?.unavailable ? [] : [source?.accountId ?? record.accountId]
+    })
     // A site may have no cached announcements yet. Its polling status still
     // identifies the selected source; never turn that selection into "all".
     if (unreadFilter === ANNOUNCEMENT_READ_FILTERS.All) {
@@ -251,7 +267,7 @@ export function useSiteAnnouncementsWorkspace({
           !selectedSourceKeys.includes(site.siteKey)
         )
           continue
-        accountIds.push(site.accountId)
+        if (!site.unavailable) accountIds.push(site.accountId)
       }
     }
     return [...new Set(accountIds)]
@@ -261,7 +277,9 @@ export function useSiteAnnouncementsWorkspace({
     siteKey !== ALL_ANNOUNCEMENT_SITES ||
     unreadFilter !== ANNOUNCEMENT_READ_FILTERS.All
   const canRunManualCheck =
-    !isLoading && (!shouldScopeManualCheck || manualCheckAccountIds.length > 0)
+    !onlyUnsupported &&
+    !isLoading &&
+    (!shouldScopeManualCheck || manualCheckAccountIds.length > 0)
   const totalCount = siteScopedRecords.length
   const unreadCount = siteScopedRecords.filter((record) => !record.read).length
   const isPollingDisabled = !pollingEnabled
@@ -278,25 +296,63 @@ export function useSiteAnnouncementsWorkspace({
     filteredRecords.length === 0 &&
     (hasSearchQuery || hasActiveFilters)
 
-  const handleCheckNow = async (surfaceId: ProductAnalyticsSurfaceId) => {
-    if (!canRunManualCheck || isChecking) return
+  const handleCheckNow = async (
+    surfaceId: ProductAnalyticsSurfaceId,
+    targets?: SiteAnnouncementStatusView[],
+  ) => {
+    if (isLoading || isChecking || (!targets && !canRunManualCheck)) return
+    const available = targets?.filter(
+      (site) => !site.unavailable && site.accountId.trim(),
+    )
+    const siteKeys = available && [
+      ...new Set(available.map((site) => site.siteKey)),
+    ]
+    const ids = available && [
+      ...new Set(available.map((site) => site.accountId)),
+    ]
+    if (ids && !ids.length) {
+      setCheckFeedback(t("checkResults.unavailable"))
+      return
+    }
     const tracker = startProductAnalyticsAction({
       featureId: PRODUCT_ANALYTICS_FEATURE_IDS.SiteAnnouncements,
       actionId: PRODUCT_ANALYTICS_ACTION_IDS.CheckSiteAnnouncementsNow,
       surfaceId,
       entrypoint: PRODUCT_ANALYTICS_ENTRYPOINTS.Options,
     })
-    setIsChecking(true)
+    setCheckingKeys(siteKeys ?? [])
+    setCheckFeedback("")
     try {
       const response = await sendSiteAnnouncementsMessage(
         SiteAnnouncementsMessageTypes.CheckNow,
-        shouldScopeManualCheck
-          ? { accountIds: manualCheckAccountIds }
-          : undefined,
+        ids
+          ? { accountIds: ids, siteKeys }
+          : shouldScopeManualCheck
+            ? {
+                accountIds: manualCheckAccountIds,
+                ...(siteKey !== ALL_ANNOUNCEMENT_SITES
+                  ? { siteKeys: selectedSourceKeys }
+                  : {}),
+              }
+            : undefined,
       )
       const success = response?.success === true
       const checkResult: SiteAnnouncementCheckResult | null | undefined =
         response.success ? response.data : undefined
+      // The scheduler also returns null on an aborted run. Never claim completion
+      // or replay automatically when another context may still hold the lock.
+      if (response.success && (!checkResult || checkResult.checked === 0)) {
+        tracker.complete(PRODUCT_ANALYTICS_RESULTS.Failure, {
+          errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown,
+        })
+        const message = checkResult
+          ? t("checkResults.unavailable")
+          : t("checkResults.busy")
+        setCheckFeedback(message)
+        notify.warning(message)
+        await loadData()
+        return
+      }
       const checkInsights =
         checkResult && typeof checkResult.checked === "number"
           ? {
@@ -317,7 +373,12 @@ export function useSiteAnnouncementsWorkspace({
           : undefined
       const failedCount = checkResult?.failed ?? 0
       const unsupportedCount = checkResult?.unsupported ?? 0
-      const hasPartialIssues = success && failedCount + unsupportedCount > 0
+      const skipped = Math.max(
+        0,
+        (targets?.length ?? 0) - (checkResult?.checked ?? 0),
+      )
+      const hasPartialIssues =
+        success && failedCount + unsupportedCount + skipped > 0
       if (success) {
         if (checkInsights) {
           tracker.complete(
@@ -350,7 +411,16 @@ export function useSiteAnnouncementsWorkspace({
             : { errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown },
         )
       }
-      if (hasPartialIssues) {
+      if (targets && checkInsights) {
+        setCheckFeedback(
+          t("checkResults.result", {
+            ok: checkInsights.successCount,
+            failed: failedCount,
+            unsupported: unsupportedCount,
+            skipped,
+          }),
+        )
+      } else if (hasPartialIssues) {
         notify.warning(
           t("messages.checkCompletedWithIssues", {
             failed: failedCount,
@@ -376,9 +446,15 @@ export function useSiteAnnouncementsWorkspace({
         errorFallback: t("messages.checkFailed"),
       })
     } finally {
-      setIsChecking(false)
+      setCheckingKeys(null)
     }
   }
+
+  const handleCheckAccounts = (sites: SiteAnnouncementStatusView[]) =>
+    handleCheckNow(
+      PRODUCT_ANALYTICS_SURFACE_IDS.OptionsSiteAnnouncementsPage,
+      sites,
+    )
 
   const markRead = async (recordId: string) => {
     const tracker = startProductAnalyticsAction({
@@ -514,6 +590,7 @@ export function useSiteAnnouncementsWorkspace({
 
   return {
     records,
+    status,
     isLoading,
     isChecking,
     siteKey,
@@ -524,11 +601,12 @@ export function useSiteAnnouncementsWorkspace({
     setUnreadFilter,
     expandedIds,
     loadError,
+    reloadData: loadData,
     siteOptions,
-    selectedStatus,
-    aggregateFailedSiteCount,
-    aggregateUnsupportedSiteCount,
-    hasAggregateIssues,
+    selectedSites,
+    onlyUnsupported,
+    checkingKeys,
+    checkFeedback,
     canRunManualCheck,
     totalCount,
     unreadCount,
@@ -537,6 +615,7 @@ export function useSiteAnnouncementsWorkspace({
     showNoAccountsSetup,
     showFilteredEmptyState,
     handleCheckNow,
+    handleCheckAccounts,
     handleMarkRead,
     isMarkingRead: readActions.isPending,
     handleMarkAllRead,

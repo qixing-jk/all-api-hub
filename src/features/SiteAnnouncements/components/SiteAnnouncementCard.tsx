@@ -31,6 +31,7 @@ interface SiteAnnouncementCardProps {
   markingRead?: boolean
   onToggleExpanded: (record: SiteAnnouncementRecord) => void
   onMarkRead: (recordId: string) => void | Promise<void>
+  isHistoricalCache?: boolean
 }
 
 const optionsEntrypoint = PRODUCT_ANALYTICS_ENTRYPOINTS.Options
@@ -81,6 +82,7 @@ export function SiteAnnouncementCard({
   markingRead,
   onToggleExpanded,
   onMarkRead,
+  isHistoricalCache = false,
 }: SiteAnnouncementCardProps) {
   const { t } = useTranslation("siteAnnouncements")
   const display = buildAnnouncementDisplayText(record, {
@@ -140,7 +142,7 @@ export function SiteAnnouncementCard({
                     >
                       {display.title}
                     </h3>
-                    <div className="flex shrink-0 gap-x-1.5 gap-y-density-1-5">
+                    <div className="flex min-w-0 flex-wrap gap-x-1.5 gap-y-density-1-5">
                       {!record.read && (
                         <Badge variant="info" size="sm">
                           {t("badges.unread")}
@@ -149,6 +151,11 @@ export function SiteAnnouncementCard({
                       {record.notifiedAt && (
                         <Badge variant="success" size="sm">
                           {t("badges.notified")}
+                        </Badge>
+                      )}
+                      {isHistoricalCache && (
+                        <Badge variant="warning" size="sm">
+                          {t("badges.historicalCache")}
                         </Badge>
                       )}
                     </div>

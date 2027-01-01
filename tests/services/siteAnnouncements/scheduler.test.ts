@@ -33,6 +33,7 @@ const {
   createAlarmMock,
   getAlarmMock,
   getEnabledAccountsMock,
+  getAllAccountsOrThrowMock,
   getAccountByIdMock,
   hasAlarmsAPIMock,
   getPreferencesMock,
@@ -48,6 +49,7 @@ const {
   createAlarmMock: vi.fn(),
   getAlarmMock: vi.fn(),
   getEnabledAccountsMock: vi.fn(),
+  getAllAccountsOrThrowMock: vi.fn(),
   getAccountByIdMock: vi.fn(),
   hasAlarmsAPIMock: vi.fn(() => true),
   getPreferencesMock: vi.fn(),
@@ -75,6 +77,7 @@ vi.mock("~/utils/browser/alarms", async (importOriginal) => ({
 vi.mock("~/services/accounts/accountStorage/accountQueries", () => ({
   accountQueries: {
     getEnabledAccounts: getEnabledAccountsMock,
+    getAllAccountsOrThrow: getAllAccountsOrThrowMock,
     getAccountById: getAccountByIdMock,
   },
 }))
@@ -199,6 +202,7 @@ describe("siteAnnouncementScheduler", () => {
     notifySiteAnnouncementsMock.mockResolvedValue({ success: true })
     getAccountByIdMock.mockResolvedValue(null)
     getEnabledAccountsMock.mockResolvedValue([])
+    getAllAccountsOrThrowMock.mockImplementation(() => getEnabledAccountsMock())
   })
 
   it("initializes a six-hour alarm from preferences", async () => {
@@ -621,6 +625,27 @@ describe("siteAnnouncementScheduler", () => {
     nowSpy.mockRestore()
   })
 
+  it("never widens an explicit retry to a moved account or another source", async () => {
+    getAccountByIdMock.mockResolvedValue(
+      createAccount({ id: "same", site_url: "https://new.example" }),
+    )
+    const result = await resolveSiteAnnouncementsCheckNowMessage({
+      accountIds: ["same"],
+      siteKeys: ["site:new-api:https://old.example"],
+    })
+    expect(handlerFetchMock).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ success: true, data: { checked: 0 } })
+  })
+
+  it("returns an empty result for an explicitly empty selected scope", async () => {
+    for (const scope of [{ accountIds: [] }, { siteKeys: [] }]) {
+      const response = await resolveSiteAnnouncementsCheckNowMessage(scope)
+
+      expect(response).toMatchObject({ success: true, data: { checked: 0 } })
+    }
+    expect(handlerFetchMock).not.toHaveBeenCalled()
+  })
+
   it("filters explicit account ids down to existing enabled accounts", async () => {
     handlerFetchMock.mockResolvedValue({
       sourceScope: ANNOUNCEMENT_SOURCE_SCOPES.Site,
@@ -753,6 +778,45 @@ describe("siteAnnouncementScheduler", () => {
       success: true,
       data: { created: 0, notified: 0 },
     })
+  })
+
+  it("continues an explicit batch when one account is missing a credential", async () => {
+    const valid = createAccount({
+      id: "valid",
+      site_url: "https://valid.example",
+    })
+    const invalid = createAccount({
+      id: "invalid",
+      site_url: "https://invalid.example",
+    })
+    invalid.account_info.access_token = ""
+    getAccountByIdMock.mockImplementation(async (id: string) =>
+      id === valid.id ? valid : invalid,
+    )
+    handlerFetchMock.mockImplementation((request: any) =>
+      Promise.resolve({
+        sourceScope: request.sourceScope,
+        siteKey: "site:new-api:" + request.baseUrl,
+        status: "success",
+        announcements: [],
+      }),
+    )
+
+    const response = await resolveSiteAnnouncementsCheckNowMessage({
+      accountIds: [invalid.id, valid.id],
+      siteKeys: [
+        "site:new-api:https://invalid.example",
+        "site:new-api:https://valid.example",
+      ],
+    })
+
+    expect(response).toMatchObject({
+      success: true,
+      data: { checked: 2, failed: 1 },
+    })
+    expect(handlerFetchMock).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ accountId: valid.id }),
+    )
   })
 
   it("uses the stored-account API context for provider requests", async () => {
@@ -1570,7 +1634,7 @@ describe("siteAnnouncementScheduler", () => {
     })
   })
 
-  it("returns cached announcement status when enabled-account discovery fails", async () => {
+  it("marks cached status incomplete when account storage cannot be read", async () => {
     getPreferencesMock.mockResolvedValue({
       siteAnnouncementNotifications: { enabled: false },
     })
@@ -1582,11 +1646,16 @@ describe("siteAnnouncementScheduler", () => {
       baseUrl: "https://example.com",
     })
     const cached = await siteAnnouncementStorage.getStatus()
-    getEnabledAccountsMock.mockRejectedValue(new Error("account store offline"))
+    getAllAccountsOrThrowMock.mockRejectedValue(
+      new Error("account store offline"),
+    )
 
     await expect(resolveSiteAnnouncementsGetStatusMessage()).resolves.toEqual({
       success: true,
-      data: cached,
+      data: cached.map((state) => ({
+        ...state,
+        sourceDiscoveryIncomplete: true,
+      })),
     })
     expect(handlerFetchMock).not.toHaveBeenCalled()
     expect(await siteAnnouncementStorage.getStatus()).toEqual(cached)
@@ -1617,6 +1686,7 @@ describe("siteAnnouncementScheduler", () => {
       data: expect.arrayContaining([
         expect.objectContaining({
           siteKey: "site:new-api:https://old.example",
+          unavailable: true,
           status: "success",
         }),
         expect.objectContaining({

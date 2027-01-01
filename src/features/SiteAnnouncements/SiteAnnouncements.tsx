@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next"
 
 import { OptionsPageSettingsTitleAction } from "~/components/OptionsPageSettingsTitleAction"
 import { PageHeader } from "~/components/PageHeader"
-import { Button, InlineMessage } from "~/components/ui"
+import { Button } from "~/components/ui"
 import { EmptyState } from "~/components/ui/EmptyState"
 import { BASIC_SETTINGS_TAB_IDS } from "~/constants/basicSettingsTabs"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
@@ -20,11 +20,11 @@ import {
 import { openSettingsTab } from "~/utils/navigation"
 import { pushWithinOptionsPage } from "~/utils/navigation/optionsPage"
 
+import { SiteAnnouncementsCheckStatus } from "./components/SiteAnnouncementsCheckStatus"
 import { SiteAnnouncementsList } from "./components/SiteAnnouncementsList"
 import { SiteAnnouncementsOverviewCard } from "./components/SiteAnnouncementsOverviewCard"
 import { SiteAnnouncementsSearchBar } from "./components/SiteAnnouncementsSearchBar"
-import { SiteAnnouncementsStatusAlert } from "./components/SiteAnnouncementsStatusAlert"
-import { ALL_ANNOUNCEMENT_SITES } from "./types"
+import { ALL_ANNOUNCEMENT_SITES, ANNOUNCEMENT_READ_FILTERS } from "./types"
 
 interface SiteAnnouncementsPageProps {
   routeParams?: Record<string, string>
@@ -45,6 +45,7 @@ export default function SiteAnnouncementsPage({
   const { siteAnnouncementNotifications } = useUserPreferencesContext()
   const {
     records,
+    status,
     isLoading,
     isChecking,
     siteKey,
@@ -55,11 +56,12 @@ export default function SiteAnnouncementsPage({
     setUnreadFilter,
     expandedIds,
     loadError,
+    reloadData,
     siteOptions,
-    selectedStatus,
-    aggregateFailedSiteCount,
-    aggregateUnsupportedSiteCount,
-    hasAggregateIssues,
+    selectedSites,
+    onlyUnsupported,
+    checkingKeys,
+    checkFeedback,
     canRunManualCheck,
     totalCount,
     unreadCount,
@@ -68,6 +70,7 @@ export default function SiteAnnouncementsPage({
     showNoAccountsSetup,
     showFilteredEmptyState,
     handleCheckNow,
+    handleCheckAccounts,
     handleMarkRead,
     isMarkingRead,
     handleMarkAllRead,
@@ -151,20 +154,24 @@ export default function SiteAnnouncementsPage({
             >
               {t("actions.markAllRead")}
             </Button>
-            <Button
-              size="sm"
-              type="button"
-              loading={isChecking}
-              disabled={!canRunManualCheck}
-              onClick={() =>
-                void handleCheckNow(
-                  PRODUCT_ANALYTICS_SURFACE_IDS.OptionsSiteAnnouncementsPage,
-                )
-              }
-              leftIcon={<RefreshCw className="h-4 w-4" />}
-            >
-              {isChecking ? t("common:status.checking") : t("actions.checkNow")}
-            </Button>
+            {!onlyUnsupported && (
+              <Button
+                size="sm"
+                type="button"
+                loading={isChecking && !checkingKeys?.length}
+                disabled={!canRunManualCheck || isChecking}
+                onClick={() =>
+                  void handleCheckNow(
+                    PRODUCT_ANALYTICS_SURFACE_IDS.OptionsSiteAnnouncementsPage,
+                  )
+                }
+                leftIcon={<RefreshCw className="h-4 w-4" />}
+              >
+                {isChecking
+                  ? t("common:status.checking")
+                  : t("actions.checkNow")}
+              </Button>
+            )}
           </ProductAnalyticsScope>
         }
       />
@@ -173,6 +180,7 @@ export default function SiteAnnouncementsPage({
         siteKey={siteKey}
         unreadFilter={unreadFilter}
         siteOptions={siteOptions}
+        status={status}
         allSitesCount={records.length}
         totalCount={totalCount}
         unreadCount={unreadCount}
@@ -186,27 +194,21 @@ export default function SiteAnnouncementsPage({
         onChange={setSearchQuery}
       />
 
-      {siteKey === ALL_ANNOUNCEMENT_SITES && hasAggregateIssues ? (
-        <InlineMessage
-          tone="warning"
-          aria-label={t("status.aggregateIssuesTitle")}
-          className="mb-density-4"
-          role="status"
-          size="sm"
-        >
-          <p>{t("status.aggregateIssuesTitle")}</p>
-          <p>
-            {t("status.aggregateIssues", {
-              failed: aggregateFailedSiteCount,
-              unsupported: aggregateUnsupportedSiteCount,
-            })}
-          </p>
-        </InlineMessage>
-      ) : null}
-
-      {selectedStatus && (
-        <SiteAnnouncementsStatusAlert status={selectedStatus} />
-      )}
+      <SiteAnnouncementsCheckStatus
+        status={status}
+        records={records}
+        isChecking={isChecking || isLoading}
+        checkingKeys={checkingKeys}
+        feedback={checkFeedback}
+        selectedSites={selectedSites}
+        onBack={() => setSiteKey(ALL_ANNOUNCEMENT_SITES)}
+        onRetryAccounts={handleCheckAccounts}
+        onViewHistory={(nextSiteKey) => {
+          setSiteKey(nextSiteKey)
+          setSearchQuery("")
+          setUnreadFilter(ANNOUNCEMENT_READ_FILTERS.All)
+        }}
+      />
 
       {isLoading ? (
         <EmptyState
@@ -218,14 +220,11 @@ export default function SiteAnnouncementsPage({
           icon={<Megaphone className="h-10 w-10" />}
           title={loadError}
           action={{
-            label: t("actions.checkNow"),
+            label: t("actions.retryLoad"),
             loadingLabel: t("common:status.checking"),
-            onClick: () =>
-              void handleCheckNow(
-                PRODUCT_ANALYTICS_SURFACE_IDS.OptionsSiteAnnouncementsEmptyState,
-              ),
-            disabled: !canRunManualCheck,
-            loading: isChecking,
+            onClick: () => void reloadData(),
+            disabled: isLoading || isChecking,
+            loading: isLoading,
             leftIcon: <RefreshCw className="h-4 w-4" />,
           }}
         />
@@ -240,14 +239,18 @@ export default function SiteAnnouncementsPage({
           <EmptyState
             icon={<Megaphone className="h-10 w-10" />}
             title={
-              showNoAccountsSetup
-                ? t("empty.noAccounts")
-                : showFilteredEmptyState
-                  ? t("empty.filtered")
-                  : t("empty.title")
+              showFilteredEmptyState
+                ? t("empty.filtered")
+                : onlyUnsupported
+                  ? t("status.unsupportedTitle")
+                  : showNoAccountsSetup
+                    ? t("empty.noAccounts")
+                    : t("empty.title")
             }
             description={
-              showNoAccountsSetup ? (
+              showFilteredEmptyState ? null : onlyUnsupported ? (
+                t("checkResults.unsupportedHint")
+              ) : showNoAccountsSetup ? (
                 t("empty.noAccountsDesc")
               ) : !hasCachedRecords ? (
                 isPollingDisabled ? (
@@ -266,30 +269,48 @@ export default function SiteAnnouncementsPage({
                 )
               ) : null
             }
-            action={{
-              label: showNoAccountsSetup
-                ? t("empty.addAccount")
-                : t("actions.checkNow"),
-              loadingLabel: showNoAccountsSetup
+            action={
+              onlyUnsupported
                 ? undefined
-                : t("common:status.checking"),
-              onClick: showNoAccountsSetup
-                ? handleOpenAccountManagement
-                : () =>
-                    void handleCheckNow(
-                      PRODUCT_ANALYTICS_SURFACE_IDS.OptionsSiteAnnouncementsEmptyState,
+                : {
+                    label: showNoAccountsSetup
+                      ? t("empty.addAccount")
+                      : t("actions.checkNow"),
+                    loadingLabel: showNoAccountsSetup
+                      ? undefined
+                      : t("common:status.checking"),
+                    onClick: showNoAccountsSetup
+                      ? handleOpenAccountManagement
+                      : () =>
+                          void handleCheckNow(
+                            PRODUCT_ANALYTICS_SURFACE_IDS.OptionsSiteAnnouncementsEmptyState,
+                          ),
+                    disabled: showNoAccountsSetup ? false : !canRunManualCheck,
+                    loading: showNoAccountsSetup ? false : isChecking,
+                    leftIcon: showNoAccountsSetup ? undefined : (
+                      <RefreshCw className="h-4 w-4" />
                     ),
-              disabled: showNoAccountsSetup ? false : !canRunManualCheck,
-              loading: showNoAccountsSetup ? false : isChecking,
-              leftIcon: showNoAccountsSetup ? undefined : (
-                <RefreshCw className="h-4 w-4" />
-              ),
-            }}
+                  }
+            }
           />
         </ProductAnalyticsScope>
       ) : (
         <SiteAnnouncementsList
           records={filteredRecords}
+          failedSourceKeys={
+            new Set(
+              status
+                .filter(
+                  (site) =>
+                    site.status === "error" &&
+                    (siteKey === ALL_ANNOUNCEMENT_SITES ||
+                      selectedSites.some(
+                        (selected) => selected.siteKey === site.siteKey,
+                      )),
+                )
+                .map((site) => site.siteKey),
+            )
+          }
           expandedIds={expandedIds}
           navigationTargetId={routeParams?.recordId}
           onToggleExpanded={toggleExpanded}

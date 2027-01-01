@@ -11,7 +11,7 @@ import type {
   SiteAnnouncementCheckResult,
   SiteAnnouncementPreferences,
   SiteAnnouncementRecordView,
-  SiteAnnouncementSiteState,
+  SiteAnnouncementStatusView,
 } from "~/types/siteAnnouncements"
 import {
   SITE_ANNOUNCEMENT_CHECK_TRIGGERS,
@@ -120,7 +120,7 @@ async function syncSiteAnnouncementRead(recordId: string): Promise<void> {
  * Resolve a typed request for site-announcement status.
  */
 export async function resolveSiteAnnouncementsGetStatusMessage(): Promise<
-  RuntimeMessageResponse<SiteAnnouncementSiteState[]>
+  RuntimeMessageResponse<SiteAnnouncementStatusView[]>
 > {
   try {
     try {
@@ -130,21 +130,33 @@ export async function resolveSiteAnnouncementsGetStatusMessage(): Promise<
     }
     const [cached, accounts] = await Promise.all([
       siteAnnouncementStorage.getStatus(),
-      accountQueries.getEnabledAccounts().catch((error) => {
+      accountQueries.getAllAccountsOrThrow().catch((error) => {
         logger.warn("Failed to discover site announcement sources", error)
-        return []
+        return null
       }),
     ])
-    const states = new Map(cached.map((state) => [state.siteKey, state]))
+    if (!accounts)
+      return {
+        success: true,
+        data: cached.map((state) => ({
+          ...state,
+          sourceDiscoveryIncomplete: true,
+        })),
+      }
+    const states = new Map<string, SiteAnnouncementStatusView>(
+      cached.map((state) => [state.siteKey, { ...state, unavailable: true }]),
+    )
     // Source discovery is read-only: unscanned accounts must be selectable even
     // when polling is off and historical records already populate the page.
     for (const { account, handler, siteKey } of resolveAnnouncementSources(
-      accounts,
+      accounts.filter((account) => account.disabled !== true),
     )) {
+      const current = states.get(siteKey)
+      if (current) delete current.unavailable
       states.set(siteKey, {
         status: SITE_ANNOUNCEMENT_STATUS.Never,
         records: [],
-        ...states.get(siteKey),
+        ...current,
         siteKey,
         siteName: account.site_name,
         siteType: account.site_type,
@@ -191,7 +203,10 @@ export async function resolveSiteAnnouncementsCheckNowMessage(
       : undefined
     return {
       success: true,
-      data: await siteAnnouncementScheduler.runManualCheck(accountIds),
+      data: await siteAnnouncementScheduler.runManualCheck(
+        accountIds,
+        request?.siteKeys,
+      ),
     }
   } catch (error) {
     logger.error("Message handling failed", error)

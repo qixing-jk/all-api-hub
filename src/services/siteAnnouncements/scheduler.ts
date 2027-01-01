@@ -124,10 +124,11 @@ class SiteAnnouncementScheduler {
     return next
   }
 
-  async runManualCheck(accountIds?: string[]) {
+  async runManualCheck(accountIds?: string[], siteKeys?: string[]) {
     return await this.checkWorkflow.run({
       trigger: SITE_ANNOUNCEMENT_CHECK_TRIGGERS.Manual,
       accountIds,
+      siteKeys,
     })
   }
 }
