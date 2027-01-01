@@ -1088,13 +1088,19 @@ describe("Flowbee check-in dialog ALTCHA proof capture", () => {
   })
 
   it("ignores verification events from a baseline widget while capturing the new dialog widget", async () => {
+    const baselineDialog = document.createElement("div")
+    baselineDialog.setAttribute("role", "dialog")
     const baseline = document.createElement("altcha-widget")
+    baseline.setAttribute("challenge", "/api/captcha/altcha")
     baseline.innerHTML =
       '<div class="altcha" data-state="unverified"><input type="hidden" name="altcha"></div>'
-    document.body.append(baseline)
+    baselineDialog.append(baseline)
+    document.body.append(baselineDialog)
     const fixture = installFlowbeeCheckInDialog()
     const response = waitForDialogProof()
-    await vi.advanceTimersByTimeAsync(500)
+    await vi.advanceTimersByTimeAsync(250)
+    baseline.querySelector<HTMLInputElement>('input[name="altcha"]')!.value =
+      "baseline-proof"
     baseline.querySelector<HTMLElement>(".altcha")!.dataset.state = "verified"
     baseline.dispatchEvent(
       new CustomEvent("statechange", {
@@ -1102,13 +1108,16 @@ describe("Flowbee check-in dialog ALTCHA proof capture", () => {
       }),
     )
     baseline.dispatchEvent(new CustomEvent("verified"))
-    await vi.advanceTimersByTimeAsync(1_000)
+    await vi.advanceTimersByTimeAsync(1_250)
     expect(fixture.checkboxClicked).toHaveBeenCalledOnce()
     expect(response).toHaveBeenCalledWith(
       expect.objectContaining({
         status: "token_obtained",
         token: "flowbee-dialog-proof",
       }),
+    )
+    expect(response).not.toHaveBeenCalledWith(
+      expect.objectContaining({ token: "baseline-proof" }),
     )
   })
 
