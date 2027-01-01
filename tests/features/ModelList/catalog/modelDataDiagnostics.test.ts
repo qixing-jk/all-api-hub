@@ -3,11 +3,13 @@ import { describe, expect, it, vi } from "vitest"
 import { SUB2API_PANEL_PROOF_REASONS } from "~/constants/sub2api"
 import {
   getFirstModelDataDisplayErrorReason,
+  getModelDataDisplayErrorReason,
   getModelDataFailureReason,
   isAccountVisiblePlazaProofError,
 } from "~/features/ModelList/catalog/modelDataDiagnostics"
 import { SUB2API_MODEL_PLAZA_ENDPOINT } from "~/services/apiService/sub2api/type"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
+import { MODEL_LIST_DATA_ERROR_CODES } from "~/services/modelCatalog/errors"
 
 it("keeps the site's recovery instructions for partial catalog failures", () => {
   const message = "credential: expired. Sign in again to restore access."
@@ -19,6 +21,23 @@ it("keeps the site's recovery instructions for partial catalog failures", () => 
 })
 
 describe("account-visible plaza failure messages", () => {
+  it.each([
+    [
+      MODEL_LIST_DATA_ERROR_CODES.NO_AVAILABLE_KEYS,
+      "status.fallback.noKeysTitle",
+    ],
+    [
+      MODEL_LIST_DATA_ERROR_CODES.UNSUPPORTED_SOURCE,
+      "accountSummary.failureReasons.unsupportedSource",
+    ],
+  ] as const)("localizes model data error %s", (code, expected) => {
+    const translate = vi.fn((key: string) => key)
+    const error = new ApiError("failure", 400, "/models", code as never)
+    expect(getModelDataDisplayErrorReason(error, translate as never)).toBe(
+      expected,
+    )
+  })
+
   it.each([
     [{ code: API_ERROR_CODES.TEMP_WINDOW_PERMISSION_REQUIRED }, "permission"],
     [{ statusCode: 408 }, "timeout"],
