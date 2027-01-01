@@ -134,4 +134,36 @@ describe("FavoriteOfferDetails", () => {
     expect(screen.getByText(/Changes are not calculated offline/)).toBeVisible()
     expect(screen.getByText(/Skipped this refresh/)).toBeVisible()
   })
+
+  it("labels runtime, token, and pending test keys from their saved identities", () => {
+    renderOffers({
+      offers: {
+        rows: [
+          { id: "account:north:", name: "Northstar", price },
+          { id: "account:south:", name: "Southstar", price },
+          { id: "account:west:", name: "Weststar", price },
+        ],
+        lowest: price,
+        count: 3,
+      },
+      testItems: [
+        {
+          favorite: { offerId: "account:north:" },
+          sourceIdentity: { kind: "account-runtime-key", runtimeKeyName: "Runtime One" },
+        },
+        {
+          favorite: { offerId: "account:south:" },
+          sourceIdentity: { kind: "account-token", tokenName: "Token Two" },
+        },
+        {
+          favorite: { offerId: "account:west:" },
+          sourceIdentity: undefined,
+        },
+      ] as never,
+    })
+
+    expect(screen.getByText(/Runtime One/)).toBeVisible()
+    expect(screen.getByText(/Token Two/)).toBeVisible()
+    expect(screen.getByText(/Confirm an available key/i)).toBeVisible()
+  })
 })

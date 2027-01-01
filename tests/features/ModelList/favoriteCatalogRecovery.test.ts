@@ -92,4 +92,27 @@ describe("getFavoriteCatalogRecovery", () => {
       }).getRecovery(),
     ).toBeUndefined()
   })
+
+  it("explains retained, key loading, and empty catalog failures", () => {
+    const t = testI18n.getFixedT("en", "modelList")
+    const source = { kind: PRIMARY_SOURCE_KINDS.None }
+    expect(
+      getFavoriteCatalogRecovery({
+        t, accountFallback: fallback({ runtimeKeyLoadErrorMessage: "failed" }),
+        primarySource: source, hasModelData: false, hasRetainedError: false, needsLogin: false, isAllAccountsScope: false,
+      }).getFailureMessage(),
+    ).toBe(t("status.fallback.loadKeysFailedFallback"))
+    expect(
+      getFavoriteCatalogRecovery({
+        t, accountFallback: fallback({ catalogLoadErrorMessage: "failed" }),
+        primarySource: source, hasModelData: false, hasRetainedError: false, needsLogin: false, isAllAccountsScope: false,
+      }).getFailureMessage(),
+    ).toBe(t("status.fallback.catalogLoadFailedTitle"))
+    expect(
+      getFavoriteCatalogRecovery({
+        t, accountFallback: fallback({ runtimeKeys: [] }),
+        primarySource: { kind: PRIMARY_SOURCE_KINDS.None }, hasModelData: false, hasRetainedError: false, needsLogin: false, isAllAccountsScope: false,
+      }).getFailureMessage(),
+    ).toBe(t("status.fallback.noKeysTitle"))
+  })
 })
