@@ -95,6 +95,20 @@ describe("ApiCheckConfirmToast", () => {
     )
   })
 
+  it("uses a fallback tooltip when the development identity has no source path", () => {
+    getDevIdentityMock.mockReturnValue({
+      ...buildDevIdentity(),
+      path: null,
+    })
+
+    render(<ApiCheckConfirmToast onAction={vi.fn()} />)
+
+    expect(screen.getByTestId("dev-identity-badge")).toHaveAttribute(
+      "title",
+      "This build baked no source path",
+    )
+  })
+
   it("renders the confirmation copy and emits cancel and confirm actions without bubbling clicks", async () => {
     const user = userEvent.setup()
     const onAction = vi.fn()
