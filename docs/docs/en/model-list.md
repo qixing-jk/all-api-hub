@@ -193,8 +193,6 @@ Click the key button on a model card to open **`Keys for Model`**:
 - Select a compatible key. Only keys whose group or capabilities match are listed.
 - If the site supports key creation, use **`Quick Create`** or **`Custom Create`**. A key made with Quick Create may also allow access to other models. If you need to restrict access and the site supports model restrictions, use Custom Create to set and review the list of allowed models.
 
-For an existing LaoZhang key with a specific primary group, support from that group or an explicitly configured fallback group makes the key a candidate for the model. Fallback groups describe the candidate scope. The site determines actual fallback, routing and billing. You can reopen the model row to filter using the latest group information without editing existing keys.
-
 On New API, PM-API and Sub2API, candidate groups show which groups support the model. Your account may have access to only some of them. When the model row provides group information, Quick Create checks the groups available to your account. If the preselected group does not match, check the price and select a group before saving. If none match, check your site permissions or choose another model.
 
 - If New API cannot load your groups, no key is created. Try again later.
