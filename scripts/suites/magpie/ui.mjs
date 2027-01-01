@@ -39,6 +39,12 @@ export async function runMagpieUiScenario({
   }
   const dialog = page.getByRole("dialog")
   const selectModel = async (model) => {
+    await dialog
+      .getByRole("combobox", { name: "Model source", exact: true })
+      .click()
+    await page
+      .getByRole("option", { name: "Selected models", exact: true })
+      .click()
     const group = dialog.getByRole("group", {
       name: "Available Models",
       exact: true,

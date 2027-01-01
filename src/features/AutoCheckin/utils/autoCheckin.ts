@@ -195,6 +195,16 @@ interface AutoCheckinResultCounts {
   skipped: number
 }
 
+/** Maps a completed duplicate-check skip to the status users see in the results UI. */
+export function getAutoCheckinDisplayStatus(
+  result: Pick<CheckinAccountResult, "status" | "reasonCode">,
+): CheckinResultStatus {
+  return result.status === CHECKIN_RESULT_STATUS.SKIPPED &&
+    result.reasonCode === AUTO_CHECKIN_SKIP_REASON.ALREADY_CHECKED_TODAY
+    ? CHECKIN_RESULT_STATUS.ALREADY_CHECKED
+    : result.status
+}
+
 /** Counts execution outcomes by their user-visible result category. */
 export function countAutoCheckinResults(
   results: readonly CheckinAccountResult[],
@@ -202,7 +212,7 @@ export function countAutoCheckinResults(
   return results.reduce<AutoCheckinResultCounts>(
     (counts, result) => {
       counts.total += 1
-      switch (result.status) {
+      switch (getAutoCheckinDisplayStatus(result)) {
         case CHECKIN_RESULT_STATUS.SUCCESS:
           counts.success += 1
           break
@@ -261,13 +271,14 @@ function matchesAutoCheckinResultFilter(
   result: CheckinAccountResult,
   filter: AutoCheckinResultFilter,
 ): boolean {
-  if (filter.statuses.length > 0 && !filter.statuses.includes(result.status)) {
+  const displayStatus = getAutoCheckinDisplayStatus(result)
+  if (filter.statuses.length > 0 && !filter.statuses.includes(displayStatus)) {
     return false
   }
   if (!isAutoCheckinReasonFilterActive(filter)) return true
   if (
-    !isReasonFilterableStatus(result.status) ||
-    !filter.reason.appliesTo.includes(result.status)
+    !isReasonFilterableStatus(displayStatus) ||
+    !filter.reason.appliesTo.includes(displayStatus)
   ) {
     return true
   }

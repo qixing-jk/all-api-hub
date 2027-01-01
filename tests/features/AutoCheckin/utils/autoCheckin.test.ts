@@ -42,6 +42,38 @@ import {
 import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
 
 describe("autoCheckin utils", () => {
+  it("includes confirmed repeat skips in Already Checked, while preserving their recorded reason", async () => {
+    const { t } = await createResourceTestI18n({ en: { autoCheckin } })
+    const confirmed = {
+      accountId: "confirmed",
+      accountName: "Confirmed",
+      status: CHECKIN_RESULT_STATUS.SKIPPED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.ALREADY_CHECKED_TODAY,
+      timestamp: 1,
+    } satisfies CheckinAccountResult
+    const waiting = {
+      ...confirmed,
+      accountId: "waiting",
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.NETWORK_ERROR,
+    }
+    const results = [confirmed, waiting]
+    const filtered = (status: CheckinResultStatus) =>
+      filterAutoCheckinResults(
+        results,
+        { ...EMPTY_AUTO_CHECKIN_RESULT_FILTER, statuses: [status] },
+        "",
+        t,
+      )
+    expect(countAutoCheckinResults(results)).toMatchObject({
+      alreadyChecked: 1,
+      skipped: 1,
+      success: 0,
+    })
+    expect(filtered(CHECKIN_RESULT_STATUS.ALREADY_CHECKED)).toEqual([confirmed])
+    expect(filtered(CHECKIN_RESULT_STATUS.SKIPPED)).toEqual([waiting])
+    expect(confirmed.status).toBe(CHECKIN_RESULT_STATUS.SKIPPED)
+  })
+
   it("counts already-checked outcomes separately from successful check-ins", () => {
     expect(
       countAutoCheckinResults([
@@ -754,7 +786,7 @@ describe("autoCheckin utils", () => {
           "",
           vi.fn((key: string) => key) as any,
         ).map((result) => result.accountId),
-      ).toEqual(["skipped-waiting", "skipped-routine"])
+      ).toEqual(["skipped-waiting"])
 
       // The selection narrows every status in its scope: the unclassified
       // failure drops out, while a status outside the scope stays untouched.

@@ -95,10 +95,11 @@ describe("managed-site token batch export session", () => {
     }
     const initial = buildPreview([first, second])
     const marked = reconcileManagedSiteTokenBatchExportPreview({
-      previousPreview: initial,
       nextPreview: initial,
-      selectedIds: new Set([first.id, second.id]),
-      editedModelsByItemId: new Map(),
+      edits: new Map([
+        [first.id, { selected: true }],
+        [second.id, { selected: true }],
+      ]),
     })
     expect(marked.preview.items[1]).toMatchObject({
       status: MANAGED_SITE_TOKEN_BATCH_EXPORT_PREVIEW_STATUSES.SKIPPED,
@@ -115,10 +116,11 @@ describe("managed-site token batch export session", () => {
       })),
     }
     const restored = reconcileManagedSiteTokenBatchExportPreview({
-      previousPreview: legacy,
       nextPreview: legacy,
-      selectedIds: new Set([second.id]),
-      editedModelsByItemId: new Map(),
+      edits: new Map([
+        [first.id, { selected: false }],
+        [second.id, { selected: true }],
+      ]),
     })
     expect(restored.preview.items[1]).toMatchObject({
       status: MANAGED_SITE_TOKEN_BATCH_EXPORT_PREVIEW_STATUSES.WARNING,
@@ -161,10 +163,10 @@ describe("managed-site token batch export session", () => {
     }
     const previousPreview = buildPreview([first, targetDuplicate])
     const reconciled = reconcileManagedSiteTokenBatchExportPreview({
-      previousPreview,
       nextPreview: previousPreview,
-      selectedIds: new Set(),
-      editedModelsByItemId: new Map([[first.id, ["model-b"]]]),
+      edits: new Map([
+        [first.id, { selected: false, acceptedModels: ["model-b"] }],
+      ]),
     })
     expect(reconciled.preview.items[1]?.status).toBe(
       MANAGED_SITE_TOKEN_BATCH_EXPORT_PREVIEW_STATUSES.SKIPPED,
@@ -181,10 +183,11 @@ describe("managed-site token batch export session", () => {
     }
     const previousPreview = buildPreview([first, second])
     const reconciled = reconcileManagedSiteTokenBatchExportPreview({
-      previousPreview,
       nextPreview: previousPreview,
-      selectedIds: new Set([first.id]),
-      editedModelsByItemId: new Map([[first.id, ["model-b"]]]),
+      edits: new Map([
+        [first.id, { selected: true, acceptedModels: ["model-b"] }],
+        [second.id, { selected: false }],
+      ]),
     })
     expect(reconciled.preview.items[1]?.status).toBe(
       MANAGED_SITE_TOKEN_BATCH_EXPORT_PREVIEW_STATUSES.READY,
@@ -225,10 +228,14 @@ describe("managed-site token batch export session", () => {
     ])
 
     const reconciled = reconcileManagedSiteTokenBatchExportPreview({
-      previousPreview,
+      previous: reconcileManagedSiteTokenBatchExportPreview({
+        nextPreview: previousPreview,
+        edits: new Map([
+          ["key-1", { selected: true, acceptedModels: ["custom-model"] }],
+          ["key-2", { selected: false }],
+        ]),
+      }),
       nextPreview,
-      selectedIds: new Set(["key-1"]),
-      editedModelsByItemId: new Map([["key-1", ["custom-model"]]]),
     })
 
     expect(reconciled.selectedIds).toEqual(new Set(["key-1", "key-3"]))

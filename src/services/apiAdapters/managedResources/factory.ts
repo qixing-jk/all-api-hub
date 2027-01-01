@@ -149,6 +149,8 @@ export type NativeResourceKindDefinition<
     options?: ResourceOperationOptions,
   ): Promise<ManagedResourceKeyCleanup>
   scalarKeyCleanup?: "single" | "delimited"
+  cleanupKeyComparison?: ManagedResourceWorkspace["cleanupKeyComparison"]
+  cleanupTimeout?: ManagedResourceWorkspace["cleanupTimeout"]
   /** Reuse a secret already returned by this cleanup detail read. */
   scalarKeyCleanupSecret?: (detail: TDetail) => string | undefined
 }
@@ -454,6 +456,8 @@ export function defineNativeResourceKind<
             : {}),
           ...(definition.keyCleanup || definition.scalarKeyCleanup
             ? {
+                cleanupKeyComparison: definition.cleanupKeyComparison,
+                cleanupTimeout: definition.cleanupTimeout,
                 openKeyCleanup: (
                   ref: ManagedResourceRef,
                   options?: ResourceOperationOptions,

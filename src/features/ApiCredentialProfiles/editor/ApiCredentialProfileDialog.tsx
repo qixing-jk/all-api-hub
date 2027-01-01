@@ -177,6 +177,8 @@ export function ApiCredentialProfileDialog({
               ]}
               value={apiType}
               onChange={(value) => setApiType(value as ApiVerificationApiType)}
+              // FormField cannot label a composite control, so name it here.
+              aria-label={t("aiApiVerification:verifyDialog.meta.apiType")}
               placeholder={t(
                 "aiApiVerification:verifyDialog.meta.apiTypePlaceholder",
               )}

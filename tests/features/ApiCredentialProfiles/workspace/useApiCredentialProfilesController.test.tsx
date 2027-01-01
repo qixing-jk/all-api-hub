@@ -548,6 +548,16 @@ describe("useApiCredentialProfilesController", () => {
       name: "Sponsor Provider",
       baseUrl: "https://api.example.com/v1",
     })
+
+    await act(async () => {
+      result.current.openAddDialog({
+        baseUrl: "   ",
+        isGroupBaseUrl: true,
+      })
+      await Promise.resolve()
+    })
+
+    expect(result.current.addPrefill).toBeNull()
   })
 
   it("completes profile save analytics with the scoped entrypoint", async () => {
@@ -917,15 +927,33 @@ describe("useApiCredentialProfilesController", () => {
     )
   })
 
-  it("completes telemetry refresh analytics as unknown failure for unsuccessful refresh snapshots", async () => {
+  it("reports a persisted telemetry error as a refresh failure", async () => {
     tagStorageListTagsMock.mockResolvedValue([])
     refreshTelemetryMock.mockResolvedValue({
       health: { status: SiteHealthStatus.Warning },
       lastSyncTime: 1,
+      lastError: "The sandbox was not found",
     })
-    toastPromiseMock.mockImplementation(async (promise: Promise<unknown>) => {
-      await promise
-    })
+    toastPromiseMock.mockImplementation(
+      async (
+        promise: Promise<unknown>,
+        options: { error: (error: unknown) => string },
+      ) => {
+        let rejection: unknown
+        try {
+          await promise
+        } catch (error) {
+          rejection = error
+        }
+        expect(rejection).toMatchObject({
+          name: "TelemetryRefreshSnapshotError",
+        })
+        expect(options.error(rejection)).toBe(
+          "apiCredentialProfiles:telemetry.messages.refreshFailed",
+        )
+        throw rejection
+      },
+    )
 
     const { result } = renderHook(() => useApiCredentialProfilesController(), {
       withReleaseUpdateStatusProvider: false,
@@ -948,6 +976,7 @@ describe("useApiCredentialProfilesController", () => {
         },
       },
     )
+    expect(toastPromiseMock).toHaveBeenCalledTimes(1)
   })
 
   it("skips telemetry refresh analytics for duplicate refreshes after starting a span", async () => {

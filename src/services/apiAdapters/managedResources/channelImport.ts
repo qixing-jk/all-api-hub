@@ -68,6 +68,7 @@ const createManagedChannelImportSeed = (
   baseUrl: draft.base_url,
   enabled: draft.enabled,
   models: [...draft.models],
+  ...(draft.modelSource ? { modelSource: draft.modelSource } : {}),
   notes: draft.notes ?? "",
 })
 

@@ -623,6 +623,18 @@ for (const language of ["en", "zh-CN"] as const) {
       "Uncertain Account",
       "Success Account",
     ])
+    await statusTrigger().click()
+    await checkboxItem(filters.alreadyChecked, 1).click()
+    await page.keyboard.press("Escape")
+    await expect(
+      row("Routine Account").getByRole("cell", {
+        name: copy.execution.status.alreadyChecked,
+        exact: true,
+      }),
+    ).toBeVisible()
+    await expectRowsHidden(["Success Account", "Waiting Account"])
+    await statusTrigger().click()
+    await menuItem(filters.all, 13).click()
 
     // Only failures, uncertain results, and user-fixable skips count as
     // attention.
@@ -713,7 +725,7 @@ for (const language of ["en", "zh-CN"] as const) {
 
     // Not-executed rows expose their reason categories as a second filter.
     await statusTrigger().click()
-    await checkboxItem(filters.skipped, 7).click()
+    await checkboxItem(filters.skipped, 6).click()
     await page.keyboard.press("Escape")
     await expect(statusTrigger()).toHaveAccessibleName(
       `${filters.statusLabel}: ${filters.skipped}`,
@@ -733,7 +745,11 @@ for (const language of ["en", "zh-CN"] as const) {
       checkboxItem(filters.skipCategoryAccountDisabled, 1),
     ).toBeVisible()
     await expect(checkboxItem(filters.skipCategoryDisabled, 2)).toBeVisible()
-    await expect(checkboxItem(filters.skipCategoryExpected, 1)).toBeVisible()
+    await expect(
+      page.getByRole("menuitemcheckbox", {
+        name: new RegExp(`^${filters.skipCategoryExpected}\\s*\\d+$`),
+      }),
+    ).toHaveCount(0)
     // Categories that resolve to several reasons list those sub-types.
     await expect(checkboxItem(skipReasons.credentials_missing, 1)).toBeVisible()
     await expect(
@@ -1003,7 +1019,7 @@ for (const language of ["en", "zh-CN"] as const) {
       await statusTrigger().click()
       await menuItem(filters.all, 13).click()
       await statusTrigger().click()
-      await checkboxItem(filters.skipped, 7).click()
+      await checkboxItem(filters.skipped, 6).click()
       await page.keyboard.press("Escape")
       await reasonTrigger().click()
       await expect(

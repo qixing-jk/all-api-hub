@@ -6,7 +6,6 @@ import {
 } from "~/constants/previewLoadOrigin"
 import {
   applyResolvedChannelKeyToPreviewItem,
-  countPreviewItems,
   normalizeModels,
   toModelOptions,
 } from "~/features/KeyManagement/batchExport/managedSiteTokenBatchExportPreview"
@@ -17,6 +16,9 @@ import {
   mergeManagedSiteTokenBatchRetryPreview,
   reconcileManagedSiteTokenBatchExportPreview,
   selectManagedSiteTokenBatchPreviewInputs,
+  type BatchImportOptions,
+  type BatchPreviewState,
+  type BatchRowEdit,
   type ManagedSiteBatchExecutionFailure,
 } from "~/features/KeyManagement/batchExport/managedSiteTokenBatchExportSession"
 import { getBatchSelectionChecked } from "~/features/KeyManagement/batchSelection"
@@ -37,6 +39,7 @@ import {
   PROTECTION_BYPASS_SURFACES,
   PROTECTION_BYPASS_USER_COMMANDS,
 } from "~/services/protectionBypass/contracts"
+import { type ManagedSiteModelSource } from "~/types/managedSiteChannelDraft"
 import type {
   ManagedSiteBatchImportIntent,
   ManagedSiteTokenBatchExportExecutionResult,
@@ -61,6 +64,7 @@ export function useManagedSiteTokenBatchSession({
   items,
   intent,
   managedSiteConfigFingerprint,
+  resolveImportOptions,
   isVerificationDialogOpen,
   closeVerificationDialog,
 }: {
@@ -69,6 +73,7 @@ export function useManagedSiteTokenBatchSession({
   items: ManagedSiteTokenBatchExportItemInput[]
   intent: ManagedSiteBatchImportIntent
   managedSiteConfigFingerprint: string
+  resolveImportOptions: (target: string) => BatchImportOptions
   isVerificationDialogOpen: boolean
   closeVerificationDialog: () => void
 }) {
@@ -89,8 +94,13 @@ export function useManagedSiteTokenBatchSession({
   const isOpen =
     requestedOpen &&
     (runtimeKeySnapshotCurrent || isRunning || executionResult !== null)
-  const [preview, setPreview] =
-    useState<ManagedSiteTokenBatchExportPreview | null>(null)
+  const [batch, setBatch] = useState<BatchPreviewState | null>(null)
+  const [hidePreview, setHidePreview] = useState(false)
+  const preview = hidePreview ? null : (batch?.preview ?? null)
+  const selectedIds = useMemo(
+    () => batch?.selectedIds ?? new Set<string>(),
+    [batch],
+  )
   const [activeIntent, setActiveIntent] =
     useState<ManagedSiteBatchImportIntent>(intent)
   const [intentWorkflowIsOpen, setIntentWorkflowIsOpen] = useState(isOpen)
@@ -100,10 +110,6 @@ export function useManagedSiteTokenBatchSession({
       setActiveIntent(intent)
     }
   }
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
-  const [editedModelsByItemId, setEditedModelsByItemId] = useState<
-    Map<string, string[]>
-  >(new Map())
   const [isLoadingPreview, setIsLoadingPreview] = useState(false)
   const [previewLoadOrigin, setPreviewLoadOrigin] =
     useState<PreviewLoadOrigin>(null)
@@ -118,9 +124,7 @@ export function useManagedSiteTokenBatchSession({
   const resolvedChannelKeysByItemIdRef = useRef<
     Record<string, Record<string, string>>
   >({})
-  const previewRef = useRef<ManagedSiteTokenBatchExportPreview | null>(null)
-  const selectedIdsRef = useRef<Set<string>>(new Set())
-  const editedModelsByItemIdRef = useRef<Map<string, string[]>>(new Map())
+  const optionsRef = useRef(resolveImportOptions)
   const retryBaselineRef = useRef<{
     result: ManagedSiteTokenBatchExportExecutionResult
     preview: ManagedSiteTokenBatchExportPreview | null
@@ -133,11 +137,9 @@ export function useManagedSiteTokenBatchSession({
   const managedSiteConfigFingerprintRef = useRef(managedSiteConfigFingerprint)
 
   useLayoutEffect(() => {
-    previewRef.current = preview
-    selectedIdsRef.current = selectedIds
-    editedModelsByItemIdRef.current = editedModelsByItemId
+    optionsRef.current = resolveImportOptions
     latestItemsRef.current = items
-  }, [editedModelsByItemId, items, preview, selectedIds])
+  }, [items, resolveImportOptions])
 
   useEffect(() => {
     if (!isOpen) {
@@ -151,14 +153,10 @@ export function useManagedSiteTokenBatchSession({
     ) {
       managedSiteConfigFingerprintRef.current = managedSiteConfigFingerprint
       resolvedChannelKeysByItemIdRef.current = {}
-      previewRef.current = null
-      selectedIdsRef.current = new Set()
-      editedModelsByItemIdRef.current = new Map()
       retryBaselineRef.current = null
       pendingPreviewLoadOriginRef.current = null
-      setPreview(null)
-      setSelectedIds(new Set())
-      setEditedModelsByItemId(new Map())
+      setBatch(null)
+      setHidePreview(false)
       setPreviewError(null)
       setExecutionError(null)
       setIsTargetChanged(false)
@@ -192,9 +190,8 @@ export function useManagedSiteTokenBatchSession({
     // A stale retry returns to the receipt. Unchanged failures can still retry.
     if (showRetryReceipt) return
     if (!isOpen) {
-      setPreview(null)
-      setSelectedIds(new Set())
-      setEditedModelsByItemId(new Map())
+      setBatch(null)
+      setHidePreview(false)
       setIsLoadingPreview(false)
       setPreviewLoadOrigin(null)
       setPreviewError(null)
@@ -224,9 +221,8 @@ export function useManagedSiteTokenBatchSession({
     pendingPreviewLoadOriginRef.current = null
     setPreviewLoadOrigin(requestOrigin)
     if (requestOrigin === PREVIEW_LOAD_ORIGINS.AUTOMATIC) {
-      setPreview(null)
-      setSelectedIds(new Set())
-      setEditedModelsByItemId(new Map())
+      setBatch(null)
+      setHidePreview(false)
     }
     setPreviewError(null)
     setExecutionError(null)
@@ -272,9 +268,7 @@ export function useManagedSiteTokenBatchSession({
                 ),
               )
         if (!isPreviewActive()) return
-        const previousPreview = retryBaseline
-          ? retryBaseline.preview
-          : previewRef.current
+        const previousPreview = retryBaseline?.preview ?? null
         if (
           retryIds &&
           (!previousPreview ||
@@ -287,16 +281,16 @@ export function useManagedSiteTokenBatchSession({
           nextPreview,
           retryIds,
         )
-        const reconciled = reconcileManagedSiteTokenBatchExportPreview({
-          // Recovering from a preview error clears the visible preview. Keep
-          // retained rows out of the default selection on the next attempt.
-          previousPreview: previewRef.current ?? previousPreview,
-          nextPreview: combinedPreview,
-          selectedIds: selectedIdsRef.current,
-          editedModelsByItemId: editedModelsByItemIdRef.current,
-        })
-        setPreview(reconciled.preview)
-        setSelectedIds(reconciled.selectedIds)
+        const options = optionsRef.current(nextPreview.targetFingerprint ?? "")
+        setBatch((previous) =>
+          reconcileManagedSiteTokenBatchExportPreview({
+            previous,
+            nextPreview: combinedPreview,
+            options,
+            retryIds,
+          }),
+        )
+        setHidePreview(false)
       } catch (error) {
         if (!isPreviewActive()) return
         setPreviewError(getErrorMessage(error))
@@ -371,7 +365,7 @@ export function useManagedSiteTokenBatchSession({
     handleRefreshPreview()
     if (pendingPreviewLoadOriginRef.current === PREVIEW_LOAD_ORIGINS.MANUAL) {
       setPreviewError(null)
-      setPreview(null)
+      setHidePreview(true)
     }
   }
 
@@ -424,7 +418,18 @@ export function useManagedSiteTokenBatchSession({
     const ids = new Set(retryableIds)
     retryBaselineRef.current = { result: receipt, preview: receiptPreview, ids }
     setRetryItemIds(ids)
-    setSelectedIds(new Set(ids))
+    setBatch(
+      (previous) =>
+        previous && {
+          ...previous,
+          rows: new Map(
+            Array.from(previous.rows, ([id, row]) => [
+              id,
+              { ...row, selected: ids.has(id) },
+            ]),
+          ),
+        },
+    )
     setIsConfirmOpen(false)
     setVerifyingItemId(null)
     setExecutionResult(null)
@@ -455,129 +460,93 @@ export function useManagedSiteTokenBatchSession({
     }
   }
 
+  const updateRows = (
+    edits: ReadonlyMap<string, BatchRowEdit>,
+    options = resolveImportOptions(preview?.targetFingerprint ?? ""),
+    confirmedGroup?: readonly string[],
+    resolveItem?: (
+      item: ManagedSiteTokenBatchExportPreviewItem,
+    ) => ManagedSiteTokenBatchExportPreviewItem,
+  ) => {
+    setBatch((previous) => {
+      if (!previous) return null
+      const items = Array.from(previous.rows.values(), ({ suggested }) =>
+        resolveItem ? resolveItem(suggested) : suggested,
+      )
+      return reconcileManagedSiteTokenBatchExportPreview({
+        previous,
+        nextPreview: { ...previous.preview, items },
+        edits,
+        options,
+        confirmedGroup,
+        retryIds: retryItemIds.size ? retryItemIds : null,
+      })
+    })
+  }
   const applyResolvedChannelKeyForItem = (
     item: ManagedSiteTokenBatchExportPreviewItem,
     candidate: ManagedSiteTokenBatchExportMatchedChannel,
     resolvedKey: string,
   ) => {
-    setPreview((currentPreview) => {
-      if (!currentPreview) return currentPreview
-
-      const nextItems = currentPreview.items.map((previewItem) =>
-        previewItem.id === item.id
-          ? applyResolvedChannelKeyToPreviewItem({
-              item: previewItem,
-              candidate,
-              resolvedKey,
-              siteType: currentPreview.siteType,
-            })
-          : previewItem,
-      )
-
-      return {
-        ...currentPreview,
-        items: nextItems,
-        ...countPreviewItems(nextItems),
-      }
-    })
-    setSelectedIds((currentSelectedIds) => {
-      const nextSelectedIds = new Set(currentSelectedIds)
-      const currentPreviewItem =
-        previewRef.current?.items.find(
-          (previewItem) => previewItem.id === item.id,
-        ) ?? item
-      const updatedItem = applyResolvedChannelKeyToPreviewItem({
-        item: currentPreviewItem,
-        candidate,
-        resolvedKey,
-        siteType: previewRef.current?.siteType,
-      })
-
-      if (
-        updatedItem.status ===
-        MANAGED_SITE_TOKEN_BATCH_EXPORT_PREVIEW_STATUSES.SKIPPED
-      ) {
-        nextSelectedIds.delete(item.id)
-      }
-
-      return nextSelectedIds
-    })
+    updateRows(new Map(), undefined, undefined, (current) =>
+      current.id === item.id
+        ? applyResolvedChannelKeyToPreviewItem({
+            item: current,
+            candidate,
+            resolvedKey,
+            siteType: preview?.siteType,
+          })
+        : current,
+    )
   }
 
   const handleToggleAll = () => {
     if (!preview || executionResult || isRunning) return
-    updatePreviewSelection(
-      allExecutableSelected
-        ? new Set()
-        : new Set(executableItems.map((item) => item.id)),
+    updateRows(
+      new Map(
+        executableItems.map(({ id }) => [
+          id,
+          { selected: !allExecutableSelected },
+        ]),
+      ),
     )
   }
 
+  const canChangeRow = (item: ManagedSiteTokenBatchExportPreviewItem) =>
+    Boolean(
+      item.draft &&
+      !executionResult &&
+      !isRunning &&
+      (!retryItemIds.size || retryItemIds.has(item.id)),
+    )
   const handleToggleItem = (item: ManagedSiteTokenBatchExportPreviewItem) => {
-    if (
-      !isExecutablePreviewItem(item) ||
-      executionResult ||
-      isRunning ||
-      (retryItemIds.size > 0 && !retryItemIds.has(item.id))
-    )
-      return
-    const next = new Set(selectedIdsRef.current)
-    if (next.has(item.id)) {
-      next.delete(item.id)
-    } else {
-      next.add(item.id)
-    }
-    updatePreviewSelection(next)
-  }
-
-  const updatePreviewSelection = (
-    nextSelectedIds: Set<string>,
-    nextEditedModels = editedModelsByItemIdRef.current,
-  ) => {
-    const currentPreview = previewRef.current
-    if (!currentPreview) return
-    const reconciled = reconcileManagedSiteTokenBatchExportPreview({
-      previousPreview: currentPreview,
-      nextPreview: currentPreview,
-      selectedIds: nextSelectedIds,
-      editedModelsByItemId: nextEditedModels,
-    })
-    previewRef.current = reconciled.preview
-    selectedIdsRef.current = reconciled.selectedIds
-    setPreview(reconciled.preview)
-    setSelectedIds(reconciled.selectedIds)
+    if (!isExecutablePreviewItem(item) || !canChangeRow(item)) return
+    updateRows(new Map([[item.id, { selected: !selectedIds.has(item.id) }]]))
   }
 
   const handleItemModelsChange = (
     item: ManagedSiteTokenBatchExportPreviewItem,
     models: string[],
   ) => {
+    if (!canChangeRow(item)) return
+    const edit: BatchRowEdit = { acceptedModels: normalizeModels(models) }
     if (
-      !item.draft ||
-      executionResult ||
-      isRunning ||
-      (retryItemIds.size > 0 && !retryItemIds.has(item.id))
-    )
-      return
-
-    const normalizedModels = normalizeModels(models)
-
-    const nextEditedModels = new Map(editedModelsByItemIdRef.current)
-    nextEditedModels.set(item.id, normalizedModels)
-    editedModelsByItemIdRef.current = nextEditedModels
-    setEditedModelsByItemId(nextEditedModels)
-    const nextSelectedIds = new Set(selectedIdsRef.current)
-    if (normalizedModels.length === 0) {
-      nextSelectedIds.delete(item.id)
-    } else if (
+      !item.draft?.modelSource &&
       item.status ===
         MANAGED_SITE_TOKEN_BATCH_EXPORT_PREVIEW_STATUSES.BLOCKED &&
       item.blockingReasonCode ===
         MANAGED_SITE_TOKEN_BATCH_EXPORT_BLOCKED_REASON_CODES.MODELS_REQUIRED
-    ) {
-      nextSelectedIds.add(item.id)
-    }
-    updatePreviewSelection(nextSelectedIds, nextEditedModels)
+    )
+      edit.selected = true
+    updateRows(new Map([[item.id, edit]]))
+  }
+
+  const handleItemModelSourceChange = (
+    item: ManagedSiteTokenBatchExportPreviewItem,
+    source: ManagedSiteModelSource,
+  ) => {
+    if (!canChangeRow(item)) return
+    updateRows(new Map([[item.id, { source }]]))
   }
 
   const captureWorkflow = () => {
@@ -677,6 +646,8 @@ export function useManagedSiteTokenBatchSession({
       mergeResolvedChannelKeyForItem(item.id, candidate.ref, key)
       applyResolvedChannelKeyForItem(item, candidate, key)
     },
+    replan: (options: BatchImportOptions, confirmedGroup?: readonly string[]) =>
+      updateRows(new Map(), options, confirmedGroup),
     handleRefreshPreview,
     handleRetryPreview,
     handleUseCompleteChecks,
@@ -684,5 +655,6 @@ export function useManagedSiteTokenBatchSession({
     handleToggleAll,
     handleToggleItem,
     handleItemModelsChange,
+    handleItemModelSourceChange,
   }
 }

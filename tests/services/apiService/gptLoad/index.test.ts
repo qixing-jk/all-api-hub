@@ -671,6 +671,19 @@ describe("gpt-load credentials", () => {
     )
   })
 
+  it("rejects an empty or unrecognized credential response as unreadable", async () => {
+    server.use(
+      http.get(
+        `${BASE_URL}/api/groups/1/credentials`,
+        () => new Response("", { status: 200 }),
+      ),
+    )
+    await expect(listGptLoadGroupCredentials(config, 1)).rejects.toMatchObject({
+      message: "gpt-load returned an unreadable credential pool",
+      status: 200,
+    })
+  })
+
   it("imports a batch of credentials", async () => {
     let seenBody: unknown
     server.use(

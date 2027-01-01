@@ -164,7 +164,9 @@ for (const order of [
       await expect
         .poll(async () => (await readStatus())?.perAccount?.[accountId])
         .toMatchObject({ status: "skipped", reasonCode: expectedSkip })
-      await expect(row(page)).toContainText("Not executed")
+      await expect(row(page)).toContainText(
+        checked ? "Already checked in" : "Not executed",
+      )
       await record("run skipped")
       await capture(page, "run-skipped")
       await expect(verify(oldPage)).toBeVisible()

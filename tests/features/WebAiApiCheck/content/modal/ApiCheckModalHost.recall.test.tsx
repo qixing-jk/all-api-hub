@@ -40,6 +40,7 @@ import {
   createDeferred,
   getApiCheckMessageCalls,
   openModal,
+  reopenModal,
   setupApiCheckModalHostTest,
   waitForSelectedModelId,
 } from "./apiCheckModalHostTestSupport"
@@ -631,21 +632,37 @@ describe("page API check session", () => {
   it.each([true, false])(
     "matches a shortened suggestion only when explicitly selected (%s)",
     async (explicit) => {
-      const { result } = renderHook(useApiCheckModalViewModel)
+      const user = userEvent.setup()
       const key = "sk-test-secret-fixture"
       const suggestion = "https://gateway.ai.cloudflare.com"
-      await open(`${gatewayA} ${key}`)
-      expect(result.current.view.baseUrl).toBe(suggestion)
-      act(() => {
-        if (explicit) result.current.actions.updateBaseUrl(suggestion)
-        result.current.actions.setNotes("chosen")
+      const showNotes = async () => {
+        const options = screen.getByRole("button", {
+          name: "webAiApiCheck:modal.optionalProfileFields.title",
+        })
+        if (options.getAttribute("aria-expanded") === "false")
+          await user.click(options)
+        return screen.getByLabelText("webAiApiCheck:modal.fields.notes")
+      }
+      await openModal({ sourceText: `${gatewayA} ${key}` })
+      expect(
+        screen.getByLabelText("webAiApiCheck:modal.fields.baseUrl"),
+      ).toHaveValue(suggestion)
+      // The candidate button records a choice even when its URL is already displayed.
+      if (explicit)
+        await user.click(screen.getByRole("button", { name: suggestion }))
+      await user.type(await showNotes(), "chosen")
+      await user.click(
+        screen.getByRole("button", { name: "common:actions.close" }),
+      )
+      await reopenModal({
+        sourceText: `${suggestion} ${key}`,
+        pageUrl,
+        trigger: API_CHECK_OPEN_TRIGGERS.ContextMenu,
       })
-      act(() => result.current.actions.close())
-      await open(`${suggestion} ${key}`)
-      expect(result.current.view).toMatchObject({
-        restoredDraft: explicit,
-        notes: explicit ? "chosen" : "",
-      })
+      expect(await showNotes()).toHaveValue(explicit ? "chosen" : "")
+      expect(
+        Boolean(screen.queryByText(/webAiApiCheck:modal.session.restored/)),
+      ).toBe(explicit)
     },
   )
 

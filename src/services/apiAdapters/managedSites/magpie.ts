@@ -29,6 +29,7 @@ import { getManagedSiteRuntimeConfigForType } from "~/services/managedSites/conf
 import { fetchManagedSiteImportModels } from "~/services/managedSites/utils/fetchManagedSiteImportModels"
 import { API_TYPES } from "~/services/verification/aiApiVerification/types"
 import type { MagpieConfig } from "~/types/magpieConfig"
+import { MANAGED_SITE_MODEL_SOURCES } from "~/types/managedSiteChannelDraft"
 
 type EndpointField = (typeof MAGPIE_ENDPOINT_FIELDS)[number]
 type IndexedProvider = {
@@ -174,7 +175,10 @@ export const magpieManagedSiteCapabilities = {
         type: protocol,
         base_url: baseUrl ?? source.baseUrl,
         key: source.apiKey,
+        // Keep discovery results as editable suggestions; the native editor
+        // applies the chosen policy and only writes picks for explicit mode.
         models,
+        modelSource: MANAGED_SITE_MODEL_SOURCES.PROVIDER_CATALOG,
         groups: [],
         enabled: true,
         ...(fetchFailed ? { modelPrefillFetchFailed: true } : {}),

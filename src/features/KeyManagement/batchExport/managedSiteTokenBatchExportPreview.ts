@@ -1,6 +1,7 @@
 import type { ManagedSiteType } from "~/constants/siteType"
 import { getManagedSiteCapabilities } from "~/services/apiAdapters/registry"
 import { applyVerifiedManagedSiteChannelKey } from "~/services/managedSites/matching/verifiedChannelKeyAssessment"
+import { isAutomaticModelSource } from "~/types/managedSiteChannelDraft"
 import type {
   ManagedSiteTokenBatchExportMatchedChannel,
   ManagedSiteTokenBatchExportPreview,
@@ -58,7 +59,7 @@ export const applyNormalizedModelsToPreviewItem = (
     return item
   }
 
-  if (models.length === 0) {
+  if (!isAutomaticModelSource(item.draft.modelSource) && models.length === 0) {
     return {
       ...item,
       draft: {
@@ -79,7 +80,10 @@ export const applyNormalizedModelsToPreviewItem = (
         ...item.draft,
         models,
       },
-      status: MANAGED_SITE_TOKEN_BATCH_EXPORT_PREVIEW_STATUSES.WARNING,
+      status:
+        item.draft.modelSource && !item.warningCodes.length
+          ? MANAGED_SITE_TOKEN_BATCH_EXPORT_PREVIEW_STATUSES.READY
+          : MANAGED_SITE_TOKEN_BATCH_EXPORT_PREVIEW_STATUSES.WARNING,
       blockingReasonCode: undefined,
       blockingMessage: undefined,
     }

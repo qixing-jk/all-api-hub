@@ -40,6 +40,7 @@ If you need stable and CLI-friendly API interfaces to fill your credential libra
 
 - [APINEBULA](https://apinebula.cc/ref/97b659cbbcbd035f): Use Claude, GPT, Gemini and more through one API. Prices start at 6% of the regular price, with 6.3 Astra at 4.7% for a limited time. Sign up through this link and enter `AIHUB` when you top up for 10% off.
 - [PackyCode](https://www.packyapi.ai/register?aff=all-api-hub): Enter the `all-api-hub` promo code during recharge to get 10% off. [Setup guide](./sponsor-guides/packycode.md)
+- [Sidrune AI](https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor): GPT for enterprise customers starts at 0.0865× and CC Max at 0.865×. Get $3 when you sign up.
 - [Modelflare](https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub): Low-cost access to 80+ models, including GPT, Claude, Gemini, Grok, and image and video generation models. Sign up through this link for US$0.25 in free credits.
 - [APIONE](https://apione.ai/?source=all-api-hub): APIONE pledges zero model substitution and zero prompt injection. Use Claude, GPT and Gemini with Claude Code or Codex. Special reseller rates and volume discounts are available.
 - [Suixiang AI Relay](https://sui-xiang.com/): API relay services for Claude, Codex, Gemini, and more, with pay-as-you-go billing, daily check-in test credits, redundant routes, and automatic failover. [Setup guide](./service-guides/suixiang.md)
@@ -72,6 +73,8 @@ Currently supports classification and verification by API type. Common types inc
 - `Google`
 
 ![Add an API credential](../static/image/api-credential-profile-create.png)
+
+When you add a credential, a full URL ending in `/responses` (for example, `https://example.com/v1/responses`) preselects `OpenAI`, whether you enter it or it comes prefilled. A gateway URL, `/v1` or `/models` alone keeps `OpenAI-compatible` selected. Adding from a group uses its address only to fill in the `Base URL`. Once you choose an API type, editing the URL keeps your choice. Existing credentials keep their saved type.
 
 If you are unsure which type to choose, follow the provider's documentation. When it gives no specific guidance, try `OpenAI Compatible` first. If you temporarily use another API type for verification, the interface will clearly indicate that this is only a temporary override and will not change the saved credential type.
 

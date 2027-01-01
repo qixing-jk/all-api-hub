@@ -32,6 +32,7 @@ export default defineConfig({
       "settings:managedSite.deploymentDocs",
       "settings:refresh.shieldAutomaticFeature*",
       "modelList:displayFacts.*",
+      "keyManagement:linkedCleanup.revocationReason.*",
       // Account credential presentation comes from the site definition registry.
       "accountDialog:form.credentials.openrouter.*",
       "accountDialog:form.credentials.requesty.managementKey.*",

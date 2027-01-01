@@ -300,6 +300,209 @@
       }
     },
     {
+      "id": "sidrune-ai",
+      "locales": {
+        "zh-CN": {
+          "enabled": true,
+          "rank": 96,
+          "supportStatus": "supported",
+          "name": "Sidrune AI（星言 AI）",
+          "tagline": "服务全球100+企业，注册领$3；企业客户折后GPT 0.0865×，CC Max 0.865×。",
+          "links": {
+            "primary": "https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor"
+          },
+          "postClickNote": "自营 GPT 与 Claude 逆向号池，企业客户 GPT 低至 0.0865×，CC Max 低至 0.865×。注册即领 $3。",
+          "actions": {
+            "addAccount": {
+              "siteType": "sub2api",
+              "siteUrl": "https://cn.sidrune.ai",
+              "authType": "access_token"
+            },
+            "apiCredentialProfileFallback": {
+              "baseUrl": "https://cn.sidrune.ai/v1",
+              "apiKeyCreateUrl": "https://cn.sidrune.ai/keys"
+            }
+          }
+        },
+        "zh-TW": {
+          "enabled": true,
+          "rank": 96,
+          "supportStatus": "supported",
+          "name": "Sidrune AI（星言 AI）",
+          "tagline": "服務全球100+企業，註冊領$3；企業客戶折後 GPT 0.0865×，CC Max 0.865×。",
+          "links": {
+            "primary": "https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor"
+          },
+          "postClickNote": "自營 GPT 與 Claude 逆向帳號池，企業客戶 GPT 低至 0.0865×，CC Max 低至 0.865×。註冊即領 $3。",
+          "actions": {
+            "addAccount": {
+              "siteType": "sub2api",
+              "siteUrl": "https://cn.sidrune.ai",
+              "authType": "access_token"
+            },
+            "apiCredentialProfileFallback": {
+              "baseUrl": "https://cn.sidrune.ai/v1",
+              "apiKeyCreateUrl": "https://cn.sidrune.ai/keys"
+            }
+          }
+        },
+        "en": {
+          "enabled": true,
+          "rank": 96,
+          "supportStatus": "supported",
+          "name": "Sidrune AI",
+          "tagline": "Serving 100+ enterprises worldwide. Get $3 when you sign up; GPT for enterprise customers is 0.0865× after discount and CC Max is 0.865×.",
+          "links": {
+            "primary": "https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor"
+          },
+          "postClickNote": "Its proprietary GPT and Claude reverse-engineered pools start at 0.0865× for GPT for enterprise customers and 0.865× for CC Max. Get $3 when you register.",
+          "actions": {
+            "addAccount": {
+              "siteType": "sub2api",
+              "siteUrl": "https://cn.sidrune.ai",
+              "authType": "access_token"
+            },
+            "apiCredentialProfileFallback": {
+              "baseUrl": "https://cn.sidrune.ai/v1",
+              "apiKeyCreateUrl": "https://cn.sidrune.ai/keys"
+            }
+          }
+        },
+        "pt-BR": {
+          "enabled": true,
+          "rank": 96,
+          "supportStatus": "supported",
+          "name": "Sidrune AI",
+          "tagline": "Atende mais de 100 empresas no mundo. Ganhe US$ 3 ao se cadastrar; GPT para clientes empresariais custa 0,0865× após o desconto e CC Max custa 0,865×.",
+          "links": {
+            "primary": "https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor"
+          },
+          "postClickNote": "Pools próprios de GPT e Claude custam a partir de 0,0865× para GPT de clientes empresariais e 0,865× para CC Max. Ganhe US$ 3 ao se cadastrar.",
+          "actions": {
+            "addAccount": {
+              "siteType": "sub2api",
+              "siteUrl": "https://cn.sidrune.ai",
+              "authType": "access_token"
+            },
+            "apiCredentialProfileFallback": {
+              "baseUrl": "https://cn.sidrune.ai/v1",
+              "apiKeyCreateUrl": "https://cn.sidrune.ai/keys"
+            }
+          }
+        },
+        "ja": {
+          "enabled": true,
+          "rank": 96,
+          "supportStatus": "supported",
+          "name": "Sidrune AI",
+          "tagline": "世界 100 社以上の企業に対応。登録で 3 ドル分を受け取れます。企業顧客向け GPT は割引後 0.0865 倍、CC Max は 0.865 倍です。",
+          "links": {
+            "primary": "https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor"
+          },
+          "postClickNote": "独自の GPT・Claude プールを提供し、企業顧客向け GPT は 0.0865 倍から、CC Max は 0.865 倍から。登録で 3 ドル分がもらえます。",
+          "actions": {
+            "addAccount": {
+              "siteType": "sub2api",
+              "siteUrl": "https://cn.sidrune.ai",
+              "authType": "access_token"
+            },
+            "apiCredentialProfileFallback": {
+              "baseUrl": "https://cn.sidrune.ai/v1",
+              "apiKeyCreateUrl": "https://cn.sidrune.ai/keys"
+            }
+          }
+        },
+        "vi": {
+          "enabled": true,
+          "rank": 96,
+          "supportStatus": "supported",
+          "name": "Sidrune AI",
+          "tagline": "Phục vụ hơn 100 doanh nghiệp toàn cầu. Đăng ký nhận 3 USD; GPT cho khách hàng doanh nghiệp còn 0,0865× sau chiết khấu và CC Max còn 0,865×.",
+          "links": {
+            "primary": "https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor"
+          },
+          "postClickNote": "Các cụm GPT và Claude tự vận hành từ 0,0865× cho GPT dành cho khách hàng doanh nghiệp và 0,865× cho CC Max. Đăng ký nhận 3 USD.",
+          "actions": {
+            "addAccount": {
+              "siteType": "sub2api",
+              "siteUrl": "https://cn.sidrune.ai",
+              "authType": "access_token"
+            },
+            "apiCredentialProfileFallback": {
+              "baseUrl": "https://cn.sidrune.ai/v1",
+              "apiKeyCreateUrl": "https://cn.sidrune.ai/keys"
+            }
+          }
+        },
+        "ru": {
+          "enabled": true,
+          "rank": 96,
+          "supportStatus": "supported",
+          "name": "Sidrune AI",
+          "tagline": "Обслуживает более 100 компаний по всему миру. Получите 3 доллара за регистрацию; GPT для корпоративных клиентов стоит 0,0865× после скидки, CC Max — 0,865×.",
+          "links": {
+            "primary": "https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor"
+          },
+          "postClickNote": "Собственные пулы GPT и Claude: GPT для корпоративных клиентов от 0,0865× после скидки, CC Max от 0,865×. Получите 3 доллара за регистрацию.",
+          "actions": {
+            "addAccount": {
+              "siteType": "sub2api",
+              "siteUrl": "https://cn.sidrune.ai",
+              "authType": "access_token"
+            },
+            "apiCredentialProfileFallback": {
+              "baseUrl": "https://cn.sidrune.ai/v1",
+              "apiKeyCreateUrl": "https://cn.sidrune.ai/keys"
+            }
+          }
+        },
+        "de": {
+          "enabled": true,
+          "rank": 96,
+          "supportStatus": "supported",
+          "name": "Sidrune AI",
+          "tagline": "Für über 100 Unternehmen weltweit. Bei der Registrierung gibt es 3 US-Dollar; GPT für Unternehmenskunden kostet nach Rabatt 0,0865×, CC Max 0,865×.",
+          "links": {
+            "primary": "https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor"
+          },
+          "postClickNote": "Eigene GPT- und Claude-Pools ab 0,0865× für GPT von Unternehmenskunden und 0,865× für CC Max. Bei der Registrierung gibt es 3 US-Dollar.",
+          "actions": {
+            "addAccount": {
+              "siteType": "sub2api",
+              "siteUrl": "https://cn.sidrune.ai",
+              "authType": "access_token"
+            },
+            "apiCredentialProfileFallback": {
+              "baseUrl": "https://cn.sidrune.ai/v1",
+              "apiKeyCreateUrl": "https://cn.sidrune.ai/keys"
+            }
+          }
+        },
+        "es-419": {
+          "enabled": true,
+          "rank": 96,
+          "supportStatus": "supported",
+          "name": "Sidrune AI",
+          "tagline": "Atiende a más de 100 empresas en todo el mundo. Recibe USD 3 al registrarte; GPT para clientes empresariales cuesta 0,0865× con descuento y CC Max 0,865×.",
+          "links": {
+            "primary": "https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor"
+          },
+          "postClickNote": "Pools propios de GPT y Claude desde 0,0865× para GPT de clientes empresariales y CC Max 0,865×. Recibe USD 3 al registrarte.",
+          "actions": {
+            "addAccount": {
+              "siteType": "sub2api",
+              "siteUrl": "https://cn.sidrune.ai",
+              "authType": "access_token"
+            },
+            "apiCredentialProfileFallback": {
+              "baseUrl": "https://cn.sidrune.ai/v1",
+              "apiKeyCreateUrl": "https://cn.sidrune.ai/keys"
+            }
+          }
+        }
+      }
+    },
+    {
       "id": "modelflare",
       "locales": {
         "zh-CN": {

@@ -26,6 +26,7 @@ import {
   type CheckinAccountResult,
 } from "~/types/autoCheckin"
 import { createResourceTestI18n, testI18n } from "~~/tests/test-utils/i18n"
+import { render } from "~~/tests/test-utils/render"
 
 const { trackProductAnalyticsActionCompletedMock } = vi.hoisted(() => ({
   trackProductAnalyticsActionCompletedMock: vi.fn(),
@@ -151,6 +152,36 @@ const subtypeResults: CheckinAccountResult[] = [
   },
 ]
 
+const mixedAlreadyCheckedResults: CheckinAccountResult[] = [
+  {
+    accountId: "already-native",
+    accountName: "Already checked from status",
+    status: CHECKIN_RESULT_STATUS.ALREADY_CHECKED,
+    timestamp: 2,
+  },
+  {
+    accountId: "already-duplicate",
+    accountName: "Already checked duplicate",
+    status: CHECKIN_RESULT_STATUS.SKIPPED,
+    reasonCode: AUTO_CHECKIN_SKIP_REASON.ALREADY_CHECKED_TODAY,
+    timestamp: 1,
+  },
+  {
+    accountId: "waiting",
+    accountName: "Waiting",
+    status: CHECKIN_RESULT_STATUS.SKIPPED,
+    reasonCode: AUTO_CHECKIN_SKIP_REASON.NETWORK_ERROR,
+    timestamp: 0,
+  },
+  {
+    accountId: "disabled",
+    accountName: "Disabled",
+    status: CHECKIN_RESULT_STATUS.SKIPPED,
+    reasonCode: AUTO_CHECKIN_SKIP_REASON.ACCOUNT_DISABLED,
+    timestamp: 0,
+  },
+]
+
 const resolvedResults: CheckinAccountResult[] = [
   {
     accountId: "success",
@@ -195,6 +226,22 @@ function StatefulSubtypeFilterBar() {
       keyword={keyword}
       onFilterChange={setFilter}
       onKeywordChange={setKeyword}
+    />
+  )
+}
+
+function StatefulMixedAlreadyCheckedFilterBar() {
+  const [filter, setFilter] = useState<AutoCheckinResultFilter>(
+    EMPTY_AUTO_CHECKIN_RESULT_FILTER,
+  )
+
+  return (
+    <FilterBar
+      accountResults={mixedAlreadyCheckedResults}
+      filter={filter}
+      keyword=""
+      onFilterChange={setFilter}
+      onKeywordChange={vi.fn()}
     />
   )
 }
@@ -324,6 +371,41 @@ describe("AutoCheckin FilterBar", () => {
     ).toBeVisible()
   })
 
+  it("keeps displayed already-checked rows when a multi-status filter narrows other skip reasons", async () => {
+    const i18n = await createResourceTestI18n({
+      en: { autoCheckin: enAutoCheckin },
+    })
+    const user = userEvent.setup()
+    render(
+      <I18nextProvider i18n={i18n}>
+        <StatefulMixedAlreadyCheckedFilterBar />
+      </I18nextProvider>,
+      {
+        withReleaseUpdateStatusProvider: false,
+        withUserPreferencesProvider: false,
+        withThemeProvider: false,
+      },
+    )
+
+    await user.click(statusTrigger())
+    await user.click(
+      screen.getByRole("menuitemcheckbox", { name: /^Already checked in 2$/ }),
+    )
+    await user.click(
+      screen.getByRole("menuitemcheckbox", { name: /^Not executed 2$/ }),
+    )
+    await user.keyboard("{Escape}")
+    await user.click(reasonTrigger())
+    await user.click(
+      screen.getByRole("menuitemcheckbox", {
+        name: /^Will retry automatically 1$/,
+      }),
+    )
+    await user.keyboard("{Escape}")
+
+    expect(screen.getByText("Showing 3 of 4")).toBeVisible()
+  })
+
   it("hides the reason control and its column when only resolved results exist", async () => {
     const i18n = await createResourceTestI18n({
       en: { autoCheckin: enAutoCheckin },
@@ -388,7 +470,6 @@ describe("AutoCheckin FilterBar", () => {
       ["Will retry automatically", 2],
       ["Account disabled", 1],
       ["Disabled", 2],
-      ["No action needed", 1],
       ["Unclassified", 1],
     ] as const) {
       expect(
@@ -397,6 +478,9 @@ describe("AutoCheckin FilterBar", () => {
         }),
       ).toBeVisible()
     }
+    expect(
+      screen.queryByRole("menuitemcheckbox", { name: /^No action needed/ }),
+    ).not.toBeInTheDocument()
 
     // Multi-reason categories list their precise reasons underneath.
     expect(
@@ -431,7 +515,7 @@ describe("AutoCheckin FilterBar", () => {
     expect(statusTrigger()).toHaveAccessibleName(
       "Filter by execution status: All",
     )
-    expect(screen.getByText("Showing 1 of 10")).toBeVisible()
+    expect(screen.getByText("Showing 2 of 10")).toBeVisible()
   })
 
   it("narrows a single status by the reasons found in it", async () => {
@@ -558,7 +642,7 @@ describe("AutoCheckin FilterBar", () => {
 
     await user.click(statusTrigger())
     await user.click(
-      screen.getByRole("menuitemcheckbox", { name: /^Not executed 6$/ }),
+      screen.getByRole("menuitemcheckbox", { name: /^Not executed 5$/ }),
     )
     await user.keyboard("{Escape}")
     await user.click(reasonTrigger())
@@ -579,7 +663,7 @@ describe("AutoCheckin FilterBar", () => {
     expect(statusTrigger()).toHaveAccessibleName(
       "Filter by execution status: Not executed",
     )
-    expect(screen.getByText("Showing 6 of 10")).toBeVisible()
+    expect(screen.getByText("Showing 5 of 10")).toBeVisible()
   })
 
   it("keeps the last selected reason removable when a search hides its siblings", async () => {
@@ -609,7 +693,7 @@ describe("AutoCheckin FilterBar", () => {
 
     await user.click(statusTrigger())
     await user.click(
-      screen.getByRole("menuitemcheckbox", { name: /^Not executed 6$/ }),
+      screen.getByRole("menuitemcheckbox", { name: /^Not executed 5$/ }),
     )
     await user.keyboard("{Escape}")
     await user.click(reasonTrigger())
@@ -625,7 +709,7 @@ describe("AutoCheckin FilterBar", () => {
     expect(statusTrigger()).toHaveAccessibleName(
       "Filter by execution status: Not executed",
     )
-    expect(screen.getByText("Showing 6 of 10")).toBeVisible()
+    expect(screen.getByText("Showing 5 of 10")).toBeVisible()
   })
 
   it("keeps multiple atomic statuses selected", async () => {

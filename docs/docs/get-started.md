@@ -45,6 +45,7 @@
 
 - [APINEBULA](https://apinebula.cc/ref/97b659cbbcbd035f)：通过一个 API 使用 Claude、GPT、Gemini 等模型，价格低至 0.6 折，6.3 Astra 限时 0.47 折。通过此链接注册并在充值时填写优惠码 `AIHUB` 可享九折优惠。
 - [PackyCode](https://www.packyapi.ai/register?aff=all-api-hub)：注册并充值时填写 `all-api-hub` 优惠码可享 9 折。[使用教程](./sponsor-guides/packycode.md)
+- [Sidrune AI（星言 AI）](https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor)：企业客户 GPT 低至 0.0865×，CC Max 低至 0.865×。注册即领 $3。
 - [Modelflare](https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub)：稳定低成本使用 GPT、Claude、Gemini、Grok 及图片、视频等 80+ 模型。专属链接注册即送 US$0.25。
 - [APIONE](https://apione.ai/?source=all-api-hub)：0 掺水、0 注入，支持 Claude、GPT、Gemini，兼容 Claude Code、Codex 等工具。提供专属代理价格，量大更优惠！
 - [随想AI中转站](https://sui-xiang.com/)：提供 Claude、Codex、Gemini 等 API 中继服务，按量付费，支持每日签到测试额度、多线路冗余和自动故障切换。[使用教程](./service-guides/suixiang.md)

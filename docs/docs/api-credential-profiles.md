@@ -40,6 +40,7 @@ API Key 会以完整值保存在扩展的本地 Storage。列表里的遮罩只�
 
 - [APINEBULA](https://apinebula.cc/ref/97b659cbbcbd035f)：通过一个 API 使用 Claude、GPT、Gemini 等模型，价格低至 0.6 折，6.3 Astra 限时 0.47 折。通过此链接注册并在充值时填写优惠码 `AIHUB` 可享九折优惠。
 - [PackyCode](https://www.packyapi.ai/register?aff=all-api-hub)：注册并充值时填写 `all-api-hub` 优惠码可享 9 折。[使用教程](./sponsor-guides/packycode.md)
+- [Sidrune AI（星言 AI）](https://cn.sidrune.ai/register?source=allapihub&campaign=allapihub_2612_sponsor)：企业客户 GPT 低至 0.0865×，CC Max 低至 0.865×。注册即领 $3。
 - [Modelflare](https://modelflare.dev/sign-up?utm_source=github&utm_campaign=apihub)：稳定低成本使用 GPT、Claude、Gemini、Grok 及图片、视频等 80+ 模型。专属链接注册即送 US$0.25。
 - [APIONE](https://apione.ai/?source=all-api-hub)：0 掺水、0 注入，支持 Claude、GPT、Gemini，兼容 Claude Code、Codex 等工具。提供专属代理价格，量大更优惠！
 - [随想AI中转站](https://sui-xiang.com/)：提供 Claude、Codex、Gemini 等 API 中继服务，按量付费，支持每日签到测试额度、多线路冗余和自动故障切换。[使用教程](./service-guides/suixiang.md)
@@ -72,6 +73,8 @@ API Key 会以完整值保存在扩展的本地 Storage。列表里的遮罩只�
 - `Google`
 
 ![添加 API 凭据](./static/image/api-credential-profile-create.png)
+
+新建凭据时，如果预填或输入的完整地址以 `/responses` 结尾（例如 `https://example.com/v1/responses`），扩展会预选 `OpenAI`。只有网关地址、`/v1` 或 `/models` 时，仍预选 `OpenAI-compatible`。从分组添加时，分组地址只用来填入 `Base URL`。手动选择 API 类型后，修改地址不会覆盖你的选择。编辑已有凭据时保留原来的类型。
 
 如果你不确定选哪种，可以先按服务商文档选择；没有特别说明时，通常先尝试 `OpenAI Compatible`。如果你临时用另一种 API 类型做验证，界面会明确提示这只是本次验证的临时覆盖，不会改写已保存的凭证类型。
 

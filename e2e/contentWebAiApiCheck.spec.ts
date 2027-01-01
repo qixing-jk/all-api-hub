@@ -2745,7 +2745,8 @@ test("web Responses recovery follows the failed URL, key and model", async ({
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.emulateMedia({ reducedMotion: "reduce" })
   const requests: string[] = []
-  const message = "Only the OpenAI Responses API is supported."
+  const message =
+    "Chat completions are disabled. Please use the Responses API instead."
   await context.route(TEST_PAGE_ORIGIN + "/api*/v1/**", (route) => {
     const path = new URL(route.request().url()).pathname
     requests.push(path)

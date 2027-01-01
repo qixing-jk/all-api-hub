@@ -52,7 +52,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock("~/services/preferences/userPreferences", () => ({
-  userPreferences: { getPreferences: mocks.getPreferences },
+  userPreferences: { getPreferencesStrict: mocks.getPreferences },
 }))
 
 vi.mock("~/services/apiAdapters/managedResources/newApi/operations", () => ({
@@ -2565,5 +2565,14 @@ describe("New API native managed resource", () => {
       newApiManagedResourceRegistration.open(),
       MANAGED_RESOURCE_FAILURE_CODES.InvalidConfiguration,
     )
+  })
+
+  it("normalizes a failed strict preferences read before opening the workspace", async () => {
+    mocks.getPreferences.mockRejectedValueOnce(new Error("storage unavailable"))
+    await expectFailureCode(
+      newApiManagedResourceRegistration.open(),
+      MANAGED_RESOURCE_FAILURE_CODES.ConfigurationRequired,
+    )
+    expect(mocks.list).not.toHaveBeenCalled()
   })
 })
