@@ -3,8 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { ResourceSecretListValue } from "~/services/apiAdapters/contracts/resourceNative"
 import { cliProxyApiManagedResourceRegistration } from "~/services/apiAdapters/managedResources/cliProxyApi"
+import { assertCliProxyApiCleanupAbsenceReadable } from "~/services/apiAdapters/managedResources/cliProxyApi/nativeRuntime"
 import {
   cliProxyApiManagementUrl,
+  cliProxyApiResource,
   type CliProxyApiProvider,
   type CliProxyApiProviderKind,
 } from "~/services/apiService/cliProxyApi"
@@ -162,6 +164,7 @@ describe("CLIProxyAPI native managed resources", () => {
     const api = await workspace()
     const target = atIndex((await api.list()).items, 0).ref
     const cleanup = await api.openKeyCleanup!(target)
+    expect(cleanup.matchSourceKeyFormats).toBe(true)
     expect(cleanup.keys).toEqual(["upstream-secret", "retained-secret"])
     await cleanup.remove([0])
     expect(atIndex(atIndex(inventory, "openai-compatibility"), 0)).toEqual({
@@ -175,6 +178,400 @@ describe("CLIProxyAPI native managed resources", () => {
       ],
     })
   })
+
+  it("rejects indexed cleanup when a blank slot changed before the write", async () => {
+    atIndex(atIndex(inventory, "openai-compatibility"), 0)[
+      "api-key-entries"
+    ]!.push({ "api-key": "", "proxy-url": "original" })
+    const api = await workspace()
+    const target = atIndex((await api.list()).items, 0).ref
+    const cleanup = await api.openKeyCleanup!(target)
+    atIndex(atIndex(inventory, "openai-compatibility"), 0)[
+      "api-key-entries"
+    ]![1] = { "api-key": "", "proxy-url": "changed" }
+    await expect(cleanup.remove([0])).rejects.toMatchObject({
+      failure: { code: "resource_changed" },
+    })
+    expect(writes).toEqual([])
+  })
+
+  it("rejects indexed cleanup for scalar provider resources", async () => {
+    inventory["codex-api-key"] = [
+      { "api-key": "scalar-secret", "base-url": "https://upstream.example" },
+    ]
+    const api = await workspace()
+    const target = (await api.list()).items.find((item) =>
+      item.ref.resourceId.startsWith("codex-api-key:"),
+    )!.ref
+    const cleanup = await api.openKeyCleanup!(target)
+    await expect(cleanup.remove([0])).rejects.toMatchObject({
+      failure: { code: "validation_failed" },
+    })
+    expect(writes).toEqual([])
+  })
+
+  it("keeps existing and newly inserted anonymous entries with their distinct metadata", async () => {
+    const row = atIndex(inventory["openai-compatibility"], 0)
+    const saved = {
+      "api-key": "",
+      weight: 3,
+      "proxy-url": "http://proxy.example",
+    }
+    const added = { "api-key": "", weight: 9 }
+    row["api-key-entries"]!.unshift(saved)
+    const api = await workspace()
+    const cleanup = await api.openKeyCleanup!(
+      atIndex((await api.list()).items, 0).ref,
+    )
+    row["api-key-entries"]!.unshift(added)
+
+    expect((await cleanup.remove([1])).outcome).toBe("succeeded")
+    expect(writes.map((write) => write.method)).toEqual(["PATCH"])
+    expect(inventory["openai-compatibility"]).toEqual([
+      { ...row, "api-key-entries": [added, saved] },
+    ])
+  })
+
+  it("rejects a stale partial cleanup when another client edits the provider", async () => {
+    const entry = atIndex(inventory["openai-compatibility"], 0)
+    entry["api-key-entries"]!.push({ "api-key": "other" })
+    const api = await workspace()
+    const cleanup = await api.openKeyCleanup!(
+      atIndex((await api.list()).items, 0).ref,
+    )
+    entry.headers = { "X-Example": "changed" }
+
+    expect(await cleanup.remove([0])).toMatchObject({
+      outcome: "rejected",
+      diagnostic: { code: "resource_changed" },
+    })
+    expect(writes).toEqual([])
+  })
+
+  it("reports an empty OpenAI Compatibility credential list as a readable absence", async () => {
+    inventory["openai-compatibility"].push({
+      name: "Empty",
+      "base-url": "https://upstream.example/v1",
+      "api-key-entries": [],
+    })
+    const api = await workspace()
+    const target = (await api.list()).items.at(-1)!.ref
+
+    const cleanup = await api.openKeyCleanup!(target, {
+      linkedKeyCleanupBaseUrl: "https://upstream.example/v1",
+    })
+
+    expect(cleanup.keys).toEqual([])
+    expect(cleanup.confirmedEmpty).toBe(true)
+    expect(cleanup.keyRefs).toBeUndefined()
+  })
+
+  it.each(["empty-first", "target-first"] as const)(
+    "resolves a blank OpenAI Compatibility alias sharing a ref in %s order",
+    async (order) => {
+      const empty = {
+        name: "Shared",
+        "base-url": "https://upstream.example/v1",
+        "api-key-entries": [{ "api-key": "   " }],
+      }
+      const target = {
+        name: "Shared",
+        "base-url": "https://upstream.example/v1",
+        "api-key-entries": [{ "api-key": "source-secret" }],
+      }
+      inventory["openai-compatibility"] =
+        order === "empty-first" ? [empty, target] : [target, empty]
+      const api = await workspace()
+      const listed = await api.list(
+        {},
+        {
+          linkedKeyCleanupBaseUrl: "https://upstream.example/v1",
+        },
+      )
+
+      expect(listed.items).toHaveLength(1)
+      expect(listed.items[0]?.ref.resourceId).toBe(
+        (await cliProxyApiResource("openai-compatibility", target)).id,
+      )
+    },
+  )
+
+  it("resolves a keyed compatibility alias beside a row without entries", async () => {
+    inventory["openai-compatibility"] = [
+      {
+        name: "Shared",
+        "base-url": "https://upstream.example/v1",
+        "api-key-entries": [{ "api-key": "source-secret" }],
+      },
+      { name: "Shared", "base-url": "https://upstream.example/v1" },
+    ]
+    const api = await workspace()
+    const ref = (await api.list()).items[0]!.ref
+    await expect(
+      api.openKeyCleanup!(ref, {
+        linkedKeyCleanupBaseUrl: "https://upstream.example/v1",
+      }),
+    ).resolves.toMatchObject({ keys: ["source-secret"] })
+  })
+
+  it("cleans a mixed target and blank compatibility group, then resolves retry as no-key", async () => {
+    inventory["openai-compatibility"] = [
+      {
+        name: "Shared",
+        "base-url": "https://upstream.example/v1",
+        "api-key-entries": [{ "api-key": "source-secret" }, { "api-key": " " }],
+      },
+    ]
+    const api = await workspace()
+    const context = { linkedKeyCleanupBaseUrl: "https://upstream.example/v1" }
+    const target = (await api.list()).items[0]!.ref
+    const cleanup = await api.openKeyCleanup!(target, context)
+
+    expect(cleanup.keys).toEqual(["source-secret", " "])
+    expect((await cleanup.remove([0])).outcome).toBe("succeeded")
+    expect(writes.map((write) => write.method)).toEqual(["PATCH"])
+
+    const retry = await api.openKeyCleanup!(target, context)
+    expect(retry.keys).toEqual([" "])
+    expect(retry.confirmedEmpty).toBe(true)
+    expect(retry.keyRefs).toBeUndefined()
+  })
+
+  it("keeps every confirmed no-key alias slot available for linked readback", async () => {
+    inventory["openai-compatibility"] = [
+      {
+        name: "Shared",
+        "base-url": "https://upstream.example/v1",
+        "api-key-entries": [],
+      },
+      {
+        name: "Shared",
+        "base-url": "https://upstream.example/v1",
+        "api-key-entries": [
+          { "api-key": "" },
+          { "api-key": " " },
+          { "api-key": "" },
+        ],
+      },
+    ]
+    const api = await workspace()
+    const context = { linkedKeyCleanupBaseUrl: "https://upstream.example/v1" }
+    const ref = (await api.list()).items[0]!.ref
+
+    expect(await api.openKeyCleanup!(ref, context)).toMatchObject({
+      keys: ["", " ", ""],
+      confirmedEmpty: true,
+    })
+    expect(await api.get(ref, context)).toMatchObject({ ref })
+  })
+
+  it("distinguishes a masked scalar target from a confirmed absence during linked cleanup", async () => {
+    const provider = {
+      "api-key": "codex-secret",
+      "base-url": "https://upstream.example/v1",
+      prefix: "linked",
+    }
+    inventory["codex-api-key"] = [provider]
+    const api = await workspace()
+    const target = (await api.list()).items.find((item) =>
+      item.ref.resourceId.startsWith("codex-api-key:"),
+    )!.ref
+    const context = { linkedKeyCleanupBaseUrl: "https://upstream.example" }
+
+    provider["api-key"] = "sk-****"
+    await expect(api.openKeyCleanup!(target, context)).rejects.toMatchObject({
+      failure: { code: "unavailable" },
+    })
+    await expect(api.get(target)).rejects.toMatchObject({
+      failure: { code: "not_found" },
+    })
+    provider["base-url"] = "https://different.example/v1"
+    await expect(api.openKeyCleanup!(target, context)).rejects.toMatchObject({
+      failure: { code: "not_found" },
+    })
+    expect(writes).toEqual([])
+  })
+
+  it("treats a masked scalar without optional fields as unreadable evidence", () => {
+    expect(() =>
+      assertCliProxyApiCleanupAbsenceReadable(
+        "codex-api-key",
+        [
+          {
+            id: "masked",
+            kind: "codex-api-key",
+            value: { "api-key": "sk-****" },
+          },
+        ],
+        { linkedKeyCleanupBaseUrl: "https://upstream.example/v1" },
+      ),
+    ).not.toThrow()
+  })
+
+  it.each([
+    { "api-key": "sk-********", disabled: true },
+    { "api-key": "source-secret", disabled: true },
+  ])(
+    "keeps a linked scalar deletion pending when readback still contains the target ($api-key)",
+    async (readback) => {
+      inventory["codex-api-key"] = [
+        {
+          "api-key": "source-secret",
+          "base-url": "https://upstream.example/v1",
+          prefix: "linked",
+        },
+      ]
+      const api = await workspace()
+      const target = (await api.list()).items.find((item) =>
+        item.ref.resourceId.startsWith("codex-api-key:"),
+      )!.ref
+      const fetch = fetchMock.getMockImplementation()!
+      fetchMock.mockImplementation(async (url: URL, init: RequestInit) => {
+        if (init.method === "DELETE") {
+          inventory["codex-api-key"] = [
+            {
+              ...inventory["codex-api-key"][0],
+              ...readback,
+              "base-url": "https://upstream.example/v1",
+              prefix: "linked",
+            },
+          ]
+          writes.push({
+            method: "DELETE",
+            kind: "codex-api-key",
+            body: undefined,
+          })
+          return Response.json({ status: "ok" })
+        }
+        return fetch(url, init)
+      })
+
+      const result = await api.delete(target, {
+        linkedKeyCleanupBaseUrl: "https://upstream.example/v1",
+      })
+
+      expect(result.outcome).not.toBe("succeeded")
+      expect(writes.map((write) => write.method)).toEqual(["DELETE"])
+    },
+  )
+
+  it("keeps a linked Compatibility delete pending when readback retains the target beside a blank alias slot", async () => {
+    inventory["openai-compatibility"] = [
+      {
+        name: "Primary",
+        "base-url": "https://upstream.example/v1",
+        "api-key-entries": [{ "api-key": "source-secret" }],
+      },
+    ]
+    const api = await workspace()
+    const target = (await api.list()).items[0]!.ref
+    const fetch = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (url: URL, init: RequestInit) => {
+      if (init.method === "DELETE") {
+        inventory["openai-compatibility"] = [
+          {
+            name: "Primary",
+            "base-url": "https://upstream.example/v1",
+            "api-key-entries": [
+              { "api-key": "source-secret" },
+              { "api-key": "" },
+            ],
+          },
+        ]
+        writes.push({
+          method: "DELETE",
+          kind: "openai-compatibility",
+          body: undefined,
+        })
+        return Response.json({ status: "ok" })
+      }
+      return fetch(url, init)
+    })
+
+    const result = await api.delete(target, {
+      linkedKeyCleanupBaseUrl: "https://upstream.example/v1",
+    })
+
+    expect(result.outcome).not.toBe("succeeded")
+    expect(writes.map((write) => write.method)).toEqual(["DELETE"])
+    expect(inventory["openai-compatibility"][0]?.["api-key-entries"]).toEqual([
+      { "api-key": "source-secret" },
+      { "api-key": "" },
+    ])
+  })
+
+  it.each(["codex-api-key", "gemini-api-key"] as const)(
+    "accepts an empty scalar %s key as a readable no-key state",
+    async (kind) => {
+      inventory[kind] = [
+        { "api-key": "", "base-url": "https://upstream.example/v1" },
+      ]
+      const api = await workspace()
+      const target = (await api.list()).items.find((item) =>
+        item.ref.resourceId.startsWith(`${kind}:`),
+      )!.ref
+      const cleanup = await api.openKeyCleanup!(target, {
+        linkedKeyCleanupBaseUrl: "https://upstream.example/v1",
+      })
+      expect(cleanup.keys).toEqual([""])
+      expect(cleanup.confirmedEmpty).toBe(true)
+      expect(cleanup.keyRefs).toBeUndefined()
+    },
+  )
+
+  it("normalizes an omitted scalar api-key to the legal empty state", async () => {
+    inventory["codex-api-key"] = [{ "base-url": "https://upstream.example/v1" }]
+    const api = await workspace()
+    const target = (await api.list()).items.find((item) =>
+      item.ref.resourceId.startsWith("codex-api-key:"),
+    )!.ref
+    await expect(
+      api.openKeyCleanup!(target, {
+        linkedKeyCleanupBaseUrl: "https://upstream.example/v1",
+      }),
+    ).resolves.toMatchObject({ keys: [""] })
+  })
+
+  it("keeps an omitted scalar base URL in the cleanup scope", async () => {
+    inventory["codex-api-key"] = [{ "api-key": "source-secret" }]
+    const api = await workspace()
+    const target = (await api.list()).items.find((item) =>
+      item.ref.resourceId.startsWith("codex-api-key:"),
+    )!.ref
+    await expect(
+      api.openKeyCleanup!(target, {
+        linkedKeyCleanupBaseUrl: "https://upstream.example/v1",
+      }),
+    ).resolves.toMatchObject({ baseUrls: [""] })
+  })
+
+  it.each(["openai-compatibility", "codex-api-key"] as const)(
+    "does not treat a collection 404 for %s as confirmed linked target absence",
+    async (kind) => {
+      inventory["codex-api-key"] = [
+        {
+          "api-key": "codex-secret",
+          "base-url": "https://upstream.example/v1",
+        },
+      ]
+      const api = await workspace()
+      const target = (await api.list()).items.find((item) =>
+        item.ref.resourceId.startsWith(`${kind}:`),
+      )!.ref
+      fetchMock.mockImplementation(
+        async () => new Response(null, { status: 404 }),
+      )
+      await expect(
+        api.openKeyCleanup!(target, {
+          linkedKeyCleanupBaseUrl: "https://upstream.example/v1",
+        }),
+      ).rejects.toMatchObject({ failure: { code: "unavailable" } })
+      await expect(api.get(target)).rejects.toMatchObject({
+        failure: { code: "not_found" },
+      })
+    },
+  )
+
   it.each([
     ["type", "unsupported"],
     ["name", ""],
@@ -348,6 +745,30 @@ describe("CLIProxyAPI native managed resources", () => {
       expect(
         await editor.submit({ ...editor.initialValues, name: "Renamed" }),
       ).toMatchObject({ outcome: status === 400 ? "rejected" : "uncertain" })
+    },
+  )
+
+  it.each([404, 429])(
+    "keeps an acknowledged write uncertain when its readback returns HTTP %s",
+    async (status) => {
+      const view = await workspace()
+      const editor = await view.openEditEditor(
+        atIndex((await view.list()).items, 0).ref,
+      )
+      const normal = fetchMock.getMockImplementation()!
+      let acknowledged = false
+      fetchMock.mockImplementation((input, init) => {
+        if (init.method === "PATCH") {
+          acknowledged = true
+          return Promise.resolve(Response.json({ status: "ok" }))
+        }
+        if (acknowledged && init.method === "GET")
+          return Promise.resolve(new Response(null, { status }))
+        return normal(input, init)
+      })
+      expect(
+        await editor.submit({ ...editor.initialValues, name: "Renamed" }),
+      ).toMatchObject({ outcome: "uncertain" })
     },
   )
 

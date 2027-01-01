@@ -42,6 +42,27 @@ export type {
 export type ResourceOperationOptions = NativeOperationOptions & {
   /** Linked cleanup only. Each native request gets its own admission deadline. */
   linkedKeyCleanup?: { queueTimeoutMs: number }
+  /** Source endpoint during linked-key discovery and subsequent target cleanup. */
+  linkedKeyCleanupBaseUrl?: string
+  /** Task-scoped collection names. Successful reads add evidence even for empty lists. */
+  linkedKeyCleanupCollections?: Set<string>
+  /** Persist a newly readable CLIProxyAPI collection before sibling reads finish. */
+  linkedKeyCleanupCollectionRead?: (kind: string) => Promise<void>
+  /** Request a same-endpoint final inventory proof after a linked cleanup attempt. */
+  linkedKeyCleanupVerifyAbsence?: boolean
+  linkedKeyCleanupProof?: {
+    verifyAbsence(
+      rows: readonly { resourceId: string; keys: string[] }[],
+      targetResourceId?: string,
+    ): Promise<void>
+    /** Record the unselected slots from the locked write plan before dispatch. */
+    retainSlots(
+      keys: readonly string[],
+      removedKeys: readonly string[],
+    ): Promise<void>
+    /** Check the complete group, even when its old locator no longer resolves. */
+    verifySlots(keys: readonly string[]): Promise<void>
+  }
 }
 
 export type ManagedResourceRef = {
@@ -185,6 +206,8 @@ export interface ManagedResourceWorkspace {
   readonly cleanupKeyComparison?: "source"
   /** Opt in only when every native cleanup request bounds queue admission and transport. */
   readonly cleanupTimeout?: "per-request"
+  /** Require fresh key inventory proof before retiring native cleanup work. */
+  readonly cleanupSuccessRequiresReadback?: boolean
   appendImportCredentials?(
     ref: ManagedResourceRef,
     seed: ManagedChannelImportCreateSeed,
@@ -232,6 +255,10 @@ export interface ManagedResourceKeyCleanup {
   confirmedEmpty?: boolean
   /** Native pools can remove their final credential while retaining the resource. */
   removeWholeChannel?: boolean
+  /** Match literal credentials against both raw and auth forms allowed by the source. */
+  matchSourceKeyFormats?: boolean
+  /** Blank entries are anonymous credentials, not missing inventory data. */
+  allowEmptyKeys?: boolean
   /** Removes selected entries while preserving all other native attributes. */
   remove(
     indices: readonly number[],
