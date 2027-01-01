@@ -3,8 +3,8 @@
 ## Final candidate
 
 - Branch: `qixing-jk/fusilier`
-- Base: `main` / `0cf78261da`
-- Final implementation: `00a841e7db`
+- Base: `main` / `3b16902799`
+- Final implementation: `93fcf98567`
 - Source delta: [`e2e/verificationTools.spec.ts:140-141`](../../e2e/verificationTools.spec.ts#L140-L141)
 - Proposed PR: [`proposal.md`](proposal.md)
 
@@ -21,7 +21,7 @@ request, product deadline, or retry policy changed.
 | Focused local command | **PASS, 2/2** | `pnpm exec playwright test e2e/verificationTools.spec.ts --project=chromium --grep "similar models for profile"` passed the build setup and the profile case. Chromium completed in 18.4 seconds. |
 | Four-worker acceptance | **PASS, 6/6** | Retained controlled evidence for the original four-worker command reports six of six cases passing. It was not rerun during this documentation-only closeout. |
 | TypeScript compile | **PASS** | `pnpm compile` completed with exit code 0. |
-| Diff hygiene | **PASS** | `git diff --check 0cf78261da..HEAD` passed. The source diff from base contains only `e2e/verificationTools.spec.ts`. |
+| Diff hygiene | **PASS** | `git diff --check 3b16902799..HEAD` passed. The source diff from base contains only `e2e/verificationTools.spec.ts`. |
 | Independent S2 review | **PASS** | `ctx_8ed32bbe03c2` passed the implementation review before this S3 closeout. |
 
 ## User-visible and test behavior result

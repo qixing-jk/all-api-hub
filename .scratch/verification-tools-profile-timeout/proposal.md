@@ -11,8 +11,8 @@ result-contract checks, and all product/runtime deadlines unchanged.
 
 Implementation is the single conditional at
 [`e2e/verificationTools.spec.ts:140-141`](../../e2e/verificationTools.spec.ts#L140-L141).
-The branch is based on `main` at `0cf78261da` and the implementation commit is
-`00a841e7db`.
+The branch is based on `main` at `3b16902799` and the implementation commit is
+`93fcf98567`.
 
 ## Proposed PR
 
