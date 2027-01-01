@@ -88,6 +88,13 @@ export interface ApiCheckModalViewModel {
   apiTypeOptions: Array<{ value: ApiVerificationApiType; label: string }>
 }
 
+export const BASE_URL_EDIT_SOURCES = {
+  Input: "input",
+  Candidate: "candidate",
+} as const
+export type BaseUrlEditSource =
+  (typeof BASE_URL_EDIT_SOURCES)[keyof typeof BASE_URL_EDIT_SOURCES]
+
 export interface ApiCheckModalActions {
   close: () => void
   minimize: () => void
@@ -96,7 +103,7 @@ export interface ApiCheckModalActions {
   useSelection: () => void
   stopActiveTests: () => void
   setSourceText: (value: string) => void
-  updateBaseUrl: (value: string) => void
+  updateBaseUrl: (value: string, source?: BaseUrlEditSource) => void
   setIsBaseUrlHistoryPickerOpen: (isOpen: boolean) => void
   selectBaseUrlHistory: (baseUrl: string) => void
   removeBaseUrlHistory: (baseUrl: string) => void

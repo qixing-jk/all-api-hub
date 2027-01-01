@@ -18,6 +18,7 @@ import {
   type ResourceFailure,
   type ResourceFieldOption,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
+import type { LinkedChannelCleanupPrepareReason } from "~/services/managedSites/linkedChannelCleanup"
 import type { PRODUCT_ANALYTICS_MODE_IDS } from "~/services/productAnalytics/contracts"
 import { type ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import type { DisplaySiteData } from "~/types"
@@ -95,12 +96,18 @@ export type RecoverMutationFailure = (
 
 export type DetailState = AccountKeyResourceFacts | null
 
+export type DeleteFailureContext = {
+  stage: "linked_cleanup_prepare"
+  reason: LinkedChannelCleanupPrepareReason
+}
+
 export type DeleteState = {
   operation?: "delete" | "revoke"
   isOpen: boolean
   isExecuting: boolean
   ref: AccountKeyResourceRef | null
   failure: ResourceFailure | null
+  failureContext?: DeleteFailureContext | null
 }
 
 export type LoadProgress = {

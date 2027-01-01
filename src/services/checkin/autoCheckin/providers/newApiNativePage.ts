@@ -3,11 +3,9 @@ import {
   LOGIN_VERIFICATION_REASONS,
 } from "~/constants/browserLogin"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
-import { CHECKIN_PAGE_ACTION_TARGET_MAX_WAIT_MS } from "~/constants/turnstile"
 import { loginAccount } from "~/services/accountLogin"
 import { accountCheckInState } from "~/services/accounts/accountStorage/accountCheckInState"
 import { normalizeAccountIdentity } from "~/services/accounts/identity/accountIdentity"
-import { isStellaisleDeployment } from "~/services/accountSiteDefinitions/deployments"
 import type { AccountAuthenticatedSession } from "~/services/apiAdapters/contracts/accountLogin"
 import {
   createNewApiAuthenticatedSessionRequest,
@@ -75,7 +73,6 @@ import {
   PAGE_VERIFICATION_STATUSES,
   TURNSTILE_PRE_TRIGGER_KINDS,
   type CheckinPageActionTriggerResult,
-  type TurnstilePreTrigger,
 } from "~/types/turnstile"
 import { isMessageReceiverUnavailableError } from "~/utils/browser/runtimeMessages"
 import { tempWindowTriggerCheckinPageAction } from "~/utils/browser/tempWindowFetch"
@@ -87,8 +84,6 @@ import { unconfirmedDashboardSession } from "./xmiaom/receipt"
 type CheckinResult = AutoCheckinProviderOutcome
 const NATIVE_PAGE_STATUS_POLL_TIMEOUT_MS = 8_000
 const NATIVE_PAGE_STATUS_POLL_INTERVAL_MS = 1_000
-/** The /start calendar places its single check-in control in the card header. */
-const STELLAISLE_CHECK_IN_BUTTON_SELECTOR = "#checkin header button"
 /**
  * Poll the server-side check-in status after a native page click.
  */
@@ -475,8 +470,7 @@ export async function resolveNativePageCheckinResult(
       rawMessage: params.responseMessage,
     }
   }
-  const isStellaisle = isStellaisleDeployment(params.account.site_url)
-  const login = isStellaisle ? undefined : resolveCheckInLogin(params.account)
+  const login = resolveCheckInLogin(params.account)
   if (login) return checkInWithAccountSession(params, checkInUrl, login)
   // The site's button sends its own request. Even a matching browser user
   // cannot bind that click to the private Cookie used by a token account.
@@ -501,14 +495,7 @@ export async function resolveNativePageCheckinResult(
   const allowManualVerification = await resolveVerificationContinuation(
     params.account.checkIn ?? {},
   )
-  const trigger: TurnstilePreTrigger = isStellaisle
-    ? {
-        kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
-        selector: STELLAISLE_CHECK_IN_BUTTON_SELECTOR,
-        targetWaitMs: CHECKIN_PAGE_ACTION_TARGET_MAX_WAIT_MS,
-        throttle: { maxAttempts: 1 },
-      }
-    : resolveTurnstilePreTrigger(params.account)
+  const trigger = resolveTurnstilePreTrigger(params.account)
   const dashboard = usesDashboardReward(params.account)
   const beforeNativePageAction: NonNullable<
     TempContextTaskLocalHooks["beforeNativePageAction"]
@@ -527,14 +514,8 @@ export async function resolveNativePageCheckinResult(
     allowManualVerification,
     originUrl: params.account.site_url,
     pageUrl: checkInUrl,
-    // The registered /start route renders its verification widget directly,
-    // and its check-in control is disabled until that widget has a token.
-    discoverCheckInPage: !isStellaisle,
-    ...(isStellaisle
-      ? { waitForVerificationBeforeClick: true }
-      : {
-          learnedPagePath: readNativeCheckInPageHint(params.account),
-        }),
+    discoverCheckInPage: true,
+    learnedPagePath: readNativeCheckInPageHint(params.account),
     requestId: safeRandomUUID(`native-checkin-${params.account.id}`),
     accountId: params.account.id,
     authType: getCheckInAuthType(params.account),
@@ -545,16 +526,15 @@ export async function resolveNativePageCheckinResult(
     tempWindowRequestSource: params.tempWindowRequestSource,
     protectionBypassExecution: params.protectionBypassExecution,
   }
-  const localHooks =
-    isStellaisle || params.beforeRecoveredMutation
-      ? {
-          beforeNativePageAction,
-          ...(dashboard ? { recheckNativePageActionOnRetry: true } : {}),
-          ...(trigger.kind === TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector
-            ? { waitForTargetBeforeGuard: true }
-            : {}),
-        }
-      : undefined
+  const localHooks = params.beforeRecoveredMutation
+    ? {
+        beforeNativePageAction,
+        ...(dashboard ? { recheckNativePageActionOnRetry: true } : {}),
+        ...(trigger.kind === TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector
+          ? { waitForTargetBeforeGuard: true }
+          : {}),
+      }
+    : undefined
   const startedAt = Date.now()
   let action: TempWindowCheckinPageAction
   try {

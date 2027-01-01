@@ -17,7 +17,11 @@ import {
   getApiCheckActionSourceKind,
   getApiCheckSourceKind,
 } from "~/features/WebAiApiCheck/content/modal/apiCheckModalAnalytics"
-import { API_CHECK_VALIDATION_ERRORS } from "~/features/WebAiApiCheck/content/modal/apiCheckModalTypes"
+import {
+  API_CHECK_VALIDATION_ERRORS,
+  BASE_URL_EDIT_SOURCES,
+  type BaseUrlEditSource,
+} from "~/features/WebAiApiCheck/content/modal/apiCheckModalTypes"
 import type { ApiCheckValidationError } from "~/features/WebAiApiCheck/content/modal/apiCheckModalTypes"
 import { useApiCheckModalShell } from "~/features/WebAiApiCheck/content/modal/useApiCheckModalShell"
 import { useApiCheckModelDiscovery } from "~/features/WebAiApiCheck/content/models/useApiCheckModelDiscovery"
@@ -37,6 +41,7 @@ import {
 } from "~/services/productAnalytics/contracts"
 import {
   API_TYPES,
+  getResponsesEndpointPreselection,
   getVerificationRequestProfileApiType,
   MODEL_TEST_MODALITIES,
   type ApiVerificationApiType,
@@ -64,6 +69,7 @@ import {
   hasDraftChanges,
   profileConfirmation,
   profileSnapshot,
+  readLiteralBaseUrlEvidence,
   recordProfileSave,
   resolveApiCheckSelection,
   resumesActiveSelection,
@@ -111,22 +117,30 @@ export function useApiCheckModalViewModel() {
 
   const [sourceText, setSourceText] = useState("")
   const [baseUrl, setBaseUrl] = useState("")
-  const [apiKey, setApiKey] = useState("")
+  const [apiKey, setApiKeyState] = useState("")
+  const apiKeyValueRef = useRef("")
+  const setApiKey = useCallback((value: string) => {
+    apiKeyValueRef.current = value
+    setApiKeyState(value)
+  }, [])
   const [extractionMetadata, setExtractionMetadata] =
     useState<ApiCheckOpenModalDetail["extraction"]>(undefined)
   const [apiKeyCleanupPatterns, setApiKeyCleanupPatterns] = useState<string[]>(
     [],
   )
   const [apiKeyVisible, setApiKeyVisible] = useState(true)
-  const [selectedApiType, setSelectedApiType] =
+  const [automaticApiType, setAutomaticApiType] =
     useState<ApiVerificationApiType>(API_CHECK_DEFAULTS.apiType)
+  const [manualApiType, setManualApiType] =
+    useState<ApiVerificationApiType | null>(null)
+  const selectedApiType = manualApiType ?? automaticApiType
   // The host stays mounted between openings. Keep one-click recovery
   // separate from the user's last manually selected API type.
   const [responsesTarget, setResponsesTarget] = useState<string | null>(null)
   const apiType = responsesTarget ? API_TYPES.OPENAI : selectedApiType
   const setApiType = useCallback((next: ApiVerificationApiType) => {
     setResponsesTarget(null)
-    setSelectedApiType(next)
+    setManualApiType(next)
   }, [])
   const [verificationMode, setVerificationMode] = useState<ApiVerificationMode>(
     API_CHECK_DEFAULTS.mode,
@@ -184,6 +198,18 @@ export function useApiCheckModalViewModel() {
     removeBaseUrlHistory,
     selectBaseUrlHistory,
   } = baseUrlHistory
+
+  const applyAddressEdit = useCallback(
+    (baseUrl: string, literalUrls: string[]) => {
+      updateBaseUrl(baseUrl)
+      if (session.current) session.current.baseUrlEdited = true
+      setAutomaticApiType(
+        getResponsesEndpointPreselection({ baseUrl, literalUrls }) ??
+          API_CHECK_DEFAULTS.apiType,
+      )
+    },
+    [updateBaseUrl],
+  )
 
   const modelDiscovery = useApiCheckModelDiscovery({
     t,
@@ -357,10 +383,11 @@ export function useApiCheckModalViewModel() {
       const nextSourceText = detail?.sourceText ?? ""
       const nextBaseUrl = detail?.baseUrl ?? ""
       const nextApiKey = detail?.apiKey ?? ""
-      const current = detail
+      const current: ApiCheckSession | null = detail
         ? {
             origin: detail,
             initialBaseUrl: nextBaseUrl,
+            baseUrlEdited: false,
             unsavedHistory: new WeakSet<ApiVerificationProbeResult>(),
             saved: null,
             confirmations: [],
@@ -368,9 +395,11 @@ export function useApiCheckModalViewModel() {
         : null
       session.current = current
       setIncompleteProfile(null)
-      const nextApiType = API_CHECK_DEFAULTS.apiType
+      const nextApiType = detail?.initialApiType ?? API_CHECK_DEFAULTS.apiType
       prevApiTypeRef.current = nextApiType
-      setApiType(nextApiType)
+      setManualApiType(null)
+      setResponsesTarget(null)
+      setAutomaticApiType(nextApiType)
       setSessionId((id) => id + 1)
       setRestoredDraft(false)
       setIsMinimized(false)
@@ -422,16 +451,20 @@ export function useApiCheckModalViewModel() {
       loadBaseUrlHistorySuggestions({
         pageUrl: detail.pageUrl || window.location.href,
         onPrefill: (historyBaseUrl) => {
-          current.initialBaseUrl = historyBaseUrl
-          if (!nextApiKey.trim()) return
-          setHistoryPrefilledFetchKey(nextApiType, historyBaseUrl, nextApiKey)
+          // Only an untouched, empty opening can acquire a baseline address.
+          // Clearing a populated field is an edit even if history arrives later.
+          current.historyPrefilled = true
+          if (!nextBaseUrl && !current.baseUrlEdited)
+            current.initialBaseUrl = historyBaseUrl
+          // The key may have changed while suggestions were loading.
+          const currentKey = apiKeyValueRef.current.trim()
+          if (currentKey)
+            setHistoryPrefilledFetchKey(historyBaseUrl, currentKey)
         },
       })
-
       void loadTags()
     },
     [
-      setApiType,
       setRequestProfileEnhanced,
       setIsOpen,
       setPendingSelection,
@@ -445,6 +478,7 @@ export function useApiCheckModalViewModel() {
       resetModelSwitch,
       resetProbeState,
       setHistoryPrefilledFetchKey,
+      setApiKey,
       updateBaseUrl,
       loadTags,
     ],
@@ -505,19 +539,29 @@ export function useApiCheckModalViewModel() {
     if (extracted.baseUrl && current) {
       current.editedBaseUrls = extracted.candidates.baseUrls
       current.chosenBaseUrl = undefined
-      updateBaseUrl(extracted.baseUrl)
+      applyAddressEdit(
+        extracted.baseUrl,
+        readLiteralBaseUrlEvidence(extracted.candidates.baseUrls),
+      )
     }
     if (extracted.apiKey && current) {
       current.chosenApiKey = extracted.apiKey
       setApiKey(extracted.apiKey)
     }
-  }, [apiKeyCleanupPatterns, sessionId, sourceText, updateBaseUrl])
+  }, [
+    apiKeyCleanupPatterns,
+    applyAddressEdit,
+    sessionId,
+    setApiKey,
+    sourceText,
+  ])
 
   const handleSelectBaseUrlHistory = useCallback(
     (value: string) => {
       clearHistoryPrefilledFetchKey()
       if (session.current) session.current.chosenBaseUrl = value
       selectBaseUrlHistory(value)
+      setAutomaticApiType(API_CHECK_DEFAULTS.apiType)
     },
     [clearHistoryPrefilledFetchKey, selectBaseUrlHistory],
   )
@@ -706,7 +750,18 @@ export function useApiCheckModalViewModel() {
         }
       },
       setSourceText,
-      updateBaseUrl: (value: string) => {
+      updateBaseUrl: (
+        value: string,
+        source: BaseUrlEditSource = BASE_URL_EDIT_SOURCES.Input,
+      ) => {
+        // Editing whitespace on a shortened address supplies no new route.
+        if (
+          source === BASE_URL_EDIT_SOURCES.Input &&
+          value.trim() === getCurrentBaseUrl().trim()
+        ) {
+          updateBaseUrl(value)
+          return
+        }
         const target = normalizeProbeBaseUrl({ apiType, baseUrl: value })
         if (
           target &&
@@ -717,7 +772,15 @@ export function useApiCheckModalViewModel() {
           )
         )
           session.current.chosenBaseUrl = value
-        updateBaseUrl(value)
+        if (source === BASE_URL_EDIT_SOURCES.Candidate) {
+          const current = session.current
+          const literals = current?.editedBaseUrls
+            ? readLiteralBaseUrlEvidence(current.editedBaseUrls)
+            : (current?.origin.literalUrls ?? [])
+          applyAddressEdit(value, literals)
+        } else {
+          applyAddressEdit(value, [value])
+        }
       },
       setIsBaseUrlHistoryPickerOpen,
       selectBaseUrlHistory: handleSelectBaseUrlHistory,

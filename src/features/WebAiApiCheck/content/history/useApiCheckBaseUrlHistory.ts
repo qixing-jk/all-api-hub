@@ -133,8 +133,8 @@ export function useApiCheckBaseUrlHistory({
           setBaseUrlHistorySuggestions(suggestions)
           if (!getCurrentBaseUrl().trim() && suggestions[0]?.baseUrl) {
             const historyBaseUrl = suggestions[0].baseUrl
-            updateBaseUrl(historyBaseUrl)
             onPrefill(historyBaseUrl)
+            updateBaseUrl(historyBaseUrl)
             trackBaseUrlHistoryAction(
               PRODUCT_ANALYTICS_ACTION_IDS.PrefillApiCredentialBaseUrlFromHistory,
             )

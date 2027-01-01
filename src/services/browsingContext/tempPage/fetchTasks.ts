@@ -1,5 +1,5 @@
 import { RuntimeActionIds } from "~/constants/runtimeActions"
-import { TURNSTILE_DEFAULT_QUERY_PARAM_NAME } from "~/constants/turnstile"
+import { isAccountSiteType } from "~/constants/siteType"
 import { createRepairAdmission } from "~/services/accounts/accountKeyAutoProvisioning/repairGuard"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { savedReadFingerprint } from "~/services/accounts/identity/accountIdentity"
@@ -12,6 +12,7 @@ import {
   discoverNativeCheckInPage,
   type NativeCheckInPageProbe,
 } from "~/services/checkin/discovery/nativePageDiscovery"
+import { scanNativeCheckInPageSources } from "~/services/checkin/discovery/nativePageScan"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
   PRODUCT_ANALYTICS_ERROR_CATEGORIES,
@@ -28,7 +29,7 @@ import {
   type TempWindowTurnstileMeta,
 } from "~/types/tempWindowFetch"
 import {
-  PAGE_VERIFICATION_PROVIDERS,
+  isSignInProofProvider,
   TURNSTILE_PRE_TRIGGER_KINDS,
 } from "~/types/turnstile"
 import { removeTempWindowCookieRule } from "~/utils/browser/dnrCookieInjector"
@@ -42,7 +43,6 @@ import {
 import { resolveAuthTypeEnum } from "~/utils/core/authType"
 import { safeRandomUUID } from "~/utils/core/identifier"
 import { sanitizeUrlForLog } from "~/utils/core/sanitizeUrlForLog"
-import { appendQueryParam } from "~/utils/core/url"
 import { t } from "~/utils/i18n/core"
 
 import { dispatchBoundCheckIn } from "./boundCheckIn"
@@ -64,6 +64,7 @@ import {
 } from "./failures"
 import { releaseFetchContext } from "./releaseFetchContext"
 import { tempWindowBackgroundRuntime } from "./runtime"
+import { applyTurnstileTokenToRequest } from "./turnstileReplay"
 
 const undispatchedLifecycle = () => ({
   upstreamRequestDispatched: false,
@@ -530,8 +531,12 @@ export async function executeTempWindowTurnstileFetch(
       request.discoverCheckInPage &&
       turnstilePreTrigger?.kind !== TURNSTILE_PRE_TRIGGER_KINDS.None
     ) {
+      const accountSiteType = isAccountSiteType(request.siteType)
+        ? request.siteType
+        : undefined
       const discovered = await discoverNativeCheckInPage({
         pageUrl,
+        learnedPath: request.learnedPagePath,
         navigate: (url) =>
           context.navigate(url, {
             requestId: tempRequestId,
@@ -543,6 +548,18 @@ export async function executeTempWindowTurnstileFetch(
             trigger: turnstilePreTrigger,
             acceptVerificationWidget: true,
           }),
+        ...(accountSiteType
+          ? {
+              scan: () =>
+                scanNativeCheckInPageSources({
+                  originUrl: normalizeOrigin(originUrl),
+                  siteType: accountSiteType,
+                  requestId: tempRequestId,
+                  send: (action, details) =>
+                    sendTabMessageWithRetry(tabId, { action, ...details }),
+                }),
+            }
+          : {}),
       })
       if (!discovered) {
         turnstile.status = TEMP_WINDOW_TURNSTILE_STATUSES.NotPresent
@@ -562,12 +579,32 @@ export async function executeTempWindowTurnstileFetch(
       resolvedAuthType === AuthTypeEnum.AccessToken &&
       normalizeOrigin(pageUrl) === origin &&
       normalizeOrigin(fetchUrl) === origin
+    const allowDialogAltcha =
+      allowSignInCap && request.allowDialogAltcha === true && !useIncognito
+    // In incognito, dialog capture is disabled; keep sign-in borrowing eligible
+    // by clearing preTrigger instead of falling through to a button click.
+    const contentPreTrigger =
+      allowSignInCap && request.allowDialogAltcha === true && !allowDialogAltcha
+        ? { kind: TURNSTILE_PRE_TRIGGER_KINDS.None }
+        : turnstilePreTrigger
     const turnstileResponse = await sendTabMessageWithRetry(tabId, {
       action: RuntimeActionIds.ContentWaitForTurnstileToken,
       requestId: tempRequestId,
       timeoutMs: turnstileTimeoutMs,
-      preTrigger: turnstilePreTrigger,
+      preTrigger: contentPreTrigger,
       ...(allowSignInCap ? { signInCapOrigin: origin } : {}),
+      ...(allowDialogAltcha
+        ? {
+            allowDialogAltcha: true,
+            ...(request.expectedUserId
+              ? { expectedUserId: request.expectedUserId }
+              : {}),
+            ...(isAccountSiteType(request.siteType)
+              ? { siteType: request.siteType }
+              : {}),
+            url: resolvedPageUrl,
+          }
+        : {}),
       allowManualVerification: request.allowManualVerification,
     })
 
@@ -591,8 +628,10 @@ export async function executeTempWindowTurnstileFetch(
       status === TEMP_WINDOW_TURNSTILE_STATUSES.Timeout
         ? status
         : TEMP_WINDOW_TURNSTILE_STATUSES.Error
-    if (turnstileResponse?.provider === PAGE_VERIFICATION_PROVIDERS.Cap)
-      turnstile.provider = PAGE_VERIFICATION_PROVIDERS.Cap
+    if (isSignInProofProvider(turnstileResponse?.provider))
+      turnstile.provider = turnstileResponse.provider
+    if (turnstileResponse?.nativeSubmitted === true)
+      turnstile.nativeSubmitted = true
     turnstile.hasTurnstile = Boolean(turnstileResponse?.detection?.hasTurnstile)
 
     if (!token) {
@@ -600,7 +639,8 @@ export async function executeTempWindowTurnstileFetch(
         success: false,
         error: TURNSTILE_TOKEN_UNAVAILABLE_ERROR,
         turnstile,
-        ...(turnstile.provider === PAGE_VERIFICATION_PROVIDERS.Cap
+        ...(isSignInProofProvider(turnstile.provider) &&
+        !turnstile.nativeSubmitted
           ? {
               transportLifecycle: undispatchedLifecycle(),
             }
@@ -640,28 +680,14 @@ export async function executeTempWindowTurnstileFetch(
     }
 
     // Never log the token value. `sanitizeUrlForLog` strips the query string.
-    const paramName =
-      typeof turnstileParamName === "string" && turnstileParamName.trim()
-        ? turnstileParamName.trim()
-        : TURNSTILE_DEFAULT_QUERY_PARAM_NAME
-    let fetchUrlWithToken = fetchUrl
-    let tokenFetchOptions = rawOptions
-    if (turnstileTokenPlacement === "json-body") {
-      const body =
-        rawOptions.body === undefined ? {} : JSON.parse(String(rawOptions.body))
-      if (!body || typeof body !== "object" || Array.isArray(body)) {
-        throw new Error("Turnstile JSON body must be an object")
-      }
-      const headers = new Headers(rawOptions.headers)
-      headers.set("Content-Type", "application/json")
-      tokenFetchOptions = {
-        ...rawOptions,
-        headers: Object.fromEntries(headers.entries()),
-        body: JSON.stringify({ ...body, [paramName]: token }),
-      }
-    } else {
-      fetchUrlWithToken = appendQueryParam(fetchUrl, paramName, token)
-    }
+    const { fetchUrl: fetchUrlWithToken, fetchOptions: tokenFetchOptions } =
+      applyTurnstileTokenToRequest({
+        fetchUrl,
+        fetchOptions: rawOptions,
+        token,
+        placement: turnstileTokenPlacement,
+        paramName: turnstileParamName,
+      })
 
     const prepared = await tempWindowBackgroundRuntime.prepareFetchOptions({
       tabId,
@@ -685,7 +711,7 @@ export async function executeTempWindowTurnstileFetch(
     // cannot date the replay or turn a new admission error into a lost reply.
     const trackDelivery =
       withFetchDispatch ||
-      turnstile.provider === PAGE_VERIFICATION_PROVIDERS.Cap ||
+      isSignInProofProvider(turnstile.provider) ||
       (allowSignInCap && turnstileResponse?.afterSignInCap === true) ||
       request.afterSignInCap
     const withSend = async <T>(send: () => Promise<T>) => {

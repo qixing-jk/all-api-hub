@@ -122,6 +122,20 @@ export const PAGE_VERIFICATION_PROVIDERS = {
 export type PageVerificationProvider =
   (typeof PAGE_VERIFICATION_PROVIDERS)[keyof typeof PAGE_VERIFICATION_PROVIDERS]
 
+export type SignInProofProvider =
+  | typeof PAGE_VERIFICATION_PROVIDERS.Cap
+  | typeof PAGE_VERIFICATION_PROVIDERS.Altcha
+
+/** True for same-origin sign-in widgets whose proof can be replayed safely. */
+export function isSignInProofProvider(
+  value: unknown,
+): value is SignInProofProvider {
+  return (
+    value === PAGE_VERIFICATION_PROVIDERS.Cap ||
+    value === PAGE_VERIFICATION_PROVIDERS.Altcha
+  )
+}
+
 /** Evidence from observing a native page action, without exporting captcha tokens. */
 export type PageVerificationResult =
   | { status: typeof PAGE_VERIFICATION_STATUSES.NotPresent }
@@ -161,10 +175,12 @@ export type TurnstileTokenWaitStatus =
  * message boundaries.
  */
 export type TurnstileTokenWaitResult = {
-  /** The same page supplied Turnstile proof after a tokenless sign-in Cap. */
+  /** The same page supplied Turnstile proof after a tokenless sign-in proof. */
   afterSignInCap?: boolean
-  /** New API uses the same request field for Cap and Turnstile. */
-  provider?: typeof PAGE_VERIFICATION_PROVIDERS.Cap
+  /** True when a native dialog verification completed without extension interception. */
+  nativeSubmitted?: boolean
+  /** New API uses the same request field for Cap, ALTCHA and Turnstile. */
+  provider?: SignInProofProvider
   status: TurnstileTokenWaitStatus
   token: string | null
   detection: TurnstileWidgetDetection

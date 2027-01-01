@@ -23,6 +23,7 @@ import { STELLAISLE_ORIGIN } from "~/services/accountSiteDefinitions/identifiers
 import { OBSERVATION_STATUSES } from "~/services/amounts/financialConstants"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
+import { SiteRequestDeferred } from "~/services/apiTransport/siteRequestLimiter"
 import { ProtectionPageTimeoutError } from "~/services/browsingContext/tempPage/tempContextProtectionGuards"
 import { createCompatibilityCheckInConfig } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
 import { isCheckInMethodStatusCurrent } from "~/services/checkin/autoCheckin/domain"
@@ -35,6 +36,7 @@ import {
   createCheckInRequest,
   readNewApiAwards,
 } from "~/services/checkin/autoCheckin/providers/newApiProtocol"
+import { isVerificationRequiredMessage } from "~/services/checkin/autoCheckin/providers/newApiVerification"
 import { userPreferences } from "~/services/preferences/userPreferences"
 import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum, SiteHealthStatus } from "~/types"
@@ -46,7 +48,6 @@ import {
   TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS,
   TEMP_WINDOW_REQUEST_SOURCES,
   TEMP_WINDOW_TURNSTILE_STATUSES,
-  type TempWindowCheckinPageAction,
   type TempWindowTurnstileFetch,
 } from "~/types/tempWindowFetch"
 import {
@@ -247,6 +248,23 @@ function prepareAccountSession(
 }
 
 describe("newApiProvider", () => {
+  describe("verification message classification", () => {
+    it.each([
+      "ALTCHA token missing",
+      "ALTCHA verification required",
+      "ALTCHA 验证失败",
+      "Turnstile token invalid",
+    ])("recognizes proof-required response text %s", (message) => {
+      expect(isVerificationRequiredMessage(mockAccount, message)).toBe(true)
+    })
+
+    it.each(["ALTCHA ready", "Turnstile enabled", "captcha passed"])(
+      "does not classify unrelated response text %s as proof-required",
+      (message) => {
+        expect(isVerificationRequiredMessage(mockAccount, message)).toBe(false)
+      },
+    )
+  })
   describe("Stellaisle check-in", () => {
     const account = {
       ...mockAccount,
@@ -269,21 +287,16 @@ describe("newApiProvider", () => {
     }
 
     const eligible = { ...locked, recharged: true }
-    const clickedAction = (): TempWindowCheckinPageAction => ({
+    const successfulReplay = (): TempWindowTurnstileFetch => ({
       success: true,
-      reason: TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.Clicked,
-      trigger: {
-        status: "clicked",
-        clicked: true,
-        reason: "clicked",
-        detection: {
-          hasTurnstile: true,
-          score: 1,
-          reasons: ["turnstile-script"],
-          title: "",
-          url: null,
-        },
+      status: 200,
+      headers: { "content-type": "application/json" },
+      data: {
+        success: true,
+        message: "",
+        data: { month: { today: "2026-12-27" }, cents: 100, milestones: [] },
       },
+      turnstile: { status: "token_obtained", hasTurnstile: true },
     })
     const siteStart = "https://token.stellaisle.com/start"
     const runStellaisle = (
@@ -406,136 +419,177 @@ describe("newApiProvider", () => {
       expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
     })
 
-    it("keeps denied post-click calendar reads unknown even when public check-in is disabled", async () => {
+    it("keeps an unknown replay outcome when post-dispatch calendar reads are denied even when public check-in is disabled", async () => {
       vi.useFakeTimers()
       vi.mocked(newApiFamilyRequests.data)
         .mockResolvedValueOnce(eligible)
         .mockRejectedValue(new Error("denied"))
       mockFetchSupportCheckIn.mockResolvedValue(false)
       vi.mocked(resolveAccountSiteRouteUrl).mockResolvedValue(siteStart)
-      vi.mocked(tempWindowTriggerCheckinPageAction).mockResolvedValueOnce(
-        clickedAction(),
-      )
+      vi.mocked(tempWindowTurnstileFetch).mockResolvedValueOnce({
+        success: false,
+        status: 503,
+        error: "Replay response unavailable",
+        turnstile: {
+          status: "token_obtained",
+          hasTurnstile: true,
+          replayDispatchedAt: Date.now(),
+        },
+        transportLifecycle: {
+          upstreamRequestDispatched: true,
+          upstreamResponseReceived: false,
+        },
+      })
       const result = runStellaisle()
       await vi.advanceTimersByTimeAsync(9000)
       expect(await result).toMatchObject({
         kind: "executed",
-        result: { status: "failed" },
+        result: { status: "uncertain" },
         confirmation: { kind: "unavailable" },
       })
       expect(mockFetchSupportCheckIn).not.toHaveBeenCalled()
     })
 
-    it("lets the native page verify and submit, then confirms by status readback", async () => {
-      vi.mocked(newApiFamilyRequests.data)
-        .mockResolvedValueOnce(eligible)
-        .mockResolvedValueOnce({ ...eligible, checked_today: true })
+    it("replays the page-borrowed Turnstile token in the X-Turnstile-Token header", async () => {
+      vi.mocked(newApiFamilyRequests.data).mockResolvedValueOnce(eligible)
       vi.mocked(resolveAccountSiteRouteUrl).mockResolvedValue(siteStart)
-      vi.mocked(tempWindowTriggerCheckinPageAction).mockResolvedValueOnce(
-        clickedAction(),
+      vi.mocked(tempWindowTurnstileFetch).mockResolvedValueOnce(
+        successfulReplay(),
       )
       const result = await runStellaisle()
       expect(result).toMatchObject({
         kind: "executed",
         result: { status: "success" },
       })
-      expect(tempWindowTriggerCheckinPageAction).toHaveBeenCalledWith(
+      expect(tempWindowTurnstileFetch).toHaveBeenCalledWith(
         expect.objectContaining({
+          originUrl: STELLAISLE_ORIGIN,
           pageUrl: siteStart,
-          discoverCheckInPage: false,
-          waitForVerificationBeforeClick: true,
-          allowManualVerification: true,
-          expectedUserId: "123",
-          trigger: expect.objectContaining({
-            kind: "clickSelector",
-            selector: "#checkin header button",
-            targetWaitMs: 10_000,
-            throttle: { maxAttempts: 1 },
+          fetchUrl: `${STELLAISLE_ORIGIN}/api/user/checkin`,
+          fetchOptions: expect.objectContaining({
+            method: "POST",
+            body: "{}",
+            headers: expect.objectContaining({
+              Authorization: "Bearer test-token",
+            }),
           }),
+          turnstileTokenPlacement: "header",
+          turnstileParamName: "X-Turnstile-Token",
+          turnstilePreTrigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.None },
         }),
-        expect.objectContaining({
-          beforeNativePageAction: expect.any(Function),
-          waitForTargetBeforeGuard: true,
-        }),
+        expect.objectContaining({ withFetchDispatch: expect.any(Function) }),
       )
-      expect(newApiFamilyRequests.data).toHaveBeenCalledTimes(2)
+      expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
       expect(newApiFamilyRequests.envelope).not.toHaveBeenCalled()
-      expect(tempWindowTurnstileFetch).not.toHaveBeenCalled()
+    })
+
+    it("maps a deferred verified replay to a retryable verification result", async () => {
+      vi.mocked(newApiFamilyRequests.data).mockResolvedValueOnce(eligible)
+      vi.mocked(resolveAccountSiteRouteUrl).mockResolvedValue(siteStart)
+      vi.mocked(tempWindowTurnstileFetch).mockRejectedValueOnce(
+        new SiteRequestDeferred(),
+      )
+      await expect(runStellaisle()).resolves.toMatchObject({
+        kind: "executed",
+        retryable: true,
+        result: {
+          status: "failed",
+          reasonCode: AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE,
+        },
+      })
+    })
+
+    it("rethrows unrelated errors from the assisted replay", async () => {
+      vi.mocked(newApiFamilyRequests.data).mockResolvedValueOnce(eligible)
+      vi.mocked(resolveAccountSiteRouteUrl).mockResolvedValue(siteStart)
+      vi.mocked(tempWindowTurnstileFetch).mockRejectedValueOnce(
+        new TypeError("network connection reset"),
+      )
+
+      await expect(runStellaisle()).rejects.toThrow("network connection reset")
     })
 
     it.each([true, false])(
-      "keeps the native page path with configured login %s",
+      "keeps the replay path with configured login %s",
       async (configured) => {
         const site = configured ? { ...account, login: passwordLogin } : account
-        vi.mocked(newApiFamilyRequests.data)
-          .mockResolvedValueOnce(eligible)
-          .mockResolvedValueOnce({ ...eligible, checked_today: true })
+        vi.mocked(newApiFamilyRequests.data).mockResolvedValueOnce(eligible)
         vi.mocked(resolveAccountSiteRouteUrl).mockResolvedValue(siteStart)
-        vi.mocked(tempWindowTriggerCheckinPageAction).mockResolvedValueOnce(
-          clickedAction(),
+        vi.mocked(tempWindowTurnstileFetch).mockResolvedValueOnce(
+          successfulReplay(),
         )
         await expect(runStellaisle(site)).resolves.toMatchObject({
           kind: "executed",
           result: { status: "success" },
         })
+        expect(tempWindowTurnstileFetch).toHaveBeenCalledTimes(1)
         expect(newApiFamilyRequests.envelope).not.toHaveBeenCalled()
+        expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
         expect(login.loginAccount).not.toHaveBeenCalled()
       },
     )
 
-    it("keeps verification failure or expiry as a manual retry result", async () => {
-      vi.mocked(newApiFamilyRequests.data)
-        .mockResolvedValueOnce(eligible)
-        .mockResolvedValue({ ...eligible, checked_today: true })
-      vi.mocked(resolveAccountSiteRouteUrl).mockResolvedValue(siteStart)
-      vi.mocked(tempWindowTriggerCheckinPageAction).mockResolvedValueOnce({
-        success: false,
-        reason: TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.TriggerFailed,
-        trigger: {
-          status: "error",
-          clicked: false,
-          reason: "verificationRequired",
-          detection: {
-            hasTurnstile: true,
-            score: 1,
-            reasons: ["turnstile-script"],
-            title: "",
-            url: null,
+    it.each([
+      [
+        true,
+        "timeout",
+        "autoCheckin:providerFallback.nativePageVerificationRequired",
+      ],
+      [
+        false,
+        "manual_required",
+        "autoCheckin:providerFallback.verificationAssistanceDisabled",
+      ],
+    ] as const)(
+      "keeps verification failure or expiry as a manual retry result (continue=%s)",
+      async (continueWhenVerificationRequired, status, messageKey) => {
+        const site = {
+          ...account,
+          checkIn: {
+            ...account.checkIn,
+            continueWhenVerificationRequired,
           },
-          verification: { status: "required", provider: "turnstile" },
-        },
-      })
-      await expect(runStellaisle()).resolves.toMatchObject({
-        kind: "executed",
-        result: {
-          status: "failed",
-          reasonCode: "manual_verification_required",
-          messageKey:
-            "autoCheckin:providerFallback.nativePageVerificationRequired",
-          messageParams: { checkInUrl: siteStart },
-        },
-        confirmation: { kind: "not_required" },
-      })
-      expect(newApiFamilyRequests.data).toHaveBeenCalledTimes(1)
-      expect(newApiFamilyRequests.envelope).not.toHaveBeenCalled()
-    })
+        }
+        vi.mocked(newApiFamilyRequests.data).mockResolvedValue(eligible)
+        vi.mocked(resolveAccountSiteRouteUrl).mockResolvedValue(siteStart)
+        vi.mocked(tempWindowTurnstileFetch).mockResolvedValueOnce({
+          success: false,
+          error: "Turnstile token unavailable",
+          turnstile: { status, hasTurnstile: true },
+        })
+        await expect(runStellaisle(site)).resolves.toMatchObject({
+          kind: "executed",
+          result: {
+            status: "failed",
+            reasonCode: "manual_verification_required",
+            messageKey,
+            messageParams: { checkInUrl: siteStart },
+          },
+          confirmation: { kind: "observed" },
+        })
+        expect(tempWindowTurnstileFetch).toHaveBeenCalledWith(
+          expect.objectContaining({
+            allowManualVerification: continueWhenVerificationRequired,
+          }),
+          expect.anything(),
+        )
+        expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
+        expect(newApiFamilyRequests.envelope).not.toHaveBeenCalled()
+      },
+    )
 
-    it("blocks the native click when admission is revoked during the final identity read", async () => {
+    it("stops the verified replay when admission is revoked before dispatch", async () => {
       vi.mocked(newApiFamilyRequests.data).mockResolvedValueOnce(eligible)
       vi.mocked(resolveAccountSiteRouteUrl).mockResolvedValue(siteStart)
-      let admitted = true
-      const guard = vi.fn(async () => admitted)
-      const hookResults: unknown[] = []
-      vi.mocked(tempWindowTriggerCheckinPageAction).mockImplementationOnce(
+      const guard = vi.fn(async () => false)
+      const send = vi.fn()
+      vi.mocked(tempWindowTurnstileFetch).mockImplementationOnce(
         async (_params, hooks) => {
-          expect(hooks?.waitForTargetBeforeGuard).toBe(true)
-          hookResults.push(await hooks?.beforeNativePageAction?.())
-          // The final identity GET completes; the user then disables automatic
-          // check-in, removes the account, or changes the selected method.
-          admitted = false
-          const blocked = await hooks?.beforeNativePageAction?.()
-          hookResults.push(blocked)
-          return blocked ? { success: false, reason: blocked } : clickedAction()
+          await hooks!.withFetchDispatch!(async () => {
+            send()
+            throw new Error("Replay must not be sent")
+          })
+          throw new Error("Replay dispatch did not settle")
         },
       )
       await expect(
@@ -551,14 +605,13 @@ describe("newApiProvider", () => {
           status: "skipped",
           reasonCode: "account_unavailable",
         },
-        confirmation: { kind: "not_required" },
       })
-      expect(hookResults).toEqual([undefined, "account_unavailable"])
-      expect(guard).toHaveBeenCalledTimes(2)
+      expect(send).not.toHaveBeenCalled()
+      expect(guard).toHaveBeenCalled()
       expect(newApiFamilyRequests.envelope).not.toHaveBeenCalled()
     })
 
-    it("keeps an overridden status route while leaving submission to the native page", async () => {
+    it("keeps an overridden status route for the header replay request", async () => {
       const site = {
         ...account,
         checkIn: {
@@ -572,12 +625,10 @@ describe("newApiProvider", () => {
           },
         },
       }
-      vi.mocked(newApiFamilyRequests.data)
-        .mockResolvedValueOnce(eligible)
-        .mockResolvedValueOnce({ ...eligible, checked_today: true })
+      vi.mocked(newApiFamilyRequests.data).mockResolvedValueOnce(eligible)
       vi.mocked(resolveAccountSiteRouteUrl).mockResolvedValue(siteStart)
-      vi.mocked(tempWindowTriggerCheckinPageAction).mockResolvedValueOnce(
-        clickedAction(),
+      vi.mocked(tempWindowTurnstileFetch).mockResolvedValueOnce(
+        successfulReplay(),
       )
       await expect(runStellaisle(site)).resolves.toMatchObject({
         kind: "executed",
@@ -588,6 +639,14 @@ describe("newApiProvider", () => {
         expect.objectContaining({
           endpoint: expect.stringMatching(/^\/api\/user\/checkin\/\?month=/),
         }),
+      )
+      expect(tempWindowTurnstileFetch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          fetchUrl: `${STELLAISLE_ORIGIN}/api/user/checkin/`,
+          turnstileTokenPlacement: "header",
+          turnstileParamName: "X-Turnstile-Token",
+        }),
+        expect.anything(),
       )
       expect(newApiFamilyRequests.envelope).not.toHaveBeenCalled()
     })
@@ -1529,6 +1588,7 @@ describe("newApiProvider", () => {
     const result = await checkInForTest({
       ...mockAccount,
       site_url: "https://flowbee.top",
+      ...(mode === "native-readback" ? { authType: AuthTypeEnum.Cookie } : {}),
       ...(mode === "already-checked"
         ? {
             login: {
@@ -2656,6 +2716,46 @@ describe("newApiProvider", () => {
       },
     })
     expect(clicked).toHaveBeenCalledOnce()
+  })
+
+  it("waits for a guarded custom selector before native page action dispatch", async () => {
+    vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
+      success: false,
+      message: "server rejected the check-in request",
+      data: null,
+    })
+    vi.mocked(tempWindowTriggerCheckinPageAction).mockResolvedValueOnce({
+      success: true,
+      reason: "clicked",
+      identity: { userId: "123", user: { id: "123" } },
+    })
+    mockCheckInStatusSequence(false, true)
+    const account = {
+      ...mockAccount,
+      checkIn: {
+        ...mockAccount.checkIn,
+        customCheckIn: {
+          ...mockAccount.checkIn.customCheckIn,
+          turnstilePreTrigger: {
+            kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
+            selector: "#check-in",
+          },
+        },
+      },
+    }
+
+    await expect(
+      checkInForTest(account, {
+        ...DEFAULT_PROVIDER_CONTEXT,
+        beforeRecoveredMutation: async () => true,
+      }),
+    ).resolves.toMatchObject({ status: "success" })
+    expect(
+      vi.mocked(tempWindowTriggerCheckinPageAction).mock.calls[0]?.[1],
+    ).toMatchObject({
+      beforeNativePageAction: expect.any(Function),
+      waitForTargetBeforeGuard: true,
+    })
   })
   it.each(["initial", "learned", "candidate"])(
     "preserves manual recovery when protection blocks the %s page during login-backed discovery",
@@ -5673,6 +5773,396 @@ describe("newApiProvider", () => {
       await checkInForTest(mockAccount)
       expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
       expect(tempWindowTurnstileFetch).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      {
+        label: "remembers the verified page",
+        pageUrl: "https://flowbee.top/invite",
+        rejectRemember: false,
+        shouldRemember: true,
+        withoutAccountId: false,
+      },
+      {
+        label: "continues when page remembrance fails",
+        pageUrl: "https://flowbee.top/invite",
+        rejectRemember: true,
+        shouldRemember: true,
+        withoutAccountId: false,
+      },
+      {
+        label: "ignores a malformed verified page URL",
+        pageUrl: "https://[",
+        rejectRemember: false,
+        shouldRemember: false,
+        withoutAccountId: false,
+      },
+      {
+        label: "omits expected identity when the saved account has no id",
+        pageUrl: "https://flowbee.top/invite",
+        rejectRemember: false,
+        shouldRemember: true,
+        withoutAccountId: true,
+      },
+    ])("replays Flowbee ALTCHA proof and $label", async (pageCase) => {
+      const today = formatLocalDayKey()
+      const rememberSpy = vi.spyOn(
+        accountCheckInState,
+        "rememberNativeCheckInPage",
+      )
+      if (pageCase.rejectRemember)
+        rememberSpy.mockRejectedValueOnce(new Error("storage unavailable"))
+      else rememberSpy.mockResolvedValue(true)
+      onTestFinished(() => rememberSpy.mockRestore())
+      const flowbeeAccount = {
+        ...mockAccount,
+        site_url: "https://flowbee.top",
+        ...(pageCase.withoutAccountId
+          ? {
+              account_info: { ...mockAccount.account_info, id: "" },
+            }
+          : {}),
+      }
+      vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
+        success: false,
+        message: "ALTCHA verification failed",
+        data: null,
+      })
+      vi.mocked(newApiFamilyRequests.data)
+        .mockResolvedValueOnce({
+          enabled: true,
+          stats: { checked_in_today: false, records: [] },
+        })
+        .mockResolvedValueOnce({
+          enabled: true,
+          stats: { checked_in_today: false, records: [] },
+        })
+        .mockResolvedValueOnce({
+          enabled: true,
+          stats: {
+            checked_in_today: true,
+            records: [
+              {
+                checkin_date: today,
+                quota_awarded: 0,
+                points_awarded: 197,
+              },
+            ],
+          },
+        })
+      vi.mocked(tempWindowTurnstileFetch).mockImplementationOnce(
+        async (_params, hooks) => {
+          await hooks!.withFetchDispatch!(async () => undefined)
+          return {
+            success: true,
+            status: 200,
+            pageUrl: pageCase.pageUrl,
+            data: { success: true, message: "签到成功" },
+            turnstile: {
+              provider: PAGE_VERIFICATION_PROVIDERS.Altcha,
+              status: TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained,
+              hasTurnstile: false,
+              replayDispatchedAt: Date.now(),
+            },
+          }
+        },
+      )
+      const result = await checkInForTest(flowbeeAccount)
+      expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
+      expect(tempWindowTurnstileFetch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          allowSignInCap: true,
+          allowDialogAltcha: true,
+          discoverCheckInPage: true,
+          ...(pageCase.withoutAccountId
+            ? {}
+            : { expectedUserId: String(flowbeeAccount.account_info.id) }),
+          turnstilePreTrigger: {
+            kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton,
+          },
+          fetchUrl: "https://flowbee.top/api/user/checkin",
+          fetchOptions: expect.objectContaining({ credentials: "omit" }),
+        }),
+        expect.objectContaining({ withFetchDispatch: expect.any(Function) }),
+      )
+      expect(result).toMatchObject({
+        status: "success",
+        awards: [
+          {
+            asset: { kind: "quota", id: "flowbee:daily-points" },
+            amount: {
+              value: "197",
+              source: { inputs: ["stats.records[].points_awarded"] },
+            },
+            event: { id: today },
+          },
+        ],
+        confirmation: { kind: "observed" },
+      })
+      if (pageCase.shouldRemember)
+        expect(rememberSpy).toHaveBeenCalledWith(
+          flowbeeAccount,
+          pageCase.pageUrl,
+        )
+      else expect(rememberSpy).not.toHaveBeenCalled()
+    })
+
+    it("retries Flowbee nativeSubmitted status readback without dispatching a second fallback attempt", async () => {
+      vi.useFakeTimers()
+      onTestFinished(() => {
+        vi.useRealTimers()
+      })
+      const today = formatLocalDayKey()
+      const rememberSpy = vi
+        .spyOn(accountCheckInState, "rememberNativeCheckInPage")
+        .mockRejectedValueOnce(new Error("storage unavailable"))
+      onTestFinished(() => rememberSpy.mockRestore())
+      const flowbeeAccount = {
+        ...mockAccount,
+        site_url: "https://flowbee.top",
+      }
+      vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
+        success: false,
+        message: "ALTCHA verification failed",
+        data: null,
+      })
+      vi.mocked(newApiFamilyRequests.data)
+        .mockResolvedValueOnce({
+          enabled: true,
+          stats: { checked_in_today: false, records: [] },
+        })
+        .mockRejectedValueOnce(new Error("temporary readback failure"))
+        .mockResolvedValueOnce({
+          enabled: true,
+          stats: { checked_in_today: false, records: [] },
+        })
+        .mockResolvedValueOnce({
+          enabled: true,
+          stats: {
+            checked_in_today: true,
+            records: [
+              {
+                checkin_date: today,
+                quota_awarded: 0,
+                points_awarded: 150,
+              },
+            ],
+          },
+        })
+      vi.mocked(tempWindowTurnstileFetch).mockResolvedValueOnce({
+        success: false,
+        error: "Turnstile token unavailable",
+        pageUrl: "https://flowbee.top/invite",
+        turnstile: {
+          provider: PAGE_VERIFICATION_PROVIDERS.Altcha,
+          status: TEMP_WINDOW_TURNSTILE_STATUSES.Timeout,
+          hasTurnstile: false,
+          nativeSubmitted: true,
+        },
+      })
+      const pendingResult = checkInForTest(flowbeeAccount)
+      await vi.runAllTimersAsync()
+      const result = await pendingResult
+      expect(tempWindowTurnstileFetch).toHaveBeenCalledOnce()
+      expect(result).toMatchObject({
+        status: "success",
+        awards: [
+          {
+            asset: { kind: "quota", id: "flowbee:daily-points" },
+            amount: { value: "150" },
+            event: { id: today },
+          },
+        ],
+        confirmation: { kind: "observed" },
+      })
+      expect(rememberSpy).toHaveBeenCalledWith(
+        flowbeeAccount,
+        "https://flowbee.top/invite",
+      )
+    })
+
+    it("returns the final status observation after nativeSubmitted readback reaches its deadline", async () => {
+      vi.useFakeTimers()
+      onTestFinished(() => {
+        vi.useRealTimers()
+      })
+      const flowbeeAccount = {
+        ...mockAccount,
+        site_url: "https://flowbee.top",
+      }
+      const notCheckedIn = {
+        enabled: true,
+        stats: { checked_in_today: false, records: [] },
+      }
+      vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
+        success: false,
+        message: "ALTCHA verification failed",
+        data: null,
+      })
+      vi.mocked(newApiFamilyRequests.data).mockResolvedValue(notCheckedIn)
+      vi.mocked(tempWindowTurnstileFetch).mockResolvedValueOnce({
+        success: false,
+        error: "Turnstile token unavailable",
+        pageUrl: "https://flowbee.top/invite",
+        turnstile: {
+          provider: PAGE_VERIFICATION_PROVIDERS.Altcha,
+          status: TEMP_WINDOW_TURNSTILE_STATUSES.Timeout,
+          hasTurnstile: false,
+          nativeSubmitted: true,
+        },
+      })
+
+      const pendingResult = checkInForTest(flowbeeAccount)
+      await vi.runAllTimersAsync()
+      const result = await pendingResult
+
+      expect(
+        vi.mocked(newApiFamilyRequests.data).mock.calls.length,
+      ).toBeGreaterThan(8)
+      expect(result).toMatchObject({
+        status: "failed",
+        confirmation: { kind: "observed" },
+      })
+      expect(tempWindowTurnstileFetch).toHaveBeenCalledOnce()
+    })
+
+    it("does not overwrite nativePageHint with /sign-in when Flowbee borrows sign-in ALTCHA proof", async () => {
+      const today = formatLocalDayKey()
+      const rememberSpy = vi
+        .spyOn(accountCheckInState, "rememberNativeCheckInPage")
+        .mockResolvedValue(true)
+      const flowbeeAccount = {
+        ...mockAccount,
+        site_url: "https://flowbee.top",
+        checkIn: {
+          ...mockAccount.checkIn,
+          nativePageHint: {
+            path: "/invite",
+            origin: "https://flowbee.top",
+            siteType: SITE_TYPES.NEW_API,
+            userId: String(mockAccount.account_info.id),
+            observedAt: Date.now() - 60_000,
+          },
+        },
+      }
+      vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
+        success: false,
+        message: "ALTCHA token is empty",
+        data: null,
+      })
+      vi.mocked(newApiFamilyRequests.data)
+        .mockResolvedValueOnce({
+          enabled: true,
+          stats: { checked_in_today: false, records: [] },
+        })
+        .mockResolvedValueOnce({
+          enabled: true,
+          stats: { checked_in_today: false, records: [] },
+        })
+        .mockResolvedValueOnce({
+          enabled: true,
+          stats: {
+            checked_in_today: true,
+            records: [
+              {
+                checkin_date: today,
+                quota_awarded: 0,
+                points_awarded: 92,
+              },
+            ],
+          },
+        })
+      vi.mocked(tempWindowTurnstileFetch).mockImplementationOnce(
+        async (_params, hooks) => {
+          await hooks!.withFetchDispatch!(async () => undefined)
+          return {
+            success: true,
+            status: 200,
+            pageUrl: "https://flowbee.top/sign-in?redirect=%2Fprofile",
+            data: { success: true, message: "Check-in successful" },
+            turnstile: {
+              provider: PAGE_VERIFICATION_PROVIDERS.Altcha,
+              status: TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained,
+              hasTurnstile: false,
+              replayDispatchedAt: Date.now(),
+            },
+          }
+        },
+      )
+      try {
+        const result = await checkInForTest(flowbeeAccount)
+        expect(result.status).toBe("success")
+        expect(rememberSpy).not.toHaveBeenCalled()
+      } finally {
+        rememberSpy.mockRestore()
+      }
+    })
+
+    it("falls back to regular context after a proven pre-dispatch sign-in ALTCHA failure", async () => {
+      vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
+        success: false,
+        message: "ALTCHA token is empty",
+        data: null,
+      })
+      vi.mocked(isAllowedIncognitoAccess).mockResolvedValue(true)
+      vi.mocked(tempWindowTurnstileFetch)
+        .mockResolvedValueOnce({
+          success: false,
+          transportLifecycle: {
+            upstreamRequestDispatched: false,
+            upstreamResponseReceived: false,
+          },
+          turnstile: {
+            provider: PAGE_VERIFICATION_PROVIDERS.Altcha,
+            status: TEMP_WINDOW_TURNSTILE_STATUSES.Timeout,
+            hasTurnstile: false,
+          },
+        })
+        .mockResolvedValueOnce({
+          success: true,
+          data: { success: true, message: "Check-in successful" },
+          turnstile: { status: "token_obtained", hasTurnstile: true },
+        })
+      const flowbeeAccount = { ...mockAccount, site_url: "https://flowbee.top" }
+      const result = await checkInForTest(flowbeeAccount)
+      expect(result.status).toBe("success")
+      expect(tempWindowTurnstileFetch).toHaveBeenCalledTimes(2)
+      const [first, second] = vi.mocked(tempWindowTurnstileFetch).mock.calls
+      expect(first?.[0].useIncognito).toBe(true)
+      expect(first?.[0]).toMatchObject({
+        allowSignInCap: true,
+        allowDialogAltcha: true,
+        turnstilePreTrigger: {
+          kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton,
+        },
+      })
+      expect(second?.[0].useIncognito).not.toBe(true)
+      expect(second?.[0].allowSignInCap).toBe(false)
+      expect(second?.[0].allowDialogAltcha).toBe(false)
+      expect(second?.[0].turnstilePreTrigger).toEqual({
+        kind: TURNSTILE_PRE_TRIGGER_KINDS.None,
+      })
+      expect(second?.[0].afterSignInCap).toBe(true)
+    })
+
+    it("does not retry a stalled incognito sign-in ALTCHA when dispatch evidence is missing", async () => {
+      vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
+        success: false,
+        message: "ALTCHA verification failed",
+        data: null,
+      })
+      vi.mocked(isAllowedIncognitoAccess).mockResolvedValue(true)
+      vi.mocked(tempWindowTurnstileFetch).mockResolvedValueOnce({
+        success: false,
+        turnstile: {
+          provider: PAGE_VERIFICATION_PROVIDERS.Altcha,
+          status: TEMP_WINDOW_TURNSTILE_STATUSES.Timeout,
+          hasTurnstile: false,
+        },
+      })
+      const result = await checkInForTest(mockAccount)
+      expect(tempWindowTurnstileFetch).toHaveBeenCalledOnce()
+      expect(result.reasonCode).toBe("manual_verification_required")
     })
 
     it("does not retry a stalled incognito Cap when dispatch evidence is missing", async () => {
