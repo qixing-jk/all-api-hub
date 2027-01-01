@@ -71,9 +71,13 @@ describe("ApiCheckModalHost", () => {
 
     await openModal()
 
-    expect(screen.getByTestId("dev-identity-badge")).toHaveTextContent(
-      DEV_IDENTITY_FIXTURE_PATH_TAIL,
-    )
+    const badges = screen.getAllByTestId("dev-identity-badge")
+    expect(badges).toHaveLength(2)
+    for (const badge of badges) {
+      expect(badge).toHaveTextContent(DEV_IDENTITY_FIXTURE_PATH_TAIL)
+    }
+    expect(badges[0]).toHaveClass("max-sm:hidden")
+    expect(badges[1]).toHaveClass("sm:hidden", "mr-auto")
   })
 
   it("keeps model actions inside the dropdown rather than the footer", async () => {

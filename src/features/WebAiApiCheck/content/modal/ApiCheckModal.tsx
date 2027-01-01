@@ -149,7 +149,7 @@ function ApiCheckModalContent({ t, view, actions, refs }: ApiCheckModalProps) {
                 }
                 subtitle={t("webAiApiCheck:modal.privacyHint")}
               />
-              <DevIdentityBadge className="mt-2" />
+              <DevIdentityBadge className="mt-2 max-sm:hidden" />
             </div>
             <Popover>
               <PopoverTrigger asChild>
@@ -316,6 +316,7 @@ function ApiCheckModalContent({ t, view, actions, refs }: ApiCheckModalProps) {
           </div>
           <div className="shrink-0 border-t border-border-subtle px-4 py-density-3 sm:px-6 sm:py-density-4">
             <ActionGroup>
+              <DevIdentityBadge className="mr-auto sm:hidden" />
               {view.metadataIncomplete ? (
                 <InlineMessage
                   tone="info"
