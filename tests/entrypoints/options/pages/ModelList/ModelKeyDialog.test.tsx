@@ -371,6 +371,7 @@ describe("ModelKeyDialog", () => {
   })
 
   it("offers an auto-group token when its configured groups support the model", async () => {
+    const user = userEvent.setup()
     fetchAccountTokensMock.mockResolvedValueOnce([
       { ...TOKEN, group: "auto", auto_groups: ["vip"] },
     ])
@@ -388,11 +389,9 @@ describe("ModelKeyDialog", () => {
       />,
     )
 
-    await userEvent
-      .setup()
-      .click(
-        await screen.findByRole("button", { name: "common:actions.copyKey" }),
-      )
+    await user.click(
+      await screen.findByRole("button", { name: "common:actions.copyKey" }),
+    )
 
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("sk-test"))
   })
