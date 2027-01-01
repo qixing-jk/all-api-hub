@@ -29,8 +29,10 @@ export type IdentityResponseIdentity = {
   model?: string
   hidden?: boolean
   match: boolean
-  /** Stable ordinal grouping equal hidden wire IDs across retries. */
+  /** Ordinal emitted by older retry snapshots. */
   group?: number
+  /** Batch-scoped opaque equality evidence, retained only on retry slots. */
+  equalityKey?: string
 }
 
 /**

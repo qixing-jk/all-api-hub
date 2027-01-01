@@ -55,6 +55,7 @@ const FINISH_REASON = {
   MaxTokens: "max_tokens",
   MaxTokensUpper: "MAX_TOKENS",
   Incomplete: "incomplete",
+  Failed: "failed",
 } as const
 const TRUNCATED_FINISH = new Set<string>([
   FINISH_REASON.Length,
@@ -180,6 +181,7 @@ async function collect(
  * is a regular error, not a content outcome.
  */
 function completionFailure(
+  apiType: IdentityTarget["apiType"],
   code: unknown,
   details: Record<string, unknown>,
   streamed: boolean,
@@ -188,6 +190,9 @@ function completionFailure(
     typeof details.finishReason === "string" && details.finishReason
       ? details.finishReason
       : undefined
+  // Both Responses JSON and SSE expose the failed status as the finish reason.
+  if (apiType === API_TYPES.OPENAI && finishReason === FINISH_REASON.Failed)
+    return
   const refused =
     code === CODE.Refused || finishReason === FINISH_REASON.ContentFilter
   // `responses_incomplete` is shared by `response.failed` and
@@ -270,7 +275,12 @@ async function sampleChallenge(
         : undefined
     const failure =
       details && isRecord(error)
-        ? completionFailure(error.code, details, diagnostics.isEventStream())
+        ? completionFailure(
+            target.apiType,
+            error.code,
+            details,
+            diagnostics.isEventStream(),
+          )
         : undefined
     const model =
       typeof details?.responseModel === "string"
@@ -302,7 +312,14 @@ async function sampleChallenge(
 type ResponseObservation =
   | { kind: "missing" }
   | { kind: "visible"; model: string; match: boolean }
-  | { kind: "hidden"; match: boolean; group: string | number }
+  | {
+      kind: "hidden"
+      match: boolean
+      equalityKey: string
+    }
+
+type SampleObservation =
+  ResponseObservation | { kind: "hidden"; match: boolean; rawId: string }
 
 /** Compare a wire ID with the selected model at each protocol's resolution. */
 function comparableModel(target: IdentityTarget, id: string) {
@@ -313,7 +330,7 @@ function comparableModel(target: IdentityTarget, id: string) {
 function observeResponse(
   target: IdentityTarget,
   model?: string,
-): ResponseObservation {
+): SampleObservation {
   const id = model?.trim() || undefined
   if (!id) return { kind: "missing" }
   const match =
@@ -321,7 +338,7 @@ function observeResponse(
   const safe = safeModel(target, id)
   return safe
     ? { kind: "visible", model: safe, match }
-    : { kind: "hidden", match, group: id }
+    : { kind: "hidden", match, rawId: id }
 }
 
 /** Rebuild the retained observation of a slot kept from an earlier report. */
@@ -343,7 +360,11 @@ function retainedObservation(
     return {
       kind: "hidden",
       match: identity.match,
-      group: identity.group ?? `retained:${slot.sample}`,
+      equalityKey:
+        identity.equalityKey ??
+        (identity.group === undefined
+          ? `retained-slot:${slot.sample}`
+          : `retained-group:${identity.group}`),
     }
   return { kind: "missing" }
 }
@@ -358,32 +379,58 @@ function describeIdentity(
     return {
       hidden: true,
       match: observation.match,
-      ...(typeof observation.group === "number"
-        ? { group: observation.group }
-        : {}),
+      equalityKey: observation.equalityKey,
     }
   return { match: false }
 }
 
-/** Group equal hidden IDs by opaque ordinals without retaining the raw value. */
-function assignHiddenGroups(
-  observations: Array<ResponseObservation | undefined>,
-): Array<ResponseObservation | undefined> {
-  let next = 1
-  for (const observation of observations)
-    if (observation?.kind === "hidden" && typeof observation.group === "number")
-      next = Math.max(next, observation.group + 1)
-  const assigned = new Map<string, number>()
-  return observations.map((observation) => {
-    if (observation?.kind !== "hidden" || typeof observation.group === "number")
-      return observation
-    let group = assigned.get(observation.group)
-    if (group === undefined) {
-      group = next++
-      assigned.set(observation.group, group)
-    }
-    return { ...observation, group }
-  })
+/** Derive the same opaque key for equal IDs within this batch and its retries. */
+async function redactHiddenIds(
+  observations: Array<SampleObservation | undefined>,
+  apiKey: string,
+): Promise<Array<ResponseObservation | undefined>> {
+  let retainedScope: string | undefined
+  for (const observation of observations) {
+    if (observation?.kind !== "hidden" || !("equalityKey" in observation))
+      continue
+    const key = observation.equalityKey
+    // Older snapshots contain only ordinals. They cannot seed a new key.
+    if (typeof key !== "string" || !key.includes(".")) continue
+    retainedScope = key.split(".", 1)[0]
+    break
+  }
+  let signer:
+    { scope: string; encoder: TextEncoder; key: Promise<CryptoKey> } | undefined
+  return Promise.all(
+    observations.map(async (observation) => {
+      if (observation?.kind !== "hidden" || !("rawId" in observation))
+        return observation
+      // The connection already resolves its credential on each retry. Keep it
+      // out of the report and use a random scope to avoid linking separate runs.
+      if (!signer) {
+        const encoder = new TextEncoder()
+        signer = {
+          scope: retainedScope ?? crypto.randomUUID(),
+          encoder,
+          key: crypto.subtle.importKey(
+            "raw",
+            encoder.encode(`identity-hidden-id:${apiKey}`),
+            { name: "HMAC", hash: "SHA-256" },
+            false,
+            ["sign"],
+          ),
+        }
+      }
+      const { scope, encoder, key } = signer
+      const signature = await crypto.subtle.sign(
+        "HMAC",
+        await key,
+        encoder.encode(JSON.stringify([scope, observation.rawId])),
+      )
+      const equalityKey = `${scope}.${btoa(String.fromCharCode(...new Uint8Array(signature)))}`
+      return { kind: "hidden", match: observation.match, equalityKey }
+    }),
+  )
 }
 
 /** Count and compare received IDs locally before redacting them for display. */
@@ -400,7 +447,7 @@ function summarizeResponseIds(
       observation.kind === "visible"
         ? `model:${observation.model}`
         : observation.kind === "hidden"
-          ? `hidden:${observation.group}`
+          ? `hidden:${observation.equalityKey}`
           : "missing"
     const entry = counts.get(key)
     if (entry) entry.count += 1
@@ -474,7 +521,7 @@ type SlotOutcome = {
   received: boolean
   text: string
   errorCategory?: IdentityErrorCategory
-  observation?: ResponseObservation
+  observation?: SampleObservation
   exchange?: Omit<IdentityExchange, "valid">
 }
 
@@ -506,10 +553,11 @@ export const runIdentityProbe: IdentityRunner = async (target, progress) => {
       expected_count: challenge.expected_count,
     }))
     const comparison = await compareFingerprints(refs, outputs, explore)
-    target.abortSignal?.throwIfAborted()
-    const observations = assignHiddenGroups(
+    const observations = await redactHiddenIds(
       outcomes.map((outcome) => outcome.observation),
+      target.apiKey,
     )
+    target.abortSignal?.throwIfAborted()
     return {
       ...comparison,
       valid,

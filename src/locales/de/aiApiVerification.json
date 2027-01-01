@@ -481,6 +481,7 @@
         "rerun": "Erneut prüfen",
         "response": "Antwort-ID des Modells",
         "responseDetails": "Antwort-IDs und Einschränkungen",
+        "retryFailed": "Der Versuch ist fehlgeschlagen. Das bisherige Ergebnis bleibt sichtbar. Sie können es erneut versuchen.",
         "retryHint": "Prüfen Sie API-URL, Zugangsdaten und Netzwerk und versuchen Sie es erneut.",
         "retryPartial": "Ergebnis vervollständigen",
         "retryRequest": "Erneut senden",

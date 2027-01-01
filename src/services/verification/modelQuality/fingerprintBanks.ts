@@ -11,6 +11,13 @@ import {
 
 import { readFingerprint, saveFingerprint } from "./fingerprintCache"
 import {
+  ASTRA,
+  canonical,
+  comparisonGroup,
+  GROUP,
+  SOL,
+} from "./fingerprintModelNames"
+import {
   IDENTITY_SAMPLE_COUNT,
   IDENTITY_REASONS as REASON,
   FINGERPRINT_STATUSES as STATUS,
@@ -35,43 +42,6 @@ const MODELTRACE = {
   read: modelTraceReference,
   url: "https://raw.githubusercontent.com/xqy2006/ModelTrace/HEAD/data/unified_bank.json",
 }
-const ASTRA = "gpt-6-astra"
-const SOL = "gpt-6.1-sol"
-const GROUP = `${ASTRA} / ${SOL}`
-
-/** Dubias stores both members under Astra. Compare at that resolution even on fallback. */
-function comparisonGroup(id: string) {
-  return id === ASTRA || id === SOL ? GROUP : id
-}
-
-// Verified request namespaces in Dubias' holdout. Unknown routes must not
-// trigger paid challenges just because their final path segment is familiar.
-const vendorFamilies = new Map([
-  ["amazon", "ergo-"],
-  ["bytedance-seed", "seed-"],
-  ["deepseek", "deepseek-"],
-  ["meta", "muse-"],
-  ["minimax", "minimax-"],
-  ["moonshotai", "kimi-"],
-  ["qwen", "qwen"],
-  ["stepfun", "step-"],
-  ["tencent", "hy4"],
-  ["x-ai", "grok-"],
-  ["xiaomi", "mimo-"],
-  ["z-ai", "glm-"],
-])
-
-/** Normalize only catalog spelling differences. Wire IDs are compared separately. */
-function canonical(id: string) {
-  const lower = id.toLowerCase()
-  const [vendor = "", model, extra] = lower.split("/")
-  const family = vendorFamilies.get(vendor)
-  if (family && model?.startsWith(family) && extra === undefined) return model
-  return lower
-    .replace(/^(?:models|openai|anthropic|google)\//, "")
-    .replace(/^(claude-[a-z]+-\d+)-(\d)(?:-20251001)?$/, "$1.$2")
-}
-
 type Coverage = {
   version: string
   ids: string[]

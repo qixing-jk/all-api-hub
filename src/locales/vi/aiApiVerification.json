@@ -480,6 +480,7 @@
         "rerun": "Kiểm tra lại",
         "response": "ID mô hình trả về",
         "responseDetails": "ID phản hồi và giới hạn",
+        "retryFailed": "Lần thử lại thất bại. Kết quả trước đó vẫn hiển thị. Bạn có thể thử lại.",
         "retryHint": "Kiểm tra URL API, thông tin xác thực và kết nối mạng rồi thử lại.",
         "retryPartial": "Hoàn tất kết quả",
         "retryRequest": "Thử lại",

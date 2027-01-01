@@ -634,7 +634,7 @@ test("model authenticity is opt-in and ties findings to observed signals", async
   }
 })
 
-test("offers similarity clues after a freely typed unlisted model is rechecked and explored", async ({
+test("keeps partial similarity clues for a typed unlisted model and fills only the failed sample", async ({
   context,
   extensionId,
   extensionDir,
@@ -645,7 +645,7 @@ test("offers similarity clues after a freely typed unlisted model is rechecked a
   await serveFingerprintBanks(context)
   const customModel = "ghost-model-nonexistent"
   const catalog = ["gpt-5.4", "gpt-5.5"]
-  const sent: { model?: string; stream?: boolean }[] = []
+  const sent: { model?: string; stream?: boolean; messages?: unknown }[] = []
   let generations = 0
   let catalogs = 0
   const server = http.createServer((request, response) => {
@@ -658,11 +658,23 @@ test("offers similarity clues after a freely typed unlisted model is rechecked a
     let body = ""
     request.on("data", (chunk) => (body += chunk))
     request.on("end", () => {
-      sent.push(JSON.parse(body) as { model?: string; stream?: boolean })
-      const index = generations++ % 3
+      sent.push(
+        JSON.parse(body) as {
+          model?: string
+          stream?: boolean
+          messages?: unknown
+        },
+      )
+      const attempt = generations++
+      if (attempt === 1) {
+        response.writeHead(429, { "Content-Type": "application/json" })
+        response.end(JSON.stringify({ error: { message: "Slow down" } }))
+        return
+      }
+      const index = attempt === 3 ? 1 : attempt
       response.setHeader("Content-Type", "text/event-stream")
       const event = {
-        model: "model-alias",
+        model: "synthetic-key-alias",
         choices: [
           {
             index: 0,
@@ -722,17 +734,35 @@ test("offers similarity clues after a freely typed unlisted model is rechecked a
     await expect(detail).toContainText("未发送生成请求")
     await expect(header).toContainText("未收录")
     expect(generations).toBe(0)
-    // Opt into similarity exploration: the typed ID is sent and candidates show.
+    // Opt into exploration. One failure leaves the usable ranking and row evidence.
     await detail
       .getByRole("button", { name: "探测相似模型（3 次请求，可能逐次计费）" })
       .click()
     await expect.poll(() => generations).toBe(3)
     await expect(header).toContainText("探索线索")
     await expect(detail).toContainText("两库均指向 gpt-5.4")
+    const requestRows = detail.getByRole("region", { name: /^请求 [123]$/ })
+    const failed = requestRows.filter({ hasText: "HTTP 429" })
+    await expect(failed).toContainText("HTTP 429")
+    await expect(failed).toContainText("传输失败")
+    await capture("unlisted-explore-partial")
+    await page.setViewportSize({ width: 390, height: 844 })
+    await capture("unlisted-explore-partial-mobile")
+    await page.setViewportSize(DESKTOP)
+    await failed.getByRole("button", { name: "重试", exact: true }).click()
+    await expect.poll(() => generations).toBe(4)
+    await expect(requestRows).toHaveCount(0)
+    await expect(header).toContainText("探索线索")
+    await expect(detail).toContainText("两库均指向 gpt-5.4")
     await expect(detail).toContainText("Dubias · 候选排名")
     await expect(detail).toContainText("ModelTrace · 候选排名")
     await expect(detail.locator("ol li")).toHaveCount(6)
-    expect(sent).toHaveLength(3)
+    await detail.getByRole("button", { name: "响应 ID 与说明" }).click()
+    await expect(detail).toContainText("已隐藏 ID 1 × 3 · 不同")
+    await expect(detail).not.toContainText("已隐藏 ID 2")
+    await expect(detail).not.toContainText("synthetic-key-alias")
+    expect(sent).toHaveLength(4)
+    expect(sent[3]?.messages).toEqual(sent[1]?.messages)
     for (const body of sent) {
       expect(body.model).toBe(customModel)
       expect(body.stream).toBe(true)

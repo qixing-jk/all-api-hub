@@ -23,6 +23,7 @@ type RunState = {
   running?: boolean
   stopped?: boolean
   failed?: boolean
+  retryFailed?: boolean
   completed: number
   /** Requests expected by the current run; the full batch when idle. */
   total?: number
@@ -91,12 +92,22 @@ export function useIdentityCheck({
       total,
       ...(keep ? { report: keep } : {}),
     })
+    const markFailed = () => {
+      if (keep)
+        update({
+          mode,
+          lastSingle,
+          completed: 0,
+          report: keep,
+          retryFailed: true,
+        })
+      else update({ mode, failed: true, completed: 0 })
+    }
     try {
       const request = await resolveRequest(controller.signal)
       controller.signal.throwIfAborted()
       if (!request || request.modelId !== modelId.trim()) {
-        if (keep) update({ mode, lastSingle, completed: 0, report: keep })
-        else update({ mode, failed: true, completed: 0 })
+        markFailed()
         return
       }
       const {
@@ -130,11 +141,7 @@ export function useIdentityCheck({
       )
       if (!controller.signal.aborted) update({ mode, report, completed: 0 })
     } catch {
-      if (!controller.signal.aborted) {
-        // A failed retry leaves the usable replies from the previous report intact.
-        if (keep) update({ mode, lastSingle, completed: 0, report: keep })
-        else update({ mode, failed: true, completed: 0 })
-      }
+      if (!controller.signal.aborted) markFailed()
     } finally {
       if (active.current === controller) active.current = null
     }

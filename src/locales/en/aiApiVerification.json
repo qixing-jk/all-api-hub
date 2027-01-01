@@ -481,6 +481,7 @@
         "rerun": "Check again",
         "response": "Response model ID",
         "responseDetails": "Response IDs and limitations",
+        "retryFailed": "The retry failed. The previous result is still shown. You can try again.",
         "retryHint": "Check the API URL, credentials and network connection, then retry.",
         "retryPartial": "Complete the result",
         "retryRequest": "Retry",

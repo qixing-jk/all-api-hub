@@ -2,6 +2,7 @@ import type { TFunction } from "i18next"
 
 import { PRODUCT_ANALYTICS_ERROR_CATEGORIES as ERRORS } from "~/services/productAnalytics/contracts"
 import { API_VERIFICATION_PROBE_STATUSES as PROBE } from "~/services/verification/aiApiVerification/types"
+import { sameFingerprintModel } from "~/services/verification/modelQuality/fingerprintModelNames"
 import {
   IDENTITY_COMPLETION_ERRORS,
   IDENTITY_SERVER_ERROR,
@@ -57,7 +58,9 @@ export function getIdentityPresentation(
     return {
       model,
       agreed: Boolean(
-        dubiasTop && modelTraceTop && dubiasTop === modelTraceTop,
+        dubiasTop &&
+        modelTraceTop &&
+        sameFingerprintModel(dubiasTop, modelTraceTop),
       ),
     }
   })()
@@ -95,7 +98,7 @@ export function getIdentityPresentation(
     failed ||
     needsRetry ||
     report?.reason === REASON.Unavailable ||
-    (!!report?.errorCategory && !(batch && batch.valid > 0))
+    (!!report?.errorCategory && !partialRanking && !(batch && batch.valid > 0))
   const labels = {
     [STATUS.Running]: t("verifyDialog.actions.running"),
     [VERDICT.Pass]: t("verifyDialog.tools.identity.completed"),
@@ -151,6 +154,15 @@ export function getIdentityPresentation(
       return coverageOnly
         ? t("verifyDialog.status.stopped")
         : t("verifyDialog.tools.identity.stopped")
+    // A partial exploration still has a useful ranking when one sample failed.
+    if (exploring && partialRanking)
+      return partialRanking.agreed
+        ? t("verifyDialog.tools.identity.agree", {
+            model: partialRanking.model,
+          })
+        : t("verifyDialog.tools.identity.closest", {
+            model: partialRanking.model,
+          })
     if (failed || report?.errorCategory) {
       switch (report?.errorCategory) {
         case ERRORS.Auth:
@@ -172,14 +184,6 @@ export function getIdentityPresentation(
           return t("verifyDialog.tools.identity.retryHint")
       }
     }
-    if (exploring && partialRanking)
-      return partialRanking.agreed
-        ? t("verifyDialog.tools.identity.agree", {
-            model: partialRanking.model,
-          })
-        : t("verifyDialog.tools.identity.closest", {
-            model: partialRanking.model,
-          })
     if (report?.reason) return reasons[report.reason]
     if (exploring) {
       if (!report || !lead) return t("verifyDialog.tools.identity.unknown")
@@ -261,6 +265,8 @@ export function getIdentityPresentation(
     status,
     label,
     summary: settled && !batch ? summary() : undefined,
+    showUnknownExploration:
+      exploring && !!report?.errorCategory && !partialRanking,
     blocked,
     // A lost library must not turn a coverage retry into a paid check.
     recheck: unsupported || (mode !== undefined && !covered),

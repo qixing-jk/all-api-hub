@@ -487,6 +487,7 @@
         "rerun": "Volver a probar",
         "response": "ID del modelo devuelto",
         "responseDetails": "ID de respuesta y limitaciones",
+        "retryFailed": "El reintento falló. El resultado anterior sigue visible. Puedes volver a intentarlo.",
         "retryHint": "Revisa la URL de la API, las credenciales y la conexión de red e inténtalo de nuevo.",
         "retryPartial": "Completar el resultado",
         "retryRequest": "Reintentar",

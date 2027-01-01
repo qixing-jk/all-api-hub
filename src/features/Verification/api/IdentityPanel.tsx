@@ -31,6 +31,7 @@ export function IdentityPanel({
     modelId,
     running,
     report,
+    retryFailed,
     completed,
     total,
     stopped,
@@ -64,6 +65,7 @@ export function IdentityPanel({
     label,
     tone,
     summary,
+    showUnknownExploration,
     blocked,
     recheck,
     showCost,
@@ -232,7 +234,7 @@ export function IdentityPanel({
                       {stopped && controller.lastSingle && (
                         <p>{t("verifyDialog.tools.identity.lastSingle")}</p>
                       )}
-                      {exploring && report?.errorCategory && (
+                      {showUnknownExploration && (
                         <p>{t("verifyDialog.tools.identity.unknown")}</p>
                       )}
                       {requests && report && (
@@ -247,6 +249,11 @@ export function IdentityPanel({
                     </VerificationResultMessage>
                   ) : null}
                 </>
+              )}
+              {retryFailed && (
+                <InlineMessage role="alert" tone="warning">
+                  {t("verifyDialog.tools.identity.retryFailed")}
+                </InlineMessage>
               )}
               {report && (exploring || blocked || covered) && (
                 <FingerprintRows report={report} inline />

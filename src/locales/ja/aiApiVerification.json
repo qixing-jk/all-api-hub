@@ -480,6 +480,7 @@
         "rerun": "再検査",
         "response": "応答のモデル ID",
         "responseDetails": "応答 ID と注意点",
+        "retryFailed": "再試行に失敗しました。前回の結果は引き続き表示されます。もう一度試せます。",
         "retryHint": "API の URL、認証情報、ネットワークを確認して再試行してください。",
         "retryPartial": "結果を補完する",
         "retryRequest": "再試行",
