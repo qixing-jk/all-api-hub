@@ -88,6 +88,15 @@ describe("classifyAnnouncementCheckFailure", () => {
 
   it("does not use unbounded wildcard regexes for persisted errors", () => {
     expect(classifierSource).not.toMatch(/\/[^/\r\n]*\.\*[^/\r\n]*\//)
+    expect(classifierSource).not.toContain("\\s*[:#-]?\\s*")
+  })
+
+  it("keeps long whitespace-padded HTTP errors unknown", () => {
+    expect(classifyAnnouncementCheckFailure(`HTTP ${" ".repeat(8_000)}x`)).toBe(
+      "unknown",
+    )
+    expect(classifyAnnouncementCheckFailure("HTTP: 401")).toBe("auth")
+    expect(classifyAnnouncementCheckFailure("HTTP - 522")).toBe("retry")
   })
 
   it("keeps persisted refresh-token wording across supported locales", () => {

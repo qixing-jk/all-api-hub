@@ -56,9 +56,9 @@ const persistedBrowserProofLoginRequiredMessage =
 const localizedRequestFailedStatusMessage =
   /^(?:request failed|anfrage fehlgeschlagen|la solicitud falló|リクエストに失敗しました|requisição falhou|запрос не выполнен|yêu cầu thất bại|请求失败|請求失敗)[:：]\s*(\d{3})$/i
 const httpStatus401Message =
-  /\b(?:http(?:\s+status(?:\s+code)?)?\s*[:#-]?\s*401|(?:request|response|server|upstream)\s+(?:failed|returned|responded(?:\s+with)?)\s*[:#-]?\s*(?:status(?:\s+code)?\s*)?401)\b/i
+  /\b(?:http(?:\s+status(?:\s+code)?)?\s*(?:[:#-]\s*)?401|(?:request|response|server|upstream)\s+(?:failed|returned|responded(?:\s+with)?)\s*(?:[:#-]\s*)?(?:status(?:\s+code)?\s*)?401)\b/i
 const httpGatewayStatusMessage =
-  /\b(?:http\s*[:#-]?\s*(?:52\d|530)|(?:request|response|server|upstream)\s+(?:failed|returned|responded(?:\s+with)?)\s*[:#-]?\s*(?:status(?:\s+code)?\s*)?(?:52\d|530))\b/i
+  /\b(?:http\s*(?:[:#-]\s*)?(?:52\d|530)|(?:request|response|server|upstream)\s+(?:failed|returned|responded(?:\s+with)?)\s*(?:[:#-]\s*)?(?:status(?:\s+code)?\s*)?(?:52\d|530))\b/i
 
 /** Old checks only stored display text. Keep unrecognized errors out of smart retry. */
 export function announcementFailureReason(message = "") {
