@@ -10,9 +10,19 @@ import {
   PRODUCT_ANALYTICS_FEATURE_IDS,
   PRODUCT_ANALYTICS_SURFACE_IDS,
 } from "~/services/productAnalytics/contracts"
+import { EMPTY_DEV_IDENTITY } from "~/utils/core/devIdentity"
+import {
+  buildDevIdentity,
+  DEV_IDENTITY_FIXTURE_PATH_TAIL,
+} from "~~/tests/test-utils/devIdentityFixtures"
 
-const { trackStartedMock } = vi.hoisted(() => ({
+const { trackStartedMock, getDevIdentityMock } = vi.hoisted(() => ({
   trackStartedMock: vi.fn(),
+  getDevIdentityMock: vi.fn(),
+}))
+
+vi.mock("~/utils/browser/extensionIdentity", () => ({
+  getDevIdentity: (...args: unknown[]) => getDevIdentityMock(...args),
 }))
 
 vi.mock("~/services/productAnalytics/actions", () => ({
@@ -70,6 +80,17 @@ describe("ApiCheckConfirmToast", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     trackStartedMock.mockResolvedValue(undefined)
+    getDevIdentityMock.mockReturnValue(EMPTY_DEV_IDENTITY)
+  })
+
+  it("shows the development identity in the confirmation toast", () => {
+    getDevIdentityMock.mockReturnValue(buildDevIdentity())
+
+    render(<ApiCheckConfirmToast onAction={vi.fn()} />)
+
+    expect(screen.getByTestId("dev-identity-badge")).toHaveTextContent(
+      DEV_IDENTITY_FIXTURE_PATH_TAIL,
+    )
   })
 
   it("renders the confirmation copy and emits cancel and confirm actions without bubbling clicks", async () => {
@@ -91,6 +112,7 @@ describe("ApiCheckConfirmToast", () => {
         "Do you want to open the AI API test Panel to check and test the AI API's availability?",
       ),
     ).toBeInTheDocument()
+    expect(screen.queryByTestId("dev-identity-badge")).not.toBeInTheDocument()
     expect(
       screen.getByRole("button", { name: "Open" }).parentElement,
     ).toHaveClass("flex-wrap")

@@ -20,6 +20,7 @@ import {
   PopoverTrigger,
 } from "~/components/ui/popover"
 import { SelectPortalContainerProvider } from "~/components/ui/select"
+import { DevIdentityBadge } from "~/entrypoints/content/shared/DevIdentityBadge"
 import { sanitizePelicanSvg } from "~/features/Verification/api/pelicanSvgSanitizer"
 import { VerificationDialogHeader } from "~/features/Verification/api/VerificationDialogHeader"
 import { VerificationTestSection } from "~/features/Verification/api/VerificationLayout"
@@ -148,6 +149,7 @@ function ApiCheckModalContent({ t, view, actions, refs }: ApiCheckModalProps) {
                 }
                 subtitle={t("webAiApiCheck:modal.privacyHint")}
               />
+              <DevIdentityBadge className="mt-2" />
             </div>
             <Popover>
               <PopoverTrigger asChild>
