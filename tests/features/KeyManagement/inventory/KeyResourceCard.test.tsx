@@ -376,6 +376,151 @@ describe("KeyResourceCard", () => {
     expect(screen.getByText(/USD\s*25\.00/)).toBeVisible()
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument()
   })
+
+  it("keeps explicit unknown budget metrics without inventing progress", () => {
+    const budget = keyBudgetFact(
+      {
+        accountId: "account",
+        siteType: SITE_TYPES.NANOGPT,
+        scopeKey: "account",
+        resourceId: "key",
+      },
+      { authority: "https://fixture.invalid", observedAt: 1 },
+      {
+        fieldId: "unknown",
+        operation: "fixture",
+        asset: { kind: ASSET_KINDS.Currency, code: "USD" },
+        limitState: BUDGET_LIMIT_STATES.Unknown,
+        window: { kind: BUDGET_WINDOW_KINDS.Lifetime },
+      },
+    )
+    renderKeyResourceCard(
+      <KeyResourceFactList
+        facts={[
+          { id: "unknown", label: "Budget", value: "", budget: budget.budget },
+        ]}
+      />,
+    )
+
+    const budgetDetails = screen.getByRole("group", { name: "Budget" })
+    expect(budgetDetails).toBeVisible()
+    expect(budgetDetails).toHaveTextContent("Limit")
+    expect(budgetDetails).toHaveTextContent("N/A")
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument()
+  })
+
+  it("keeps yearly cap-only budgets as exact amount facts", () => {
+    const budget = keyBudgetFact(
+      {
+        accountId: "account",
+        siteType: SITE_TYPES.NANOGPT,
+        scopeKey: "account",
+        resourceId: "key",
+      },
+      { authority: "https://fixture.invalid", observedAt: 1 },
+      {
+        fieldId: "yearly",
+        operation: "fixture",
+        asset: { kind: ASSET_KINDS.Currency, code: "USD" },
+        limitState: BUDGET_LIMIT_STATES.Finite,
+        limit: "25",
+        window: {
+          kind: BUDGET_WINDOW_KINDS.Periodic,
+          period: BUDGET_PERIODS.Year,
+        },
+      },
+    )
+    renderKeyResourceCard(
+      <KeyResourceFactList
+        compact
+        facts={[
+          { id: "yearly", label: "Budget", value: "", budget: budget.budget },
+        ]}
+      />,
+    )
+
+    const summary = screen.getByRole("group", { name: "Budget" })
+    expect(summary).toHaveTextContent("Yearly")
+    expect(summary).toHaveTextContent("USD 25.00")
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument()
+  })
+
+  it("labels a five-hour cap without adding a progress estimate", () => {
+    const budget = keyBudgetFact(
+      {
+        accountId: "account",
+        siteType: SITE_TYPES.NANOGPT,
+        scopeKey: "account",
+        resourceId: "key",
+      },
+      { authority: "https://fixture.invalid", observedAt: 1 },
+      {
+        fieldId: "five-hours",
+        operation: "fixture",
+        asset: { kind: ASSET_KINDS.Currency, code: "USD" },
+        limitState: BUDGET_LIMIT_STATES.Finite,
+        limit: "25",
+        window: {
+          kind: BUDGET_WINDOW_KINDS.Periodic,
+          period: BUDGET_PERIODS.FiveHours,
+        },
+      },
+    )
+    renderKeyResourceCard(
+      <KeyResourceFactList
+        compact
+        facts={[
+          {
+            id: "five-hours",
+            label: "Budget",
+            value: "",
+            budget: budget.budget,
+          },
+        ]}
+      />,
+    )
+
+    const summary = screen.getByRole("group", { name: "Budget" })
+    expect(summary).toHaveTextContent("5 hours")
+    expect(summary).toHaveTextContent("USD 25.00")
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument()
+  })
+
+  it("labels a weekly cap without inferring usage", () => {
+    const budget = keyBudgetFact(
+      {
+        accountId: "account",
+        siteType: SITE_TYPES.NANOGPT,
+        scopeKey: "account",
+        resourceId: "key",
+      },
+      { authority: "https://fixture.invalid", observedAt: 1 },
+      {
+        fieldId: "weekly",
+        operation: "fixture",
+        asset: { kind: ASSET_KINDS.Currency, code: "USD" },
+        limitState: BUDGET_LIMIT_STATES.Finite,
+        limit: "25",
+        window: {
+          kind: BUDGET_WINDOW_KINDS.Periodic,
+          period: BUDGET_PERIODS.Week,
+        },
+      },
+    )
+    renderKeyResourceCard(
+      <KeyResourceFactList
+        compact
+        facts={[
+          { id: "weekly", label: "Budget", value: "", budget: budget.budget },
+        ]}
+      />,
+    )
+
+    const summary = screen.getByRole("group", { name: "Budget" })
+    expect(summary).toHaveTextContent("Weekly")
+    expect(summary).toHaveTextContent("USD 25.00")
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument()
+  })
   beforeAll(() => {
     testI18n.addResourceBundle(
       "en",

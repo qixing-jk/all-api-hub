@@ -44,6 +44,7 @@ import {
   ACCOUNT_KEY_RESTRICTION_ROLES,
   type AccountKeyResourceStatus,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
+import { RESOURCE_DISPLAY_FACT_KINDS } from "~/services/apiAdapters/contracts/resourceNative"
 import { createPointsKeyEditor } from "~/services/apiAdapters/newApi/keys/qulinkEditor"
 import {
   POINTS_KEY_FIELDS,
@@ -186,6 +187,39 @@ it("uses native account-key facts for NofxOne instead of hiding its group and po
     label: "keyManagement:keyDetails.group",
     value: "GPT group",
   })
+
+  const incompleteWithoutBudget = getAccountKeyResourceCardAdapter(
+    SITE_TYPES.NOFXONE,
+  ).buildPresentation(
+    {
+      ...row,
+      facts: {
+        ...row.facts,
+        detailAvailability: undefined,
+        displayFacts: [],
+        fields: [
+          {
+            fieldId: NOFXONE_KEY_FIELDS.Quota,
+            kind: RESOURCE_DISPLAY_FACT_KINDS.Text,
+            value: "quota unavailable",
+          },
+        ],
+      },
+    },
+    t,
+    { hasAssociatedSecret: false },
+  )
+  expect(incompleteWithoutBudget.summaryFacts).toContainEqual(
+    expect.objectContaining({
+      id: NOFXONE_KEY_FIELDS.Quota,
+      value: "quota unavailable",
+    }),
+  )
+  expect(
+    incompleteWithoutBudget.summaryFacts.find(
+      (fact) => fact.id === NOFXONE_KEY_FIELDS.Quota,
+    ),
+  ).not.toHaveProperty("preserveExactBudgetSummary")
 })
 
 it("renders a localized budget period from the extracted application resources", async () => {

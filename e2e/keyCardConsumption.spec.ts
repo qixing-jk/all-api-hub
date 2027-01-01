@@ -443,6 +443,9 @@ test("Nofxone consumption on a saved account", async ({
       ),
     ).resolves.toBe(true)
     await expect(
+      row.evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
+    ).resolves.toBe(true)
+    await expect(
       page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth + 1,
       ),
@@ -480,6 +483,9 @@ test("Nofxone consumption on a saved account", async ({
       details.evaluate(
         (element) => element.scrollWidth <= element.clientWidth + 1,
       ),
+    ).resolves.toBe(true)
+    await expect(
+      row.evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
     ).resolves.toBe(true)
     await expect(
       page.evaluate(

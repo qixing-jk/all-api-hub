@@ -543,5 +543,37 @@ describe("buildOpenRouterKeyResourceCardPresentation", () => {
       "common:labels.notAvailable",
       formatUsd(4),
     ])
+
+    const remainingOnly = buildOpenRouterKeyResourceCardPresentation(
+      {
+        ...row,
+        facts: {
+          ...row.facts,
+          displayFacts: [
+            financialFact(
+              "limit_remaining",
+              BUDGET_AMOUNT_FIELDS.Remaining,
+              3,
+              BUDGET_LIMIT_STATES.Finite,
+            ),
+            financialFact(
+              "usage",
+              BUDGET_AMOUNT_FIELDS.Used,
+              4,
+              BUDGET_LIMIT_STATES.Finite,
+            ),
+          ],
+          fields: [{ fieldId: "limit_mode", kind: "text", value: "limited" }],
+        },
+      },
+      t,
+    )
+
+    expect(remainingOnly.summaryFacts.map(({ value }) => value)).toEqual([
+      "Example workspace",
+      "keyManagement:openRouter.list.values.missing",
+      formatUsd(3),
+      formatUsd(4),
+    ])
   })
 })
