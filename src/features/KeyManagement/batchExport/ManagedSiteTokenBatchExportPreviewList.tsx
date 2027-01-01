@@ -162,6 +162,7 @@ export function ManagedSiteTokenBatchExportPreviewList({
       if (document.activeElement !== scrollerElement.current) return
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
+          if (focusedRowId.current !== itemId) return
           if (document.activeElement !== scrollerElement.current) return
           const row = document.querySelector<HTMLElement>(
             `[data-preview-item-id="${CSS.escape(itemId)}"]`,

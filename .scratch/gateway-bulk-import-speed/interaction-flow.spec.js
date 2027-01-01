@@ -384,8 +384,6 @@ scenario(
     await open.click()
     await expect(verify(0)).toBeEnabled()
     await verify(0).focus()
-    const verifyTestId = await verify(0).getAttribute("data-testid")
-    const verifyLabel = await verify(0).getAttribute("aria-label")
     await scroller.evaluate((element) => {
       element.scrollTop = element.scrollHeight
     })
@@ -403,18 +401,7 @@ scenario(
       element.scrollTop = 0
     })
     await expect(row(0)).toBeVisible()
-    await expect
-      .poll(() =>
-        page.evaluate(() =>
-          document.activeElement?.getAttribute("data-testid"),
-        ),
-      )
-      .toBe(verifyTestId)
-    await expect
-      .poll(() =>
-        page.evaluate(() => document.activeElement?.getAttribute("aria-label")),
-      )
-      .toBe(verifyLabel)
+    await expect(verify(0)).toBeFocused()
     await capture("verify-focus-returned")
   },
 )

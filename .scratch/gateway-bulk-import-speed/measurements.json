@@ -1,7 +1,7 @@
 {
   "revision": "8f22594cb51a4e320c728cc6387bcfe493128205",
   "packageVersion": "4.17.0",
-  "units": "milliseconds unless explicitly marked",
+  "units": "timing marks, request spans, service timings and virtual-clock results are milliseconds; cpu.* TaskDuration, ScriptDuration and LayoutDuration are seconds; cpu.* Nodes are counts",
   "ui": [
     {
       "prod": true,

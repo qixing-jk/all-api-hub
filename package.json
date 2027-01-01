@@ -56,7 +56,7 @@
     "test": "node --import ./scripts/schedule-check.mjs node_modules/vitest/vitest.mjs --run",
     "test:watch": "vitest --watch",
     "test:ci": "vitest --run --coverage",
-    "test:ci:scripts": "node scripts/schedule-check.mjs --test tests/scripts/release-pr-check.test.mjs tests/scripts/check-unit-test-reports.test.mjs tests/scripts/unit-test-browser-install.test.mjs tests/scripts/vitest-blob.test.mjs tests/scripts/ciPerformanceTools.test.mjs",
+    "test:ci:scripts": "node scripts/schedule-check.mjs --test tests/scripts/release-pr-check.test.mjs tests/scripts/check-unit-test-reports.test.mjs tests/scripts/unit-test-browser-install.test.mjs tests/scripts/vitest-blob.test.mjs tests/scripts/ciPerformanceTools.test.mjs tests/scripts/gatewayBulkImportSummary.test.mjs",
     "test:durations": "node scripts/write-unit-test-durations.mjs",
     "e2e:install": "playwright install --with-deps chromium",
     "e2e": "node --import ./scripts/schedule-check.mjs node_modules/@playwright/test/cli.js test",

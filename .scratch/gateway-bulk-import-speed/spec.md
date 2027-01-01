@@ -115,6 +115,7 @@
 
     pnpm build
     pnpm build:e2e
+    New-Item -ItemType Directory -Force .scratch/gateway-bulk-import-speed/artifacts | Out-Null
     pnpm exec vitest run -c .scratch/gateway-bulk-import-speed/vitest.config.ts
     $env:S0_PROVIDER='1'
     $env:S0_REVEAL='1'
@@ -129,7 +130,9 @@
     $env:S0_GROUP='1'
     $env:S0_SITES='18'
     pnpm exec playwright test -c .scratch/gateway-bulk-import-speed/config.ts --grep '^manual keys'
-    node .scratch/gateway-bulk-import-speed/summarize.mjs
+    node .scratch/gateway-bulk-import-speed/summarize.mjs --artifacts <本次独立测量目录> --output <本次摘要路径> --revision <测量版本> --package-version <测量扩展版本>
+
+摘要输入目录须只含同一测量版本的 events.json、service.jsonl 和 simulation.jsonl，避免把历史与当前测量混在一起。measurements.json 保留 S0 历史结果；摘要脚本默认写入 measurements-rerun.json，未传版本时将来源标为 null，不把当前运行归到历史版本。CPU 的 TaskDuration、ScriptDuration、LayoutDuration 保留 CDP 的秒单位，其他计时使用毫秒，Nodes 是节点数。
 
 S0_N 为数量，S0_SITES 为来源数，S0_GROUP=1 使用现有合并模式，S0_PROD=1 使用生产构建。服务探针固定 1 与 18 来源，预算探针固定 1782。Chromium 156.0.8078.4，1280×900，英文。fixture 关闭本轮专用浏览器并清理临时 profile，HTTP runner 关闭专用服务。本轮未新建或删除检出，当前工作树、独立依赖和构建保留。报告、数值摘要及复跑脚本保存在 Git 中，原始日志和截图留在本工作树的忽略目录 `artifacts/`。
 

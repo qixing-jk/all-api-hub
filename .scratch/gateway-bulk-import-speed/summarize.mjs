@@ -1,8 +1,21 @@
 import { readdir, readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+import { parseArgs } from "node:util"
 
 const base = path.dirname(fileURLToPath(import.meta.url))
+const { values } = parseArgs({
+  options: {
+    artifacts: { type: "string", default: path.join(base, "artifacts") },
+    output: {
+      type: "string",
+      default: path.join(base, "measurements-rerun.json"),
+    },
+    revision: { type: "string" },
+    "package-version": { type: "string" },
+  },
+})
+const artifactDir = path.resolve(values.artifacts)
 async function walk(dir) {
   const out = []
   for (const e of await readdir(dir, { withFileTypes: true })) {
@@ -13,7 +26,7 @@ async function walk(dir) {
   return out
 }
 const ui = []
-for (const file of await walk(path.join(base, "artifacts"))) {
+for (const file of await walk(artifactDir)) {
   const data = JSON.parse(await readFile(file, "utf8"))
   const spans = {}
   for (const phase of ["preview", "execute"]) {
@@ -34,11 +47,11 @@ for (const file of await walk(path.join(base, "artifacts"))) {
       ? "loopback-http"
       : "playwright-interception",
     spans,
-    artifact: path.relative(base, file).replaceAll("\\", "/"),
+    artifact: path.relative(artifactDir, file).replaceAll("\\", "/"),
   })
 }
 const jsonl = async (file) =>
-  (await readFile(path.join(base, "artifacts", file), "utf8"))
+  (await readFile(path.join(artifactDir, file), "utf8"))
     .trim()
     .split("\n")
     .filter(Boolean)
@@ -49,14 +62,15 @@ const all = await jsonl("service.jsonl"),
       s.n === 1782 && !(s.provider && s.reveal && s.counts.reveal !== 1782),
   )
 const result = {
-  revision: "8f22594cb51a4e320c728cc6387bcfe493128205",
-  packageVersion: "4.17.0",
-  units: "milliseconds unless explicitly marked",
+  revision: values.revision ?? null,
+  packageVersion: values["package-version"] ?? null,
+  units:
+    "timing marks, request spans, service timings and virtual-clock results are milliseconds; cpu.* TaskDuration, ScriptDuration and LayoutDuration are seconds; cpu.* Nodes are counts",
   ui,
   service,
   virtualClock: await jsonl("simulation.jsonl"),
 }
 await writeFile(
-  path.join(base, "measurements.json"),
+  path.resolve(values.output),
   JSON.stringify(result, null, 2) + "\n",
 )
