@@ -20,6 +20,7 @@ import ModelList from "~/features/ModelList/ModelList"
 import type { CalculatedModelItem } from "~/features/ModelList/presentation/modelListItems"
 import { usePricingScenarioNavigation } from "~/features/ModelList/pricing/pricingScenarioNavigation"
 import { MODEL_LIST_TEST_IDS } from "~/features/ModelList/testIds"
+import { BATCH_VERIFY_ROW_STATUSES } from "~/features/ModelList/verification/batchVerificationState"
 import commonResource from "~/locales/en/common.json"
 import modelListResource from "~/locales/en/modelList.json"
 import uiResource from "~/locales/en/ui.json"
@@ -62,6 +63,17 @@ const {
   replaceWithinOptionsPageMock: vi.fn(),
   modelDisplayRenderSpy: vi.fn(),
   emptyVerificationSummaries: {},
+}))
+
+const { toastInfoMock } = vi.hoisted(() => ({ toastInfoMock: vi.fn() }))
+
+vi.mock("~/lib/notify", () => ({
+  default: {
+    info: (...args: unknown[]) => toastInfoMock(...args),
+    error: vi.fn(),
+    success: vi.fn(),
+    warning: vi.fn(),
+  },
 }))
 
 vi.mock("~/features/ModelList/catalog/useModelListData", () => ({
@@ -127,7 +139,30 @@ vi.mock("~/features/ModelList/catalog/AccountSummaryBar", () => ({
 }))
 
 vi.mock("~/features/ModelList/verification/BatchVerifyModelsDialog", () => ({
-  BatchVerifyModelsDialog: () => <div data-testid="batch-verify-dialog" />,
+  BatchVerifyModelsDialog: ({
+    onComplete,
+  }: {
+    onComplete: (outcomes: Array<{ modelId: string; status: string }>) => void
+  }) => (
+    <div data-testid="batch-verify-dialog">
+      <button
+        type="button"
+        data-testid="complete-batch-verification"
+        onClick={() =>
+          onComplete([
+            { modelId: "favorite-a", status: BATCH_VERIFY_ROW_STATUSES.PASS },
+            { modelId: "favorite-a", status: BATCH_VERIFY_ROW_STATUSES.FAIL },
+            {
+              modelId: "favorite-a",
+              status: BATCH_VERIFY_ROW_STATUSES.SKIPPED,
+            },
+          ])
+        }
+      >
+        Complete test batch
+      </button>
+    </div>
+  ),
 }))
 
 vi.mock("~/features/ModelList/filtering/ControlPanel", () => ({
@@ -226,13 +261,15 @@ vi.mock("~/features/ModelList/presentation/ModelDisplay", () => ({
     ({
       models,
       onVerifyModel,
+      onToggleFavorite,
       onModelGroupChange,
       modelGroupOverrides,
       handleGroupClick,
       duplicateAccountNames,
     }: {
-      models?: Array<{ model: { model_name: string } }>
+      models?: CalculatedModelItem[]
       onVerifyModel?: (...args: any[]) => void
+      onToggleFavorite?: (item: CalculatedModelItem) => Promise<void>
       onModelGroupChange?: (key: string, group: string | undefined) => void
       modelGroupOverrides?: Record<string, string>
       handleGroupClick: (group: string) => void
@@ -264,6 +301,15 @@ vi.mock("~/features/ModelList/presentation/ModelDisplay", () => ({
             }
           >
             clear-model-group
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const item = models?.[0]
+              if (item) void onToggleFavorite?.(item)
+            }}
+          >
+            toggle-model-favorite
           </button>
           <output aria-label="model group">
             {modelGroupOverrides?.["account:account-1:gpt-test"] ?? "automatic"}
@@ -712,6 +758,144 @@ describe("ModelList", () => {
         await screen.findByRole("button", { name: "Test model" }),
       )
       expect(await screen.findByTestId("batch-verify-dialog")).toBeVisible()
+    } finally {
+      await modelListWorkbench.removeFavorite("favorite-a")
+    }
+  })
+
+  it("adds and removes the displayed model with its favorite toggle", async () => {
+    const user = userEvent.setup()
+    const fixture = createModelListData()
+    const model = withKnownGroupContexts({
+      model: { model_name: "gpt-test" },
+      source: ACCOUNT_SOURCE,
+      calculatedPrice: {},
+    })
+    mockUseModelListData.mockReturnValue({
+      ...fixture,
+      filteredModels: [model],
+    })
+    render(<ModelList />)
+
+    await user.click(
+      screen.getByRole("button", { name: "toggle-model-favorite" }),
+    )
+    await waitFor(async () =>
+      expect((await modelListWorkbench.read()).favorites).toHaveLength(1),
+    )
+    await user.click(
+      screen.getByRole("button", { name: "toggle-model-favorite" }),
+    )
+    await waitFor(async () =>
+      expect((await modelListWorkbench.read()).favorites).toEqual([]),
+    )
+  })
+
+  it("locates a saved favorite in the catalog and clears the location", async () => {
+    const user = userEvent.setup()
+    await modelListWorkbench.saveFavorite({ id: "gpt-test", name: "GPT Test" })
+    const model = withKnownGroupContexts({
+      model: { model_name: "gpt-test" },
+      source: ACCOUNT_SOURCE,
+      calculatedPrice: {},
+    })
+    const fixture = {
+      ...createModelListData(),
+      searchTerm: "gpt-test",
+      filteredModels: [model],
+    }
+    mockUseModelListData.mockReturnValue(fixture)
+    try {
+      render(<ModelList />)
+      await user.click(
+        await screen.findByRole("button", { name: "Favorite models 1" }),
+      )
+      await user.click(
+        screen.getByRole("button", { name: "View in Model List" }),
+      )
+
+      expect(screen.getByText("Showing matches for gpt-test")).toBeVisible()
+      await user.click(screen.getByRole("button", { name: "Clear search" }))
+      expect(fixture.setSearchTerm).toHaveBeenCalledWith("")
+    } finally {
+      await modelListWorkbench.removeFavorite("gpt-test")
+    }
+  })
+
+  it("removes a favorite from the workbench and restores it with undo", async () => {
+    const user = userEvent.setup()
+    await modelListWorkbench.saveFavorite({
+      id: "gpt-test",
+      name: "GPT Test",
+    })
+    const model = withKnownGroupContexts({
+      model: { model_name: "gpt-test" },
+      source: ACCOUNT_SOURCE,
+      calculatedPrice: {},
+    })
+    mockUseModelListData.mockReturnValue({
+      ...createModelListData(),
+      favoriteModels: [model],
+      favoriteRefreshModels: [model],
+    })
+    try {
+      render(<ModelList />)
+      await user.click(
+        await screen.findByRole("button", { name: /Favorite models/ }),
+      )
+      await user.click(screen.getByRole("button", { name: "More" }))
+      await user.click(
+        screen.getByRole("menuitem", { name: "Remove from favorites" }),
+      )
+      await waitFor(async () =>
+        expect((await modelListWorkbench.read()).favorites).toEqual([]),
+      )
+      const notificationOptions = toastInfoMock.mock.calls.at(-1)?.[1] as
+        { action?: { onClick?: () => void | Promise<void> } } | undefined
+      await act(async () => {
+        await notificationOptions?.action?.onClick?.()
+      })
+      await waitFor(async () =>
+        expect((await modelListWorkbench.read()).favorites).toEqual([
+          { id: "gpt-test", name: "GPT Test" },
+        ]),
+      )
+    } finally {
+      await modelListWorkbench.removeFavorite("gpt-test")
+    }
+  })
+
+  it("saves a summary from completed favorite test outcomes", async () => {
+    const user = userEvent.setup()
+    await modelListWorkbench.saveFavorite({
+      id: "favorite-a",
+      name: "Favorite A",
+    })
+    const item = withKnownGroupContexts({
+      model: { model_name: "favorite-a" },
+      source: ACCOUNT_SOURCE,
+      calculatedPrice: {},
+    })
+    mockUseModelListData.mockReturnValue({
+      ...createModelListData(),
+      favoriteModels: [item],
+      favoriteRefreshModels: [item],
+    })
+    try {
+      render(<ModelList />)
+      await user.click(
+        await screen.findByRole("button", { name: /Favorite models/ }),
+      )
+      await user.click(
+        await screen.findByRole("button", { name: "Test model" }),
+      )
+      await user.click(await screen.findByTestId("complete-batch-verification"))
+      await waitFor(async () =>
+        expect((await modelListWorkbench.read()).snapshots[0]).toMatchObject({
+          modelId: "favorite-a",
+          testSummary: "1 passed, 1 failed",
+        }),
+      )
     } finally {
       await modelListWorkbench.removeFavorite("favorite-a")
     }

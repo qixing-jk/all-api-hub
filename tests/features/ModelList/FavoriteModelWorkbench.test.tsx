@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react"
+import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { I18nextProvider } from "react-i18next"
 import { describe, expect, it, vi } from "vitest"
@@ -749,6 +749,154 @@ describe("FavoriteModelWorkbench", () => {
     expect(screen.queryByText("Switch to all accounts")).not.toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Retry" }))
     expect(props.onRetryCatalog).toHaveBeenCalledOnce()
+  })
+
+  it("loads all accounts, finds a similar model, and removes a favorite from its actions", async () => {
+    const user = userEvent.setup()
+    const props = workbenchDefaults()
+    const onFindSimilar = vi.fn()
+    const onRemoveFavorite = vi.fn()
+    render(
+      <I18nextProvider i18n={testI18n}>
+        <FavoriteModelWorkbench
+          {...props}
+          onFindSimilar={onFindSimilar}
+          onRemoveFavorite={onRemoveFavorite}
+          favorites={[{ id: "gpt-4o", name: "GPT-4o" }]}
+          snapshotsById={
+            new Map([
+              ["gpt-4o", { modelId: "gpt-4o", capturedAt: 1, sources: [] }],
+            ])
+          }
+          models={[]}
+          isOnline
+          hasModelData={false}
+          catalog={{ ...props.catalog, selectedSourceValue: "" }}
+        />
+      </I18nextProvider>,
+    )
+
+    await user.click(
+      screen.getByRole("button", { name: "Find similar models in catalog" }),
+    )
+    expect(props.catalog.setSelectedSourceValue).toHaveBeenCalledWith("all")
+    expect(onFindSimilar).toHaveBeenCalledWith("gpt-4o")
+    await user.click(screen.getByRole("button", { name: "More" }))
+    await user.click(
+      screen.getByRole("menuitem", { name: "Remove from favorites" }),
+    )
+    expect(onRemoveFavorite).toHaveBeenCalledWith({
+      id: "gpt-4o",
+      name: "GPT-4o",
+    })
+  })
+
+  it("browses the catalog with the current search from an empty result", async () => {
+    const user = userEvent.setup()
+    const props = workbenchDefaults()
+    const onBrowseCatalog = vi.fn()
+    const view = (query: string) => (
+      <I18nextProvider i18n={testI18n}>
+        <FavoriteModelWorkbench
+          {...props}
+          query={query}
+          onBrowseCatalog={onBrowseCatalog}
+          favorites={[{ id: "gpt-4o", name: "GPT-4o" }]}
+          snapshotsById={new Map()}
+          models={[]}
+          isOnline
+          hasModelData
+        />
+      </I18nextProvider>
+    )
+    const { rerender } = render(view(""))
+
+    await user.type(
+      screen.getByRole("searchbox", { name: "Filter favorites" }),
+      "claude",
+    )
+    rerender(view("claude"))
+    await user.click(screen.getByRole("button", { name: "Favorite “claude”" }))
+    expect(props.onFavoriteId).toHaveBeenCalledWith("claude")
+    await user.click(screen.getByRole("button", { name: "Clear filter" }))
+    expect(props.onQueryChange).toHaveBeenLastCalledWith("")
+    await user.click(screen.getByRole("button", { name: "Find in catalog" }))
+    expect(onBrowseCatalog).toHaveBeenCalledWith("claude")
+  })
+
+  it("browses the catalog for a matched favorite without starting a similar search", async () => {
+    const user = userEvent.setup()
+    const props = workbenchDefaults()
+    const onBrowseCatalog = vi.fn()
+    render(
+      <I18nextProvider i18n={testI18n}>
+        <FavoriteModelWorkbench
+          {...props}
+          onBrowseCatalog={onBrowseCatalog}
+          favorites={[{ id: "gpt-4o", name: "GPT-4o" }]}
+          snapshotsById={new Map()}
+          models={[]}
+          isOnline
+          hasModelData={false}
+        />
+      </I18nextProvider>,
+    )
+
+    await user.click(screen.getByRole("button", { name: "Browse all models" }))
+    expect(onBrowseCatalog).toHaveBeenCalledOnce()
+    expect(props.onFindSimilar).not.toHaveBeenCalled()
+  })
+
+  it("clears a selected favorite when that entry is removed", async () => {
+    const props = workbenchDefaults()
+    const onSelect = vi.fn()
+    render(
+      <I18nextProvider i18n={testI18n}>
+        <FavoriteModelWorkbench
+          {...props}
+          selectedId="removed"
+          onSelect={onSelect}
+          favorites={[{ id: "current", name: "Current" }]}
+          snapshotsById={new Map()}
+          models={[]}
+          isOnline
+          hasModelData={false}
+        />
+      </I18nextProvider>,
+    )
+
+    await waitFor(() => expect(onSelect).toHaveBeenCalledWith(null))
+  })
+
+  it("offers workbench removal for a favorite whose saved comparison has no quote", async () => {
+    const user = userEvent.setup()
+    const props = workbenchDefaults()
+    const onRemoveFavorite = vi.fn()
+    render(
+      <I18nextProvider i18n={testI18n}>
+        <FavoriteModelWorkbench
+          {...props}
+          onRemoveFavorite={onRemoveFavorite}
+          favorites={[{ id: "missing", name: "Missing" }]}
+          snapshotsById={
+            new Map([
+              ["missing", { modelId: "missing", capturedAt: 123, sources: [] }],
+            ])
+          }
+          models={[]}
+          isOnline
+          hasModelData
+        />
+      </I18nextProvider>,
+    )
+
+    await user.click(
+      screen.getByRole("button", { name: "Remove from favorites" }),
+    )
+    expect(onRemoveFavorite).toHaveBeenCalledWith({
+      id: "missing",
+      name: "Missing",
+    })
   })
 
   it("clears the previous confirmation on source change and announces a manual refresh separately", async () => {

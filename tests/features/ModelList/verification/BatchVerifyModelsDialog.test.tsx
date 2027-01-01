@@ -477,6 +477,54 @@ describe("BatchVerifyModelsDialog", () => {
     expect(sourceBadge).toHaveTextContent("Account One · api.example.com")
   })
 
+  it("shows the saved quote group and reports when no compatible key exists", async () => {
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([
+      buildNewApiRuntimeKey(
+        account,
+        buildNewApiToken({ id: 7, name: "Key Seven", key: "secret-7" }),
+      ),
+    ])
+    const source = { kind: "account", account } as const
+    renderDialog([
+      {
+        key: "favorite:gpt-4o",
+        modelId: "gpt-4o",
+        enableGroups: [],
+        source,
+        favorite: {
+          offerId: "account:acc-1:",
+          group: "vip",
+          quotedAt: 1_700_000_000_000,
+          chooseFrom: [source],
+        },
+      },
+    ])
+
+    const row = await screen.findByTestId(
+      getBatchVerifyRowTestId("favorite:gpt-4o"),
+    )
+    expect(row).toHaveTextContent("vip")
+    await screen.findByText(
+      "modelList:batchVerify.messages.noCompatibleRuntimeKey",
+    )
+  })
+
+  it("reports an unavailable favorite key inventory", async () => {
+    mockFetchDisplayAccountRuntimeKeys.mockRejectedValue(new Error("offline"))
+    const source = { kind: "account", account } as const
+    renderDialog([
+      {
+        key: "favorite:offline",
+        modelId: "offline",
+        enableGroups: [],
+        source,
+        favorite: { offerId: "account:acc-1:", chooseFrom: [source] },
+      },
+    ])
+
+    await screen.findByText("modelList:status.fallback.loadKeysFailedFallback")
+  })
+
   it("shrinks the virtual row container to the measured content height", async () => {
     renderDialog([
       {

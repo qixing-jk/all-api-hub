@@ -977,6 +977,16 @@ describe("favorites before catalog selection", () => {
       ),
     ).toEqual([])
   })
+  it("deduplicates duplicate current rows from the same account", () => {
+    const account = createAccountFixture("acct")
+    const row = createCalculatedModelItem({
+      source: createAccountSource(account),
+    })
+
+    expect(
+      createFavoriteTestItems("gpt-4o", [row, row], undefined, [account]),
+    ).toHaveLength(1)
+  })
   it("keeps a saved key scoped to the same account, even when the key disappears", () => {
     const account = {
       ...createAccountFixture("acct"),
@@ -1018,6 +1028,49 @@ describe("favorites before catalog selection", () => {
       selectBatchVerifyRuntimeKeys([first], target).defaultRuntimeKey,
     ).toBeNull()
     expect(target.favorite).toMatchObject({ group: "default", quotedAt: 123 })
+  })
+  it.each([
+    {
+      label: "a legacy token identity",
+      account: createAccountFixture("acct"),
+      id: "acct:token:53",
+      identity: {
+        kind: MODEL_LIST_SOURCE_IDENTITY_KINDS.ACCOUNT_TOKEN,
+        id: "acct:token:53",
+        tokenId: 53,
+      },
+    },
+    {
+      label: "a personalized catalog identity",
+      account: {
+        ...createAccountFixture("acct"),
+        siteType: SITE_TYPES.APIONE,
+      },
+      id: "personalized-catalog:acct",
+      identity: {
+        kind: MODEL_LIST_SOURCE_IDENTITY_KINDS.PERSONALIZED_CATALOG,
+        id: "personalized-catalog:acct",
+        accountId: "acct",
+      },
+    },
+  ])("restores $label from a saved quote", ({ account, id, identity }) => {
+    const [target] = createFavoriteTestItems(
+      "terra",
+      [],
+      {
+        modelId: "terra",
+        capturedAt: 123,
+        sources: [
+          { id, accountId: account.id, name: "Saved source", stale: false },
+        ],
+      },
+      [account],
+    )
+
+    expect(target).toMatchObject({
+      sourceIdentity: identity,
+      favorite: { quotedAt: 123 },
+    })
   })
   it("does not use names, deleted accounts, or a catalog-only route as identity", () => {
     const account = {

@@ -1,0 +1,175 @@
+import { act, renderHook, waitFor } from "@testing-library/react"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import { SITE_TYPES } from "~/constants/siteType"
+import { createAccountSource } from "~/features/ModelList/catalog/modelManagementSources"
+import type { useModelListData } from "~/features/ModelList/catalog/useModelListData"
+import type { CalculatedModelItem } from "~/features/ModelList/presentation/modelListItems"
+import { useCachedFavoriteModels } from "~/features/ModelList/workbench/useCachedFavoriteModels"
+import type { ModelCatalogSnapshot } from "~/services/modelCatalog/snapshot"
+import { modelPricingCache } from "~/services/models/modelPricingCache"
+import { buildDisplaySiteData } from "~~/tests/test-utils/factories"
+
+const { filteredModels, useFilteredModelsMock } = vi.hoisted(() => {
+  const filteredModels: CalculatedModelItem[] = []
+  return { filteredModels, useFilteredModelsMock: vi.fn() }
+})
+
+vi.mock("~/features/ModelList/filtering/useFilteredModels", () => ({
+  useFilteredModels: (...args: unknown[]) => useFilteredModelsMock(...args),
+}))
+
+vi.mock("~/services/modelCatalog/admission", () => ({
+  hasValidCatalogFacts: () => true,
+}))
+
+vi.mock("~/services/modelList/providerCatalogAdmission", () => ({
+  isValidProviderModelCatalogPricing: () => true,
+}))
+
+const filters = {
+  modelMetadata: [],
+} as unknown as ReturnType<typeof useModelListData>["favoritePricing"]
+
+function testItem(accountId: string, modelName: string): CalculatedModelItem {
+  const account = buildDisplaySiteData({
+    id: accountId,
+    siteType: SITE_TYPES.NEW_API,
+  })
+  return {
+    model: { model_name: modelName },
+    source: createAccountSource(account),
+  } as CalculatedModelItem
+}
+
+function pricing(modelNames: string[]): ModelCatalogSnapshot {
+  return {
+    data: modelNames.map((model_name) => ({ model_name })),
+  } as ModelCatalogSnapshot
+}
+
+describe("useCachedFavoriteModels", () => {
+  beforeEach(() => {
+    filteredModels.length = 0
+    useFilteredModelsMock
+      .mockReset()
+      .mockImplementation((params: { selectedSource: unknown }) => ({
+        filteredModels: params.selectedSource ? filteredModels : [],
+      }))
+    vi.restoreAllMocks()
+  })
+
+  it("reads admitted direct-pricing cache, filters it to favorites, and merges unique sources", async () => {
+    const account = buildDisplaySiteData({
+      id: "north",
+      siteType: SITE_TYPES.NEW_API,
+    })
+    const accounts = [account]
+    const ids = new Set(["gpt-4o"])
+    const identity = (id: string) => id.toLowerCase()
+    const live = [testItem("north", "GPT-4o")]
+    const cached = testItem("north", "gpt-4o")
+    const cacheRead = vi
+      .spyOn(modelPricingCache, "getEntry")
+      .mockResolvedValue({
+        pricing: pricing(["gpt-4o", "other-model"]),
+        lastUpdated: 123,
+      })
+    filteredModels.push(cached)
+    const { result } = renderHook(() =>
+      useCachedFavoriteModels(true, accounts, ids, identity, filters, live),
+    )
+
+    await waitFor(() => expect(result.current).toHaveLength(1))
+    expect(result.current).toEqual(live)
+    expect(cacheRead).toHaveBeenCalledOnce()
+    const parameters = useFilteredModelsMock.mock.calls.at(-1)?.[0]
+    expect(parameters.pricingContexts).toHaveLength(1)
+    expect(parameters.pricingContexts[0].pricing.data).toEqual([
+      { model_name: "gpt-4o" },
+    ])
+    expect(parameters.searchTerm).toBe("")
+  })
+
+  it("ignores an outdated cache response after deactivation", async () => {
+    const account = buildDisplaySiteData({
+      id: "north",
+      siteType: SITE_TYPES.NEW_API,
+    })
+    const accounts = [account]
+    const ids = new Set(["gpt-4o"])
+    const identity = (id: string) => id
+    const live: CalculatedModelItem[] = []
+    let finishRead:
+      | ((entry: {
+          pricing: ModelCatalogSnapshot
+          lastUpdated: number
+        }) => void)
+      | undefined
+    vi.spyOn(modelPricingCache, "getEntry").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishRead = resolve
+        }),
+    )
+    filteredModels.push(testItem("north", "gpt-4o"))
+    const { result, rerender } = renderHook(
+      ({ enabled }) =>
+        useCachedFavoriteModels(
+          enabled,
+          accounts,
+          ids,
+          identity,
+          filters,
+          live,
+        ),
+      { initialProps: { enabled: true } },
+    )
+
+    await waitFor(() => expect(finishRead).toBeDefined())
+    rerender({ enabled: false })
+    await act(async () => {
+      finishRead?.({ pricing: pricing(["gpt-4o"]), lastUpdated: 123 })
+    })
+    expect(result.current).toBe(live)
+    expect(
+      useFilteredModelsMock.mock.calls.at(-1)?.[0].pricingContexts,
+    ).toEqual([])
+  })
+
+  it("uses the provider catalog identity and its shorter cache lifetime", async () => {
+    const account = buildDisplaySiteData({
+      id: "router-account",
+      siteType: SITE_TYPES.OPENROUTER,
+    })
+    const accounts = [account]
+    const ids = new Set(["provider/model"])
+    const cacheRead = vi
+      .spyOn(modelPricingCache, "getEntry")
+      .mockResolvedValue({
+        pricing: pricing(["provider/model"]),
+        lastUpdated: 456,
+      })
+    const { result } = renderHook(() =>
+      useCachedFavoriteModels(true, accounts, ids, (id) => id, filters, []),
+    )
+
+    await waitFor(() =>
+      expect(
+        useFilteredModelsMock.mock.calls.at(-1)?.[0].pricingContexts,
+      ).toHaveLength(1),
+    )
+    expect(result.current).toEqual([])
+    expect(cacheRead).toHaveBeenCalledWith(
+      expect.stringContaining("provider-catalog"),
+      expect.any(Number),
+    )
+    expect(
+      useFilteredModelsMock.mock.calls.at(-1)?.[0].pricingContexts[0]
+        .sourceIdentity,
+    ).toMatchObject({
+      kind: "provider-catalog",
+      provider: SITE_TYPES.OPENROUTER,
+    })
+  })
+})
