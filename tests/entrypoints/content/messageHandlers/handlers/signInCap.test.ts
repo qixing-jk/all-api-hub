@@ -760,6 +760,7 @@ describe("Flowbee check-in dialog ALTCHA proof capture", () => {
     simulateIsolatedWorldDetail?: boolean
     mountDelayMs?: number
     closeDialogOnNativeVerify?: boolean
+    preVerified?: boolean
   }) {
     const order = options?.order ?? "dom-before-event"
     const nativeOnVerify = vi.fn()
@@ -790,6 +791,10 @@ describe("Flowbee check-in dialog ALTCHA proof capture", () => {
         const hidden = widget.querySelector<HTMLInputElement>(
           'input[type="hidden"][name="altcha"]',
         )!
+        if (options?.preVerified) {
+          panel.dataset.state = "verified"
+          hidden.value = "already-verified-proof"
+        }
 
         widget.addEventListener("statechange", (event) => {
           const detail = (
@@ -879,11 +884,13 @@ describe("Flowbee check-in dialog ALTCHA proof capture", () => {
     expectedUserId?: string
     requestId?: string
     preTrigger?: TurnstilePreTrigger
+    timeoutMs?: number
   }) {
     const response = vi.fn()
     handleWaitForTurnstileToken(
       {
         requestId: overrides?.requestId ?? "flowbee-dialog-test",
+        timeoutMs: overrides?.timeoutMs,
         signInCapOrigin: location.origin,
         allowDialogAltcha: true,
         expectedUserId: overrides?.expectedUserId ?? "1109",
@@ -1022,10 +1029,41 @@ describe("Flowbee check-in dialog ALTCHA proof capture", () => {
         kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
         selector: "#missing-checkin-button",
       },
+      timeoutMs: 0,
     })
-    await vi.advanceTimersByTimeAsync(2_000)
+    await vi.advanceTimersByTimeAsync(4_000)
     expect(fixture.getOpenCount()).toBe(0)
-    expect(response).not.toHaveBeenCalled()
+    expect(response).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ status: "not_present", token: null }),
+    )
+  })
+
+  it("returns not-present when the dialog does not hydrate before the appearance budget", async () => {
+    const fixture = installFlowbeeCheckInDialog({ mountDelayMs: 20_000 })
+    const response = waitForDialogProof({ requestId: "slow-dialog-test" })
+    await vi.advanceTimersByTimeAsync(12_000)
+
+    expect(fixture.getOpenCount()).toBe(1)
+    expect(response).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ status: "not_present", token: null }),
+    )
+  })
+
+  it("flags a dialog that was already verified before capture as native submitted", async () => {
+    const fixture = installFlowbeeCheckInDialog({ preVerified: true })
+    const response = waitForDialogProof({
+      requestId: "pre-verified-dialog-test",
+    })
+    await vi.advanceTimersByTimeAsync(5_000)
+
+    expect(fixture.getOpenCount()).toBe(1)
+    expect(response).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        status: "timeout",
+        token: null,
+        nativeSubmitted: true,
+      }),
+    )
   })
 
   it("uses the sign-in form ALTCHA widget without clicking Check in now when redirected to /sign-in", async () => {

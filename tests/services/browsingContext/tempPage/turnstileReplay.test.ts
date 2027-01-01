@@ -57,6 +57,21 @@ describe("applyTurnstileTokenToRequest", () => {
     )
   })
 
+  it("creates a JSON body when placement is configured without an existing body", () => {
+    const result = applyTurnstileTokenToRequest({
+      fetchUrl: "https://example.com/api/checkin",
+      fetchOptions: { method: "POST" },
+      token: "token-abc",
+      placement: "json-body",
+      paramName: "turnstile_token",
+    })
+
+    expect(result.fetchUrl).toBe("https://example.com/api/checkin")
+    expect(JSON.parse(result.fetchOptions.body as string)).toEqual({
+      turnstile_token: "token-abc",
+    })
+  })
+
   it.each(["null", "[]", "7"])(
     "rejects a non-object JSON token body (%s)",
     (body) => {

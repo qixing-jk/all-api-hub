@@ -656,6 +656,40 @@ describe("tempWindowPool Turnstile assist turns", () => {
     await pending
   })
 
+  it("omits an absent account site type from dialog ALTCHA content requests", async () => {
+    const respond = vi.fn()
+    const pending = fetchFromPool(
+      {
+        originUrl: "https://flowbee.top",
+        pageUrl: "https://flowbee.top/invite",
+        fetchUrl: "https://flowbee.top/api/user/checkin",
+        authType: AuthTypeEnum.AccessToken,
+        allowSignInCap: true,
+        allowDialogAltcha: true,
+        turnstilePreTrigger: {
+          kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton,
+        },
+        requestId: "flowbee-dialog-no-site-type",
+      },
+      respond,
+    )
+    await settleTempContextReadiness()
+    const { tabId } = createdContexts[0]!
+    const waitCall = sendMessageMock.mock.calls.find(
+      ([id, message]) =>
+        id === tabId &&
+        message.action === RuntimeActionIds.ContentWaitForTurnstileToken,
+    )
+    expect(waitCall?.[1]).not.toHaveProperty("siteType")
+    contentWaits.get(tabId)!.resolve({
+      success: true,
+      status: TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained,
+      token: "no-site-type-token",
+      detection: { hasTurnstile: true },
+    })
+    await pending
+  })
+
   it("resets preTrigger to none in incognito when allowDialogAltcha is stripped so sign-in ALTCHA borrowing still runs", async () => {
     const respond = vi.fn()
     const pending = fetchFromPool(

@@ -491,7 +491,11 @@ describe("newApiProvider", () => {
       )
       await expect(runStellaisle()).resolves.toMatchObject({
         kind: "executed",
-        result: { status: "failed" },
+        retryable: true,
+        result: {
+          status: "failed",
+          reasonCode: AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE,
+        },
       })
     })
 
@@ -2702,6 +2706,46 @@ describe("newApiProvider", () => {
       },
     })
     expect(clicked).toHaveBeenCalledOnce()
+  })
+
+  it("waits for a guarded custom selector before native page action dispatch", async () => {
+    vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
+      success: false,
+      message: "server rejected the check-in request",
+      data: null,
+    })
+    vi.mocked(tempWindowTriggerCheckinPageAction).mockResolvedValueOnce({
+      success: true,
+      reason: "clicked",
+      identity: { userId: "123", user: { id: "123" } },
+    })
+    mockCheckInStatusSequence(false, true)
+    const account = {
+      ...mockAccount,
+      checkIn: {
+        ...mockAccount.checkIn,
+        customCheckIn: {
+          ...mockAccount.checkIn.customCheckIn,
+          turnstilePreTrigger: {
+            kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
+            selector: "#check-in",
+          },
+        },
+      },
+    }
+
+    await expect(
+      checkInForTest(account, {
+        ...DEFAULT_PROVIDER_CONTEXT,
+        beforeRecoveredMutation: async () => true,
+      }),
+    ).resolves.toMatchObject({ status: "success" })
+    expect(
+      vi.mocked(tempWindowTriggerCheckinPageAction).mock.calls[0]?.[1],
+    ).toMatchObject({
+      beforeNativePageAction: expect.any(Function),
+      waitForTargetBeforeGuard: true,
+    })
   })
   it.each(["initial", "learned", "candidate"])(
     "preserves manual recovery when protection blocks the %s page during login-backed discovery",
@@ -5723,6 +5767,10 @@ describe("newApiProvider", () => {
 
     it("replays Flowbee ALTCHA proof via shared borrowing and confirms points readback without native click fallback", async () => {
       const today = formatLocalDayKey()
+      const rememberSpy = vi
+        .spyOn(accountCheckInState, "rememberNativeCheckInPage")
+        .mockResolvedValue(true)
+      onTestFinished(() => rememberSpy.mockRestore())
       const flowbeeAccount = {
         ...mockAccount,
         site_url: "https://flowbee.top",
@@ -5760,6 +5808,7 @@ describe("newApiProvider", () => {
           return {
             success: true,
             status: 200,
+            pageUrl: "https://flowbee.top/invite",
             data: { success: true, message: "签到成功" },
             turnstile: {
               provider: PAGE_VERIFICATION_PROVIDERS.Altcha,
@@ -5800,10 +5849,18 @@ describe("newApiProvider", () => {
         ],
         confirmation: { kind: "observed" },
       })
+      expect(rememberSpy).toHaveBeenCalledWith(
+        flowbeeAccount,
+        "https://flowbee.top/invite",
+      )
     })
 
     it("reconciles Flowbee nativeSubmitted status readback without dispatching a second fallback attempt", async () => {
       const today = formatLocalDayKey()
+      const rememberSpy = vi
+        .spyOn(accountCheckInState, "rememberNativeCheckInPage")
+        .mockResolvedValue(true)
+      onTestFinished(() => rememberSpy.mockRestore())
       const flowbeeAccount = {
         ...mockAccount,
         site_url: "https://flowbee.top",
@@ -5834,6 +5891,7 @@ describe("newApiProvider", () => {
       vi.mocked(tempWindowTurnstileFetch).mockResolvedValueOnce({
         success: false,
         error: "Turnstile token unavailable",
+        pageUrl: "https://flowbee.top/invite",
         turnstile: {
           provider: PAGE_VERIFICATION_PROVIDERS.Altcha,
           status: TEMP_WINDOW_TURNSTILE_STATUSES.Timeout,
@@ -5854,6 +5912,10 @@ describe("newApiProvider", () => {
         ],
         confirmation: { kind: "observed" },
       })
+      expect(rememberSpy).toHaveBeenCalledWith(
+        flowbeeAccount,
+        "https://flowbee.top/invite",
+      )
     })
 
     it("does not overwrite nativePageHint with /sign-in when Flowbee borrows sign-in ALTCHA proof", async () => {
