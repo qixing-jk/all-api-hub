@@ -18,6 +18,7 @@ import { accountQueries } from "~/services/accounts/accountStorage/accountQuerie
 import { CURRENT_CONFIG_VERSION } from "~/services/accounts/migrations/accountDataMigration"
 import {
   NewApiSessionIdentityError,
+  NewApiSessionResponseError,
   verifyNewApiSessionIdentity,
 } from "~/services/apiAdapters/newApi/account/authenticatedSession"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
@@ -489,6 +490,18 @@ it("keeps ordinary family decoding and self failures independent of a dashboard 
   await expect(
     verifyNewApiSessionIdentity(request, "1"),
   ).rejects.not.toBeInstanceOf(NewApiSessionIdentityError)
+})
+
+it("reports an interrupted dashboard identity read as unconfirmed", async () => {
+  const request = {
+    baseUrl: siteUrl,
+    directRequestReason: API_DIRECT_REQUEST_REASONS.ProviderProtocol,
+    auth: { authType: AuthTypeEnum.Cookie, userId: "1" },
+  } as const
+  server.use(http.get(siteUrl + "/api/user/self", () => HttpResponse.error()))
+  await expect(
+    verifyNewApiSessionIdentity(request, "1"),
+  ).rejects.toBeInstanceOf(NewApiSessionResponseError)
 })
 
 it.each([1, 2])(

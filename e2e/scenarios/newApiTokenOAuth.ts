@@ -55,6 +55,7 @@ const scenarios = {
     "blocked-parser",
     "blocked-parser-protection",
     "reload-blocked-parser",
+    "reload-response-first-parser",
   ],
   Protection: [
     "navigation-protection",
@@ -283,6 +284,7 @@ async function setupOAuthRoutes(
           "reload",
           "reload-protection",
           "reload-blocked-parser",
+          "reload-response-first-parser",
           "cancel-read",
           "cancel-loading",
         ].includes(scenario)
@@ -970,10 +972,23 @@ function registerOAuthScenario(scenario: OAuthScenario) {
         } else await checkProtection()
         return
       }
-      if (scenario === "reload-blocked-parser") {
+      if (
+        scenario === "reload-blocked-parser" ||
+        scenario === "reload-response-first-parser"
+      ) {
         await interruptedRead.promise
+        if (scenario === "reload-response-first-parser") {
+          const selfResponse = context.waitForEvent(
+            "response",
+            (response) =>
+              response.url() === origin + "/api/user/self" &&
+              response.request().method() === "GET",
+          )
+          gates.connecting.resolve()
+          await selfResponse
+        }
         await blockParser()
-        gates.connecting.resolve()
+        if (scenario === "reload-blocked-parser") gates.connecting.resolve()
         await expect(dialog.getByRole("alert")).toContainText(
           "We can’t confirm",
           { timeout: 30_000 },
@@ -986,6 +1001,11 @@ function registerOAuthScenario(scenario: OAuthScenario) {
           refresh: 0,
           logout: 0,
         })
+        const storedState = await worker.evaluate(async () => ({
+          local: await chrome.storage.local.get(null),
+          session: await chrome.storage.session.get(null),
+        }))
+        expect(JSON.stringify(storedState)).not.toContain(token)
         gates.checking.resolve()
         await site.waitForLoadState("load")
         await reconnectFromOtherTab()
@@ -1231,6 +1251,7 @@ function registerOAuthScenario(scenario: OAuthScenario) {
                 "expired",
                 "reload",
                 "reload-blocked-parser",
+                "reload-response-first-parser",
                 "cancel-recovery",
               ].includes(scenario)
             ? 1
