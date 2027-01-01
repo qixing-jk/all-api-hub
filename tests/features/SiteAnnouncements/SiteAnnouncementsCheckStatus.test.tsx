@@ -73,11 +73,11 @@ describe("SiteAnnouncementsCheckStatus", () => {
       />,
     )
     expect(
-      screen.queryByRole("button", { name: /checkResults.failed/ }),
-    ).toBeNull()
-    expect(
       await screen.findByRole("button", { name: /checkResults.healthy/ }),
     ).toHaveTextContent("1")
+    expect(
+      screen.queryByRole("button", { name: /checkResults.failed/ }),
+    ).toBeNull()
     await user.click(screen.getByRole("button", { name: /checkResults.never/ }))
     expect(
       screen.getByRole("button", { name: /actions.checkNow/ }),
