@@ -7,7 +7,7 @@ import os from "node:os"
 import path from "node:path"
 
 export const MAGPIE_WINDOWS_SHA256 =
-  "d00d43152e981046a60d706cead35f6600c9f413c3e71405a5ed67a2f677e135"
+  "05c4274e2ddc32ce20dce9075c9969f5c2a051d2b024963fb3caefcdbb1d23c5"
 
 /** Magpie reads its user home directly; XDG-only isolation is insufficient. */
 export function makeMagpieProcessEnv(parent, root, webKey) {

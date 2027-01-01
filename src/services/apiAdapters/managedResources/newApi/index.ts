@@ -147,7 +147,14 @@ const mapFailure = (error: unknown): ResourceFailure => {
 }
 
 const openConfig = async (): Promise<NewApiNativeConfig> => {
-  const preferences = await userPreferences.getPreferences()
+  const preferences = await userPreferences.getPreferencesStrict().catch(() => {
+    // Preserve the workspace's configuration gate, but tell cleanup why it failed.
+    throw new ManagedResourceError({
+      code: MANAGED_RESOURCE_FAILURE_CODES.ConfigurationRequired,
+      recoveryHint:
+        MANAGED_RESOURCE_FAILURE_RECOVERY_HINTS.ConfigurationReadFailed,
+    })
+  })
   const resolved = resolveManagedSiteRuntimeConfigForType(
     preferences,
     SITE_TYPES.NEW_API,

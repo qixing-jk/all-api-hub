@@ -15,6 +15,7 @@ import {
   PRODUCT_ANALYTICS_FEATURE_IDS,
   PRODUCT_ANALYTICS_SURFACE_IDS,
 } from "~/services/productAnalytics/contracts"
+import { API_TYPES } from "~/services/verification/aiApiVerification/types"
 import type { ApiCredentialProfile } from "~/types/apiCredentialProfiles"
 import { fireEvent, render, screen, waitFor } from "~~/tests/test-utils/render"
 
@@ -975,6 +976,166 @@ describe("ApiCredentialProfileDialog", () => {
           name: "Renamed profile",
         }),
       )
+    })
+  })
+
+  describe("protocol preselection", () => {
+    const apiTypeSelect = () =>
+      screen.getByLabelText("aiApiVerification:verifyDialog.meta.apiType")
+    const baseUrlInput = () =>
+      screen.getByPlaceholderText(
+        "apiCredentialProfiles:dialog.placeholders.baseUrl",
+      )
+    const nameInput = () =>
+      screen.getByPlaceholderText(
+        "apiCredentialProfiles:dialog.placeholders.name",
+      )
+    const apiKeyInput = () =>
+      screen.getByPlaceholderText(
+        "apiCredentialProfiles:dialog.placeholders.apiKey",
+      )
+
+    it("keeps a group root compatible until the same address is entered literally", () => {
+      const baseUrl = "https://relay.example.com/responses"
+      renderDialog({ addPrefill: { baseUrl, isGroupBaseUrl: true } })
+      expect(apiTypeSelect()).toHaveValue(API_TYPES.OPENAI_COMPATIBLE)
+      fireEvent.change(baseUrlInput(), { target: { value: baseUrl + " " } })
+      expect(apiTypeSelect()).toHaveValue(API_TYPES.OPENAI_COMPATIBLE)
+      fireEvent.change(baseUrlInput(), { target: { value: "" } })
+      fireEvent.change(baseUrlInput(), { target: { value: baseUrl } })
+      expect(apiTypeSelect()).toHaveValue(API_TYPES.OPENAI)
+    })
+
+    it("preselects OpenAI for a complete Responses endpoint", () => {
+      renderDialog({
+        addPrefill: { baseUrl: "https://relay.example.com/v1/responses" },
+      })
+
+      expect(apiTypeSelect()).toHaveValue(API_TYPES.OPENAI)
+      // The stored base URL still drops the operation path.
+      expect(
+        screen.getByText(
+          "apiCredentialProfiles:dialog.hints.baseUrlNormalized",
+        ),
+      ).toBeInTheDocument()
+    })
+
+    it("treats a saved profile without a base URL as an empty address", () => {
+      renderDialog({
+        profile: buildProfile({ baseUrl: undefined as unknown as string }),
+      })
+
+      expect(baseUrlInput()).toHaveValue("")
+      expect(apiTypeSelect()).toHaveValue(API_TYPES.OPENAI_COMPATIBLE)
+    })
+
+    it.each([
+      ["a bare gateway", "https://relay.example.com"],
+      ["a version mount", "https://relay.example.com/v1"],
+      ["a model list", "https://relay.example.com/v1/models"],
+      ["Chat Completions", "https://relay.example.com/v1/chat/completions"],
+    ])("keeps OpenAI-compatible for %s", (_label, baseUrl) => {
+      renderDialog({ addPrefill: { baseUrl } })
+
+      expect(apiTypeSelect()).toHaveValue(API_TYPES.OPENAI_COMPATIBLE)
+    })
+
+    it("preselects OpenAI after an address is entered, and saves that protocol", async () => {
+      const { onSave } = renderDialog()
+
+      fireEvent.change(nameInput(), { target: { value: "Entered" } })
+      fireEvent.change(baseUrlInput(), {
+        target: { value: "https://relay.example.com/v1/responses" },
+      })
+      expect(apiTypeSelect()).toHaveValue(API_TYPES.OPENAI)
+      fireEvent.change(apiKeyInput(), { target: { value: "sk-entered" } })
+      fireEvent.click(
+        screen.getByRole("button", { name: "common:actions.save" }),
+      )
+
+      await waitFor(() =>
+        expect(onSave).toHaveBeenCalledWith(
+          expect.objectContaining({
+            apiType: API_TYPES.OPENAI,
+            baseUrl: "https://relay.example.com",
+          }),
+        ),
+      )
+    })
+
+    it("drops the preselection when the address no longer names the endpoint", () => {
+      renderDialog()
+
+      fireEvent.change(baseUrlInput(), {
+        target: { value: "https://relay.example.com/v1/responses" },
+      })
+      expect(apiTypeSelect()).toHaveValue(API_TYPES.OPENAI)
+
+      fireEvent.change(baseUrlInput(), {
+        target: { value: "https://relay.example.com/v1" },
+      })
+      expect(apiTypeSelect()).toHaveValue(API_TYPES.OPENAI_COMPATIBLE)
+    })
+
+    it("keeps a manual protocol choice when the address changes", () => {
+      renderDialog()
+
+      fireEvent.change(apiTypeSelect(), {
+        target: { value: API_TYPES.ANTHROPIC },
+      })
+      fireEvent.change(baseUrlInput(), {
+        target: { value: "https://relay.example.com/v1/responses" },
+      })
+
+      expect(apiTypeSelect()).toHaveValue(API_TYPES.ANTHROPIC)
+    })
+
+    it("keeps a manual choice of OpenAI-compatible for a Responses endpoint", async () => {
+      const { onSave } = renderDialog()
+
+      fireEvent.change(baseUrlInput(), {
+        target: { value: "https://relay.example.com/v1/responses" },
+      })
+      fireEvent.change(apiTypeSelect(), {
+        target: { value: API_TYPES.OPENAI_COMPATIBLE },
+      })
+      fireEvent.change(baseUrlInput(), {
+        target: { value: "https://relay.example.com/v1/responses" },
+      })
+      fireEvent.change(nameInput(), { target: { value: "Manual" } })
+      fireEvent.change(apiKeyInput(), { target: { value: "sk-manual" } })
+      fireEvent.click(
+        screen.getByRole("button", { name: "common:actions.save" }),
+      )
+
+      await waitFor(() =>
+        expect(onSave).toHaveBeenCalledWith(
+          expect.objectContaining({ apiType: API_TYPES.OPENAI_COMPATIBLE }),
+        ),
+      )
+    })
+
+    it("keeps the stored protocol of an existing profile", () => {
+      renderDialog({
+        profile: buildProfile({
+          apiType: API_TYPES.OPENAI_COMPATIBLE,
+          baseUrl: "https://relay.example.com",
+        }),
+      })
+
+      fireEvent.change(baseUrlInput(), {
+        target: { value: "https://relay.example.com/v1/responses" },
+      })
+
+      expect(apiTypeSelect()).toHaveValue(API_TYPES.OPENAI_COMPATIBLE)
+    })
+
+    it("replays the stored protocol of a Responses profile", () => {
+      renderDialog({
+        profile: buildProfile({ apiType: API_TYPES.OPENAI }),
+      })
+
+      expect(apiTypeSelect()).toHaveValue(API_TYPES.OPENAI)
     })
   })
 })

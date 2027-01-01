@@ -239,7 +239,7 @@ export function ApiCredentialProfilesList({
     targetProfile,
   })
   const handleAddCredential = (baseUrl: string) =>
-    controller.openAddDialog({ baseUrl })
+    controller.openAddDialog({ baseUrl, isGroupBaseUrl: true })
 
   const {
     selection,

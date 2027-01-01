@@ -1,5 +1,9 @@
 import type { TFunction } from "i18next"
 
+import {
+  isAutomaticModelSource,
+  type ManagedSiteChannelDraft,
+} from "~/types/managedSiteChannelDraft"
 import type { ManagedSiteTokenBatchExportPreviewItem } from "~/types/managedSiteTokenBatchExport"
 import {
   MANAGED_SITE_TOKEN_BATCH_EXPORT_BLOCKED_DETAIL_CODES,
@@ -9,13 +13,27 @@ import {
 } from "~/types/managedSiteTokenBatchExport"
 
 export type BatchExportBadgeVariant =
-  | "success"
-  | "warning"
-  | "secondary"
-  | "danger"
+  "success" | "warning" | "secondary" | "danger"
 
 export const formatBatchExportValues = (items: string[] | undefined) =>
   items && items.length > 0 ? items.join(", ") : "-"
+
+export const magpieModelSourceLabelKeys = {
+  explicit: "managedSiteChannels:editor.fields.magpieModelSource.explicit",
+  "provider-catalog":
+    "managedSiteChannels:editor.fields.magpieModelSource.providerCatalog",
+  "latest-per-family":
+    "managedSiteChannels:editor.fields.magpieModelSource.latestPerFamily",
+} as const
+
+/** Discovered IDs are suggestions, not the scope of an automatic provider. */
+export const formatBatchExportModels = (
+  t: TFunction,
+  draft: ManagedSiteChannelDraft | null,
+) =>
+  draft?.modelSource && isAutomaticModelSource(draft.modelSource)
+    ? t(magpieModelSourceLabelKeys[draft.modelSource])
+    : formatBatchExportValues(draft?.models)
 
 export const getBatchExportWarningText = (t: TFunction, code: string) => {
   switch (code) {

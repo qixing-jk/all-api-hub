@@ -1,5 +1,5 @@
 import type { ChangeEvent } from "react"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import {
@@ -30,6 +30,7 @@ import {
 } from "~/services/productAnalytics/contracts"
 import {
   API_TYPES,
+  getResponsesEndpointPreselection,
   type ApiVerificationApiType,
 } from "~/services/verification/aiApiVerification"
 import type {
@@ -51,6 +52,17 @@ const dialogSurface =
   PRODUCT_ANALYTICS_SURFACE_IDS.OptionsApiCredentialProfilesDialog
 
 export const LEGACY_TELEMETRY_ASSET = "legacy"
+
+/** Group roots have already lost the route that identified the protocol. */
+function getNewProfileApiType(baseUrl: string, isGroupBaseUrl = false) {
+  return (
+    getResponsesEndpointPreselection({
+      baseUrl,
+      literalUrls: isGroupBaseUrl ? [] : [baseUrl],
+    }) ?? API_TYPES.OPENAI_COMPATIBLE
+  )
+}
+
 /**
  * Normalizes a profile baseUrl for safe persistence based on the selected API type.
  */
@@ -93,10 +105,24 @@ export function useApiCredentialProfileEditor({
     : t("apiCredentialProfiles:dialog.addTitle")
 
   const [name, setName] = useState("")
-  const [apiType, setApiType] = useState<ApiVerificationApiType>(
+  const [apiType, setApiTypeState] = useState<ApiVerificationApiType>(
     API_TYPES.OPENAI_COMPATIBLE,
   )
-  const [baseUrl, setBaseUrl] = useState("")
+  const [baseUrl, setBaseUrlState] = useState("")
+  // Once the user picks a protocol, a new address never overrides it. A new
+  // profile preselects Responses only from a complete /responses endpoint. An
+  // existing profile keeps its stored protocol until the user changes it.
+  const apiTypeChosenRef = useRef(false)
+  const selectApiType = (next: ApiVerificationApiType) => {
+    apiTypeChosenRef.current = true
+    setApiTypeState(next)
+  }
+  const setBaseUrl = (next: string) => {
+    setBaseUrlState(next)
+    if (profile || apiTypeChosenRef.current || next.trim() === baseUrl.trim())
+      return
+    setApiTypeState(getNewProfileApiType(next))
+  }
   const [apiKey, setApiKey] = useState("")
   const [requestHeaderRows, setRequestHeaderRows] = useState<
     Array<{ id: number; name: string; value: string }>
@@ -180,10 +206,11 @@ export function useApiCredentialProfileEditor({
     setCustomBalanceRole(mapping?.role ?? TELEMETRY_FINANCIAL_ROLES.Available)
     setCustomBalanceScope(mapping?.scope ?? TELEMETRY_FINANCIAL_SCOPES.Unknown)
 
+    apiTypeChosenRef.current = false
     if (profile) {
       setName(profile.name ?? "")
-      setApiType(profile.apiType)
-      setBaseUrl(profile.baseUrl ?? "")
+      setApiTypeState(profile.apiType)
+      setBaseUrlState(profile.baseUrl ?? "")
       setApiKey(profile.apiKey ?? "")
       setRequestHeaderRows(
         Object.entries(profile.requestHeaders ?? {}).map(
@@ -206,8 +233,11 @@ export function useApiCredentialProfileEditor({
     }
 
     setName(addPrefill?.name ?? "")
-    setApiType(API_TYPES.OPENAI_COMPATIBLE)
-    setBaseUrl(addPrefill?.baseUrl ?? "")
+    const prefillBaseUrl = addPrefill?.baseUrl ?? ""
+    setApiTypeState(
+      getNewProfileApiType(prefillBaseUrl, addPrefill?.isGroupBaseUrl),
+    )
+    setBaseUrlState(prefillBaseUrl)
     setApiKey("")
     setRequestHeaderRows([])
     setTagIds([])
@@ -432,7 +462,7 @@ export function useApiCredentialProfileEditor({
     name,
     setName,
     apiType,
-    setApiType,
+    setApiType: selectApiType,
     baseUrl,
     setBaseUrl,
     apiKey,

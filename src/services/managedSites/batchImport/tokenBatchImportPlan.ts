@@ -58,6 +58,7 @@ export function planManagedSiteTokenBatchImport(
             item.draft.enabled,
             [...item.draft.groups].sort(),
             item.draft.notes ?? "",
+            item.draft.modelSource ?? "",
           ])
         : item.id
     const bucket = buckets.get(key) ?? []
@@ -97,7 +98,12 @@ export function planManagedSiteTokenBatchImport(
       if (!keys.has(identity)) keys.set(identity, key)
     }
     const modelSets = members.map((member) =>
-      JSON.stringify(normalizeList(member.draft.models).sort()),
+      JSON.stringify([
+        member.draft.modelSource ?? "",
+        member.draft.modelSource && member.draft.modelSource !== "explicit"
+          ? []
+          : normalizeList(member.draft.models).sort(),
+      ]),
     )
     return {
       target,

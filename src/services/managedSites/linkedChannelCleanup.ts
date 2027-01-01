@@ -14,22 +14,21 @@ import {
 } from "~/services/apiAdapters/contracts/accountKeyResource"
 import {
   MANAGED_RESOURCE_FAILURE_CODES,
+  MANAGED_RESOURCE_FAILURE_RECOVERY_HINTS,
   ManagedResourceError,
   type ManagedResourceKeyCleanup,
   type ManagedResourceRef,
   type ManagedResourceWorkspace,
+  type ResourceFailure,
   type ResourceOperationOptions,
 } from "~/services/apiAdapters/contracts/managedResourceNative"
 import { getManagedResourceRegistration } from "~/services/apiAdapters/managedResources/registry"
 import { collectAccountKeyResourceInventory } from "~/services/apiAdapters/nativeResources/accountKeyResourceInventory"
-import {
-  getManagedSiteCapabilities,
-  getSiteTypeCapabilities,
-} from "~/services/apiAdapters/registry"
+import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { runAbortableTask } from "~/services/apiTransport/abortableTask"
 import { LINKED_CHANNEL_CLEANUP_STORAGE_KEY } from "~/services/core/storageKeys"
 import { withExtensionStorageWriteLock } from "~/services/core/storageWriteLock"
-import { getCurrentManagedSiteType } from "~/services/managedSites/configuration/runtimeConfig"
+import { getCurrentManagedSiteRuntimeConfigStrict } from "~/services/managedSites/configuration/runtimeConfig"
 import { getManagedResourceRefKey } from "~/services/managedSites/managedResourceIdentity"
 import { MANAGED_SITE_MUTATION_OUTCOMES } from "~/services/managedSites/mutations/contracts"
 import { hasUsableManagedSiteChannelKey } from "~/services/managedSites/utils/channelKeys"
@@ -78,6 +77,87 @@ export type LinkedChannelCleanupTask = {
   sourceDeleted: boolean
 }
 
+export const LINKED_CHANNEL_CLEANUP_PREPARE_REASONS = {
+  Unsupported: "unsupported",
+  InteractiveVerification: "interactive_verification",
+  PermissionDenied: "permission_denied",
+  AuthenticationFailed: "authentication_failed",
+  ConfigurationUnavailable: "configuration_unavailable",
+  SaveFailed: "save_failed",
+  SourceKeyUnavailable: "source_key_unavailable",
+  Unavailable: "unavailable",
+} as const
+
+export type LinkedChannelCleanupPrepareReason =
+  (typeof LINKED_CHANNEL_CLEANUP_PREPARE_REASONS)[keyof typeof LINKED_CHANNEL_CLEANUP_PREPARE_REASONS]
+
+/** Pre-delete linked-channel check failure where the source key remains intact. */
+export class LinkedChannelCleanupPrepareError extends ManagedResourceError {
+  constructor(
+    readonly reason: LinkedChannelCleanupPrepareReason,
+    failure: ResourceFailure = {
+      code: MANAGED_RESOURCE_FAILURE_CODES.Unavailable,
+    },
+  ) {
+    super(failure)
+    this.name = "LinkedChannelCleanupPrepareError"
+  }
+}
+
+export type LinkedChannelCleanupOutcome = {
+  /** Remaining targets left for retry after the source key was deleted. */
+  pendingTargetsCount: number
+  /** Identifies the deletion notice for this pending task. */
+  pendingTaskId?: string
+  /** Cleanup readback could not confirm the final state after source deletion. */
+  cleanupStatus?: "unconfirmed"
+  /** Managed site type owning the remaining pending targets, if any. */
+  siteType?: ManagedSiteType
+}
+
+/** Normalize pre-delete discovery errors without attributing every error to permissions. */
+function toPrepareError(error: unknown): LinkedChannelCleanupPrepareError {
+  if (error instanceof LinkedChannelCleanupPrepareError) return error
+  if (error instanceof ManagedResourceError) {
+    if (
+      error.failure.recoveryHint ===
+      MANAGED_RESOURCE_FAILURE_RECOVERY_HINTS.InteractiveVerification
+    ) {
+      return new LinkedChannelCleanupPrepareError(
+        LINKED_CHANNEL_CLEANUP_PREPARE_REASONS.InteractiveVerification,
+        error.failure,
+      )
+    }
+    if (
+      error.failure.recoveryHint ===
+      MANAGED_RESOURCE_FAILURE_RECOVERY_HINTS.ConfigurationReadFailed
+    )
+      return new LinkedChannelCleanupPrepareError(
+        LINKED_CHANNEL_CLEANUP_PREPARE_REASONS.ConfigurationUnavailable,
+      )
+    const codes = MANAGED_RESOURCE_FAILURE_CODES
+    const reasons = LINKED_CHANNEL_CLEANUP_PREPARE_REASONS
+    let reason: LinkedChannelCleanupPrepareReason = reasons.Unavailable
+    switch (error.failure.code) {
+      case codes.PermissionDenied:
+        reason = reasons.PermissionDenied
+        break
+      case codes.AuthenticationFailed:
+        reason = reasons.AuthenticationFailed
+        break
+      case codes.ConfigurationRequired:
+      case codes.InvalidConfiguration:
+        reason = reasons.ConfigurationUnavailable
+        break
+    }
+    return new LinkedChannelCleanupPrepareError(reason, error.failure)
+  }
+  return new LinkedChannelCleanupPrepareError(
+    LINKED_CHANNEL_CLEANUP_PREPARE_REASONS.Unavailable,
+    { code: MANAGED_RESOURCE_FAILURE_CODES.Unavailable },
+  )
+}
+
 /** Persist fingerprints and pending work only; never keep deleted plaintext keys. */
 export const getLinkedChannelCleanupTasks = async (): Promise<
   LinkedChannelCleanupTask[]
@@ -104,37 +184,46 @@ async function withCleanupActivity<T>(
   }
 }
 
-/** Only unfinished, idle work belongs in the retry warning. */
-export async function getPendingLinkedChannelCleanupTasks() {
+/** A lock hides a task from retry, but does not confirm its removal. */
+export async function getLinkedChannelCleanupSnapshot() {
   const tasks = await getLinkedChannelCleanupTasks()
-  if (!tasks.length) return []
+  if (!tasks.length) return { stored: tasks, pending: tasks }
   const locks =
     typeof navigator !== "undefined" && navigator.locks?.query
       ? await navigator.locks.query()
       : undefined
   const heldNames = new Set(locks?.held?.map((lock) => lock.name))
   const current = await getLinkedChannelCleanupTasks()
-  return current.filter(
+  const pending = current.filter(
     (task) =>
       tasks.some((previous) => previous.id === task.id) &&
       !activeCleanupTasks.has(task.id) &&
       !heldNames.has(`${activityLockPrefix}${task.id}`) &&
       !heldNames.has(`linked-channel-cleanup:${task.id}`),
   )
+  return { stored: current, pending }
 }
 
 /** Own activity across discovery, source deletion, and linked cleanup, including failures. */
 export async function deleteWithLinkedChannelCleanup(
   input: Parameters<typeof prepareLinkedChannelCleanup>[0] | null,
   deleteSource: () => Promise<void>,
-) {
-  if (!input) return deleteSource()
+): Promise<LinkedChannelCleanupOutcome> {
+  if (!input) {
+    await deleteSource()
+    return { pendingTargetsCount: 0 }
+  }
   const id = crypto.randomUUID()
   return withExtensionStorageWriteLock(`${activityLockPrefix}${id}`, () =>
     withCleanupActivity(id, async () => {
-      const task = await prepareLinkedChannelCleanup(input, id)
+      let task: LinkedChannelCleanupTask | null
+      try {
+        task = await prepareLinkedChannelCleanup(input, id)
+      } catch (error) {
+        throw toPrepareError(error)
+      }
       await deleteSource()
-      await finishLinkedChannelCleanup(task)
+      return finishLinkedChannelCleanup(task)
     }),
   )
 }
@@ -235,21 +324,33 @@ export async function prepareLinkedChannelCleanup(
   },
   id = crypto.randomUUID(),
 ): Promise<LinkedChannelCleanupTask | null> {
-  const siteType = await getCurrentManagedSiteType()
-  const config = await getManagedSiteCapabilities(siteType).config.get()
-  if (!config) return null
+  // A non-null input means the user explicitly requested linked cleanup.
+  // Resolve type and configuration together. Only a completed scan can report no matches.
+  const runtime = await getCurrentManagedSiteRuntimeConfigStrict().catch(() => {
+    throw new LinkedChannelCleanupPrepareError(
+      LINKED_CHANNEL_CLEANUP_PREPARE_REASONS.ConfigurationUnavailable,
+    )
+  })
+  if (!runtime)
+    throw new LinkedChannelCleanupPrepareError(
+      LINKED_CHANNEL_CLEANUP_PREPARE_REASONS.ConfigurationUnavailable,
+      { code: MANAGED_RESOURCE_FAILURE_CODES.ConfigurationRequired },
+    )
+  const { siteType } = runtime
   if (!hasUsableManagedSiteChannelKey(input.key))
-    throw new ManagedResourceError({
-      code: MANAGED_RESOURCE_FAILURE_CODES.Unavailable,
-    })
+    throw new LinkedChannelCleanupPrepareError(
+      LINKED_CHANNEL_CLEANUP_PREPARE_REASONS.SourceKeyUnavailable,
+      { code: MANAGED_RESOURCE_FAILURE_CODES.Unavailable },
+    )
   const registration = getManagedResourceRegistration(siteType, "channel")
   const workspace = registration
     ? await bounded((options) => registration.open(options))
     : null
   if (!workspace?.openKeyCleanup)
-    throw new ManagedResourceError({
-      code: MANAGED_RESOURCE_FAILURE_CODES.Unavailable,
-    })
+    throw new LinkedChannelCleanupPrepareError(
+      LINKED_CHANNEL_CLEANUP_PREPARE_REASONS.Unsupported,
+      { code: MANAGED_RESOURCE_FAILURE_CODES.Unavailable },
+    )
   const comparisonType = cleanupComparisonType(
     workspace,
     siteType,
@@ -325,7 +426,13 @@ export async function prepareLinkedChannelCleanup(
       })
   } while (cursor)
   if (!task.targets.length) return null
-  await saveTask(task)
+  try {
+    await saveTask(task)
+  } catch {
+    throw new LinkedChannelCleanupPrepareError(
+      LINKED_CHANNEL_CLEANUP_PREPARE_REASONS.SaveFailed,
+    )
+  }
   return task
 }
 
@@ -514,11 +621,27 @@ export async function runLinkedChannelCleanup(
 /** Finish source deletion successfully even when remote cleanup remains pending. */
 export async function finishLinkedChannelCleanup(
   task: LinkedChannelCleanupTask | null,
-) {
-  if (!task) return
+): Promise<LinkedChannelCleanupOutcome> {
+  if (!task) return { pendingTargetsCount: 0 }
   try {
     await runLinkedChannelCleanup(task, true)
   } catch {
-    /* Persisted work is visible in the key page. */
+    // Even after an execution error, the saved targets can confirm what remains.
+  }
+  let remaining: LinkedChannelCleanupTask | undefined
+  try {
+    remaining = (await getLinkedChannelCleanupTasks()).find(
+      (item) => item.id === task.id,
+    )
+  } catch {
+    // The source delete already completed. Keep that fact separate from an
+    // unavailable cleanup readback so the caller can close the delete flow.
+    return { pendingTargetsCount: 0, cleanupStatus: "unconfirmed" }
+  }
+  return {
+    pendingTargetsCount: remaining?.targets.length ?? 0,
+    ...(remaining?.targets.length
+      ? { pendingTaskId: remaining.id, siteType: remaining.siteType }
+      : {}),
   }
 }

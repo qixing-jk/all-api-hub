@@ -245,7 +245,15 @@
         "label": "Anfragen pro Minute und Schlüssel"
       },
       "magpieModels": {
-        "help": "Erkannte Modelle auswählen oder eine Modell-ID eingeben und mit Enter hinzufügen. Modelle nach Eingabe der Verbindungsdaten abrufen. Eine leere Auswahl verwendet den automatischen Modellkatalog von MAGPIE."
+        "help": "Wählen Sie mindestens ein Modell aus. Laden Sie die Liste nach Eingabe der Verbindungsdaten oder geben Sie eine Modell-ID ein und drücken Sie die Eingabetaste."
+      },
+      "magpieModelSource": {
+        "explicit": "Ausgewählte Modelle",
+        "help": "Magpie aktualisiert standardmäßig die Anbieterliste automatisch. Alternativ können Sie das neueste Modell jeder Familie oder nur ausgewählte Modelle verwenden.",
+        "label": "Modellquelle",
+        "latestPerFamily": "Neueste je Familie",
+        "none": "Keine Modelle (alle sperren)",
+        "providerCatalog": "Anbieterliste (automatische Aktualisierung)"
       },
       "magpieModelsURL": {
         "help": "Optionale vollständige URL, abgefragt mit aktuellem Schlüssel und Headern. Leer: Protokolladressen verwenden. Bei Voreinstellungen schreibgeschützt.",

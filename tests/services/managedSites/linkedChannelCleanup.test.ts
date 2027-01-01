@@ -10,12 +10,15 @@ import {
 import {
   deleteWithLinkedChannelCleanup,
   finishLinkedChannelCleanup,
+  getLinkedChannelCleanupSnapshot,
   getLinkedChannelCleanupTasks,
-  getPendingLinkedChannelCleanupTasks,
   prepareLinkedChannelCleanup,
   runLinkedChannelCleanup,
 } from "~/services/managedSites/linkedChannelCleanup"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
+
+const getPendingLinkedChannelCleanupTasks = async () =>
+  (await getLinkedChannelCleanupSnapshot()).pending
 
 const mocks = vi.hoisted(() => ({
   siteType: "new-api",
@@ -28,13 +31,20 @@ const mocks = vi.hoisted(() => ({
   config: vi.fn(),
   open: vi.fn(),
   sourceGet: vi.fn(),
+  readFailure: 0,
+  write: vi.fn(),
 }))
 vi.mock("@plasmohq/storage", () => ({
   Storage: class {
     async get(key: string) {
+      if (mocks.readFailure > 0) {
+        mocks.readFailure -= 1
+        throw new Error("readback offline")
+      }
       return structuredClone(mocks.stored.get(key))
     }
     async set(key: string, value: unknown) {
+      mocks.write()
       mocks.stored.set(key, structuredClone(value))
     }
   },
@@ -46,7 +56,6 @@ vi.mock("~/services/accounts/utils/apiServiceRequest", () => ({
   createAccountApiRequestFromStoredAccount: () => ({ request: {} }),
 }))
 vi.mock("~/services/apiAdapters/registry", () => ({
-  getManagedSiteCapabilities: () => ({ config: { get: mocks.config } }),
   getSiteTypeCapabilities: () => ({
     account: {
       keyResourceManagement: {
@@ -72,7 +81,10 @@ vi.mock("~/services/apiAdapters/registry", () => ({
   }),
 }))
 vi.mock("~/services/managedSites/configuration/runtimeConfig", () => ({
-  getCurrentManagedSiteType: async () => mocks.siteType,
+  getCurrentManagedSiteRuntimeConfigStrict: async () => {
+    const config = await mocks.config()
+    return config ? { siteType: mocks.siteType, config } : null
+  },
 }))
 vi.mock("~/services/apiAdapters/managedResources/registry", () => ({
   getManagedResourceRegistration: () => ({
@@ -106,6 +118,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.stubGlobal("crypto", webcrypto)
   mocks.stored.clear()
+  mocks.readFailure = 0
   mocks.open.mockResolvedValue({
     list: mocks.list,
     openKeyCleanup: mocks.openKeys,
@@ -267,10 +280,179 @@ describe("linked channel cleanup", () => {
   it("rejects unreadable source keys and unsupported cleanup workspaces before deletion", async () => {
     await expect(
       prepareLinkedChannelCleanup({ ...input, key: "sk-****" }),
-    ).rejects.toThrow()
+    ).rejects.toMatchObject({
+      name: "LinkedChannelCleanupPrepareError",
+      reason: "source_key_unavailable",
+      failure: { code: "unavailable" },
+    })
     mocks.open.mockResolvedValue({ list: mocks.list })
-    await expect(prepare()).rejects.toThrow()
+    await expect(prepare()).rejects.toMatchObject({
+      name: "LinkedChannelCleanupPrepareError",
+      reason: "unsupported",
+      failure: { code: "unavailable" },
+    })
     expect(await getLinkedChannelCleanupTasks()).toEqual([])
+  })
+
+  it.each([
+    ["permission_denied", "permission_denied"],
+    ["authentication_failed", "authentication_failed"],
+    ["unavailable", "unavailable"],
+  ] as const)(
+    "classifies pre-delete %s failures from deleteWithLinkedChannelCleanup",
+    async (code, expectedReason) => {
+      mocks.openKeys.mockRejectedValueOnce(new ManagedResourceError({ code }))
+      const deleteSource = vi.fn()
+      await expect(
+        deleteWithLinkedChannelCleanup(input, deleteSource),
+      ).rejects.toMatchObject({
+        name: "LinkedChannelCleanupPrepareError",
+        reason: expectedReason,
+        failure: { code },
+      })
+      expect(deleteSource).not.toHaveBeenCalled()
+      expect(await getLinkedChannelCleanupTasks()).toEqual([])
+    },
+  )
+
+  it.each(["configuration_required", "invalid_configuration"] as const)(
+    "keeps the source and identifies New API workspace error %s before retry",
+    async (code) => {
+      mocks.open.mockRejectedValueOnce(new ManagedResourceError({ code }))
+      const deleteSource = vi.fn()
+      await expect(
+        deleteWithLinkedChannelCleanup(input, deleteSource),
+      ).rejects.toMatchObject({
+        reason: "configuration_unavailable",
+        failure: { code },
+      })
+      expect(deleteSource).not.toHaveBeenCalled()
+      expect(mocks.list).not.toHaveBeenCalled()
+      expect(await getLinkedChannelCleanupTasks()).toEqual([])
+      await expect(
+        deleteWithLinkedChannelCleanup(input, deleteSource),
+      ).resolves.toEqual({ pendingTargetsCount: 0 })
+      expect(deleteSource).toHaveBeenCalledOnce()
+    },
+  )
+
+  it("treats a failed strict managed-site read as an unavailable configuration", async () => {
+    mocks.config.mockRejectedValueOnce(new Error("settings unreadable"))
+    const deleteSource = vi.fn()
+
+    await expect(
+      deleteWithLinkedChannelCleanup(input, deleteSource),
+    ).rejects.toMatchObject({
+      reason: "configuration_unavailable",
+      failure: { code: "unavailable" },
+    })
+    expect(deleteSource).not.toHaveBeenCalled()
+    expect(await getLinkedChannelCleanupTasks()).toEqual([])
+  })
+
+  it("normalizes managed-resource configuration-read and unexpected errors", async () => {
+    const deleteSource = vi.fn()
+    mocks.open.mockRejectedValueOnce(
+      new ManagedResourceError({
+        code: "unavailable",
+        recoveryHint: "configuration_read_failed",
+      }),
+    )
+    await expect(
+      deleteWithLinkedChannelCleanup(input, deleteSource),
+    ).rejects.toMatchObject({
+      reason: "configuration_unavailable",
+      failure: { code: "unavailable" },
+    })
+    expect(deleteSource).not.toHaveBeenCalled()
+
+    mocks.open.mockRejectedValueOnce(new Error("workspace unavailable"))
+    await expect(
+      deleteWithLinkedChannelCleanup(input, deleteSource),
+    ).rejects.toMatchObject({
+      reason: "unavailable",
+      failure: { code: "unavailable" },
+    })
+    expect(deleteSource).not.toHaveBeenCalled()
+  })
+
+  it("keeps the source on local save failure and accepts a retry", async () => {
+    const deleteSource = vi.fn()
+    mocks.write.mockImplementationOnce(() => {
+      throw new Error("local storage full")
+    })
+    await expect(
+      deleteWithLinkedChannelCleanup(input, deleteSource),
+    ).rejects.toMatchObject({ reason: "save_failed" })
+    expect(deleteSource).not.toHaveBeenCalled()
+    expect(await getLinkedChannelCleanupTasks()).toEqual([])
+    await expect(
+      deleteWithLinkedChannelCleanup(input, deleteSource),
+    ).resolves.toEqual({ pendingTargetsCount: 0 })
+    expect(deleteSource).toHaveBeenCalledOnce()
+  })
+
+  it("distinguishes interactive verification from missing permissions before deleting", async () => {
+    mocks.openKeys.mockRejectedValueOnce(
+      new ManagedResourceError({
+        code: "permission_denied",
+        recoveryHint: "interactive_verification",
+      }),
+    )
+    const deleteSource = vi.fn()
+    await expect(
+      deleteWithLinkedChannelCleanup(input, deleteSource),
+    ).rejects.toMatchObject({
+      reason: "interactive_verification",
+    })
+    expect(deleteSource).not.toHaveBeenCalled()
+    expect(await getLinkedChannelCleanupTasks()).toEqual([])
+  })
+
+  it("reports remaining pending targets after source deletion completes", async () => {
+    channels.get("multi")!.fail = true
+    const result = await deleteWithLinkedChannelCleanup(input, vi.fn())
+    expect(result).toEqual({
+      pendingTaskId: atIndex(await getPendingLinkedChannelCleanupTasks(), 0).id,
+      pendingTargetsCount: 1,
+      siteType: SITE_TYPES.NEW_API,
+    })
+    expect(await getPendingLinkedChannelCleanupTasks()).toHaveLength(1)
+  })
+
+  it("reports zero pending targets when cleanup finishes or is skipped", async () => {
+    await expect(
+      deleteWithLinkedChannelCleanup(null, vi.fn()),
+    ).resolves.toEqual({ pendingTargetsCount: 0 })
+    await expect(
+      deleteWithLinkedChannelCleanup(input, vi.fn()),
+    ).resolves.toEqual({ pendingTargetsCount: 0 })
+  })
+
+  it("reports saved targets when execution fails but the final read succeeds", async () => {
+    const task = await prepare()
+    mocks.open.mockRejectedValueOnce(new Error("workspace offline"))
+    await expect(finishLinkedChannelCleanup(task)).resolves.toEqual({
+      pendingTaskId: task?.id,
+      pendingTargetsCount: 2,
+      siteType: SITE_TYPES.NEW_API,
+    })
+    const pending = await getPendingLinkedChannelCleanupTasks()
+    expect(pending).toMatchObject([{ sourceDeleted: true }])
+    await runLinkedChannelCleanup(atIndex(pending, 0))
+    expect(await getLinkedChannelCleanupTasks()).toEqual([])
+  })
+
+  it("reports source deletion while marking cleanup readback as unconfirmed", async () => {
+    channels = new Map([
+      ["single", { keys: ["target-secret"], url: sourceUrl }],
+    ])
+    const task = await prepare()
+    mocks.readFailure = 2
+    await expect(finishLinkedChannelCleanup(task)).resolves.toEqual({
+      pendingTargetsCount: 0,
+      cleanupStatus: "unconfirmed",
+    })
   })
 
   it("retains an ambiguous delete until readback confirms the intended key disappeared", async () => {
@@ -695,10 +877,20 @@ describe("linked channel cleanup", () => {
     })
     expect(await getLinkedChannelCleanupTasks()).toEqual([])
   })
-  it("does not scan or persist work without a configured managed site", async () => {
-    mocks.config.mockResolvedValue(null)
-    expect(await prepare()).toBeNull()
+  it("keeps the source when the selected configuration is unavailable and accepts a retry", async () => {
+    const deleteSource = vi.fn()
+    mocks.config.mockResolvedValueOnce(null)
+    await expect(
+      deleteWithLinkedChannelCleanup(input, deleteSource),
+    ).rejects.toMatchObject({ reason: "configuration_unavailable" })
+    expect(deleteSource).not.toHaveBeenCalled()
     expect(mocks.list).not.toHaveBeenCalled()
+    expect(await getLinkedChannelCleanupTasks()).toEqual([])
+    await expect(
+      deleteWithLinkedChannelCleanup(input, deleteSource),
+    ).resolves.toEqual({ pendingTargetsCount: 0 })
+    expect(deleteSource).toHaveBeenCalledOnce()
+    expect(mocks.removeChannel).toHaveBeenCalledOnce()
   })
 })
 
@@ -741,7 +933,10 @@ describe("cleanup activity", () => {
     }))
     vi.stubGlobal("navigator", { locks: { query } })
     try {
-      expect(await getPendingLinkedChannelCleanupTasks()).toEqual([])
+      expect(await getLinkedChannelCleanupSnapshot()).toEqual({
+        stored: [task],
+        pending: [],
+      })
       query.mockResolvedValue({ held: [], pending: [] })
       expect(await getPendingLinkedChannelCleanupTasks()).toHaveLength(1)
     } finally {

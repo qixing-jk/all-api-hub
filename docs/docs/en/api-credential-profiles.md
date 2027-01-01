@@ -74,6 +74,8 @@ Currently supports classification and verification by API type. Common types inc
 
 ![Add an API credential](../static/image/api-credential-profile-create.png)
 
+When you add a credential, a full URL ending in `/responses` (for example, `https://example.com/v1/responses`) preselects `OpenAI`, whether you enter it or it comes prefilled. A gateway URL, `/v1` or `/models` alone keeps `OpenAI-compatible` selected. Adding from a group uses its address only to fill in the `Base URL`. Once you choose an API type, editing the URL keeps your choice. Existing credentials keep their saved type.
+
 If you are unsure which type to choose, follow the provider's documentation. When it gives no specific guidance, try `OpenAI Compatible` first. If you temporarily use another API type for verification, the interface will clearly indicate that this is only a temporary override and will not change the saved credential type.
 
 ### Request header overrides

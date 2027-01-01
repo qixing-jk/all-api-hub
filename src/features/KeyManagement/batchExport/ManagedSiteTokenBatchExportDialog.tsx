@@ -41,6 +41,7 @@ import {
 } from "~/utils/navigation"
 import { pushWithinOptionsPage } from "~/utils/navigation/optionsPage"
 
+import { formatBatchExportModels } from "./batchExportDialogText"
 import {
   getBatchPreviewSummary,
   isMissingGatewayConfiguration,
@@ -62,6 +63,7 @@ export function ManagedSiteTokenBatchExportDialog({
 }: ManagedSiteTokenBatchExportDialogProps) {
   const { t } = useTranslation([
     "keyManagement",
+    "managedSiteChannels",
     "settings",
     "common",
     "channelDialog",
@@ -416,7 +418,9 @@ export function ManagedSiteTokenBatchExportDialog({
                           <p>
                             {t(
                               "keyManagement:batchManagedSiteExport.importMode.models",
-                              { models: group.draft.models.join(", ") },
+                              {
+                                models: formatBatchExportModels(t, group.draft),
+                              },
                             )}
                           </p>
                         ) : null}
@@ -483,6 +487,14 @@ export function ManagedSiteTokenBatchExportDialog({
             onRefreshPreview={dialog.actions.retryPreview}
           />
 
+          {preview?.siteType === "magpie" &&
+          !dialog.previewError &&
+          !dialog.executionResult &&
+          !missingConfig ? (
+            <p className="text-xs text-muted-foreground">
+              {t("keyManagement:batchManagedSiteExport.modelSourceHelp")}
+            </p>
+          ) : null}
           {preview && !dialog.previewError ? (
             <ManagedSiteTokenBatchExportPreviewList
               t={t}
@@ -501,6 +513,7 @@ export function ManagedSiteTokenBatchExportDialog({
               onRefreshPreview={dialog.actions.refreshPreview}
               onToggleItem={dialog.actions.toggleItem}
               onItemModelsChange={dialog.actions.changeItemModels}
+              onItemModelSourceChange={dialog.actions.changeItemModelSource}
               onVerifyAndRefresh={dialog.actions.verifyAndRefresh}
             />
           ) : null}

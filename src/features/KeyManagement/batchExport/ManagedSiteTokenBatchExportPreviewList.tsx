@@ -5,6 +5,7 @@ import { useId, useMemo } from "react"
 import { Button, Checkbox } from "~/components/ui"
 import type { CompactMultiSelectOption } from "~/components/ui/useCompactMultiSelectModel"
 import { ManagedSiteTokenBatchExportPreviewRow } from "~/features/KeyManagement/batchExport/ManagedSiteTokenBatchExportPreviewRow"
+import type { ManagedSiteModelSource } from "~/types/managedSiteChannelDraft"
 import type {
   ManagedSiteTokenBatchExportExecutionItem,
   ManagedSiteTokenBatchExportExecutionResult,
@@ -40,6 +41,10 @@ interface ManagedSiteTokenBatchExportPreviewListProps {
     item: ManagedSiteTokenBatchExportPreviewItem,
     models: string[],
   ) => void
+  onItemModelSourceChange: (
+    item: ManagedSiteTokenBatchExportPreviewItem,
+    source: ManagedSiteModelSource,
+  ) => void
   onVerifyAndRefresh: (
     item: ManagedSiteTokenBatchExportPreviewItem,
     candidate: ManagedSiteTokenBatchExportMatchedChannel,
@@ -66,6 +71,7 @@ export function ManagedSiteTokenBatchExportPreviewList({
   onRefreshPreview,
   onToggleItem,
   onItemModelsChange,
+  onItemModelSourceChange,
   onVerifyAndRefresh,
 }: ManagedSiteTokenBatchExportPreviewListProps) {
   const hasExecutionResult = Boolean(executionResult)
@@ -176,6 +182,7 @@ export function ManagedSiteTokenBatchExportPreviewList({
               isVerificationDialogOpen={isVerificationDialogOpen}
               onToggleItem={onToggleItem}
               onItemModelsChange={onItemModelsChange}
+              onItemModelSourceChange={onItemModelSourceChange}
               onVerifyAndRefresh={onVerifyAndRefresh}
             />
           )
