@@ -31,6 +31,7 @@ The change has no consequential asynchronous event order. The captured cards ren
 ## Committed visual evidence
 
 - [Single-file final visual report](./report-final.html)
+- [Committed before/after captures and JSON manifests](./evidence/index.html)
 - [Interactive design comparison](./comparison.html)
 
 ## Verification

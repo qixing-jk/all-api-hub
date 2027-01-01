@@ -423,6 +423,21 @@ test("Nofxone consumption on a saved account", async ({
     { id: "narrow-dark-tall", width: 400, height: 1200, theme: "dark" },
   ] as const
   await expect(toggle).toHaveAttribute("aria-expanded", "false")
+  const assertNofxoneSummaryView = async () => {
+    for (const value of [
+      "Fixture group",
+      "永不过期",
+      "7.1537 points",
+      "0.0033 points",
+      "<0.1%",
+    ])
+      await expect(summary).toContainText(value)
+    const bounds = await summary.boundingBox()
+    expect(bounds).not.toBeNull()
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(
+      page.viewportSize()!.width,
+    )
+  }
   await captureVisualViews({
     page,
     ready: row,
@@ -430,6 +445,7 @@ test("Nofxone consumption on a saved account", async ({
     id: "nofxone-summary",
     extensionDir,
     views: [...nofxoneViews],
+    assertView: assertNofxoneSummaryView,
   })
   await toggle.click()
   const details = row.getByRole("region")
@@ -439,6 +455,18 @@ test("Nofxone consumption on a saved account", async ({
   for (const value of ["25 points", "50 points", "100 points"])
     await expect(details).toContainText(value)
   await expect(details.getByText(/周期未知/)).toHaveCount(3)
+  const assertNofxoneDetailsView = async () => {
+    for (const value of ["7.1537 points", "0.0033 points"])
+      await expect(row).toContainText(value)
+    for (const value of ["25 points", "50 points", "100 points"])
+      await expect(details).toContainText(value)
+    await expect(details.getByText(/周期未知/)).toHaveCount(3)
+    const bounds = await details.boundingBox()
+    expect(bounds).not.toBeNull()
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(
+      page.viewportSize()!.width,
+    )
+  }
   await captureVisualViews({
     page,
     ready: details,
@@ -446,5 +474,6 @@ test("Nofxone consumption on a saved account", async ({
     id: "nofxone-details",
     extensionDir,
     views: [...nofxoneViews],
+    assertView: assertNofxoneDetailsView,
   })
 })

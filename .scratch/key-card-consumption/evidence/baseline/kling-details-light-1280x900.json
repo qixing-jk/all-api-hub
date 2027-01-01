@@ -1,0 +1,59 @@
+{
+  "id": "kling-details-light-1280x900",
+  "image": "kling-details-light-1280x900.png",
+  "capturedAt": "2026-12-31T23:20:47.125Z",
+  "source": {
+    "version": 1,
+    "buildVariant": "default",
+    "gitHead": "41c5c0d32d4539cebc25e3699c5eb1f731e68b31",
+    "inputHash": "606fb9824f48d397946c7e67b706f179fae79a23a66c4099c95746acc519c09e",
+    "inputPaths": [
+      "src",
+      "vendor/model-fingerprints",
+      "e2e/fixtures/accountDetectionProbe.ts",
+      "e2e/fixtures/accountDetectionProbeSources.ts",
+      "public",
+      "e2e/e2e-build-variants.json",
+      "e2e/utils/e2eBuildVariants.shared.d.ts",
+      "e2e/utils/e2eBuildVariants.shared.js",
+      "e2e/utils/e2eBuildVariants.ts",
+      "e2e/utils/e2eBuildMetadata.ts",
+      "e2e/utils/extension.ts",
+      "scripts/e2e-build.mjs",
+      "e2e/e2e-build-inputs.json",
+      "package.json",
+      "pnpm-lock.yaml",
+      "tsconfig.json",
+      "wxt.config.ts",
+      "postcss.config.js",
+      "tailwind.config.js",
+      ".env",
+      ".env.local",
+      "plugins",
+      ".nvmrc",
+      "pnpm-workspace.yaml",
+      "e2e/utils/e2eBuildInputs.shared.js",
+      "e2e/utils/e2eBuildInputs.shared.d.ts",
+      ".env.test",
+      ".env.test.local",
+      ".env.chrome",
+      ".env.chrome.local",
+      ".env.test.chrome",
+      ".env.test.chrome.local"
+    ],
+    "builtAt": "2026-12-31T23:18:02.464Z"
+  },
+  "capture": "element",
+  "environment": {
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "deviceScaleFactor": 1,
+    "language": "zh-CN",
+    "density": "default",
+    "theme": "light",
+    "browser": "156.0.8078.4"
+  },
+  "sha256": "c5df1a3cff7fc3b43ea035053e7e10a7d51aedaf770434722178fc0c295fcac6"
+}

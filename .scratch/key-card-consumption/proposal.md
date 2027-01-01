@@ -27,5 +27,6 @@ NofxOne retains exact point amounts, including 0.0033 and 7.1537 points, and sho
 
 - [Acceptance report with matched Chromium captures and validation](./acceptance.md)
 - [Interactive design comparison](./comparison.html)
+- [Committed before/after captures and JSON manifests](./evidence/index.html)
 
 Chromium fixtures cover Kling, NanoGPT, RelayFor, OpenRouter, APIONE and NofxOne in desktop light and narrow dark viewports, with NofxOne at 400×1200. Fixture keys are masked. Captures and manifests are linked from the acceptance report.
