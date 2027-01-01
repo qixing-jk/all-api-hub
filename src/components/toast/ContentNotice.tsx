@@ -47,10 +47,12 @@ export function ContentNotice({
             props["aria-busy"] && "animate-spin motion-reduce:animate-none",
           )}
         />
-        <h3 className="min-w-0 flex-1 text-sm leading-snug font-semibold">
-          <span id={titleId}>{title}</span>
-        </h3>
-        <DevIdentityBadge />
+        <div data-slot="notice-title-group" className="min-w-0 flex-1">
+          <h3 className="min-w-0 text-sm leading-snug font-semibold">
+            <span id={titleId}>{title}</span>
+          </h3>
+          <DevIdentityBadge className="mt-1 max-w-full" />
+        </div>
         {onClose && (
           <Button
             type="button"

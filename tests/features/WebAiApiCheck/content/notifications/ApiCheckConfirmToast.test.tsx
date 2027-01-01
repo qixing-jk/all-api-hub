@@ -88,8 +88,10 @@ describe("ApiCheckConfirmToast", () => {
 
     render(<ApiCheckConfirmToast onAction={vi.fn()} />)
 
-    expect(screen.getByTestId("dev-identity-badge")).toHaveTextContent(
-      DEV_IDENTITY_FIXTURE_PATH_TAIL,
+    const badge = screen.getByTestId("dev-identity-badge")
+    expect(badge).toHaveTextContent(DEV_IDENTITY_FIXTURE_PATH_TAIL)
+    expect(badge.closest('[data-slot="notice-title-group"]')).toContainElement(
+      screen.getByRole("heading"),
     )
   })
 
