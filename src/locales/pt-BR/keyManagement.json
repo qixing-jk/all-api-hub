@@ -185,7 +185,9 @@
   },
   "batchSelection": {
     "accountUnavailableReason": "Esta conta não tem chaves compatíveis com ações em lote.",
-    "currentResultsSelected": "Selecionadas nos resultados atuais",
+    "currentResultsSelected_one": "{{count}} chave selecionada nos resultados atuais",
+    "currentResultsSelected_many": "{{count}} chaves selecionadas nos resultados atuais",
+    "currentResultsSelected_other": "{{count}} chaves selecionadas nos resultados atuais",
     "eligibilityHint": "As ações em lote selecionam apenas chaves de inferência exportáveis. Chaves de gerenciamento e chaves cujo valor completo não está disponível são excluídas.",
     "helpLabel": "Sobre a seleção em lote",
     "outOfFilterHint_one": "{{count}} chave selecionada está fora dos filtros atuais, mas continuará incluída nas ações em lote.",

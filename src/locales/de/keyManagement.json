@@ -179,7 +179,8 @@
   },
   "batchSelection": {
     "accountUnavailableReason": "Dieses Konto verfügt über keine Schlüssel, die Batch-Aktionen unterstützen.",
-    "currentResultsSelected": "Im aktuellen Ergebnis ausgewählt",
+    "currentResultsSelected_one": "{{count}} Schlüssel im aktuellen Ergebnis ausgewählt",
+    "currentResultsSelected_other": "{{count}} Schlüssel im aktuellen Ergebnis ausgewählt",
     "eligibilityHint": "Stapelaktionen wählen nur exportierbare Inferenzschlüssel aus. Verwaltungsschlüssel und Schlüssel, deren vollständiger Wert nicht verfügbar ist, sind ausgeschlossen.",
     "helpLabel": "Hinweise zur Mehrfachauswahl",
     "outOfFilterHint_one": "{{count}} ausgewählter Schlüssel liegt außerhalb der aktuellen Filter und bleibt in Stapelaktionen enthalten.",

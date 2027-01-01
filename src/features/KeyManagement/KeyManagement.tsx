@@ -7,7 +7,10 @@ import { BASIC_SETTINGS_TAB_IDS } from "~/constants/basicSettingsTabs"
 import { AssociateApiCredentialProfileDialog } from "~/features/KeyManagement/associations/AssociateApiCredentialProfileDialog"
 import { AccountSelectorPanel } from "~/features/KeyManagement/inventory/AccountSelectorPanel"
 import { AccountSummaryBar } from "~/features/KeyManagement/inventory/AccountSummaryBar"
-import { KeyInventoryCountSummary } from "~/features/KeyManagement/inventory/KeyInventoryCountSummary"
+import {
+  KeyInventoryCountSummary,
+  KeyInventoryInlineCountSummary,
+} from "~/features/KeyManagement/inventory/KeyInventoryCountSummary"
 import { KeyInventoryFilters } from "~/features/KeyManagement/inventory/KeyInventoryFilters"
 import { KeySearchStatus } from "~/features/KeyManagement/inventory/KeySearchStatus"
 import { TokenList } from "~/features/KeyManagement/inventory/TokenList"
@@ -348,24 +351,12 @@ export default function KeyManagement(props: {
               }}
             />
           ) : null}
-          {!isSelectedNativeKeyAccount &&
-          selectedAccount !== KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE ? (
-            <span className="shrink-0 text-sm text-muted-foreground">
-              {searchTerm.trim()
-                ? t("filteredCountSummary", {
-                    showing: filteredEntries.length,
-                    total: aggregateCounts.total ?? aggregateCounts.knownTotal,
-                  })
-                : t("totalKeys", {
-                    count: aggregateCounts.total ?? aggregateCounts.knownTotal,
-                  })}
-            </span>
-          ) : isSelectedNativeKeyAccount && searchTerm.trim() ? (
-            <span className="shrink-0 text-sm text-muted-foreground">
-              {t("copyKeyDialog.totalKeys", {
-                count: aggregateCounts.total ?? aggregateCounts.knownTotal,
-              })}
-            </span>
+          {selectedAccount !== KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE ? (
+            <KeyInventoryInlineCountSummary
+              counts={aggregateCounts}
+              searching={Boolean(searchTerm.trim())}
+              native={isSelectedNativeKeyAccount}
+            />
           ) : null}
         </div>
       ) : null}

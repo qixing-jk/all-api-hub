@@ -73,7 +73,8 @@ export function SelectionDock({
           {hint && (
             <p
               data-slot="selection-dock-hint"
-              className="absolute inset-x-0 bottom-full mb-1 rounded-2xl bg-popover px-3 py-1 text-center text-xs text-warning-text shadow-md ring-1 ring-border"
+              role="status"
+              className="absolute bottom-full left-1/2 mb-1 w-max max-w-[min(92vw,460px)] -translate-x-1/2 rounded-2xl border border-warning-border bg-warning-soft px-3 py-1 text-center text-xs text-warning-soft-foreground shadow-md"
             >
               {hint}
             </p>

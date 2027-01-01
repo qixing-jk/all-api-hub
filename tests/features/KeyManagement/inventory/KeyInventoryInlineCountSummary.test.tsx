@@ -1,0 +1,114 @@
+import { render, screen } from "@testing-library/react"
+import { I18nextProvider } from "react-i18next"
+import { describe, expect, it } from "vitest"
+
+import { KeyInventoryInlineCountSummary } from "~/features/KeyManagement/inventory/KeyInventoryCountSummary"
+import type { KeyManagementAggregateCounts } from "~/features/KeyManagement/types"
+import zhCN from "~/locales/zh-CN/keyManagement.json"
+import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
+
+const loaded: KeyManagementAggregateCounts = {
+  total: 3,
+  enabled: 2,
+  showing: 1,
+  knownTotal: 3,
+  knownEnabled: 2,
+  knownShowing: 1,
+}
+
+async function renderCounts({
+  counts = loaded,
+  searching = false,
+  native = false,
+}: {
+  counts?: KeyManagementAggregateCounts
+  searching?: boolean
+  native?: boolean
+} = {}) {
+  const i18n = await createResourceTestI18n(
+    { "zh-CN": { keyManagement: zhCN } },
+    "zh-CN",
+  )
+  return render(
+    <I18nextProvider i18n={i18n}>
+      <KeyInventoryInlineCountSummary
+        counts={counts}
+        searching={searching}
+        native={native}
+      />
+    </I18nextProvider>,
+  )
+}
+
+describe("compact account inventory counts", () => {
+  it.each([
+    [false, "共 3 个密钥 · 启用 2 个"],
+    [true, "显示 1 个 / 共 3 个密钥 · 启用 2 个"],
+  ])(
+    "retains the full and enabled totals with searching %s",
+    async (searching, label) => {
+      await renderCounts({ searching })
+      expect(screen.getByText(label, { exact: true })).toBeVisible()
+    },
+  )
+
+  it.each([false, true])(
+    "omits an unknown enabled count for a complete total with searching %s",
+    async (searching) => {
+      const { container } = await renderCounts({
+        counts: { ...loaded, enabled: null },
+        searching,
+      })
+      expect(container).not.toHaveTextContent("启用")
+      expect(container).toHaveTextContent("共 3 个密钥")
+    },
+  )
+
+  it.each([false, true])(
+    "omits complete totals when nothing is known with native %s",
+    async (native) => {
+      const { container } = await renderCounts({
+        counts: {
+          total: null,
+          enabled: null,
+          showing: null,
+          knownTotal: 0,
+          knownEnabled: 0,
+          knownShowing: 0,
+        },
+        native,
+        searching: native,
+      })
+      expect(container).toBeEmptyDOMElement()
+    },
+  )
+
+  it.each([false, true])(
+    "calls a partial snapshot read keys with native %s",
+    async (native) => {
+      const { container } = await renderCounts({
+        counts: { ...loaded, total: null, enabled: null, showing: null },
+        native,
+        searching: native,
+      })
+      expect(screen.getByText("已读取 3 个密钥", { exact: true })).toBeVisible()
+      expect(container).not.toHaveTextContent("共")
+      expect(container).not.toHaveTextContent("启用")
+    },
+  )
+
+  it("omits the search denominator and enabled count for an unknown service inventory", async () => {
+    const { container } = await renderCounts({
+      counts: { ...loaded, total: null, enabled: null, showing: null },
+      searching: true,
+    })
+    expect(screen.getByText("显示 1 个", { exact: true })).toBeVisible()
+    expect(container).not.toHaveTextContent("共")
+    expect(container).not.toHaveTextContent("启用")
+  })
+
+  it("leaves native default totals to the status chips", async () => {
+    const { container } = await renderCounts({ native: true })
+    expect(container).toBeEmptyDOMElement()
+  })
+})

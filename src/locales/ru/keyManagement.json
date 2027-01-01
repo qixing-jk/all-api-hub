@@ -191,7 +191,10 @@
   },
   "batchSelection": {
     "accountUnavailableReason": "В этой учётной записи нет ключей, поддерживающих пакетные действия.",
-    "currentResultsSelected": "Выбрано в текущих результатах",
+    "currentResultsSelected_one": "Выбран {{count}} ключ в текущих результатах",
+    "currentResultsSelected_few": "Выбрано {{count}} ключа в текущих результатах",
+    "currentResultsSelected_many": "Выбрано {{count}} ключей в текущих результатах",
+    "currentResultsSelected_other": "Выбрано {{count}} ключа в текущих результатах",
     "eligibilityHint": "Пакетные действия выбирают только экспортируемые ключи вывода. Исключаются ключи управления и ключи, полное значение которых недоступно.",
     "helpLabel": "О групповом выборе",
     "outOfFilterHint_one": "{{count}} выбранный ключ вне текущих фильтров, но будет включён в пакетные действия.",

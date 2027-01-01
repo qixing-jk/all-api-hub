@@ -75,6 +75,19 @@ test("keeps bulk selection review and actions usable across widths and themes", 
     .getByPlaceholder("Enter site information or account information to search")
     .fill("Beta")
   await expect(toolbar).toContainText("2 hidden accounts also included.")
+  const hiddenAccountsHint = toolbar.locator(
+    '[data-slot="selection-dock-hint"]',
+  )
+  await expect(hiddenAccountsHint).toHaveAttribute("role", "status")
+  await expect
+    .poll(() =>
+      hiddenAccountsHint.evaluate(
+        (node) =>
+          node.getBoundingClientRect().width <
+          node.parentElement!.getBoundingClientRect().width,
+      ),
+    )
+    .toBe(true)
   await checkSelectionDock(toolbar, extensionDir, "account-hidden")
   for (const theme of ["light", "dark"]) {
     await page.evaluate(

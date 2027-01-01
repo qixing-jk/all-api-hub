@@ -185,7 +185,9 @@
   },
   "batchSelection": {
     "accountUnavailableReason": "Esta cuenta no tiene claves compatibles con acciones por lotes.",
-    "currentResultsSelected": "Seleccionadas en los resultados actuales",
+    "currentResultsSelected_one": "{{count}} clave seleccionada en los resultados actuales",
+    "currentResultsSelected_many": "{{count}} claves seleccionadas en los resultados actuales",
+    "currentResultsSelected_other": "{{count}} claves seleccionadas en los resultados actuales",
     "eligibilityHint": "Las acciones por lotes solo seleccionan claves de inferencia exportables. Se excluyen las claves de administración y aquellas cuyo valor completo no está disponible.",
     "helpLabel": "Acerca de la selección por lotes",
     "outOfFilterHint_one": "{{count}} clave seleccionada está fuera de los filtros actuales, pero se incluirá en las acciones por lotes.",

@@ -173,7 +173,7 @@
   },
   "batchSelection": {
     "accountUnavailableReason": "Tài khoản này không có khóa nào hỗ trợ thao tác hàng loạt.",
-    "currentResultsSelected": "Đã chọn trong kết quả hiện tại",
+    "currentResultsSelected_other": "Đã chọn {{count}} trong kết quả hiện tại",
     "eligibilityHint": "Thao tác hàng loạt chỉ chọn các khóa suy luận có thể xuất. Khóa quản lý và khóa không thể lấy được giá trị đầy đủ sẽ không được chọn.",
     "helpLabel": "Về việc chọn hàng loạt",
     "outOfFilterHint_one": "{{count}} khóa đã chọn nằm ngoài bộ lọc hiện tại nhưng vẫn được bao gồm trong thao tác hàng loạt.",
