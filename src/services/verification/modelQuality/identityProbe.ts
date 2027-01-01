@@ -16,6 +16,7 @@ import {
 import {
   createVerificationProfileFetch,
   createVerificationProfileHeaders,
+  createVerificationScopedHeaderFetch,
   getRawCliTools,
 } from "../aiApiVerification/requestProfiles"
 import { API_TYPES } from "../aiApiVerification/types"
@@ -102,7 +103,12 @@ async function collect(
             requestHeaders,
             retryUnauthorized,
           ).fetch
-        : createHeaderOverrideFetch(requestHeaders)
+        : apiType === API_TYPES.OPENAI_COMPATIBLE
+          ? createVerificationScopedHeaderFetch(
+              target.requestProfile,
+              requestHeaders,
+            )
+          : createHeaderOverrideFetch(requestHeaders)
   const send = createVerificationProfileFetch(diagnostics.observe(transport), {
     ...target,
     requestHeaders,

@@ -282,6 +282,7 @@
       "enhancedLabel": "Simulación CLI mejorada",
       "gemini": "Gemini CLI",
       "hint": "Al seleccionar un cliente se establece su protocolo predeterminado. Puedes cambiarlo manualmente después. Las pruebas simulan las solicitudes de API del cliente sin iniciar una CLI en tu dispositivo.",
+      "opencode": "OpenCode",
       "protocolMismatch": "Difiere del protocolo predeterminado del cliente ({{apiType}}); podría no ser compatible.",
       "shortcutHint": "{{client}} está seleccionado. Ejecuta una prueba o elige otro cliente.",
       "shortcutTooltip": "Prueba la compatibilidad de esta API con clientes CLI"

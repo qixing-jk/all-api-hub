@@ -1,9 +1,63 @@
 import { describe, expect, it, vi } from "vitest"
 
-import { createVerificationProfileFetch } from "~/services/verification/aiApiVerification/requestProfiles"
+import {
+  createVerificationProfileFetch,
+  prepareVerificationProfileHeaders,
+} from "~/services/verification/aiApiVerification/requestProfiles"
 import { API_VERIFICATION_REQUEST_PROFILES } from "~/services/verification/aiApiVerification/types"
 
 describe("request profile transport preservation", () => {
+  it("sends one stable OpenCode session only to OpenCode chat requests", async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(new Response())
+    const requestHeaders = prepareVerificationProfileHeaders(
+      API_VERIFICATION_REQUEST_PROFILES.OpenCode,
+    ).requestHeaders
+    const transport = createVerificationProfileFetch(fetch, {
+      requestProfile: API_VERIFICATION_REQUEST_PROFILES.OpenCode,
+      requestHeaders,
+    })
+    await transport("https://opencode.ai/inference/go/v1/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({ model: "test-model", messages: [] }),
+    })
+    await transport("https://opencode.ai/inference/go/v1/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({ model: "test-model", messages: [] }),
+    })
+
+    const first = fetch.mock.calls[0]![0]
+    const second = fetch.mock.calls[1]![0]
+    const firstSession =
+      first instanceof Request
+        ? first.headers.get("x-opencode-session")
+        : new Headers(fetch.mock.calls[0]![1]?.headers).get(
+            "x-opencode-session",
+          )
+    const secondSession =
+      second instanceof Request
+        ? second.headers.get("x-opencode-session")
+        : new Headers(fetch.mock.calls[1]![1]?.headers).get(
+            "x-opencode-session",
+          )
+    expect(firstSession).toMatch(/^[0-9a-f-]{36}$/i)
+    expect(secondSession).toBe(firstSession)
+
+    await transport("https://gateway.example/v1/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({ model: "test-model", messages: [] }),
+    })
+    const gateway = fetch.mock.calls[2]![0]
+    expect(
+      gateway instanceof Request
+        ? gateway.headers.has("x-opencode-session")
+        : new Headers(fetch.mock.calls[2]![1]?.headers).has(
+            "x-opencode-session",
+          ),
+    ).toBe(false)
+  })
+
   it.each(["Original system", undefined])(
     "preserves Claude string or absent system prompts (%s)",
     async (system) => {

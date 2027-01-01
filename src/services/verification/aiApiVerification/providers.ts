@@ -8,7 +8,10 @@ import { createGoogleSdkAuth } from "~/services/aiApi/google/auth"
 import { toVersionedProtocolMount } from "~/services/aiApi/protocolAddress"
 import { createHeaderOverrideFetch } from "~/services/apiTransport/headerOverrides"
 
-import { createVerificationProfileFetch } from "./requestProfiles"
+import {
+  createVerificationProfileFetch,
+  createVerificationScopedHeaderFetch,
+} from "./requestProfiles"
 import type {
   ApiVerificationApiType,
   ApiVerificationRequestProfile,
@@ -29,6 +32,14 @@ const requireProtocolApiBaseUrl = (
   const mount = toVersionedProtocolMount(apiType, baseUrl)
   if (!mount) throw new Error("Invalid protocol API base URL")
   return mount
+}
+
+/** Scope the OpenCode fingerprint to its own inference host. */
+function createCompatibleRequestFetch(params: CreateModelParams) {
+  return createVerificationScopedHeaderFetch(
+    params.requestProfile,
+    params.requestHeaders,
+  )
 }
 
 /**
@@ -63,7 +74,7 @@ function observeResponse(
 function createCompatibleProvider(params: CreateModelParams) {
   const baseURL = requireProtocolApiBaseUrl(params.apiType, params.baseUrl)
   const apiOrigin = new URL(baseURL).origin
-  const apiFetch = createHeaderOverrideFetch(params.requestHeaders)
+  const apiFetch = createCompatibleRequestFetch(params)
   const publicFetch = createHeaderOverrideFetch()
   return createOpenAICompatible({
     name: "all-api-hub",

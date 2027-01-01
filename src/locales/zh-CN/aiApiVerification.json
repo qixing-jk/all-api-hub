@@ -272,6 +272,7 @@
       "enhancedLabel": "增强 CLI 模拟",
       "gemini": "Gemini CLI",
       "hint": "选择客户端会匹配其默认协议，之后仍可手动修改协议。模拟对应客户端的 API 请求，不会启动本机 CLI。",
+      "opencode": "OpenCode",
       "protocolMismatch": "与客户端默认协议（{{apiType}}）不同，可能不兼容。",
       "shortcutHint": "已选择 {{client}}，你可以直接运行测试，或切换其他客户端。",
       "shortcutTooltip": "测试此 API 对 CLI 客户端的支持情况"

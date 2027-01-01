@@ -24,6 +24,7 @@ import {
   API_TYPES,
   API_VERIFICATION_PROBE_IDS,
   API_VERIFICATION_PROBE_STATUSES,
+  API_VERIFICATION_REQUEST_PROFILES,
 } from "../types"
 import {
   getProbeFailureDetails,
@@ -41,6 +42,7 @@ export type {
 type RunModelsProbeParams = ProbeCredentials & {
   baseUrl: string
   apiType: ApiVerificationApiType
+  requestProfile?: import("../types").ApiVerificationRequestProfile
   abortSignal?: AbortSignal
 }
 
@@ -78,9 +80,16 @@ export async function runModelsProbe(
     const request = {
       baseUrl: normalizedBaseUrl,
       apiKey: params.apiKey,
-      ...(params.requestHeaders
-        ? { requestHeaders: params.requestHeaders }
-        : {}),
+      requestHeaders:
+        params.requestProfile === API_VERIFICATION_REQUEST_PROFILES.OpenCode
+          ? Object.fromEntries(
+              Object.entries(params.requestHeaders ?? {}).filter(
+                ([name]) =>
+                  name.toLowerCase() !== "x-opencode-session" &&
+                  name.toLowerCase() !== "user-agent",
+              ),
+            )
+          : params.requestHeaders,
       abortSignal: params.abortSignal,
     }
 
