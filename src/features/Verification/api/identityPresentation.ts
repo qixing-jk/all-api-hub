@@ -198,15 +198,15 @@ export function getIdentityPresentation(
           model: partialRanking.model,
         })
     : undefined
-  const partialHint = partial
-    ? batch.hasNoncompliant && !batch.hasTransport
-      ? t("verifyDialog.tools.identity.batchNoncompliantHint")
-      : t("verifyDialog.tools.identity.batchPartialHint")
-    : undefined
   const batchSummary = !batch
     ? undefined
     : partial
-      ? partialHint
+      ? batchResult
+        ? t("verifyDialog.tools.identity.batchPartialResultHint", {
+            valid: batch.valid,
+            total: batch.total,
+          })
+        : t("verifyDialog.tools.identity.batchPartialHint")
       : retry
         ? (summary() ?? t("verifyDialog.tools.identity.batchRetryHint"))
         : (summary() ?? t("verifyDialog.tools.identity.batchPassedHint"))
@@ -242,20 +242,11 @@ export function getIdentityPresentation(
     batchSummary: !idle && !running ? batchSummary : undefined,
     // A partial batch shows its usable model result ahead of the count/retry.
     batchResult: !idle && !running ? batchResult : undefined,
-    // A mixed batch needs the reminder that a 200 reply can still be unusable.
-    batchNote: batch?.hasNoncompliant
-      ? t("verifyDialog.tools.identity.batchNoteHttp200")
-      : undefined,
     /** The same limitation shown with an inconclusive verdict. */
     batchHint:
-      batchResult && batch
-        ? t("verifyDialog.tools.identity.batchPartialResultHint", {
-            valid: batch.valid,
-            total: batch.total,
-          })
-        : batch && suspect
-          ? t("verifyDialog.tools.identity.limit")
-          : undefined,
+      batch && suspect && !batchResult
+        ? t("verifyDialog.tools.identity.limit")
+        : undefined,
     status,
     label,
     summary: !idle && !running && !batch ? summary() : undefined,

@@ -76,7 +76,7 @@ export async function expectVerificationResultContract(
       await expect(outcome).toContainText("HTTP 401")
       await expect(outcome).toContainText(message)
     } else {
-      await expect(outcome).toContainText("Valid replies 0 / 3")
+      await expect(outcome).toContainText("Usable replies 0 / 3")
     }
     const first = detail
       .locator("[data-verification-message], [data-verification-request]")

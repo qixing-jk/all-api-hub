@@ -249,7 +249,7 @@ export async function expectSimilarModels(
     ["conflict", digits.conflict, "两种方法指向不同的模型"],
     ["close", digits.close, "候选过于接近"],
     ["invalid", digits.invalid, "变化规律不符"],
-    ["partial", ["1", "2", "3"], "有效回答不足"],
+    ["partial", ["1", "2", "3"], "可用的回复不足"],
   ] as const) {
     stream.replies = [...samples]
     await batch()

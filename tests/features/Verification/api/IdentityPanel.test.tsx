@@ -354,7 +354,7 @@ it("keeps a single failure numbered alongside partial evidence and reports clipb
     ],
   })
   const outcome = screen.getByRole("status")
-  expect(outcome).toHaveTextContent("Valid replies 2 / 3")
+  expect(outcome).toHaveTextContent("Usable replies 2 / 3")
   const evidence = screen.getByRole("button", { name: "View details" })
   expect(outcome).toAppearBefore(evidence)
   expect(evidence).toAppearBefore(
@@ -426,39 +426,34 @@ it("reports 2/3 usable replies as partially complete with a retry beside the cou
   const summary = screen.getByRole("status")
   expect(summary).toHaveAttribute("data-batch-state", "partial")
   expect(summary).toHaveTextContent("Partially complete")
-  expect(summary).toHaveTextContent("Valid replies 2 / 3")
+  expect(summary).toHaveTextContent("Usable replies 2 / 3")
+  // Without a library ranking the batch tells the user what to do next and
+  // keeps the usable replies instead of repeating a generic "partial" line.
   expect(summary).toHaveTextContent(
-    en.verifyDialog.tools.identity.batchNoncompliantHint,
+    en.verifyDialog.tools.identity.batchPartialHint,
   )
   expect(summary).not.toHaveTextContent("Request failed")
-  expect(summary).toHaveTextContent(
-    en.verifyDialog.tools.identity.batchNoteHttp200,
-  )
-  expect(summary).not.toHaveTextContent(/only means the transfer succeeded/)
   // The noncompliant row is labeled and open by default; usable rows stay closed.
   const second = screen.getByRole("region", { name: "Request 2" })
-  expect(second).toHaveTextContent("Not compliant")
+  expect(second).toHaveTextContent("Reply not usable")
   expect(
-    within(second).getByText(/The reply arrived with HTTP 200/),
+    within(second).getByText(/did not meet the requirements/),
   ).toBeVisible()
   expect(within(second).getByRole("button", { expanded: true })).toBeVisible()
   const first = screen.getByRole("region", { name: "Request 1" })
   expect(within(first).getByRole("button", { expanded: false })).toBeVisible()
   // Fingerprint and response IDs stay behind the existing disclosure.
   expect(screen.getByRole("button", { name: "View details" })).toBeVisible()
-  // The row retry and the batch retry are both whole-batch reruns. The
-  // request count is a secondary note, not the action label.
-  const retries = screen.getAllByRole("button", { name: /^Retry/ })
-  expect(retries.length).toBeGreaterThanOrEqual(2)
-  expect(
-    within(summary).getByRole("button", { name: "Retry all" }),
-  ).toHaveAttribute("aria-describedby", expect.stringMatching(/.+/))
-  expect(
-    screen.getAllByText("Resends 3 requests").length,
-  ).toBeGreaterThanOrEqual(2)
-  await userEvent.click(
-    within(summary).getByRole("button", { name: "Retry all" }),
-  )
+  // The batch retry is result-oriented ("fill in the missing replies"); the
+  // failed row keeps its own terse retry. Neither repeats a request count.
+  const batchRetry = within(summary).getByRole("button", {
+    name: "Complete the result",
+  })
+  const rowRetry = within(second).getByRole("button", { name: "Retry" })
+  expect(batchRetry).toBeVisible()
+  expect(rowRetry).toBeVisible()
+  expect(screen.queryByText(/Resends|resends/)).toBeNull()
+  await userEvent.click(batchRetry)
   expect(run).toHaveBeenCalledWith(undefined)
 })
 
@@ -493,7 +488,9 @@ it("shows the usable model result ahead of the batch count for a partial batch",
   expect(summary).toHaveAttribute("data-batch-state", "partial")
   // The model result is the primary line; title and count are secondary.
   expect(summary).toHaveTextContent("Both libraries point to gpt-5.4")
-  expect(summary).toHaveTextContent(/Partially complete · Valid replies 2 \/ 3/)
+  expect(summary).toHaveTextContent(
+    /Partially complete · Usable replies 2 \/ 3/,
+  )
   // The first paragraph is the result, not the batch title.
   expect(summary.querySelector("p")).toHaveTextContent(
     "Both libraries point to gpt-5.4",
@@ -574,7 +571,7 @@ it("keeps the batch title primary when a partial batch has no ranking", async ()
   })
   const summary = screen.getByRole("status")
   expect(summary.querySelector("p")).toHaveTextContent("Partially complete")
-  expect(summary).toHaveTextContent("Valid replies 2 / 3")
+  expect(summary).toHaveTextContent("Usable replies 2 / 3")
 })
 
 it("reports a partial similarity exploration's closest ranking", async () => {
@@ -672,17 +669,15 @@ it("reports no usable reply as needing retry and keeps HTTP 200 replies apart fr
   const summary = screen.getByRole("alert")
   expect(summary).toHaveAttribute("data-batch-state", "retry")
   expect(summary).toHaveTextContent("Needs retry")
-  expect(summary).toHaveTextContent("Valid replies 0 / 3")
+  expect(summary).toHaveTextContent("Usable replies 0 / 3")
   expect(summary).toHaveTextContent(en.verifyDialog.tools.identity.refusedHint)
   expect(screen.getByRole("region", { name: "Request 1" })).toHaveTextContent(
-    "Not compliant",
+    "Reply not usable",
   )
   expect(screen.getByRole("region", { name: "Request 3" })).toHaveTextContent(
     "Transfer failed",
   )
-  await userEvent.click(
-    within(summary).getByRole("button", { name: /Retry all/ }),
-  )
+  await userEvent.click(within(summary).getByRole("button", { name: /Retry/ }))
   expect(run).toHaveBeenCalledTimes(1)
 })
 
@@ -728,7 +723,7 @@ it("classifies an HTTP 200 stream or parse failure as a transfer failure", async
   expect(second).toHaveTextContent(
     en.verifyDialog.tools.identity.transportReason,
   )
-  expect(second).not.toHaveTextContent("Not compliant")
+  expect(second).not.toHaveTextContent("Reply not usable")
 })
 
 it("shows a centered passed state when every sample is usable", async () => {
@@ -744,7 +739,7 @@ it("shows a centered passed state when every sample is usable", async () => {
   expect(summary).toHaveAttribute("data-batch-state", "complete")
   expect(summary).toHaveAttribute("data-tone", "success")
   expect(summary).toHaveTextContent("Passed")
-  expect(summary).toHaveTextContent("Valid replies 3 / 3")
+  expect(summary).toHaveTextContent("Usable replies 3 / 3")
   // A clean batch has no batch retry; the header rerun remains.
   expect(within(summary).queryByRole("button")).toBeNull()
 })
@@ -763,7 +758,7 @@ it("aligns a complete batch's tone with a suspicious verdict instead of showing 
   expect(summary).toHaveAttribute("data-batch-state", "complete")
   expect(summary).toHaveAttribute("data-tone", "warning")
   // The batch still reports its usable count, without claiming a pass.
-  expect(summary).toHaveTextContent("Valid replies 3 / 3")
+  expect(summary).toHaveTextContent("Usable replies 3 / 3")
   expect(summary).not.toHaveTextContent("Passed")
 })
 
@@ -801,10 +796,8 @@ it("describes an under-sampled reply neutrally instead of guessing refusal or tr
   expect(summary).toHaveTextContent("Needs retry")
   expect(summary).not.toHaveTextContent(/refus|truncat|not numeric|cut short/i)
   const first = screen.getByRole("region", { name: "Request 1" })
-  expect(first).toHaveTextContent("Not compliant")
-  expect(
-    within(first).getByText(/did not meet the sampling requirement/),
-  ).toBeVisible()
+  expect(first).toHaveTextContent("Reply not usable")
+  expect(within(first).getByText(/did not meet the requirements/)).toBeVisible()
   expect(first).not.toHaveTextContent(/refus|truncat|not numeric|cut short/i)
 })
 

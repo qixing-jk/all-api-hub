@@ -231,7 +231,7 @@ test("model authenticity is opt-in and ties findings to observed signals", async
       detail.locator(
         '[data-verification-message][data-batch-state="complete"]',
       ),
-    ).toContainText("有效回答 3 / 3")
+    ).toContainText("可用回复 3 / 3")
     const trigger = detail.getByRole("button", { name: "查看详情" })
     await trigger.hover()
     const spacing = await trigger.evaluate((button) => {
@@ -269,7 +269,7 @@ test("model authenticity is opt-in and ties findings to observed signals", async
     for (const [fixture, summary, name] of [
       [digits.conflict, "两种方法指向不同的模型", "conflict"],
       [digits.close, "候选过于接近", "close"],
-      [["1", "2", "3"], "有效回答不足", "partial"],
+      [["1", "2", "3"], "可用的回复不足", "partial"],
       [digits.invalid, "变化规律不符", "invalid"],
     ] as const) {
       responseIds = name === "partial" ? [] : ["model-alias", "model-alias"]
@@ -291,7 +291,7 @@ test("model authenticity is opt-in and ties findings to observed signals", async
         name === "partial" ? "retry" : "complete",
       )
       await expect(batch).toContainText(
-        name === "partial" ? "有效回答 0 / 3" : "有效回答 3 / 3",
+        name === "partial" ? "可用回复 0 / 3" : "可用回复 3 / 3",
       )
       await capture(name)
       if (name === "partial") {
@@ -398,14 +398,14 @@ test("model authenticity is opt-in and ties findings to observed signals", async
     await expect(mixed).toHaveAttribute("data-batch-state", "partial")
     // The usable model result is primary; the batch status and count are secondary.
     await expect(mixed).toContainText("两库均指向 gpt-5.4")
-    await expect(mixed).toContainText("部分完成 · 有效回答 2 / 3")
-    // Retry copy names the action; the request count is a secondary note.
+    await expect(mixed).toContainText("部分完成 · 可用回复 2 / 3")
+    // Retry copy is result-oriented and does not repeat a request count.
     const mixedRetry = mixed.getByRole("button", {
-      name: "重试全部",
+      name: "补齐结果",
       exact: true,
     })
     await expect(mixedRetry).toBeVisible()
-    await expect(mixed).toContainText("会重新发送 3 次请求")
+    await expect(mixed).not.toContainText("会重新发送")
     // The 429 reply is classified as a transfer failure and opens by default.
     const failedRow = detail.getByRole("region", {
       name: "请求 2",
@@ -428,13 +428,13 @@ test("model authenticity is opt-in and ties findings to observed signals", async
     await expect.poll(() => generations).toBe(beforeMixed + 6)
     await expect(mixed).toHaveAttribute("data-batch-state", "partial")
     expect(generations).toBe(beforeMixed + 6)
-    // The row retry also reruns the whole batch, with the same secondary note.
+    // The row retry also reruns the whole batch, without a repeated count note.
     const rowRetry = failedRow.getByRole("button", {
       name: "重试",
       exact: true,
     })
     await expect(rowRetry).toBeVisible()
-    await expect(failedRow).toContainText("会重新发送 3 次请求")
+    await expect(failedRow).not.toContainText("会重新发送")
     await rowRetry.click()
     await expect.poll(() => generations).toBe(beforeMixed + 9)
     await expect(mixed).toHaveAttribute("data-batch-state", "partial")

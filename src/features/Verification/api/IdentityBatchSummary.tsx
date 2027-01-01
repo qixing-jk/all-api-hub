@@ -1,5 +1,4 @@
 import { RefreshCw } from "lucide-react"
-import { useId } from "react"
 
 import { Button } from "~/components/ui"
 import {
@@ -44,7 +43,6 @@ export function IdentityBatchSummary({
   count,
   result,
   summary,
-  note,
   hint,
   verdictTone,
   retry,
@@ -55,20 +53,17 @@ export function IdentityBatchSummary({
   /** The usable model result shown ahead of the batch status, when present. */
   result?: string
   summary?: string
-  note?: string
   /** Additional limitation text shown under the conclusion. */
   hint?: string
   /** The verdict's own tone, overriding the batch state when they differ. */
   verdictTone?: FeedbackTone
   retry?: {
+    /** The clear action only; billing details stay with the rail's run action. */
     label: string
-    /** Secondary explanation, e.g. how many requests a retry resends. */
-    note?: string
     onRetry: () => void
     disabled: boolean
   }
 }) {
-  const retryNoteId = useId()
   // A partial or retried batch always keeps its state tone; a complete batch
   // adopts the verdict tone (warning for suspicious, neutral for inconclusive).
   const tone =
@@ -127,27 +122,18 @@ export function IdentityBatchSummary({
         <p className="max-w-[60ch] text-xs text-muted-foreground">{hint}</p>
       ) : null}
       {retry ? (
-        <div className="mt-density-1 flex flex-wrap items-center justify-center gap-x-density-2 gap-y-density-1">
-          <Button
-            type="button"
-            size="sm"
-            leftIcon={<RefreshCw aria-hidden="true" className="size-3.5" />}
-            disabled={retry.disabled}
-            onClick={retry.onRetry}
-            title={retry.note}
-            aria-describedby={retry.note ? retryNoteId : undefined}
-            data-batch-retry=""
-          >
-            {retry.label}
-          </Button>
-          {retry.note ? (
-            <span id={retryNoteId} className="text-xs text-muted-foreground">
-              {retry.note}
-            </span>
-          ) : null}
-        </div>
+        <Button
+          type="button"
+          size="sm"
+          className="mt-density-1"
+          leftIcon={<RefreshCw aria-hidden="true" className="size-3.5" />}
+          disabled={retry.disabled}
+          onClick={retry.onRetry}
+          data-batch-retry=""
+        >
+          {retry.label}
+        </Button>
       ) : null}
-      {note ? <p className="text-xs text-muted-foreground">{note}</p> : null}
     </div>
   )
 }
