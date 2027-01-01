@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { SITE_TYPES } from "~/constants/siteType"
 import { createModelPricingQueryKey } from "~/features/ModelList/catalog/modelDataQueryPolicy"
 import { MODEL_LIST_QUERY_KEYS } from "~/features/ModelList/catalog/modelDataStates"
+import { MODEL_LIST_DATA_ERROR_CODES } from "~/services/modelCatalog/errors"
 import {
   createModelPricingCacheKey,
   loadAccountCatalogModelSource,
@@ -24,10 +25,12 @@ vi.mock("~/services/models/modelPricingCache", () => ({
 
 describe("account catalog loader", () => {
   it("rejects account catalog loading when no supported source route exists", async () => {
-    const account = buildDisplaySiteData({ siteType: SITE_TYPES.VO_API })
+    const account = buildDisplaySiteData({ siteType: SITE_TYPES.VO_API_V2 })
     await expect(
       loadAccountCatalogModelSource({ account, modelId: "gpt-4o" }),
-    ).rejects.toMatchObject({ code: expect.any(String) })
+    ).rejects.toMatchObject({
+      code: MODEL_LIST_DATA_ERROR_CODES.UNSUPPORTED_SOURCE,
+    })
   })
 
   it("loads only a requested model through the model-scoped pricing capability", async () => {

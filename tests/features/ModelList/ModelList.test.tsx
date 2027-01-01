@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { Storage } from "@plasmohq/storage"
 
+import { NotificationMessage } from "~/components/toast/NotificationMessage"
 import { MODEL_LIST_ACCOUNT_ERROR_TYPES } from "~/features/ModelList/catalog/modelDataStates"
 import {
   ALL_ACCOUNTS_SOURCE_VALUE,
@@ -1017,63 +1018,123 @@ describe("ModelList", () => {
     }
   })
 
-  it.each([false, true])(
-    "restores a removed favorite with undo (retry=%s)",
-    async (retry) => {
-      const user = userEvent.setup()
-      await modelListWorkbench.saveFavorite({
-        id: "gpt-test",
-        name: "GPT Test",
+  it("restores a removed favorite with undo", async () => {
+    const user = userEvent.setup()
+    await modelListWorkbench.saveFavorite({
+      id: "gpt-test",
+      name: "GPT Test",
+    })
+    const model = withKnownGroupContexts({
+      model: { model_name: "gpt-test" },
+      source: ACCOUNT_SOURCE,
+      calculatedPrice: {},
+    })
+    mockUseModelListData.mockReturnValue({
+      ...createModelListData(),
+      favoriteModels: [model],
+      favoriteRefreshModels: [model],
+    })
+    const addFavorites = vi.spyOn(modelListWorkbench, "addFavorites")
+    try {
+      render(<ModelList />)
+      await user.click(
+        await screen.findByRole("button", { name: /Favorite models/ }),
+      )
+      await user.click(screen.getByRole("button", { name: "More" }))
+      await user.click(
+        screen.getByRole("menuitem", { name: "Remove from favorites" }),
+      )
+      await waitFor(async () =>
+        expect((await modelListWorkbench.read()).favorites).toEqual([]),
+      )
+      const notificationOptions = toastInfoMock.mock.calls.at(-1)?.[1] as
+        { action?: { onClick?: () => void | Promise<void> } } | undefined
+      await act(async () => {
+        await notificationOptions?.action?.onClick?.()
       })
-      const model = withKnownGroupContexts({
-        model: { model_name: "gpt-test" },
-        source: ACCOUNT_SOURCE,
-        calculatedPrice: {},
-      })
-      mockUseModelListData.mockReturnValue({
-        ...createModelListData(),
-        favoriteModels: [model],
-        favoriteRefreshModels: [model],
-      })
-      const addFavorites = vi.spyOn(modelListWorkbench, "addFavorites")
-      try {
-        render(<ModelList />)
-        await user.click(
-          await screen.findByRole("button", { name: /Favorite models/ }),
-        )
-        await user.click(screen.getByRole("button", { name: "More" }))
-        await user.click(
-          screen.getByRole("menuitem", { name: "Remove from favorites" }),
-        )
-        await waitFor(async () =>
-          expect((await modelListWorkbench.read()).favorites).toEqual([]),
-        )
-        const notificationOptions = toastInfoMock.mock.calls.at(-1)?.[1] as
-          { action?: { onClick?: () => void | Promise<void> } } | undefined
-        if (retry) {
-          addFavorites.mockRejectedValueOnce(new Error("storage unavailable"))
-          await act(async () => {
-            await notificationOptions?.action?.onClick?.()
-          })
-          expect(toastErrorMock).toHaveBeenCalledWith(
-            modelListResource.favorites.saveFailed,
-          )
-          expect((await modelListWorkbench.read()).favorites).toEqual([])
-        }
-        await act(async () => {
-          await notificationOptions?.action?.onClick?.()
-        })
-        await waitFor(async () =>
-          expect((await modelListWorkbench.read()).favorites).toEqual([
-            { id: "gpt-test", name: "GPT Test" },
-          ]),
-        )
-      } finally {
-        addFavorites.mockRestore()
-        await modelListWorkbench.removeFavorite("gpt-test")
-      }
-    },
-  )
+      await waitFor(async () =>
+        expect((await modelListWorkbench.read()).favorites).toEqual([
+          { id: "gpt-test", name: "GPT Test" },
+        ]),
+      )
+    } finally {
+      addFavorites.mockRestore()
+      await modelListWorkbench.removeFavorite("gpt-test")
+    }
+  })
+
+  it("keeps the undo toast available after restore failure and dismisses after retry", async () => {
+    const user = userEvent.setup()
+    await modelListWorkbench.saveFavorite({
+      id: "gpt-test",
+      name: "GPT Test",
+    })
+    const model = withKnownGroupContexts({
+      model: { model_name: "gpt-test" },
+      source: ACCOUNT_SOURCE,
+      calculatedPrice: {},
+    })
+    mockUseModelListData.mockReturnValue({
+      ...createModelListData(),
+      favoriteModels: [model],
+      favoriteRefreshModels: [model],
+    })
+    const addFavorites = vi.spyOn(modelListWorkbench, "addFavorites")
+    const onDismiss = vi.fn()
+    try {
+      render(<ModelList />)
+      await user.click(
+        await screen.findByRole("button", { name: /Favorite models/ }),
+      )
+      await user.click(screen.getByRole("button", { name: "More" }))
+      await user.click(
+        screen.getByRole("menuitem", { name: "Remove from favorites" }),
+      )
+      await waitFor(async () =>
+        expect((await modelListWorkbench.read()).favorites).toEqual([]),
+      )
+
+      const notificationOptions = toastInfoMock.mock.calls.at(-1)?.[1] as
+        | {
+            action?: {
+              label: string
+              onClick: () => void | Promise<void>
+            }
+          }
+        | undefined
+      const action = notificationOptions?.action
+      if (!action) throw new Error("Favorite removal did not include undo")
+      render(
+        <NotificationMessage
+          message="Favorite removed"
+          action={action}
+          onDismiss={onDismiss}
+        />,
+      )
+
+      addFavorites.mockRejectedValueOnce(new Error("storage unavailable"))
+      await user.click(screen.getByRole("button", { name: action.label }))
+      await waitFor(() =>
+        expect(toastErrorMock).toHaveBeenCalledWith(
+          modelListResource.favorites.saveFailed,
+        ),
+      )
+      expect((await modelListWorkbench.read()).favorites).toEqual([])
+      expect(onDismiss).not.toHaveBeenCalled()
+      expect(screen.getByRole("button", { name: action.label })).toBeEnabled()
+
+      await user.click(screen.getByRole("button", { name: action.label }))
+      await waitFor(async () =>
+        expect((await modelListWorkbench.read()).favorites).toEqual([
+          { id: "gpt-test", name: "GPT Test" },
+        ]),
+      )
+      await waitFor(() => expect(onDismiss).toHaveBeenCalledOnce())
+    } finally {
+      addFavorites.mockRestore()
+      await modelListWorkbench.removeFavorite("gpt-test")
+    }
+  })
 
   it("saves a summary from completed favorite test outcomes", async () => {
     const user = userEvent.setup()

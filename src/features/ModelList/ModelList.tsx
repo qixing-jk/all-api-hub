@@ -1057,9 +1057,13 @@ export default function ModelList(props: {
               action: {
                 label: t("favorites.undo"),
                 onClick: async () => {
-                  if (await workbench.addFavorites([favorite]))
+                  if (await workbench.addFavorites([favorite])) {
                     revealFavorite(favorite.id)
-                  else toast.error(t("favorites.saveFailed"))
+                    return
+                  }
+                  const errorMessage = t("favorites.saveFailed")
+                  toast.error(errorMessage)
+                  throw new Error(errorMessage)
                 },
               },
             })
