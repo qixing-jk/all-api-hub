@@ -91,10 +91,7 @@ const evidenceMode = (process.env.AAH_AUTO_GROUP_EVIDENCE_MODE ??
   "fixed") as EvidenceMode
 
 for (const scenario of scenarios) {
-  if (
-    "evidenceModes" in scenario &&
-    !scenario.evidenceModes.includes(evidenceMode)
-  )
+  if (scenario.evidenceModes && !scenario.evidenceModes.includes(evidenceMode))
     continue
 
   test(`auto-group model keys ${scenario.id}`, async ({
@@ -161,7 +158,7 @@ for (const scenario of scenarios) {
             ? auto.name
             : scenario.label
     const expectedCandidateCount =
-      "expectedOptionNamesByMode" in scenario
+      scenario.expectedOptionNamesByMode !== undefined
         ? scenario.expectedOptionNamesByMode[
             evidenceMode === "s3" ? "s3" : "fixed"
           ].length
@@ -184,7 +181,10 @@ for (const scenario of scenarios) {
       ],
     })
     const select = dialog.getByRole("combobox", { name: "Compatible key" })
-    if ("expectedOptionNamesByMode" in scenario) {
+    if (
+      scenario.expectedOptionNamesByMode !== undefined &&
+      scenario.expectedSecretByMode !== undefined
+    ) {
       const comparisonMode = evidenceMode === "s3" ? "s3" : "fixed"
       const expectedOptionNames =
         scenario.expectedOptionNamesByMode[comparisonMode]
@@ -196,8 +196,8 @@ for (const scenario of scenarios) {
       const observedOptions = (await options.allTextContents()).map((text) =>
         text.trim(),
       )
-      const observedOptionNames = observedOptions.map((text) =>
-        text.split(" · ")[0].trim(),
+      const observedOptionNames = observedOptions.map(
+        (text) => text.split(" · ")[0]?.trim() ?? "",
       )
       const screenshotDirectory =
         process.env.AAH_AUTO_GROUP_EVIDENCE_CAPTURE_DIR
@@ -210,6 +210,9 @@ for (const scenario of scenarios) {
       }
       expect(observedOptionNames).toEqual(expectedOptionNames)
       const firstOptionName = expectedOptionNames[0]
+      if (!firstOptionName) {
+        throw new Error(`No expected key options for ${scenario.id}`)
+      }
       await options.first().click()
       await expect(select).toContainText(firstOptionName)
       const expectedSecret = scenario.expectedSecretByMode[comparisonMode]
