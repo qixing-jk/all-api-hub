@@ -732,7 +732,7 @@ describe("AccountKeyResourceListItem", () => {
     expect(screen.getByText("sk-o••••••mple")).toBeVisible()
     expect(screen.getByText("Example account")).toBeVisible()
     expect(screen.getByText("Example workspace")).toBeVisible()
-    expect(screen.getByText(/-USD\s*2/)).toBeVisible()
+    expect(screen.queryByRole("progressbar")).toBeNull()
     expect(
       screen.getByTestId(KEY_MANAGEMENT_TEST_IDS.keyResourceSecretDisplay),
     ).toBeVisible()
@@ -781,6 +781,11 @@ describe("AccountKeyResourceListItem", () => {
         name: "keyManagement:actions.detailsFor",
       }),
     )
+    expect(
+      screen.getByRole("group", {
+        name: "keyManagement:openRouter.list.details.limit",
+      }),
+    ).toHaveTextContent("USD 20")
     await user.click(
       screen.getByRole("button", {
         name: "keyManagement:native.actions.edit",
@@ -873,7 +878,7 @@ describe("AccountKeyResourceListItem", () => {
       { withUserPreferencesProvider: false, withThemeProvider: false },
     )
 
-    expect(screen.getAllByText("common:labels.notAvailable")).toHaveLength(2)
+    expect(screen.getAllByText("common:labels.notAvailable")).toHaveLength(1)
     expect(
       screen.queryByText("keyManagement:openRouter.list.values.unlimited"),
     ).toBeNull()
@@ -1294,7 +1299,7 @@ describe("AccountKeyResourceListItem", () => {
 
     expect(
       screen.getAllByText("keyManagement:openRouter.list.details.limit"),
-    ).toHaveLength(1)
+    ).toHaveLength(2)
     expect(screen.getAllByText(row.facts.displayName)).toHaveLength(1)
   })
 

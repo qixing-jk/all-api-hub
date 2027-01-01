@@ -44,6 +44,7 @@ import {
   ACCOUNT_KEY_RESTRICTION_ROLES,
   type AccountKeyResourceStatus,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
+import { RESOURCE_DISPLAY_FACT_KINDS } from "~/services/apiAdapters/contracts/resourceNative"
 import { createPointsKeyEditor } from "~/services/apiAdapters/newApi/keys/qulinkEditor"
 import {
   POINTS_KEY_FIELDS,
@@ -120,9 +121,10 @@ it("uses native account-key facts for NofxOne instead of hiding its group and po
     NOFXONE_KEY_FIELDS.Quota,
   ])
   expect(card.summaryFacts[1]).toMatchObject({
-    layout: KEY_RESOURCE_FACT_LAYOUTS.Wide,
+    budget: { limitState: BUDGET_LIMIT_STATES.Unconfigured },
   })
-  expect(card.detailFacts).toEqual([])
+  expect(card.summaryFacts[1]).not.toHaveProperty("layout")
+  expect(card.detailFacts.map((f) => f.id)).toEqual([NOFXONE_KEY_FIELDS.Quota])
   const withLimit = getAccountKeyResourceCardAdapter(
     SITE_TYPES.NOFXONE,
   ).buildPresentation(
@@ -167,11 +169,12 @@ it("uses native account-key facts for NofxOne instead of hiding its group and po
     NOFXONE_KEY_FIELDS.Quota,
   ])
   expect(withLimit.detailFacts.map((f) => f.id)).toEqual([
+    NOFXONE_KEY_FIELDS.Quota,
     NOFXONE_KEY_FIELDS.FiveHours,
     NOFXONE_KEY_FIELDS.Day,
     NOFXONE_KEY_FIELDS.Week,
   ])
-  expect(withLimit.detailFacts.map((f) => f.label)).toEqual([
+  expect(withLimit.detailFacts.slice(1).map((f) => f.label)).toEqual([
     "keyManagement:financial.period.5h",
     "keyManagement:financial.period.day",
     "keyManagement:financial.period.week",
@@ -184,6 +187,110 @@ it("uses native account-key facts for NofxOne instead of hiding its group and po
     label: "keyManagement:keyDetails.group",
     value: "GPT group",
   })
+
+  const incompleteWithoutBudget = getAccountKeyResourceCardAdapter(
+    SITE_TYPES.NOFXONE,
+  ).buildPresentation(
+    {
+      ...row,
+      facts: {
+        ...row.facts,
+        detailAvailability: undefined,
+        displayFacts: [],
+        fields: [
+          {
+            fieldId: NOFXONE_KEY_FIELDS.Quota,
+            kind: RESOURCE_DISPLAY_FACT_KINDS.Text,
+            value: "quota unavailable",
+          },
+        ],
+      },
+    },
+    t,
+    { hasAssociatedSecret: false },
+  )
+  expect(incompleteWithoutBudget.summaryFacts).toContainEqual(
+    expect.objectContaining({
+      id: NOFXONE_KEY_FIELDS.Quota,
+      value: "quota unavailable",
+    }),
+  )
+  expect(
+    incompleteWithoutBudget.summaryFacts.find(
+      (fact) => fact.id === NOFXONE_KEY_FIELDS.Quota,
+    ),
+  ).not.toHaveProperty("preserveExactBudgetSummary")
+
+  const differentBudget = keyBudgetFact(
+    {
+      accountId: "user-1",
+      siteType: SITE_TYPES.NOFXONE,
+      scopeKey: "account",
+      resourceId: "1",
+    },
+    { authority: "https://fixture.example", observedAt: 1 },
+    {
+      fieldId: NOFXONE_KEY_FIELDS.Day,
+      operation: "fixture",
+      asset: NOFXONE_POINTS_ASSET,
+      limitState: BUDGET_LIMIT_STATES.Finite,
+      limit: "12",
+      window: { kind: BUDGET_WINDOW_KINDS.Unknown, period: BUDGET_PERIODS.Day },
+    },
+  )
+  const differentBudgetCard = getAccountKeyResourceCardAdapter(
+    SITE_TYPES.NOFXONE,
+  ).buildPresentation(
+    {
+      ...row,
+      facts: {
+        ...row.facts,
+        detailAvailability: undefined,
+        displayFacts: [differentBudget],
+        fields: [],
+      },
+    },
+    t,
+    { hasAssociatedSecret: false },
+  )
+  expect(differentBudgetCard.summaryFacts[0]).toMatchObject({
+    id: NOFXONE_KEY_FIELDS.Day,
+    budget: expect.anything(),
+  })
+  expect(differentBudgetCard.summaryFacts[0]).not.toHaveProperty(
+    "preserveExactBudgetSummary",
+  )
+
+  const genericBudgetCard = getAccountKeyResourceCardAdapter(
+    SITE_TYPES.NEW_API,
+  ).buildPresentation(
+    {
+      ...row,
+      facts: {
+        ...row.facts,
+        ref: { ...row.facts.ref, siteType: SITE_TYPES.NEW_API },
+        detailAvailability: undefined,
+        displayFacts: [
+          fixtureBudget({
+            fieldId: "generic",
+            asset: { kind: ASSET_KINDS.Currency, code: CURRENCIES.USD },
+            limitState: BUDGET_LIMIT_STATES.Finite,
+            limit: 12,
+          }),
+        ],
+        fields: [],
+      },
+    },
+    t,
+    { hasAssociatedSecret: false },
+  )
+  expect(genericBudgetCard.summaryFacts[0]).toMatchObject({
+    id: "generic",
+    budget: expect.anything(),
+  })
+  expect(genericBudgetCard.summaryFacts[0]).not.toHaveProperty(
+    "preserveExactBudgetSummary",
+  )
 })
 
 it("renders a localized budget period from the extracted application resources", async () => {

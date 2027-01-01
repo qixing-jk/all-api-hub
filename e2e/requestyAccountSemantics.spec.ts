@@ -113,8 +113,8 @@ test("Requesty shows monetary balance and only implemented key creation options"
   await expect(keyRow).toContainText("Monthly API key")
   await expect(keyRow).toContainText("Monthly limit (USD)")
   await expect(keyRow).toContainText(/Remaining\s*N\/A/)
-  await expect(keyRow).toContainText(/Used\s*USD\s*4\.00/)
-  await expect(keyRow).toContainText(/Limit\s*USD\s*10\.00/)
+  await expect(keyRow).toContainText(/Used\s*USD\s*4(?![\d.])/)
+  await expect(keyRow).toContainText(/Limit\s*USD\s*10(?![\d.])/)
   await expect(
     keyRow.getByRole("button", { name: "Edit key", exact: true }),
   ).toBeEnabled()

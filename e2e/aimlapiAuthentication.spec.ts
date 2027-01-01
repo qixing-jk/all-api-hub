@@ -669,31 +669,29 @@ test("AIMLAPI budget details preserve unknown and independently reported counter
   await expect(rows).toHaveCount(4)
   for (const record of records) {
     const row = rows.filter({ hasText: record.name })
-    await expect(row.locator("dl").filter({ hasText: "Limit" })).toContainText(
-      /Limit\s*USD\s*9\.00/,
-    )
+    await expect(row).toContainText(/USD\s*9(?:\.00)?(?![\d.])/)
     await expect(row).toContainText("Monthly")
   }
-  const unknown = rows.filter({ hasText: "Unknown counters" })
-  const unknownBudget = unknown.locator("dl").filter({ hasText: "Limit" })
-  await expect(unknownBudget).toContainText(/Remaining\s*N\/A/)
-  await expect(unknownBudget).not.toContainText("Used")
-  const knownSpend = rows.filter({ hasText: "Known spend" })
-  const spendBudget = knownSpend.locator("dl").filter({ hasText: "Limit" })
-  await expect(spendBudget).toContainText(/Used\s*USD\s*2\.00/)
-  await expect(spendBudget).toContainText(/Remaining\s*N\/A/)
-  const knownRemaining = rows.filter({ hasText: "Known remaining" })
-  const remainingBudget = knownRemaining
-    .locator("dl")
-    .filter({ hasText: "Limit" })
-  await expect(remainingBudget).toContainText(/Remaining\s*USD\s*3\.00/)
-  await expect(remainingBudget).not.toContainText("Used")
+  for (const record of records) {
+    const row = rows.filter({ hasText: record.name })
+    await row.getByRole("button", { name: /View details/ }).click()
+    const budget = row.getByRole("region")
+    await expect(budget).toContainText(/Limit\s*USD\s*9(?:\.00)?(?![\d.])/)
+    if (record.limit.spent_usd === undefined)
+      await expect(budget).toContainText(/Used\s*N\/A/)
+    else await expect(budget).toContainText(/Used\s*USD\s*2(?:\.00)?(?![\d.])/)
+    if (record.limit.remaining_usd === undefined)
+      await expect(budget).toContainText(/Remaining\s*N\/A/)
+    else
+      await expect(budget).toContainText(
+        /Remaining\s*USD\s*3(?:\.00)?(?![\d.])/,
+      )
+  }
   const reported = rows.filter({ hasText: "Reported counters" })
-  const reportedBudget = reported.locator("dl").filter({ hasText: "Limit" })
-  await expect(reportedBudget).toContainText(/Used\s*USD\s*2\.00/)
-  await expect(reportedBudget).toContainText(/Remaining\s*USD\s*3\.00/)
-  await expect(reported).toContainText("Resets")
+  await expect(reported.getByRole("region")).toContainText("Resets")
   await expect(reported).not.toContainText("Rolling window")
+  const unknown = rows.filter({ hasText: "Unknown counters" })
+  const knownRemaining = rows.filter({ hasText: "Known remaining" })
   await unknown.screenshot({
     path: testInfo.outputPath("unknown-budget.png"),
     animations: "disabled",

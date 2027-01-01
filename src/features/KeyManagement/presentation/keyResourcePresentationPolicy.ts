@@ -66,6 +66,8 @@ type PresentationPolicy = {
   readonly createUnavailableReason?: (t: TFunction) => string
   /** Ordered, self-contained facts for complete inventories with separate window details. */
   readonly summaryFactIds?: readonly string[]
+  /** Exact values must remain visible when a provider's reported precision is meaningful. */
+  readonly exactBudgetSummaryFactIds?: readonly string[]
   readonly factLabels?: Readonly<Record<string, (t: TFunction) => string>>
   readonly editor: (typeof KEY_RESOURCE_EDITOR_KINDS)[keyof typeof KEY_RESOURCE_EDITOR_KINDS]
   readonly card: (typeof KEY_RESOURCE_CARD_KINDS)[keyof typeof KEY_RESOURCE_CARD_KINDS]
@@ -263,6 +265,7 @@ const policies = {
   [families.Nofxone]: {
     ...native,
     summaryFactIds: [nofxoneFields.Expiry, "createdAt", nofxoneFields.Quota],
+    exactBudgetSummaryFactIds: [nofxoneFields.Quota],
     createUnavailableReason: (t) =>
       t("keyManagement:native.editor.nofxone.createUnavailable"),
     editor: KEY_RESOURCE_EDITOR_KINDS.Empty,

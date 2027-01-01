@@ -156,8 +156,8 @@ test("Router Park preserves native balances, site-day reports and finite key bud
   const keyRows = page.getByTestId(keys.nativeKeyRow)
   await expect(keyRows).toHaveCount(2)
   const finite = keyRows.filter({ hasText: "Finite fixture" })
-  await expect(finite).toContainText(/Limit\s*USD\s*25\.00/)
-  await expect(finite).toContainText(/Used\s*USD\s*3\.00/)
+  await expect(finite).toContainText(/Limit\s*USD\s*25(?![\d.])/)
+  await expect(finite).toContainText(/Used\s*USD\s*3(?![\d.])/)
   await expect(finite).toContainText(/Remaining\s*N\/A/)
   await expect(keyRows.filter({ hasText: "Unlimited fixture" })).toContainText(
     "Unlimited",
