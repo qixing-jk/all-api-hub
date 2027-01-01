@@ -784,6 +784,8 @@ describe("Flowbee check-in dialog ALTCHA proof capture", () => {
     mountDelayMs?: number
     closeDialogOnNativeVerify?: boolean
     preVerified?: boolean
+    closeDialogOnSilentComplete?: boolean
+    emitVerifiedWithoutTokenOnMount?: boolean
   }) {
     const order = options?.order ?? "dom-before-event"
     const nativeOnVerify = vi.fn()
@@ -863,6 +865,8 @@ describe("Flowbee check-in dialog ALTCHA proof capture", () => {
           } else {
             hidden.value = payload
             panel.dataset.state = "verified"
+            if (options?.closeDialogOnSilentComplete)
+              setTimeout(() => dialog.remove(), 0)
           }
         }
 
@@ -890,6 +894,14 @@ describe("Flowbee check-in dialog ALTCHA proof capture", () => {
         })
         retryAction = () => runVerify("flowbee-dialog-retry-proof")
         container.replaceChildren(widget)
+        if (options?.emitVerifiedWithoutTokenOnMount) {
+          panel.dataset.state = "verified"
+          widget.dispatchEvent(
+            new CustomEvent("statechange", {
+              detail: { state: "verified" },
+            }),
+          )
+        }
       }, options?.mountDelayMs ?? 150)
     })
 
@@ -1083,6 +1095,77 @@ describe("Flowbee check-in dialog ALTCHA proof capture", () => {
       expect.objectContaining({
         status: "token_obtained",
         token: "flowbee-dialog-proof",
+      }),
+    )
+  })
+
+  it("uses the current page URL when identity verification is enabled without an explicit URL", async () => {
+    const fixture = installFlowbeeCheckInDialog()
+    const response = waitForDialogProof({ omitUrl: true })
+    await vi.advanceTimersByTimeAsync(1_500)
+    expect(fixture.getOpenCount()).toBe(1)
+    expect(verifyAccountBrowserIdentity).toHaveBeenCalledWith({
+      siteType: SITE_TYPES.NEW_API,
+      url: location.href,
+      fresh: true,
+    })
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "token_obtained" }),
+    )
+  })
+
+  it("returns manual-required when the dialog ALTCHA errors and reminders are disabled", async () => {
+    vi.mocked(sendRuntimeMessage).mockResolvedValue({ presented: false })
+    const fixture = installFlowbeeCheckInDialog({ errorFirst: true })
+    const response = waitForDialogProof({ allowManualVerification: false })
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(fixture.nativeOnExpire).toHaveBeenCalledOnce()
+    expect(sendRuntimeMessage).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: RuntimeActionIds.TurnstileRequestUserAssist,
+      }),
+    )
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: "altcha",
+        token: null,
+        status: "manual_required",
+      }),
+    )
+  })
+
+  it("reports native submission when a silently verified dialog closes before readback", async () => {
+    const fixture = installFlowbeeCheckInDialog({
+      order: "silent-dom-only",
+      closeDialogOnSilentComplete: true,
+    })
+    const response = waitForDialogProof()
+    await vi.advanceTimersByTimeAsync(1_500)
+    expect(fixture.getOpenCount()).toBe(1)
+    expect(fixture.nativeOnVerify).not.toHaveBeenCalled()
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: "altcha",
+        token: null,
+        status: "timeout",
+        nativeSubmitted: true,
+      }),
+    )
+  })
+
+  it("reports native submission immediately when verification completes before dialog appearance settles", async () => {
+    const fixture = installFlowbeeCheckInDialog({
+      emitVerifiedWithoutTokenOnMount: true,
+    })
+    const response = waitForDialogProof()
+    await vi.advanceTimersByTimeAsync(1_500)
+    expect(fixture.getOpenCount()).toBe(1)
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: "altcha",
+        token: null,
+        status: "timeout",
+        nativeSubmitted: true,
       }),
     )
   })

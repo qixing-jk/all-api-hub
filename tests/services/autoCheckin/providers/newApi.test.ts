@@ -5781,18 +5781,28 @@ describe("newApiProvider", () => {
         pageUrl: "https://flowbee.top/invite",
         rejectRemember: false,
         shouldRemember: true,
+        withoutAccountId: false,
       },
       {
         label: "continues when page remembrance fails",
         pageUrl: "https://flowbee.top/invite",
         rejectRemember: true,
         shouldRemember: true,
+        withoutAccountId: false,
       },
       {
         label: "ignores a malformed verified page URL",
         pageUrl: "https://[",
         rejectRemember: false,
         shouldRemember: false,
+        withoutAccountId: false,
+      },
+      {
+        label: "omits expected identity when the saved account has no id",
+        pageUrl: "https://flowbee.top/invite",
+        rejectRemember: false,
+        shouldRemember: true,
+        withoutAccountId: true,
       },
     ])("replays Flowbee ALTCHA proof and $label", async (pageCase) => {
       const today = formatLocalDayKey()
@@ -5807,6 +5817,11 @@ describe("newApiProvider", () => {
       const flowbeeAccount = {
         ...mockAccount,
         site_url: "https://flowbee.top",
+        ...(pageCase.withoutAccountId
+          ? {
+              account_info: { ...mockAccount.account_info, id: "" },
+            }
+          : {}),
       }
       vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
         success: false,
@@ -5859,7 +5874,9 @@ describe("newApiProvider", () => {
           allowSignInCap: true,
           allowDialogAltcha: true,
           discoverCheckInPage: true,
-          expectedUserId: String(flowbeeAccount.account_info.id),
+          ...(pageCase.withoutAccountId
+            ? {}
+            : { expectedUserId: String(flowbeeAccount.account_info.id) }),
           turnstilePreTrigger: {
             kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton,
           },
@@ -5962,6 +5979,51 @@ describe("newApiProvider", () => {
         flowbeeAccount,
         "https://flowbee.top/invite",
       )
+    })
+
+    it("returns the final status observation after nativeSubmitted readback reaches its deadline", async () => {
+      vi.useFakeTimers()
+      onTestFinished(() => {
+        vi.useRealTimers()
+      })
+      const flowbeeAccount = {
+        ...mockAccount,
+        site_url: "https://flowbee.top",
+      }
+      const notCheckedIn = {
+        enabled: true,
+        stats: { checked_in_today: false, records: [] },
+      }
+      vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
+        success: false,
+        message: "ALTCHA verification failed",
+        data: null,
+      })
+      vi.mocked(newApiFamilyRequests.data).mockResolvedValue(notCheckedIn)
+      vi.mocked(tempWindowTurnstileFetch).mockResolvedValueOnce({
+        success: false,
+        error: "Turnstile token unavailable",
+        pageUrl: "https://flowbee.top/invite",
+        turnstile: {
+          provider: PAGE_VERIFICATION_PROVIDERS.Altcha,
+          status: TEMP_WINDOW_TURNSTILE_STATUSES.Timeout,
+          hasTurnstile: false,
+          nativeSubmitted: true,
+        },
+      })
+
+      const pendingResult = checkInForTest(flowbeeAccount)
+      await vi.runAllTimersAsync()
+      const result = await pendingResult
+
+      expect(
+        vi.mocked(newApiFamilyRequests.data).mock.calls.length,
+      ).toBeGreaterThan(8)
+      expect(result).toMatchObject({
+        status: "failed",
+        confirmation: { kind: "observed" },
+      })
+      expect(tempWindowTurnstileFetch).toHaveBeenCalledOnce()
     })
 
     it("does not overwrite nativePageHint with /sign-in when Flowbee borrows sign-in ALTCHA proof", async () => {
