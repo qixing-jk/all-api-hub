@@ -17,7 +17,7 @@
     "viewSource": "View site announcement"
   },
   "badges": {
-    "historicalCache": "Cached from a failed check",
+    "historicalCache": "Cached; latest check failed",
     "notified": "Notified",
     "unread": "Unread"
   },

@@ -17,7 +17,7 @@
     "viewSource": "Website-Ankündigung anzeigen"
   },
   "badges": {
-    "historicalCache": "Cache bei fehlgeschlagener Prüfung",
+    "historicalCache": "Zwischengespeichert; letzte Prüfung fehlgeschlagen",
     "notified": "Benachrichtigt",
     "unread": "Ungelesen"
   },

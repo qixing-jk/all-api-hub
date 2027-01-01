@@ -223,7 +223,7 @@ export default function SiteAnnouncementsPage({
             label: t("actions.retryLoad"),
             loadingLabel: t("common:status.checking"),
             onClick: () => void reloadData(),
-            disabled: isLoading,
+            disabled: isLoading || isChecking,
             loading: isLoading,
             leftIcon: <RefreshCw className="h-4 w-4" />,
           }}

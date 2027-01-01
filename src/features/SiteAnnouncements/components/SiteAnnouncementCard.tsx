@@ -142,7 +142,7 @@ export function SiteAnnouncementCard({
                     >
                       {display.title}
                     </h3>
-                    <div className="flex shrink-0 gap-x-1.5 gap-y-density-1-5">
+                    <div className="flex min-w-0 flex-wrap gap-x-1.5 gap-y-density-1-5">
                       {!record.read && (
                         <Badge variant="info" size="sm">
                           {t("badges.unread")}

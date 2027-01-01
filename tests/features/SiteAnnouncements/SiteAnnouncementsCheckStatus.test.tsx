@@ -135,6 +135,8 @@ describe("SiteAnnouncementsCheckStatus", () => {
     await user.click(
       within(statusRail).getByRole("button", { name: /checkResults.failed/ }),
     )
+    await user.selectOptions(reason, "auth")
+    expect(reason).toHaveValue("auth")
     await user.click(
       within(statusRail).getByRole("button", { name: /checkResults.healthy/ }),
     )
@@ -142,6 +144,8 @@ describe("SiteAnnouncementsCheckStatus", () => {
       within(statusRail).getByRole("button", { name: /checkResults.failed/ }),
     )
     expect(reason).toHaveValue("")
+    await user.click(staleFilter)
+    expect(staleFilter).toHaveAttribute("aria-pressed", "false")
 
     await user.type(drawer.getByRole("searchbox"), "no match")
     expect(drawer.getByText(/checkResults.noMatches/)).toBeVisible()

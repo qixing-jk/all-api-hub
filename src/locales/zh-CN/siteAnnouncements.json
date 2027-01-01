@@ -17,7 +17,7 @@
     "viewSource": "查看站点公告"
   },
   "badges": {
-    "historicalCache": "检查失败时的缓存",
+    "historicalCache": "已缓存；最近一次检查失败",
     "notified": "已通知",
     "unread": "未读"
   },

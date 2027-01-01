@@ -143,6 +143,30 @@ describe("SiteAnnouncementCard", () => {
       screen.getByText("siteAnnouncements:badges.historicalCache"),
     ).toBeVisible()
   })
+  it("allows unread, notified, and historical badges to wrap within the card", () => {
+    render(
+      <SiteAnnouncementCard
+        record={{ ...record, notifiedAt: Date.UTC(2026, 4, 8, 1, 0, 0) }}
+        expanded={false}
+        isHistoricalCache
+        onToggleExpanded={vi.fn()}
+        onMarkRead={vi.fn()}
+      />,
+      {
+        withReleaseUpdateStatusProvider: false,
+        withThemeProvider: false,
+        withUserPreferencesProvider: false,
+      },
+    )
+
+    const historicalBadge = screen.getByText(
+      "siteAnnouncements:badges.historicalCache",
+    )
+    const badgeGroup = historicalBadge.parentElement
+    expect(badgeGroup).toHaveClass("min-w-0", "flex-wrap")
+    expect(badgeGroup).toHaveTextContent("siteAnnouncements:badges.unread")
+    expect(badgeGroup).toHaveTextContent("siteAnnouncements:badges.notified")
+  })
   it("declares controlled analytics metadata for card actions", () => {
     render(
       <SiteAnnouncementCard

@@ -301,6 +301,43 @@ describe("SiteAnnouncementsPage", () => {
     ).toHaveLength(0)
   })
 
+  it("disables load retry while a source check is running", async () => {
+    const user = userEvent.setup()
+    const checkResponse = createDeferred<any>()
+    let listCalls = 0
+    sendSiteAnnouncementsMessageMock.mockImplementation(
+      async (type: string) => {
+        if (type === SiteAnnouncementsMessageTypes.ListRecords) {
+          listCalls += 1
+          return listCalls === 1
+            ? { success: false, error: "offline" }
+            : { success: true, data: records }
+        }
+        if (type === SiteAnnouncementsMessageTypes.CheckNow)
+          return checkResponse.promise
+        if (type === SiteAnnouncementsMessageTypes.GetStatus)
+          return { success: true, data: status }
+        return { success: true }
+      },
+    )
+    render(<SiteAnnouncementsPage />)
+
+    const retry = await screen.findByRole("button", {
+      name: "siteAnnouncements:actions.retryLoad",
+    })
+    await user.click(
+      screen.getByRole("button", {
+        name: "siteAnnouncements:actions.checkNow",
+      }),
+    )
+    expect(retry).toBeDisabled()
+
+    checkResponse.resolve({
+      success: true,
+      data: { checked: 1, created: 0, notified: 0, failed: 0, unsupported: 0 },
+    })
+  })
+
   it("keeps the filtered-empty message when unsupported sources have cached history", async () => {
     const user = userEvent.setup()
     sendSiteAnnouncementsMessageMock.mockImplementation(

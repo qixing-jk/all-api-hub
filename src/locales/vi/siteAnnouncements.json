@@ -17,7 +17,7 @@
     "viewSource": "Xem thông báo trang web"
   },
   "badges": {
-    "historicalCache": "Bản lưu từ lần kiểm tra thất bại",
+    "historicalCache": "Đã lưu trong bộ nhớ đệm; lần kiểm tra gần nhất thất bại",
     "notified": "Đã thông báo",
     "unread": "Chưa đọc"
   },

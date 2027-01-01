@@ -17,7 +17,7 @@
     "viewSource": "Ver anuncio del sitio"
   },
   "badges": {
-    "historicalCache": "En caché tras una revisión fallida",
+    "historicalCache": "En caché; la última revisión falló",
     "notified": "Notificado",
     "unread": "Sin leer"
   },
