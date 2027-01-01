@@ -1,11 +1,11 @@
 {
   "id": "relay-details-narrow-dark",
   "image": "relay-details-narrow-dark.png",
-  "capturedAt": "2027-01-01T10:31:34.423Z",
+  "capturedAt": "2027-01-01T10:47:24.693Z",
   "source": {
     "version": 1,
     "buildVariant": "default",
-    "gitHead": "88be5558bfc9b4b359418573eece2567b160d999",
+    "gitHead": "8f23784b7ae2511ad655c5ecf313b402358616a7",
     "inputHash": "ef2c81648343a113bb655e9f0302e8dcd2b15a45f179f886ae0fcd57df3cb51d",
     "inputPaths": [
       "src",
@@ -41,7 +41,7 @@
       ".env.test.chrome",
       ".env.test.chrome.local"
     ],
-    "builtAt": "2027-01-01T10:17:43.226Z"
+    "builtAt": "2027-01-01T10:46:32.882Z"
   },
   "capture": "element",
   "environment": {

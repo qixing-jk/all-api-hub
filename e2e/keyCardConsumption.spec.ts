@@ -437,6 +437,16 @@ test("Nofxone consumption on a saved account", async ({
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(
       page.viewportSize()!.width,
     )
+    await expect(
+      summary.evaluate(
+        (element) => element.scrollWidth <= element.clientWidth + 1,
+      ),
+    ).resolves.toBe(true)
+    await expect(
+      page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 1,
+      ),
+    ).resolves.toBe(true)
   }
   await captureVisualViews({
     page,
@@ -466,6 +476,16 @@ test("Nofxone consumption on a saved account", async ({
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(
       page.viewportSize()!.width,
     )
+    await expect(
+      details.evaluate(
+        (element) => element.scrollWidth <= element.clientWidth + 1,
+      ),
+    ).resolves.toBe(true)
+    await expect(
+      page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 1,
+      ),
+    ).resolves.toBe(true)
   }
   await captureVisualViews({
     page,
