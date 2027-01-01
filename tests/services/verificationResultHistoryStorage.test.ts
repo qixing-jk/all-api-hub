@@ -1992,6 +1992,94 @@ describe("verificationResultHistoryStorage", () => {
     },
   )
 
+  it.each(
+    (["replace", "merge"] as const).flatMap((mode) =>
+      (["recover", "clear again", "newer write"] as const).map((next) => ({
+        mode,
+        next,
+      })),
+    ),
+  )(
+    "recovers the post-clear result after a failed $mode and failed read ($next)",
+    async ({ mode, next }) => {
+      const target = createProfileModelVerificationHistoryTarget(
+        `successive-failures-${mode}`,
+        "model",
+      )!
+      const store = verificationResultHistoryStorage
+      const order = [
+        API_VERIFICATION_PROBE_IDS.Models,
+        API_VERIFICATION_PROBE_IDS.TextGeneration,
+        API_VERIFICATION_PROBE_IDS.ToolCalling,
+      ] as const
+      const now = Date.now()
+      const result = (
+        id: (typeof order)[number],
+        offset: number,
+        text: string = id,
+      ) =>
+        createVerificationHistorySummary({
+          target,
+          apiType: API_TYPES.OPENAI,
+          verifiedAt: now + offset,
+          results: [{ id, status: "pass", latencyMs: 1, summary: text }],
+        })!
+      const draft = { replace: mode === "replace" }
+      const write = vi.spyOn(browser.storage.local, "set")
+      write.mockRejectedValueOnce(new Error("first save unavailable"))
+      try {
+        await expect(
+          store.recoverLatestSummary(
+            result(order[0], 0),
+            mode === "replace"
+              ? { draft, replace: true }
+              : { draft, mergeInOrder: [...order] },
+          ),
+        ).rejects.toThrow("first save unavailable")
+      } finally {
+        write.mockRestore()
+      }
+      vi.spyOn(Date, "now").mockReturnValueOnce(now + 1)
+      await store.clearTarget(target)
+
+      const read = vi.spyOn(browser.storage.local, "get")
+      read
+        .mockRejectedValueOnce(new Error("history read unavailable"))
+        .mockRejectedValueOnce(new Error("history read unavailable"))
+      try {
+        await expect(
+          store.recoverLatestSummary(result(order[1], 2), {
+            draft,
+            mergeInOrder: [...order],
+          }),
+        ).rejects.toThrow("history read unavailable")
+      } finally {
+        read.mockRestore()
+      }
+
+      if (next === "clear again") {
+        vi.spyOn(Date, "now").mockReturnValueOnce(now + 3)
+        await store.clearTarget(target)
+      } else if (next === "newer write") {
+        await store.upsertLatestSummary(
+          result(order[1], 3, "Newer committed text"),
+        )
+      }
+
+      await store.recoverLatestSummary(result(order[2], 4), {
+        draft,
+        mergeInOrder: [...order],
+      })
+      const saved = await store.getLatestSummary(target)
+      expect(saved?.probes.map((probe) => probe.id)).toEqual(
+        next === "clear again" ? [order[2]] : [order[1], order[2]],
+      )
+      if (next === "newer write") {
+        expect(saved?.probes[0]?.summary).toBe("Newer committed text")
+      }
+    },
+  )
+
   it("preserves unsaved siblings after an ordinary write", async () => {
     const target = createProfileModelVerificationHistoryTarget(
       "ordinary-write-profile",

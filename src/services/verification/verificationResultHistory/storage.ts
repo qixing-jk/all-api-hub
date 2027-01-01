@@ -540,8 +540,12 @@ class VerificationResultHistoryStorageService {
           if (!draft) return
           if (probeOrder) draft.unsaved = batchNewestFirst[0]
           else draft.unsaved = fresh
+          // The revisions describe this failed snapshot. An unread write
+          // replaces the snapshot, so earlier revisions no longer apply.
           if (failedBaseClearRevision !== undefined) {
             draft.failedBaseClearRevision = failedBaseClearRevision
+          } else {
+            delete draft.failedBaseClearRevision
           }
           if (probeOrder && failedBaseWriteRevisions !== undefined) {
             const baseWriteRevisions = failedBaseWriteRevisions
@@ -551,6 +555,8 @@ class VerificationResultHistoryStorageService {
                 baseWriteRevisions[probe.id] ?? 0,
               ]),
             )
+          } else {
+            delete draft.failedBaseWriteRevisions
           }
           if (!probeOrder) draft.replace = true
         },
