@@ -370,6 +370,89 @@ describe("ModelKeyDialog", () => {
     })
   })
 
+  it("offers an auto-group token when its configured groups support the model", async () => {
+    const user = userEvent.setup()
+    fetchAccountTokensMock.mockResolvedValueOnce([
+      { ...TOKEN, group: "auto", auto_groups: ["vip"] },
+    ])
+    const writeText = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockResolvedValue(undefined)
+
+    render(
+      <ModelKeyDialog
+        isOpen
+        onClose={() => {}}
+        account={ACCOUNT}
+        modelId="gpt-4"
+        modelEnableGroups={["vip"]}
+      />,
+    )
+
+    await user.click(
+      await screen.findByRole("button", { name: "common:actions.copyKey" }),
+    )
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("sk-test"))
+  })
+
+  it.each([false, true])(
+    "shows known group matches before inherited candidates (reversed %s)",
+    async (reversed) => {
+      const user = userEvent.setup()
+      const inherited = {
+        ...TOKEN,
+        id: 1,
+        name: "Inherited auto key",
+        key: "sk-auto",
+        group: "auto",
+        auto_groups: null,
+      }
+      const vip = {
+        ...TOKEN,
+        id: 2,
+        name: "VIP key",
+        key: "sk-vip",
+        group: "vip",
+      }
+      fetchAccountTokensMock.mockResolvedValueOnce(
+        reversed ? [vip, inherited] : [inherited, vip],
+      )
+      const writeText = vi
+        .spyOn(navigator.clipboard, "writeText")
+        .mockResolvedValue(undefined)
+
+      render(
+        <ModelKeyDialog
+          isOpen
+          onClose={() => {}}
+          account={ACCOUNT}
+          modelId="gpt-4"
+          modelEnableGroups={["vip"]}
+        />,
+      )
+
+      const select = await screen.findByRole("combobox", {
+        name: "modelList:keyDialog.selectLabel",
+      })
+      expect(
+        screen.getByRole("button", { name: "common:actions.copyKey" }),
+      ).toBeDisabled()
+      await user.click(select)
+      expect(
+        screen
+          .getAllByRole("option")
+          .map((option) => option.textContent?.trim()),
+      ).toEqual(["VIP key · vip", "Inherited auto key"])
+      await user.click(screen.getByRole("option", { name: "VIP key · vip" }))
+      await user.click(
+        screen.getByRole("button", { name: "common:actions.copyKey" }),
+      )
+
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith("sk-vip"))
+    },
+  )
+
   it("warns before copying a GPT-GOD profile that contradicts the visible key suffix", async () => {
     const account = {
       ...ACCOUNT,

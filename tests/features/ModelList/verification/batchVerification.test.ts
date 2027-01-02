@@ -514,6 +514,74 @@ describe("model list batch verification helpers", () => {
     ).toBe(buildNewApiRuntimeKeyId("account-1", 2))
   })
 
+  it("selects a New API auto-group token for a model in its configured groups", () => {
+    const item = atIndex(
+      createBatchVerifyModelItems([
+        createCalculatedModelItem({
+          model: { model_name: "gpt-4o", enable_groups: ["vip"] },
+          groupContext: {
+            supportedGroups: ["vip"],
+            usableGroups: ["vip"],
+            priceableGroups: ["vip"],
+          },
+          activeGroupContext: {
+            activeUsableGroups: ["vip"],
+            activePriceableGroups: ["vip"],
+            actionGroups: ["vip"],
+          },
+        }),
+      ]),
+      0,
+    )
+
+    expect(
+      pickBatchVerifyCompatibleRuntimeKey(
+        [runtimeKeyFromToken({ group: "auto", auto_groups: ["vip"] })],
+        item,
+      ),
+    ).not.toBeNull()
+  })
+
+  it.each([false, true])(
+    "uses the compatible VIP verification key with cross-group retry (reversed %s)",
+    (reversed) => {
+      const auto = runtimeKeyFromToken({
+        id: 1,
+        group: "auto",
+        auto_groups: ["fast"],
+        cross_group_retry: true,
+      })
+      const vip = runtimeKeyFromToken({ id: 2, group: "vip" })
+      const item = { modelId: "gpt-4o", enableGroups: ["vip"] }
+      expect(
+        pickBatchVerifyCompatibleRuntimeKey(
+          reversed ? [vip, auto] : [auto, vip],
+          item,
+        )?.id,
+      ).toBe(vip.id)
+    },
+  )
+
+  it.each([false, true])(
+    "prefers a known VIP key over an inherited auto key (reversed %s)",
+    (reversed) => {
+      const auto = runtimeKeyFromToken({
+        id: 1,
+        group: "auto",
+        auto_groups: null,
+      })
+      const vip = runtimeKeyFromToken({ id: 2, group: "vip" })
+      const item = { modelId: "gpt-4o", enableGroups: ["vip"] }
+
+      expect(
+        pickBatchVerifyCompatibleRuntimeKey(
+          reversed ? [vip, auto] : [auto, vip],
+          item,
+        )?.id,
+      ).toBe(vip.id)
+    },
+  )
+
   it("omits rows whose source cannot provide verification credentials", () => {
     const supportedSource = createAccountSource(
       createAccountFixture("supported-account"),
