@@ -214,6 +214,16 @@ describe("unified check-in presentation", () => {
       )
     },
   )
+  it("leaves an unknown structured restriction without a compact label", () => {
+    const translate = ((key: string) => key) as Parameters<
+      typeof getCheckInRestrictionShortReason
+    >[0]
+    expect(
+      getCheckInRestrictionShortReason(translate, {
+        messageKey: CHECK_IN_AVAILABILITY_MESSAGE_KEYS.InfistarChecked,
+      }),
+    ).toBeUndefined()
+  })
   it("keeps an unknown disabled reason in the site-disabled bucket", () => {
     const site = account()
     const method = AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn
