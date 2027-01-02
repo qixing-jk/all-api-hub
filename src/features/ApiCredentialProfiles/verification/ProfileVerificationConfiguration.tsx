@@ -48,6 +48,7 @@ export function ProfileVerificationConfiguration({
     | "simulatedIds"
     | "simulatedIncomplete"
     | "simulatedFailed"
+    | "simulatedEmpty"
     | "hasSimulatedResult"
     | "modelOptions"
     | "incompleteCatalog"
@@ -86,6 +87,7 @@ export function ProfileVerificationConfiguration({
     simulatedIds,
     simulatedIncomplete,
     simulatedFailed,
+    simulatedEmpty,
     hasSimulatedResult,
     incompleteCatalog,
     resetModelDiscovery,
@@ -115,7 +117,12 @@ export function ProfileVerificationConfiguration({
   // produced a result. Once it has, the simulated result owns the feedback and the
   // ordinary warning cannot remain stale beside the recovered list.
   const useCatalogFeedback = usesOrdinaryClient || !hasSimulatedResult
-  const feedbackIds = useCatalogFeedback ? catalogIds : simulatedIds
+  const feedbackIds = useCatalogFeedback
+    ? catalogIds
+    : simulatedEmpty
+      ? []
+      : simulatedIds
+  const feedbackChoices = useCatalogFeedback ? catalogIds : simulatedIds
   const feedbackIncomplete = useCatalogFeedback
     ? !!incompleteCatalog
     : simulatedIncomplete
@@ -129,7 +136,9 @@ export function ProfileVerificationConfiguration({
     ? fetchedModelCount
     : simulatedFailed
       ? null
-      : simulatedIds.length
+      : simulatedEmpty
+        ? 0
+        : simulatedIds.length
   // A confirmed ID needs no inline warning. Let users looking for other IDs retry in the menu.
   const retryInPicker =
     feedbackIncomplete &&
@@ -141,7 +150,7 @@ export function ProfileVerificationConfiguration({
     modelId,
     modelSwitch,
     ids: feedbackIds,
-    choices: feedbackIds,
+    choices: feedbackChoices,
     incomplete: feedbackIncomplete,
     loading: feedbackLoading,
     failed: !!feedbackError,

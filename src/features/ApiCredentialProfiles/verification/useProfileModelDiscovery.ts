@@ -22,6 +22,7 @@ type SimulatedCatalog = {
   ids: string[]
   incomplete: boolean
   failed: boolean
+  empty: boolean
   hasResult: boolean
 }
 type ModelDiscovery = {
@@ -54,6 +55,7 @@ export function useProfileModelDiscovery({
     ids: [],
     incomplete: false,
     failed: false,
+    empty: false,
     hasResult: false,
   })
   const simulatedIds = simulatedCatalog.ids
@@ -170,6 +172,7 @@ export function useProfileModelDiscovery({
       ids: [],
       incomplete: false,
       failed: false,
+      empty: false,
       hasResult: false,
     })
   }, [updateDiscovery])
@@ -178,6 +181,7 @@ export function useProfileModelDiscovery({
     simulatedIds,
     simulatedIncomplete: simulatedCatalog.incomplete,
     simulatedFailed: simulatedCatalog.failed,
+    simulatedEmpty: simulatedCatalog.empty,
     hasSimulatedResult: simulatedCatalog.hasResult,
     modelOptions,
     incompleteCatalog: catalog?.incomplete,
@@ -186,6 +190,7 @@ export function useProfileModelDiscovery({
         ids: [],
         incomplete: false,
         failed: false,
+        empty: false,
         hasResult: false,
       }),
     acceptProbeModels: (
@@ -193,12 +198,19 @@ export function useProfileModelDiscovery({
       incomplete: boolean,
       simulated: boolean,
       failed: boolean,
+      failureKind?: string,
     ) => {
       if (simulated) {
         setSimulatedCatalog((current) => ({
-          ids: ids.length ? ids : current.ids,
+          ids:
+            ids.length || failureKind !== "empty"
+              ? ids.length
+                ? ids
+                : current.ids
+              : [],
           incomplete,
-          failed: failed || ids.length === 0,
+          failed: failed && failureKind !== "empty",
+          empty: failureKind === "empty",
           hasResult: true,
         }))
         return

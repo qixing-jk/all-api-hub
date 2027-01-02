@@ -95,6 +95,7 @@ function extractModelsProbeOutput(result: ApiVerificationProbeResult) {
     suggestedModelId: output.suggestedModelId?.trim() || undefined,
     modelIds: output.models.map(({ id }) => id.trim()).filter(Boolean),
     firstPreviewId: output.modelIdsPreview.map((id) => id.trim()).find(Boolean),
+    failureKind: output.failureKind,
   }
 }
 
@@ -275,6 +276,7 @@ export function useProfileVerification({
     simulatedIds,
     simulatedIncomplete,
     simulatedFailed,
+    simulatedEmpty,
     hasSimulatedResult,
     modelOptions,
     incompleteCatalog,
@@ -448,6 +450,7 @@ export function useProfileVerification({
             modelsOutput?.incomplete ?? false,
             true,
             probeResult.status !== API_VERIFICATION_PROBE_STATUSES.Pass,
+            modelsOutput?.failureKind,
           )
         }
         if (modelsOutput) {
@@ -667,6 +670,7 @@ export function useProfileVerification({
     simulatedIds,
     simulatedIncomplete,
     simulatedFailed,
+    simulatedEmpty,
     hasSimulatedResult,
     modelOptions,
     incompleteCatalog,

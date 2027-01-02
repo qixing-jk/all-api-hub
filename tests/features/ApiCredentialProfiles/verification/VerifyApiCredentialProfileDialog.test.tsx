@@ -1090,6 +1090,62 @@ describe("VerifyApiCredentialProfileDialog", () => {
     },
   )
 
+  it("shows an empty simulated result as empty and keeps its retry", async () => {
+    const user = userEvent.setup()
+    mockFetchAnthropicModelCatalog.mockResolvedValueOnce({
+      ids: ["ordinary-only"],
+      incomplete: false,
+    })
+    mockRunApiVerificationProbe
+      .mockResolvedValueOnce({
+        id: "models",
+        status: "fail",
+        latencyMs: 1,
+        summary: "No models returned",
+        output: { modelCount: 0, modelIdsPreview: [], failureKind: "empty" },
+      })
+      .mockResolvedValueOnce({
+        id: "models",
+        status: "pass",
+        latencyMs: 1,
+        summary: "Recovered",
+        output: { modelCount: 1, modelIdsPreview: ["recovered-cli"] },
+      })
+    render(
+      <VerifyApiCredentialProfileDialog
+        {...sessionProps}
+        initialRequestProfile={API_VERIFICATION_REQUEST_PROFILES.Claude}
+      />,
+    )
+    const picker = await screen.findByTestId(
+      API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId,
+    )
+    const row = screen.getByTestId(
+      getApiCredentialProfileVerifyProbeTestId("models"),
+    )
+    await user.click(
+      within(row).getByTestId(
+        API_CREDENTIAL_PROFILES_TEST_IDS.verifyProbeRunButton,
+      ),
+    )
+    await waitFor(() =>
+      expect(
+        within(picker).getByTitle(/searchableSelect.fetchEmpty/),
+      ).toBeVisible(),
+    )
+    expect(screen.queryByText(/searchableSelect.fetchFailed/)).toBeNull()
+    await user.click(screen.getByRole("button", { name: /modelCheck.retry/ }))
+    await waitFor(() =>
+      expect(
+        within(picker).getByTitle(/searchableSelect.fetchSuccess/),
+      ).toBeVisible(),
+    )
+    await user.click(picker)
+    expect(
+      await screen.findByRole("option", { name: "recovered-cli" }),
+    ).toBeVisible()
+  })
+
   it("keeps a new target busy while an old target's committed history save finishes", async () => {
     const firstSave = createDeferred<void>()
     const secondSave = createDeferred<void>()
@@ -2293,7 +2349,11 @@ describe("VerifyApiCredentialProfileDialog", () => {
       if (hasPreviousIds) await run()
       await run()
       expect(
-        await within(picker).findByTitle(/searchableSelect.fetchFailed/),
+        await within(picker).findByTitle(
+          empty
+            ? /searchableSelect.fetchEmpty/
+            : /searchableSelect.fetchFailed/,
+        ),
       ).toBeVisible()
       await user.click(screen.getByRole("button", { name: /modelCheck.retry/ }))
       await waitFor(() =>
