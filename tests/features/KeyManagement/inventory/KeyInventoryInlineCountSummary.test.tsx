@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { screen } from "@testing-library/react"
 import { I18nextProvider } from "react-i18next"
 import { describe, expect, it } from "vitest"
 
@@ -8,6 +8,13 @@ import en from "~/locales/en/keyManagement.json"
 import es419 from "~/locales/es-419/keyManagement.json"
 import zhCN from "~/locales/zh-CN/keyManagement.json"
 import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
+import { render as appRender } from "~~/tests/test-utils/render"
+
+const render = (ui: Parameters<typeof appRender>[0]) =>
+  appRender(ui, {
+    withUserPreferencesProvider: false,
+    withThemeProvider: false,
+  })
 
 const loaded: KeyManagementAggregateCounts = {
   total: 3,
@@ -72,7 +79,7 @@ describe("compact account inventory counts", () => {
       { "es-419": { keyManagement: es419 } },
       "es-419",
     )
-    const { container } = render(
+    render(
       <I18nextProvider i18n={i18n}>
         <KeyInventoryInlineCountSummary
           counts={{
@@ -88,7 +95,11 @@ describe("compact account inventory counts", () => {
         />
       </I18nextProvider>,
     )
-    expect(container).toHaveTextContent("Mostrando 0 de 1 clave")
+    expect(
+      screen.getByText("Mostrando 0 de 1 clave · 1 habilitada", {
+        exact: true,
+      }),
+    ).toBeVisible()
   })
 
   it.each([
