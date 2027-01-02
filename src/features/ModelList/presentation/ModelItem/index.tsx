@@ -14,10 +14,7 @@ import type {
   ModelManagementItemSource,
   ModelManagementSourceCapabilities,
 } from "~/features/ModelList/catalog/modelManagementSources"
-import {
-  MODEL_LIST_GROUP_SEMANTICS,
-  MODEL_MANAGEMENT_SOURCE_KINDS,
-} from "~/features/ModelList/catalog/modelManagementSources"
+import { MODEL_MANAGEMENT_SOURCE_KINDS } from "~/features/ModelList/catalog/modelManagementSources"
 import { ModelSourceUrlActions } from "~/features/ModelList/catalog/ModelSourceUrlActions"
 import { modelOfferSourceLabel } from "~/features/ModelList/catalog/sourceLabels"
 import { AccountModelGroupSelect } from "~/features/ModelList/groups/AccountModelGroupSelect"
@@ -52,9 +49,10 @@ import {
 } from "~/features/ModelList/presentation/ModelItem/ModelPresentationFacts"
 import { ModelPricingSchedule } from "~/features/ModelList/presentation/ModelItem/ModelPricingSchedule"
 import { ProviderGroupSelector } from "~/features/ModelList/presentation/ModelItem/ProviderGroupSelector"
-import type {
-  ModelOfferPrice,
-  ReadModelOfferPrices,
+import {
+  hasModelAccountActions,
+  type ModelOfferPrice,
+  type ReadModelOfferPrices,
 } from "~/features/ModelList/presentation/modelListItems"
 import type { PriceDisplay } from "~/features/ModelList/presentation/priceDisplay"
 import toast from "~/lib/notify"
@@ -351,9 +349,7 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
       : undefined
 
   const effectiveCapabilities = source.capabilities
-  const hasAccountActions =
-    source.groupSemantics !== MODEL_LIST_GROUP_SEMANTICS.PUBLISHED_CATALOG ||
-    (isProviderCatalogSource && sourceIdentity.hasSelectedAccount === true)
+  const hasAccountActions = hasModelAccountActions(source, sourceIdentity)
   // Switchable routes place fallback guidance beside the route list.
   // Single routes keep it in the header.
   const usesRouteQuoteLayout =

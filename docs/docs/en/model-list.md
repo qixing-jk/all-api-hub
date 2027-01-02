@@ -69,7 +69,7 @@ Use the toolbar to search and sort. Open **Filters** for billing, groups and tes
 - **Test result**: Success / Failed / Untested.
 - **Sort order**: Default, price low to high, price high to low, or test latency low to high. All Accounts also offers Lowest Price for Same Model First.
 - **Price comparison conditions**: Under price sorting, select a use case or adjust input, output, cache-read, and cache-write proportions.
-- **View** lets you change the display currency, converted prices and endpoint types, or copy model names from the current results.
+- **View** lets you change the display currency, converted prices and endpoint types. Click **Copy names** above the list to copy the current results without duplicates by default. On narrow screens, use the separate action bar to copy names or enter selection mode.
 
 > Filters and sorting controls appear only when the current source supports them. Do not assume every source has every control.
 
@@ -77,7 +77,7 @@ Use the toolbar to search and sort. Open **Filters** for billing, groups and tes
 
 **Across accounts** — Select **Compare Prices** to keep your search, switch to all accounts and put the lowest price for each model first. This clears billing, free-only and user group filters. The model count uses distinct IDs, while the offer count includes each matching quote. If some accounts fail to load, expand the warning for details and select **Retry** to reload the affected sources.
 
-**Within one account** — When a result has multiple routes, choose **Compare routes · keep filters, lowest first** under **View**. This sorts prices in ascending order and keeps your account, search and filters. If sorting by price is already active, select the scenario on the toolbar to adjust it.
+**Within one account** — When a result has multiple routes, choose **Compare routes · keep filters, lowest first** below the toolbar. This sorts prices in ascending order and keeps your account, search and filters. If sorting by price is already active, select the scenario on the toolbar to adjust it.
 
 **Missing rates** — A known subtotal marked “Not comparable” is excluded from ranking. If cache rates are missing, select **Adjust comparison** on the quote to change the weights to match your usage and see updated quotes.
 
@@ -175,14 +175,14 @@ This is a basic test environment. Files are shared only within one run, with no 
 
 ### 7. Bulk Test
 
-Open **View** and select **Batch test** to open the batch testing dialog.
+Click **Batch test** in the separate action bar to run eligible entries in the list. After entering selection mode, the action-bar test button runs the checked entries, including selections hidden by filters, and is disabled when none are checked. The action bar shows the selected count. A running batch can be minimized and reopened from **View batch** on the action bar. Search inside the dialog changes only visible rows, not the run selection. On desktop, test settings are at the top, with search and status filters grouped below. Narrow screens switch between **Models & results** and **Settings** and stack the search and status filters. The settings tab flags an invalid concurrency value.
 
 **`Test mode`** defaults to **`Streaming`**; you can also choose **`Non-streaming`**. All selected generation tests in that run use the same mode, which is shown with each result.
 
 1. Select a **`Test Item`**, either automatically by endpoint type or explicitly, such as text generation, tool calling, or structured output.
-2. Under **`Models to Run`**, select or select all models to test.
-3. Click **`Start Bulk Test`**. Tests run in a queue with at most five concurrent tasks. You can **`Stop Testing`** at any time and keep partial results already produced.
-4. The dialog shows totals for passed, failed, and skipped tests.
+2. Check individual models in the results list, or use **Select all models** or **Clear selection** at the top of the list. On narrow screens, open the **Models & results** tab first.
+3. Click **Start batch test**. Enter the concurrency for each probe origin from 1 to 16, default 2, or choose the 1, 2 and 4 shortcuts. Origins are scheduled separately; above 6, browser same-origin connection limits may apply and you can still start. A 429 retry temporarily uses 1 and preserves your setting. Click **Stop test** at any time to keep partial results.
+4. The footer shows how many models can be tested, how far the test has progressed, or the result. If you stop the test, it shows how many models are unfinished. Open **Test details** for estimated requests, API type, per-site concurrency and failure reasons. You can also filter and retry failed models from the results list.
 
 > Inapplicable test items are skipped automatically. Results reflect that probe only and are for reference.
 

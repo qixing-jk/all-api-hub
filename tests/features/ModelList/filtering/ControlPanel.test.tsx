@@ -317,7 +317,7 @@ function renderControlPanel(
 }
 
 const openView = () =>
-  fireEvent.click(screen.getByRole("button", { name: "viewActions" }))
+  fireEvent.click(screen.getByRole("button", { name: "view" }))
 const openFilters = () =>
   fireEvent.click(
     screen.getByRole("button", { name: "controlPanelSections.filters" }),
@@ -607,6 +607,10 @@ describe("ControlPanel", () => {
   it("enters route comparison by sorting the current account without resetting its filters", () => {
     const props = renderControlPanel({
       searchTerm: "gpt",
+      selectedSource: ACCOUNT_SOURCE,
+      selectedSourceValue: ACCOUNT_SOURCE.value,
+      sourceCapabilities: CAPABILITIES,
+      sortMode: MODEL_LIST_SORT_MODES.DEFAULT,
       filteredModels: [
         {
           model: {
@@ -620,6 +624,10 @@ describe("ControlPanel", () => {
       ],
     })
     openView()
+    const compare = screen.getByRole("button", {
+      name: "comparison.currentAccount",
+    })
+    expect(compare.closest('[role="dialog"]')).toBeNull()
     fireEvent.click(
       screen.getByRole("button", { name: "comparison.currentAccount" }),
     )
@@ -643,7 +651,7 @@ describe("ControlPanel", () => {
     expect(
       screen.queryByText("verificationResults.label"),
     ).not.toBeInTheDocument()
-    expect(screen.queryByText("copyAllNames")).not.toBeInTheDocument()
+    expect(screen.getByText("copyAllNames")).toBeVisible()
     await user.click(screen.getByRole("button", { name: /freeModelsOnly/ }))
     expect(props.setShowFreeModelsOnly).toHaveBeenCalledWith(false)
     expect(props.setSearchTerm).not.toHaveBeenCalled()
@@ -876,7 +884,7 @@ describe("ControlPanel", () => {
     )
     expect(screen.getByText("publishedGroupFilter.label")).toBeVisible()
     await user.keyboard("{Escape}")
-    await user.click(screen.getByRole("button", { name: "viewActions" }))
+    await user.click(screen.getByRole("button", { name: "view" }))
     expect(
       screen.queryByText("publishedGroupFilter.expand"),
     ).not.toBeInTheDocument()
@@ -897,7 +905,7 @@ describe("ControlPanel", () => {
     )
     expect(screen.getByText("publishedGroupFilter.label")).toBeVisible()
     await user.keyboard("{Escape}")
-    await user.click(screen.getByRole("button", { name: "viewActions" }))
+    await user.click(screen.getByRole("button", { name: "view" }))
     expect(screen.queryByText("showUnavailableModels")).not.toBeInTheDocument()
     await user.click(
       screen.getByRole("checkbox", { name: "publishedGroupFilter.expand" }),
@@ -1305,9 +1313,7 @@ describe("ControlPanel", () => {
     )
     openFilters()
     openView()
-    expect(
-      screen.getByRole("group", { name: "controlPanelSections.actions" }),
-    ).toBeVisible()
+    expect(screen.getByRole("group", { name: "displayOptions" })).toBeVisible()
   })
 
   it("uses an empty plan list for legacy rows without offer pricing plans", () => {

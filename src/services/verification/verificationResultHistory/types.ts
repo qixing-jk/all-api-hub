@@ -72,6 +72,8 @@ export type PersistedApiVerificationSummaryParams = Record<
 
 export type PersistedApiVerificationProbeSummary = {
   id: ApiVerificationProbeId
+  /** Completion time used to reconcile independent probe writes. */
+  verifiedAt?: number
   status: ApiVerificationProbeStatus
   metrics?: VerificationGenerationMetrics[]
   latencyMs: number
@@ -125,6 +127,8 @@ export type ApiVerificationHistoryConfig = {
   clearRevisions: Record<string, number>
   /** Monotonic per-target revisions used to order committed sibling writes. */
   writeRevisions: Record<string, Record<string, number>>
+  /** Timestamp of the last explicit clear for each target. */
+  clearedAtByTarget?: Record<string, number>
 }
 
 /** Persisted diagnostic values; keep these literals stable across readers and writers. */

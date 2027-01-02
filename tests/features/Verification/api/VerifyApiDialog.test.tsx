@@ -1774,6 +1774,8 @@ describe("VerifyApiDialog", () => {
             storage.upsertLatestSummaries([
               {
                 ...saved,
+                // This batch completed after the two live probes.
+                verifiedAt: Date.now(),
                 probes: saved.probes.map((p) => ({
                   ...p,
                   summary: "External batch",
@@ -5564,6 +5566,7 @@ describe("VerifyApiDialog", () => {
         createVerificationHistorySummary({
           target,
           apiType: API_TYPES.ANTHROPIC,
+          verifiedAt: Date.now() + 1,
           results: [
             {
               id: PROBE.Models,

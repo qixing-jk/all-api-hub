@@ -13,7 +13,7 @@ import {
   MODEL_MANAGEMENT_SOURCE_KINDS,
   type ModelManagementSource,
 } from "~/features/ModelList/catalog/modelManagementSources"
-import toast from "~/lib/notify"
+import { showModelListSuccess } from "~/features/ModelList/notifications"
 import { loadProfileModelCatalog } from "~/services/modelCatalog/loader"
 import type { ModelCatalogSnapshot } from "~/services/modelCatalog/snapshot"
 import { MODEL_PRICING_CACHE_TTL_MS } from "~/services/models/modelPricingCache"
@@ -89,7 +89,7 @@ export function useProfileModelData(
       const trackingKey = `${currentProfile.id}:success:${query.dataUpdatedAt}`
       if (trackedProfileLoadKeyRef.current !== trackingKey) {
         trackedProfileLoadKeyRef.current = trackingKey
-        toast.success(t("status.dataLoaded"))
+        showModelListSuccess(t("status.dataLoaded"))
         trackModelDataLoadCompletion({
           result: PRODUCT_ANALYTICS_RESULTS.Success,
           sourceKind: PRODUCT_ANALYTICS_SOURCE_KINDS.ModelProfile,

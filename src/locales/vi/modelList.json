@@ -72,14 +72,28 @@
       "skipped": "Bỏ qua {{value}}",
       "total": "Tổng cộng {{value}}"
     },
-    "idleHint": "Sẽ kiểm tra hàng loạt các mô hình đã lọc theo mục kiểm tra đã chọn.",
+    "details": "Chi tiết kiểm tra",
+    "filters": "Lọc mô hình",
+    "footer": {
+      "checking": "Đang xác định mô hình nào có thể kiểm tra",
+      "checkOnStart": "Sẽ xác định mô hình nào có thể kiểm tra khi bắt đầu",
+      "failed_other": "{{count}} thất bại",
+      "finished": "Đã kiểm tra xong",
+      "passed_other": "{{count}} đạt",
+      "rateLimited": "Trang web đã giới hạn tốc độ kiểm tra. Đang thử lại từng mô hình trên mỗi trang web. Giá trị đã đặt ({{configured}}) được giữ nguyên.",
+      "ready_other": "Có thể kiểm tra {{count}} mô hình",
+      "running_other": "Đã kiểm tra xong {{completed}} / {{count}} mô hình",
+      "skipped_other": "{{count}} bỏ qua",
+      "stopped_other": "Đã dừng kiểm tra · {{count}} mô hình chưa xong"
+    },
+    "idleHint": "Chỉ kiểm tra các mục đã chọn. Tìm kiếm và bộ lọc trạng thái chỉ thay đổi nội dung hiển thị.",
     "messages": {
       "noApplicableProbes": "Mục kiểm tra hiện tại không áp dụng cho mô hình này.",
       "noCompatibleRuntimeKey": "Không tìm thấy khóa khả dụng tương thích với mô hình này.",
       "notSelected": "Chưa chọn mô hình này, đã bỏ qua trong lần kiểm tra hàng loạt này.",
       "pending": "Đang chờ kiểm tra",
       "probeSummary_other": "Đã chạy {{count}} mục, thành công {{pass}}, thất bại {{fail}}, không hỗ trợ {{unsupported}}",
-      "stopped": "Đã dừng, chưa bắt đầu kiểm tra mô hình này.",
+      "stopped": "Đã dừng trước khi hoàn tất.",
       "unexpected": "Kiểm tra thất bại"
     },
     "modelSelection": {
@@ -87,7 +101,7 @@
       "label": "Mô hình thực thi",
       "noneSelected": "Vui lòng chọn ít nhất một mô hình để kiểm tra.",
       "selectAll": "Chọn tất cả mô hình",
-      "selectedSummary_other": "Đã chọn {{selected}} / {{total}}",
+      "selectedSummary_other": "Đã chọn · {{selected}} / {{total}}",
       "toggle": "Chọn mô hình {{model}}"
     },
     "probes": {
@@ -102,10 +116,20 @@
       "running": "Đang kiểm tra",
       "skipped": "Bỏ qua"
     },
-    "subtitle_other": "Hiện đang lọc {{count}} mô hình",
-    "summary_other": "Đã hoàn thành {{completed}} / {{count}}, thành công {{pass}}, thất bại {{fail}}, bỏ qua {{skipped}}",
+    "subtitle_other": "Kích thước lô · {{count}}",
     "title": "Kiểm tra hàng loạt mô hình",
-    "warning": "Kiểm tra hàng loạt sẽ thực hiện các mục đã chọn theo loại API đã phân tích cho từng mô hình; các mục không áp dụng sẽ tự động bị bỏ qua. Kết quả kiểm tra chỉ mang tính tham khảo, vui lòng dựa trên tình hình gọi thực tế của công cụ."
+    "warning": "Kiểm tra hàng loạt sẽ thực hiện các mục đã chọn theo loại API đã phân tích cho từng mô hình; các mục không áp dụng sẽ tự động bị bỏ qua. Kết quả kiểm tra chỉ mang tính tham khảo, vui lòng dựa trên tình hình gọi thực tế của công cụ.",
+    "workbench": {
+      "deferred": "Kiểm tra khi chạy",
+      "inapplicable": "Không áp dụng",
+      "merged": "Đã gộp trùng",
+      "missing": "Thiếu khóa",
+      "origins": "{{origins}} nguồn × {{limit}}",
+      "pending": "Đang kiểm tra",
+      "ready": "Sẵn sàng",
+      "unknown": "Chưa xác nhận",
+      "unreadable": "Không đọc được khóa"
+    }
   },
   "billingMode": "Phương thức tính phí",
   "cacheRead": "Đọc bộ nhớ đệm:",
@@ -122,12 +146,11 @@
   },
   "contextTokenRange": "Ngữ cảnh: {{min}}–{{max}} token",
   "controlPanelSections": {
-    "actions": "Thao tác",
     "filters": "Bộ lọc"
   },
   "convertedPrice": "Đã quy đổi",
   "convertedPriceTitle": "Hiển thị theo tỷ giá hiện tại; giá bằng tiền tệ gốc không thay đổi.",
-  "copyAllNames": "Sao chép tất cả tên mô hình",
+  "copyAllNames": "Sao chép tên",
   "currentUsableGroups": "Nhóm tài khoản hiện tại có thể dùng",
   "description": "Xem mô hình từ tài khoản và thông tin xác thực API, cùng giá, khả năng và tình trạng khả dụng.",
   "detailedPricing": "Định giá chi tiết",
@@ -1029,6 +1052,52 @@
     "unsupportedSourceTitle": "Loại trang này chưa hỗ trợ danh sách mô hình"
   },
   "title": "Danh sách mô hình",
+  "tools": {
+    "account": "Kèm tài khoản / báo giá",
+    "checking": "Đang kiểm tra khóa…",
+    "comma": "Dấu phẩy · không trùng",
+    "concurrencyInvalid": "Nhập số nguyên từ 1 đến 16",
+    "concurrencyWarning": "Trên 6, trình duyệt có thể giới hạn kết nối cùng nguồn. Bạn vẫn có thể bắt đầu kiểm tra.",
+    "concurrent": "Số tác vụ đồng thời mỗi nguồn",
+    "concurrentShort": "Đồng thời",
+    "decrease": "Giảm số tác vụ đồng thời",
+    "deferred": "Kiểm tra khóa khi bắt đầu",
+    "deselect": "Bỏ chọn mục hiển thị",
+    "duplicate": "Cùng yêu cầu và cùng khóa · chỉ chạy một lần",
+    "eligible": "Có thể kiểm tra hàng loạt · {{value}}",
+    "exit": "Thoát chế độ chọn",
+    "format": "Định dạng sao chép",
+    "hidden": "Đã chọn nhưng bị ẩn · {{value}}",
+    "increase": "Tăng số tác vụ đồng thời",
+    "invalidShort": "Không hợp lệ",
+    "json": "JSON · không trùng",
+    "lastRunProbeCalls": "Lần chạy trước · số lượt thăm dò đã bắt đầu: {{value}}",
+    "lines": "Xuống dòng · không trùng",
+    "minimize": "Thu nhỏ",
+    "outside": "Ngoài bộ lọc · {{value}}",
+    "rate": "Thử lại 429 từng mục",
+    "raw": "Dấu phẩy · giữ trùng",
+    "ready": "Có khóa phù hợp",
+    "requests": "Dự kiến {{value}} yêu cầu (chưa tính lần thử lại)",
+    "rerunRequestLimit_other": "Chạy lại toàn bộ · tối đa {{count}} lượt thăm dò (chưa tính lần thử lại)",
+    "resume": "Xem tiến độ",
+    "retry": "Thử lại mục lỗi",
+    "scope": "Mô hình {{models}} · Báo giá {{offers}}",
+    "select": "Chọn mô hình",
+    "selected": "Đã chọn {{value}}",
+    "shortBatch": "Kiểm tra",
+    "shortCopy": "Sao chép",
+    "shortExit": "Thoát",
+    "shortSelect": "Chọn",
+    "shortSelected": "Kiểm tra mục chọn",
+    "stopped": "Đã dừng",
+    "switchSource": "Không thể kiểm tra hàng loạt. Hãy đổi nguồn.",
+    "temporaryShort": "tạm thời",
+    "testSelected": "Kiểm tra mục đã chọn",
+    "unknown": "Lỗi kiểm tra · thử lại khi bắt đầu",
+    "unsupported": "Không hỗ trợ kiểm tra hàng loạt. Kiểm tra riêng hoặc đổi nguồn.",
+    "visible": "Chọn mục hiển thị"
+  },
   "totalModels_other": "Tổng cộng {{count}} mô hình",
   "unavailableModelsHint": "Bao gồm các mô hình đã tải không có nhóm sử dụng được cho tài khoản này. Các mô hình này bỏ qua lựa chọn nhóm nhưng vẫn tuân theo các bộ lọc khác. Không tải thêm mô hình trên toàn trang web. Chỉ áp dụng trong phiên trang hiện tại.",
   "unavailablePriceReasons": {
@@ -1054,6 +1123,5 @@
     "label": "Kết quả kiểm thử",
     "none": "Chưa chọn kết quả kiểm thử"
   },
-  "view": "Hiển thị",
-  "viewActions": "Hiển thị và thao tác"
+  "view": "Hiển thị"
 }

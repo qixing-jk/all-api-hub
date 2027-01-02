@@ -160,6 +160,18 @@ describe("aiApiVerification utils", () => {
     const { inferHttpStatus, inferStructuredHttpStatus } =
       await import("~/services/verification/aiApiVerification/utils")
 
+    expect(
+      inferStructuredHttpStatus({
+        name: "AI_RetryError",
+        lastError: { statusCode: 429 },
+      }),
+    ).toBe(429)
+    expect(
+      inferStructuredHttpStatus({
+        name: "AI_RetryError",
+        lastError: { message: "429" },
+      }),
+    ).toBeUndefined()
     expect(inferStructuredHttpStatus({ status: 401 })).toBe(401)
     expect(inferStructuredHttpStatus({ statusCode: "403" })).toBe(403)
     expect(inferStructuredHttpStatus({ response: { status: 404 } })).toBe(404)

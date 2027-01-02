@@ -247,7 +247,7 @@ describe("verificationResultHistoryStorage", () => {
         removeProfileIds: [profile.id],
       })
       read.mockClear()
-      let delayed!: Promise<ApiVerificationHistorySummary>
+      let delayed!: Promise<ApiVerificationHistorySummary | null>
       await withExtensionStorageWriteLock(
         STORAGE_LOCKS.API_VERIFICATION_HISTORY,
         async () => {
@@ -571,7 +571,9 @@ describe("verificationResultHistoryStorage", () => {
         { id: "models", status: "pass", latencyMs: 1, summary: "Available" },
       ],
     })!
-    await verificationResultHistoryStorage.upsertLatestSummary(expired)
+    await expect(
+      verificationResultHistoryStorage.upsertLatestSummary(expired),
+    ).resolves.toBeNull()
 
     // The write path itself expires old rows, so a fresh write is enough to
     // collect them without waiting for an orphan sweep.
@@ -650,6 +652,7 @@ describe("verificationResultHistoryStorage", () => {
     expect(stored?.status).toBe("pass")
     expect(stored?.probes[0]).toEqual({
       id: "models",
+      verifiedAt: expect.any(Number),
       status: "pass",
       latencyMs: 12,
       summary: "Fetched models",
@@ -902,7 +905,9 @@ describe("verificationResultHistoryStorage", () => {
       probes: [
         {
           id: "models",
+          verifiedAt: expect.any(Number),
           status: "unsupported",
+          metrics: undefined,
           latencyMs: 0,
           summary: "fetched models",
           summaryKey: "summary.key",
@@ -928,7 +933,9 @@ describe("verificationResultHistoryStorage", () => {
       probes: [
         {
           id: "models",
+          verifiedAt: 13,
           status: "pass",
+          metrics: undefined,
           latencyMs: 5,
           summary: "ok",
           summaryKey: undefined,
@@ -1265,6 +1272,157 @@ describe("verificationResultHistoryStorage", () => {
     ).resolves.toHaveLength(3)
   })
 
+  it("keeps the most recently verified result across delayed flushes and within a batch", async () => {
+    const now = Date.now()
+    const summary = (id: string, verifiedAt: number) =>
+      createVerificationHistorySummary({
+        target: createProfileVerificationHistoryTarget(id)!,
+        apiType: API_TYPES.OPENAI,
+        verifiedAt,
+        results: [
+          {
+            id: "models",
+            status: verifiedAt === now ? "pass" : "fail",
+            latencyMs: 1,
+            summary: "Probe",
+          },
+        ],
+      })!
+    const latest = summary("profile-1", now)
+    const other = summary("profile-2", now)
+    await verificationResultHistoryStorage.upsertLatestSummary(latest)
+    await verificationResultHistoryStorage.upsertLatestSummaries([
+      summary("profile-1", now - 1),
+      other,
+      summary("profile-2", now - 2),
+    ])
+    expect(await verificationResultHistoryStorage.listSummaries()).toEqual([
+      other,
+      latest,
+    ])
+  })
+
+  it("merges a fresh probe after a clear without restoring a delayed result", async () => {
+    const target = createAccountModelVerificationHistoryTarget(
+      "account-1",
+      "model-a",
+    )!
+    const now = Date.now()
+    const result = (verifiedAt: number, id: "models" | "text-generation") =>
+      createVerificationHistorySummary({
+        target,
+        apiType: API_TYPES.OPENAI,
+        verifiedAt,
+        results: [{ id, status: "pass", latencyMs: 1, summary: "Probe" }],
+      })!
+    const store = verificationResultHistoryStorage
+    const order = ["models", "text-generation"] as const
+    await store.clearTarget(target)
+    await expect(
+      store.recoverLatestSummary(result(now - 1, "models"), {
+        mergeInOrder: [...order],
+      }),
+    ).resolves.toBeNull()
+    const fresh = Date.now() + 1
+    await store.upsertLatestSummary(result(fresh, "models"))
+    await store.recoverLatestSummary(result(fresh + 1, "text-generation"), {
+      mergeInOrder: [...order],
+    })
+    await store.upsertLatestSummaries([result(now - 1, "models")])
+    expect(
+      (await store.getLatestSummary(target))?.probes.map((p) => p.id),
+    ).toEqual(order)
+  })
+
+  it.each(["clear", "newer"])(
+    "acknowledges only accepted single writes after a competing %s",
+    async (action) => {
+      const target = createProfileModelVerificationHistoryTarget(
+        "profile-1",
+        "model-a",
+      )!
+      const summary = (verifiedAt: number, status: "pass" | "fail") =>
+        createVerificationHistorySummary({
+          target,
+          verifiedAt,
+          apiType: API_TYPES.OPENAI,
+          results: [
+            { id: "text-generation", status, latencyMs: 1, summary: "Probe" },
+          ],
+        })!
+      const now = Date.now()
+      const earlier = summary(now - 1, "fail")
+      const latest = summary(now, "pass")
+      const store = verificationResultHistoryStorage
+      if (action === "clear") await store.clearTarget(target)
+      else await store.upsertLatestSummaries([latest])
+
+      await expect(store.upsertLatestSummary(earlier)).resolves.toBeNull()
+      await expect(store.getLatestSummary(target)).resolves.toEqual(
+        action === "clear" ? null : latest,
+      )
+      const fresh = summary(Date.now() + 1, "fail")
+      await expect(store.upsertLatestSummary(fresh)).resolves.toEqual(fresh)
+      await expect(store.getLatestSummary(target)).resolves.toEqual(fresh)
+    },
+  )
+
+  it.each(["clear-first", "flush-first", "already-empty"])(
+    "keeps explicitly cleared history empty after a buffered write (%s)",
+    async (order) => {
+      const now = Date.now()
+      const target = createAccountModelVerificationHistoryTarget(
+        "account-1",
+        "model-a",
+      )!
+      const other = createAccountModelVerificationHistoryTarget(
+        "account-1",
+        "model-b",
+      )!
+      const result = (
+        historyTarget: typeof target,
+        verifiedAt: number,
+        status: "pass" | "fail",
+      ) =>
+        createVerificationHistorySummary({
+          target: historyTarget,
+          verifiedAt,
+          apiType: API_TYPES.OPENAI,
+          results: [{ id: "models", status, latencyMs: 1, summary: "Probe" }],
+        })!
+      const batch = [
+        result(target, now - 2, "fail"),
+        result(other, now - 2, "pass"),
+      ]
+      if (order !== "already-empty") {
+        await verificationResultHistoryStorage.upsertLatestSummary(
+          result(target, now - 1, "pass"),
+        )
+      }
+      if (order === "flush-first")
+        await verificationResultHistoryStorage.upsertLatestSummaries(batch)
+
+      expect(await verificationResultHistoryStorage.clearTarget(target)).toBe(
+        order !== "already-empty",
+      )
+      if (order !== "flush-first")
+        await verificationResultHistoryStorage.upsertLatestSummaries(batch)
+
+      await expect(
+        verificationResultHistoryStorage.getLatestSummary(target),
+      ).resolves.toBeNull()
+      await expect(
+        verificationResultHistoryStorage.getLatestSummary(other),
+      ).resolves.toEqual(batch[1])
+
+      const fresh = result(target, Date.now() + 1, "pass")
+      await verificationResultHistoryStorage.upsertLatestSummary(fresh)
+      await expect(
+        verificationResultHistoryStorage.getLatestSummary(target),
+      ).resolves.toEqual(fresh)
+    },
+  )
+
   it("lets the last entry win within one batch", async () => {
     const target = createProfileVerificationHistoryTarget("profile-1")!
     const passing = createVerificationHistorySummary({
@@ -1283,13 +1441,54 @@ describe("verificationResultHistoryStorage", () => {
     })!
 
     await verificationResultHistoryStorage.upsertLatestSummaries([
-      passing,
+      { ...passing, verifiedAt: failing.verifiedAt },
       failing,
     ])
 
     const stored = await verificationResultHistoryStorage.listSummaries()
     expect(stored).toHaveLength(1)
     expect(stored[0]).toEqual(failing)
+  })
+
+  it("moves a replaced target to its latest position in the batch", async () => {
+    const targetA = createProfileModelVerificationHistoryTarget(
+      "profile-1",
+      "model-a",
+    )!
+    const targetB = createProfileModelVerificationHistoryTarget(
+      "profile-1",
+      "model-b",
+    )!
+    const now = Date.now()
+    const result = (target: NonNullable<typeof targetA>, verifiedAt: number) =>
+      createVerificationHistorySummary({
+        target,
+        verifiedAt,
+        apiType: API_TYPES.OPENAI,
+        results: [
+          { id: "models", status: "pass", latencyMs: 1, summary: "Available" },
+        ],
+      })!
+    const batch = [
+      result(targetA, now),
+      result(targetB, now + 1),
+      result(targetA, now + 2),
+    ]
+
+    await verificationResultHistoryStorage.upsertLatestSummaries(batch)
+    const batched = await verificationResultHistoryStorage.listSummaries()
+
+    await verificationResultHistoryStorage.clearAllData()
+    for (const summary of batch) {
+      await verificationResultHistoryStorage.upsertLatestSummary(summary)
+    }
+    const sequential = await verificationResultHistoryStorage.listSummaries()
+
+    expect(batched).toEqual(sequential)
+    expect(batched.map((summary) => summary.targetKey)).toEqual([
+      batch[2]!.targetKey,
+      batch[1]!.targetKey,
+    ])
   })
 
   it("lands a batch in the same order as sequential upserts", async () => {
@@ -1590,6 +1789,11 @@ describe("verificationResultHistoryStorage", () => {
       API_VERIFICATION_HISTORY_STORAGE_KEYS.VERIFICATION_RESULT_HISTORY,
       {
         version: API_VERIFICATION_RESULT_HISTORY_CONFIG_VERSION - 1,
+        clearedAtByTarget: {
+          "profile:kept": 1700000010000,
+          "profile:invalid-type": "1700000010000",
+          "profile:invalid-value": -42,
+        },
         summaries: [
           {
             target: { kind: "profile", profileId: " p-legacy " },
@@ -1627,6 +1831,7 @@ describe("verificationResultHistoryStorage", () => {
     ).resolves.toEqual(
       expect.objectContaining({
         version: API_VERIFICATION_RESULT_HISTORY_CONFIG_VERSION,
+        clearedAtByTarget: { "profile:kept": 1700000010000 },
       }),
     )
   })
@@ -1767,6 +1972,166 @@ describe("verificationResultHistoryStorage", () => {
     ).resolves.toEqual(summary)
   })
 
+  it.each(
+    (["replace", "merge"] as const).flatMap((mode) =>
+      (["earlier clear", "later clear", "newer write"] as const).map(
+        (interleaving) => ({ mode, interleaving }),
+      ),
+    ),
+  )(
+    "recovers after a $mode read failure with $interleaving",
+    async ({ mode, interleaving }) => {
+      const target = createProfileModelVerificationHistoryTarget(
+        `unknown-clear-revision-${mode}`,
+        "model",
+      )!
+      const store = verificationResultHistoryStorage
+      const order = [
+        API_VERIFICATION_PROBE_IDS.Models,
+        API_VERIFICATION_PROBE_IDS.TextGeneration,
+      ]
+      const clearedAt = Date.now()
+      vi.spyOn(Date, "now").mockReturnValueOnce(clearedAt)
+      await store.clearTarget(target)
+      const verifiedAt = clearedAt + 10
+      const result = (
+        id: (typeof order)[number],
+        timestamp: number,
+        text: string = id,
+      ) =>
+        createVerificationHistorySummary({
+          target,
+          apiType: API_TYPES.OPENAI,
+          verifiedAt: timestamp,
+          results: [{ id, status: "pass", latencyMs: 1, summary: text }],
+        })!
+      const draft = { replace: mode === "replace" }
+      const read = vi.spyOn(browser.storage.local, "get")
+      read.mockRejectedValueOnce(new Error("history read unavailable"))
+      if (mode === "merge") {
+        read.mockRejectedValueOnce(new Error("history read unavailable"))
+      }
+      try {
+        await expect(
+          store.recoverLatestSummary(
+            result(order[0]!, verifiedAt),
+            mode === "merge"
+              ? { draft, mergeInOrder: order }
+              : { draft, replace: true },
+          ),
+        ).rejects.toThrow("history read unavailable")
+      } finally {
+        read.mockRestore()
+      }
+      if (interleaving === "later clear") {
+        vi.spyOn(Date, "now").mockReturnValueOnce(verifiedAt + 1)
+        await store.clearTarget(target)
+      } else if (interleaving === "newer write") {
+        await store.upsertLatestSummary(
+          result(order[0]!, verifiedAt + 1, "Committed newer result"),
+        )
+      }
+      await store.recoverLatestSummary(result(order[1]!, verifiedAt + 2), {
+        draft,
+        mergeInOrder: order,
+      })
+      const saved = await store.getLatestSummary(target)
+      expect(saved?.probes.map((p) => p.id)).toEqual(
+        interleaving === "later clear" ? [order[1]] : order,
+      )
+      if (interleaving === "newer write")
+        expect(saved?.probes[0]?.summary).toBe("Committed newer result")
+    },
+  )
+
+  it.each(
+    (["replace", "merge"] as const).flatMap((mode) =>
+      (["recover", "clear again", "newer write"] as const).map((next) => ({
+        mode,
+        next,
+      })),
+    ),
+  )(
+    "recovers the post-clear result after a failed $mode and failed read ($next)",
+    async ({ mode, next }) => {
+      const target = createProfileModelVerificationHistoryTarget(
+        `successive-failures-${mode}`,
+        "model",
+      )!
+      const store = verificationResultHistoryStorage
+      const order = [
+        API_VERIFICATION_PROBE_IDS.Models,
+        API_VERIFICATION_PROBE_IDS.TextGeneration,
+        API_VERIFICATION_PROBE_IDS.ToolCalling,
+      ] as const
+      const now = Date.now()
+      const result = (
+        id: (typeof order)[number],
+        offset: number,
+        text: string = id,
+      ) =>
+        createVerificationHistorySummary({
+          target,
+          apiType: API_TYPES.OPENAI,
+          verifiedAt: now + offset,
+          results: [{ id, status: "pass", latencyMs: 1, summary: text }],
+        })!
+      const draft = { replace: mode === "replace" }
+      const write = vi.spyOn(browser.storage.local, "set")
+      write.mockRejectedValueOnce(new Error("first save unavailable"))
+      try {
+        await expect(
+          store.recoverLatestSummary(
+            result(order[0], 0),
+            mode === "replace"
+              ? { draft, replace: true }
+              : { draft, mergeInOrder: [...order] },
+          ),
+        ).rejects.toThrow("first save unavailable")
+      } finally {
+        write.mockRestore()
+      }
+      vi.spyOn(Date, "now").mockReturnValueOnce(now + 1)
+      await store.clearTarget(target)
+
+      const read = vi.spyOn(browser.storage.local, "get")
+      read
+        .mockRejectedValueOnce(new Error("history read unavailable"))
+        .mockRejectedValueOnce(new Error("history read unavailable"))
+      try {
+        await expect(
+          store.recoverLatestSummary(result(order[1], 2), {
+            draft,
+            mergeInOrder: [...order],
+          }),
+        ).rejects.toThrow("history read unavailable")
+      } finally {
+        read.mockRestore()
+      }
+
+      if (next === "clear again") {
+        vi.spyOn(Date, "now").mockReturnValueOnce(now + 3)
+        await store.clearTarget(target)
+      } else if (next === "newer write") {
+        await store.upsertLatestSummary(
+          result(order[1], 3, "Newer committed text"),
+        )
+      }
+
+      await store.recoverLatestSummary(result(order[2], 4), {
+        draft,
+        mergeInOrder: [...order],
+      })
+      const saved = await store.getLatestSummary(target)
+      expect(saved?.probes.map((probe) => probe.id)).toEqual(
+        next === "clear again" ? [order[2]] : [order[1], order[2]],
+      )
+      if (next === "newer write") {
+        expect(saved?.probes[0]?.summary).toBe("Newer committed text")
+      }
+    },
+  )
+
   it("preserves unsaved siblings after an ordinary write", async () => {
     const target = createProfileModelVerificationHistoryTarget(
       "ordinary-write-profile",
@@ -1874,6 +2239,182 @@ describe("verificationResultHistoryStorage", () => {
           status: "fail",
           latencyMs: 3,
           summary: "Newer text failure",
+        },
+        { id: API_VERIFICATION_PROBE_IDS.ToolCalling },
+        { id: API_VERIFICATION_PROBE_IDS.StructuredOutput },
+      ],
+    })
+  })
+
+  it.each(["replace", "merge"] as const)(
+    "uses per-probe ordering after an unread $mode draft and sibling write",
+    async (mode) => {
+      const target = createProfileModelVerificationHistoryTarget(
+        `unread-sibling-${mode}`,
+        "model",
+      )!
+      const now = Date.now()
+      const summary = (
+        id: (typeof API_VERIFICATION_PROBE_IDS)[keyof typeof API_VERIFICATION_PROBE_IDS],
+        verifiedAt: number,
+        text: string,
+      ) =>
+        createVerificationHistorySummary({
+          target,
+          apiType: API_TYPES.OPENAI,
+          verifiedAt,
+          results: [{ id, status: "pass", latencyMs: 1, summary: text }],
+        })!
+      await verificationResultHistoryStorage.upsertLatestSummary(
+        summary(API_VERIFICATION_PROBE_IDS.TextGeneration, now, "old text"),
+      )
+      const draft = { replace: mode === "replace" }
+      const get = vi.spyOn(browser.storage.local, "get")
+      get.mockRejectedValueOnce(new Error("history read unavailable"))
+      if (mode === "merge")
+        get.mockRejectedValueOnce(new Error("history read unavailable"))
+      try {
+        await expect(
+          verificationResultHistoryStorage.recoverLatestSummary(
+            summary(
+              API_VERIFICATION_PROBE_IDS.TextGeneration,
+              now + 1,
+              "unsaved text",
+            ),
+            mode === "replace"
+              ? { draft, replace: true }
+              : {
+                  draft,
+                  mergeInOrder: [
+                    API_VERIFICATION_PROBE_IDS.Models,
+                    API_VERIFICATION_PROBE_IDS.TextGeneration,
+                    API_VERIFICATION_PROBE_IDS.ToolCalling,
+                  ],
+                },
+          ),
+        ).rejects.toThrow("history read unavailable")
+      } finally {
+        get.mockRestore()
+      }
+      await verificationResultHistoryStorage.upsertLatestSummary(
+        summary(API_VERIFICATION_PROBE_IDS.ToolCalling, now + 2, "tool"),
+      )
+      await verificationResultHistoryStorage.recoverLatestSummary(
+        summary(
+          API_VERIFICATION_PROBE_IDS.StructuredOutput,
+          now + 3,
+          "structured",
+        ),
+        {
+          draft,
+          mergeInOrder: [
+            API_VERIFICATION_PROBE_IDS.Models,
+            API_VERIFICATION_PROBE_IDS.TextGeneration,
+            API_VERIFICATION_PROBE_IDS.ToolCalling,
+            API_VERIFICATION_PROBE_IDS.StructuredOutput,
+          ],
+        },
+      )
+      await expect(
+        verificationResultHistoryStorage.getLatestSummary(target),
+      ).resolves.toMatchObject({
+        probes: [
+          {
+            id: API_VERIFICATION_PROBE_IDS.TextGeneration,
+            summary: "unsaved text",
+          },
+          { id: API_VERIFICATION_PROBE_IDS.ToolCalling },
+          { id: API_VERIFICATION_PROBE_IDS.StructuredOutput },
+        ],
+      })
+    },
+  )
+
+  it("keeps an unread probe after a trusted legacy sibling merge", async () => {
+    const target = createProfileModelVerificationHistoryTarget(
+      "legacy-unread-sibling",
+      "model",
+    )!
+    const now = Date.now()
+    const order = [
+      API_VERIFICATION_PROBE_IDS.Models,
+      API_VERIFICATION_PROBE_IDS.TextGeneration,
+      API_VERIFICATION_PROBE_IDS.ToolCalling,
+      API_VERIFICATION_PROBE_IDS.StructuredOutput,
+    ]
+    const summary = (
+      id: (typeof API_VERIFICATION_PROBE_IDS)[keyof typeof API_VERIFICATION_PROBE_IDS],
+      verifiedAt: number,
+      text: string,
+    ) =>
+      createVerificationHistorySummary({
+        target,
+        apiType: API_TYPES.OPENAI,
+        verifiedAt,
+        results: [{ id, status: "pass", latencyMs: 1, summary: text }],
+      })!
+    const original = summary(
+      API_VERIFICATION_PROBE_IDS.TextGeneration,
+      now,
+      "stored text",
+    )
+    const legacy = {
+      ...original,
+      probes: original.probes.map((probe) => {
+        const { verifiedAt: _verifiedAt, ...legacyProbe } = probe
+        return legacyProbe
+      }),
+    }
+    const storage = new Storage({ area: "local" })
+    await storage.set(
+      API_VERIFICATION_HISTORY_STORAGE_KEYS.VERIFICATION_RESULT_HISTORY,
+      {
+        version: API_VERIFICATION_RESULT_HISTORY_CONFIG_VERSION,
+        summaries: [legacy],
+        lastUpdated: now,
+      },
+    )
+
+    const draft = { replace: false }
+    const get = vi.spyOn(browser.storage.local, "get")
+    get
+      .mockRejectedValueOnce(new Error("history read unavailable"))
+      .mockRejectedValueOnce(new Error("history read unavailable"))
+    try {
+      await expect(
+        verificationResultHistoryStorage.recoverLatestSummary(
+          summary(
+            API_VERIFICATION_PROBE_IDS.TextGeneration,
+            now + 1,
+            "unsaved text",
+          ),
+          { draft, mergeInOrder: order },
+        ),
+      ).rejects.toThrow("history read unavailable")
+    } finally {
+      get.mockRestore()
+    }
+
+    await verificationResultHistoryStorage.recoverLatestSummary(
+      summary(API_VERIFICATION_PROBE_IDS.ToolCalling, now + 2, "tool"),
+      { mergeInOrder: order },
+    )
+    await verificationResultHistoryStorage.recoverLatestSummary(
+      summary(
+        API_VERIFICATION_PROBE_IDS.StructuredOutput,
+        now + 3,
+        "structured",
+      ),
+      { draft, mergeInOrder: order },
+    )
+
+    await expect(
+      verificationResultHistoryStorage.getLatestSummary(target),
+    ).resolves.toMatchObject({
+      probes: [
+        {
+          id: API_VERIFICATION_PROBE_IDS.TextGeneration,
+          summary: "unsaved text",
         },
         { id: API_VERIFICATION_PROBE_IDS.ToolCalling },
         { id: API_VERIFICATION_PROBE_IDS.StructuredOutput },

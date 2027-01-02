@@ -72,14 +72,28 @@
       "skipped": "スキップ {{value}}",
       "total": "合計 {{value}}"
     },
-    "idleHint": "選択したテスト項目で、現在フィルターされたモデルを一括検証します。",
+    "details": "テストの詳細",
+    "filters": "モデルの絞り込み",
+    "footer": {
+      "checking": "テストできるモデルを確認しています",
+      "checkOnStart": "開始時にテストできるモデルを確認します",
+      "failed_other": "{{count}} 件失敗",
+      "finished": "テスト完了",
+      "passed_other": "{{count}} 件成功",
+      "rateLimited": "サイトがテスト速度を制限したため、サイトごとに 1 件ずつ再試行しています。設定値 {{configured}} は維持されます。",
+      "ready_other": "{{count}} 件のモデルをテストできます",
+      "running_other": "{{completed}} / {{count}} 件のモデルをテスト済み",
+      "skipped_other": "{{count}} 件スキップ",
+      "stopped_other": "テストを停止しました · {{count}} 件未完了"
+    },
+    "idleHint": "チェックした項目だけをテストします。検索と状態フィルターは表示だけを変更します。",
     "messages": {
       "noApplicableProbes": "選択したテスト項目はこのモデルに適用できません。",
       "noCompatibleRuntimeKey": "このモデルに対応する有効なキーが見つかりません。",
       "notSelected": "このモデルは選択されていないため、今回の一括テストではスキップされました。",
       "pending": "テスト待ち",
       "probeSummary_other": "{{count}} 件実行、成功 {{pass}}、失敗 {{fail}}、非対応 {{unsupported}}",
-      "stopped": "このモデルのテスト開始前に停止しました。",
+      "stopped": "完了前に停止しました。",
       "unexpected": "テストに失敗しました"
     },
     "modelSelection": {
@@ -87,7 +101,7 @@
       "label": "実行するモデル",
       "noneSelected": "テストするモデルを少なくとも 1 つ選択してください。",
       "selectAll": "すべてのモデルを選択",
-      "selectedSummary_other": "{{selected}} / {{total}} 件を選択",
+      "selectedSummary_other": "選択済み · {{selected}} / {{total}}",
       "toggle": "モデル {{model}} を選択"
     },
     "probes": {
@@ -102,10 +116,20 @@
       "running": "テスト中",
       "skipped": "スキップ"
     },
-    "subtitle_other": "フィルター済み {{count}} モデル",
-    "summary_other": "完了 {{completed}} / {{count}}、成功 {{pass}}、失敗 {{fail}}、スキップ {{skipped}}",
+    "subtitle_other": "今回の件数 · {{count}}",
     "title": "モデルを一括テスト",
-    "warning": "一括テストは、各モデルで解決された API 種別に応じて選択項目を実行します。適用できない項目は自動的にスキップされます。結果は参考情報です。最終確認は実際のツール呼び出しで行ってください。"
+    "warning": "一括テストは、各モデルで解決された API 種別に応じて選択項目を実行します。適用できない項目は自動的にスキップされます。結果は参考情報です。最終確認は実際のツール呼び出しで行ってください。",
+    "workbench": {
+      "deferred": "開始時に確認",
+      "inapplicable": "対象外",
+      "merged": "重複を統合",
+      "missing": "キーなし",
+      "origins": "{{origins}} 件のオリジン × {{limit}}",
+      "pending": "確認中",
+      "ready": "使用可能",
+      "unknown": "未確認",
+      "unreadable": "キーを読めません"
+    }
   },
   "billingMode": "課金方式",
   "cacheRead": "キャッシュ読み取り:",
@@ -122,12 +146,11 @@
   },
   "contextTokenRange": "コンテキスト: {{min}}～{{max}} トークン",
   "controlPanelSections": {
-    "actions": "操作",
     "filters": "絞り込み"
   },
   "convertedPrice": "換算済み",
   "convertedPriceTitle": "現在の為替レートで表示しています。元の通貨の価格は変わりません。",
-  "copyAllNames": "すべてのモデル名をコピー",
+  "copyAllNames": "名前をコピー",
   "currentUsableGroups": "現在のアカウントで利用可能なグループ",
   "description": "アカウントや API 認証情報のモデルを一覧し、料金、機能、利用可否を確認します。",
   "detailedPricing": "詳細料金",
@@ -1029,6 +1052,52 @@
     "unsupportedSourceTitle": "このサイト種別のモデル一覧にはまだ対応していません"
   },
   "title": "モデル一覧",
+  "tools": {
+    "account": "アカウント・見積名付き",
+    "checking": "キーを確認中…",
+    "comma": "カンマ区切り（重複なし）",
+    "concurrencyInvalid": "1～16の整数を入力してください",
+    "concurrencyWarning": "6を超えるとブラウザーの同一オリジン接続数制限の影響を受ける可能性があります。テストは開始できます。",
+    "concurrent": "オリジンごとの同時実行数",
+    "concurrentShort": "並列数",
+    "decrease": "同時実行数を減らす",
+    "deferred": "開始時にキーを確認",
+    "deselect": "表示分を解除",
+    "duplicate": "同じキーで同じリクエストを送るため、実行は 1 回のみです",
+    "eligible": "一括テスト可能 · {{value}}",
+    "exit": "選択を終了",
+    "format": "コピー形式",
+    "hidden": "選択済みで非表示 · {{value}}",
+    "increase": "同時実行数を増やす",
+    "invalidShort": "無効",
+    "json": "JSON 配列（重複なし）",
+    "lastRunProbeCalls": "前回開始したプローブ呼び出し：{{value}} 回",
+    "lines": "改行区切り（重複なし）",
+    "minimize": "最小化",
+    "outside": "絞り込み対象外 {{value}}",
+    "rate": "同時実行数 1 で 429 を再試行",
+    "raw": "カンマ区切り（重複あり）",
+    "ready": "対応キーあり",
+    "requests": "予定リクエスト数 {{value}}（再試行で増加する場合があります）",
+    "rerunRequestLimit_other": "一括再実行のプローブ呼び出しは最大 {{count}} 回（再試行を除く）",
+    "resume": "テストを表示",
+    "retry": "失敗分を再試行",
+    "scope": "モデル {{models}} · 見積 {{offers}}",
+    "select": "一括選択",
+    "selected": "選択中 {{value}}",
+    "shortBatch": "テスト",
+    "shortCopy": "コピー",
+    "shortExit": "終了",
+    "shortSelect": "選択",
+    "shortSelected": "選択分",
+    "stopped": "停止済み",
+    "switchSource": "一括テスト非対応です。ソースを変更してください。",
+    "temporaryShort": "一時",
+    "testSelected": "選択項目をテスト",
+    "unknown": "確認失敗、開始時に再試行",
+    "unsupported": "一括テスト非対応です。個別にテストするか、ソースを変更してください。",
+    "visible": "表示分を全選択"
+  },
   "totalModels_other": "合計 {{count}} モデル",
   "unavailableModelsHint": "取得済みのモデルのうち、現在のアカウントで利用可能なグループがないものも表示します。これらのモデルにはグループ選択が適用されませんが、他のフィルターは適用されます。サイト全体のモデルを追加取得する機能ではありません。このページのセッション中のみ有効です。",
   "unavailablePriceReasons": {
@@ -1054,6 +1123,5 @@
     "label": "テスト結果",
     "none": "テスト結果が選択されていません"
   },
-  "view": "表示",
-  "viewActions": "表示と操作"
+  "view": "表示"
 }

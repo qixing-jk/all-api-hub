@@ -50,6 +50,7 @@ import type { ApiVerificationHistorySummary } from "~/services/verification/veri
 import { serializeVerificationHistoryTarget } from "~/services/verification/verificationResultHistory"
 import { revealNavigationTarget } from "~/utils/dom/navigationTarget"
 
+import { ModelSelectionCheckbox } from "../filtering/ModelSelection"
 import { PricePreview } from "./PricePreview"
 import { previewTimeZone, publishedOfferRules } from "./priceSchedule"
 
@@ -405,6 +406,7 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
             }
           }}
         >
+          <ModelSelectionCheckbox item={item} />
           <ModelItem
             selectedModelGroup={modelGroupOverrides?.[itemKey]}
             comparisonGroup={item.comparisonGroup}

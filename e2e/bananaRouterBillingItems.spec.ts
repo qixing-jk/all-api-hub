@@ -217,6 +217,7 @@ test("shows 12-hour cache writes, SVG authoring, Seedream Pro buckets and video 
   await tokenDisclosure.click()
 
   const seedreamCard = cardForModel("seedream-5-0")
+  await modelSearch.fill("seedream-5-0")
   await expect(seedreamCard).toContainText("Image")
   await expect(seedreamCard).toContainText("¥0.135")
   await expect(seedreamCard).toContainText("Excess input image ¥0.0180 / image")

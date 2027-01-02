@@ -7,6 +7,7 @@ import { fetchDisplayAccountRuntimeKeys } from "~/services/accounts/utils/apiSer
 
 /** Own runtime-key promises for one batch verification session. */
 export function useBatchVerificationRuntimeKeys() {
+  const preflightRef = useRef(new Map<string, Promise<AccountRuntimeKey[]>>())
   const runtimeKeyCacheRef = useRef(
     new Map<string, Promise<AccountRuntimeKey[]>>(),
   )
@@ -14,17 +15,38 @@ export function useBatchVerificationRuntimeKeys() {
     new Map<string, Promise<AccountRuntimeKey>>(),
   )
   const clearCachedRuntimeKeyPromises = useCallback(() => {
+    preflightRef.current.clear()
     runtimeKeyCacheRef.current.clear()
     resolvedRuntimeKeyCacheRef.current.clear()
   }, [])
 
+  const preflightAccount = useCallback((item: AccountBatchVerifyModelItem) => {
+    const account = item.source.account
+    const pending =
+      preflightRef.current.get(account.id) ??
+      fetchDisplayAccountRuntimeKeys(account)
+    preflightRef.current.set(account.id, pending)
+    return pending
+  }, [])
+
   const getAccountRuntimeKeys = useCallback(
-    (item: AccountBatchVerifyModelItem): Promise<AccountRuntimeKey[]> => {
+    (
+      item: AccountBatchVerifyModelItem,
+      signal: AbortSignal,
+    ): Promise<AccountRuntimeKey[]> => {
       const account = item.source.account
       const cached = runtimeKeyCacheRef.current.get(account.id)
       if (cached) return cached
 
-      const promise = fetchDisplayAccountRuntimeKeys(account)
+      // Share even a rejected execution read until an explicit rerun. A failed
+      // preflight gets one recovery read regardless of when Start was clicked.
+      const pending = preflightRef.current.get(account.id)
+      const promise = pending
+        ? pending.catch((error) => {
+            if (signal.aborted) throw error
+            return fetchDisplayAccountRuntimeKeys(account)
+          })
+        : fetchDisplayAccountRuntimeKeys(account)
       runtimeKeyCacheRef.current.set(account.id, promise)
       return promise
     },
@@ -78,6 +100,7 @@ export function useBatchVerificationRuntimeKeys() {
   )
 
   return {
+    preflightAccount,
     getAccountRuntimeKeys,
     getResolvedRuntimeKey,
     clearCachedRuntimeKeyPromises,

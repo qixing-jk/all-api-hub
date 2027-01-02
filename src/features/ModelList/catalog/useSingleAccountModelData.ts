@@ -24,7 +24,7 @@ import {
 } from "~/features/ModelList/catalog/modelManagementSources"
 import { useAccountCatalogFallback } from "~/features/ModelList/catalog/useAccountCatalogFallback"
 import { accountCatalogQueryOptions } from "~/features/ModelList/catalog/useModelQueryLifecycle"
-import toast from "~/lib/notify"
+import { showModelListSuccess } from "~/features/ModelList/notifications"
 import { isAccountVisiblePlazaModelList } from "~/services/accounts/accountSiteProfile/modelList"
 import { API_ERROR_CODES } from "~/services/apiTransport/errors"
 import { MODEL_LIST_DATA_ERROR_CODES } from "~/services/modelCatalog/errors"
@@ -188,7 +188,7 @@ export function useSingleAccountModelData(params: {
       if (trackedDirectLoadKeyRef.current !== trackingKey) {
         trackedDirectLoadKeyRef.current = trackingKey
         if (!isAccountVisiblePlaza)
-          toast.success(i18n.t("modelList:status.dataLoaded"))
+          showModelListSuccess(i18n.t("modelList:status.dataLoaded"))
         trackModelDataLoadCompletion({
           result: PRODUCT_ANALYTICS_RESULTS.Success,
           sourceKind: PRODUCT_ANALYTICS_SOURCE_KINDS.ModelAccount,
