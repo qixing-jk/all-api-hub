@@ -72,6 +72,8 @@ export type PersistedApiVerificationSummaryParams = Record<
 
 export type PersistedApiVerificationProbeSummary = {
   id: ApiVerificationProbeId
+  /** Completion time used to reconcile independent probe writes. */
+  verifiedAt?: number
   status: ApiVerificationProbeStatus
   metrics?: VerificationGenerationMetrics[]
   latencyMs: number

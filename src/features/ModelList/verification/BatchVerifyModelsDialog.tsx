@@ -729,7 +729,7 @@ export function BatchVerifyModelsDialog({
             <summary className="cursor-pointer rounded-md px-2 py-1 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
               {t("modelList:batchVerify.details")}
             </summary>
-            <div className="absolute right-0 bottom-full z-20 mb-2 max-h-[45dvh] w-80 max-w-full space-y-density-2 overflow-auto rounded-md border border-border bg-background p-3 shadow-lg max-sm:left-0">
+            <div className="absolute right-0 bottom-full z-20 mb-2 max-h-[45dvh] w-80 max-w-full space-y-density-2 overflow-auto rounded-md border border-border bg-background p-3 shadow-lg max-sm:left-0 sm:max-w-none">
               <p className="font-medium">
                 {t("modelList:tools.requests", { value: estimate })}
               </p>

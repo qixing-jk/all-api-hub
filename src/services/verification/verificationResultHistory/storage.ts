@@ -481,9 +481,14 @@ class VerificationResultHistoryStorageService {
           for (const probe of failedDraft?.probes ?? []) {
             const failedRevision = draftWriteRevisions?.[probe.id]
             const currentRevision = currentWriteRevisions[probe.id] ?? 0
+            const currentProbe = current?.probes.find(
+              (currentRow) => currentRow.id === probe.id,
+            )
             const draftWins =
               failedRevision === undefined
-                ? !current || current.verifiedAt <= failedDraft!.verifiedAt
+                ? !currentProbe ||
+                  (currentProbe.verifiedAt ?? current?.verifiedAt ?? 0) <=
+                    (probe.verifiedAt ?? failedDraft!.verifiedAt)
                 : currentRevision <= failedRevision
             if (draftWins) {
               preservedWins.add(probe.id)

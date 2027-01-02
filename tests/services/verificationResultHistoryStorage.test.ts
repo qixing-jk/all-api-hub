@@ -652,6 +652,7 @@ describe("verificationResultHistoryStorage", () => {
     expect(stored?.status).toBe("pass")
     expect(stored?.probes[0]).toEqual({
       id: "models",
+      verifiedAt: expect.any(Number),
       status: "pass",
       latencyMs: 12,
       summary: "Fetched models",
@@ -904,7 +905,9 @@ describe("verificationResultHistoryStorage", () => {
       probes: [
         {
           id: "models",
+          verifiedAt: expect.any(Number),
           status: "unsupported",
+          metrics: undefined,
           latencyMs: 0,
           summary: "fetched models",
           summaryKey: "summary.key",
@@ -930,7 +933,9 @@ describe("verificationResultHistoryStorage", () => {
       probes: [
         {
           id: "models",
+          verifiedAt: 13,
           status: "pass",
+          metrics: undefined,
           latencyMs: 5,
           summary: "ok",
           summaryKey: undefined,
@@ -2240,6 +2245,90 @@ describe("verificationResultHistoryStorage", () => {
       ],
     })
   })
+
+  it.each(["replace", "merge"] as const)(
+    "uses per-probe ordering after an unread $mode draft and sibling write",
+    async (mode) => {
+      const target = createProfileModelVerificationHistoryTarget(
+        `unread-sibling-${mode}`,
+        "model",
+      )!
+      const now = Date.now()
+      const summary = (
+        id: (typeof API_VERIFICATION_PROBE_IDS)[keyof typeof API_VERIFICATION_PROBE_IDS],
+        verifiedAt: number,
+        text: string,
+      ) =>
+        createVerificationHistorySummary({
+          target,
+          apiType: API_TYPES.OPENAI,
+          verifiedAt,
+          results: [{ id, status: "pass", latencyMs: 1, summary: text }],
+        })!
+      await verificationResultHistoryStorage.upsertLatestSummary(
+        summary(API_VERIFICATION_PROBE_IDS.TextGeneration, now, "old text"),
+      )
+      const draft = { replace: mode === "replace" }
+      const get = vi.spyOn(browser.storage.local, "get")
+      get.mockRejectedValueOnce(new Error("history read unavailable"))
+      if (mode === "merge")
+        get.mockRejectedValueOnce(new Error("history read unavailable"))
+      try {
+        await expect(
+          verificationResultHistoryStorage.recoverLatestSummary(
+            summary(
+              API_VERIFICATION_PROBE_IDS.TextGeneration,
+              now + 1,
+              "unsaved text",
+            ),
+            mode === "replace"
+              ? { draft, replace: true }
+              : {
+                  draft,
+                  mergeInOrder: [
+                    API_VERIFICATION_PROBE_IDS.Models,
+                    API_VERIFICATION_PROBE_IDS.TextGeneration,
+                    API_VERIFICATION_PROBE_IDS.ToolCalling,
+                  ],
+                },
+          ),
+        ).rejects.toThrow("history read unavailable")
+      } finally {
+        get.mockRestore()
+      }
+      await verificationResultHistoryStorage.upsertLatestSummary(
+        summary(API_VERIFICATION_PROBE_IDS.ToolCalling, now + 2, "tool"),
+      )
+      await verificationResultHistoryStorage.recoverLatestSummary(
+        summary(
+          API_VERIFICATION_PROBE_IDS.StructuredOutput,
+          now + 3,
+          "structured",
+        ),
+        {
+          draft,
+          mergeInOrder: [
+            API_VERIFICATION_PROBE_IDS.Models,
+            API_VERIFICATION_PROBE_IDS.TextGeneration,
+            API_VERIFICATION_PROBE_IDS.ToolCalling,
+            API_VERIFICATION_PROBE_IDS.StructuredOutput,
+          ],
+        },
+      )
+      await expect(
+        verificationResultHistoryStorage.getLatestSummary(target),
+      ).resolves.toMatchObject({
+        probes: [
+          {
+            id: API_VERIFICATION_PROBE_IDS.TextGeneration,
+            summary: "unsaved text",
+          },
+          { id: API_VERIFICATION_PROBE_IDS.ToolCalling },
+          { id: API_VERIFICATION_PROBE_IDS.StructuredOutput },
+        ],
+      })
+    },
+  )
 
   it("keeps a draft sibling when an ordinary write omits that probe", async () => {
     const target = createProfileModelVerificationHistoryTarget(

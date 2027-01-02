@@ -1440,6 +1440,21 @@ test("keeps batch settings compact and groups search and status filtering", asyn
     name: "Increase concurrency",
   })
   const start = dialog.getByRole("button", { name: "Start batch test" })
+  const expectCompactAlignment = async (width: number) => {
+    const filters = [
+      "Total 3",
+      "Passed 0",
+      "Failed 0",
+      "Skipped 0",
+      "Stopped 0",
+    ].map((name) => dialog.getByRole("button", { name, exact: true }))
+    const ys = await Promise.all(
+      filters.map(async (filter) => (await filter.boundingBox())!.y),
+    )
+    // The compact group is one row on desktop and intentionally stacks at 390px.
+    if (width > 500) expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(2)
+    else expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(1)
+  }
   const expectDesktopAnchor = async () => {
     const anchor = (await chip.boundingBox())!
     const layer = (await concurrency.boundingBox())!
@@ -1514,21 +1529,8 @@ test("keeps batch settings compact and groups search and status filtering", asyn
     }
     await expect(input).toBeHidden()
     await expect(start).toBeEnabled()
+    await expectCompactAlignment(width)
   }
-  const filters = [
-    "Total 3",
-    "Passed 0",
-    "Failed 0",
-    "Skipped 0",
-    "Stopped 0",
-  ].map((name) => dialog.getByRole("button", { name, exact: true }))
-  const ys = await Promise.all(
-    filters.map(async (filter) => (await filter.boundingBox())!.y),
-  )
-  // The compact group is one row on desktop and intentionally stacks at 390px.
-  if ((await page.evaluate(() => innerWidth)) > 500)
-    expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(2)
-  else expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(1)
   await captureVisualViews({
     page,
     ready: dialog,
