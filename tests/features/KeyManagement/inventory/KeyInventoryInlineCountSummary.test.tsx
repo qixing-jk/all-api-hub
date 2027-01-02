@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest"
 import { KeyInventoryInlineCountSummary } from "~/features/KeyManagement/inventory/KeyInventoryCountSummary"
 import type { KeyManagementAggregateCounts } from "~/features/KeyManagement/types"
 import en from "~/locales/en/keyManagement.json"
+import es419 from "~/locales/es-419/keyManagement.json"
 import zhCN from "~/locales/zh-CN/keyManagement.json"
 import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
 
@@ -64,6 +65,30 @@ describe("compact account inventory counts", () => {
       </I18nextProvider>,
     )
     expect(container).toHaveTextContent("Showing 1 of 1 key · Enabled 1")
+  })
+
+  it("keeps Spanish singular wording grammatical with no matching results", async () => {
+    const i18n = await createResourceTestI18n(
+      { "es-419": { keyManagement: es419 } },
+      "es-419",
+    )
+    const { container } = render(
+      <I18nextProvider i18n={i18n}>
+        <KeyInventoryInlineCountSummary
+          counts={{
+            total: 1,
+            enabled: 1,
+            showing: 0,
+            knownTotal: 1,
+            knownEnabled: 1,
+            knownShowing: 0,
+          }}
+          searching
+          native={false}
+        />
+      </I18nextProvider>,
+    )
+    expect(container).toHaveTextContent("Mostrando 0 de 1 clave")
   })
 
   it.each([
