@@ -17,9 +17,10 @@ import { resourceValuesEqual } from "~/services/apiAdapters/nativeResources/edit
 import { resolveNewApiKeyVariant } from "~/services/apiAdapters/newApi/keys/keyVariant"
 import type { NewApiKeyVariant } from "~/services/apiAdapters/newApi/keys/keyVariant"
 import { newApiFinancialAmount } from "~/services/apiService/newApiFamily/quotaAsset"
-import type {
-  NewApiToken,
-  NewApiTokenWrite,
+import {
+  NEW_API_TOKEN_EXPIRY_VALUES,
+  type NewApiToken,
+  type NewApiTokenWrite,
 } from "~/services/apiService/newApiFamily/tokenTypes"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import { isRecord } from "~/utils/core/object"
@@ -159,7 +160,7 @@ export function createNewApiKeyEditor(
         name:
           intent?.nameHint?.trim() || getDefaultAccountKeyName(initialGroup),
         remain_quota: variant.initialQuota,
-        expired_time: -1,
+        expired_time: NEW_API_TOKEN_EXPIRY_VALUES.Never,
         unlimited_quota: true,
         model_limits_enabled: Boolean(intent?.modelContext),
         model_limits: intent?.modelContext?.modelId ?? "",
@@ -198,7 +199,7 @@ export function createNewApiKeyEditor(
         : baseline.remain_quota) / (quotaScale ?? 1),
     [field.Unlimited]: baseline.unlimited_quota,
     [field.ExpiresAt]:
-      baseline.expired_time === -1
+      baseline.expired_time === NEW_API_TOKEN_EXPIRY_VALUES.Never
         ? ""
         : new Date(baseline.expired_time * 1000).toISOString(),
     [field.Group]: baseline.group || null,
