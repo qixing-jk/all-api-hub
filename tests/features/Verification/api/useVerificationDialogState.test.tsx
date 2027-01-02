@@ -75,6 +75,43 @@ describe("useVerificationDialogState", () => {
     ])
   })
 
+  it("keeps a live probe without claiming it was saved after a competing clear", async () => {
+    const target = requireHistoryTarget(
+      createProfileVerificationHistoryTarget("profile-cleared"),
+    )
+    const now = Date.now()
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now)
+    const { result } = renderHook(() => useVerificationDialogState(target))
+    const probes: ProbeItemState[] = [
+      {
+        definition: { id: "models", requiresModelId: false },
+        isRunning: false,
+        attempts: 1,
+        result: {
+          id: "models",
+          status: "fail",
+          latencyMs: 1,
+          summary: "Failed",
+        },
+      },
+    ]
+    const persist = () =>
+      result.current.persistCurrentResults(API_TYPES.OPENAI, probes)
+    act(() => result.current.setProbes(probes))
+    await verificationResultHistoryStorage.clearTarget(target)
+    await act(async () => {
+      await expect(persist()).resolves.toBeNull()
+    })
+    expect(result.current.probes).toEqual(probes)
+    expect(result.current.persistedSummary).toBeNull()
+
+    clock.mockReturnValue(now + 1)
+    await act(async () => {
+      await persist()
+    })
+    expect(result.current.persistedSummary?.status).toBe("fail")
+  })
+
   afterEach(() => {
     vi.restoreAllMocks()
   })

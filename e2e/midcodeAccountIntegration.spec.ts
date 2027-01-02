@@ -612,7 +612,7 @@ test("renders native CNY prices and creates a recoverable key with ordered group
   await search.fill(channelRow.routing_model)
   await expect(display.locator("h3").first()).toBeVisible({ timeout: 90_000 })
   await expect(display).toContainText(channelRow.routing_model)
-  await page.getByRole("button", { name: "视图与操作" }).click()
+  await page.getByRole("button", { name: "视图", exact: true }).click()
   await page.getByRole("combobox", { name: "价格币种" }).click()
   await page.getByRole("option", { name: "人民币 (¥)" }).click()
   await closeModelListEditor(page)

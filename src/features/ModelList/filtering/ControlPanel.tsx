@@ -36,6 +36,7 @@ import { MODEL_OFFER_SCOPE_KINDS } from "~/services/modelPricing/pricingConstant
 import { MODEL_LIST_BILLING_MODES } from "../pricing/billingModes"
 import { useScenarioDisclosure } from "../pricing/pricingScenarioNavigation"
 import { ControlDisclosure, SCENARIO_LAYOUTS } from "./ControlDisclosure"
+import { ModelActionHint, ModelActions } from "./ModelActions"
 import { ModelFilterMenu } from "./ModelFilterMenu"
 import { ModelViewOptions } from "./ModelViewOptions"
 
@@ -98,7 +99,7 @@ export function ControlPanel(options: ControlPanelProps) {
     sortOptions,
     billingModeOptions,
     modelCapabilityOptions,
-    handleCopyModelNames,
+
     handleClearSearch,
     handleSortModeChange,
     handleBillingModeChange,
@@ -157,6 +158,7 @@ export function ControlPanel(options: ControlPanelProps) {
     <Tooltip content={t("freeModelsOnlyHint")}>
       <label className="flex cursor-pointer items-center gap-2 text-sm">
         <Switch
+          className="data-[state=unchecked]:bg-border [&_[data-slot=switch-thumb]]:bg-background"
           checked={showFreeModelsOnly}
           onChange={setShowFreeModelsOnly}
           aria-label={t("freeModelsOnly")}
@@ -279,7 +281,7 @@ export function ControlPanel(options: ControlPanelProps) {
   return (
     <>
       <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-        <section className="flex min-w-0 flex-1 items-center gap-1.5 max-lg:basis-full">
+        <section className="flex min-w-0 flex-1 items-center gap-1.5 max-lg:basis-full lg:min-w-[19rem]">
           <div className="min-w-0 flex-1">
             <Input
               type="text"
@@ -386,8 +388,18 @@ export function ControlPanel(options: ControlPanelProps) {
             freeSwitch={priced && freeSwitch}
             reset={reset}
           />
+          {!chips.length &&
+            !accountSelection &&
+            !filteredModels.length &&
+            reset}
+          {!mobile && (
+            <ModelActions
+              models={filteredModels}
+              onBatch={onBatchVerifyModels}
+            />
+          )}
           <ControlDisclosure
-            label={t("viewActions")}
+            label={t("view")}
             open={viewOpen}
             onOpenChange={setViewOpen}
             trigger={
@@ -395,7 +407,7 @@ export function ControlPanel(options: ControlPanelProps) {
                 type="button"
                 size="sm"
                 variant="outline"
-                aria-label={t("viewActions")}
+                aria-label={t("view")}
                 className="px-2"
                 leftIcon={<Eye className="size-4" />}
               >
@@ -405,33 +417,40 @@ export function ControlPanel(options: ControlPanelProps) {
           >
             <ModelViewOptions
               options={options}
-              onCompareRoutes={
-                canCompareRoutes
-                  ? () => {
-                      setViewOpen(false)
-                      handleSortModeChange(MODEL_LIST_SORT_MODES.PRICE_ASC)
-                    }
-                  : undefined
-              }
               showCurrencyControls={showCurrencyControls}
               groupExpansion={groupExpansion}
               isAllAccountsSource={isAllAccountsSource}
-              handleCopyModelNames={handleCopyModelNames}
-              onBatchVerifyModels={
-                onBatchVerifyModels &&
-                (() => {
-                  setViewOpen(false)
-                  onBatchVerifyModels()
-                })
-              }
             />
           </ControlDisclosure>
         </div>
+        {mobile && (
+          <div className="min-w-0 basis-full">
+            <ModelActions
+              mobile
+              models={filteredModels}
+              onBatch={onBatchVerifyModels}
+            />
+          </div>
+        )}
       </div>
+      <ModelActionHint models={filteredModels} onBatch={onBatchVerifyModels} />
+      {canCompareRoutes && (
+        <Button
+          type="button"
+          variant="link"
+          size="sm"
+          className="px-0 text-xs"
+          onClick={() => {
+            setViewOpen(false)
+            handleSortModeChange(MODEL_LIST_SORT_MODES.PRICE_ASC)
+          }}
+          leftIcon={<SlidersHorizontal className="size-4" />}
+        >
+          {t("comparison.currentAccount")}
+        </Button>
+      )}
       {chips.length > 0 && accountSelection}
-      {(accountSelection ||
-        chips.length > 0 ||
-        (!filteredModels.length && reset)) && (
+      {(accountSelection || chips.length > 0) && (
         <div className="mt-1 flex w-full items-center gap-x-1">
           {!chips.length && accountSelection && (
             <div className="min-w-0 flex-1">{accountSelection}</div>
@@ -460,7 +479,7 @@ export function ControlPanel(options: ControlPanelProps) {
               ))}
             </div>
           )}
-          {(hasFilterChips || !filteredModels.length) && reset}
+          {hasFilterChips && reset}
         </div>
       )}
       <div

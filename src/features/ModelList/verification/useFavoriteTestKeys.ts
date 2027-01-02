@@ -15,6 +15,7 @@ type Choice = {
   label: string
   source: ModelManagementAccountSource
   keyId: string
+  baseUrl: string
 }
 type Inventory = { options: Choice[]; failed: boolean }
 
@@ -53,6 +54,7 @@ export function useFavoriteTestKeys(
             value: JSON.stringify([account.id, key.id]),
             source,
             keyId: key.id,
+            baseUrl: key.baseUrl || account.baseUrl,
             label: item.favorite?.chooseFrom
               ? account.name + " · " + key.label
               : key.label,

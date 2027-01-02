@@ -6,8 +6,12 @@ import {
 } from "~/features/ModelList/catalog/modelManagementSources"
 import type { useModelListData } from "~/features/ModelList/catalog/useModelListData"
 import type { ModelActionGroups } from "~/features/ModelList/groups/groupContext"
-import type { CalculatedModelItem } from "~/features/ModelList/presentation/modelListItems"
 import {
+  getModelOfferKey,
+  type CalculatedModelItem,
+} from "~/features/ModelList/presentation/modelListItems"
+import {
+  BATCH_VERIFY_SCOPES,
   createBatchVerifyModelItems,
   type BatchVerifyModelItem,
 } from "~/features/ModelList/verification/batchVerification"
@@ -17,9 +21,11 @@ import type { ApiCredentialProfile } from "~/types/apiCredentialProfiles"
 
 type ModelListVerificationWorkflowInput = Pick<
   ReturnType<typeof useModelListData>,
-  "selectedSource" | "sourceCapabilities" | "pricingContexts" | "pricingData"
+  "selectedSource" | "sourceCapabilities"
 > & {
   displayedModels: CalculatedModelItem[]
+  pricingContexts?: ReturnType<typeof useModelListData>["pricingContexts"]
+  pricingData?: ReturnType<typeof useModelListData>["pricingData"]
 }
 
 /** Use model support for existing keys and reserve creation constraints for confirmed memberships. */
@@ -70,6 +76,7 @@ export function useModelListVerificationWorkflow({
   >(null)
 
   const [batchVerifyContext, setBatchVerifyContext] = useState<{
+    outside?: number
     items: BatchVerifyModelItem[]
   } | null>(null)
 
@@ -157,17 +164,36 @@ export function useModelListVerificationWorkflow({
     [displayedModels],
   )
 
-  const handleOpenBatchVerify = (
-    items: BatchVerifyModelItem[] = batchVerifyItems,
-  ) => {
-    if (items.length === 0) return
-    setBatchVerifyContext({ items })
+  const handleOpenBatchVerify = (selection?: CalculatedModelItem[]) => {
+    if (
+      !sourceCapabilities.supportsBatchCredentialVerification ||
+      batchVerifyContext
+    )
+      return
+    const items = selection
+      ? createBatchVerifyModelItems(selection, BATCH_VERIFY_SCOPES.Selection)
+      : batchVerifyItems
+    if (!items.length) return
+    const visible = selection
+      ? new Set(displayedModels.map(getModelOfferKey))
+      : null
+    setBatchVerifyContext({
+      items,
+      outside: visible
+        ? items.filter((item) => !visible.has(item.key)).length
+        : 0,
+    })
   }
 
   const canBatchVerifyModels =
     !!selectedSource &&
     sourceCapabilities.supportsBatchCredentialVerification &&
     batchVerifyItems.length > 0
+
+  const handleOpenFavoriteBatchVerify = (items: BatchVerifyModelItem[]) => {
+    if (items.length === 0 || batchVerifyContext) return
+    setBatchVerifyContext({ items })
+  }
 
   const handleCloseModelVerification = () => setVerifyContext(null)
   const handleCloseCliVerification = () => setVerifyCliContext(null)
@@ -203,7 +229,11 @@ export function useModelListVerificationWorkflow({
     handleManageVerifyModelKey,
     handleCloseModelKeyDialog,
     handleOpenBatchVerify,
+    handleOpenFavoriteBatchVerify,
     canBatchVerifyModels,
+    displayedBatchCount: sourceCapabilities.supportsBatchCredentialVerification
+      ? batchVerifyItems.length
+      : 0,
     handleCloseModelVerification,
     handleCloseCliVerification,
     handleCloseProfileVerification,

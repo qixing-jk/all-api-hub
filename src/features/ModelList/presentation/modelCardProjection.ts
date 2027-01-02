@@ -2,7 +2,10 @@ import {
   MODEL_MANAGEMENT_SOURCE_KINDS,
   type ModelManagementSourceCapabilities,
 } from "~/features/ModelList/catalog/modelManagementSources"
-import { MODEL_GROUP_ACCESS_STATES } from "~/features/ModelList/groups/groupContext"
+import {
+  MODEL_GROUP_ACCESS_STATES,
+  modelActionGroups,
+} from "~/features/ModelList/groups/groupContext"
 import {
   completeQuoteAmount,
   currencyPriceAsset,
@@ -734,8 +737,6 @@ export function projectModelCard(input: CardItem, context: CardContext) {
     calculatedPrice,
     effectiveGroup,
     effectiveOffer: evaluatedOffer,
-    activeGroupContext,
-    groupContext: { accessState, supportedGroups },
   } = item
   const includedMultiplier =
     evaluatedOffer?.scope.kind === OFFER_SCOPE.KEY_BOUND
@@ -828,14 +829,7 @@ export function projectModelCard(input: CardItem, context: CardContext) {
     },
     verification: {
       modelId: model.model_name,
-      groups:
-        accessState === MODEL_GROUP_ACCESS_STATES.KNOWN ||
-        accessState === MODEL_GROUP_ACCESS_STATES.PUBLISHED
-          ? activeGroupContext.actionGroups
-          : accessState !== MODEL_GROUP_ACCESS_STATES.NOT_APPLICABLE &&
-              supportedGroups.length
-            ? { supportedGroups }
-            : undefined,
+      groups: modelActionGroups(item.groupContext, item.activeGroupContext),
       endpoints: model.supported_endpoint_types,
     },
   }

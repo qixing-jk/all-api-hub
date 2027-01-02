@@ -16,6 +16,7 @@ import {
   MODEL_MANAGEMENT_SOURCE_KINDS,
   type ModelManagementSource,
 } from "~/features/ModelList/catalog/modelManagementSources"
+import { showModelListSuccess } from "~/features/ModelList/notifications"
 import toast from "~/lib/notify"
 import { ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES } from "~/services/accounts/accountSiteProfile/contracts"
 import { type AccountRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
@@ -347,7 +348,7 @@ export function useAccountCatalogFallback({
         setSelectedFallbackRuntimeKeyId(runtimeKey.id)
         onCatalogLoaded()
         if (!hasUnresolvedKeyGroup(context.pricing)) {
-          toast.success(i18n.t("modelList:status.dataLoaded"))
+          showModelListSuccess(i18n.t("modelList:status.dataLoaded"))
         }
         trackModelDataLoadCompletion({
           result: PRODUCT_ANALYTICS_RESULTS.Success,

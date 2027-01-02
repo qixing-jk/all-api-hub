@@ -219,11 +219,12 @@ export function setupWebAiApiCheckMessagingListeners() {
         if (!data?.credential?.apiKey || !data.credential.baseUrl)
           return { success: false }
         try {
-          await verificationResultHistoryStorage.upsertLatestSummary(
-            data.summary,
-            data.credential,
-          )
-          return { success: true }
+          const stored =
+            await verificationResultHistoryStorage.upsertLatestSummary(
+              data.summary,
+              data.credential,
+            )
+          return { success: stored !== null }
         } catch {
           return { success: false }
         }

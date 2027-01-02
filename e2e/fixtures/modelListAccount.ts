@@ -1,5 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test"
 
+import type { NewApiToken } from "~/services/apiService/newApiFamily/tokenTypes"
 import type { ModelPricing } from "~/services/modelList/pricingModel"
 import {
   createStoredAccount,
@@ -61,6 +62,7 @@ export async function seedModelListAccount(
     default: { desc: "Default", ratio: 1 },
     vip: { desc: "VIP", ratio: 1.5 },
   },
+  initialTokens: NewApiToken[] = [],
 ) {
   const serviceWorker = await getServiceWorker(context)
 
@@ -82,5 +84,6 @@ export async function seedModelListAccount(
     models: pricingModels.map((model) => model.model_name),
     pricingModels,
     groups,
+    initialTokens,
   })
 }

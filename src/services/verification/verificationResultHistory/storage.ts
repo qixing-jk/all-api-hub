@@ -132,10 +132,16 @@ function mergeProbeRows(
   const compatible = (summary?: ApiVerificationHistorySummary | null) =>
     summary?.apiType === fresh.apiType && summary.targetKey === fresh.targetKey
   const byId = new Map(
-    (compatible(saved) && saved ? saved.probes : []).map((probe) => [
-      probe.id,
-      probe,
-    ]),
+    compatible(saved) && saved
+      ? saved.probes.map((probe) => [
+          probe.id,
+          // Keep a legacy probe's original fallback time when the merge
+          // advances the parent timestamp to the fresh probe's time.
+          probe.verifiedAt === undefined
+            ? { ...probe, verifiedAt: saved.verifiedAt }
+            : probe,
+        ])
+      : [],
   )
   // Keep unsaved siblings that the current stored summary did not replace.
   // When both contain a probe, the current stored row is newer than the failed
@@ -369,15 +375,18 @@ class VerificationResultHistoryStorageService {
     if (incoming.length === 0) return []
 
     const now = Date.now()
-    // Within one batch the last entry wins, matching sequential upserts.
+    // Keep the newest result for each target, with last-entry precedence on ties.
     const batchNewestFirst: ApiVerificationHistorySummary[] = []
-    const batchKeys = new Set<string>()
-    for (let index = incoming.length - 1; index >= 0; index -= 1) {
-      const summary = incoming[index]!
-      if (batchKeys.has(summary.targetKey)) continue
-      batchKeys.add(summary.targetKey)
-      batchNewestFirst.push(summary)
+    const batchByKey = new Map<string, ApiVerificationHistorySummary>()
+    for (const summary of incoming) {
+      const previous = batchByKey.get(summary.targetKey)
+      if (!previous || summary.verifiedAt >= previous.verifiedAt) {
+        batchByKey.delete(summary.targetKey)
+        batchByKey.set(summary.targetKey, summary)
+      }
     }
+    batchNewestFirst.push(...Array.from(batchByKey.values()).reverse())
+    const batchKeys = new Set(batchByKey.keys())
 
     const draft = write?.draft
     const probeOrder =
@@ -385,8 +394,63 @@ class VerificationResultHistoryStorageService {
     const fresh = batchNewestFirst[0]!
     let failedBaseClearRevision: number | undefined
     let failedBaseWriteRevisions: Record<string, number> | undefined
-    const { sweepDue } = await this.mutateConfig(
+    const { sweepDue, stored } = await this.mutateConfig(
       (config) => {
+        failedBaseClearRevision = config.clearRevisions[fresh.targetKey] ?? 0
+        if (probeOrder) {
+          const clearedAt = config.clearedAtByTarget?.[fresh.targetKey]
+          // A failed storage read left the draft's clear revision unknown.
+          // Use the durable clear time to distinguish an earlier clear from one
+          // that happened after the unsaved probe completed.
+          if (
+            draft?.unsaved &&
+            draft.failedBaseClearRevision === undefined &&
+            clearedAt !== undefined &&
+            draft.unsaved.verifiedAt <= clearedAt
+          ) {
+            delete draft.unsaved
+            delete draft.failedBaseWriteRevisions
+            draft.replace = false
+          }
+          if (clearedAt !== undefined && fresh.verifiedAt < clearedAt) {
+            batchNewestFirst.splice(0)
+            batchKeys.delete(fresh.targetKey)
+          }
+        }
+        if (!probeOrder) {
+          // A buffered batch can flush after a newer individual verification.
+          // Preserve last-entry precedence only for equal verification times.
+          for (
+            let index = batchNewestFirst.length - 1;
+            index >= 0;
+            index -= 1
+          ) {
+            const summary = batchNewestFirst[index]!
+            const clearedAt = config.clearedAtByTarget?.[summary.targetKey]
+            const current = selectLatestVerificationSummary(
+              config.summaries,
+              summary.targetKey,
+            )
+            if (
+              (clearedAt !== undefined && summary.verifiedAt <= clearedAt) ||
+              (current && current.verifiedAt > summary.verifiedAt)
+            ) {
+              batchNewestFirst.splice(index, 1)
+              batchKeys.delete(summary.targetKey)
+            }
+          }
+        }
+        if (batchNewestFirst.length === 0) {
+          return {
+            result: {
+              sweepDue:
+                now - config.lastOrphanSweepAt >= ORPHAN_SWEEP_INTERVAL_MS,
+              stored: [],
+            },
+            next: config,
+            changed: false,
+          }
+        }
         if (probeOrder) {
           const current = compatibleModelSummary(
             selectLatestVerificationSummary(config.summaries, fresh.targetKey),
@@ -401,19 +465,38 @@ class VerificationResultHistoryStorageService {
           ) {
             delete draft.unsaved
             delete draft.failedBaseClearRevision
+            draft.replace = false
           }
-          const saved = draft?.replace ? null : current
           const currentWriteRevisions =
             config.writeRevisions[fresh.targetKey] ?? {}
           const draftWriteRevisions = draft?.failedBaseWriteRevisions
+          const failedDraft = draft?.unsaved
+          if (
+            draft?.replace &&
+            draft.failedBaseClearRevision === undefined &&
+            current &&
+            draft.unsaved &&
+            current.verifiedAt > draft.unsaved.verifiedAt
+          ) {
+            // A read failure hid a newer concurrent writer. Preserve it instead
+            // of letting a replacement based on the unknown snapshot erase it.
+            draft.replace = false
+          }
+          const saved = draft?.replace ? null : current
           const preservedWins = new Set<ApiVerificationProbeId>()
-          for (const probe of draft?.unsaved?.probes ?? []) {
+          for (const probe of failedDraft?.probes ?? []) {
             const failedRevision = draftWriteRevisions?.[probe.id]
             const currentRevision = currentWriteRevisions[probe.id] ?? 0
-            if (
-              failedRevision === undefined ||
-              currentRevision <= failedRevision
-            ) {
+            const currentProbe = current?.probes.find(
+              (currentRow) => currentRow.id === probe.id,
+            )
+            const draftWins =
+              failedRevision === undefined
+                ? !currentProbe ||
+                  (currentProbe.verifiedAt ?? current?.verifiedAt ?? 0) <=
+                    (probe.verifiedAt ?? failedDraft!.verifiedAt)
+                : currentRevision <= failedRevision
+            if (draftWins) {
               preservedWins.add(probe.id)
             }
           }
@@ -448,6 +531,9 @@ class VerificationResultHistoryStorageService {
           result: {
             sweepDue:
               now - config.lastOrphanSweepAt >= ORPHAN_SWEEP_INTERVAL_MS,
+            stored: retention.summaries.filter((summary) =>
+              batchKeys.has(summary.targetKey),
+            ),
           },
           next: {
             ...config,
@@ -466,8 +552,13 @@ class VerificationResultHistoryStorageService {
           if (!draft) return
           if (probeOrder) draft.unsaved = batchNewestFirst[0]
           else draft.unsaved = fresh
-          if (probeOrder && failedBaseClearRevision !== undefined)
+          // The revisions describe this failed snapshot. An unread write
+          // replaces the snapshot, so earlier revisions no longer apply.
+          if (failedBaseClearRevision !== undefined) {
             draft.failedBaseClearRevision = failedBaseClearRevision
+          } else {
+            delete draft.failedBaseClearRevision
+          }
           if (probeOrder && failedBaseWriteRevisions !== undefined) {
             const baseWriteRevisions = failedBaseWriteRevisions
             draft.failedBaseWriteRevisions = Object.fromEntries(
@@ -476,6 +567,8 @@ class VerificationResultHistoryStorageService {
                 baseWriteRevisions[probe.id] ?? 0,
               ]),
             )
+          } else {
+            delete draft.failedBaseWriteRevisions
           }
           if (!probeOrder) draft.replace = true
         },
@@ -494,13 +587,13 @@ class VerificationResultHistoryStorageService {
       }
     }
 
-    return batchNewestFirst
+    return stored
   }
 
   async upsertLatestSummary(
     summary: ApiVerificationHistorySummary,
     expectedProfile?: { apiKey: string; baseUrl: string },
-  ): Promise<ApiVerificationHistorySummary> {
+  ): Promise<ApiVerificationHistorySummary | null> {
     const nextSummary = coerceHistorySummary(summary)
     if (!nextSummary) {
       throw new Error("Invalid verification history summary")
@@ -527,8 +620,8 @@ class VerificationResultHistoryStorageService {
         )
           throw new Error("Credential changed")
       })
-    await this.storeSummaries([nextSummary], validateOwner)
-    return nextSummary
+    const [stored] = await this.storeSummaries([nextSummary], validateOwner)
+    return stored ?? null
   }
 
   async getDrawingSummary(
@@ -704,6 +797,7 @@ class VerificationResultHistoryStorageService {
     draft?: VerificationHistoryDraft,
   ): Promise<boolean> {
     const targetKey = serializeVerificationHistoryTarget(target)
+    const now = Date.now()
 
     return this.mutateConfig(
       (config) => {
@@ -736,7 +830,11 @@ class VerificationResultHistoryStorageService {
               ...config.clearRevisions,
               [targetKey]: (config.clearRevisions[targetKey] ?? 0) + 1,
             },
-            lastUpdated: Date.now(),
+            clearedAtByTarget: {
+              ...config.clearedAtByTarget,
+              [targetKey]: now,
+            },
+            lastUpdated: now,
           },
           // Persist the revision even when no rows were present. A clear from
           // another dialog must invalidate a retained failed draft.

@@ -30,7 +30,6 @@ import {
   MODEL_LIST_VERIFICATION_RESULT_FILTERS,
   type ModelListVerificationResultFilter,
 } from "~/features/ModelList/verification/verificationResultFilters"
-import toast from "~/lib/notify"
 import { trackProductAnalyticsActionCompleted } from "~/services/productAnalytics/actions"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
@@ -309,17 +308,6 @@ export function useModelListFilterViewModel({
     },
   ]
 
-  const handleCopyModelNames = () => {
-    if (filteredModels.length === 0) {
-      toast.error(t("noMatchingModels"))
-      return
-    }
-    const modelNames = filteredModels
-      .map((item) => item.model.model_name)
-      .join(",")
-    navigator.clipboard.writeText(modelNames)
-    toast.success(t("messages.modelNamesCopied"))
-  }
   const trackFilterChange = (
     mode: ProductAnalyticsModeId,
     nextFilters: Partial<{
@@ -433,7 +421,7 @@ export function useModelListFilterViewModel({
     billingModeOptions,
     modelCapabilityOptions,
     verificationResultOptions,
-    handleCopyModelNames,
+
     handleClearSearch,
     handleSortModeChange,
     handleBillingModeChange,

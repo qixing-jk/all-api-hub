@@ -639,7 +639,14 @@ test("runs only the selected favorite aliases after refreshing account quotes", 
     .getByRole("checkbox", { name: "Select model openai/gpt-4o-mini" })
     .click()
   await rerun.click()
-  await expect(dialog).toContainText("passed 2, failed 0, skipped 1")
+  await expect(dialog).toContainText(
+    "Test complete · 2 passed · 0 failed · 0 skipped",
+  )
+  await expect(
+    dialog.getByText(
+      "This model was not selected, so it was skipped in this batch run.",
+    ),
+  ).toBeVisible()
   await captureVisualViews({
     page,
     extensionDir,
@@ -1371,7 +1378,9 @@ test("keeps profile-only favorites pickable and testable after refreshing accoun
   await expect(
     sharedDialog.getByRole("button", { name: "Run batch again" }),
   ).toBeVisible()
-  await expect(sharedDialog).toContainText("passed 1, failed 0, skipped 0")
+  await expect(sharedDialog).toContainText(
+    "Test complete · 1 passed · 0 failed · 0 skipped",
+  )
   expect(calls).toEqual([
     "favorite-profile.example.com/v1/chat/completions shared-model",
   ])
