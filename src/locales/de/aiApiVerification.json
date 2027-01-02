@@ -277,6 +277,7 @@
       "enhancedLabel": "Erweiterte CLI-Simulation",
       "gemini": "Gemini CLI",
       "hint": "Bei der Auswahl eines Clients wird dessen Standardprotokoll eingestellt. Du kannst es anschließend manuell ändern. Die Tests simulieren die API-Anfragen des Clients, ohne eine CLI auf deinem Gerät zu starten.",
+      "opencode": "OpenCode",
       "protocolMismatch": "Weicht vom Standardprotokoll des Clients ({{apiType}}) ab; möglicherweise nicht kompatibel.",
       "shortcutHint": "{{client}} ist ausgewählt. Starte einen Test oder wähle einen anderen Client.",
       "shortcutTooltip": "Teste, ob diese API CLI-Clients unterstützt"

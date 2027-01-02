@@ -41,6 +41,7 @@ import {
 } from "~/services/productAnalytics/contracts"
 import {
   API_TYPES,
+  getOpenCodeRequestProfilePreselection,
   getResponsesEndpointPreselection,
   getVerificationRequestProfileApiType,
   MODEL_TEST_MODALITIES,
@@ -145,8 +146,11 @@ export function useApiCheckModalViewModel() {
   const [verificationMode, setVerificationMode] = useState<ApiVerificationMode>(
     API_CHECK_DEFAULTS.mode,
   )
-  const [requestProfile, setRequestProfile] =
+  const [automaticRequestProfile, setAutomaticRequestProfile] =
     useState<ApiVerificationRequestProfile>(API_CHECK_DEFAULTS.profile)
+  const [manualRequestProfile, setManualRequestProfile] =
+    useState<ApiVerificationRequestProfile | null>(null)
+  const requestProfile = manualRequestProfile ?? automaticRequestProfile
   const { requestProfileEnhanced, setRequestProfileEnhanced } =
     useCliEnhancement(requestProfile)
   const { tags, loadTags, createTag, renameTag } = useApiCheckTags()
@@ -169,6 +173,7 @@ export function useApiCheckModalViewModel() {
         ? t("aiApiVerification:verifyDialog.requiresModelId")
         : null
   const prevApiTypeRef = useRef(apiType)
+  const prevRequestProfileRef = useRef(requestProfile)
 
   const { popoverPortalContainer, refs: modalShellRefs } =
     useApiCheckModalShell(isOpen && !isMinimized, sessionId)
@@ -203,6 +208,10 @@ export function useApiCheckModalViewModel() {
     (baseUrl: string, literalUrls: string[]) => {
       updateBaseUrl(baseUrl)
       if (session.current) session.current.baseUrlEdited = true
+      setAutomaticRequestProfile(
+        getOpenCodeRequestProfilePreselection({ baseUrl, literalUrls }) ??
+          API_CHECK_DEFAULTS.profile,
+      )
       setAutomaticApiType(
         getResponsesEndpointPreselection({ baseUrl, literalUrls }) ??
           API_CHECK_DEFAULTS.apiType,
@@ -369,11 +378,16 @@ export function useApiCheckModalViewModel() {
     !!sourceUrl.trim()
 
   useEffect(() => {
-    if (prevApiTypeRef.current === apiType) return
+    if (
+      prevApiTypeRef.current === apiType &&
+      prevRequestProfileRef.current === requestProfile
+    )
+      return
     prevApiTypeRef.current = apiType
+    prevRequestProfileRef.current = requestProfile
     resetProbeState(apiType)
     setValidationError(null)
-  }, [apiType, resetProbeState])
+  }, [apiType, requestProfile, resetProbeState])
 
   const { stopPelican, setPelicanExecutionMode, pelicanExecutionMode } =
     verificationTools
@@ -400,6 +414,11 @@ export function useApiCheckModalViewModel() {
       setManualApiType(null)
       setResponsesTarget(null)
       setAutomaticApiType(nextApiType)
+      const nextProfile =
+        detail?.initialRequestProfile ?? API_CHECK_DEFAULTS.profile
+      prevRequestProfileRef.current = nextProfile
+      setAutomaticRequestProfile(nextProfile)
+      setManualRequestProfile(null)
       setSessionId((id) => id + 1)
       setRestoredDraft(false)
       setIsMinimized(false)
@@ -418,7 +437,6 @@ export function useApiCheckModalViewModel() {
       setApiKey(nextApiKey)
       setVerificationMode(API_CHECK_DEFAULTS.mode)
       setRequestProfileEnhanced(undefined)
-      setRequestProfile(API_CHECK_DEFAULTS.profile)
       setSelectedTagIds([])
       setNotes("")
       setExpiresAtInput("")
@@ -562,8 +580,13 @@ export function useApiCheckModalViewModel() {
       if (session.current) session.current.chosenBaseUrl = value
       selectBaseUrlHistory(value)
       setAutomaticApiType(API_CHECK_DEFAULTS.apiType)
+      setAutomaticRequestProfile(API_CHECK_DEFAULTS.profile)
     },
-    [clearHistoryPrefilledFetchKey, selectBaseUrlHistory],
+    [
+      clearHistoryPrefilledFetchKey,
+      selectBaseUrlHistory,
+      setAutomaticRequestProfile,
+    ],
   )
 
   const profileDraft = {
@@ -832,8 +855,9 @@ export function useApiCheckModalViewModel() {
           getVerificationRequestProfileApiType(next) ?? selectedApiType
         recordSwitch(nextApiType, next)
         prevApiTypeRef.current = nextApiType
+        prevRequestProfileRef.current = next
         setApiType(nextApiType)
-        setRequestProfile(next)
+        setManualRequestProfile(next)
         resetProbeState(nextApiType)
       },
       setVerificationMode,

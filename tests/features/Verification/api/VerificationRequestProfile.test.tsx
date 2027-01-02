@@ -16,6 +16,7 @@ it.each([
   ["claude", "Claude Code"],
   ["codex", "Codex CLI"],
   ["gemini", "Gemini CLI"],
+  ["opencode", "OpenCode"],
 ] as const)(
   "names the selected %s client in shortcut guidance",
   async (profile, client) => {
@@ -110,6 +111,7 @@ describe("verification result client identity", () => {
     API_VERIFICATION_REQUEST_PROFILES.Codex,
     API_VERIFICATION_REQUEST_PROFILES.Claude,
     API_VERIFICATION_REQUEST_PROFILES.Gemini,
+    API_VERIFICATION_REQUEST_PROFILES.OpenCode,
   ])("labels recorded %s identity and enhancement", (profile) => {
     const { rerender } = render(
       <I18nextProvider i18n={testI18n}>

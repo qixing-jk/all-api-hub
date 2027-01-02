@@ -277,6 +277,7 @@
       "enhancedLabel": "增強 CLI 模擬",
       "gemini": "Gemini CLI",
       "hint": "選擇用戶端會匹配其預設協定，之後仍可手動修改協定。模擬對應用戶端的 API 請求，不會啟動本機 CLI。",
+      "opencode": "OpenCode",
       "protocolMismatch": "與用戶端預設協定（{{apiType}}）不同，可能不相容。",
       "shortcutHint": "已選擇 {{client}}，你可以直接執行測試，或切換其他用戶端。",
       "shortcutTooltip": "測試此 API 對 CLI 用戶端的支援情況"

@@ -40,6 +40,7 @@ export async function runEmbeddingProbe(
       baseUrl: params.baseUrl,
       apiKey: params.apiKey,
       requestHeaders: params.requestHeaders,
+      requestProfile: params.requestProfile,
       apiType: params.apiType,
       modelId: params.modelId,
     })

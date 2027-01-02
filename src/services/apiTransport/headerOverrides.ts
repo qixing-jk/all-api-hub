@@ -32,6 +32,8 @@ interface HeaderFetchExecution {
   /** Apply runtime compatibility for servers requiring a matching Origin. */
   matchRequestOrigin?: boolean
   onDispatch?: () => void
+  /** The caller supplied a product fingerprint, not a required credential override. */
+  omitUserAgentWhenUnavailable?: boolean
 }
 
 const HEADER_FETCH_LOCK = "all-api-hub:request-header-overrides"
@@ -232,13 +234,10 @@ export async function fetchWithHeaderOverrides(
       dispatch,
     )
   }
-  const userAgent = custom["user-agent"]
+  let userAgent: string | undefined = custom["user-agent"]
   const chromeApi = getChromiumRequestHeaderApi()
   const dnr = chromeApi?.declarativeNetRequest
   const locks = globalThis.navigator?.locks
-  const needsRule =
-    Boolean(requestOrigin) ||
-    (userAgent !== undefined && import.meta.env.BROWSER !== "firefox")
   const canCoordinate = Boolean(locks && chromeApi?.runtime?.id)
   const hasDnrApi = typeof dnr?.updateSessionRules === "function"
   let hasDnrPermission = false
@@ -257,6 +256,18 @@ export async function fetchWithHeaderOverrides(
     permissionInspectionFailed = hasDnrApi
   }
   const canUseRules = canCoordinate && hasDnrPermission
+  if (
+    !canUseRules &&
+    import.meta.env.BROWSER !== "firefox" &&
+    execution?.omitUserAgentWhenUnavailable &&
+    userAgent !== undefined
+  ) {
+    headers.delete("user-agent")
+    userAgent = undefined
+  }
+  const needsRule =
+    Boolean(requestOrigin) ||
+    (userAgent !== undefined && import.meta.env.BROWSER !== "firefox")
 
   if (needsRule && !canUseRules) {
     if (session)

@@ -277,6 +277,7 @@
       "enhancedLabel": "CLI シミュレーションの強化",
       "gemini": "Gemini CLI",
       "hint": "クライアントを選択すると、既定のプロトコルが設定されます。後から手動で変更することもできます。クライアントの API リクエストを模擬し、端末上の CLI は起動しません。",
+      "opencode": "OpenCode",
       "protocolMismatch": "クライアントの既定プロトコル（{{apiType}}）と異なるため、互換性がない場合があります。",
       "shortcutHint": "{{client}} が選択されています。テストを実行するか、別のクライアントに切り替えられます。",
       "shortcutTooltip": "この API の CLI クライアントへの対応状況をテストします"
