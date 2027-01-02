@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process"
 import crypto from "node:crypto"
-import { appendFileSync, mkdirSync } from "node:fs"
+import { appendFile, mkdir } from "node:fs/promises"
 import path from "node:path"
 import { promisify } from "node:util"
 
@@ -27,19 +27,13 @@ const telemetryRoot =
   process.env.CI === "true" && process.env.AAH_E2E_TELEMETRY_DIR
     ? path.resolve(process.cwd(), process.env.AAH_E2E_TELEMETRY_DIR)
     : null
+const pendingWrites = new Map<string, Promise<void>>()
 const workerPath = (workerIndex?: number) => {
   if (!telemetryRoot) return null
-  try {
-    mkdirSync(telemetryRoot, { recursive: true })
-    return path.join(
-      telemetryRoot,
-      workerIndex === undefined
-        ? "runner.jsonl"
-        : `worker-${workerIndex}.jsonl`,
-    )
-  } catch {
-    return null
-  }
+  return path.join(
+    telemetryRoot,
+    workerIndex === undefined ? "runner.jsonl" : `worker-${workerIndex}.jsonl`,
+  )
 }
 export const stableTelemetryId = (...parts: readonly string[]) =>
   crypto
@@ -52,20 +46,30 @@ export const recordTelemetryEvent = (
   event: string,
   fields: TelemetryFields = {},
   workerIndex?: number,
-  options: { flush?: boolean } = {},
 ) => {
   const outputPath = workerPath(workerIndex)
-  if (!outputPath) return
-  try {
-    appendFileSync(
-      outputPath,
-      `${JSON.stringify({ timestamp: new Date().toISOString(), monotonicMs: Math.round(performance.now()), pid: process.pid, event, ...fields })}\n`,
-      "utf8",
-    )
-  } catch {
-    // Diagnostics never alter the test result.
-  }
-  void options
+  if (!telemetryRoot || !outputPath) return
+  const line = `${JSON.stringify({ timestamp: new Date().toISOString(), monotonicMs: Math.round(performance.now()), pid: process.pid, event, ...fields })}\n`
+  const previous = pendingWrites.get(outputPath) ?? Promise.resolve()
+  const next = previous
+    .catch(() => undefined)
+    .then(async () => {
+      try {
+        await mkdir(telemetryRoot, { recursive: true })
+        await appendFile(outputPath, line, "utf8")
+      } catch {
+        // Diagnostics never alter the test result.
+      }
+    })
+  pendingWrites.set(outputPath, next)
+}
+
+export const flushTelemetry = async (timeoutMs = 500) => {
+  const pending = Promise.all([...pendingWrites.values()])
+  await Promise.race([
+    pending,
+    new Promise<void>((resolve) => setTimeout(resolve, timeoutMs)),
+  ])
 }
 
 export const parseProcessTable = (
@@ -153,7 +157,15 @@ export const createWorkerTelemetrySession = (
   intervalMs = 10_000,
   snapshotter: () => Promise<ProcessSnapshot> = snapshotChildProcesses,
 ) => {
+  if (!telemetryRoot)
+    return {
+      start() {},
+      setPhase(_nextPhase: string, _fields: TelemetryFields = {}) {},
+      event(_event: string, _fields: TelemetryFields = {}) {},
+      async stop(_reason: string) {},
+    }
   let phase = "fixture_setup"
+  let phaseFields: TelemetryFields = {}
   let lastActiveAt = new Date().toISOString()
   let lastActivePhase = phase
   let timer: ReturnType<typeof setInterval> | undefined
@@ -168,6 +180,7 @@ export const createWorkerTelemetrySession = (
         phase,
         lastActiveAt,
         lastActivePhase,
+        ...phaseFields,
         ...fields,
       },
       identity.workerIndex,
@@ -194,20 +207,22 @@ export const createWorkerTelemetrySession = (
         void heartbeat()
       }
     },
-    setPhase(nextPhase: string) {
+    setPhase(nextPhase: string, fields: TelemetryFields = {}) {
       phase = nextPhase
+      phaseFields = fields
       lastActivePhase = nextPhase
       lastActiveAt = new Date().toISOString()
-      emit("worker_phase", { phase: nextPhase })
+      emit("worker_phase", { phase: nextPhase, ...fields })
     },
     event(event: string, fields: TelemetryFields = {}) {
       emit(event, fields)
     },
-    stop(reason: string) {
+    async stop(reason: string) {
       active = false
       if (timer) clearInterval(timer)
       timer = undefined
       emit("worker_session_end", { reason })
+      await flushTelemetry(500)
     },
   }
 }
@@ -266,15 +281,20 @@ type TerminationTarget = {
   kill: (pid: number, signal: string) => boolean
 }
 export const installRunnerTerminationHandlers = (
-  onSignal: (signal: string) => void,
+  onSignal: (signal: string) => void | Promise<void>,
   target: TerminationTarget = process as unknown as TerminationTarget,
 ) => {
   const handlers = new Map<string, () => void>()
   for (const signal of ["SIGTERM", "SIGINT"]) {
     const handler = () => {
       target.removeListener(signal, handler)
-      onSignal(signal)
-      if (target.pid) target.kill(target.pid, signal)
+      void (async () => {
+        try {
+          await onSignal(signal)
+        } finally {
+          if (target.pid) target.kill(target.pid, signal)
+        }
+      })()
     }
     handlers.set(signal, handler)
     target.once(signal, handler)

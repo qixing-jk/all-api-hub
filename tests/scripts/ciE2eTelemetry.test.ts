@@ -38,11 +38,13 @@ describe("CI E2E telemetry", () => {
       }),
     )
     session.start()
-    session.setPhase("browser_launch")
+    session.setPhase("browser_launch", { attempt: 2 })
     await vi.advanceTimersByTimeAsync(30_000)
     session.setPhase("test_body")
     session.event("browser_context_close_start")
     session.stop("fixture_complete")
+    const { flushTelemetry } = await import("../../scripts/ci-e2e-telemetry")
+    await flushTelemetry()
     const rows = await events("worker-2.jsonl")
     expect(
       rows.some(
@@ -50,7 +52,8 @@ describe("CI E2E telemetry", () => {
           row.event === "worker_heartbeat" &&
           row.testId === stableTelemetryId("test-id") &&
           row.phase === "browser_launch" &&
-          row.lastActivePhase === "browser_launch",
+          row.lastActivePhase === "browser_launch" &&
+          row.attempt === 2,
       ),
     ).toBe(true)
     expect(rows.at(-2)).toMatchObject({
@@ -115,6 +118,8 @@ describe("CI E2E telemetry", () => {
       truncated: false,
       processes: [],
     })
+    const { flushTelemetry } = await import("../../scripts/ci-e2e-telemetry")
+    await flushTelemetry()
     await new Promise((resolve) => setImmediate(resolve))
     const rows = await events("runner.jsonl")
     expect(rows.at(-1)).toMatchObject({
@@ -122,5 +127,86 @@ describe("CI E2E telemetry", () => {
       reason: "forced_exit",
     })
     expect(rows.some((row) => row.event === "process_snapshot")).toBe(false)
+  })
+  it("does not sample or write when telemetry is disabled", async () => {
+    vi.stubEnv("AAH_E2E_TELEMETRY_DIR", "")
+    vi.resetModules()
+    const { createWorkerTelemetrySession, telemetryEnabled } =
+      await import("../../scripts/ci-e2e-telemetry")
+    let samples = 0
+    const session = createWorkerTelemetrySession(
+      { workerIndex: 1, testId: "disabled", retry: 0 },
+      1,
+      async () => {
+        samples += 1
+        return {
+          available: true,
+          selfPid: 1,
+          totalChildren: 0,
+          truncated: false,
+          processes: [],
+        }
+      },
+    )
+    session.start()
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    session.stop("disabled")
+    expect(telemetryEnabled()).toBe(false)
+    expect(samples).toBe(0)
+  })
+  it("drops a delayed worker sample after fixture teardown", async () => {
+    let release!: (value: {
+      available: boolean
+      selfPid: number
+      totalChildren: number
+      truncated: boolean
+      processes: never[]
+    }) => void
+    const { createWorkerTelemetrySession, flushTelemetry } =
+      await import("../../scripts/ci-e2e-telemetry")
+    const session = createWorkerTelemetrySession(
+      { workerIndex: 4, testId: "late-worker", retry: 0 },
+      30_000,
+      () =>
+        new Promise((resolve) => {
+          release = resolve
+        }),
+    )
+    session.start()
+    await Promise.resolve()
+    session.stop("fixture_complete")
+    release({
+      available: true,
+      selfPid: 1,
+      totalChildren: 0,
+      truncated: false,
+      processes: [],
+    })
+    await flushTelemetry()
+    const rows = await events("worker-4.jsonl")
+    expect(rows.some((row) => row.event === "worker_heartbeat")).toBe(false)
+  })
+  it("keeps worker samples deferred and flushes them through the bounded queue", async () => {
+    const { flushTelemetry, recordTelemetryEvent } =
+      await import("../../scripts/ci-e2e-telemetry")
+    expect(
+      recordTelemetryEvent("deferred_write", { marker: "ok" }),
+    ).toBeUndefined()
+    expect(
+      await readFile(path.join(output, "runner.jsonl"), "utf8").catch(() => ""),
+    ).toBe("")
+    await flushTelemetry()
+    expect((await events("runner.jsonl"))[0]).toMatchObject({
+      event: "deferred_write",
+    })
+  })
+  it("retains telemetry artifacts on workflow cancellation when the runner survives", async () => {
+    const workflow = await readFile(
+      path.resolve(process.cwd(), ".github/workflows/e2e-browser-compat.yml"),
+      "utf8",
+    )
+    expect(workflow).toContain("if: $" + "{{ always() }}")
+    expect(workflow).toContain("ci-telemetry/")
+    expect(workflow).toContain("hard runner termination")
   })
 })

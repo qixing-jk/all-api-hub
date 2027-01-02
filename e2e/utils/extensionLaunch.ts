@@ -31,6 +31,7 @@ type ExtensionContextStartupRetryOptions<
   waitForReady: (context: TContext, attempt: number) => Promise<void>
   /** Disable when launch attempts reuse a profile whose process is unobservable. */
   retryLaunchTimeouts?: boolean
+  onLaunchFailure?: (error: unknown, attempt: number) => void
   onReadinessFailure?: (error: unknown, attempt: number) => void
   onRetry?: (error: unknown, attempt: number) => void
   onContextClose?: (event: ExtensionContextCloseEvent) => void
@@ -94,6 +95,7 @@ export async function launchExtensionContextWithStartupRetry<
   launch,
   onReadinessFailure,
   onContextClose,
+  onLaunchFailure,
   onRetry,
   waitForReady,
   retryLaunchTimeouts = true,
@@ -105,6 +107,7 @@ export async function launchExtensionContextWithStartupRetry<
     try {
       context = await launch(attempt)
     } catch (launchError) {
+      onLaunchFailure?.(launchError, attempt)
       if (
         !retryLaunchTimeouts ||
         !(launchError instanceof errors.TimeoutError) ||

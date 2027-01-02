@@ -16,6 +16,16 @@ beforeEach(async () => {
   output = await mkdtemp(path.join(os.tmpdir(), "aah-reporter-"))
   vi.stubEnv("CI", "true")
   vi.stubEnv("AAH_E2E_TELEMETRY_DIR", output)
+  vi.stubEnv("AAH_E2E_TELEMETRY_CHROME", "stable")
+  vi.stubEnv(
+    "AAH_E2E_TELEMETRY_CHROME_RESOLVED",
+    "Google Chrome 159.0.8154.112",
+  )
+  vi.stubEnv("AAH_E2E_CHROME_EXECUTABLE_PATH", "/opt/chrome/chrome")
+  vi.stubEnv("AAH_E2E_RUNNER_OS", "Linux")
+  vi.stubEnv("AAH_E2E_RUNNER_ARCH", "X64")
+  vi.stubEnv("AAH_E2E_RUNNER_NAME", "GitHub Actions 7")
+  vi.stubEnv("AAH_E2E_RUNNER_IMAGE", "Linux-X64-GitHub Actions 7")
   vi.resetModules()
 })
 afterEach(async () => {
@@ -72,5 +82,42 @@ describe("CI E2E telemetry reporter", () => {
       }),
     )
     expect(JSON.stringify(rows)).not.toContain("private")
+    expect(rows).toContainEqual(
+      expect.objectContaining({
+        event: "run_start",
+        chromeRequested: "stable",
+        chromeResolved: "Google Chrome 159.0.8154.112",
+        chromePath: "/opt/chrome/chrome",
+        runnerImage: "Linux-X64-GitHub Actions 7",
+      }),
+    )
+  })
+  it("records a signal before forwarding it after the terminal flush", async () => {
+    const {
+      installRunnerTerminationHandlers,
+      recordTelemetryEvent,
+      flushTelemetry,
+    } = await import("../../scripts/ci-e2e-telemetry")
+    const listeners = new Map<string, () => void>()
+    const calls: string[] = []
+    const target = {
+      pid: 7,
+      once: (signal: string, listener: () => void) =>
+        listeners.set(signal, listener),
+      removeListener: (signal: string) => listeners.delete(signal),
+      kill: (_pid: number, signal: string) => {
+        calls.push(`killed:${signal}`)
+        return true
+      },
+    }
+    installRunnerTerminationHandlers(async (signal) => {
+      recordTelemetryEvent("runner_signal", { signal })
+      await flushTelemetry()
+      calls.push(`flushed:${signal}`)
+    }, target)
+    listeners.get("SIGTERM")?.()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(calls).toEqual(["flushed:SIGTERM", "killed:SIGTERM"])
+    expect(listeners.has("SIGTERM")).toBe(false)
   })
 })

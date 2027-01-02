@@ -98,7 +98,7 @@ export const test = base.extend<ExtensionFixtures>({
       context = await launchExtensionContextWithStartupRetry({
         launch: async (attempt) => {
           contextLaunchAttempt = attempt
-          telemetrySession.setPhase("browser_launch")
+          telemetrySession.setPhase("browser_launch", { attempt })
           const userDataDir =
             reusableUserDataDir ??
             (await fs.mkdtemp(
@@ -112,23 +112,28 @@ export const test = base.extend<ExtensionFixtures>({
             temporaryUserDataDirs.push(userDataDir)
           }
 
-          return await chromium.launchPersistentContext(userDataDir, {
-            ...contextOptions,
-            ...launchOptions,
-            // Bound the launch itself so its timeout can reach the retry helper
-            // before the enclosing fixture/test timeout aborts the worker.
-            timeout: extensionServiceWorkerTimeoutMs,
-            deviceScaleFactor,
-            locale,
-            timezoneId,
-            viewport,
-          })
+          const launchedContext = await chromium.launchPersistentContext(
+            userDataDir,
+            {
+              ...contextOptions,
+              ...launchOptions,
+              // Bound the launch itself so its timeout can reach the retry helper
+              // before the enclosing fixture/test timeout aborts the worker.
+              timeout: extensionServiceWorkerTimeoutMs,
+              deviceScaleFactor,
+              locale,
+              timezoneId,
+              viewport,
+            },
+          )
+          telemetrySession.event("browser_launch_returned", { attempt })
+          return launchedContext
         },
         // A timed-out launch exposes no context/process to await. Even a missing
         // lock file can precede Chromium acquiring the profile during startup.
         retryLaunchTimeouts: !reusableUserDataDir,
-        waitForReady: async (candidateContext) => {
-          telemetrySession.setPhase("fixture_ready")
+        waitForReady: async (candidateContext, attempt) => {
+          telemetrySession.setPhase("fixture_ready", { attempt })
           await Promise.all([
             stubBackgroundRemoteFeeds(candidateContext),
             stubSponsorRemoteCatalog(candidateContext),
@@ -147,6 +152,12 @@ export const test = base.extend<ExtensionFixtures>({
             `Extension service-worker readiness failed on attempt ${attempt}; closing browser context`,
             error,
           )
+        },
+        onLaunchFailure: (error, attempt) => {
+          telemetrySession.event("browser_launch_failure", {
+            attempt,
+            errorType: Object.prototype.toString.call(error).slice(8, -1),
+          })
         },
         onRetry: (error, attempt) => {
           telemetrySession.event("browser_retry", {
@@ -174,6 +185,7 @@ export const test = base.extend<ExtensionFixtures>({
       )
       await run(context)
     } finally {
+      telemetrySession.setPhase("fixture_teardown")
       try {
         await closeContextWithTelemetry(
           context,
@@ -193,8 +205,7 @@ export const test = base.extend<ExtensionFixtures>({
           console.warn(`Failed to remove userDataDir '${userDataDir}'`, error)
         }
       }
-      telemetrySession.setPhase("fixture_teardown")
-      telemetrySession.stop("fixture_complete")
+      await telemetrySession.stop("fixture_complete")
     }
   },
   extensionId: async ({ context }, run) => {

@@ -134,6 +134,26 @@ describe("launchExtensionContextWithStartupRetry", () => {
     expect(onRetry).not.toHaveBeenCalled()
   })
 
+  it("labels every startup launch failure with its attempt", async () => {
+    const firstError = new errors.TimeoutError("first launch timed out")
+    const secondError = new errors.TimeoutError("second launch timed out")
+    const failures: Array<{ attempt: number; error: unknown }> = []
+    await expect(
+      launchExtensionContextWithStartupRetry({
+        launch: vi
+          .fn()
+          .mockRejectedValueOnce(firstError)
+          .mockRejectedValueOnce(secondError),
+        waitForReady: async () => {},
+        onLaunchFailure: (error, attempt) => failures.push({ error, attempt }),
+      }),
+    ).rejects.toBe(secondError)
+    expect(failures).toEqual([
+      { error: firstError, attempt: 1 },
+      { error: secondError, attempt: 2 },
+    ])
+  })
+
   it("shares the retry limit between launch and readiness failures", async () => {
     const context = { close: vi.fn().mockResolvedValue(undefined) }
     const launchError = new errors.TimeoutError("second launch timed out")

@@ -133,6 +133,10 @@ jobs:
           AAH_E2E_TELEMETRY_DIR: ci-telemetry
           AAH_E2E_TELEMETRY_CHROME: ${{ matrix.chrome_version }}
           AAH_E2E_TELEMETRY_SHARD: ${{ matrix.shard }}
+          AAH_E2E_RUNNER_OS: ${{ runner.os }}
+          AAH_E2E_RUNNER_ARCH: ${{ runner.arch }}
+          AAH_E2E_RUNNER_NAME: ${{ runner.name }}
+          AAH_E2E_RUNNER_IMAGE: ${{ runner.os }}-${{ runner.arch }}-${{ runner.name }}
         # Two shards keep the eight-version matrix at sixteen jobs, below the
         # 20-job concurrency limit; each shard carries about 1.5x the previous
         # three-shard work. Slow shards have reached 60 minutes without retries.
@@ -148,6 +152,8 @@ jobs:
           else
             spec_args=("--shard=${AAH_E2E_SHARD_INDEX}/${AAH_E2E_SHARD_TOTAL}")
           fi
+          export AAH_E2E_TELEMETRY_CHROME_RESOLVED="$("$AAH_E2E_CHROME_EXECUTABLE_PATH" --version 2>/dev/null || true)"
+          export AAH_E2E_RUNNER_IMAGE="${ImageOS:-$AAH_E2E_RUNNER_IMAGE}-${ImageVersion:-unknown}"
           pnpm run e2e:default "${spec_args[@]}" --grep-invert="major pages with" --output=test-results/compatibility --global-timeout=4200000 --fail-on-flaky-tests --reporter=list,github,html,./scripts/ci-e2e-telemetry-reporter.ts
 
       # Performance measurements need a single browser context on the runner.
@@ -174,7 +180,9 @@ jobs:
 
       # Keep first-attempt failures and reports even if a retry succeeds.
       - name: Upload Playwright artifacts
-        if: ${{ !cancelled() }}
+        # always() permits post-cancel artifact upload when the runner remains alive.
+        # A hard runner termination can still prevent any final upload.
+        if: ${{ always() }}
         uses: actions/upload-artifact@v7
         with:
           name: playwright-browser-compat-${{ matrix.chrome_version }}-${{ matrix.shard }}-${{ github.run_attempt }}

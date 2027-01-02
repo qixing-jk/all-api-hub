@@ -11,6 +11,7 @@ import type {
 
 import {
   createRunnerTelemetrySession,
+  flushTelemetry,
   installRunnerTerminationHandlers,
   recordTelemetryEvent,
   stableTelemetryId,
@@ -24,10 +25,13 @@ export default class CiE2eTelemetryReporter implements Reporter {
     if (!telemetryEnabled()) return
     this.session = createRunnerTelemetrySession()
     this.session.start()
-    this.disposeTermination = installRunnerTerminationHandlers((signal) => {
-      recordTelemetryEvent("runner_signal", { signal })
-      this.session?.stop(`signal_${signal}`)
-    })
+    this.disposeTermination = installRunnerTerminationHandlers(
+      async (signal) => {
+        recordTelemetryEvent("runner_signal", { signal })
+        await this.session?.stop("signal_" + signal)
+        return flushTelemetry(500)
+      },
+    )
     recordTelemetryEvent("run_start", {
       workers: config.workers,
       projects: config.projects.length,
@@ -35,6 +39,13 @@ export default class CiE2eTelemetryReporter implements Reporter {
       runAttempt: process.env.GITHUB_RUN_ATTEMPT,
       sha: process.env.GITHUB_SHA,
       chrome: process.env.AAH_E2E_TELEMETRY_CHROME,
+      chromeRequested: process.env.AAH_E2E_TELEMETRY_CHROME,
+      chromeResolved: process.env.AAH_E2E_TELEMETRY_CHROME_RESOLVED,
+      chromePath: process.env.AAH_E2E_CHROME_EXECUTABLE_PATH,
+      runnerOs: process.env.AAH_E2E_RUNNER_OS,
+      runnerArch: process.env.AAH_E2E_RUNNER_ARCH,
+      runnerName: process.env.AAH_E2E_RUNNER_NAME,
+      runnerImage: process.env.AAH_E2E_RUNNER_IMAGE,
       shard: process.env.AAH_E2E_TELEMETRY_SHARD,
     })
   }
@@ -95,7 +106,8 @@ export default class CiE2eTelemetryReporter implements Reporter {
     if (result.status === "timedout" || result.status === "interrupted")
       await this.session.finalSample(`global_${result.status}`, 500)
     recordTelemetryEvent("run_end", { status: result.status })
-    this.session.stop(result.status)
+    await this.session.stop(result.status)
+    await flushTelemetry(500)
     this.disposeTermination?.()
     this.disposeTermination = undefined
   }
