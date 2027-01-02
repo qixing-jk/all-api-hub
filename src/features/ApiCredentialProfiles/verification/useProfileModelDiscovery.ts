@@ -158,6 +158,7 @@ export function useProfileModelDiscovery({
   }, [updateDiscovery])
   return {
     catalogIds,
+    simulatedIds,
     modelOptions,
     incompleteCatalog: catalog?.incomplete,
     clearSimulatedCatalog: () => setSimulatedIds([]),

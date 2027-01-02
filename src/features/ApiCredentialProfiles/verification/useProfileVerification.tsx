@@ -272,6 +272,7 @@ export function useProfileVerification({
 
   const {
     catalogIds,
+    simulatedIds,
     modelOptions,
     incompleteCatalog,
     acceptProbeModels,
@@ -643,6 +644,7 @@ export function useProfileVerification({
     verificationMode,
     setVerificationMode,
     catalogIds,
+    simulatedIds,
     modelOptions,
     incompleteCatalog,
     resetModelDiscovery,

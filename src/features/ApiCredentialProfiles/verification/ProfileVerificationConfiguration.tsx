@@ -45,6 +45,7 @@ export function ProfileVerificationConfiguration({
     | "requestProfileEnhanced"
     | "setRequestProfileEnhanced"
     | "catalogIds"
+    | "simulatedIds"
     | "modelOptions"
     | "incompleteCatalog"
     | "resetModelDiscovery"
@@ -78,6 +79,7 @@ export function ProfileVerificationConfiguration({
     requestProfileEnhanced,
     setRequestProfileEnhanced,
     catalogIds,
+    simulatedIds,
     modelOptions,
     incompleteCatalog,
     resetModelDiscovery,
@@ -99,24 +101,31 @@ export function ProfileVerificationConfiguration({
     setPersistedSummary(null)
   }
   const retryModels = () => void fetchModels(apiType)
+  const usesOrdinaryClient =
+    requestProfile === API_VERIFICATION_REQUEST_PROFILES.Default
+  const feedbackIds = usesOrdinaryClient ? catalogIds : simulatedIds
+  const feedbackIncomplete = usesOrdinaryClient && !!incompleteCatalog
+  const feedbackLoading = usesOrdinaryClient && isFetchingModels
+  const feedbackError = usesOrdinaryClient ? fetchModelsError : null
+  const feedbackCount = usesOrdinaryClient
+    ? fetchedModelCount
+    : simulatedIds.length || null
   // A confirmed ID needs no inline warning. Let users looking for other IDs retry in the menu.
   const retryInPicker =
-    incompleteCatalog &&
-    !isFetchingModels &&
-    !fetchModelsError &&
-    catalogIds.includes(modelId.trim())
+    feedbackIncomplete &&
+    !feedbackLoading &&
+    !feedbackError &&
+    feedbackIds.includes(modelId.trim())
   const { picker, feedback } = useVerificationModelPicker({
     apiType,
     modelId,
     modelSwitch,
-    ids: catalogIds,
+    ids: feedbackIds,
     choices: modelOptions,
-    incomplete: incompleteCatalog,
-    loading: isFetchingModels,
-    failed: !!fetchModelsError,
-    fetched: fetchedModelCount !== null,
-    labelOrdinaryLookup:
-      requestProfile !== API_VERIFICATION_REQUEST_PROFILES.Default,
+    incomplete: feedbackIncomplete,
+    loading: feedbackLoading,
+    failed: !!feedbackError,
+    fetched: feedbackCount !== null,
     disabled: !canClose,
     onChange: onModelChange,
     onRetry: retryModels,
@@ -191,7 +200,7 @@ export function ProfileVerificationConfiguration({
               placeholder={t(
                 "apiCredentialProfiles:verify.modelPickerPlaceholder",
               )}
-              loading={isFetchingModels}
+              loading={feedbackLoading}
               onRetryFetch={retryModels}
               retryFetchDisabled={!canClose}
               footer={
@@ -209,10 +218,7 @@ export function ProfileVerificationConfiguration({
                   </div>
                 )
               }
-              fetchResult={getSelectFetchResult(
-                fetchModelsError,
-                fetchedModelCount,
-              )}
+              fetchResult={getSelectFetchResult(feedbackError, feedbackCount)}
               allowCustomValue
               disabled={!canClose}
             />

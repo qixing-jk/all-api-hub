@@ -39,19 +39,31 @@ const CLIENT_REJECTION = {
 function createModelListServer() {
   const userAgents: string[] = []
   const paths: string[] = []
+  const responses: Array<{ path: string; status: number; userAgent: string }> =
+    []
   const server = http.createServer((request, response) => {
     const userAgent = request.headers["user-agent"]
-    userAgents.push(
-      Array.isArray(userAgent) ? (userAgent[0] ?? "") : (userAgent ?? ""),
-    )
-    paths.push(request.url ?? "")
+    const requestUserAgent = Array.isArray(userAgent)
+      ? (userAgent[0] ?? "")
+      : (userAgent ?? "")
+    const isCodexRequest = requestUserAgent.startsWith("codex_cli_rs/")
+    userAgents.push(requestUserAgent)
+    const requestPath = request.url ?? ""
+    paths.push(requestPath)
+    response.once("finish", () => {
+      responses.push({
+        path: requestPath,
+        status: response.statusCode,
+        userAgent: requestUserAgent,
+      })
+    })
     response.setHeader("Content-Type", "application/json")
     if (request.method !== "GET" || request.url !== "/v1/models") {
       response.statusCode = 404
       response.end(JSON.stringify({ error: { message: "Not found" } }))
       return
     }
-    if (userAgents.at(-1)?.startsWith("codex_cli_rs/")) {
+    if (isCodexRequest) {
       response.statusCode = 200
       response.end(JSON.stringify({ data: [{ id: "agent-visible-model" }] }))
       return
@@ -64,6 +76,7 @@ function createModelListServer() {
     server,
     userAgents,
     paths,
+    responses,
     async listen() {
       await new Promise<void>((resolve, reject) => {
         server.once("error", reject)
@@ -139,6 +152,10 @@ test("recovers from the exact unauthorized-client model-list response by switchi
       getApiCredentialProfileVerifyProbeTestId("models"),
     )
     const run = models.getByTestId(IDS.verifyProbeRunButton)
+    const sidebarModelAlert = dialog
+      .getByTestId(IDS.verifyModelId)
+      .locator("xpath=..")
+      .getByRole("alert")
     await run.click()
     const alert = models.getByRole("alert")
     await expect(alert).toBeVisible()
@@ -158,6 +175,17 @@ test("recovers from the exact unauthorized-client model-list response by switchi
     await expect(alert).not.toContainText("UNAUTHENTICATED")
     const firstRequestCount = fixture.paths.length
     expect(firstRequestCount).toBeGreaterThan(0)
+    expect(fixture.responses.length).toBeGreaterThan(0)
+    expect(
+      fixture.responses
+        .slice(0, firstRequestCount)
+        .every(
+          ({ path, status, userAgent }) =>
+            path === "/v1/models" &&
+            status === 401 &&
+            !userAgent.startsWith("codex_cli_rs/"),
+        ),
+    ).toBe(true)
     expect(fixture.paths.slice(0, firstRequestCount)).toEqual(
       Array.from({ length: firstRequestCount }, () => "/v1/models"),
     )
@@ -168,10 +196,27 @@ test("recovers from the exact unauthorized-client model-list response by switchi
     ).toBe(true)
 
     await selectSimulation(page, "Codex CLI")
+    await expect(sidebarModelAlert).toHaveCount(0)
     const beforeFirstAgentRequest = fixture.paths.length
+    const beforeFirstAgentResponse = fixture.responses.length
     await run.click()
+    await expect
+      .poll(() => fixture.responses.length)
+      .toBeGreaterThan(beforeFirstAgentResponse)
+    await expect(run).toBeEnabled()
     await expect(models).toContainText("agent-visible-model")
     await expect(models.getByRole("alert")).toHaveCount(0)
+    await expect(sidebarModelAlert).toHaveCount(0)
+    expect(
+      fixture.responses
+        .slice(beforeFirstAgentResponse)
+        .every(
+          ({ path, status, userAgent }) =>
+            path === "/v1/models" &&
+            status === 200 &&
+            userAgent.startsWith("codex_cli_rs/"),
+        ),
+    ).toBe(true)
     expect(fixture.paths.length).toBeGreaterThan(beforeFirstAgentRequest)
     expect(
       fixture.paths
@@ -183,11 +228,26 @@ test("recovers from the exact unauthorized-client model-list response by switchi
         .slice(beforeFirstAgentRequest)
         .every((userAgent) => userAgent.startsWith("codex_cli_rs/")),
     ).toBe(true)
-
     await selectSimulation(page, "普通 API")
+    await expect(sidebarModelAlert).toBeVisible()
     await selectSimulation(page, "Codex CLI")
+    await expect(sidebarModelAlert).toHaveCount(0)
+    const beforeFinalRequest = fixture.paths.length
+    const beforeFinalResponse = fixture.responses.length
     await run.click()
+    await expect
+      .poll(() => fixture.responses.length)
+      .toBeGreaterThan(beforeFinalResponse)
+    await expect(run).toBeEnabled()
+    expect(fixture.paths.length).toBeGreaterThan(beforeFinalRequest)
+    expect(fixture.responses.at(-1)).toMatchObject({
+      path: "/v1/models",
+      status: 200,
+    })
+    expect(fixture.responses.at(-1)?.userAgent).toMatch(/^codex_cli_rs\//)
     await expect(models).toContainText("agent-visible-model")
+    await expect(models.getByRole("alert")).toHaveCount(0)
+    await expect(sidebarModelAlert).toHaveCount(0)
     await captureVisualViews({
       page,
       ready: models,
