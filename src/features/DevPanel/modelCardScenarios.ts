@@ -53,6 +53,7 @@ export const modelCardShapes = {
       SITE_TYPES.KIMI,
       SITE_TYPES.KIMI_GLOBAL,
       SITE_TYPES.REQUESTY,
+      SITE_TYPES.TRUSTED_ROUTER,
       SITE_TYPES.NOVITA,
     ],
   },
@@ -399,6 +400,12 @@ export const modelCardFixtures = {
     "Public",
   ),
   requesty: protocol(SITE_TYPES.REQUESTY, "Requesty", "Per token", "Public"),
+  trustedrouter: protocol(
+    SITE_TYPES.TRUSTED_ROUTER,
+    "TrustedRouter",
+    "Lowest route price and prompt tiers",
+    "Public",
+  ),
   novita: protocol(
     SITE_TYPES.NOVITA,
     "Novita",

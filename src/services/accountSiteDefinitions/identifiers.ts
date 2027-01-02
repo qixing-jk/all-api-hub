@@ -61,6 +61,7 @@ export const SITE_TYPES = {
   NANOGPT: "nanogpt",
   BANANAROUTER: "bananarouter",
   GPTGOD: "gptgod",
+  TRUSTED_ROUTER: "trustedrouter",
   TEAMO_ROUTER: "teamorouter",
   REFABLE: "refable",
   MIDCODE: "midcode",
@@ -216,6 +217,17 @@ export const REQUESTY_MANAGE_API_ORIGIN = "https://api-v2.requesty.ai"
 export const REQUESTY_API_BASE_URL = "https://router.requesty.ai/v1"
 
 export const OPENROUTER_HOSTNAMES = ["openrouter.ai"] as const
+
+/**
+ * TrustedRouter's apex hosts the console and serves the management API under
+ * `/v1`. `api.trustedrouter.com` is the inference gateway and the public model
+ * catalog; management keys are never sent there.
+ */
+export const TRUSTED_ROUTER_HOSTNAMES = ["trustedrouter.com"] as const
+export const TRUSTED_ROUTER_DISPLAY_NAME = "TrustedRouter"
+export const TRUSTED_ROUTER_WEB_ORIGIN = "https://trustedrouter.com"
+export const TRUSTED_ROUTER_MANAGEMENT_API_BASE_URL = `${TRUSTED_ROUTER_WEB_ORIGIN}/v1`
+export const TRUSTED_ROUTER_API_BASE_URL = "https://api.trustedrouter.com/v1"
 
 /**
  * Router Park's apex is the only console and gateway origin. `www` redirects

@@ -849,6 +849,7 @@
         "edit": "Editar chave de API"
       },
       "totalQuotaUsd": "Cota total (USD)",
+      "trustedRouterLimitHelp": "0 bloqueia os gastos; deixe um limite vazio para não ter limite. Os limites diários, semanais e mensais são reiniciados em UTC e a semana começa na segunda-feira. Para remover um limite salvo, use o console do TrustedRouter.",
       "unlimitedCount": "Chamadas ilimitadas",
       "unlimitedCountHelp": "Quando desativado, a chave para ao esgotar as chamadas restantes; chamadas e saldo são contados separadamente.",
       "unsaved": {

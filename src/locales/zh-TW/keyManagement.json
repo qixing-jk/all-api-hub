@@ -817,6 +817,7 @@
         "edit": "編輯 API 金鑰"
       },
       "totalQuotaUsd": "總額度（美元）",
+      "trustedRouterLimitHelp": "填 0 會禁止消費；留空表示不限。日、週、月限額按 UTC 時間重設，每週從週一開始。如需移除已儲存的限額，請前往 TrustedRouter 控制台。",
       "unlimitedCount": "不限呼叫次數",
       "unlimitedCountHelp": "關閉後依「剩餘次數」計滿即停；次數與額度分開計算。",
       "unsaved": {

@@ -833,6 +833,7 @@
         "edit": "Edit API Key"
       },
       "totalQuotaUsd": "Total quota (USD)",
+      "trustedRouterLimitHelp": "0 blocks spending; leave a limit empty for no limit. Daily, weekly and monthly limits reset in UTC, with weeks starting Monday. To remove a saved limit, use the TrustedRouter console.",
       "unlimitedCount": "Unlimited calls",
       "unlimitedCountHelp": "When off, the key stops once the remaining calls run out; calls and amount are metered separately.",
       "unsaved": {

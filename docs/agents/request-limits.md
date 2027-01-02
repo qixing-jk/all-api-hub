@@ -54,6 +54,7 @@ The One API/New API/Hub values refer to ordinary `/api` traffic, not the separat
 | `relayfor` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
 | `requesty` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
 | `openrouter` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
+| `trustedrouter` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
 | `omniroute` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
 | `gpt-load` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |
 | `magpie` | 30 | 4 | Conservative client fallback; applicable account/management threshold not verified |

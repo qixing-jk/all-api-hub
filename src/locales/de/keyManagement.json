@@ -833,6 +833,7 @@
         "edit": "API-Schlüssel bearbeiten"
       },
       "totalQuotaUsd": "Gesamtkontingent (USD)",
+      "trustedRouterLimitHelp": "0 sperrt alle Ausgaben; ein leeres Feld bedeutet kein Limit. Tages-, Wochen- und Monatslimits werden nach UTC zurückgesetzt, Wochen beginnen montags. Ein gespeichertes Limit entfernen Sie in der TrustedRouter-Konsole.",
       "unlimitedCount": "Unbegrenzte Aufrufe",
       "unlimitedCountHelp": "Wenn aus, stoppt der Schlüssel, sobald die verbleibenden Aufrufe aufgebraucht sind; Aufrufe und Guthaben werden getrennt gezählt.",
       "unsaved": {

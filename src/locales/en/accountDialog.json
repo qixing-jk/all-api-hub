@@ -428,6 +428,11 @@
         "guidanceTitle": "Use a TeamoRouter API key",
         "label": "TeamoRouter API key"
       },
+      "trustedrouter": {
+        "guidance": "Create a new key under Management keys on TrustedRouter's API keys page and copy it immediately, then paste it here. Existing keys cannot be revealed again.",
+        "guidanceTitle": "Use a TrustedRouter management key",
+        "label": "TrustedRouter management key"
+      },
       "vercel": {
         "accessToken": {
           "guidance": "Open your Vercel account Tokens page, create a token for the team that owns AI Gateway, and paste it here. Vercel may ask for a code sent to your email first, and the token is shown only once.",

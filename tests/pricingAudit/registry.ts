@@ -48,6 +48,7 @@ import { applySub2ApiPriceEstimates } from "~/services/apiAdapters/sub2api/model
 import { resolveSub2ApiKeyGroupForPriceEstimation } from "~/services/apiAdapters/sub2api/models/dashboardEstimates"
 import { createSub2ApiPlazaCatalog } from "~/services/apiAdapters/sub2api/models/plazaCatalog"
 import { createTeamorouterCatalogSnapshot } from "~/services/apiAdapters/teamorouter/modelCatalog"
+import { createTrustedRouterCatalog } from "~/services/apiAdapters/trustedrouter/models/providerModelCatalog"
 import { createWeiwanCatalog } from "~/services/apiAdapters/weiwan/modelPricing"
 import { parseXiaoenPricing } from "~/services/apiAdapters/xiaoen/modelCatalog"
 import { AIMLAPI_CATALOG_PRICING_URL } from "~/services/apiService/aimlapi/constants"
@@ -85,6 +86,7 @@ import { parseRefableAvailableModels } from "~/services/apiService/refable/model
 import { parseRequestyCatalog } from "~/services/apiService/requesty/publicModelCatalog"
 import { parseSub2ApiNativeKey } from "~/services/apiService/sub2api/parsing"
 import { parseTeamorouterPriceTable } from "~/services/apiService/teamorouter/models"
+import { parseTrustedRouterCatalog } from "~/services/apiService/trustedrouter/publicModelCatalog"
 import {
   createVercelCatalogSnapshot,
   parseVercelCatalogModel,
@@ -326,6 +328,8 @@ export const projections: {
   gptgod: (p) => createGptGodCatalog(gptGodCatalogPacket(p.public)),
   nano: (p) => createNanoGptCatalog(parseNanoGptCatalog(p.public)),
   requesty: (p) => createRequestyCatalog(parseRequestyCatalog(p.public)),
+  trustedrouter: (p) =>
+    createTrustedRouterCatalog(parseTrustedRouterCatalog(p.public)),
   novita: (p) =>
     bindNovitaCatalog(
       createNovitaCatalogPricingResponse(

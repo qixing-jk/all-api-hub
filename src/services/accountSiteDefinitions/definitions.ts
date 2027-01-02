@@ -24,6 +24,7 @@ import {
   GPT_LOAD_MANAGED_RESOURCE_TABLE_FIELD_IDS,
 } from "~/constants/gptLoad"
 import { MAGPIE_DETAIL_FIELDS, MAGPIE_TABLE_FIELDS } from "~/constants/magpie"
+import { DEFAULT_USD_TO_CNY_RATE } from "~/constants/money"
 import {
   NEW_API_MANAGED_RESOURCE_DETAIL_FIELD_IDS,
   NEW_API_MANAGED_RESOURCE_TABLE_FIELD_IDS,
@@ -206,6 +207,10 @@ import {
   TEAMO_ROUTER_HOSTNAMES,
   TEAMO_ROUTER_INFERENCE_BASE_URL,
   TEAMO_ROUTER_LOGIN_PATH,
+  TRUSTED_ROUTER_API_BASE_URL,
+  TRUSTED_ROUTER_DISPLAY_NAME,
+  TRUSTED_ROUTER_HOSTNAMES,
+  TRUSTED_ROUTER_WEB_ORIGIN,
   VC_CHECK_IN_PAGE_PATH,
   VC_ORIGIN,
   VERCEL_ACCESS_TOKENS_PATH,
@@ -341,6 +346,7 @@ export const ACCOUNT_SITE_TYPE_ORDER = [
   SITE_TYPES.WORKBUDDY,
   SITE_TYPES.ROUTERPARK,
   SITE_TYPES.GPTGOD,
+  SITE_TYPES.TRUSTED_ROUTER,
   SITE_TYPES.UNKNOWN,
 ] as const
 
@@ -1717,6 +1723,68 @@ const ACCOUNT_SITE_DEFINITIONS = [
         managedChannelOrigin: OPENROUTER_API_BASE_URL,
         inferenceApiBaseUrls: {
           openAiCompatible: OPENROUTER_API_BASE_URL,
+        },
+      },
+    },
+  },
+  {
+    siteType: SITE_TYPES.TRUSTED_ROUTER,
+    scopes: ACCOUNT_SCOPE,
+    adapterFamily: ACCOUNT_SITE_ADAPTER_FAMILIES.TrustedRouter,
+    onboarding: {
+      displayName: TRUSTED_ROUTER_DISPLAY_NAME,
+      accountForm: {
+        fixedSiteUrl: TRUSTED_ROUTER_WEB_ORIGIN,
+        defaultSiteName: TRUSTED_ROUTER_DISPLAY_NAME,
+        defaultExchangeRate: DEFAULT_USD_TO_CNY_RATE,
+        preserveUserExchangeRateOnDetection: true,
+        accessTokenLabelKey: "form.credentials.trustedrouter.label",
+        accessTokenGuidanceTitleKey:
+          "form.credentials.trustedrouter.guidanceTitle",
+        accessTokenGuidanceKey: "form.credentials.trustedrouter.guidance",
+      },
+      detection: { hostnames: TRUSTED_ROUTER_HOSTNAMES },
+      routes: {
+        pricingPath: "/models",
+        // The console sends signed-out users to /?reason=signin.
+        loginPath: "/?reason=signin",
+        usagePath: "/console/activity",
+        redeemPath: "/console/credits",
+        adminCredentialsPath: "/console/api-keys",
+        checkInPath: null,
+        accessTokenPath: "/console/api-keys",
+        siteAnnouncementsPath: null,
+      },
+    },
+    productProfile: {
+      metrics: {
+        deferredTodayStatsAvailability:
+          createUnsupportedTodayStatsAvailability(),
+        legacyTodayStatsAvailability: createUnsupportedTodayStatsAvailability(),
+      },
+      auth: {
+        allowedAuthTypes: [ACCOUNT_SITE_AUTH_TYPES.AccessToken],
+        defaultAuthType: ACCOUNT_SITE_AUTH_TYPES.AccessToken,
+        defaultAuthHostnames: [],
+      },
+      identity: {
+        usernameRequired: false,
+        userIdRequired: false,
+        storedUserIdentityFields: ["id", "username"],
+      },
+      modelList: {
+        statusScope: ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Account,
+        displayCapabilitiesSource:
+          ACCOUNT_SITE_MODEL_LIST_DISPLAY_CAPABILITY_SOURCES.Profile,
+        groupSemantics: ACCOUNT_SITE_MODEL_LIST_GROUP_SEMANTICS.NOT_APPLICABLE,
+      },
+      urls: {
+        recognizedHostnames: TRUSTED_ROUTER_HOSTNAMES,
+        storageOrigin: TRUSTED_ROUTER_WEB_ORIGIN,
+        duplicateOrigin: TRUSTED_ROUTER_WEB_ORIGIN,
+        managedChannelOrigin: TRUSTED_ROUTER_API_BASE_URL,
+        inferenceApiBaseUrls: {
+          openAiCompatible: TRUSTED_ROUTER_API_BASE_URL,
         },
       },
     },

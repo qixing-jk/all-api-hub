@@ -54,6 +54,7 @@ const collectedRequests = {
   voApiV2Stats: 0,
   openRouterCredits: 0,
   requestyOrg: 0,
+  trustedRouterCredits: 0,
   rightCodeAccount: 0,
   rightCodeTodayStats: 0,
   rightCodeOverall: 0,
@@ -881,6 +882,32 @@ const producerFixturesByFamily = {
       expect(collectedRequests.requestyOrg).toBe(snapshotCount)
     },
   },
+  [ACCOUNT_SITE_ADAPTER_FAMILIES.TrustedRouter]: {
+    baseUrl: "https://trustedrouter.com",
+    authType: AuthTypeEnum.AccessToken,
+    expectedAvailability: {
+      consumption: unavailable(ACCOUNT_TODAY_METRIC_REASONS.Unsupported),
+      requests: unavailable(ACCOUNT_TODAY_METRIC_REASONS.Unsupported),
+      tokens: unavailable(ACCOUNT_TODAY_METRIC_REASONS.Unsupported),
+      income: unavailable(ACCOUNT_TODAY_METRIC_REASONS.Unsupported),
+    },
+    handlers: [
+      http.get("https://trustedrouter.com/v1/credits", () => {
+        collectedRequests.trustedRouterCredits += 1
+        return HttpResponse.json({
+          data: {
+            total_credits_microdollars: 20_000_000,
+            total_usage_microdollars: 7_000_000,
+            reserved_microdollars: 500_000,
+            available_microdollars: 12_500_000,
+          },
+        })
+      }),
+    ],
+    expectRequests: (snapshotCount: number) => {
+      expect(collectedRequests.trustedRouterCredits).toBe(snapshotCount)
+    },
+  },
   [ACCOUNT_SITE_ADAPTER_FAMILIES.VercelAiGateway]: {
     // The saved URL stays the console origin; credits answer on the gateway.
     baseUrl: "https://vercel.com",
@@ -1644,6 +1671,7 @@ describe("AccountData availability producer conformance", () => {
       voApiV2Stats: 0,
       openRouterCredits: 0,
       requestyOrg: 0,
+      trustedRouterCredits: 0,
       rightCodeAccount: 0,
       rightCodeTodayStats: 0,
       rightCodeOverall: 0,

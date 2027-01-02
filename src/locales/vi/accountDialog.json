@@ -428,6 +428,11 @@
         "guidanceTitle": "Dùng khóa API TeamoRouter",
         "label": "Khóa API TeamoRouter"
       },
+      "trustedrouter": {
+        "guidance": "Hãy tạo khóa mới trong mục Management keys trên trang API keys của TrustedRouter và sao chép ngay, rồi dán vào đây. Không thể hiển thị lại các khóa đã có.",
+        "guidanceTitle": "Sử dụng khóa quản lý TrustedRouter",
+        "label": "Khóa quản lý TrustedRouter"
+      },
       "vercel": {
         "accessToken": {
           "guidance": "Mở trang mã truy cập trong tài khoản Vercel, tạo mã cho nhóm sở hữu AI Gateway rồi dán vào đây. Vercel có thể yêu cầu mã xác minh gửi qua email trước, và mã chỉ hiển thị một lần.",

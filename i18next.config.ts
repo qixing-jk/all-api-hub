@@ -35,6 +35,7 @@ export default defineConfig({
       "keyManagement:linkedCleanup.revocationReason.*",
       // Account credential presentation comes from the site definition registry.
       "accountDialog:form.credentials.openrouter.*",
+      "accountDialog:form.credentials.trustedrouter.*",
       "accountDialog:form.credentials.requesty.managementKey.*",
       "accountDialog:form.credentials.creation.*",
       "accountDialog:form.credentials.vercel.accessToken.*",

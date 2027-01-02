@@ -55,6 +55,32 @@ it("keeps custom links editable on other sites but never saves them after switch
   ).toMatchObject(customCheckIn)
 })
 
+it("fills a site's default exchange rate without keeping it for another site", () => {
+  const { result } = renderHook(() =>
+    useAccountDialogDraft({ mode: DIALOG_MODES.ADD, url: "" }),
+  )
+  const rate = () => result.current.draft.exchangeRate
+  act(() => result.current.changeSiteTypeDraft(SITE_TYPES.TRUSTED_ROUTER))
+  expect(Number(rate())).toBeGreaterThan(0)
+  act(() => result.current.changeSiteTypeDraft(SITE_TYPES.NEW_API))
+  expect(rate()).toBe("")
+
+  act(() => result.current.setExchangeRate("6.5"))
+  act(() => result.current.changeSiteTypeDraft(SITE_TYPES.TRUSTED_ROUTER))
+  expect(rate()).toBe("6.5")
+})
+
+it("keeps a typed exchange rate that happens to match the site's default", () => {
+  const { result } = renderHook(() =>
+    useAccountDialogDraft({ mode: DIALOG_MODES.ADD, url: "" }),
+  )
+  act(() => result.current.changeSiteTypeDraft(SITE_TYPES.TRUSTED_ROUTER))
+  const defaultRate = result.current.draft.exchangeRate
+  act(() => result.current.setExchangeRate(defaultRate))
+  act(() => result.current.changeSiteTypeDraft(SITE_TYPES.NEW_API))
+  expect(result.current.draft.exchangeRate).toBe(defaultRate)
+})
+
 it("clears NanoGPT paired credentials when switching to a different provider", () => {
   const { result } = renderHook(() =>
     useAccountDialogDraft({ mode: DIALOG_MODES.ADD, url: "" }),

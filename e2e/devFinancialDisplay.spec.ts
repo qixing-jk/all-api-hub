@@ -372,7 +372,7 @@ test("keeps daily cashflow below the compact account identity and actions", asyn
 
 // Includes Router Park's USD 30 and USD 12.34 each for Refable and APIONE at 7.2,
 // plus MidCode's CNY 7.200001 and BananaRouter's CNY 333.
-const mixedBalanceSubtotalCny = "¥3,731.84"
+const mixedBalanceSubtotalCny = "¥3,820.69"
 
 // Keep independently seeded workflows within the ordinary per-test deadline.
 for (const phase of [

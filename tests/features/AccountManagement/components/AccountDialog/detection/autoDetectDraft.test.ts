@@ -5,6 +5,7 @@ import {
   CHECK_IN_SELECTION_MODES,
 } from "~/constants/checkIn"
 import { DIALOG_MODES } from "~/constants/dialogModes"
+import { DEFAULT_USD_TO_CNY_RATE } from "~/constants/money"
 import { SITE_TYPES } from "~/constants/siteType"
 import {
   buildDraftFromAutoDetectResult,
@@ -17,6 +18,22 @@ import { AuthTypeEnum } from "~/types"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
 
 describe("account dialog auto-detect draft mapping", () => {
+  it("fills the site's default exchange rate when detection has none", () => {
+    const recover = (exchangeRate: string) =>
+      mergeAutoDetectRecoveryIntoDraft({
+        draft: {
+          ...createEmptyAccountDialogDraft(SITE_TYPES.UNKNOWN),
+          exchangeRate,
+        },
+        recoveryData: {},
+        nextSiteType: SITE_TYPES.TRUSTED_ROUTER,
+        hasExplicitAuthType: false,
+        sub2apiRefreshTokenPreferenceChanged: false,
+      }).exchangeRate
+    expect(Number(recover(""))).toBeGreaterThan(0)
+    expect(recover("6.5")).toBe("6.5")
+  })
+
   it.each([SITE_TYPES.NEW_API, SITE_TYPES.SUB2API, SITE_TYPES.NOVITA])(
     "replaces only automatic names in complete and partial detection for %s",
     (siteType) => {
@@ -349,6 +366,77 @@ describe("account dialog auto-detect draft mapping", () => {
 
     expect(merged.exchangeRate).toBe("7.5")
   })
+
+  it("keeps a typed TrustedRouter rate when the account is detected again", () => {
+    const draft = {
+      ...createEmptyAccountDialogDraft(SITE_TYPES.TRUSTED_ROUTER),
+      exchangeRate: "7.5",
+    }
+    const policy = getAccountDialogSitePolicy(SITE_TYPES.TRUSTED_ROUTER)
+
+    const merged = buildDraftFromAutoDetectResult({
+      draft,
+      resultData: {
+        username: "detected-user",
+        siteName: "Detected site",
+        accessToken: "detected-token",
+        userId: "7",
+        exchangeRate: null,
+        authType: AuthTypeEnum.AccessToken,
+        checkIn: buildCheckInConfig(),
+        siteType: SITE_TYPES.TRUSTED_ROUTER,
+      },
+      nextSiteType: SITE_TYPES.TRUSTED_ROUTER,
+      nextCheckIn: buildCheckInConfig(),
+      preserveExistingCheckIn: true,
+      automaticExecutionPreferenceChanged: false,
+      mode: DIALOG_MODES.ADD,
+      policy,
+    })
+
+    expect(merged.exchangeRate).toBe("7.5")
+  })
+
+  it.each([
+    [DEFAULT_USD_TO_CNY_RATE, true],
+    [6.5, false],
+  ])(
+    "marks a detected TrustedRouter rate of %s as automatic: %s",
+    (exchangeRate, automatic) => {
+      const siteType = SITE_TYPES.TRUSTED_ROUTER
+      const draft = createEmptyAccountDialogDraft(siteType)
+      const detected = buildDraftFromAutoDetectResult({
+        draft,
+        resultData: {
+          username: "workspace",
+          siteName: "TrustedRouter",
+          accessToken: "management-key",
+          userId: "7",
+          exchangeRate,
+          authType: AuthTypeEnum.AccessToken,
+          checkIn: buildCheckInConfig(),
+          siteType,
+        },
+        nextSiteType: siteType,
+        nextCheckIn: buildCheckInConfig(),
+        preserveExistingCheckIn: true,
+        automaticExecutionPreferenceChanged: false,
+        mode: DIALOG_MODES.EDIT,
+        policy: getAccountDialogSitePolicy(siteType),
+      })
+      const recovered = mergeAutoDetectRecoveryIntoDraft({
+        draft,
+        recoveryData: { exchangeRate },
+        nextSiteType: siteType,
+        hasExplicitAuthType: false,
+        sub2apiRefreshTokenPreferenceChanged: false,
+      })
+      for (const result of [detected, recovered]) {
+        expect(result.exchangeRate).toBe(String(exchangeRate))
+        expect(Boolean(result.exchangeRateAutomatic)).toBe(automatic)
+      }
+    },
+  )
 
   it("recovers kimiOpenPlatformAuth into the draft", () => {
     const draft = createEmptyAccountDialogDraft(SITE_TYPES.KIMI_GLOBAL)

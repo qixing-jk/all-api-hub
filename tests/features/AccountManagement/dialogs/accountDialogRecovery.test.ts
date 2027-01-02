@@ -345,12 +345,16 @@ describe("account dialog recovery handoff", () => {
     )
   })
   it.each([false, true])(
-    "retains name ownership across handoff: %s",
-    async (siteNameEdited) => {
+    "retains name and rate ownership across handoff: %s",
+    async (edited) => {
       const original = recoveryState()
       const state = {
         ...original,
-        draft: { ...original.draft, siteNameEdited },
+        draft: {
+          ...original.draft,
+          siteNameEdited: edited,
+          exchangeRateAutomatic: !edited,
+        },
       }
       const prepared = await prepareAccountDialogRecovery(state)
       const accept = vi.fn(() => true)

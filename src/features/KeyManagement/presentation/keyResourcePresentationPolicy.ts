@@ -18,6 +18,7 @@ import { TEAMO_ROUTER_KEY_FIELDS } from "~/services/apiAdapters/teamorouter/keyE
 import { NOFXONE_KEY_FIELDS as nofxoneFields } from "~/services/apiService/nofxone/constants"
 
 import { nanoGptKeyFieldLabels } from "./nanoGptKeyResourceFieldPolicy"
+import { trustedRouterKeyLimitLabels } from "./trustedRouterKeyResourceFieldPolicy"
 
 export const KEY_RESOURCE_EDITOR_KINDS = {
   NewApi: "new-api",
@@ -40,6 +41,7 @@ export const KEY_RESOURCE_EDITOR_KINDS = {
   OpenRouter: "openrouter",
   RelayFor: "relayfor",
   Requesty: "requesty",
+  TrustedRouter: "trustedrouter",
   Novita: "novita",
   NanoGpt: "nanogpt",
   AimlApi: "aimlapi",
@@ -261,6 +263,11 @@ const policies = {
       [REQUESTY_KEY_FIELDS.MonthlyLimit]: (t) =>
         t("keyManagement:native.editor.requestyMonthlyLimit"),
     },
+  },
+  [families.TrustedRouter]: {
+    ...native,
+    editor: KEY_RESOURCE_EDITOR_KINDS.TrustedRouter,
+    factLabels: trustedRouterKeyLimitLabels,
   },
   [families.Nofxone]: {
     ...native,

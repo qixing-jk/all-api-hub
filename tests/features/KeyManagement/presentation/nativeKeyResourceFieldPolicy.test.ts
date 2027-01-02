@@ -1242,6 +1242,29 @@ it.each([editorModes.Create, editorModes.Edit] as const)(
   },
 )
 
+it.each([editorModes.Create, editorModes.Edit] as const)(
+  "presents TrustedRouter %s limits and offers expiry only at creation",
+  (mode) => {
+    const { fields } = getPresentation(SITE_TYPES.TRUSTED_ROUTER, mode).policy
+    const translate = ((key: string) => key) as TFunction
+    expect(
+      fields.map((field) => [field.fieldId, field.resolveLabel?.(translate)]),
+    ).toEqual([
+      ["name", "keyManagement:dialog.tokenName"],
+      ["limit", "keyManagement:native.editor.totalQuotaUsd"],
+      ["limit_daily", "keyManagement:native.editor.budgetDay"],
+      ["limit_weekly", "keyManagement:native.editor.budgetWeek"],
+      ["limit_monthly", "keyManagement:native.editor.budgetMonth"],
+      ...(mode === editorModes.Create
+        ? [["expires_at", "keyManagement:dialog.expiration"]]
+        : []),
+    ])
+    expect(fields[1]?.resolveHelp?.(translate)).toBe(
+      "keyManagement:native.editor.trustedRouterLimitHelp",
+    )
+  },
+)
+
 it("resolves translated Vercel field labels and native options", async () => {
   const i18n = createInstance()
   await i18n.init({

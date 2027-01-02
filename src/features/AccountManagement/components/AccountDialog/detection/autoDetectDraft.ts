@@ -126,6 +126,11 @@ export function mergeAutoDetectRecoveryIntoDraft(params: {
   const canRecoverSub2ApiRefreshToken =
     policy.allowSub2ApiRefreshTokenState &&
     !sub2apiRefreshTokenPreferenceChanged
+  const usesDefaultExchangeRate =
+    !draft.exchangeRate.trim() &&
+    policy.defaultExchangeRate !== undefined &&
+    (recoveryData.exchangeRate ?? policy.defaultExchangeRate) ===
+      policy.defaultExchangeRate
   const nextDraft: AccountDialogDraft = {
     ...draft,
     siteType: nextSiteType,
@@ -138,8 +143,9 @@ export function mergeAutoDetectRecoveryIntoDraft(params: {
     aimlApiKey: recoverString(draft.aimlApiKey, recoveryData.aimlApiKey),
     exchangeRate: recoverString(
       draft.exchangeRate,
-      recoveryData.exchangeRate?.toString(),
+      (recoveryData.exchangeRate ?? policy.defaultExchangeRate)?.toString(),
     ),
+    ...(usesDefaultExchangeRate ? { exchangeRateAutomatic: true } : {}),
     authType,
     cookieAuthSessionCookie: policy.allowCookieAuthSession
       ? recoverString(
@@ -229,6 +235,8 @@ export function buildDraftFromAutoDetectResult(params: {
           checkIn: mergedCheckIn,
         }),
       }
+  const keepsExchangeRate =
+    policy.preserveUserExchangeRateOnDetection && draft.exchangeRate.trim()
   const nextDraft: AccountDialogDraft = {
     ...draft,
     username: resultData.username,
@@ -236,14 +244,19 @@ export function buildDraftFromAutoDetectResult(params: {
     aimlApiKey: resultData.aimlApiAuth?.apiKey ?? draft.aimlApiKey,
     userId: resultData.userId,
     siteName: draft.siteNameEdited ? draft.siteName : resultData.siteName,
-    exchangeRate:
-      policy.preserveUserExchangeRateOnDetection && draft.exchangeRate.trim()
-        ? draft.exchangeRate
-        : resultData.exchangeRate
-          ? resultData.exchangeRate.toString()
-          : mode === DIALOG_MODES.ADD
-            ? ""
-            : draft.exchangeRate,
+    exchangeRate: keepsExchangeRate
+      ? draft.exchangeRate
+      : resultData.exchangeRate
+        ? resultData.exchangeRate.toString()
+        : mode === DIALOG_MODES.ADD
+          ? ""
+          : draft.exchangeRate,
+    ...(!keepsExchangeRate && resultData.exchangeRate
+      ? {
+          exchangeRateAutomatic:
+            resultData.exchangeRate === policy.defaultExchangeRate,
+        }
+      : {}),
     siteType: nextSiteType,
     authType:
       resultData.authType ??

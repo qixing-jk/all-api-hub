@@ -75,6 +75,10 @@ import {
 } from "~/services/apiAdapters/sub2api/models/catalogPricing"
 import { resolveSub2ApiKeyGroupForPriceEstimation } from "~/services/apiAdapters/sub2api/models/dashboardEstimates"
 import { createTeamorouterCatalogSnapshot } from "~/services/apiAdapters/teamorouter/modelCatalog"
+import {
+  createTrustedRouterCatalog,
+  trustedRouterProviderModelCatalog,
+} from "~/services/apiAdapters/trustedrouter/models/providerModelCatalog"
 import { createWeiwanCatalog } from "~/services/apiAdapters/weiwan/modelPricing"
 import {
   parseXiaoenPricing,
@@ -122,6 +126,7 @@ import { parseRequestyCatalog } from "~/services/apiService/requesty/publicModel
 import { parseSub2ApiRuntimeModelIds } from "~/services/apiService/sub2api/models/runtimeModels"
 import { parseSub2ApiNativeKey } from "~/services/apiService/sub2api/parsing"
 import { parseTeamorouterPriceTable } from "~/services/apiService/teamorouter/models"
+import { parseTrustedRouterCatalog } from "~/services/apiService/trustedrouter/publicModelCatalog"
 import {
   createVercelCatalogSnapshot,
   parseVercelCatalogModel,
@@ -547,6 +552,13 @@ const loaders: Record<SyncModelSample, (selected?: string) => ModelListItem[]> =
       providerSample(
         requestyProviderModelCatalog,
         createRequestyCatalog(parseRequestyCatalog(catalogs.requesty)),
+      ),
+    trustedrouter: () =>
+      providerSample(
+        trustedRouterProviderModelCatalog,
+        createTrustedRouterCatalog(
+          parseTrustedRouterCatalog(catalogs.trustedRouter),
+        ),
       ),
     kimi: () => kimiSample("cn"),
     global: () => kimiSample("global"),

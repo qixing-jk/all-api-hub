@@ -54,6 +54,7 @@ exports[`compares saved refresh and selected status with the pre-migration regis
   "workbuddy | cookie | refresh | identity | - | cookie:browser/operation",
   "routerpark | cookie | refresh | identity | - | cookie:browser/operation",
   "gptgod | cookie | refresh | identity | - | cookie:browser/operation",
+  "trustedrouter | access_token | refresh | identity | - | unchanged:no-verified-shared-source",
   "unknown | access_token/cookie | refresh | identity | - | manual:unknown-protocol",
 ]
 `;

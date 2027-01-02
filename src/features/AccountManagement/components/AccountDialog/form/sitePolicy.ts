@@ -33,6 +33,7 @@ export interface AccountDialogSitePolicy {
   canAutoCreateAccessToken: boolean
   canonicalSiteUrl?: string
   defaultSiteName?: string
+  defaultExchangeRate?: number
   balanceOnly?: boolean
   preserveUserExchangeRateOnDetection?: boolean
   clearAccessTokenOnSiteChange: boolean
@@ -99,6 +100,7 @@ export function getAccountDialogSitePolicy(
     ),
     canonicalSiteUrl: onboarding?.accountForm?.fixedSiteUrl,
     defaultSiteName: onboarding?.accountForm?.defaultSiteName,
+    defaultExchangeRate: onboarding?.accountForm?.defaultExchangeRate,
     balanceOnly: onboarding?.balanceOnly,
     preserveUserExchangeRateOnDetection:
       onboarding?.accountForm?.preserveUserExchangeRateOnDetection,

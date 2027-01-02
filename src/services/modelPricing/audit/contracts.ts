@@ -204,6 +204,14 @@ const native: Partial<Record<SiteType, Record<string, Fields>>> = {
   [S.REQUESTY]: {
     public: { "data[]": "input_price output_price cached_price" },
   },
+  [S.TRUSTED_ROUTER]: {
+    public: {
+      "data[].pricing":
+        "prompt completion input_cache_read prompt_max completion_max image image_max request input_character input_byte input_audio_minute input_audio_hour minimum",
+      "data[].pricing.tiers[]":
+        "max_prompt_tokens prompt completion input_cache_read",
+    },
+  },
   [S.AIHUBMIX]: {
     catalog: {
       "data[].pricing": "input output cache_read cache_write",

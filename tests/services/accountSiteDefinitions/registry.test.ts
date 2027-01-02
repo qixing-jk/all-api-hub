@@ -205,6 +205,7 @@ type ExpectedAccountSiteType =
   | typeof SITE_TYPES.NOFXONE
   | typeof SITE_TYPES.WORKBUDDY
   | typeof SITE_TYPES.ROUTERPARK
+  | typeof SITE_TYPES.TRUSTED_ROUTER
   | typeof SITE_TYPES.UNKNOWN
 
 type ExpectedManagedSiteType =
@@ -645,6 +646,7 @@ describe("account site definition registry", () => {
       SITE_TYPES.WORKBUDDY,
       SITE_TYPES.ROUTERPARK,
       SITE_TYPES.GPTGOD,
+      SITE_TYPES.TRUSTED_ROUTER,
       SITE_TYPES.UNKNOWN,
     ])
   })

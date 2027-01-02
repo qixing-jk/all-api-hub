@@ -64,6 +64,7 @@ export const ACCOUNT_SITE_ADAPTER_FAMILIES = {
   RelayFor: "relayfor",
   Requesty: "requesty",
   OpenRouter: "openrouter",
+  TrustedRouter: "trustedrouter",
   KimiOpenPlatform: "kimiOpenPlatform",
   Grsai: "grsai",
   VercelAiGateway: "vercelAiGateway",
@@ -184,12 +185,18 @@ export interface AccountSiteDefinitionOnboardingMetadata {
   accountForm?: {
     fixedSiteUrl?: string
     defaultSiteName?: string
+    /**
+     * CNY per USD used until the user changes it. For sites that bill in USD and
+     * publish no recharge rate, so a pasted key is enough to save the account.
+     */
+    defaultExchangeRate?: number
     /** Detection supplies a provider rate default rather than remote settings. */
     preserveUserExchangeRateOnDetection?: boolean
     /** Provider-specific credential bundles must not become another site's token. */
     clearAccessTokenOnSiteChange?: boolean
     accessTokenLabelKey?:
       | "form.credentials.openrouter.label"
+      | "form.credentials.trustedrouter.label"
       | "form.credentials.aimlApi.managementKey.label"
       | "form.credentials.requesty.managementKey.label"
       | "form.credentials.vercel.accessToken.label"
@@ -199,6 +206,7 @@ export interface AccountSiteDefinitionOnboardingMetadata {
       | "form.credentials.midcode.label"
     accessTokenGuidanceTitleKey?:
       | "form.credentials.openrouter.guidanceTitle"
+      | "form.credentials.trustedrouter.guidanceTitle"
       | "form.credentials.aimlApi.managementKey.guidanceTitle"
       | "form.credentials.requesty.managementKey.guidanceTitle"
       | "form.credentials.vercel.accessToken.guidanceTitle"
@@ -208,6 +216,7 @@ export interface AccountSiteDefinitionOnboardingMetadata {
       | "form.credentials.midcode.guidanceTitle"
     accessTokenGuidanceKey?:
       | "form.credentials.openrouter.guidance"
+      | "form.credentials.trustedrouter.guidance"
       | "form.credentials.aimlApi.managementKey.guidance"
       | "form.credentials.requesty.managementKey.guidance"
       | "form.credentials.vercel.accessToken.guidance"

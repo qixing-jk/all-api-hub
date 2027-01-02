@@ -60,6 +60,7 @@ import { sharedChatCapabilities } from "./sharedchat"
 import { createShellApiCapabilities } from "./shellApi"
 import { sub2ApiCapabilities } from "./sub2api"
 import { teamRouterCapabilities } from "./teamorouter"
+import { trustedRouterCapabilities } from "./trustedrouter"
 import { vercelAiGatewayCapabilities } from "./vercelAiGateway"
 import { voApiV2Capabilities } from "./voapiV2"
 import { weiwanCapabilities } from "./weiwan"
@@ -128,6 +129,8 @@ const accountCapabilityFactories = {
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Refable]: () => refableCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Requesty]: () => requestyCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.OpenRouter]: () => openRouterCapabilities,
+  [ACCOUNT_SITE_ADAPTER_FAMILIES.TrustedRouter]: () =>
+    trustedRouterCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Novita]: () => novitaCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Bananarouter]: () => bananaRouterCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.TeamRouter]: () => teamRouterCapabilities,
