@@ -650,24 +650,39 @@ it("reports a partial similarity exploration's closest ranking", async () => {
   )
 })
 
-it("keeps the available ranking primary when a partial exploration also has an error", async () => {
-  await show(
-    {
-      ...empty,
-      reason: IDENTITY_REASONS.Partial,
-      valid: 2,
-      errorCategory: ERRORS.RateLimit,
-      dubias: {
-        status: FINGERPRINT.Partial,
-        ranking: ["gpt-5.4", "gpt-5.5"],
+it.each([false, true])(
+  "keeps the available ranking primary when a partial exploration also has an error and agreement is %s",
+  async (agreed) => {
+    await show(
+      {
+        ...empty,
+        reason: IDENTITY_REASONS.Partial,
+        valid: 2,
+        errorCategory: ERRORS.RateLimit,
+        dubias: {
+          status: FINGERPRINT.Partial,
+          ranking: ["gpt-5.4", "gpt-5.5"],
+        },
+        modelTrace: {
+          status: FINGERPRINT.Partial,
+          ...(agreed ? { ranking: ["gpt-5.4", "gpt-5.5"] } : {}),
+        },
       },
-      modelTrace: { status: FINGERPRINT.Partial },
-    },
-    MODE.Explore,
-  )
+      MODE.Explore,
+    )
 
-  expect(screen.getByText(/Closest reference: gpt-5\.4/)).toBeVisible()
-})
+    expect(
+      screen.getByText(
+        agreed
+          ? /Both libraries point to gpt-5\.4/
+          : /Closest reference: gpt-5\.4/,
+      ),
+    ).toBeVisible()
+    expect(
+      screen.queryByText(en.verifyDialog.tools.identity.rateLimitHint),
+    ).toBeNull()
+  },
+)
 
 it("reports no usable reply as needing retry and keeps HTTP 200 replies apart from transfer failures", async () => {
   const { retry } = await show({

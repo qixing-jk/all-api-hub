@@ -1953,6 +1953,96 @@ it("does not resend when the retry message lost its sample and row lists", async
   expect(retained.requests).toBeUndefined()
 })
 
+it("retains received replies without model IDs when completing their batch", async () => {
+  serveFingerprintDownloads()
+  let sent = 0
+  server.use(
+    http.post(route, () => {
+      const index = sent++
+      return index === 1
+        ? HttpResponse.json(
+            { error: { message: "Slow down" } },
+            { status: 429 },
+          )
+        : completion(undefined, digits.match[index])
+    }),
+  )
+  const first = await runIdentityProbe(target)
+  expect(first.ids).toEqual([{ count: 2, match: false }])
+  server.use(
+    http.post(route, () => {
+      sent++
+      return completion(undefined, digits.match[1])
+    }),
+  )
+  const completed = await runIdentityProbe({
+    ...target,
+    retry: { samples: [2], slots: first.slots!, requests: first.requests! },
+  })
+  expect(sent).toBe(4)
+  expect(completed.valid).toBe(3)
+  expect(completed.ids).toEqual([{ count: 3, match: false }])
+  expect(completed.slots).toBeUndefined()
+})
+
+it.each([undefined, 1])(
+  "retains older hidden-ID snapshots with group %s across another failed retry",
+  async (group) => {
+    serveFingerprintDownloads()
+    const connection = { ...target, requestHeaders: { "x-tenant-id": "1" } }
+    let sent = 0
+    server.use(
+      http.post(route, () => {
+        const index = sent++
+        return index === 1
+          ? HttpResponse.json(
+              { error: { message: "Slow down" } },
+              { status: 429 },
+            )
+          : completion("gpt-4.1", digits.match[index])
+      }),
+    )
+    const first = await runIdentityProbe(connection)
+    expect(first.ids).toEqual([{ hidden: true, count: 2, match: false }])
+    const slots = first.slots!.map((slot) =>
+      slot.identity?.hidden
+        ? {
+            ...slot,
+            identity: {
+              hidden: true,
+              match: false,
+              ...(group === undefined ? {} : { group }),
+            },
+          }
+        : slot,
+    )
+    server.use(
+      http.post(route, () => {
+        sent++
+        return HttpResponse.json(
+          { error: { message: "Slow down" } },
+          { status: 429 },
+        )
+      }),
+    )
+    const retained = await runIdentityProbe({
+      ...connection,
+      retry: { samples: [2], slots, requests: first.requests! },
+    })
+    expect(sent).toBe(4)
+    expect(retained.valid).toBe(2)
+    expect(retained.ids).toEqual(
+      group === undefined
+        ? [
+            { hidden: true, count: 1, match: false },
+            { hidden: true, count: 1, match: false },
+          ]
+        : [{ hidden: true, count: 2, match: false }],
+    )
+    expect(JSON.stringify(retained)).not.toContain("gpt-4.1")
+  },
+)
+
 it("retains hidden wire-ID grouping without exposing the raw ID on a retry", async () => {
   serveFingerprintDownloads()
   const failing = () =>
