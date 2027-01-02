@@ -754,6 +754,31 @@ describe("useChannelDialog", () => {
     expect(mockToastError).not.toHaveBeenCalled()
   })
 
+  it("opens the existing create flow when no upstream URL is available for matching", async () => {
+    const service = buildManagedSiteCapabilitiesMock({
+      channelDrafts: {
+        prepareFormData: vi.fn(async () =>
+          buildPreparedFormData({ base_url: "" }),
+        ),
+      },
+    })
+    getManagedSiteCapabilitiesSpy.mockReturnValue(service)
+    const { result } = await renderChannelDialogHook()
+    let opened:
+      | Awaited<ReturnType<typeof result.current.dialog.openWithAccount>>
+      | undefined
+    await act(async () => {
+      opened = await result.current.dialog.openWithAccount(
+        buildDisplaySiteData(),
+        buildNewApiRuntimeKey(buildDisplaySiteData(), buildNewApiToken()),
+      )
+    })
+    expect(opened).toEqual({ opened: true })
+    expect(service.matching.search).not.toHaveBeenCalled()
+    expect(result.current.context.duplicateChannelWarning.isOpen).toBe(false)
+    expect(result.current.context.state.nativeCreate).toBeDefined()
+  })
+
   it("shows duplicate channel warning from migrated resource candidates", async () => {
     const mockService = buildManagedSiteCapabilitiesMock({
       matching: {

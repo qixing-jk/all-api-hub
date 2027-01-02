@@ -1,10 +1,15 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
 import { ManagedSiteChannelDetailView } from "~/features/ManagedSiteChannels/detail/ManagedSiteChannelDetailView"
 import { DuplicateChannelWarningDialog } from "~/features/ManagedSiteChannels/editor/ChannelDialog/components/DuplicateChannelWarningDialog"
-import { toDuplicateChannelWarningDetails } from "~/features/ManagedSiteChannels/editor/ChannelDialog/context/ChannelDialogContext"
+import { DuplicateChannelWarningDialogContainer } from "~/features/ManagedSiteChannels/editor/ChannelDialog/components/DuplicateChannelWarningDialogContainer"
+import {
+  toDuplicateChannelWarningDetails,
+  useChannelDialogContext,
+} from "~/features/ManagedSiteChannels/editor/ChannelDialog/context/ChannelDialogContext"
+import * as accountSiteDefinitions from "~/services/accountSiteDefinitions/registry"
 import type { ResourceDisplayFacts } from "~/services/apiAdapters/contracts/managedResourceNative"
 import * as managedResourceRegistry from "~/services/apiAdapters/managedResources/registry"
 import { toManagedResourceMatchCandidate } from "~/services/apiAdapters/managedResources/shared/matchingInputs"
@@ -208,6 +213,325 @@ describe("DuplicateChannelWarningDialog", () => {
       expect(screen.queryByText("fallback-model")).not.toBeInTheDocument()
       expect(screen.queryByText("available")).not.toBeInTheDocument()
     } finally {
+      open.mockRestore()
+    }
+  })
+
+  it("does not append a status already projected by the native field policy", async () => {
+    const channel = toDuplicateChannelWarningDetails({
+      ref: matchingResourceRef(104, { siteType: SITE_TYPES.SUB2API }),
+      name: "Sub2API route",
+      type: 1,
+      status: 1,
+      base_url: "https://sub2api.example/v1",
+      models: "model",
+    })!
+    const registration = managedResourceRegistry.getManagedResourceRegistration(
+      SITE_TYPES.SUB2API,
+      "channel",
+    )!
+    const open = vi.spyOn(registration, "open").mockResolvedValue({
+      get: vi.fn().mockResolvedValue({
+        ref: channel.ref,
+        displayName: channel.name,
+        status: "enabled",
+        fields: [{ fieldId: "status", kind: "text", value: "active" }],
+        actions: { canUpdate: false, canDelete: false },
+      }),
+      capabilities: {
+        canSearch: true,
+        canCreate: false,
+        canUpdate: false,
+        canDelete: false,
+      },
+      list: vi.fn(),
+      openCreateEditor: vi.fn(),
+      openEditEditor: vi.fn(),
+      delete: vi.fn(),
+    })
+    try {
+      render(
+        <DuplicateChannelWarningDialog
+          isOpen
+          existingChannel={channel}
+          onCancel={vi.fn()}
+          onContinue={vi.fn()}
+        />,
+      )
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "channelDialog:warnings.channelExists.actions.viewDetails",
+        }),
+      )
+      expect(
+        await screen.findByText("channelDialog:fields.status.label"),
+      ).toBeInTheDocument()
+      expect(
+        screen.queryByText("channelDialog:warnings.channelExists.statusLabel"),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.getAllByText(
+          "managedSiteChannels:editor.options.status.enabled",
+        ),
+      ).toHaveLength(1)
+    } finally {
+      open.mockRestore()
+    }
+  })
+
+  it("resets global duplicate details between cancel and continue requests", async () => {
+    const settled = vi.fn()
+    const channel = {
+      ref: matchingResourceRef(105),
+      name: "Empty models route",
+      type: 1,
+      base_url: "",
+      models: "",
+    }
+    function RequestWarning() {
+      const { requestDuplicateChannelWarning } = useChannelDialogContext()
+      return (
+        <button
+          onClick={() => {
+            void requestDuplicateChannelWarning({
+              existingChannelName: channel.name,
+              existingChannel: channel,
+            }).then(settled)
+          }}
+        >
+          Request warning
+        </button>
+      )
+    }
+    render(
+      <>
+        <RequestWarning />
+        <DuplicateChannelWarningDialogContainer />
+      </>,
+    )
+    for (const action of [
+      { key: "common:actions.cancel", expected: false },
+      {
+        key: "channelDialog:warnings.channelExists.actions.continue",
+        expected: true,
+      },
+    ]) {
+      fireEvent.click(screen.getByRole("button", { name: "Request warning" }))
+      const details = await screen.findByRole("button", {
+        name: "channelDialog:warnings.channelExists.actions.viewDetails",
+      })
+      expect(
+        screen.queryByText(
+          "channelDialog:warnings.channelExists.detailsDescription",
+        ),
+      ).not.toBeInTheDocument()
+      fireEvent.click(details)
+      expect(
+        await screen.findAllByText("common:labels.notAvailable"),
+      ).toHaveLength(2)
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "channelDialog:warnings.channelExists.actions.backToConfirmation",
+        }),
+      )
+      await waitFor(() => expect(details).toHaveFocus())
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: action.key,
+        }),
+      )
+      await waitFor(() =>
+        expect(settled).toHaveBeenLastCalledWith(action.expected),
+      )
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("button", {
+            name: "channelDialog:warnings.channelExists.actions.viewDetails",
+          }),
+        ).not.toBeInTheDocument(),
+      )
+    }
+  })
+
+  it.each(["resolve", "reject"] as const)(
+    "ignores a native read that %ss after its details drawer closes",
+    async (outcome) => {
+      const channel = toDuplicateChannelWarningDetails({
+        ref: matchingResourceRef(106),
+        name: "Pending route",
+        type: 1,
+        base_url: "",
+        models: "model",
+      })!
+      let resolve!: (value: ResourceDisplayFacts) => void
+      let reject!: (reason: Error) => void
+      const pending = new Promise<ResourceDisplayFacts>((yes, no) => {
+        resolve = yes
+        reject = no
+      })
+      const registration =
+        managedResourceRegistry.getManagedResourceRegistration(
+          SITE_TYPES.NEW_API,
+          "channel",
+        )!
+      const get = vi.fn().mockReturnValue(pending)
+      const open = vi.spyOn(registration, "open").mockResolvedValue({
+        get,
+        capabilities: {
+          canSearch: true,
+          canCreate: false,
+          canUpdate: false,
+          canDelete: false,
+        },
+        list: vi.fn(),
+        openCreateEditor: vi.fn(),
+        openEditEditor: vi.fn(),
+        delete: vi.fn(),
+      })
+      try {
+        const { rerender } = render(
+          <DuplicateChannelWarningDialog
+            isOpen
+            existingChannel={channel}
+            onCancel={vi.fn()}
+            onContinue={vi.fn()}
+          />,
+        )
+        fireEvent.click(
+          screen.getByRole("button", {
+            name: "channelDialog:warnings.channelExists.actions.viewDetails",
+          }),
+        )
+        await waitFor(() => expect(get).toHaveBeenCalledOnce())
+        const signal = get.mock.calls[0]?.[1].signal as AbortSignal
+        rerender(
+          <DuplicateChannelWarningDialog
+            isOpen={false}
+            existingChannel={channel}
+            onCancel={vi.fn()}
+            onContinue={vi.fn()}
+          />,
+        )
+        await waitFor(() => expect(signal.aborted).toBe(true))
+        await act(async () => {
+          if (outcome === "resolve") {
+            resolve({
+              ref: channel.ref,
+              displayName: channel.name,
+              status: "enabled",
+              fields: [],
+              actions: { canUpdate: false, canDelete: false },
+            })
+          } else reject(new Error("late offline result"))
+        })
+        rerender(
+          <DuplicateChannelWarningDialog
+            isOpen
+            existingChannel={channel}
+            onCancel={vi.fn()}
+            onContinue={vi.fn()}
+          />,
+        )
+        expect(
+          screen.queryByText(
+            "channelDialog:warnings.channelExists.detailsDescription",
+          ),
+        ).not.toBeInTheDocument()
+      } finally {
+        open.mockRestore()
+      }
+    },
+  )
+
+  it("keeps match-time details when the native registration is unavailable", async () => {
+    const channel = toDuplicateChannelWarningDetails({
+      ref: matchingResourceRef(107),
+      name: "Unavailable registration",
+      type: 1,
+      base_url: "https://registration-fallback.example/v1",
+      models: "model",
+    })!
+    const registration = vi
+      .spyOn(managedResourceRegistry, "getManagedResourceRegistration")
+      .mockReturnValue(null)
+    try {
+      render(
+        <DuplicateChannelWarningDialog
+          isOpen
+          existingChannel={channel}
+          onCancel={vi.fn()}
+          onContinue={vi.fn()}
+        />,
+      )
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "channelDialog:warnings.channelExists.actions.viewDetails",
+        }),
+      )
+      expect(await screen.findByRole("status")).toHaveTextContent(
+        "channelDialog:warnings.channelExists.detailsFallback",
+      )
+      expect(screen.getByText(channel.baseUrl)).toBeVisible()
+    } finally {
+      registration.mockRestore()
+    }
+  })
+
+  it("keeps match-time details when no native presentation policy is available", async () => {
+    const channel = toDuplicateChannelWarningDetails({
+      ref: matchingResourceRef(108),
+      name: "Unavailable presentation",
+      type: 1,
+      base_url: "https://policy-fallback.example/v1",
+      models: "model",
+    })!
+    const registration = managedResourceRegistry.getManagedResourceRegistration(
+      SITE_TYPES.NEW_API,
+      "channel",
+    )!
+    const open = vi.spyOn(registration, "open").mockResolvedValue({
+      get: vi.fn().mockResolvedValue({
+        ref: channel.ref,
+        displayName: channel.name,
+        status: "enabled",
+        fields: [],
+        actions: { canUpdate: false, canDelete: false },
+      }),
+      capabilities: {
+        canSearch: true,
+        canCreate: false,
+        canUpdate: false,
+        canDelete: false,
+      },
+      list: vi.fn(),
+      openCreateEditor: vi.fn(),
+      openEditEditor: vi.fn(),
+      delete: vi.fn(),
+    })
+    const definition = vi
+      .spyOn(accountSiteDefinitions, "getAccountSiteDefinition")
+      .mockReturnValue(undefined)
+    try {
+      render(
+        <DuplicateChannelWarningDialog
+          isOpen
+          existingChannel={channel}
+          onCancel={vi.fn()}
+          onContinue={vi.fn()}
+        />,
+      )
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "channelDialog:warnings.channelExists.actions.viewDetails",
+        }),
+      )
+      await waitFor(() =>
+        expect(screen.queryByRole("status")).not.toBeInTheDocument(),
+      )
+      expect(screen.getByText(channel.baseUrl)).toBeVisible()
+      expect(screen.getByText("model")).toBeVisible()
+    } finally {
+      definition.mockRestore()
       open.mockRestore()
     }
   })

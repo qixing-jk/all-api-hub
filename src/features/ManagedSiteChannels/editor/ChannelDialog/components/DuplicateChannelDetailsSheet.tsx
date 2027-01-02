@@ -101,7 +101,10 @@ function presentNativeFields(
   )
   const status = row.cells[MANAGED_CHANNELS_COLUMN_IDS.Status] as
     ManagedChannelsCell | undefined
-  if (status?.kind === "status")
+  if (
+    status?.kind === "status" &&
+    !fieldIds.includes(MANAGED_CHANNELS_COLUMN_IDS.Status)
+  )
     fields.push({
       label: t("channelDialog:warnings.channelExists.statusLabel"),
       value: status.value,
