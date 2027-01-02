@@ -20,34 +20,52 @@ export function VisibleKeySelection({
   visibleSelectionChecked,
   toggleFilteredSelection,
   showEligibilityHint,
+  actionLabel,
 }: {
   visibleCount: number
   selectedVisibleCount: number
   visibleSelectionChecked: boolean | "indeterminate"
   toggleFilteredSelection: () => void
   showEligibilityHint: boolean
+  actionLabel?: string
 }) {
   const { t } = useTranslation("keyManagement")
   const counts = { selected: selectedVisibleCount, total: visibleCount }
   return (
-    <div className="mb-density-4 flex items-center gap-density-1">
-      <label className="flex items-center gap-density-2 text-sm">
-        <Checkbox
-          checked={visibleSelectionChecked}
-          onCheckedChange={toggleFilteredSelection}
-        />
-        {t("batchManagedSiteExport.selection.visible", counts)}
-      </label>
-      {showEligibilityHint ? (
-        <IconButton
-          type="button"
-          size="sm"
-          variant="ghost"
-          aria-label={t("batchSelection.helpLabel")}
-          tooltip={t("batchSelection.eligibilityHint")}
+    <div className="mb-density-4 flex flex-wrap items-center gap-density-1">
+      <div className="flex min-w-0 flex-1 items-center gap-density-1">
+        <label className="flex min-w-0 items-center gap-density-2 text-sm">
+          <Checkbox
+            checked={visibleSelectionChecked}
+            onCheckedChange={toggleFilteredSelection}
+          />
+          {actionLabel ?? t("batchManagedSiteExport.selection.visible", counts)}
+        </label>
+        {showEligibilityHint ? (
+          <IconButton
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="self-start"
+            aria-label={t("batchSelection.helpLabel")}
+            tooltip={t("batchSelection.eligibilityHint")}
+          >
+            <Info
+              className="h-4 w-4 text-muted-foreground"
+              aria-hidden="true"
+            />
+          </IconButton>
+        ) : null}
+      </div>
+      {selectedVisibleCount > 0 ? (
+        <span
+          role="status"
+          className="ml-auto shrink-0 text-xs whitespace-nowrap text-muted-foreground max-[440px]:basis-full max-[440px]:text-right"
         >
-          <Info className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-        </IconButton>
+          {t("batchSelection.currentResultsSelected", {
+            count: selectedVisibleCount,
+          })}
+        </span>
       ) : null}
     </div>
   )
@@ -58,11 +76,13 @@ export function BatchExportToolbar({
   clearSelection,
   saving,
   onSave,
+  hint,
   ...exportProps
 }: BatchExportActionsProps & {
   clearSelection: () => void
   saving: boolean
   onSave: () => void
+  hint?: string
 }) {
   const selectedCount = exportProps.selectedEntries.length
   const { t } = useTranslation("keyManagement")
@@ -77,6 +97,7 @@ export function BatchExportToolbar({
       })}
       closeLabel={t("batchManagedSiteExport.actions.clearSelection")}
       onClose={clearSelection}
+      hint={hint}
     >
       <SelectionDockAction
         data-testid={KEY_MANAGEMENT_TEST_IDS.batchSaveToApiProfilesButton}

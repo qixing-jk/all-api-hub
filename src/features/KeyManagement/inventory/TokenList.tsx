@@ -210,10 +210,39 @@ export function TokenList(props: TokenListProps) {
       onCompleted={handleBatchExportCompleted}
     />
   )
+  const kiloExportDialog =
+    kiloSelections.length > 0 ? (
+      <KiloCodeBatchExportDialog
+        selections={kiloSelections}
+        onClose={closeKiloExport}
+      />
+    ) : null
+  const outOfFilterCount = selectedEntries.length - selectedVisibleCount
+  const batchExportToolbar =
+    selectedEntries.length > 0 ? (
+      <BatchExportToolbar
+        managedSiteType={managedSiteType}
+        managedSiteLabel={managedSiteLabel}
+        updateManagedSiteType={updateManagedSiteType}
+        selectedEntries={selectedEntries}
+        clearSelection={clearSelection}
+        onImport={openBatchExportDialog}
+        onKilo={openKiloExport}
+        saving={isBatchApiProfilesSaving}
+        onSave={() => void handleBatchSaveToApiProfiles()}
+        hint={
+          outOfFilterCount > 0
+            ? t("batchSelection.outOfFilterHint", { count: outOfFilterCount })
+            : undefined
+        }
+      />
+    ) : null
   if ((isLoading || nativeLoading) && displayRows.length === 0) {
     return (
       <>
         {batchExportDialog}
+        {kiloExportDialog}
+        {batchExportToolbar}
         <LoadingSkeleton />
       </>
     )
@@ -368,6 +397,8 @@ export function TokenList(props: TokenListProps) {
       return (
         <>
           {batchExportDialog}
+          {kiloExportDialog}
+          {batchExportToolbar}
           {recoveryGuidance}
         </>
       )
@@ -376,6 +407,8 @@ export function TokenList(props: TokenListProps) {
     return (
       <>
         {batchExportDialog}
+        {kiloExportDialog}
+        {batchExportToolbar}
         <TokenEmptyState
           selectedAccount={selectedAccount}
           totalCount={displayRows.length}
@@ -411,6 +444,8 @@ export function TokenList(props: TokenListProps) {
   return (
     <>
       {batchExportDialog}
+      {kiloExportDialog}
+      {batchExportToolbar}
       {inventoryFailureNotice}
       {recoveryGuidance}
       {filteredEligibleEntries.length > 0 ? (
@@ -422,6 +457,11 @@ export function TokenList(props: TokenListProps) {
             filteredEligibleEntries.length < filteredActionEntries.length
           }
           toggleFilteredSelection={toggleFilteredSelection}
+          actionLabel={`${t(
+            filteredEligibleEntries.length < filteredActionEntries.length
+              ? "batchSelection.selectCurrentEligibleResults"
+              : "batchSelection.selectCurrentResults",
+          )} (${filteredEligibleEntries.length})`}
         />
       ) : null}
 
@@ -584,31 +624,10 @@ export function TokenList(props: TokenListProps) {
         )}
       </div>
 
-      {filteredEligibleEntries.length > 0 && selectedEntries.length > 0 && (
-        <BatchExportToolbar
-          managedSiteType={managedSiteType}
-          managedSiteLabel={managedSiteLabel}
-          updateManagedSiteType={updateManagedSiteType}
-          selectedEntries={selectedEntries}
-          clearSelection={clearSelection}
-          onImport={openBatchExportDialog}
-          onKilo={openKiloExport}
-          saving={isBatchApiProfilesSaving}
-          onSave={() => void handleBatchSaveToApiProfiles()}
-        />
-      )}
-
       {currentDeeplinkExportRequest && (
         <DeeplinkExportDialog
           request={currentDeeplinkExportRequest}
           onClose={handleCloseDeeplinkExport}
-        />
-      )}
-
-      {kiloSelections.length > 0 && (
-        <KiloCodeBatchExportDialog
-          selections={kiloSelections}
-          onClose={closeKiloExport}
         />
       )}
     </>

@@ -173,8 +173,12 @@
   },
   "batchSelection": {
     "accountUnavailableReason": "该账号没有支持批量操作的密钥。",
+    "currentResultsSelected": "当前结果已选 {{count}} 个",
     "eligibilityHint": "批量操作仅选择可导出的推理密钥。管理密钥及无法获取明文的密钥不会参与。",
     "helpLabel": "批量选择说明",
+    "outOfFilterHint": "其中 {{count}} 个已选密钥不在当前筛选内，仍会包含在批量操作中",
+    "selectCurrentEligibleResults": "全选当前可批量操作结果",
+    "selectCurrentResults": "全选当前结果",
     "unavailableReason": "此密钥不支持批量操作。"
   },
   "clearAccountFilter": "清除账号筛选",
@@ -271,6 +275,7 @@
       "gateways": "网关与路由工具"
     }
   },
+  "filteredCountSummary": "显示 {{showing}} 个 / 共 {{total}} 个密钥",
   "financial": {
     "alertOnly": "仅提醒",
     "allocation": "分配余额",

@@ -177,6 +177,11 @@ for (const count of [10, 100]) {
         ),
       })
       if (route.includes("#keys") && count === 100) {
+        const currentResultsSelection = page.getByRole("checkbox", {
+          name: "Select all current results (100)",
+          exact: true,
+        })
+        await expect(currentResultsSelection).toBeVisible()
         await page
           .getByRole("checkbox", {
             name: "Select visible keys for account Performance Account 0",
@@ -184,7 +189,9 @@ for (const count of [10, 100]) {
           })
           .check()
         await expect(
-          page.getByText("1/100 eligible keys selected", { exact: true }),
+          page.getByText("1 key selected in the current results", {
+            exact: true,
+          }),
         ).toBeVisible()
         const lastGroup = page.getByRole("group", {
           name: "Performance Account 99",
@@ -203,7 +210,9 @@ for (const count of [10, 100]) {
         ).toBeVisible()
         await page.evaluate(() => window.scrollTo(0, 0))
         await expect(
-          page.getByText("1/100 eligible keys selected", { exact: true }),
+          page.getByText("1 key selected in the current results", {
+            exact: true,
+          }),
         ).toBeVisible()
         const search = page.getByPlaceholder(
           "Search names, full keys, or key fragments…",
@@ -215,8 +224,11 @@ for (const count of [10, 100]) {
         await search.fill("")
         await waitForKeyAccountSummaries(page, count)
         // Local search hides selected keys temporarily, and clearing it restores them.
+        await expect(currentResultsSelection).toBeVisible()
         await expect(
-          page.getByText("1/100 eligible keys selected", { exact: true }),
+          page.getByText("1 key selected in the current results", {
+            exact: true,
+          }),
         ).toBeVisible()
         await page
           .getByRole("button", { name: "Collapse all", exact: true })

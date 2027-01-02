@@ -185,8 +185,16 @@
   },
   "batchSelection": {
     "accountUnavailableReason": "Esta cuenta no tiene claves compatibles con acciones por lotes.",
+    "currentResultsSelected_one": "{{count}} clave seleccionada en los resultados actuales",
+    "currentResultsSelected_many": "{{count}} claves seleccionadas en los resultados actuales",
+    "currentResultsSelected_other": "{{count}} claves seleccionadas en los resultados actuales",
     "eligibilityHint": "Las acciones por lotes solo seleccionan claves de inferencia exportables. Se excluyen las claves de administración y aquellas cuyo valor completo no está disponible.",
     "helpLabel": "Acerca de la selección por lotes",
+    "outOfFilterHint_one": "{{count}} clave seleccionada está fuera de los filtros actuales, pero se incluirá en las acciones por lotes.",
+    "outOfFilterHint_many": "{{count}} claves seleccionadas están fuera de los filtros actuales, pero se incluirán en las acciones por lotes.",
+    "outOfFilterHint_other": "{{count}} claves seleccionadas están fuera de los filtros actuales, pero se incluirán en las acciones por lotes.",
+    "selectCurrentEligibleResults": "Seleccionar todos los resultados aptos para acciones por lotes",
+    "selectCurrentResults": "Seleccionar todos los resultados actuales",
     "unavailableReason": "Esta clave no admite acciones por lotes."
   },
   "clearAccountFilter": "Borrar filtro de cuenta",
@@ -287,6 +295,9 @@
       "gateways": "Gateways y herramientas de enrutamiento"
     }
   },
+  "filteredCountSummary_one": "Mostrando {{showing}} de {{total}} clave",
+  "filteredCountSummary_many": "Mostrando {{showing}} de {{total}} claves",
+  "filteredCountSummary_other": "Mostrando {{showing}} de {{total}} claves",
   "financial": {
     "alertOnly": "Solo aviso",
     "allocation": "Saldo asignado",

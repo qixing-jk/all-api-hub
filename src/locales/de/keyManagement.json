@@ -179,8 +179,14 @@
   },
   "batchSelection": {
     "accountUnavailableReason": "Dieses Konto verfügt über keine Schlüssel, die Batch-Aktionen unterstützen.",
+    "currentResultsSelected_one": "{{count}} Schlüssel im aktuellen Ergebnis ausgewählt",
+    "currentResultsSelected_other": "{{count}} Schlüssel im aktuellen Ergebnis ausgewählt",
     "eligibilityHint": "Stapelaktionen wählen nur exportierbare Inferenzschlüssel aus. Verwaltungsschlüssel und Schlüssel, deren vollständiger Wert nicht verfügbar ist, sind ausgeschlossen.",
     "helpLabel": "Hinweise zur Mehrfachauswahl",
+    "outOfFilterHint_one": "{{count}} ausgewählter Schlüssel liegt außerhalb der aktuellen Filter und bleibt in Stapelaktionen enthalten.",
+    "outOfFilterHint_other": "{{count}} ausgewählte Schlüssel liegen außerhalb der aktuellen Filter und bleiben in Stapelaktionen enthalten.",
+    "selectCurrentEligibleResults": "Alle aktuellen stapelverarbeitbaren Ergebnisse auswählen",
+    "selectCurrentResults": "Alle aktuellen Ergebnisse auswählen",
     "unavailableReason": "Dieser Schlüssel unterstützt keine Batch-Aktionen."
   },
   "clearAccountFilter": "Kontofilter löschen",
@@ -279,6 +285,9 @@
       "gateways": "Gateways und Routing-Tools"
     }
   },
+  "filteredCountSummary_one": "{{showing}} von {{total}} Schlüssel angezeigt",
+
+  "filteredCountSummary_other": "{{showing}} von {{total}} Schlüsseln angezeigt",
   "financial": {
     "alertOnly": "Nur Hinweis",
     "allocation": "Zugewiesenes Guthaben",

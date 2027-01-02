@@ -1179,7 +1179,12 @@ test("matches same-name keys in reverse order to their Kilo providers and export
     `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#keys?accountId=atlas`,
   )
   await waitForExtensionRoot(page)
-  await page.getByRole("checkbox", { name: /eligible keys selected/ }).check()
+  await page
+    .getByRole("checkbox", {
+      name: "Select all current results (2)",
+      exact: true,
+    })
+    .check()
   await page
     .getByRole("button", { name: "Batch export to Kilo Code (2)" })
     .click()
@@ -1424,7 +1429,12 @@ test("filters keys by search query and shows the no-results state", async ({
   )
   await expect(searchInput).toBeVisible()
 
-  await page.getByRole("checkbox", { name: /eligible keys selected/ }).click()
+  await page
+    .getByRole("checkbox", {
+      name: "Select all current results (2)",
+      exact: true,
+    })
+    .click()
   const save = page.getByTestId(
     KEY_MANAGEMENT_TEST_IDS.batchSaveToApiProfilesButton,
   )
