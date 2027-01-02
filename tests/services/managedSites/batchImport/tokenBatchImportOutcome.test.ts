@@ -5,15 +5,18 @@ import { afterEach, expect, it, vi } from "vitest"
 import { NEW_API_MANAGED_RESOURCE_FIELD_IDS } from "~/constants/newApi"
 import { SITE_TYPES } from "~/constants/siteType"
 import { openNativeManagedChannelImportSession } from "~/services/apiAdapters/managedResources/channelImport"
+import * as credentialProfiles from "~/services/apiCredentialProfiles/storage/configReader"
 import { executeManagedSiteTokenBatchExport } from "~/services/managedSites/batchImport/tokenBatchImportExecution"
 import { createManagedSiteTokenBatchImportTarget } from "~/services/managedSites/batchImport/tokenBatchImportTarget"
 import { getCurrentManagedSiteRuntimeConfig } from "~/services/managedSites/configuration/runtimeConfig"
 import { userPreferences } from "~/services/preferences/userPreferences"
+import { API_TYPES } from "~/services/verification/aiApiVerification/types"
 import type { ManagedSiteChannelDraft } from "~/types/managedSiteChannelDraft"
 import type {
   ManagedSiteTokenBatchExportPreview,
   ManagedSiteTokenBatchImportMode,
 } from "~/types/managedSiteTokenBatchExport"
+import { buildApiCredentialProfile } from "~~/tests/test-utils/factories"
 
 const origin = "https://gateway.example.invalid"
 const draft: ManagedSiteChannelDraft = {
@@ -26,10 +29,34 @@ const draft: ManagedSiteChannelDraft = {
   enabled: true,
 }
 
+let currentCredentialProfileKeys: Record<string, string> = {}
+
 afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+  currentCredentialProfileKeys = {}
 })
+
+function setCredentialProfileKeys(keys: Record<string, string>) {
+  currentCredentialProfileKeys = { ...keys }
+  vi.spyOn(
+    credentialProfiles,
+    "readApiCredentialProfilesConfig",
+  ).mockImplementation(async () => ({
+    version: 1,
+    profiles: Object.entries(currentCredentialProfileKeys).map(([id, apiKey]) =>
+      buildApiCredentialProfile({
+        id,
+        apiKey,
+        baseUrl: "https://upstream.example.invalid",
+        apiType: API_TYPES.OPENAI,
+      }),
+    ),
+    links: [],
+    linkTombstones: [],
+    lastUpdated: 0,
+  }))
+}
 
 async function fixture(scenario = "immediate") {
   const preferences = {
@@ -47,6 +74,7 @@ async function fixture(scenario = "immediate") {
   const controller = new AbortController()
   const events: string[] = []
   const requests: { method: string; path: string; body?: unknown }[] = []
+  const writeReleases = new Map<number, () => void>()
   const rows: Record<string, unknown>[] = []
   const pending: Record<string, unknown>[] = []
   vi.stubGlobal(
@@ -105,6 +133,16 @@ async function fixture(scenario = "immediate") {
         }
         events.push("success response")
         if (scenario === "invalid-json") return new Response("{")
+        const writeIndex =
+          requests.filter(({ method }) => method === "POST").length - 1
+        if (
+          scenario === "hold-every-write" ||
+          (scenario === "hold-first-write" && writeIndex === 0)
+        ) {
+          await new Promise<void>((resolve) => {
+            writeReleases.set(writeIndex, resolve)
+          })
+        }
         return envelope(
           scenario === "legacy-success"
             ? undefined
@@ -134,6 +172,11 @@ async function fixture(scenario = "immediate") {
     count = 1,
     mode?: ManagedSiteTokenBatchImportMode,
     cancelAfterEditorResolves = false,
+    options?: {
+      credentialSourceIds?: string[]
+      itemIds?: string[]
+      runtimeKeySignals?: ReadonlyMap<string, AbortSignal>
+    },
   ) => {
     const preview: ManagedSiteTokenBatchExportPreview = {
       intent: { source: "manual-selection", verification: "complete" },
@@ -145,20 +188,35 @@ async function fixture(scenario = "immediate") {
       warningCount: 0,
       skippedCount: 0,
       blockedCount: 0,
-      items: Array.from({ length: count }, (_, i) => ({
-        id: `row-${i}`,
-        accountId: "source",
-        accountName: "Synthetic source",
-        runtimeKeyId: String(i),
-        runtimeKeyName: `Key ${i}`,
-        status: "ready",
-        warningCodes: [],
-        draft: {
+      items: Array.from({ length: count }, (_, i) => {
+        const itemDraft = {
           ...inputDraft,
           name: `${inputDraft.name} ${i}`,
           key: count > 1 ? `${inputDraft.key}-${i}` : inputDraft.key,
-        },
-      })),
+        }
+        const itemId = options?.itemIds?.[i] ?? `row-${i}`
+        const sourceId = options?.credentialSourceIds?.[i]
+        return {
+          id: itemId,
+          accountId: "source",
+          accountName: "Synthetic source",
+          runtimeKeyId: itemId,
+          runtimeKeyName: `Key ${i}`,
+          status: "ready" as const,
+          warningCodes: [],
+          ...(sourceId
+            ? {
+                credentialSource: {
+                  id: sourceId,
+                  apiKey: itemDraft.key,
+                  baseUrl: "https://upstream.example.invalid",
+                  apiType: API_TYPES.OPENAI,
+                },
+              }
+            : {}),
+          draft: itemDraft,
+        }
+      }),
     }
     if (cancelAfterEditorResolves) {
       const itemDraft = preview.items[0]!.draft
@@ -182,9 +240,13 @@ async function fixture(scenario = "immediate") {
       mode,
       preview,
       selectedItemIds: preview.items.map((item) => item.id),
-      runtimeKeySignals: new Map(
-        preview.items.map((item) => [item.id, controller.signal]),
-      ),
+      ...(options?.runtimeKeySignals
+        ? { runtimeKeySignals: options.runtimeKeySignals }
+        : {
+            runtimeKeySignals: new Map(
+              preview.items.map((item) => [item.id, controller.signal]),
+            ),
+          }),
     })
     events.push("batch result")
     rows.push(...pending.splice(0))
@@ -212,7 +274,14 @@ async function fixture(scenario = "immediate") {
     }
     return result
   }
-  return { execute, controller, requests, events, rows }
+  return {
+    execute,
+    controller,
+    requests,
+    events,
+    rows,
+    releaseWrite: (index: number) => writeReleases.get(index)?.(),
+  }
 }
 
 it("creates independent New API keys with one POST each through the batch entry", async () => {
@@ -294,6 +363,133 @@ it("preserves native masked-credential rejection through the batch entry", async
   })
   expect(f.requests).toHaveLength(0)
   expect(f.rows).toHaveLength(0)
+})
+
+it("keeps invalid New API drafts failed before an outcome-only request", async () => {
+  const f = await fixture()
+  expect(await f.execute({ ...draft, models: [] })).toMatchObject({
+    createdCount: 0,
+    failedCount: 1,
+    uncertainCount: 0,
+  })
+  expect(f.requests).toHaveLength(0)
+  expect(f.rows).toHaveLength(0)
+})
+
+it("skips a credential that rotates while waiting for an outcome-only dispatch slot", async () => {
+  const f = await fixture("hold-every-write")
+  const sourceKeys = Object.fromEntries(
+    Array.from({ length: 5 }, (_, index) => [
+      `row-${index}`,
+      `sk-synthetic-${index}`,
+    ]),
+  )
+  setCredentialProfileKeys(sourceKeys)
+  const controllers = Array.from({ length: 5 }, () => new AbortController())
+  const execution = f.execute(draft, 5, undefined, false, {
+    credentialSourceIds: Object.keys(sourceKeys),
+    runtimeKeySignals: new Map(
+      controllers.map((controller, index) => [
+        `row-${index}`,
+        controller.signal,
+      ]),
+    ),
+  })
+  await vi.waitFor(() => expect(f.requests).toHaveLength(4))
+  setCredentialProfileKeys({ ...sourceKeys, "row-4": "sk-rotated" })
+  controllers[4]!.abort()
+  for (let index = 0; index < 4; index += 1) f.releaseWrite(index)
+  const result = await execution
+  expect(result).toMatchObject({ createdCount: 4, skippedCount: 1 })
+  expect(
+    f.requests.map((request) => (request.body as any)?.channel?.key),
+  ).not.toContain("sk-synthetic-4")
+  expect(f.rows).toHaveLength(4)
+  expect(f.rows.map((row) => row.key).sort()).toEqual(
+    Object.values(sourceKeys)
+      .filter((key) => key !== "sk-synthetic-4")
+      .sort(),
+  )
+  expect(currentCredentialProfileKeys["row-4"]).toBe("sk-rotated")
+
+  const fresh = f.execute(
+    { ...draft, key: "sk-rotated" },
+    1,
+    undefined,
+    false,
+    {
+      itemIds: ["row-4"],
+      credentialSourceIds: ["row-4"],
+    },
+  )
+  await vi.waitFor(() => expect(f.requests).toHaveLength(5))
+  f.releaseWrite(4)
+  expect(await fresh).toMatchObject({ createdCount: 1, failedCount: 0 })
+  expect((f.requests[4]!.body as any)?.channel?.key).toBe("sk-rotated")
+  expect(f.rows).toHaveLength(5)
+  expect(f.rows.map((row) => row.key).sort()).toEqual(
+    [
+      ...Object.values(sourceKeys).filter((key) => key !== "sk-synthetic-4"),
+      "sk-rotated",
+    ].sort(),
+  )
+  expect(currentCredentialProfileKeys["row-4"]).toBe("sk-rotated")
+})
+
+it("keeps a dispatched credential create result across rotation and admits the new key in a fresh execution", async () => {
+  const f = await fixture("hold-every-write")
+  const sourceKeys = Object.fromEntries(
+    Array.from({ length: 5 }, (_, index) => [
+      `row-${index}`,
+      `sk-synthetic-${index}`,
+    ]),
+  )
+  setCredentialProfileKeys(sourceKeys)
+  const controllers = Array.from({ length: 5 }, () => new AbortController())
+  const execution = f.execute(draft, 5, undefined, false, {
+    credentialSourceIds: Object.keys(sourceKeys),
+    runtimeKeySignals: new Map(
+      controllers.map((controller, index) => [
+        `row-${index}`,
+        controller.signal,
+      ]),
+    ),
+  })
+  await vi.waitFor(() => expect(f.requests).toHaveLength(4))
+  f.releaseWrite(0)
+  await vi.waitFor(() => expect(f.requests).toHaveLength(5))
+  setCredentialProfileKeys({ ...sourceKeys, "row-4": "sk-rotated" })
+  controllers[4]!.abort()
+  for (let index = 1; index < 5; index += 1) f.releaseWrite(index)
+  expect(await execution).toMatchObject({ createdCount: 5, skippedCount: 0 })
+  expect(f.requests).toHaveLength(5)
+  expect((f.requests[4]!.body as any)?.channel?.key).toBe("sk-synthetic-4")
+  expect(f.rows).toHaveLength(5)
+  expect(f.rows.map((row) => row.key).sort()).toEqual(
+    Object.values(sourceKeys).sort(),
+  )
+  expect(currentCredentialProfileKeys["row-4"]).toBe("sk-rotated")
+
+  setCredentialProfileKeys({ ...sourceKeys, "row-4": "sk-rotated" })
+  const fresh = f.execute(
+    { ...draft, key: "sk-rotated" },
+    1,
+    undefined,
+    false,
+    {
+      itemIds: ["row-4"],
+      credentialSourceIds: ["row-4"],
+    },
+  )
+  await vi.waitFor(() => expect(f.requests).toHaveLength(6))
+  f.releaseWrite(5)
+  expect(await fresh).toMatchObject({ createdCount: 1, failedCount: 0 })
+  expect((f.requests[5]!.body as any)?.channel?.key).toBe("sk-rotated")
+  expect(f.rows).toHaveLength(6)
+  expect(f.rows.map((row) => row.key).sort()).toEqual(
+    [...Object.values(sourceKeys), "sk-rotated"].sort(),
+  )
+  expect(currentCredentialProfileKeys["row-4"]).toBe("sk-rotated")
 })
 
 it("skips cancellation before dispatch without writing", async () => {
