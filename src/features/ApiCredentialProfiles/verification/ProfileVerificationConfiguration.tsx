@@ -62,6 +62,7 @@ export function ProfileVerificationConfiguration({
     | "hasApiTypeOverride"
     | "savedApiTypeLabel"
     | "fetchModels"
+    | "runSingleProbe"
     | "modelModality"
     | "tools"
   >
@@ -98,6 +99,7 @@ export function ProfileVerificationConfiguration({
     hasApiTypeOverride,
     savedApiTypeLabel,
     fetchModels,
+    runSingleProbe,
     modelModality,
     tools,
   } = controller
@@ -105,7 +107,8 @@ export function ProfileVerificationConfiguration({
     setModelId(value)
     setPersistedSummary(null)
   }
-  const retryModels = () => void fetchModels(apiType)
+  const retryModels = () =>
+    void (hasSimulatedResult ? runSingleProbe("models") : fetchModels(apiType))
   const usesOrdinaryClient =
     requestProfile === API_VERIFICATION_REQUEST_PROFILES.Default
   // Keep the ordinary lookup guidance visible until a simulated profile has
@@ -224,7 +227,7 @@ export function ProfileVerificationConfiguration({
                 retryInPicker && (
                   <div className="text-xs text-muted-foreground">
                     {t("aiApiVerification:modelsResult.truncated", {
-                      total: catalogIds.length,
+                      total: feedbackIds.length,
                     })}{" "}
                     <NoticeActionButton
                       disabled={!canClose}
