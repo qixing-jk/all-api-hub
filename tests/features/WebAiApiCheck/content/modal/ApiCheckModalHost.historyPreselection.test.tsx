@@ -152,7 +152,6 @@ describe("web API check history preselection", () => {
         { timeout: 3000 },
       )
       await close(user)
-      vi.mocked(sendWebAiApiCheckMessage).mockClear()
       await reopenModal({
         ...opening,
         sourceText: [
@@ -177,7 +176,7 @@ describe("web API check history preselection", () => {
           getApiCheckMessageCalls(messages.RecordBaseUrlHistory).map(
             ([, data]) => (data as { baseUrl: string }).baseUrl,
           ),
-        ).toEqual([a])
+        ).toEqual([b, a])
       }
       const history = () => confirmHistory(user, b)
       const candidate = () => user.click(screen.getByTitle(b))
