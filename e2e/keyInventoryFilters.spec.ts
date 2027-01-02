@@ -54,11 +54,11 @@ const baseline = process.env.KEY_FILTER_BASELINE === "1"
 test.use({ isolatedProfile: true })
 
 test.beforeEach(async ({ context, page }) => {
+  await stubLlmMetadataIndex(context)
   installExtensionPageGuards(page)
   await forceExtensionLanguage(page, "zh-CN")
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" })
-  await stubLlmMetadataIndex(context)
   const worker = await getServiceWorker(context)
   await seedStoredAccounts(worker, Object.values(accounts))
   await seedUserPreferences(worker, { autoRefresh: false, themeMode: "light" })
