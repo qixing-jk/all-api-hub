@@ -405,16 +405,15 @@ for (const source of ["profile", "account", "profile-vi"] as const) {
       await models.getByTestId(IDS.verifyProbeRunButton).click()
       await expect(models).toContainText("通过")
       await expect(picker).toContainText("gpt-5")
+      await expectSilentMatch("gpt-5", "已获取 1 个模型。")
+      await expect(config.getByRole("alert")).toHaveCount(0)
+      await capture("recovered-with-cli")
+      await choose(client, "普通 API")
+      await expect(config.getByRole("alert")).toContainText("列表获取失败")
       await expect(picker.getByTitle("获取列表失败。")).toBeVisible()
-      await expect(config.getByRole("alert")).toContainText(
-        "Google/Gemini (普通 API) 模型列表获取失败",
-      )
       await expect(
         config.getByRole("button", { name: "重新获取列表" }),
       ).toBeEnabled()
-      await capture("failed-with-cli")
-      await choose(client, "普通 API")
-      await expect(config.getByRole("alert")).toContainText("列表获取失败")
       await expect(picker).toContainText("gpt-5")
       await models.getByTestId(IDS.verifyProbeRunButton).click()
       await expectSilentMatch("gpt-5", "已获取 1 个模型。")
@@ -459,12 +458,15 @@ for (const source of ["profile", "account", "profile-vi"] as const) {
           .toBe(true)
         firstPage.resolve()
         await expect(models).toContainText("通过")
-        await expect(config).toContainText("正在核对")
-        await expect(config).not.toContainText("未找到")
+        await expect(config).not.toContainText("正在核对")
+        await expect(config).toContainText("未找到")
       } finally {
         firstPage.resolve()
         lastPage.resolve()
       }
+      // Completing the ordinary lookup cannot replace the selected CLI result.
+      await expect(picker.getByTitle("已获取 1 个模型。")).toBeVisible()
+      await choose(client, "普通 API")
       await expectSilentMatch("gpt-5", "已获取 2 个模型。")
       await capture("independent")
       await context.route(
@@ -484,8 +486,11 @@ for (const source of ["profile", "account", "profile-vi"] as const) {
       )
       await models.getByTestId(IDS.verifyProbeRunButton).click()
       await expect(models).toContainText("通过")
-      await expect(config).toContainText("Google/Gemini (普通 API) 未返回模型")
+      await expect(config).not.toContainText("未返回模型")
+      await expect(picker.getByTitle("已获取 1 个模型。")).toBeVisible()
       await expect(picker).toContainText("gpt-5")
+      await choose(client, "普通 API")
+      await expect(config).toContainText("未返回模型")
       await expect(
         config.getByRole("button", { name: "重新获取列表" }),
       ).toBeEnabled()
@@ -510,9 +515,12 @@ for (const source of ["profile", "account", "profile-vi"] as const) {
       await picker.click()
       await expect(page.getByRole("option", { name: "cli-only" })).toBeVisible()
       await page.keyboard.press("Escape")
-      await expect(config).toContainText("在 0 个模型后未完整获取")
+      await expect(config).not.toContainText("在 0 个模型后未完整获取")
+      await expectSilentMatch("gpt-5", "已获取 2 个模型。")
       await expect(picker).toContainText("gpt-5")
       await capture("truncated-with-cli")
+      await choose(client, "普通 API")
+      await expect(config).toContainText("在 0 个模型后未完整获取")
       await context.route(
         baseUrl + "/v1/models**",
         (route) =>
@@ -546,7 +554,10 @@ for (const source of ["profile", "account", "profile-vi"] as const) {
           : route.fallback(),
       )
       await menu.getByRole("button", { name: "重新获取列表" }).click()
-      await expect(menu.getByRole("option", { name: "cli-only" })).toBeVisible()
+      await expect(menu.getByRole("option", { name: "old" })).toBeVisible()
+      await expect(menu.getByRole("option", { name: "cli-only" })).toHaveCount(
+        0,
+      )
       await expect(menu.getByRole("option", { name: "gpt-5" })).toHaveCount(1)
       await page.keyboard.press("Escape")
       await expect(config.getByRole("alert")).toContainText("列表获取失败")

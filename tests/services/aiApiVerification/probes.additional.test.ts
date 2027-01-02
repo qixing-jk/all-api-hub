@@ -176,6 +176,91 @@ describe("AI API verification probes", () => {
         }),
       )
     })
+    it("preserves the structured unauthorized-client restriction for recovery guidance", async () => {
+      mocks.discoverOpenAICompatibleModels.mockRejectedValueOnce(
+        Object.assign(new Error("UNAUTHENTICATED"), {
+          statusCode: 401,
+          data: {
+            error: {
+              message:
+                "unauthorized client detected, contact support for assistance at https://discord.gg/HgekCyHJqB",
+            },
+            message: "UNAUTHENTICATED",
+            success: false,
+            type: "unauthorized_client_error",
+          },
+        }),
+      )
+
+      const { runModelsProbe } =
+        await import("~/services/verification/aiApiVerification/probes/modelsProbe")
+      const { result } = await runModelsProbe({
+        apiType: "openai-compatible",
+        baseUrl: "https://example.com/v1",
+        apiKey: "secret",
+      })
+
+      expect(result).toMatchObject({
+        status: "fail",
+        output: {
+          inferredHttpStatus: 401,
+          failureKind: "upstream",
+          upstreamCode: "unauthorized_client_error",
+        },
+      })
+    })
+
+    it("keeps ordinary 401 failures on the existing authentication path", async () => {
+      mocks.discoverOpenAICompatibleModels.mockRejectedValueOnce(
+        Object.assign(new Error("Invalid API key"), {
+          statusCode: 401,
+          data: { error: { message: "Invalid API key" } },
+        }),
+      )
+
+      const { runModelsProbe } =
+        await import("~/services/verification/aiApiVerification/probes/modelsProbe")
+      const { result } = await runModelsProbe({
+        apiType: "openai-compatible",
+        baseUrl: "https://example.com/v1",
+        apiKey: "secret",
+      })
+
+      expect(result).toMatchObject({
+        status: "fail",
+        summary: "Invalid API key",
+        output: { inferredHttpStatus: 401 },
+      })
+      expect(result.output).not.toHaveProperty("upstreamCode")
+    })
+
+    it("recognizes the client restriction code preserved by the API transport", async () => {
+      mocks.discoverOpenAICompatibleModels.mockRejectedValueOnce(
+        new ApiError(
+          "unauthorized client detected",
+          401,
+          "/v1/models",
+          API_ERROR_CODES.HTTP_401,
+          "unauthorized_client_error",
+        ),
+      )
+
+      const { runModelsProbe } =
+        await import("~/services/verification/aiApiVerification/probes/modelsProbe")
+      const { result } = await runModelsProbe({
+        apiType: "openai-compatible",
+        baseUrl: "https://example.com/v1",
+        apiKey: "secret",
+      })
+
+      expect(result).toMatchObject({
+        status: "fail",
+        output: {
+          inferredHttpStatus: 401,
+          upstreamCode: "unauthorized_client_error",
+        },
+      })
+    })
 
     it("returns every discovered model and endpoint fallback metadata", async () => {
       const ids = Array.from({ length: 25 }, (_, index) => `model-${index}`)
