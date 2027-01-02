@@ -38,6 +38,8 @@ type NativeInventory = Pick<
   | "selectedScope"
   | "getResourceScope"
   | "failures"
+  | "scopeInventoryFailure"
+  | "scopeResolutionFailed"
   | "settledAccountIds"
   | "isLoading"
   | "progress"
@@ -337,6 +339,9 @@ export function useKeyManagementInventoryPresentation({
     )
     const hasUnknownCount =
       (nativeKeys.isLoading && hasIncludedNativeAccount) ||
+      ((nativeKeys.scopeResolutionFailed ||
+        nativeKeys.scopeInventoryFailure !== null) &&
+        hasIncludedNativeAccount) ||
       (isLoading && hasIncludedCredentialAccount) ||
       Object.keys(nativeKeys.failures).some(isIncluded) ||
       failedAccounts.some((account) => isIncluded(account.accountId)) ||
@@ -361,6 +366,8 @@ export function useKeyManagementInventoryPresentation({
     isLoading,
     nativeKeys.failures,
     nativeKeys.isLoading,
+    nativeKeys.scopeInventoryFailure,
+    nativeKeys.scopeResolutionFailed,
     nativeRows.length,
     nativeUnfilteredRows,
     selectedAccount,

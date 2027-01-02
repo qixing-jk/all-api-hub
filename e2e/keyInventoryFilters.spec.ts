@@ -38,6 +38,14 @@ const accounts = {
     authType: AuthTypeEnum.Cookie,
     account_info: { id: "fixture-user", access_token: "fixture-session" },
   }),
+  openRouter: createStoredAccount({
+    id: "openrouter",
+    site_type: SITE_TYPES.OPENROUTER,
+    site_url: "https://openrouter.ai",
+    site_name: "OpenRouter",
+    authType: AuthTypeEnum.AccessToken,
+    account_info: { access_token: "sk-or-management-example" },
+  }),
 }
 
 const baseline = process.env.KEY_FILTER_BASELINE === "1"
@@ -469,5 +477,76 @@ test("does not show a complete native inventory count when loading fails during 
   ).toBeVisible()
   await search(page).fill("Alpha")
   await capture(page, testInfo, "native-failed-search")
+  await page.setViewportSize({ width: 390, height: 900 })
+  await capture(page, testInfo, "native-failed-search-390")
   await expect(page.getByText("共 0 个密钥", { exact: true })).toHaveCount(0)
+  const statusChips = page.getByTestId("key-management-status-chips")
+  for (const label of ["全部", "已启用", "已停用", "已过期", "未知"]) {
+    const chip = statusChips.getByRole("button", { name: label, exact: true })
+    await expect(chip).toHaveAttribute("aria-label", label)
+  }
+})
+
+test("does not show complete status counts after a partial native workspace inventory", async ({
+  context,
+  page,
+  extensionId,
+}, testInfo) => {
+  const defaultWorkspace = {
+    id: "workspace-default",
+    default_guardrail_id: "guardrail-default",
+    name: "Default workspace",
+    slug: "default",
+    description: null,
+    default_text_model: null,
+    default_image_model: null,
+    default_provider_sort: null,
+    is_observability_io_logging_enabled: false,
+    is_observability_broadcast_enabled: false,
+    is_data_discount_logging_enabled: false,
+    io_logging_sampling_rate: 0,
+    io_logging_api_key_ids: null,
+    created_at: "2026-01-01T00:00:00.000Z",
+    updated_at: null,
+    created_by: null,
+    include_byok_in_budgets: false,
+  }
+  await context.route("https://openrouter.ai/api/v1/**", async (route) => {
+    const { pathname } = new URL(route.request().url())
+    if (pathname === "/api/v1/workspaces/default") {
+      await route.fulfill({ json: { data: defaultWorkspace } })
+      return
+    }
+    if (pathname === "/api/v1/workspaces") {
+      await route.fulfill({
+        json: { data: [], total_count: "unavailable" },
+      })
+      return
+    }
+    if (pathname === "/api/v1/keys") {
+      await route.fulfill({ json: { data: [], total_count: 0 } })
+      return
+    }
+    await route.fulfill({
+      status: 404,
+      json: { error: { code: "unexpected_fixture_request" } },
+    })
+  })
+
+  await openKeys(page, extensionId, accounts.openRouter.id)
+  await expect(
+    page.getByText("部分工作区未能加载。", { exact: true }),
+  ).toBeVisible()
+  await search(page).fill("Alpha")
+  await page.setViewportSize({ width: 390, height: 900 })
+  await capture(page, testInfo, "native-partial-search-390")
+  await expect(page.getByText("显示 0 个", { exact: true })).toHaveCount(0)
+  await expect(page.getByText("共 0 个密钥", { exact: true })).toHaveCount(0)
+
+  const statusChips = page.getByTestId("key-management-status-chips")
+  for (const label of ["全部", "已启用", "已停用", "已过期", "未知"]) {
+    const chip = statusChips.getByRole("button", { name: label, exact: true })
+    await expect(chip).toBeEnabled()
+    await expect(chip).toHaveAttribute("aria-label", label)
+  }
 })

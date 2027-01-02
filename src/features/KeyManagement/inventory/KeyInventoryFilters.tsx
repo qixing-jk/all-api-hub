@@ -13,11 +13,13 @@ export type KeyStatusCounts = Record<
 /** Search-matched inventory counts that also select the visible key status. */
 export function KeyInventoryFilters({
   counts,
+  countsComplete,
   value,
   onChange,
   disabled,
 }: {
   counts: KeyStatusCounts
+  countsComplete: boolean
   value: (typeof ACCOUNT_KEY_STATUS_FILTERS)[keyof typeof ACCOUNT_KEY_STATUS_FILTERS]
   disabled: boolean
   onChange: (
@@ -52,10 +54,13 @@ export function KeyInventoryFilters({
           className="rounded-full shadow-none aria-pressed:border-primary-soft-border aria-pressed:bg-primary-soft aria-pressed:text-primary-soft-foreground"
           disabled={disabled}
           aria-pressed={value === status}
-          aria-label={`${label} ${counts[status]}`}
+          aria-label={countsComplete ? `${label} ${counts[status]}` : label}
           onClick={() => onChange(status)}
         >
-          {label} <span className="tabular-nums">{counts[status]}</span>
+          {label}{" "}
+          {countsComplete ? (
+            <span className="tabular-nums">{counts[status]}</span>
+          ) : null}
         </Button>
       ))}
     </div>

@@ -343,6 +343,7 @@ export default function KeyManagement(props: {
           {isSelectedNativeKeyAccount ? (
             <KeyInventoryFilters
               counts={statusCounts}
+              countsComplete={aggregateCounts.total !== null}
               value={nativeKeys.statusFilter}
               disabled={nativeKeys.isLoading || nativeKeys.scopes.length === 0}
               onChange={(value) => {
