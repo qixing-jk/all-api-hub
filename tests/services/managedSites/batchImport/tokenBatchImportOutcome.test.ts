@@ -278,6 +278,24 @@ it("keeps a definite rejection failed with no persisted resource", async () => {
   expect(f.rows).toHaveLength(0)
 })
 
+it("preserves native masked-credential rejection through the batch entry", async () => {
+  const f = await fixture()
+  const inputDraft = { ...draft, key: "sk-abcd********wxyz" }
+  const session = await openNativeManagedChannelImportSession(
+    SITE_TYPES.NEW_API,
+  )
+  await expect(session.submit(inputDraft)).rejects.toMatchObject({
+    failure: { code: "validation_failed" },
+  })
+  expect(await f.execute(inputDraft)).toMatchObject({
+    createdCount: 0,
+    failedCount: 1,
+    uncertainCount: 0,
+  })
+  expect(f.requests).toHaveLength(0)
+  expect(f.rows).toHaveLength(0)
+})
+
 it("skips cancellation before dispatch without writing", async () => {
   const f = await fixture()
   f.controller.abort()
@@ -293,7 +311,9 @@ it("skips cancellation after the create editor resolves and before POST", async 
   const f = await fixture()
   const result = await f.execute(draft, 1, undefined, true)
   expect(f.events).toContain("cancel after editor promise resolves")
-  expect(f.events.indexOf("editor seed projected")).toBeLessThan(
+  const projectionIndex = f.events.indexOf("editor seed projected 3")
+  expect(projectionIndex).toBeGreaterThanOrEqual(0)
+  expect(projectionIndex).toBeLessThan(
     f.events.indexOf("cancel after editor promise resolves"),
   )
   expect(f.events.indexOf("cancel after editor promise resolves")).toBeLessThan(

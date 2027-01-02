@@ -46,6 +46,7 @@ import { createManagedChannelResourceRef } from "~/services/managedSites/managed
 import { type ManagedSiteMutationResult } from "~/services/managedSites/mutations/contracts"
 import { buildChannelPayload } from "~/services/managedSites/providers/newApi"
 import { NewApiChannelKeyRequirementError } from "~/services/managedSites/providers/newApi/newApiSessionContracts"
+import { hasUsableManagedSiteChannelKey } from "~/services/managedSites/utils/channelKeys"
 import { userPreferences } from "~/services/preferences/userPreferences"
 import { withProtectionBypassUserCommand } from "~/services/protectionBypass/client"
 import {
@@ -287,6 +288,7 @@ const newApiNativeDefinition = {
   createImportOutcome: {
     supports: (seed: ManagedChannelImportCreateSeed) =>
       !seed.credentials &&
+      hasUsableManagedSiteChannelKey(seed.credential) &&
       !/[\r\n]/.test(seed.credential) &&
       !seed.credential.trimStart().startsWith("["),
     submit: async (
