@@ -47,6 +47,39 @@ function completion(model?: string, text = "OK") {
   })
 }
 describe("Model authenticity screening", () => {
+  it("keeps the OpenCode profile off a different gateway's Responses requests", async ({
+    onTestFinished,
+  }) => {
+    serveFingerprintDownloads()
+    vi.stubEnv("BROWSER", "firefox")
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
+    const headers: Headers[] = []
+    server.use(
+      http.post(target.baseUrl + "/v1/responses", ({ request }) => {
+        headers.push(request.headers)
+        return completion(target.modelId, digits.match[headers.length - 1])
+      }),
+    )
+
+    await runIdentityProbe({
+      ...target,
+      apiType: API_TYPES.OPENAI,
+      requestProfile: API_VERIFICATION_REQUEST_PROFILES.OpenCode,
+    })
+
+    expect(headers).toHaveLength(3)
+    for (const observed of headers) {
+      expect(observed.get("authorization")).toBe("Bearer sk-test-key")
+      expect(observed.get("x-route")).toBe("private-route")
+      expect(observed.has("x-opencode-session")).toBe(false)
+      expect(observed.get("user-agent") ?? "").not.toContain(
+        "OpenCode-compatible",
+      )
+    }
+  })
+
   it("uses one batch for both scorers, comparing the wire IDs only as evidence", async ({
     onTestFinished,
   }) => {

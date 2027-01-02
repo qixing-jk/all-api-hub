@@ -27,6 +27,8 @@ export function getRequestProfileLabel(
       return t("aiApiVerification:verifyDialog.requestProfiles.claude")
     case API_VERIFICATION_REQUEST_PROFILES.Gemini:
       return t("aiApiVerification:verifyDialog.requestProfiles.gemini")
+    case API_VERIFICATION_REQUEST_PROFILES.OpenCode:
+      return t("aiApiVerification:verifyDialog.requestProfiles.opencode")
     default:
       return t("aiApiVerification:verifyDialog.requestProfiles.default")
   }

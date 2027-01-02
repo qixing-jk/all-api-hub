@@ -1,9 +1,115 @@
 import { describe, expect, it, vi } from "vitest"
 
-import { createVerificationProfileFetch } from "~/services/verification/aiApiVerification/requestProfiles"
+import {
+  createVerificationProfileFetch,
+  createVerificationScopedHeaderFetch,
+  isVerificationRequestProfile,
+  prepareVerificationProfileHeaders,
+} from "~/services/verification/aiApiVerification/requestProfiles"
 import { API_VERIFICATION_REQUEST_PROFILES } from "~/services/verification/aiApiVerification/types"
 
 describe("request profile transport preservation", () => {
+  it("recognizes OpenCode request profiles in persisted results", () => {
+    expect(
+      isVerificationRequestProfile(API_VERIFICATION_REQUEST_PROFILES.OpenCode),
+    ).toBe(true)
+    expect(isVerificationRequestProfile("unknown")).toBe(false)
+  })
+
+  it("keeps non-OpenCode profiles on the existing header override transport", async ({
+    onTestFinished,
+  }) => {
+    vi.stubEnv("BROWSER", "firefox")
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+      vi.unstubAllGlobals()
+    })
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(new Response())
+    vi.stubGlobal("fetch", fetch)
+    const transport = createVerificationScopedHeaderFetch(
+      API_VERIFICATION_REQUEST_PROFILES.Codex,
+      { "x-route-fixture": "preserve-me" },
+    )
+
+    await transport("https://gateway.example/v1/responses", { method: "POST" })
+
+    const [input, init] = fetch.mock.calls[0]!
+    expect(
+      new Headers(input instanceof Request ? input.headers : init?.headers).get(
+        "x-route-fixture",
+      ),
+    ).toBe("preserve-me")
+  })
+
+  it("sends one stable OpenCode session only to OpenCode conversation requests", async ({
+    onTestFinished,
+  }) => {
+    vi.stubEnv("BROWSER", "firefox")
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+      vi.unstubAllGlobals()
+    })
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(new Response())
+    vi.stubGlobal("fetch", fetch)
+    const requestProfile = API_VERIFICATION_REQUEST_PROFILES.OpenCode
+    const requestHeaders = prepareVerificationProfileHeaders(requestProfile, {
+      "x-retained-fixture": "preserve-me",
+    }).requestHeaders
+    const transport = createVerificationScopedHeaderFetch(
+      requestProfile,
+      requestHeaders,
+    )
+    await transport("https://opencode.ai/inference/go/v1/responses", {
+      method: "POST",
+      body: JSON.stringify({ model: "test-model", messages: [] }),
+    })
+    await transport("https://opencode.ai/inference/go/v1/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({ model: "test-model", messages: [] }),
+    })
+
+    const first = fetch.mock.calls[0]![0]
+    const second = fetch.mock.calls[1]![0]
+    const firstSession =
+      first instanceof Request
+        ? first.headers.get("x-opencode-session")
+        : new Headers(fetch.mock.calls[0]![1]?.headers).get(
+            "x-opencode-session",
+          )
+    const secondSession =
+      second instanceof Request
+        ? second.headers.get("x-opencode-session")
+        : new Headers(fetch.mock.calls[1]![1]?.headers).get(
+            "x-opencode-session",
+          )
+    expect(firstSession).toMatch(/^[0-9a-f-]{36}$/i)
+    expect(secondSession).toBe(firstSession)
+    expect(
+      new Headers(
+        first instanceof Request
+          ? first.headers
+          : fetch.mock.calls[0]![1]?.headers,
+      ).get("x-retained-fixture"),
+    ).toBe("preserve-me")
+
+    await transport("https://gateway.example/v1/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({ model: "test-model", messages: [] }),
+    })
+    const gateway = fetch.mock.calls[2]![0]
+    expect(
+      gateway instanceof Request
+        ? gateway.headers.has("x-opencode-session")
+        : new Headers(fetch.mock.calls[2]![1]?.headers).has(
+            "x-opencode-session",
+          ),
+    ).toBe(false)
+  })
+
   it.each(["Original system", undefined])(
     "preserves Claude string or absent system prompts (%s)",
     async (system) => {

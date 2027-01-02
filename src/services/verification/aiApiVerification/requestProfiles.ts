@@ -1,4 +1,8 @@
-import { normalizeHeaderOverrides } from "~/services/apiTransport/headerOverrides"
+import {
+  createHeaderOverrideFetch,
+  fetchWithHeaderOverrides,
+  normalizeHeaderOverrides,
+} from "~/services/apiTransport/headerOverrides"
 import { API_VERIFICATION_REQUEST_PROFILES } from "~/services/verification/aiApiVerification/types"
 
 import {
@@ -23,11 +27,13 @@ const CODEX_HEADERS = {
   Window: "x-codex-window-id",
   Turn: "x-codex-turn-metadata",
 } as const
+const OPENCODE_PRODUCT_USER_AGENT = "All-API-Hub/4.17.0 (OpenCode-compatible)"
 
 const VERIFICATION_REQUEST_PROFILE_API_TYPES = {
   [API_VERIFICATION_REQUEST_PROFILES.Codex]: API_TYPES.OPENAI,
   [API_VERIFICATION_REQUEST_PROFILES.Claude]: API_TYPES.ANTHROPIC,
   [API_VERIFICATION_REQUEST_PROFILES.Gemini]: API_TYPES.GOOGLE,
+  [API_VERIFICATION_REQUEST_PROFILES.OpenCode]: API_TYPES.OPENAI_COMPATIBLE,
 } as const
 
 /** Validate optional profile metadata read from persisted verification results. */
@@ -38,7 +44,8 @@ export function isVerificationRequestProfile(
     value === API_VERIFICATION_REQUEST_PROFILES.Default ||
     value === API_VERIFICATION_REQUEST_PROFILES.Codex ||
     value === API_VERIFICATION_REQUEST_PROFILES.Claude ||
-    value === API_VERIFICATION_REQUEST_PROFILES.Gemini
+    value === API_VERIFICATION_REQUEST_PROFILES.Gemini ||
+    value === API_VERIFICATION_REQUEST_PROFILES.OpenCode
   )
 }
 
@@ -176,6 +183,12 @@ export function prepareVerificationProfileHeaders(
       "user-agent": `GeminiCLI/0.65.0/${model} (win32; x64; cli)`,
     })
   }
+  if (profile === API_VERIFICATION_REQUEST_PROFILES.OpenCode) {
+    return prepare(
+      { "user-agent": OPENCODE_PRODUCT_USER_AGENT },
+      { "x-opencode-session": sessionId },
+    )
+  }
   if (profile === API_VERIFICATION_REQUEST_PROFILES.Claude) {
     return prepare(
       {
@@ -247,6 +260,48 @@ export function createVerificationProfileHeaders(
   return prepareVerificationProfileHeaders(...args).requestHeaders
 }
 
+/** Keep the user's other credential overrides outside OpenCode conversation routes. */
+export function omitOpenCodeConversationHeaders(
+  profile: ApiVerificationRequestProfile | undefined,
+  requestHeaders?: Record<string, string>,
+) {
+  if (profile !== API_VERIFICATION_REQUEST_PROFILES.OpenCode)
+    return requestHeaders
+  return Object.fromEntries(
+    Object.entries(requestHeaders ?? {}).filter(
+      ([name]) =>
+        name.toLowerCase() !== "x-opencode-session" &&
+        (name.toLowerCase() !== "user-agent" ||
+          requestHeaders?.[name] !== OPENCODE_PRODUCT_USER_AGENT),
+    ),
+  )
+}
+
+/** Keep OpenCode's client fingerprint on its conversation requests only. */
+export function createVerificationScopedHeaderFetch(
+  profile: ApiVerificationRequestProfile | undefined,
+  requestHeaders?: Record<string, string>,
+) {
+  if (profile !== API_VERIFICATION_REQUEST_PROFILES.OpenCode)
+    return createHeaderOverrideFetch(requestHeaders)
+  const omitUserAgentWhenUnavailable =
+    import.meta.env.BROWSER === "safari" &&
+    requestHeaders?.["user-agent"] === OPENCODE_PRODUCT_USER_AGENT
+  const ordinaryFetch = createHeaderOverrideFetch(
+    omitOpenCodeConversationHeaders(profile, requestHeaders),
+  )
+  return (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : String(input))
+    return url.hostname === "opencode.ai" &&
+      (url.pathname.endsWith("/chat/completions") ||
+        url.pathname.endsWith("/responses"))
+      ? fetchWithHeaderOverrides(input, init, requestHeaders, {
+          omitUserAgentWhenUnavailable,
+        })
+      : ordinaryFetch(input, init)
+  }
+}
+
 /** Preserve the SDK's response parsing and the existing isolated header transport. */
 export function createVerificationProfileFetch(
   fetch: typeof globalThis.fetch,
@@ -258,7 +313,8 @@ export function createVerificationProfileFetch(
 ): typeof globalThis.fetch {
   if (
     !params.requestProfile ||
-    params.requestProfile === API_VERIFICATION_REQUEST_PROFILES.Default
+    params.requestProfile === API_VERIFICATION_REQUEST_PROFILES.Default ||
+    params.requestProfile === API_VERIFICATION_REQUEST_PROFILES.OpenCode
   )
     return fetch
   return async (input, init) => {

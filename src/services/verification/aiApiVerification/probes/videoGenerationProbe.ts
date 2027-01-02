@@ -1,11 +1,11 @@
 import { experimental_getVideoStatus, experimental_startVideo } from "ai"
 
-import { createHeaderOverrideFetch } from "~/services/apiTransport/headerOverrides"
 import { isRecord } from "~/utils/core/object"
 
 import { getOpenAiProtocolUnsupportedResult } from "../probeProtocol"
 import { nowMs, okLatency } from "../probeTiming"
 import { createGoogleProvider } from "../providers"
+import { createVerificationScopedHeaderFetch } from "../requestProfiles"
 import {
   API_TYPES,
   API_VERIFICATION_MEDIA_TYPES,
@@ -200,8 +200,10 @@ export async function runVideoGenerationProbe(
         ),
       }
 
-      const customFetch =
-        createHeaderOverrideFetch(params.requestHeaders) ?? fetch
+      const customFetch = createVerificationScopedHeaderFetch(
+        params.requestProfile,
+        params.requestHeaders,
+      )
       let task = readTask(
         await postProbeJson(
           { ...params, abortSignal: controller.signal },

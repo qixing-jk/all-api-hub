@@ -10,7 +10,11 @@ import {
 } from "~/features/WebAiApiCheck/content/events"
 import { BASE_URL_EDIT_SOURCES } from "~/features/WebAiApiCheck/content/modal/apiCheckModalTypes"
 import { useApiCheckModalViewModel } from "~/features/WebAiApiCheck/content/modal/useApiCheckModalViewModel"
-import { API_TYPES } from "~/services/verification/aiApiVerification/types"
+import {
+  API_TYPES,
+  API_VERIFICATION_PROBE_IDS,
+  API_VERIFICATION_REQUEST_PROFILES,
+} from "~/services/verification/aiApiVerification/types"
 import {
   sendWebAiApiCheckMessage,
   WebAiApiCheckMessageTypes,
@@ -108,6 +112,174 @@ describe("web API check protocol preselection", () => {
     expect(result.current.view.apiType).toBe("openai")
     // The stored base URL still drops the operation path.
     expect(result.current.view.baseUrl).toBe("https://relay.example.invalid")
+  })
+
+  it("preselects OpenCode for the literal opencode.ai source address", async () => {
+    const { result } = renderHook(useApiCheckModalViewModel)
+    await openModal({
+      sourceText:
+        "base_url=https://opencode.ai/zen/v1\napi_key=sk-opencode-fixture",
+    })
+
+    expect(result.current.view.requestProfile).toBe(
+      API_VERIFICATION_REQUEST_PROFILES.OpenCode,
+    )
+  })
+
+  it.each([false, true])(
+    "reopens an OpenCode selection with draft recall only after a manual change (%s)",
+    async (manual) => {
+      const { result } = renderHook(useApiCheckModalViewModel)
+      const detail: ApiCheckOpenModalDetail = {
+        ...COMPATIBLE_DETAIL,
+        sourceText:
+          "base_url=https://opencode.ai/zen/v1\napi_key=sk-opencode-fixture",
+      }
+      await act(async () => dispatchOpenApiCheckModal(detail))
+      expect(result.current.view.requestProfile).toBe(
+        API_VERIFICATION_REQUEST_PROFILES.OpenCode,
+      )
+      if (manual)
+        act(() =>
+          result.current.actions.setRequestProfile(
+            API_VERIFICATION_REQUEST_PROFILES.Default,
+          ),
+        )
+
+      act(() => result.current.actions.close())
+      await act(async () => dispatchOpenApiCheckModal(detail))
+
+      expect(result.current.view.restoredDraft).toBe(manual)
+      expect(result.current.view.requestProfile).toBe(
+        manual
+          ? API_VERIFICATION_REQUEST_PROFILES.Default
+          : API_VERIFICATION_REQUEST_PROFILES.OpenCode,
+      )
+    },
+  )
+
+  it("does not preselect OpenCode when another literal URL only mentions that host", async () => {
+    const { result } = renderHook(useApiCheckModalViewModel)
+    await openModal({
+      sourceText:
+        "base_url=https://relay.example.invalid/v1\nDocs: https://opencode.ai/docs\napi_key=sk-relay-fixture",
+    })
+
+    expect(result.current.view.requestProfile).toBe(
+      API_VERIFICATION_REQUEST_PROFILES.Default,
+    )
+  })
+
+  it("does not treat an address from history as literal OpenCode evidence", async () => {
+    const { result } = renderHook(useApiCheckModalViewModel)
+    await openModal({
+      sourceText:
+        "base_url=https://opencode.ai/zen/v1\napi_key=sk-history-opencode-fixture",
+    })
+    expect(result.current.view.requestProfile).toBe(
+      API_VERIFICATION_REQUEST_PROFILES.OpenCode,
+    )
+
+    act(() =>
+      result.current.actions.selectBaseUrlHistory(
+        "https://relay.example.invalid/v1",
+      ),
+    )
+
+    expect(result.current.view.requestProfile).toBe(
+      API_VERIFICATION_REQUEST_PROFILES.Default,
+    )
+  })
+
+  it.each([false, true])(
+    "keeps the current address's routine result only if the effective profile stays OpenCode (manual: %s)",
+    async (manual) => {
+      const send = vi.mocked(sendWebAiApiCheckMessage)
+      const original = send.getMockImplementation()!
+      send.mockImplementation(async (type: any, message: any) =>
+        type === WebAiApiCheckMessageTypes.RunProbe
+          ? {
+              success: true,
+              result: {
+                id: message.probeId,
+                status: "pass",
+                latencyMs: 1,
+                summary: "OpenCode probe passed",
+              },
+            }
+          : original(type, message),
+      )
+      const { result } = renderHook(useApiCheckModalViewModel)
+      await openModal({
+        sourceText:
+          "base_url=https://opencode.ai/zen/v1\napi_key=sk-history-opencode-fixture",
+      })
+      const profile = API_VERIFICATION_REQUEST_PROFILES.OpenCode
+      if (manual) act(() => result.current.actions.setRequestProfile(profile))
+      act(() => result.current.actions.setModelId("fixture-model"))
+      const probeId = API_VERIFICATION_PROBE_IDS.TextGeneration
+      const getResult = () =>
+        result.current.view.probes.find((probe) => probe.id === probeId)?.result
+      await act(
+        async () => void (await result.current.actions.runProbe(probeId)),
+      )
+      expect(getResult()?.summary).toBe("OpenCode probe passed")
+      const address = result.current.view.baseUrl
+
+      act(() => result.current.actions.selectBaseUrlHistory(address))
+
+      expect(result.current.view.baseUrl).toBe(address)
+      expect(result.current.view.requestProfile).toBe(
+        manual ? profile : API_VERIFICATION_REQUEST_PROFILES.Default,
+      )
+      if (manual) expect(getResult()?.summary).toBe("OpenCode probe passed")
+      else expect(getResult()).toBeNull()
+    },
+  )
+
+  it("updates the automatic profile when the source text is re-extracted", async () => {
+    const { result } = renderHook(useApiCheckModalViewModel)
+    await openModal({ sourceText: COMPATIBLE_SOURCE })
+
+    act(() =>
+      result.current.actions.setSourceText(
+        "base_url=https://opencode.ai/zen/v1\napi_key=sk-reextract-opencode-fixture",
+      ),
+    )
+
+    await waitFor(() =>
+      expect(result.current.view.requestProfile).toBe(
+        API_VERIFICATION_REQUEST_PROFILES.OpenCode,
+      ),
+    )
+  })
+
+  it("updates the OpenCode preselection from an address edit until the user chooses a profile", async () => {
+    const user = userEvent.setup()
+    await openModal({
+      sourceText: COMPATIBLE_SOURCE,
+    })
+    const address = screen.getByPlaceholderText("https://example.com/api")
+    await user.clear(address)
+    await pasteIntoField(user, address, "https://opencode.ai/zen/v1")
+
+    const profile = screen.getByRole("combobox", { name: /requestProfile/ })
+    await waitFor(() => expect(profile).toHaveTextContent(/opencode/i))
+
+    await user.click(profile)
+    await user.click(
+      screen.getByRole("option", {
+        name: "aiApiVerification:verifyDialog.requestProfiles.default",
+      }),
+    )
+    await user.clear(address)
+    await pasteIntoField(user, address, "https://relay.example.invalid/v1")
+    await user.clear(address)
+    await pasteIntoField(user, address, "https://opencode.ai/zen/v1")
+
+    expect(profile).toHaveTextContent(
+      "aiApiVerification:verifyDialog.requestProfiles.default",
+    )
   })
 
   it("uses edited source routes when applying an extracted base URL candidate", async () => {
