@@ -37,8 +37,10 @@ export function useFavoriteSnapshots({
     applyRefresh,
     saveSnapshot,
     sharedCatalogs,
+    hasError,
   } = workbench
   const savedSnapshotSignatures = useRef(new Map<string, string>())
+  const inFlightSnapshotSignatures = useRef(new Map<string, string>())
   const [pendingRefreshModelId, setPendingRefreshModelId] = useState<
     string | null
   >(null)
@@ -51,7 +53,7 @@ export function useFavoriteSnapshots({
 
   useEffect(() => {
     if (pendingRefreshModelId || completedRefresh) return
-    if (!isOnline || isLoading || favorites.length === 0) return
+    if (!isOnline || isLoading || hasError || favorites.length === 0) return
 
     // A manual row can still be repriced after leaving its account catalog.
     const modelsByIdentity = groupWorkbenchModels(
@@ -70,13 +72,25 @@ export function useFavoriteSnapshots({
         catalogQuote(item, catalogTimes),
       )
       const signature = JSON.stringify(sources)
-      if (savedSnapshotSignatures.current.get(favorite.id) === signature)
+      if (
+        savedSnapshotSignatures.current.get(favorite.id) === signature ||
+        inFlightSnapshotSignatures.current.get(favorite.id) === signature
+      )
         continue
-      savedSnapshotSignatures.current.set(favorite.id, signature)
-      void saveSnapshot({
-        modelId: favorite.id,
-        sources,
-      })
+      inFlightSnapshotSignatures.current.set(favorite.id, signature)
+      void saveSnapshot({ modelId: favorite.id, sources })
+        .then((saved) => {
+          if (
+            saved &&
+            inFlightSnapshotSignatures.current.get(favorite.id) === signature
+          )
+            savedSnapshotSignatures.current.set(favorite.id, signature)
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (inFlightSnapshotSignatures.current.get(favorite.id) === signature)
+            inFlightSnapshotSignatures.current.delete(favorite.id)
+        })
     }
   }, [
     favoriteRefreshModels,
@@ -84,6 +98,7 @@ export function useFavoriteSnapshots({
     isOnline,
     identity,
     isLoading,
+    hasError,
     favorites,
     pendingRefreshModelId,
     completedRefresh,

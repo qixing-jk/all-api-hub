@@ -130,6 +130,7 @@ export default function ModelList(props: {
     sourceCapabilities,
     pricingData,
     selectedSourceValue,
+    setSelectedSourceValue,
     searchTerm,
     setSearchTerm,
     setSelectedProvider,
@@ -221,6 +222,14 @@ export default function ModelList(props: {
     () => setShowUnavailableModels(true),
     [setShowUnavailableModels],
   )
+  const sourceSelectionEpoch = useRef(0)
+  const recordSourceSelection = useCallback<typeof setSelectedSourceValue>(
+    (sourceValue) => {
+      sourceSelectionEpoch.current += 1
+      setSelectedSourceValue(sourceValue)
+    },
+    [setSelectedSourceValue],
+  )
 
   useEffect(() => {
     if (!shouldRepairSelectedVendor) return
@@ -245,7 +254,10 @@ export default function ModelList(props: {
     shouldShowSourceSelectionEmptyState,
     providerCatalogFallbackAccounts,
     accountSummaryItems,
-  } = useModelListSourcePresentation(modelListData)
+  } = useModelListSourcePresentation({
+    ...modelListData,
+    setSelectedSourceValue: recordSourceSelection,
+  })
   const {
     displayedModels,
     getDisplayedResultCount,
@@ -627,12 +639,14 @@ export default function ModelList(props: {
       }
       return loadPricingData()
     }
+    const sourceSelectionAtStart = sourceSelectionEpoch.current
     try {
       await refreshAllAccountsPricingData()
     } catch {
       // The local favorite list remains available if online loading fails.
     }
-    handleSelectedSourceValueChange(ALL_ACCOUNTS_SOURCE_VALUE)
+    if (sourceSelectionEpoch.current === sourceSelectionAtStart)
+      handleSelectedSourceValueChange(ALL_ACCOUNTS_SOURCE_VALUE)
   }
   const accountSummary = selectedSource?.kind ===
     MODEL_MANAGEMENT_SOURCE_KINDS.ALL_ACCOUNTS &&
@@ -1045,8 +1059,9 @@ export default function ModelList(props: {
             onOpenProfiles: handleOpenApiCredentialProfiles,
           }}
           onRename={async (id, name) => {
+            const epoch = beginFavoriteReveal()
             const saved = await workbench.renameFavorite(id, name)
-            if (saved) revealFavorite(id)
+            if (saved) revealFavoriteAfterSave(id, epoch)
             return saved
           }}
           onRemoveFavorite={async (favorite) => {
@@ -1056,8 +1071,9 @@ export default function ModelList(props: {
               action: {
                 label: t("favorites.undo"),
                 onClick: async () => {
+                  const epoch = beginFavoriteReveal()
                   if (await workbench.addFavorites([favorite])) {
-                    revealFavorite(favorite.id)
+                    revealFavoriteAfterSave(favorite.id, epoch)
                     return
                   }
                   const errorMessage = t("favorites.saveFailed")

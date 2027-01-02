@@ -913,4 +913,34 @@ describe("modelListWorkbench", () => {
       setSpy.mockRestore()
     }
   })
+
+  it("keeps both favorite keys unchanged when a favorite removal commit fails", async () => {
+    await modelListWorkbench.saveFavorite({ id: "existing", name: "Existing" })
+    const preferencesBefore = await storage.get(
+      MODEL_LIST_PREFERENCES_STORAGE_KEY,
+    )
+    const workbenchBefore = await storage.get(MODEL_LIST_WORKBENCH_STORAGE_KEY)
+    const originalSet = browser.storage.local.set.bind(browser.storage.local)
+    const setSpy = vi
+      .spyOn(browser.storage.local, "set")
+      .mockImplementation(async (items) => {
+        if (MODEL_LIST_WORKBENCH_STORAGE_KEY in items)
+          throw new Error("workbench write failed")
+        await originalSet(items)
+      })
+
+    try {
+      await expect(
+        modelListWorkbench.removeFavorite(" existing "),
+      ).rejects.toThrow("workbench write failed")
+      expect(await storage.get(MODEL_LIST_PREFERENCES_STORAGE_KEY)).toEqual(
+        preferencesBefore,
+      )
+      expect(await storage.get(MODEL_LIST_WORKBENCH_STORAGE_KEY)).toEqual(
+        workbenchBefore,
+      )
+    } finally {
+      setSpy.mockRestore()
+    }
+  })
 })

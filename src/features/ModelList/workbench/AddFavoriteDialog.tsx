@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import {
@@ -44,7 +44,14 @@ export function AddFavoriteDialog({
   const [mode, setMode] = useState<string>(ADD_MODES.Input)
   const [selected, setSelected] = useState<string[]>([])
   const [query, setQuery] = useState("")
+  const sessionActive = useRef(false)
   const { identity, favoriteIds } = workbench
+  useEffect(() => {
+    sessionActive.current = true
+    return () => {
+      sessionActive.current = false
+    }
+  }, [])
   const catalog = useMemo(() => {
     const map = new Map<string, ReturnType<typeof favoriteFromModel>>()
     for (const item of models) {
@@ -89,6 +96,7 @@ export function AddFavoriteDialog({
     if (!first || saving) return
     setSaving(true)
     const ok = await workbench.addFavorites(entries)
+    if (!sessionActive.current) return
     setSaving(false)
     setFailed(!ok)
     if (ok) {

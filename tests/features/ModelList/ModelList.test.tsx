@@ -658,6 +658,58 @@ describe("ModelList", () => {
     },
   )
 
+  it("keeps a newly selected source when an offline favorite retry completes", async () => {
+    const user = userEvent.setup()
+    await modelListWorkbench.saveFavorite({ id: "retained", name: "Retained" })
+    const fixture = createModelListData()
+    const refresh = deferred<void>()
+    const refreshAllAccountsPricingData = vi.fn(() => refresh.promise)
+    mockUseModelListData.mockReturnValue({
+      ...fixture,
+      profiles: [PROFILE],
+      pricingData: null,
+      totalModels: 0,
+      refreshAllAccountsPricingData,
+    })
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false)
+    const { unmount } = render(<ModelList />)
+    try {
+      await user.click(
+        await screen.findByRole("button", { name: /Favorite models/ }),
+      )
+      await user.click(
+        await screen.findByRole("button", { name: "Retry online" }),
+      )
+      await waitFor(() =>
+        expect(refreshAllAccountsPricingData).toHaveBeenCalledOnce(),
+      )
+
+      await user.click(screen.getByRole("button", { name: "Catalog" }))
+      await user.click(screen.getByTestId(MODEL_LIST_TEST_IDS.sourceSelector))
+      await user.click(
+        await screen.findByRole("option", {
+          name: testI18n.t("modelList:sourceLabels.profileOption", {
+            name: PROFILE.name,
+            host: "profile.example.com",
+          }),
+        }),
+      )
+      expect(fixture.setSelectedSourceValue).toHaveBeenCalledExactlyOnceWith(
+        "profile:profile-1",
+      )
+
+      await act(async () => refresh.resolve())
+      expect(fixture.setSelectedSourceValue).toHaveBeenCalledExactlyOnceWith(
+        "profile:profile-1",
+      )
+    } finally {
+      refresh.resolve()
+      unmount()
+      online.mockRestore()
+      await modelListWorkbench.removeFavorite("retained")
+    }
+  })
+
   it("retries the chosen key catalog when its inventory is already available", async () => {
     const user = userEvent.setup()
     const fixture = createModelListData()
@@ -1135,6 +1187,74 @@ describe("ModelList", () => {
     } finally {
       addFavorites.mockRestore()
       await modelListWorkbench.removeFavorite("gpt-test")
+    }
+  })
+
+  it("preserves a newer favorite selection and filter after a delayed undo", async () => {
+    await modelListWorkbench.saveFavorite({ id: "old", name: "Old" })
+    await modelListWorkbench.saveFavorite({ id: "other", name: "Other" })
+    const user = userEvent.setup()
+    const fixture = createModelListData()
+    mockUseModelListData.mockReturnValue(fixture)
+    const addFavorites = vi.spyOn(modelListWorkbench, "addFavorites")
+    const gate = deferred<void>()
+    addFavorites.mockImplementation(async () => {
+      await gate.promise
+      return {
+        favorites: [
+          { id: "old", name: "Old" },
+          { id: "other", name: "Other" },
+        ],
+        snapshots: [],
+        schemaVersion: 1,
+      }
+    })
+    try {
+      render(<ModelList />)
+      await user.click(
+        await screen.findByRole("button", { name: "Favorite models 2" }),
+      )
+      await user.click(screen.getByRole("button", { name: "More" }))
+      await user.click(
+        screen.getByRole("menuitem", { name: "Remove from favorites" }),
+      )
+      await waitFor(async () =>
+        expect((await modelListWorkbench.read()).favorites).toEqual([
+          { id: "other", name: "Other" },
+        ]),
+      )
+
+      const notificationOptions = toastInfoMock.mock.calls.at(-1)?.[1] as
+        | {
+            action?: {
+              label: string
+              onClick: () => void | Promise<void>
+            }
+          }
+        | undefined
+      const action = notificationOptions?.action
+      if (!action) throw new Error("Favorite removal did not include undo")
+      let undo: Promise<void> = Promise.resolve()
+      act(() => {
+        undo = Promise.resolve(action.onClick())
+      })
+
+      const filter = screen.getByRole("searchbox", { name: "Filter favorites" })
+      await user.type(filter, "Other")
+      await user.click(screen.getByRole("button", { name: /Other/ }))
+      await act(async () => gate.resolve())
+      await undo
+
+      expect(screen.getByRole("heading", { name: "Other" })).toBeVisible()
+      expect(filter).toHaveValue("Other")
+      expect((await modelListWorkbench.read()).favorites).toEqual([
+        { id: "other", name: "Other" },
+      ])
+    } finally {
+      gate.resolve()
+      addFavorites.mockRestore()
+      await modelListWorkbench.removeFavorite("old")
+      await modelListWorkbench.removeFavorite("other")
     }
   })
 
@@ -1827,6 +1947,73 @@ describe("ModelList", () => {
     }
   })
 
+  it("keeps a reopened manual favorite dialog intact when an earlier save resolves", async () => {
+    await modelListWorkbench.saveFavorite({ id: "retained", name: "Retained" })
+    const user = userEvent.setup()
+    mockUseModelListData.mockReturnValue(createModelListData())
+    const gate = deferred<void>()
+    const original = modelListWorkbench.addFavorites.bind(modelListWorkbench)
+    const addFavorites = vi
+      .spyOn(modelListWorkbench, "addFavorites")
+      .mockImplementation(async (...args) => {
+        await gate.promise
+        return original(...args)
+      })
+    try {
+      render(<ModelList />)
+      await user.click(
+        await screen.findByRole("button", { name: "Favorite models 1" }),
+      )
+      await user.click(screen.getByRole("button", { name: /Retained/ }))
+      await user.click(
+        screen.getByRole("button", { name: "Add model manually" }),
+      )
+      const firstDialog = within(screen.getByRole("dialog"))
+      await user.type(firstDialog.getByLabelText("Model ID"), "earlier-session")
+      await user.click(
+        firstDialog.getByRole("button", { name: "Add to favorites" }),
+      )
+      await waitFor(() => expect(addFavorites).toHaveBeenCalledOnce())
+      await user.click(
+        firstDialog.getByRole("button", {
+          name: /^(common:actions\.)?close$/i,
+        }),
+      )
+
+      await user.click(
+        screen.getByRole("button", { name: "Add model manually" }),
+      )
+      const reopenedDialog = within(screen.getByRole("dialog"))
+      await user.type(
+        reopenedDialog.getByLabelText("Model ID"),
+        "current-session",
+      )
+
+      await act(async () => gate.resolve())
+
+      expect(screen.getByRole("dialog")).toBeVisible()
+      expect(reopenedDialog.getByLabelText("Model ID")).toHaveValue(
+        "current-session",
+      )
+      await user.click(
+        reopenedDialog.getByRole("button", {
+          name: /^(common:actions\.)?close$/i,
+        }),
+      )
+      expect(screen.getByRole("heading", { name: "Retained" })).toBeVisible()
+      expect((await modelListWorkbench.read()).favorites).toEqual([
+        { id: "retained", name: "Retained" },
+        { id: "earlier-session", name: "earlier-session" },
+      ])
+    } finally {
+      gate.resolve()
+      addFavorites.mockRestore()
+      await modelListWorkbench.removeFavorite("retained")
+      await modelListWorkbench.removeFavorite("earlier-session")
+      await modelListWorkbench.removeFavorite("current-session")
+    }
+  })
+
   it("previews pasted IDs and skips existing and repeated favorites without overwriting their names", async () => {
     const user = userEvent.setup()
     await modelListWorkbench.saveFavorite({ id: "saved", name: "Keep" })
@@ -1965,6 +2152,52 @@ describe("ModelList", () => {
     } finally {
       for (const id of ["one", "two"])
         await modelListWorkbench.removeFavorite(id)
+    }
+  })
+
+  it("preserves a newer favorite selection and filter after a delayed rename", async () => {
+    await modelListWorkbench.saveFavorite({ id: "old", name: "Old" })
+    await modelListWorkbench.saveFavorite({ id: "other", name: "Other" })
+    const user = userEvent.setup()
+    mockUseModelListData.mockReturnValue(createModelListData())
+    const gate = deferred<void>()
+    const original = modelListWorkbench.renameFavorite.bind(modelListWorkbench)
+    const rename = vi
+      .spyOn(modelListWorkbench, "renameFavorite")
+      .mockImplementation(async (...args) => {
+        await gate.promise
+        return original(...args)
+      })
+    try {
+      render(<ModelList />)
+      await user.click(
+        await screen.findByRole("button", { name: "Favorite models 2" }),
+      )
+      await user.click(
+        screen.getByRole("button", { name: "Edit display name" }),
+      )
+      const field = screen.getByLabelText("Display name")
+      await user.clear(field)
+      await user.type(field, "Renamed")
+      await user.click(screen.getByRole("button", { name: "Save" }))
+      await waitFor(() => expect(rename).toHaveBeenCalledOnce())
+
+      const filter = screen.getByRole("searchbox", { name: "Filter favorites" })
+      await user.type(filter, "Other")
+      await user.click(screen.getByRole("button", { name: /Other/ }))
+      await act(async () => gate.resolve())
+
+      expect(screen.getByRole("heading", { name: "Other" })).toBeVisible()
+      expect(screen.queryByRole("heading", { name: "Renamed" })).toBeNull()
+      expect(filter).toHaveValue("Other")
+      expect((await modelListWorkbench.read()).favorites).toEqual([
+        { id: "old", name: "Renamed" },
+        { id: "other", name: "Other" },
+      ])
+    } finally {
+      rename.mockRestore()
+      await modelListWorkbench.removeFavorite("old")
+      await modelListWorkbench.removeFavorite("other")
     }
   })
 

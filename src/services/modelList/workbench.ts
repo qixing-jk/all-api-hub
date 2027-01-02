@@ -8,7 +8,6 @@ import {
 import { withExtensionStorageWriteLock } from "~/services/core/storageWriteLock"
 import {
   readFavoriteModelIds,
-  setFavoriteModelId,
   subscribeFavoriteModelIds,
   withFavoriteIdReplacement,
   withFavoriteIdsUpdate,
@@ -394,11 +393,12 @@ export const modelListWorkbench = {
     identity: (id: string) => string = (id) => id,
   ): Promise<ModelListWorkbenchData> {
     const id = modelId.trim()
-    await setFavoriteModelId(id, false, identity)
-    return mutate((current) => ({
-      ...current,
-      favorites: current.favorites.filter(
-        (item) => identity(item.id) !== identity(id),
+    return mutateFavorites((ids, current) => ({
+      favoriteModelIds: ids.filter(
+        (savedId) => identity(savedId.trim()) !== identity(id),
+      ),
+      details: new Map(
+        current.favorites.map((favorite) => [favorite.id.trim(), favorite]),
       ),
     }))
   },

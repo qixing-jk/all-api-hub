@@ -31,7 +31,7 @@ function workbench(
     snapshotsById: new Map<string, FavoriteModelSnapshot>(),
     identity: (id: string) => id.toLowerCase(),
     applyRefresh: vi.fn().mockResolvedValue(undefined),
-    saveSnapshot: vi.fn().mockResolvedValue(undefined),
+    saveSnapshot: vi.fn().mockResolvedValue(true),
     sharedCatalogs: new Map(),
     ...overrides,
   } as unknown as ReturnType<typeof useModelListWorkbench>
@@ -74,6 +74,38 @@ describe("useFavoriteSnapshots", () => {
     })
   })
 
+  it("retries a failed snapshot after storage recovers with the same quote", async () => {
+    const model = favoriteItem()
+    const saveSnapshot = vi
+      .fn()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true)
+    const state = workbench({ saveSnapshot, hasError: false })
+    const props = {
+      workbench: state,
+      favoriteRefreshModels: [model],
+      catalogTimes: new Map([[model.source.value, 456]]),
+      refreshModelPricingData: undefined,
+      isLoading: false,
+      isOnline: true,
+    }
+    const { rerender } = renderHook(
+      (current) => useFavoriteSnapshots(current),
+      { initialProps: props },
+    )
+
+    await waitFor(() => expect(saveSnapshot).toHaveBeenCalledOnce())
+    rerender({ ...props, workbench: { ...state, hasError: true } })
+    expect(saveSnapshot).toHaveBeenCalledOnce()
+
+    rerender({ ...props, workbench: { ...state, hasError: false } })
+    await waitFor(() => expect(saveSnapshot).toHaveBeenCalledTimes(2))
+    expect(saveSnapshot).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ modelId: "gpt-4o" }),
+    )
+  })
+
   it.each([
     { isOnline: false, isLoading: false },
     { isOnline: true, isLoading: true },
@@ -104,7 +136,10 @@ describe("useFavoriteSnapshots", () => {
       successfulSourceIds: ["north"],
       failedSourceIds: [],
     })
-    const state = workbench({ identity, saveSnapshot: vi.fn() })
+    const state = workbench({
+      identity,
+      saveSnapshot: vi.fn().mockResolvedValue(true),
+    })
     const { result } = renderHook(() =>
       useFavoriteSnapshots({
         workbench: state,
