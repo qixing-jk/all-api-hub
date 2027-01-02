@@ -1932,7 +1932,7 @@ it("rejects an Explore retry when one previously used fingerprint bank is lost",
   expect(sent).toBe(3)
 })
 
-it("allows a single-bank Explore retry when the unused bank is unavailable", async ({
+it("allows a single-bank retry when the unused bank is unavailable", async ({
   onTestFinished,
 }) => {
   const run = await coldProbe()
@@ -1943,7 +1943,7 @@ it("allows a single-bank Explore retry when the unused bank is unavailable", asy
   serveFingerprintDownloads()
   server.use(
     http.get(
-      "https://raw.githubusercontent.com/Ikaleio/dubias/HEAD/data/shared_detector.bin",
+      "https://raw.githubusercontent.com/xqy2006/ModelTrace/HEAD/data/unified_bank.json",
       () => HttpResponse.error(),
     ),
   )
@@ -1959,23 +1959,19 @@ it("allows a single-bank Explore retry when the unused bank is unavailable", asy
         : completion("alias", digits.match[index])
     }),
   )
-  const modelId = "gpt-9.9"
-  const first = await run({ ...target, modelId, mode: MODE.Explore })
+  const modelId = "gpt-6.3-astra"
+  const first = await run({ ...target, modelId })
   expect(first).toMatchObject({
     valid: 2,
-    dubias: { status: "unavailable" },
-    modelTrace: { ranking: expect.any(Array) },
+    dubias: { ranking: expect.any(Array) },
+    modelTrace: { status: "unavailable" },
   })
 
   vi.setSystemTime(Date.now() + 6 * 60_000)
   server.use(
     http.get(
-      "https://raw.githubusercontent.com/Ikaleio/dubias/HEAD/data/shared_detector.bin",
-      () => HttpResponse.error(),
-    ),
-    http.get(
       "https://raw.githubusercontent.com/xqy2006/ModelTrace/HEAD/data/unified_bank.json",
-      () => HttpResponse.arrayBuffer(mockBank("modeltrace.json")),
+      () => HttpResponse.error(),
     ),
   )
   const retryBodies: unknown[] = []
@@ -1989,19 +1985,18 @@ it("allows a single-bank Explore retry when the unused bank is unavailable", asy
   const completed = await run({
     ...target,
     modelId,
-    mode: MODE.Explore,
     retry: {
       samples: [2],
       slots: first.slots!,
       requests: first.requests!,
-      referenceBanks: ["modelTrace"],
+      referenceBanks: ["dubias"],
     },
   })
   expect(retryBodies).toHaveLength(1)
   expect(completed).toMatchObject({
     valid: 3,
-    dubias: { status: "unavailable" },
-    modelTrace: { ranking: expect.any(Array) },
+    dubias: { ranking: expect.any(Array) },
+    modelTrace: { status: "unavailable" },
   })
 })
 

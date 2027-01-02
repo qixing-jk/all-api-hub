@@ -174,7 +174,9 @@ export function useIdentityCheck({
     if (!samples.length) return
     const mode = state.mode
     const referenceBanks = (["dubias", "modelTrace"] as const).filter(
-      (bank) => report[bank].status !== FINGERPRINT_STATUSES.Unavailable,
+      (bank) =>
+        report[bank].status !== FINGERPRINT_STATUSES.Unavailable &&
+        report[bank].status !== FINGERPRINT_STATUSES.Unsupported,
     )
     const lastSingle =
       mode === MODE.Explore
