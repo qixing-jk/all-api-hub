@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 
 import {
+  FINGERPRINT_STATUSES,
   IDENTITY_SAMPLE_COUNT,
   IDENTITY_VERDICTS,
   IDENTITY_MODES as MODE,
@@ -172,6 +173,9 @@ export function useIdentityCheck({
         : unusable.filter((value) => value === sample)
     if (!samples.length) return
     const mode = state.mode
+    const referenceBanks = (["dubias", "modelTrace"] as const).filter(
+      (bank) => report[bank].status !== FINGERPRINT_STATUSES.Unavailable,
+    )
     const lastSingle =
       mode === MODE.Explore
         ? getFingerprintAvailability(report).single
@@ -181,7 +185,12 @@ export function useIdentityCheck({
       lastSingle,
       total: samples.length,
       keep: report,
-      retry: { samples, slots, requests: report.requests ?? [] },
+      retry: {
+        samples,
+        slots,
+        requests: report.requests ?? [],
+        referenceBanks,
+      },
     })
   }
   const retry = () => retrySamples()

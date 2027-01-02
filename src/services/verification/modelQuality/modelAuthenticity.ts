@@ -59,6 +59,8 @@ export type IdentityRetry = {
   slots: IdentitySlot[]
   /** Previous request rows kept for slots that are not dispatched again. */
   requests: IdentityExchange[]
+  /** In-memory libraries used by the retained report, never persisted or sent upstream. */
+  referenceBanks?: ("dubias" | "modelTrace")[]
 }
 
 export type IdentityTarget = {

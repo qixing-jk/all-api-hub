@@ -1867,6 +1867,144 @@ it("rejects a retry without dispatching samples when no fingerprint references a
   expect(progress).not.toHaveBeenCalled()
 })
 
+it("rejects an Explore retry when one previously used fingerprint bank is lost", async ({
+  onTestFinished,
+}) => {
+  const run = await coldProbe()
+  vi.useFakeTimers({ toFake: ["Date"] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  serveFingerprintDownloads()
+  let sent = 0
+  server.use(
+    http.post(route, () => {
+      const index = sent++
+      return index === 1
+        ? HttpResponse.json(
+            { error: { message: "Slow down" } },
+            { status: 429 },
+          )
+        : completion("alias", digits.match[index])
+    }),
+  )
+  const modelId = "gpt-9.9"
+  const first = await run({ ...target, modelId, mode: MODE.Explore })
+  expect(first).toMatchObject({
+    valid: 2,
+    dubias: { ranking: expect.any(Array) },
+    modelTrace: { ranking: expect.any(Array) },
+  })
+
+  vi.setSystemTime(Date.now() + 6 * 60_000)
+  server.use(
+    http.get(
+      "https://raw.githubusercontent.com/Ikaleio/dubias/HEAD/data/shared_detector.bin",
+      () => HttpResponse.error(),
+    ),
+    http.get(
+      "https://raw.githubusercontent.com/xqy2006/ModelTrace/HEAD/data/unified_bank.json",
+      () => HttpResponse.arrayBuffer(mockBank("modeltrace.json")),
+    ),
+  )
+  const retryBodies: unknown[] = []
+  server.use(
+    http.post(route, async ({ request }) => {
+      retryBodies.push(await request.json())
+      return completion("alias", digits.match[1])
+    }),
+  )
+
+  await expect(
+    run({
+      ...target,
+      modelId,
+      mode: MODE.Explore,
+      retry: {
+        samples: [2],
+        slots: first.slots!,
+        requests: first.requests!,
+        referenceBanks: ["dubias", "modelTrace"],
+      },
+    }),
+  ).rejects.toThrow("Fingerprint references changed for identity retry")
+  expect(retryBodies).toHaveLength(0)
+  expect(sent).toBe(3)
+})
+
+it("allows a single-bank Explore retry when the unused bank is unavailable", async ({
+  onTestFinished,
+}) => {
+  const run = await coldProbe()
+  vi.useFakeTimers({ toFake: ["Date"] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  serveFingerprintDownloads()
+  server.use(
+    http.get(
+      "https://raw.githubusercontent.com/Ikaleio/dubias/HEAD/data/shared_detector.bin",
+      () => HttpResponse.error(),
+    ),
+  )
+  let sent = 0
+  server.use(
+    http.post(route, () => {
+      const index = sent++
+      return index === 1
+        ? HttpResponse.json(
+            { error: { message: "Slow down" } },
+            { status: 429 },
+          )
+        : completion("alias", digits.match[index])
+    }),
+  )
+  const modelId = "gpt-9.9"
+  const first = await run({ ...target, modelId, mode: MODE.Explore })
+  expect(first).toMatchObject({
+    valid: 2,
+    dubias: { status: "unavailable" },
+    modelTrace: { ranking: expect.any(Array) },
+  })
+
+  vi.setSystemTime(Date.now() + 6 * 60_000)
+  server.use(
+    http.get(
+      "https://raw.githubusercontent.com/Ikaleio/dubias/HEAD/data/shared_detector.bin",
+      () => HttpResponse.error(),
+    ),
+    http.get(
+      "https://raw.githubusercontent.com/xqy2006/ModelTrace/HEAD/data/unified_bank.json",
+      () => HttpResponse.arrayBuffer(mockBank("modeltrace.json")),
+    ),
+  )
+  const retryBodies: unknown[] = []
+  server.use(
+    http.post(route, async ({ request }) => {
+      retryBodies.push(await request.json())
+      return completion("alias", digits.match[1])
+    }),
+  )
+
+  const completed = await run({
+    ...target,
+    modelId,
+    mode: MODE.Explore,
+    retry: {
+      samples: [2],
+      slots: first.slots!,
+      requests: first.requests!,
+      referenceBanks: ["modelTrace"],
+    },
+  })
+  expect(retryBodies).toHaveLength(1)
+  expect(completed).toMatchObject({
+    valid: 3,
+    dubias: { status: "unavailable" },
+    modelTrace: { ranking: expect.any(Array) },
+  })
+})
+
 it("rejects retry snapshots with duplicate sample positions before sending requests", async () => {
   serveFingerprintDownloads()
   let sent = 0

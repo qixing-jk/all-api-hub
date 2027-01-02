@@ -1252,6 +1252,7 @@ it("retries only the unusable samples and merges them with the kept report", asy
       samples: [2],
       slots: partialReport.slots,
       requests: partialReport.requests,
+      referenceBanks: ["dubias", "modelTrace"],
     },
   })
   // The previous result stays in view while the missing sample runs.
@@ -1441,6 +1442,7 @@ it("uses retained slots even when the prior report has no request rows", async (
     samples: [2],
     slots: partialSlots,
     requests: [],
+    referenceBanks: ["dubias", "modelTrace"],
   })
 })
 

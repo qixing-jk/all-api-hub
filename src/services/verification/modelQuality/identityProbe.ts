@@ -478,12 +478,23 @@ type RetryPlan = {
   slots: IdentitySlot[]
   resend: Set<number>
   exchanges: Map<number, IdentityExchange>
+  referenceBanks?: ("dubias" | "modelTrace")[]
 }
 
 /** Accept only a complete, self-consistent batch snapshot before merging it. */
 function readRetry(retry: IdentityRetry | undefined): RetryPlan | undefined {
   if (!retry || !Array.isArray(retry.slots)) return
   if (retry.slots.length !== IDENTITY_SAMPLE_COUNT) return
+  const referenceBanks = retry.referenceBanks
+  if (
+    referenceBanks !== undefined &&
+    (!Array.isArray(referenceBanks) ||
+      referenceBanks.some(
+        (bank) => bank !== "dubias" && bank !== "modelTrace",
+      ) ||
+      new Set(referenceBanks).size !== referenceBanks.length)
+  )
+    return
   const slots = [...retry.slots].sort(
     (left, right) => left.sample - right.sample,
   )
@@ -519,7 +530,12 @@ function readRetry(retry: IdentityRetry | undefined): RetryPlan | undefined {
     )
       exchanges.set(request.sample, request)
   }
-  return { slots, resend, exchanges }
+  return {
+    slots,
+    resend,
+    exchanges,
+    ...(referenceBanks ? { referenceBanks } : {}),
+  }
 }
 
 type SlotOutcome = {
@@ -594,11 +610,16 @@ export const runIdentityProbe: IdentityRunner = async (target, progress) => {
   if (
     target.mode === MODE.Coverage ||
     !refs.available ||
-    (!explore && !refs.covered)
+    (!explore && !refs.covered) ||
+    retry?.referenceBanks?.some((bank) => !refs[bank])
   ) {
     // The retry owner keeps the previous report, including its scored rankings.
     if (retry)
-      throw new Error("Fingerprint references unavailable for identity retry")
+      throw new Error(
+        retry.referenceBanks?.some((bank) => !refs[bank])
+          ? "Fingerprint references changed for identity retry"
+          : "Fingerprint references unavailable for identity retry",
+      )
     return finalize([])
   }
   const plan = retry
