@@ -23,7 +23,10 @@ describe("DuplicateChannelWarningDialog", () => {
       <ManagedSiteChannelDetailView
         fields={[
           { label: "Empty text", value: "" },
-          { label: "Empty groups", value: { kind: "groups", values: [] } },
+          {
+            label: "Empty groups",
+            value: { kind: "groups", values: [], sortValue: "" },
+          },
         ]}
         missingValue="Unavailable"
       />,
