@@ -80,13 +80,9 @@ function mockHistory(
     if (type === messages.RecordBaseUrlHistory) {
       const raw = (data as { baseUrl: string }).baseUrl
       const normalized = raw.replace(/\/v1(?:\/.*)?$/i, "")
-      const existing = suggestions.find((item) => item.baseUrl === normalized)
+      // Recording another address must retain history, as recordUse does.
       suggestions = [
-        {
-          baseUrl: normalized,
-          lastUsedAt: Date.now(),
-          useCount: (existing?.useCount ?? 0) + 1,
-        },
+        { baseUrl: normalized, lastUsedAt: 2, useCount: 1 },
         ...suggestions.filter((item) => item.baseUrl !== normalized),
       ]
     }
