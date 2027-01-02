@@ -4402,12 +4402,15 @@ test("opens My Favorites without catalog controls and adds an unlisted model by 
   await expect(
     workbench.getByRole("button", { name: "重新比价" }),
   ).toBeEnabled()
-  await capture("favorite-first-failure", workbench)
-  await expect(workbench).toContainText("上次刷新未能更新报价")
+  await capture("favorite-first-absence", workbench)
+  await expect(workbench).toContainText(
+    "此模型在 Model Catalog Account 中没有找到 custom/model-v2 的报价。",
+  )
+  await expect(workbench).not.toContainText("上次刷新未能更新报价")
   await page.reload()
   await title.getByRole("button", { name: "我的收藏 1" }).click()
   await expect(selected).toBeVisible()
-  await expect(workbench).toContainText("上次刷新未能更新报价")
+  await expect(workbench).not.toContainText("上次刷新未能更新报价")
   const view = workbench.getByRole("button", { name: "在模型列表中查看" })
   await view.click()
   const search = page.getByRole("textbox", { name: "搜索模型", exact: true })

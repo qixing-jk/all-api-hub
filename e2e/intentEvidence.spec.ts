@@ -61,6 +61,7 @@ for (const lang of ["zh-CN", "en"] as const)
               {
                 modelId: id,
                 capturedAt: 1798707600000,
+                ...(state === "absent" ? { notFoundAt: 1798707600000 } : {}),
                 sources:
                   state === "absent"
                     ? []
@@ -246,8 +247,13 @@ for (const lang of ["zh-CN", "en"] as const)
           .click()
         if (!reviewBefore)
           await expect(
-            wb.getByText(/上次刷新未能更新报价|Last refresh did not update/),
+            wb.getByText(
+              /没有找到 gpt-5.6-terra 的报价。|No quotes found for gpt-5.6-terra\./,
+            ),
           ).toBeVisible()
+        await expect(
+          wb.getByText(/上次刷新未能更新报价|Last refresh did not update/),
+        ).toHaveCount(0)
         await expect(
           wb.getByRole("button", { name: /Check or edit ID|核对或修改 ID/ }),
         ).toBeVisible()

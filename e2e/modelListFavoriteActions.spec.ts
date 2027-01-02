@@ -82,6 +82,9 @@ for (const scenario of [
                 {
                   modelId: id,
                   capturedAt: Date.now() - 180_000,
+                  ...(scenario === "no-match"
+                    ? { notFoundAt: Date.now() - 180_000 }
+                    : {}),
                   sources: saved
                     ? [
                         {

@@ -1448,10 +1448,11 @@ test("counts the APIONE public square once across two favorite accounts", async 
   let requests = 0
   await context.route(APIONE_ORIGIN + APIONE_SQUARE_PATH, (route) => {
     requests++
+    if (rate === 0)
+      return route.fulfill({ status: 403, json: { error: "unavailable" } })
     const micro = String(rate * 1_000_000)
     const price = { inputPriceMicro: micro, outputPriceMicro: micro }
-    const items =
-      rate && !missNext ? [{ id: model, available: true, price }] : []
+    const items = missNext ? [] : [{ id: model, available: true, price }]
     missNext = false
     return route.fulfill({ json: { data: { items } } })
   })

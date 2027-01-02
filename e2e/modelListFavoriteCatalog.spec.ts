@@ -742,7 +742,7 @@ test("compares a missing ID, corrects it without moving quotes and can undo remo
   await fetch.click()
   await page.getByRole("button", { name: "Start comparison" }).click()
   await expect(wb.getByText("No quotes found for other-model.")).toBeVisible()
-  await expect(wb.getByText(/Last refresh did not update/)).toBeVisible()
+  await expect(wb.getByText(/Last refresh did not update/)).toHaveCount(0)
   await page.reload()
   await page.getByRole("button", { name: /Favorite models/ }).click()
   await wb.getByRole("button", { name: /Other model/ }).click()
@@ -863,7 +863,9 @@ for (const action of ["direct favorite", "correct ID"] as const)
           { id: "first", name: "First model" },
           { id: "second", name: "Second model" },
         ],
-        snapshots: [{ modelId: "second", capturedAt: 1, sources: [] }],
+        snapshots: [
+          { modelId: "second", capturedAt: 1, notFoundAt: 1, sources: [] },
+        ],
       })
       const filter = wb.getByRole("searchbox")
       await filter.fill(action === "correct ID" ? "Second" : "changed-id")
@@ -1002,7 +1004,9 @@ test("failed selected catalog keeps historical no-quote scope", async ({
   const wb = await openFavorites(page, context, extensionId, "en")
   await seedFavorites(await getServiceWorker(context), {
     favorites: [{ id: "gpt-5.6-terra", name: "GPT-5.6 Terra" }],
-    snapshots: [{ modelId: "gpt-5.6-terra", capturedAt: 1, sources: [] }],
+    snapshots: [
+      { modelId: "gpt-5.6-terra", capturedAt: 1, notFoundAt: 1, sources: [] },
+    ],
   })
   let failCatalog = true
   await context.route(MODEL_LIST_BASE_URL + "/api/pricing**", (route) =>
