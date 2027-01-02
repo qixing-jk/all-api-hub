@@ -838,6 +838,7 @@ export function useVerifyApiDialogViewModel({
       setApiType(next)
     },
     requestProfile,
+    supportsRequestProfile,
     canChangeRequestProfile,
     showRequestProfileHint: supportsRequestProfile && showRequestProfileHint,
     requestProfileEnhanced,

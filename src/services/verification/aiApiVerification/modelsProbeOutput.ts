@@ -39,6 +39,7 @@ export type ModelsProbeOutput = {
   }
   sanitization?: { droppedInvalidCount: number; deduplicatedCount: number }
   inferredHttpStatus?: number
+  upstreamCode?: string
   failureKind?: ModelListFailureKind
 }
 
@@ -80,6 +81,7 @@ export function readModelsProbeOutput(output: unknown) {
     pagination: record.pagination,
     sanitization: record.sanitization,
     inferredHttpStatus: record.inferredHttpStatus,
+    upstreamCode: record.upstreamCode,
     failureKind: record.failureKind,
   }
 }

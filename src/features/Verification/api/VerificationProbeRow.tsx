@@ -48,6 +48,7 @@ export function VerificationProbeRow({
   startedAt,
   historical = false,
   onManageModelKey,
+  canSwitchClientSimulation,
 }: {
   protocol?: VerificationProtocol
   cliRetry?: CliRetry
@@ -65,6 +66,7 @@ export function VerificationProbeRow({
   isRunning?: boolean
   historical?: boolean
   onManageModelKey?: () => void
+  canSwitchClientSimulation?: boolean
 }) {
   const { t } = useTranslation("aiApiVerification")
   const { recovery: responsesRecovery, switched } = useResponsesRecovery({
@@ -167,6 +169,7 @@ export function VerificationProbeRow({
                 : runButtonProps.onClick
             }
             onManageModelKey={onManageModelKey}
+            canSwitchClientSimulation={canSwitchClientSimulation}
           />
         ) : undefined
       }

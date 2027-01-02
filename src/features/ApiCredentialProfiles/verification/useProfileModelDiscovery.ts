@@ -18,6 +18,13 @@ import { createLogger } from "~/utils/core/logger"
 const logger = createLogger("VerifyApiCredentialProfileDialog")
 
 type ModelCatalog = { ids: string[]; incomplete: boolean }
+type SimulatedCatalog = {
+  ids: string[]
+  incomplete: boolean
+  failed: boolean
+  empty: boolean
+  hasResult: boolean
+}
 type ModelDiscovery = {
   catalog: ModelCatalog | null
   diagnostic: string | null
@@ -44,7 +51,14 @@ export function useProfileModelDiscovery({
 }) {
   const { t } = useTranslation(["aiApiVerification", "apiCredentialProfiles"])
   const [discovery, setDiscovery] = useState(initialDiscovery)
-  const [simulatedIds, setSimulatedIds] = useState<string[]>([])
+  const [simulatedCatalog, setSimulatedCatalog] = useState<SimulatedCatalog>({
+    ids: [],
+    incomplete: false,
+    failed: false,
+    empty: false,
+    hasResult: false,
+  })
+  const simulatedIds = simulatedCatalog.ids
   // A CLI response can offer choices but cannot settle the ordinary lookup.
   const { catalog, diagnostic } = discovery
   const catalogIds = catalog?.ids ?? []
@@ -154,23 +168,54 @@ export function useProfileModelDiscovery({
   }, [])
   const resetModelDiscovery = useCallback(() => {
     updateDiscovery(initialDiscovery)
-    setSimulatedIds([])
+    setSimulatedCatalog({
+      ids: [],
+      incomplete: false,
+      failed: false,
+      empty: false,
+      hasResult: false,
+    })
   }, [updateDiscovery])
   return {
     catalogIds,
+    simulatedIds,
+    simulatedIncomplete: simulatedCatalog.incomplete,
+    simulatedFailed: simulatedCatalog.failed,
+    simulatedEmpty: simulatedCatalog.empty,
+    hasSimulatedResult: simulatedCatalog.hasResult,
     modelOptions,
     incompleteCatalog: catalog?.incomplete,
-    clearSimulatedCatalog: () => setSimulatedIds([]),
+    clearSimulatedCatalog: () =>
+      setSimulatedCatalog({
+        ids: [],
+        incomplete: false,
+        failed: false,
+        empty: false,
+        hasResult: false,
+      }),
     acceptProbeModels: (
       ids: string[],
       incomplete: boolean,
       simulated: boolean,
+      failed: boolean,
+      failureKind?: string,
     ) => {
-      if (!ids.length) return
       if (simulated) {
-        setSimulatedIds(ids)
+        setSimulatedCatalog((current) => ({
+          ids:
+            ids.length || failureKind !== "empty"
+              ? ids.length
+                ? ids
+                : current.ids
+              : [],
+          incomplete,
+          failed: failed && failureKind !== "empty",
+          empty: failureKind === "empty",
+          hasResult: true,
+        }))
         return
       }
+      if (!ids.length) return
       const current = discoveryRef.current
       // A partial probe may seed an empty picker, never replace existing choices.
       if (

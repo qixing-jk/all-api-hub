@@ -37,6 +37,7 @@ import {
   getCurrentManagedSiteType,
   type ManagedSiteRuntimeConfigValue,
 } from "~/services/managedSites/configuration/runtimeConfig"
+import { buildManagedSiteChannelConsoleUrl } from "~/services/managedSites/managedSiteConsoleRoutes"
 import {
   getManagedSiteChannelExactMatch,
   MANAGED_SITE_CHANNEL_MATCH_UNRESOLVED_REASONS,
@@ -56,6 +57,7 @@ import {
 } from "~/services/protectionBypass/contracts"
 import { toSanitizedErrorSummary } from "~/services/verification/aiApiVerification/utils"
 import { type DisplaySiteData, type SiteAccount } from "~/types"
+import type { ManagedResourceMatchCandidate } from "~/types/managedResourceMatching"
 import type { ManagedSiteChannelDraftSource } from "~/types/managedSiteChannelDraft"
 import { getCurrentTempWindowRequestSource } from "~/utils/browser/tempWindowRequestSource"
 import { getErrorMessage } from "~/utils/core/error"
@@ -73,6 +75,7 @@ interface PrefilledChannelOpenOptions {
 
 interface PrefilledDialogDuplicateState {
   existingChannelName: string | null
+  existingChannel: ManagedResourceMatchCandidate | null
   advisoryWarning: ChannelDialogAdvisoryWarning | null
 }
 
@@ -163,7 +166,12 @@ export function useChannelDialog() {
     >["resolution"]
   }): PrefilledDialogDuplicateState => {
     const { resolution } = params
-    if (!resolution) return { existingChannelName: null, advisoryWarning: null }
+    if (!resolution)
+      return {
+        existingChannelName: null,
+        existingChannel: null,
+        advisoryWarning: null,
+      }
     const exactMatch = getManagedSiteChannelExactMatch(
       resolution,
       params.managedSite.matching,
@@ -172,6 +180,7 @@ export function useChannelDialog() {
     if (exactMatch) {
       return {
         existingChannelName: exactMatch.name,
+        existingChannel: exactMatch,
         advisoryWarning: null,
       }
     }
@@ -183,7 +192,11 @@ export function useChannelDialog() {
       resolution.key.comparable &&
       !resolution.key.matched
     ) {
-      return { existingChannelName: null, advisoryWarning: null }
+      return {
+        existingChannelName: null,
+        existingChannel: null,
+        advisoryWarning: null,
+      }
     }
 
     if (
@@ -195,6 +208,7 @@ export function useChannelDialog() {
     ) {
       return {
         existingChannelName: null,
+        existingChannel: null,
         advisoryWarning: buildAdvisoryWarning(
           CHANNEL_DIALOG_ADVISORY_WARNING_KINDS.VERIFICATION_REQUIRED,
           {
@@ -212,6 +226,7 @@ export function useChannelDialog() {
     ) {
       return {
         existingChannelName: null,
+        existingChannel: null,
         advisoryWarning: buildAdvisoryWarning(
           CHANNEL_DIALOG_ADVISORY_WARNING_KINDS.REVIEW_SUGGESTED,
           {
@@ -223,6 +238,7 @@ export function useChannelDialog() {
 
     return {
       existingChannelName: null,
+      existingChannel: null,
       advisoryWarning: null,
     }
   }
@@ -263,9 +279,20 @@ export function useChannelDialog() {
     })
     toast.dismiss(params.toastId)
     if (duplicateState.existingChannelName) {
+      let consoleUrl: string | null = null
+      try {
+        consoleUrl = buildManagedSiteChannelConsoleUrl(
+          params.managedConfig.baseUrl,
+          params.managedSite.siteType,
+        )
+      } catch {
+        // A missing route registration must not block the existing warning.
+      }
       if (
         !(await requestDuplicateChannelWarning({
           existingChannelName: duplicateState.existingChannelName,
+          existingChannel: duplicateState.existingChannel,
+          consoleUrl,
         })) ||
         !shouldContinue()
       )

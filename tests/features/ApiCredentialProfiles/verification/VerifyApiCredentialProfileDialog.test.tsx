@@ -1090,6 +1090,62 @@ describe("VerifyApiCredentialProfileDialog", () => {
     },
   )
 
+  it("shows an empty simulated result as empty and keeps its retry", async () => {
+    const user = userEvent.setup()
+    mockFetchAnthropicModelCatalog.mockResolvedValueOnce({
+      ids: ["ordinary-only"],
+      incomplete: false,
+    })
+    mockRunApiVerificationProbe
+      .mockResolvedValueOnce({
+        id: "models",
+        status: "fail",
+        latencyMs: 1,
+        summary: "No models returned",
+        output: { modelCount: 0, modelIdsPreview: [], failureKind: "empty" },
+      })
+      .mockResolvedValueOnce({
+        id: "models",
+        status: "pass",
+        latencyMs: 1,
+        summary: "Recovered",
+        output: { modelCount: 1, modelIdsPreview: ["recovered-cli"] },
+      })
+    render(
+      <VerifyApiCredentialProfileDialog
+        {...sessionProps}
+        initialRequestProfile={API_VERIFICATION_REQUEST_PROFILES.Claude}
+      />,
+    )
+    const picker = await screen.findByTestId(
+      API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId,
+    )
+    const row = screen.getByTestId(
+      getApiCredentialProfileVerifyProbeTestId("models"),
+    )
+    await user.click(
+      within(row).getByTestId(
+        API_CREDENTIAL_PROFILES_TEST_IDS.verifyProbeRunButton,
+      ),
+    )
+    await waitFor(() =>
+      expect(
+        within(picker).getByTitle(/searchableSelect.fetchEmpty/),
+      ).toBeVisible(),
+    )
+    expect(screen.queryByText(/searchableSelect.fetchFailed/)).toBeNull()
+    await user.click(screen.getByRole("button", { name: /modelCheck.retry/ }))
+    await waitFor(() =>
+      expect(
+        within(picker).getByTitle(/searchableSelect.fetchSuccess/),
+      ).toBeVisible(),
+    )
+    await user.click(picker)
+    expect(
+      await screen.findByRole("option", { name: "recovered-cli" }),
+    ).toBeVisible()
+  })
+
   it("keeps a new target busy while an old target's committed history save finishes", async () => {
     const firstSave = createDeferred<void>()
     const secondSave = createDeferred<void>()
@@ -2223,6 +2279,105 @@ describe("VerifyApiCredentialProfileDialog", () => {
     expect(result.current.fetchedModelCount).toBeNull()
   })
 
+  it.each([
+    { hasPreviousIds: false, empty: false },
+    { hasPreviousIds: true, empty: false },
+    { hasPreviousIds: false, empty: true },
+    { hasPreviousIds: true, empty: true },
+  ])(
+    "retries the simulated source after its failed result ($hasPreviousIds, empty $empty)",
+    async ({ hasPreviousIds, empty }) => {
+      const user = userEvent.setup()
+      mockFetchAnthropicModelCatalog.mockResolvedValueOnce({
+        ids: ["ordinary-only"],
+        incomplete: false,
+      })
+      if (hasPreviousIds)
+        mockRunApiVerificationProbe.mockResolvedValueOnce({
+          id: "models",
+          status: "pass",
+          latencyMs: 1,
+          summary: "CLI catalog",
+          output: { modelIdsPreview: ["model", "cli-only"] },
+        })
+      mockRunApiVerificationProbe
+        .mockResolvedValueOnce({
+          id: "models",
+          status: "fail",
+          latencyMs: 1,
+          summary: "CLI unavailable",
+          ...(empty
+            ? {
+                output: {
+                  modelIdsPreview: [],
+                  modelCount: 0,
+                  failureKind: "empty",
+                },
+              }
+            : {}),
+        })
+        .mockResolvedValueOnce({
+          id: "models",
+          status: "pass",
+          latencyMs: 1,
+          summary: "CLI recovered",
+          output: { modelIdsPreview: ["model", "recovered-cli"] },
+        })
+      render(
+        <VerifyApiCredentialProfileDialog
+          {...sessionProps}
+          initialRequestProfile={API_VERIFICATION_REQUEST_PROFILES.Claude}
+        />,
+      )
+      const picker = await screen.findByTestId(
+        API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId,
+      )
+      await waitFor(() =>
+        expect(
+          within(picker).getByTitle(/searchableSelect.fetchSuccess/),
+        ).toBeVisible(),
+      )
+      const row = screen.getByTestId(
+        getApiCredentialProfileVerifyProbeTestId("models"),
+      )
+      const run = () =>
+        user.click(
+          within(row).getByTestId(
+            API_CREDENTIAL_PROFILES_TEST_IDS.verifyProbeRunButton,
+          ),
+        )
+      if (hasPreviousIds) await run()
+      await run()
+      expect(
+        await within(picker).findByTitle(
+          empty
+            ? /searchableSelect.fetchEmpty/
+            : /searchableSelect.fetchFailed/,
+        ),
+      ).toBeVisible()
+      await user.click(screen.getByRole("button", { name: /modelCheck.retry/ }))
+      await waitFor(() =>
+        expect(
+          within(picker).getByTitle(/searchableSelect.fetchSuccess/),
+        ).toBeVisible(),
+      )
+      expect(mockFetchAnthropicModelCatalog).toHaveBeenCalledTimes(1)
+      expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(
+        hasPreviousIds ? 3 : 2,
+      )
+      expect(mockRunApiVerificationProbe).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          requestProfile: API_VERIFICATION_REQUEST_PROFILES.Claude,
+        }),
+      )
+      await user.click(picker)
+      expect(
+        await screen.findByRole("option", { name: "recovered-cli" }),
+      ).toBeVisible()
+      expect(screen.queryByRole("option", { name: "ordinary-only" })).toBeNull()
+    },
+  )
+
   it("keeps stale options alongside unique CLI choices after a failed refresh", async () => {
     mockFetchAnthropicModelCatalog
       .mockResolvedValueOnce({ ids: ["model", "old"], incomplete: true })
@@ -2258,6 +2413,79 @@ describe("VerifyApiCredentialProfileDialog", () => {
     expect(result.current.modelOptions).toEqual(["model", "fresh"])
     expect(result.current.modelId).toBe("model")
     expect(result.current.fetchModelsError).toBeNull()
+  })
+
+  it("shows the simulated partial count and retries that catalog from the picker", async () => {
+    const user = userEvent.setup()
+    const i18n = await createResourceTestI18n({
+      en: {
+        aiApiVerification: (await import("~/locales/en/aiApiVerification.json"))
+          .default,
+      },
+    })
+    mockFetchAnthropicModelCatalog.mockResolvedValueOnce({
+      ids: ["ordinary-only"],
+      incomplete: false,
+    })
+    mockRunApiVerificationProbe
+      .mockResolvedValueOnce({
+        id: "models",
+        status: "pass",
+        latencyMs: 1,
+        summary: "Partial CLI",
+        output: {
+          modelIdsPreview: ["model", "cli-two", "cli-three"],
+          pagination: { truncated: true },
+        },
+      })
+      .mockResolvedValueOnce({
+        id: "models",
+        status: "pass",
+        latencyMs: 1,
+        summary: "Complete CLI",
+        output: { modelIdsPreview: ["model", "cli-complete"] },
+      })
+    render(
+      <I18nextProvider i18n={i18n}>
+        <VerifyApiCredentialProfileDialog
+          {...sessionProps}
+          initialRequestProfile={API_VERIFICATION_REQUEST_PROFILES.Claude}
+        />
+      </I18nextProvider>,
+    )
+    const row = await screen.findByTestId(
+      getApiCredentialProfileVerifyProbeTestId("models"),
+    )
+    await user.click(
+      within(row).getByTestId(
+        API_CREDENTIAL_PROFILES_TEST_IDS.verifyProbeRunButton,
+      ),
+    )
+    const picker = screen.getByTestId(
+      API_CREDENTIAL_PROFILES_TEST_IDS.verifyModelId,
+    )
+    await user.click(picker)
+    expect(
+      await screen.findByRole("option", { name: "cli-three" }),
+    ).toBeVisible()
+    const menu = screen
+      .getByRole("option", { name: "cli-three" })
+      .closest<HTMLElement>('[data-slot="popover-content"]')!
+    expect(
+      within(menu).getByText("The model list is incomplete. Showing 3 so far."),
+    ).toBeVisible()
+    expect(screen.queryByRole("option", { name: "ordinary-only" })).toBeNull()
+    await user.click(
+      within(menu).getByRole("button", { name: "Retry model list" }),
+    )
+    expect(
+      await screen.findByRole("option", { name: "cli-complete" }),
+    ).toBeVisible()
+    expect(
+      screen.queryByText("The model list is incomplete. Showing 3 so far."),
+    ).toBeNull()
+    expect(mockFetchAnthropicModelCatalog).toHaveBeenCalledTimes(1)
+    expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(2)
   })
 
   it("accepts a complete probe when the overlapping profile refresh fails first", async () => {
@@ -2383,21 +2611,13 @@ describe("VerifyApiCredentialProfileDialog", () => {
       ).toBeVisible()
       await user.keyboard("{Escape}")
       expect(
-        within(picker).queryAllByTitle(/searchableSelect.fetchEmptyLabel/),
-      ).toHaveLength(incomplete ? 0 : 1)
-      expect(
-        within(picker).queryByTitle(/searchableSelect.fetchSuccess/),
+        within(picker).queryByTitle(/searchableSelect.fetchEmptyLabel/),
       ).toBeNull()
-      expect(screen.getByText(notice)).toBeVisible()
-      if (incomplete)
-        expect(screen.getByText(notice)).toHaveTextContent(
-          /requestProfiles.default/,
-        )
-      expect(screen.queryByText(/modelCheck.missing/)).toBeNull()
-      await user.click(screen.getByRole("button", { name: /modelCheck.retry/ }))
       expect(
-        await within(picker).findByTitle(/searchableSelect.fetchSuccess/),
+        within(picker).getByTitle(/searchableSelect.fetchSuccess/),
       ).toBeVisible()
+      expect(screen.queryByText(notice)).toBeNull()
+      expect(screen.queryByText(/modelCheck.missing/)).toBeNull()
       expect(picker).toHaveTextContent("model")
       expect(screen.queryByText(notice)).toBeNull()
     },

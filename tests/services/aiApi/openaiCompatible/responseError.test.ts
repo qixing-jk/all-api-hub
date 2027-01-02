@@ -29,6 +29,31 @@ describe("decodeOpenAICompatibleResponseError", () => {
     })
   })
 
+  it("preserves the top-level unauthorized-client restriction code", () => {
+    expect(
+      decodeOpenAICompatibleResponseError(
+        response(
+          {
+            error: {
+              message:
+                "unauthorized client detected, contact support for assistance at https://discord.gg/HgekCyHJqB",
+            },
+            message: "UNAUTHENTICATED",
+            success: false,
+            type: "unauthorized_client_error",
+          },
+          401,
+        ),
+        { endpoint: "/v1/models" },
+      ),
+    ).toEqual({
+      kind: "http",
+      message:
+        "unauthorized client detected, contact support for assistance at https://discord.gg/HgekCyHJqB",
+      upstreamCode: "unauthorized_client_error",
+    })
+  })
+
   it("does not claim successful or non-OpenAI error shapes", () => {
     expect(
       decodeOpenAICompatibleResponseError(
@@ -44,7 +69,7 @@ describe("decodeOpenAICompatibleResponseError", () => {
     ).toBeNull()
     expect(
       decodeOpenAICompatibleResponseError(
-        response({ error: { message: "generic nested message" } }),
+        response({ error: { message: "generic nested message" } }, 401),
         { endpoint: "/v1/models" },
       ),
     ).toBeNull()
