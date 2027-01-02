@@ -64,11 +64,29 @@
   "warnings": {
     "channelExists": {
       "actions": {
-        "continue": "Continuar"
+        "backToConfirmation": "Voltar à confirmação",
+        "continue": "Continuar",
+        "openGateway": "Abrir no gateway",
+        "viewDetails": "Ver detalhes"
       },
-      "description": "Um canal chamado {{channelName}} já existe no seu site gerenciado. Você ainda pode criar outro canal, mas pode ocorrer roteamento duplicado. Deseja continuar mesmo assim?",
-      "title": "O canal já existe",
-      "warningTitle": "Possível duplicata"
+      "detailsDescription": "Detalhes somente leitura do site gerenciado",
+      "detailsFallback": "Não foi possível carregar todos os detalhes. São exibidos os dados da verificação de duplicatas.",
+      "groupLabel": "Grupos",
+      "idLabel": "ID do canal",
+      "matchedLabel": "Canal correspondente",
+      "modelMappingDirection": "O modelo de origem {{source}} é mapeado para o modelo de destino {{target}}",
+      "modelMappingLabel": "Mapeamento de modelos",
+      "modelsLabel_one": "{{count}} modelo existente",
+      "modelsLabel_many": "{{count}} modelos existentes",
+      "modelsLabel_other": "{{count}} modelos existentes",
+      "priorityLabel": "Prioridade",
+      "secretHint": "Chaves de API e outros segredos não são exibidos aqui.",
+      "statusLabel": "Código de status",
+      "subtitle": "Já existe um canal correspondente no site gerenciado. Adicionar outro pode duplicar o roteamento.",
+      "title": "Possível duplicata",
+      "typeLabel": "Tipo de canal",
+      "upstreamLabel": "Endereço upstream",
+      "weightLabel": "Peso"
     },
     "exactDuplicate": {
       "description": "Um canal candidato a duplicata {{channelName}} foi confirmado no site gerenciado. Se quiser evitar duplicação, ajuste o nome, modelos ou chave antes de salvar; caso contrário, ainda pode continuar criando o canal.",

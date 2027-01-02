@@ -498,7 +498,7 @@ export async function runMagpieUiScenario({
             .getByTestId("api-credential-profile-import-to-managed-site-button")
             .click()
           const duplicate = page.getByRole("dialog", {
-            name: "Channel already exists",
+            name: "Potential duplicate",
             exact: true,
           })
           await expect(
@@ -558,7 +558,7 @@ export async function runMagpieUiScenario({
             .click()
           await expect(
             page.getByRole("heading", {
-              name: "Channel already exists",
+              name: "Potential duplicate",
               exact: true,
             }),
           ).toBeVisible(wait)

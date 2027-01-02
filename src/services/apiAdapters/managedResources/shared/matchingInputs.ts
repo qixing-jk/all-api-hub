@@ -1,4 +1,4 @@
-import type { ManagedSiteType } from "~/constants/siteType"
+import { SITE_TYPES, type ManagedSiteType } from "~/constants/siteType"
 import { requireManagedResourceChannelId } from "~/services/apiAdapters/managedResources/shared/resourceIds"
 import { createManagedChannelResourceRef } from "~/services/managedSites/managedResourceIdentity"
 import type {
@@ -25,6 +25,14 @@ export const toManagedResourceMatchCandidate = (
   type: channel.type,
   base_url: channel.base_url,
   models: channel.models,
+  ...(target.siteType === SITE_TYPES.NEW_API &&
+  typeof channel.model_mapping === "string"
+    ? { model_mapping: channel.model_mapping }
+    : {}),
+  group: channel.group,
+  status: channel.status,
+  priority: channel.priority,
+  weight: channel.weight,
   key: channel.key,
 })
 export const toManagedResourceMatchList = (

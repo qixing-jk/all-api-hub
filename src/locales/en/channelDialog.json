@@ -64,11 +64,28 @@
   "warnings": {
     "channelExists": {
       "actions": {
-        "continue": "Continue"
+        "backToConfirmation": "Back to confirmation",
+        "continue": "Continue",
+        "openGateway": "Open in gateway",
+        "viewDetails": "View details"
       },
-      "description": "A channel named {{channelName}} already exists in your managed site. You can still create another channel, but duplicate routing may occur. Continue anyway?",
-      "title": "Channel already exists",
-      "warningTitle": "Potential duplicate"
+      "detailsDescription": "Read-only details from the managed gateway",
+      "detailsFallback": "Full details are unavailable. Showing information from the duplicate check.",
+      "groupLabel": "Groups",
+      "idLabel": "Channel ID",
+      "matchedLabel": "Matching channel",
+      "modelMappingDirection": "Source model {{source}} maps to target model {{target}}",
+      "modelMappingLabel": "Model mapping",
+      "modelsLabel_one": "{{count}} existing model",
+      "modelsLabel_other": "{{count}} existing models",
+      "priorityLabel": "Priority",
+      "secretHint": "API keys and other secrets are never shown here.",
+      "statusLabel": "Status code",
+      "subtitle": "A matching channel already exists on the managed site. Adding another may cause duplicate routing.",
+      "title": "Potential duplicate",
+      "typeLabel": "Channel type",
+      "upstreamLabel": "Upstream address",
+      "weightLabel": "Weight"
     },
     "exactDuplicate": {
       "description": "A duplicate candidate channel {{channelName}} has now been confirmed in the managed site. If you want to avoid duplication, adjust the name, models, or key before saving; otherwise, you can still continue creating the channel.",
