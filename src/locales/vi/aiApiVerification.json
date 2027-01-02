@@ -277,6 +277,7 @@
       "enhancedLabel": "Mô phỏng CLI nâng cao",
       "gemini": "Gemini CLI",
       "hint": "Khi chọn ứng dụng khách, giao thức mặc định của ứng dụng đó sẽ được thiết lập. Bạn vẫn có thể thay đổi giao thức thủ công. Các bài kiểm tra mô phỏng yêu cầu API của ứng dụng khách mà không khởi chạy CLI trên thiết bị của bạn.",
+      "opencode": "OpenCode",
       "protocolMismatch": "Khác với giao thức mặc định của ứng dụng ({{apiType}}); có thể không tương thích.",
       "shortcutHint": "Đã chọn {{client}}. Bạn có thể chạy kiểm tra hoặc chọn ứng dụng khách khác.",
       "shortcutTooltip": "Kiểm tra khả năng hỗ trợ ứng dụng khách CLI của API này"

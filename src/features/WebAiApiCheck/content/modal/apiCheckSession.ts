@@ -3,6 +3,7 @@ import {
   API_TYPES,
   API_VERIFICATION_MODES,
   API_VERIFICATION_REQUEST_PROFILES,
+  getOpenCodeRequestProfilePreselection,
   getResponsesEndpointPreselection,
   type ApiVerificationProbeResult,
 } from "~/services/verification/aiApiVerification"
@@ -61,6 +62,9 @@ export function readApiCheckSelection(detail: ApiCheckOpenModalDetail) {
     initialApiType:
       getResponsesEndpointPreselection({ baseUrl, literalUrls }) ??
       API_CHECK_DEFAULTS.apiType,
+    initialRequestProfile:
+      getOpenCodeRequestProfilePreselection({ baseUrl, literalUrls }) ??
+      API_CHECK_DEFAULTS.profile,
     apiKey: extraction.candidates.apiKeys[0]?.value ?? extracted.apiKey ?? "",
   }
 }
@@ -323,6 +327,8 @@ export function hasDraftChanges(view: DraftView, session: ApiCheckSession) {
     apiKey: origin.apiKey,
     ...API_CHECK_DEFAULTS,
     apiType: origin.initialApiType,
+    profile: origin.initialRequestProfile,
+    enhanced: origin.initialRequestProfile !== API_CHECK_DEFAULTS.profile,
     notes: "",
     sourceUrl: normalizeApiCheckSourceUrl(origin.pageUrl) ?? "",
     expiresAt: "",

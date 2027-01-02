@@ -5,7 +5,10 @@ import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { CONTENT_UI_HOST_TAG } from "~/entrypoints/content/shared/contentUi"
 import { API_CREDENTIAL_PROFILES_TEST_IDS } from "~/features/ApiCredentialProfiles/testIds"
-import { WEB_AI_API_CHECK_TEST_IDS } from "~/features/WebAiApiCheck/content/testIds"
+import {
+  getWebAiApiCheckProbeTestId,
+  WEB_AI_API_CHECK_TEST_IDS,
+} from "~/features/WebAiApiCheck/content/testIds"
 import { WEB_AI_API_CHECK_STORAGE_KEYS } from "~/services/core/storageKeys"
 import { API_TYPES } from "~/services/verification/aiApiVerification/types"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
@@ -40,6 +43,7 @@ const GATEWAY = "https://gateway.example.test/api"
 const RESPONSES_ENDPOINT = `${GATEWAY}/v1/responses`
 const VERSION_MOUNT = `${GATEWAY}/v1`
 const MODELS_ENDPOINT = `${GATEWAY}/v1/models`
+const OPENCODE_ADDRESS = "https://opencode.ai/zen/v1"
 const API_KEY = "sk-preselection-fixture"
 
 const historyTestTitle = (width: number) =>
@@ -47,6 +51,9 @@ const historyTestTitle = (width: number) =>
 
 const delayedHistoryTitle = (width: number, order: string) =>
   `manual protocol ${order} delayed history prefill at ${width}px`
+
+const openCodePreselectionTitle = (width: number) =>
+  `webpage test preselects OpenCode and preserves manual profile choices at ${width}px`
 
 function apiTypeCombobox(scope: Page | Locator) {
   return scope.getByRole("combobox", { name: "API type", exact: true })
@@ -161,6 +168,7 @@ test.beforeEach(async ({ context, page }) => {
       historyTestTitle(NARROW_WIDTH),
       delayedHistoryTitle(NARROW_WIDTH, "before"),
       delayedHistoryTitle(NARROW_WIDTH, "after"),
+      openCodePreselectionTitle(NARROW_WIDTH),
     ].includes(test.info().title)
       ? {
           // The settings sheet title lives inside the content script shadow root.
@@ -188,6 +196,101 @@ test.beforeEach(async ({ context, page }) => {
       json: { data: [{ id: "gpt-4o-mini" }] },
     }),
   )
+})
+
+for (const width of [DESKTOP_WIDTH, NARROW_WIDTH]) {
+  test(
+    openCodePreselectionTitle(width),
+    async ({ context, page, extensionDir }) => {
+      await context.route("https://opencode.ai/**", (route) =>
+        route.fulfill({ json: { data: [{ id: "opencode-fixture-model" }] } }),
+      )
+
+      for (const manualFirst of [false, true]) {
+        // A reload starts a fresh workspace at the same entry and address.
+        await page.setViewportSize({ width: DESKTOP_WIDTH, height: HEIGHT })
+        if (manualFirst) await page.reload()
+        const modal = await openWebCheck(page, GATEWAY)
+        await page.setViewportSize({ width, height: HEIGHT })
+        await showVerificationSettings(page)
+        const profile = modal.getByRole("combobox", {
+          name: "Client simulation",
+          exact: true,
+        })
+        const address = modal.getByLabel("Base URL", { exact: true })
+        const choose = async (name: string) => {
+          await profile.click()
+          await page.getByRole("option", { name, exact: true }).click()
+          await expect(profile).toHaveText(name)
+        }
+        const capture = (state: string) =>
+          captureVisualViews({
+            page,
+            ready: profile,
+            id: `opencode-${state}-${width}`,
+            extensionDir,
+            useConfiguredViews: false,
+          })
+
+        await expect(profile).toHaveText("Ordinary API")
+        if (!manualFirst) await capture("other-gateway")
+        if (manualFirst) await choose("Codex CLI")
+        await address.fill(OPENCODE_ADDRESS)
+        await expect(profile).toHaveText(manualFirst ? "Codex CLI" : "OpenCode")
+        await expect(
+          modal.getByTestId(WEB_AI_API_CHECK_TEST_IDS.modelId).first(),
+        ).toContainText("opencode-fixture-model")
+        await capture(manualFirst ? "manual-before-address" : "address-first")
+
+        if (!manualFirst) {
+          await choose("Codex CLI")
+          await expect(profile).toHaveText("Codex CLI")
+          await capture("manual-after-address")
+          await choose("Ordinary API")
+          await address.fill(GATEWAY)
+          await address.fill(OPENCODE_ADDRESS)
+          await expect(profile).toHaveText("Ordinary API")
+          await capture("manual-ordinary-api")
+        }
+      }
+    },
+  )
+}
+
+test("selecting the current address from history clears the previous OpenCode result", async ({
+  context,
+  page,
+}) => {
+  const baseUrl = "https://opencode.ai/zen"
+  await context.route(OPENCODE_ADDRESS + "/models", (route) =>
+    route.fulfill({ json: { data: [{ id: "opencode-fixture-model" }] } }),
+  )
+  const modal = await openWebCheck(page, OPENCODE_ADDRESS, baseUrl)
+  const profile = modal.getByRole("combobox", {
+    name: "Client simulation",
+    exact: true,
+  })
+  await expect(profile).toHaveText("OpenCode")
+  const probe = modal.getByTestId(getWebAiApiCheckProbeTestId("models"))
+  const summary = probe.locator("[data-verification-summary]")
+  await summary.getByRole("button", { name: "Run", exact: true }).click()
+  await expect(summary).toContainText("Pass")
+  await modal
+    .getByRole("button", { name: "Choose from Base URL history" })
+    .click()
+  await page
+    .getByRole("list", { name: "Recent Base URLs" })
+    .getByRole("button", { name: baseUrl, exact: true })
+    .click()
+
+  await expect(modal.getByLabel("Base URL", { exact: true })).toHaveValue(
+    baseUrl,
+  )
+  await expect(profile).toHaveText("Ordinary API")
+  await expect(
+    summary.getByRole("button", { name: "Run", exact: true }),
+  ).toBeVisible()
+  await expect(summary).not.toContainText("Pass")
 })
 
 test("webpage test preselects OpenAI for a complete Responses endpoint", async ({

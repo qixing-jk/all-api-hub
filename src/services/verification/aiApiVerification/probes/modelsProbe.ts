@@ -16,6 +16,7 @@ import {
   type ModelsProbeOutput,
 } from "../modelsProbeOutput"
 import { nowMs, okLatency } from "../probeTiming"
+import { omitOpenCodeConversationHeaders } from "../requestProfiles"
 import type {
   ApiVerificationApiType,
   ApiVerificationProbeResult,
@@ -24,6 +25,7 @@ import {
   API_TYPES,
   API_VERIFICATION_PROBE_IDS,
   API_VERIFICATION_PROBE_STATUSES,
+  API_VERIFICATION_REQUEST_PROFILES,
 } from "../types"
 import {
   getProbeFailureDetails,
@@ -41,6 +43,7 @@ export type {
 type RunModelsProbeParams = ProbeCredentials & {
   baseUrl: string
   apiType: ApiVerificationApiType
+  requestProfile?: import("../types").ApiVerificationRequestProfile
   abortSignal?: AbortSignal
 }
 
@@ -78,9 +81,13 @@ export async function runModelsProbe(
     const request = {
       baseUrl: normalizedBaseUrl,
       apiKey: params.apiKey,
-      ...(params.requestHeaders
-        ? { requestHeaders: params.requestHeaders }
-        : {}),
+      requestHeaders:
+        params.requestProfile === API_VERIFICATION_REQUEST_PROFILES.OpenCode
+          ? (omitOpenCodeConversationHeaders(
+              params.requestProfile,
+              params.requestHeaders,
+            ) ?? {})
+          : params.requestHeaders,
       abortSignal: params.abortSignal,
     }
 
