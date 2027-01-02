@@ -92,6 +92,7 @@ export async function resolveIdentityProbe(
             requestProfile,
             requestProfileEnhanced,
             abortSignal,
+            ...(request.retry ? { retry: request.retry } : {}),
           },
           (step) => notify({ step, text: "", reasoning: "", tools: [] }),
         )

@@ -20,25 +20,34 @@ import {
 } from "~/services/apiAdapters/accountKeyResources/displayFacts"
 import {
   ACCOUNT_KEY_DISPLAY_FACT_KINDS,
+  ACCOUNT_KEY_RESOURCE_STATUSES,
   ACCOUNT_KEY_RESTRICTION_ROLES,
   type ACCOUNT_KEY_PROVISIONING_COVERAGE,
   type AccountKeyResourceFacts,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
+import { projectLaozhangTokenModelAccess } from "~/services/apiAdapters/newApi/keys/laozhangTokenModelAccess"
 import { projectNewApiTokenModelAccess } from "~/services/apiAdapters/newApi/keys/tokenModelAccess"
 import { newApiFinancialAmount } from "~/services/apiService/newApiFamily/quotaAsset"
-import type { NewApiToken } from "~/services/apiService/newApiFamily/tokenTypes"
+import {
+  NEW_API_TOKEN_EXPIRY_VALUES,
+  NEW_API_TOKEN_STATUS_VALUES,
+  type NewApiToken,
+} from "~/services/apiService/newApiFamily/tokenTypes"
 import { maskSecretForDisplay } from "~/utils/core/formatters"
 
 const tokenStatus = (token: NewApiToken): AccountKeyResourceFacts["status"] => {
-  if (token.expired_time !== -1) {
+  if (token.expired_time !== NEW_API_TOKEN_EXPIRY_VALUES.Never) {
     if (!Number.isSafeInteger(token.expired_time) || token.expired_time < 0) {
-      return "unknown"
+      return ACCOUNT_KEY_RESOURCE_STATUSES.Unknown
     }
-    if (token.expired_time <= Math.floor(Date.now() / 1000)) return "expired"
+    if (token.expired_time <= Math.floor(Date.now() / 1000))
+      return ACCOUNT_KEY_RESOURCE_STATUSES.Expired
   }
-  if (token.status === 1) return "enabled"
-  if (token.status === 2) return "disabled"
-  return "unknown"
+  if (token.status === NEW_API_TOKEN_STATUS_VALUES.Enabled)
+    return ACCOUNT_KEY_RESOURCE_STATUSES.Enabled
+  if (token.status === NEW_API_TOKEN_STATUS_VALUES.Disabled)
+    return ACCOUNT_KEY_RESOURCE_STATUSES.Disabled
+  return ACCOUNT_KEY_RESOURCE_STATUSES.Unknown
 }
 
 export const tokenCoverage = (
@@ -65,7 +74,10 @@ export const toFacts = (
     : {}),
   status: tokenStatus(token),
   runtimeKey: {
-    modelAccess: projectNewApiTokenModelAccess(token),
+    modelAccess:
+      ref.siteType === SITE_TYPES.LAOZHANG
+        ? projectLaozhangTokenModelAccess(token)
+        : projectNewApiTokenModelAccess(token),
     legacyTokenId: token.id,
     createdAt: projectTokenCreatedAt(token),
     notes: token.note,
