@@ -145,6 +145,7 @@ describe("DuplicateChannelWarningDialog", () => {
       ref: matchingResourceRef(102),
       name: "Native route",
       type: 1,
+      status: 1,
       base_url: "https://fallback.example/v1",
       models: "fallback-model",
     })!
@@ -156,7 +157,7 @@ describe("DuplicateChannelWarningDialog", () => {
       get: vi.fn().mockResolvedValue({
         ref: channel.ref,
         displayName: channel.name,
-        status: "enabled",
+        status: "manually-disabled",
         fields: [
           {
             fieldId: "newApi.baseUrl",
@@ -197,6 +198,13 @@ describe("DuplicateChannelWarningDialog", () => {
         await screen.findByText("https://native.example/v1"),
       ).toBeInTheDocument()
       expect(screen.getByText("native-model")).toBeInTheDocument()
+      expect(
+        screen.getByText("managedSiteChannels:statusLabels.manualPause"),
+      ).toBeInTheDocument()
+      expect(
+        screen.getByText("channelDialog:warnings.channelExists.statusLabel"),
+      ).toBeInTheDocument()
+      expect(screen.queryByText("1")).not.toBeInTheDocument()
       expect(screen.queryByText("fallback-model")).not.toBeInTheDocument()
       expect(screen.queryByText("available")).not.toBeInTheDocument()
     } finally {

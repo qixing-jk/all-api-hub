@@ -27,6 +27,10 @@ import {
   type ManagedSiteChannelDetailField,
 } from "~/features/ManagedSiteChannels/detail/ManagedSiteChannelDetailView"
 import type { DuplicateChannelWarningDetails } from "~/features/ManagedSiteChannels/editor/ChannelDialog/context/ChannelDialogContext"
+import {
+  MANAGED_CHANNELS_COLUMN_IDS,
+  type ManagedChannelsCell,
+} from "~/features/ManagedSiteChannels/presentation/contracts"
 import { presentManagedResourceRow } from "~/features/ManagedSiteChannels/presentation/managedResourcePresentation"
 import { createManagedResourceRowMapper } from "~/features/ManagedSiteChannels/table/managedResourceRowMapper"
 import {
@@ -87,7 +91,7 @@ function presentNativeFields(
   const labels = createManagedResourceDetailLabels(siteType, kind, columns, t)
   const mapper = createManagedResourceRowMapper({ fieldIds, semantics })
   const row = presentManagedResourceRow(mapper.map(facts), t, semantics)
-  return fieldIds.flatMap((id): ManagedSiteChannelDetailField[] =>
+  const fields = fieldIds.flatMap((id): ManagedSiteChannelDetailField[] =>
     buildManagedResourceDetailFields(row, [id], labels).map((field) => {
       if (modelFieldIds.has(id) && field.value.kind === "groups") {
         return modelsField(field.value.values, t, field.label)
@@ -95,6 +99,14 @@ function presentNativeFields(
       return { ...field, fullWidth: id === semantics.baseUrlFieldId }
     }),
   )
+  const status = row.cells[MANAGED_CHANNELS_COLUMN_IDS.Status] as
+    ManagedChannelsCell | undefined
+  if (status?.kind === "status")
+    fields.push({
+      label: t("channelDialog:warnings.channelExists.statusLabel"),
+      value: status.value,
+    })
+  return fields
 }
 
 type DetailRead =
@@ -186,7 +198,7 @@ function DuplicateChannelDetailFields({
   const fields: ManagedSiteChannelDetailField[] = native.length
     ? native
     : fallback
-  if (channel.status !== null)
+  if (channel.status !== null && (!native.length || result.phase !== "ready"))
     fields.push({
       label: t("channelDialog:warnings.channelExists.statusLabel"),
       value: channel.status,
