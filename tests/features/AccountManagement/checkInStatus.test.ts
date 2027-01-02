@@ -313,11 +313,19 @@ describe("unified check-in presentation", () => {
   })
   it("keeps an external check-in todo visible when the built-in method is restricted", () => {
     const site = rewardAccount()
+    const status = site.checkIn.methodKnowledge.methods[methodId]!.status
+    if (status?.outcome !== "known") throw new Error("Missing reward status")
+    status.availabilityMessage = {
+      messageKey: CHECK_IN_AVAILABILITY_MESSAGE_KEYS.InfistarBlocked,
+    }
     site.checkIn.customCheckIn = {
       url: "https://example.invalid/check-in",
       isCheckedInToday: false,
     }
 
+    expect(getSiteCheckInDisplayState(site)).toMatchObject({
+      kind: SITE_CHECK_IN_DISPLAY_KINDS.RewardUnavailable,
+    })
     expect(getAccountCheckInFilterValue(site)).toBe(
       ACCOUNT_CHECK_IN_FILTER_VALUES.NotCheckedIn,
     )
