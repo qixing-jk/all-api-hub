@@ -11,6 +11,7 @@ export const ACCOUNT_CHECK_IN_FILTER_VALUES = {
   Pending: "pending",
   QueryFailed: "query-failed",
   Manual: "manual",
+  ManualOnly: "manual-only",
   Configuration: "configuration",
   SiteDisabled: "site-disabled",
   RewardUnavailable: "reward-unavailable",
@@ -23,13 +24,14 @@ export const ACCOUNT_CHECK_IN_FILTER_OPTION_ORDER: AccountCheckInFilterValue[] =
   [
     ACCOUNT_CHECK_IN_FILTER_VALUES.CheckedIn,
     ACCOUNT_CHECK_IN_FILTER_VALUES.NotCheckedIn,
+    ACCOUNT_CHECK_IN_FILTER_VALUES.RewardUnavailable,
+    ACCOUNT_CHECK_IN_FILTER_VALUES.ManualOnly,
     ACCOUNT_CHECK_IN_FILTER_VALUES.Outdated,
     ACCOUNT_CHECK_IN_FILTER_VALUES.Pending,
     ACCOUNT_CHECK_IN_FILTER_VALUES.QueryFailed,
     ACCOUNT_CHECK_IN_FILTER_VALUES.Manual,
     ACCOUNT_CHECK_IN_FILTER_VALUES.Configuration,
     ACCOUNT_CHECK_IN_FILTER_VALUES.SiteDisabled,
-    ACCOUNT_CHECK_IN_FILTER_VALUES.RewardUnavailable,
     ACCOUNT_CHECK_IN_FILTER_VALUES.Unsupported,
   ]
 
@@ -50,6 +52,7 @@ export function getAccountCheckInFilterValue(
   const siteStatusKnown = siteCheckedInToday !== undefined
   const customCheckedIn =
     account.checkIn.customCheckIn?.isCheckedInToday === true
+  const pendingCustomCheckIn = hasCustomCheckIn && !customCheckedIn
   switch (siteState?.kind) {
     case SITE_CHECK_IN_DISPLAY_KINDS.Outdated:
       return ACCOUNT_CHECK_IN_FILTER_VALUES.Outdated
@@ -59,10 +62,16 @@ export function getAccountCheckInFilterValue(
       return ACCOUNT_CHECK_IN_FILTER_VALUES.QueryFailed
     case SITE_CHECK_IN_DISPLAY_KINDS.Manual:
       return ACCOUNT_CHECK_IN_FILTER_VALUES.Manual
+    case SITE_CHECK_IN_DISPLAY_KINDS.ManualOnly:
+      return pendingCustomCheckIn
+        ? ACCOUNT_CHECK_IN_FILTER_VALUES.NotCheckedIn
+        : ACCOUNT_CHECK_IN_FILTER_VALUES.ManualOnly
     case SITE_CHECK_IN_DISPLAY_KINDS.Configuration:
       return ACCOUNT_CHECK_IN_FILTER_VALUES.Configuration
     case SITE_CHECK_IN_DISPLAY_KINDS.RewardUnavailable:
-      return ACCOUNT_CHECK_IN_FILTER_VALUES.RewardUnavailable
+      return pendingCustomCheckIn
+        ? ACCOUNT_CHECK_IN_FILTER_VALUES.NotCheckedIn
+        : ACCOUNT_CHECK_IN_FILTER_VALUES.RewardUnavailable
     case SITE_CHECK_IN_DISPLAY_KINDS.SiteDisabled:
       return ACCOUNT_CHECK_IN_FILTER_VALUES.SiteDisabled
   }

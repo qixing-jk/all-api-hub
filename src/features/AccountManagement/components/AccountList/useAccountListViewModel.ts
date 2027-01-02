@@ -288,6 +288,8 @@ export function useAccountListViewModel({
           return t("filter.checkIn.query-failed")
         case ACCOUNT_CHECK_IN_FILTER_VALUES.Manual:
           return t("filter.checkIn.manual")
+        case ACCOUNT_CHECK_IN_FILTER_VALUES.ManualOnly:
+          return t("filter.checkIn.manual-only")
         case ACCOUNT_CHECK_IN_FILTER_VALUES.Configuration:
           return t("filter.checkIn.configuration")
         case ACCOUNT_CHECK_IN_FILTER_VALUES.RewardUnavailable:
