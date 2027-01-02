@@ -22,6 +22,159 @@ const events = async (file: string) =>
     .filter(Boolean)
     .map((line) => JSON.parse(line) as Record<string, unknown>)
 describe("CI E2E telemetry", () => {
+  it("bounds stalled writes and cancellation flushes while preserving the final summary", async () => {
+    const { createBoundedTelemetryWriter } =
+      await import("../../scripts/ci-e2e-telemetry")
+    const written: string[] = []
+    let releaseFirst!: () => void
+    let activeAppends = 0
+    let maximumActiveAppends = 0
+    const writer = createBoundedTelemetryWriter({
+      maxRecords: 5,
+      maxBytes: 8192,
+      append: (line) => {
+        activeAppends += 1
+        maximumActiveAppends = Math.max(maximumActiveAppends, activeAppends)
+        if (written.length === 0) {
+          return new Promise<void>((resolve) => {
+            releaseFirst = () => {
+              written.push(line)
+              activeAppends -= 1
+              resolve()
+            }
+          })
+        }
+        written.push(line)
+        activeAppends -= 1
+        return Promise.resolve()
+      },
+    })
+
+    writer.enqueue("worker_phase", { phase: "fixture_setup" })
+    await Promise.resolve()
+    let maximumRetainedRecords = 0
+    let maximumRetainedBytes = 0
+    for (let index = 0; index < 100; index += 1) {
+      writer.enqueue("worker_heartbeat", { marker: "x".repeat(160), index })
+      const stats = writer.stats()
+      maximumRetainedRecords = Math.max(
+        maximumRetainedRecords,
+        stats.retainedRecords,
+      )
+      maximumRetainedBytes = Math.max(maximumRetainedBytes, stats.retainedBytes)
+    }
+    writer.enqueue("runner_error", {
+      status: "f".repeat(10_000),
+      message: "private detail",
+    })
+    writer.enqueue("runner_signal", { signal: "SIGTERM" })
+    writer.enqueue("run_end", { status: "timedout" })
+    writer.enqueue("worker_session_end", { reason: "cancelled" })
+    const beforeRelease = writer.stats()
+    expect(beforeRelease.droppedRecords).toBeGreaterThan(0)
+    expect(beforeRelease.coalescedCritical).toBeGreaterThan(0)
+    expect(maximumRetainedRecords).toBeLessThanOrEqual(beforeRelease.maxRecords)
+    expect(maximumRetainedBytes).toBeLessThanOrEqual(beforeRelease.maxBytes)
+    expect(beforeRelease.retainedRecords).toBeLessThanOrEqual(
+      beforeRelease.maxRecords,
+    )
+    expect(beforeRelease.retainedBytes).toBeLessThanOrEqual(
+      beforeRelease.maxBytes,
+    )
+    expect(maximumActiveAppends).toBe(1)
+
+    const pendingFlushes = Array.from({ length: 24 }, () => writer.flush(5))
+    expect(writer.stats().pendingFlushWaiters).toBe(8)
+    const cancelledFlushes = await Promise.all(pendingFlushes)
+    expect(cancelledFlushes.every((stats) => stats.flushTimedOut)).toBe(true)
+    expect(writer.stats().pendingFlushWaiters).toBe(0)
+    releaseFirst()
+    await expect(writer.flush(1000)).resolves.toMatchObject({
+      flushTimedOut: false,
+      retainedRecords: 1,
+    })
+
+    const rows = written.map(
+      (line) => JSON.parse(line) as Record<string, unknown>,
+    )
+    const summary = rows.find(
+      (row) => row.event === "telemetry_overflow_summary",
+    )
+    expect(summary).toMatchObject({
+      overflow: true,
+      droppedRecords: cancelledFlushes[0]?.droppedRecords,
+      coalescedCritical: cancelledFlushes[0]?.coalescedCritical,
+      phase: "fixture_setup",
+      lastFailureEvent: "runner_error",
+      lastSignal: {
+        event: "runner_signal",
+        fields: { signal: "SIGTERM" },
+      },
+      lastTerminalEvent: "worker_session_end",
+      reason: "cancelled",
+    })
+    expect(JSON.stringify(summary)).not.toContain("private detail")
+    expect(Buffer.byteLength(JSON.stringify(summary)) + 1).toBeLessThanOrEqual(
+      4096,
+    )
+  })
+
+  it("refreshes the terminal summary when cancellation arrives during its append", async () => {
+    const { createBoundedTelemetryWriter } =
+      await import("../../scripts/ci-e2e-telemetry")
+    const written: Record<string, unknown>[] = []
+    let releaseSummary!: () => void
+    let notifySummaryStarted!: () => void
+    const summaryStarted = new Promise<void>((resolve) => {
+      notifySummaryStarted = resolve
+    })
+    let stallSummary = true
+    const writer = createBoundedTelemetryWriter({
+      maxRecords: 4,
+      maxBytes: 8192,
+      append: (line) => {
+        const row = JSON.parse(line) as Record<string, unknown>
+        if (row.event === "telemetry_overflow_summary" && stallSummary) {
+          stallSummary = false
+          notifySummaryStarted()
+          return new Promise<void>((resolve) => {
+            releaseSummary = () => {
+              written.push(row)
+              resolve()
+            }
+          })
+        }
+        written.push(row)
+        return Promise.resolve()
+      },
+    })
+
+    writer.enqueue("runner_error", { message: "x".repeat(10_000) })
+    await summaryStarted
+    writer.enqueue("run_end", { status: "timedout" })
+    writer.enqueue("worker_session_end", {
+      reason: "cancelled_after_summary_started",
+    })
+    const timedOut = await writer.flush(5)
+    expect(timedOut.flushTimedOut).toBe(true)
+    expect(timedOut.retainedRecords).toBeLessThanOrEqual(timedOut.maxRecords)
+    expect(timedOut.retainedBytes).toBeLessThanOrEqual(timedOut.maxBytes)
+
+    releaseSummary()
+    await expect(writer.flush(1000)).resolves.toMatchObject({
+      flushTimedOut: false,
+    })
+    const finalSummary = written
+      .filter((row) => row.event === "telemetry_overflow_summary")
+      .at(-1)
+    expect(finalSummary).toMatchObject({
+      lastFailureEvent: "runner_error",
+      lastTerminalEvent: "worker_session_end",
+      reason: "cancelled_after_summary_started",
+      droppedRecords: timedOut.droppedRecords,
+    })
+  })
+
   it("keeps worker lifecycle phase and last-active state", async () => {
     vi.useFakeTimers()
     const { createWorkerTelemetrySession, stableTelemetryId } =

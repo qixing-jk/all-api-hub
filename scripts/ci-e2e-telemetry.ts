@@ -27,13 +27,314 @@ const telemetryRoot =
   process.env.CI === "true" && process.env.AAH_E2E_TELEMETRY_DIR
     ? path.resolve(process.cwd(), process.env.AAH_E2E_TELEMETRY_DIR)
     : null
-const pendingWrites = new Map<string, Promise<void>>()
 const workerPath = (workerIndex?: number) => {
   if (!telemetryRoot) return null
   return path.join(
     telemetryRoot,
     workerIndex === undefined ? "runner.jsonl" : `worker-${workerIndex}.jsonl`,
   )
+}
+type TelemetryWriterEntry = {
+  event: string
+  line: string
+  bytes: number
+}
+type TelemetrySummaryState = { event: string; fields: TelemetryFields }
+export type TelemetryWriterStats = {
+  queuedRecords: number
+  queuedBytes: number
+  retainedRecords: number
+  retainedBytes: number
+  maxRecords: number
+  maxBytes: number
+  droppedRecords: number
+  droppedBytes: number
+  coalescedCritical: number
+  failedWrites: number
+  pendingFlushWaiters: number
+  flushTimedOut: boolean
+}
+type BoundedTelemetryWriterOptions = {
+  maxRecords?: number
+  maxBytes?: number
+  append: (line: string) => Promise<void>
+}
+const criticalTelemetryEvents = new Set([
+  "runner_error",
+  "runner_signal",
+  "run_end",
+  "runner_session_end",
+  "worker_session_end",
+  "browser_launch_failure",
+  "browser_readiness_failure",
+  "context_close_threw",
+])
+const summaryKeys = [
+  "testId",
+  "retry",
+  "workerIndex",
+  "phase",
+  "lastActiveAt",
+  "lastActivePhase",
+  "attempt",
+  "status",
+  "reason",
+  "source",
+  "signal",
+] as const
+const boundedSummaryFields = (fields: TelemetryFields) => {
+  const result: TelemetryFields = {}
+  for (const key of summaryKeys) {
+    const value = fields[key]
+    if (typeof value === "string") result[key] = value.slice(0, 32)
+    else if (typeof value === "number" && Number.isFinite(value))
+      result[key] = value
+    else if (typeof value === "boolean") result[key] = value
+  }
+  return result
+}
+export const createBoundedTelemetryWriter = ({
+  append,
+  maxRecords = 64,
+  maxBytes = 64 * 1024,
+}: BoundedTelemetryWriterOptions) => {
+  const recordLimit = Math.max(2, Math.floor(maxRecords))
+  const byteLimit = Math.max(8192, Math.floor(maxBytes))
+  const summaryReserveBytes = Math.min(4096, Math.floor(byteLimit / 2))
+  const ordinaryRecordLimit = recordLimit - 1
+  const ordinaryByteLimit = byteLimit - summaryReserveBytes
+  const maxPendingFlushWaiters = 8
+  const queue: TelemetryWriterEntry[] = []
+  let ordinaryRecords = 0
+  let ordinaryBytes = 0
+  let inFlight = false
+  let inFlightSummaryBytes = 0
+  let droppedRecords = 0
+  let droppedBytes = 0
+  let coalescedCritical = 0
+  let failedWrites = 0
+  let summaryPending = false
+  let summaryWriting = false
+  let summaryRequired = false
+  let summaryVersion = 0
+  let writtenSummaryVersion = 0
+  let inFlightSummaryVersion = 0
+  let lastActive: TelemetryFields = {}
+  let lastFailure: TelemetrySummaryState | undefined
+  let lastSignal: TelemetrySummaryState | undefined
+  let lastTerminal: TelemetrySummaryState | undefined
+  const idleWaiters = new Set<() => void>()
+  const lineFor = (event: string, fields: TelemetryFields) =>
+    `${JSON.stringify({
+      timestamp: new Date().toISOString(),
+      monotonicMs: Math.round(performance.now()),
+      pid: process.pid,
+      event,
+      ...fields,
+    })}\n`
+  const isIdle = () =>
+    !inFlight && queue.length === 0 && !summaryPending && !summaryWriting
+  const resolveIdleWaiters = () => {
+    if (isIdle()) {
+      for (const resolve of idleWaiters) resolve()
+      idleWaiters.clear()
+    }
+  }
+  const recordDrop = (entry: TelemetryWriterEntry, critical: boolean) => {
+    droppedRecords += 1
+    droppedBytes += entry.bytes
+    if (critical) coalescedCritical += 1
+    summaryRequired = true
+    summaryPending = true
+  }
+  const discardQueuedEventsForSummary = () => {
+    while (queue.length > 0) {
+      const entry = queue.shift()!
+      ordinaryRecords -= 1
+      ordinaryBytes -= entry.bytes
+      recordDrop(entry, criticalTelemetryEvents.has(entry.event))
+    }
+  }
+  const updateSummary = (event: string, fields: TelemetryFields) => {
+    summaryVersion += 1
+    lastActive = { ...lastActive, ...boundedSummaryFields(fields) }
+    if (
+      event === "runner_error" ||
+      event === "context_close_threw" ||
+      event.endsWith("failure")
+    )
+      lastFailure = {
+        event,
+        fields: boundedSummaryFields(fields),
+      }
+    if (event === "runner_signal")
+      lastSignal = {
+        event,
+        fields: boundedSummaryFields(fields),
+      }
+    if (
+      event === "run_end" ||
+      event === "runner_session_end" ||
+      event === "worker_session_end"
+    )
+      lastTerminal = {
+        event,
+        fields: boundedSummaryFields(fields),
+      }
+    if (
+      summaryRequired &&
+      (criticalTelemetryEvents.has(event) || summaryPending || summaryWriting)
+    )
+      summaryPending = true
+  }
+  const summaryEntry = (): TelemetryWriterEntry => {
+    const fields = {
+      ...lastActive,
+      overflow: droppedRecords > 0,
+      droppedRecords,
+      droppedBytes,
+      coalescedCritical,
+      failedWrites,
+      lastFailureEvent: lastFailure?.event,
+      lastFailureFields: lastFailure?.fields,
+      lastSignal: lastSignal
+        ? { event: lastSignal.event, fields: lastSignal.fields }
+        : undefined,
+      lastTerminalEvent: lastTerminal?.event,
+      lastTerminalFields: lastTerminal?.fields,
+      reason: lastTerminal?.fields.reason,
+    }
+    const line = lineFor("telemetry_overflow_summary", fields)
+    return {
+      event: "telemetry_overflow_summary",
+      line,
+      bytes: Buffer.byteLength(line),
+    }
+  }
+  const stats = (flushTimedOut = false): TelemetryWriterStats => ({
+    queuedRecords: ordinaryRecords + (summaryPending || summaryWriting ? 1 : 0),
+    queuedBytes: ordinaryBytes + inFlightSummaryBytes,
+    retainedRecords: ordinaryRecords + 1,
+    retainedBytes: ordinaryBytes + summaryReserveBytes,
+    maxRecords: recordLimit,
+    maxBytes: byteLimit,
+    droppedRecords,
+    droppedBytes,
+    coalescedCritical,
+    failedWrites,
+    pendingFlushWaiters: idleWaiters.size,
+    flushTimedOut,
+  })
+  const pump = () => {
+    if (inFlight) return
+    const entry = queue.shift()
+    if (entry) {
+      inFlight = true
+      void Promise.resolve()
+        .then(() => append(entry.line))
+        .catch(() => {
+          failedWrites += 1
+          recordDrop(entry, criticalTelemetryEvents.has(entry.event))
+        })
+        .finally(() => {
+          ordinaryRecords -= 1
+          ordinaryBytes -= entry.bytes
+          inFlight = false
+          pump()
+        })
+      return
+    }
+    if (summaryPending) {
+      const summary = summaryEntry()
+      summaryPending = false
+      summaryWriting = true
+      inFlight = true
+      inFlightSummaryBytes = summary.bytes
+      inFlightSummaryVersion = summaryVersion
+      void Promise.resolve()
+        .then(() => append(summary.line))
+        .catch(() => {
+          failedWrites += 1
+        })
+        .finally(() => {
+          writtenSummaryVersion = inFlightSummaryVersion
+          summaryWriting = false
+          inFlight = false
+          inFlightSummaryBytes = 0
+          if (summaryVersion > writtenSummaryVersion) summaryPending = true
+          pump()
+        })
+      return
+    }
+    resolveIdleWaiters()
+  }
+  const enqueue = (event: string, fields: TelemetryFields = {}) => {
+    const line = lineFor(event, fields)
+    const entry = { event, line, bytes: Buffer.byteLength(line) }
+    updateSummary(event, fields)
+    const isCritical = criticalTelemetryEvents.has(event)
+    if (
+      entry.bytes > ordinaryByteLimit ||
+      ordinaryRecords >= ordinaryRecordLimit ||
+      ordinaryBytes + entry.bytes > ordinaryByteLimit
+    ) {
+      recordDrop(entry, isCritical)
+    } else {
+      queue.push(entry)
+      ordinaryRecords += 1
+      ordinaryBytes += entry.bytes
+    }
+    pump()
+  }
+  const flush = (timeoutMs = 500) => {
+    if (
+      summaryRequired &&
+      !summaryWriting &&
+      summaryVersion > writtenSummaryVersion
+    )
+      summaryPending = true
+    if (summaryRequired && summaryPending) discardQueuedEventsForSummary()
+    pump()
+    if (idleWaiters.size >= maxPendingFlushWaiters)
+      return Promise.resolve(stats(true))
+    return new Promise<TelemetryWriterStats>((resolve) => {
+      if (isIdle()) {
+        resolve(stats())
+        return
+      }
+      let complete = false
+      const timer: { handle?: ReturnType<typeof setTimeout> } = {}
+      const finish = (flushTimedOut: boolean) => {
+        if (complete) return
+        complete = true
+        if (timer.handle) clearTimeout(timer.handle)
+        idleWaiters.delete(onIdle)
+        resolve(stats(flushTimedOut))
+      }
+      const onIdle = () => finish(false)
+      idleWaiters.add(onIdle)
+      timer.handle = setTimeout(() => finish(true), Math.max(0, timeoutMs))
+      if (isIdle()) finish(false)
+    })
+  }
+  return { enqueue, flush, stats: () => stats() }
+}
+const telemetryWriters = new Map<
+  string,
+  ReturnType<typeof createBoundedTelemetryWriter>
+>()
+const writerFor = (outputPath: string) => {
+  let writer = telemetryWriters.get(outputPath)
+  if (!writer) {
+    writer = createBoundedTelemetryWriter({
+      append: async (line) => {
+        await mkdir(telemetryRoot!, { recursive: true })
+        await appendFile(outputPath, line, "utf8")
+      },
+    })
+    telemetryWriters.set(outputPath, writer)
+  }
+  return writer
 }
 export const stableTelemetryId = (...parts: readonly string[]) =>
   crypto
@@ -49,27 +350,13 @@ export const recordTelemetryEvent = (
 ) => {
   const outputPath = workerPath(workerIndex)
   if (!telemetryRoot || !outputPath) return
-  const line = `${JSON.stringify({ timestamp: new Date().toISOString(), monotonicMs: Math.round(performance.now()), pid: process.pid, event, ...fields })}\n`
-  const previous = pendingWrites.get(outputPath) ?? Promise.resolve()
-  const next = previous
-    .catch(() => undefined)
-    .then(async () => {
-      try {
-        await mkdir(telemetryRoot, { recursive: true })
-        await appendFile(outputPath, line, "utf8")
-      } catch {
-        // Diagnostics never alter the test result.
-      }
-    })
-  pendingWrites.set(outputPath, next)
+  writerFor(outputPath).enqueue(event, fields)
 }
 
 export const flushTelemetry = async (timeoutMs = 500) => {
-  const pending = Promise.all([...pendingWrites.values()])
-  await Promise.race([
-    pending,
-    new Promise<void>((resolve) => setTimeout(resolve, timeoutMs)),
-  ])
+  await Promise.all(
+    [...telemetryWriters.values()].map((writer) => writer.flush(timeoutMs)),
+  )
 }
 
 export const parseProcessTable = (
