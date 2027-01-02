@@ -275,7 +275,7 @@ export async function runManagedSiteCredentialImportScenario(
     has: page.getByRole("heading", { name: profileName, exact: true }),
   })
   const duplicate = page.getByRole("dialog", {
-    name: "Channel already exists",
+    name: "Potential duplicate",
     exact: true,
   })
 
@@ -539,7 +539,7 @@ export async function runManagedSiteTokenChannelStatusScenario<
         .getByTestId(KEY_MANAGEMENT_TEST_IDS.importToManagedSiteButton)
         .click()
       const duplicate = keyManagementPage.getByRole("dialog", {
-        name: "Channel already exists",
+        name: "Potential duplicate",
         exact: true,
       })
       await expect(duplicate).toBeVisible({ timeout: 30_000 })

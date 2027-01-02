@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
+import { ManagedSiteChannelDetailView } from "~/features/ManagedSiteChannels/detail/ManagedSiteChannelDetailView"
 import { DuplicateChannelWarningDialog } from "~/features/ManagedSiteChannels/editor/ChannelDialog/components/DuplicateChannelWarningDialog"
 import { toDuplicateChannelWarningDetails } from "~/features/ManagedSiteChannels/editor/ChannelDialog/context/ChannelDialogContext"
 import type { ResourceDisplayFacts } from "~/services/apiAdapters/contracts/managedResourceNative"
@@ -17,6 +18,20 @@ vi.mock("react-i18next", () => ({
 }))
 
 describe("DuplicateChannelWarningDialog", () => {
+  it("renders empty display values using the configured missing label", () => {
+    render(
+      <ManagedSiteChannelDetailView
+        fields={[
+          { label: "Empty text", value: "" },
+          { label: "Empty groups", value: { kind: "groups", values: [] } },
+        ]}
+        missingValue="Unavailable"
+      />,
+    )
+
+    expect(screen.getAllByText("Unavailable")).toHaveLength(2)
+  })
+
   it("shows the replacement match while its native details are pending", async () => {
     const first = toDuplicateChannelWarningDetails({
       ref: matchingResourceRef(101),
@@ -110,7 +125,112 @@ describe("DuplicateChannelWarningDialog", () => {
       open.mockRestore()
     }
   })
+
+  it("uses safe native fields and excludes secret values", async () => {
+    const channel = toDuplicateChannelWarningDetails({
+      ref: matchingResourceRef(102),
+      name: "Native route",
+      type: 1,
+      base_url: "https://fallback.example/v1",
+      models: "fallback-model",
+    })!
+    const registration = managedResourceRegistry.getManagedResourceRegistration(
+      SITE_TYPES.NEW_API,
+      "channel",
+    )!
+    const open = vi.spyOn(registration, "open").mockResolvedValue({
+      get: vi.fn().mockResolvedValue({
+        ref: channel.ref,
+        displayName: channel.name,
+        status: "enabled",
+        fields: [
+          {
+            fieldId: "newApi.baseUrl",
+            kind: "text",
+            value: "https://native.example/v1",
+          },
+          { fieldId: "newApi.models", kind: "list", value: ["native-model"] },
+          { fieldId: "newApi.key", kind: "secret", state: "available" },
+        ],
+        actions: { canUpdate: false, canDelete: false },
+      }),
+      capabilities: {
+        canSearch: true,
+        canCreate: false,
+        canUpdate: false,
+        canDelete: false,
+      },
+      list: vi.fn(),
+      openCreateEditor: vi.fn(),
+      openEditEditor: vi.fn(),
+      delete: vi.fn(),
+    })
+    try {
+      render(
+        <DuplicateChannelWarningDialog
+          isOpen
+          existingChannel={channel}
+          onCancel={vi.fn()}
+          onContinue={vi.fn()}
+        />,
+      )
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "channelDialog:warnings.channelExists.actions.viewDetails",
+        }),
+      )
+      expect(
+        await screen.findByText("https://native.example/v1"),
+      ).toBeInTheDocument()
+      expect(screen.getByText("native-model")).toBeInTheDocument()
+      expect(screen.queryByText("fallback-model")).not.toBeInTheDocument()
+      expect(screen.queryByText("available")).not.toBeInTheDocument()
+    } finally {
+      open.mockRestore()
+    }
+  })
+
+  it("keeps fallback details and reports a native read failure", async () => {
+    const channel = toDuplicateChannelWarningDetails({
+      ref: matchingResourceRef(103),
+      name: "Unavailable route",
+      type: 1,
+      base_url: "https://fallback.example/v1",
+      models: "fallback-model",
+    })!
+    const registration = managedResourceRegistry.getManagedResourceRegistration(
+      SITE_TYPES.NEW_API,
+      "channel",
+    )!
+    const open = vi
+      .spyOn(registration, "open")
+      .mockRejectedValue(new Error("offline"))
+    try {
+      render(
+        <DuplicateChannelWarningDialog
+          isOpen
+          existingChannel={channel}
+          onCancel={vi.fn()}
+          onContinue={vi.fn()}
+        />,
+      )
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "channelDialog:warnings.channelExists.actions.viewDetails",
+        }),
+      )
+      expect(
+        await screen.findByText("https://fallback.example/v1"),
+      ).toBeInTheDocument()
+      expect(await screen.findByRole("status")).toHaveTextContent(
+        "channelDialog:warnings.channelExists.detailsFallback",
+      )
+    } finally {
+      open.mockRestore()
+    }
+  })
   it("uses the owning site's type names and keeps unknown numeric types raw", () => {
+    expect(toDuplicateChannelWarningDetails(null)).toBeNull()
     const doneHubChannel = toDuplicateChannelWarningDetails({
       ref: matchingResourceRef(5, { siteType: SITE_TYPES.DONE_HUB }),
       name: "Gemini route",
@@ -125,9 +245,17 @@ describe("DuplicateChannelWarningDialog", () => {
       base_url: "https://upstream.example/v1",
       models: "",
     })
+    const veloeraChannel = toDuplicateChannelWarningDetails({
+      ref: matchingResourceRef(7, { siteType: "Veloera" }),
+      name: "Veloera route",
+      type: 1,
+      base_url: "https://upstream.example/v1",
+      models: "model",
+    })
 
     expect(doneHubChannel?.type).toBe("Google Gemini")
     expect(unknownChannel?.type).toBe("999")
+    expect(veloeraChannel?.type).toBe("OpenAI")
   })
 
   it("distinguishes empty and non-empty New API model mappings in drawer details", () => {
