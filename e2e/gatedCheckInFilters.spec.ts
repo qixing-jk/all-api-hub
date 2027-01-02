@@ -1,3 +1,5 @@
+import type { Locator } from "@playwright/test"
+
 import {
   AUTO_CHECKIN_METHOD_IDS,
   CHECK_IN_AVAILABILITY_MESSAGE_KEYS,
@@ -27,6 +29,24 @@ import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 type KnownStatus = Extract<CheckInMethodStatus, { outcome: "known" }>
+
+async function expectDetailsToFitViewport(details: Locator) {
+  await expect
+    .poll(() =>
+      details.evaluate((element) => {
+        const bounds = element.getBoundingClientRect()
+        return (
+          bounds.left >= -1 &&
+          bounds.top >= -1 &&
+          bounds.right <= window.innerWidth + 1 &&
+          bounds.bottom <= window.innerHeight + 1 &&
+          element.scrollWidth <= element.clientWidth + 1 &&
+          document.documentElement.scrollWidth <= window.innerWidth + 1
+        )
+      }),
+    )
+    .toBe(true)
+}
 
 function knownCheckIn({
   siteType,
@@ -301,6 +321,7 @@ test("gated and manual-only filters match the five-row sample and remain usable 
     await hanheRow.getByRole("button", { name: "签到详情" }).tap()
     const disclosure = page.getByRole("dialog", { name: "签到详情" })
     await expect(disclosure).toBeVisible()
+    await expectDetailsToFitViewport(disclosure)
     await captureVisualViews({
       page,
       ready: disclosure,
@@ -452,6 +473,13 @@ test("manual-only row keeps distinct, usable status and details actions", async 
     id: "manual-only-details-desktop-light-r1",
   })
   await expect(openCheckInPage).toBeEnabled()
+  await page.keyboard.press("Tab")
+  await expect(disclosure.getByRole("button", { name: "关闭" })).toBeFocused()
+  await page.keyboard.press("Shift+Tab")
+  await expect(details).toBeFocused()
+  await page.keyboard.press("Tab")
+  await page.keyboard.press("Tab")
+  await expect(openCheckInPage).toBeFocused()
   await page.keyboard.press("Escape")
   await expect(disclosure).toBeHidden()
   await expect(statusAction).toBeEnabled()
@@ -467,6 +495,7 @@ test("manual-only row keeps distinct, usable status and details actions", async 
   await expect(row).toBeVisible()
   await details.tap()
   await expect(disclosure).toBeVisible()
+  await expectDetailsToFitViewport(disclosure)
   await captureVisualViews({
     page,
     ready: disclosure,
@@ -591,6 +620,7 @@ test("disabled manual-only and unavailable-reward accounts remain filterable wit
   })
   await manualDetails.tap()
   await expect(manualDialog).toBeVisible()
+  await expectDetailsToFitViewport(manualDialog)
   await captureVisualViews({
     page,
     ready: manualDialog,
@@ -617,6 +647,7 @@ test("disabled manual-only and unavailable-reward accounts remain filterable wit
   await rewardDetails.tap()
   const rewardDialog = page.getByRole("dialog", { name: "签到详情" })
   await expect(rewardDialog).toContainText("奖励受限")
+  await expectDetailsToFitViewport(rewardDialog)
   await expect(rewardDialog).toContainText("当前账号暂时无法领取这项奖励")
   await expect(
     rewardDialog.getByRole("button", { name: "点击打开签到页" }),
@@ -734,6 +765,7 @@ for (const [language, gatedLabel, manualLabel, detailsLabel, shortReason] of [
     const dialog = page.getByRole("dialog", { name: detailsLabel })
     await expect(dialog).toBeVisible()
     await expect(dialog).toContainText(shortReason)
+    await expectDetailsToFitViewport(dialog)
     await captureVisualViews({
       page,
       ready: dialog,

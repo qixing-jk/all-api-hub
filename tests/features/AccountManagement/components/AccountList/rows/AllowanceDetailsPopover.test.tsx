@@ -6,6 +6,44 @@ import { AllowanceDetailsPopover } from "~/features/AccountManagement/components
 import { render } from "~~/tests/test-utils/render"
 
 describe("AllowanceDetailsPopover", () => {
+  it("tabs into interactive details and back to the trigger without moving hover focus", async () => {
+    const user = userEvent.setup()
+    render(
+      <>
+        <AllowanceDetailsPopover label="Check-in details" focusContentOnTab>
+          <button>Open check-in page</button>
+        </AllowanceDetailsPopover>
+        <button>Next account</button>
+      </>,
+    )
+    const trigger = await screen.findByRole("button", {
+      name: "Check-in details",
+    })
+    const nextAccount = screen.getByRole("button", { name: "Next account" })
+    nextAccount.focus()
+    await user.hover(trigger)
+    expect(screen.getByRole("dialog")).toBeVisible()
+    expect(nextAccount).toHaveFocus()
+    await user.unhover(trigger)
+    await user.tab({ shift: true })
+    expect(trigger).toHaveFocus()
+    await user.tab()
+    const close = screen.getByRole("button", { name: "common:actions.close" })
+    expect(close).toHaveFocus()
+    await user.tab({ shift: true })
+    expect(trigger).toHaveFocus()
+    await user.tab()
+    await user.tab()
+    expect(
+      screen.getByRole("button", { name: "Open check-in page" }),
+    ).toHaveFocus()
+    await user.keyboard("{Escape}")
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    expect(trigger).toHaveFocus()
+    await user.tab()
+    expect(nextAccount).toHaveFocus()
+  })
+
   it("returns focus to its trigger when Escape closes the panel from inside", async () => {
     const user = userEvent.setup()
     render(

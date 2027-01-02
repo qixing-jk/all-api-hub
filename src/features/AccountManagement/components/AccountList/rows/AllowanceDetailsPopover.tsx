@@ -14,11 +14,14 @@ export function AllowanceDetailsPopover({
   children,
   trigger,
   triggerClassName,
+  focusContentOnTab = false,
 }: {
   label: string
   children: ReactNode
   trigger?: ReactNode
   triggerClassName?: string
+  /** Route forward Tab into interactive details without changing hover previews. */
+  focusContentOnTab?: boolean
 }) {
   const { t } = useTranslation("common")
   const contentId = useId()
@@ -31,6 +34,10 @@ export function AllowanceDetailsPopover({
   const restoreFocusRef = useRef(false)
   const restoringFocusRef = useRef(false)
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const firstContentButton = () =>
+    contentRef.current?.querySelector<HTMLButtonElement>(
+      "button:not(:disabled)",
+    )
   const clearCloseTimer = () => {
     if (closeTimerRef.current !== null) {
       clearTimeout(closeTimerRef.current)
@@ -108,6 +115,20 @@ export function AllowanceDetailsPopover({
             setOpen(true)
           }}
           onBlur={scheduleClose}
+          onKeyDown={(event) => {
+            if (
+              focusContentOnTab &&
+              open &&
+              event.key === "Tab" &&
+              !event.shiftKey
+            ) {
+              const firstButton = firstContentButton()
+              if (firstButton) {
+                event.preventDefault()
+                firstButton.focus()
+              }
+            }
+          }}
           onClick={() => {
             clearCloseTimer()
             pinnedRef.current = !pinnedRef.current
@@ -131,6 +152,17 @@ export function AllowanceDetailsPopover({
         }}
         onFocusCapture={clearCloseTimer}
         onBlurCapture={scheduleClose}
+        onKeyDown={(event) => {
+          if (
+            focusContentOnTab &&
+            event.key === "Tab" &&
+            event.shiftKey &&
+            document.activeElement === firstContentButton()
+          ) {
+            event.preventDefault()
+            triggerRef.current?.focus()
+          }
+        }}
         onInteractOutside={(event) => {
           // The anchor owns click-to-pin; Radix must not dismiss it before that click.
           if (

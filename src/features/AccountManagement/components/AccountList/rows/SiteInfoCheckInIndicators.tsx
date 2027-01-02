@@ -371,6 +371,7 @@ export function SiteInfoCheckInIndicators({
               label={t("list.site.checkInDetails")}
               trigger={<Info className="size-3.5" aria-hidden="true" />}
               triggerClassName="text-muted-foreground"
+              focusContentOnTab
             >
               <div className="space-y-1.5">
                 <p className="font-medium">{restrictionSummary}</p>
