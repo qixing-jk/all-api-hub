@@ -15,7 +15,7 @@ import { render as renderWithProviders } from "~~/tests/test-utils/render"
 
 it("guides unauthorized-client model-list failures to client simulation", async () => {
   const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
-  render(
+  renderWithProviders(
     <I18nextProvider i18n={i18n}>
       <ModelsProbeResult
         result={{
@@ -35,7 +35,7 @@ it("guides unauthorized-client model-list failures to client simulation", async 
     </I18nextProvider>,
   )
 
-  const alert = screen.getByRole("alert")
+  const alert = await screen.findByRole("alert")
   expect(alert).toHaveTextContent(
     "The site rejected the current client identity for model listing.",
   )

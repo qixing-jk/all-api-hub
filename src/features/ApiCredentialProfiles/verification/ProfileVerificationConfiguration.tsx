@@ -139,7 +139,7 @@ export function ProfileVerificationConfiguration({
     modelId,
     modelSwitch,
     ids: feedbackIds,
-    choices: modelOptions,
+    choices: feedbackIds,
     incomplete: feedbackIncomplete,
     loading: feedbackLoading,
     failed: !!feedbackError,
