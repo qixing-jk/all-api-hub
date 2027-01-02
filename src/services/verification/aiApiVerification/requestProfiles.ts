@@ -271,7 +271,8 @@ export function omitOpenCodeConversationHeaders(
     Object.entries(requestHeaders ?? {}).filter(
       ([name]) =>
         name.toLowerCase() !== "x-opencode-session" &&
-        name.toLowerCase() !== "user-agent",
+        (name.toLowerCase() !== "user-agent" ||
+          requestHeaders?.[name] !== OPENCODE_PRODUCT_USER_AGENT),
     ),
   )
 }

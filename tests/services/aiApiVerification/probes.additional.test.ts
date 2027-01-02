@@ -151,6 +151,32 @@ describe("AI API verification probes", () => {
       )
     })
 
+    it("keeps a custom User-Agent during OpenCode model discovery", async () => {
+      mocks.discoverOpenAICompatibleModels.mockResolvedValueOnce({
+        models: [{ id: "test-model" }],
+        resolvedBaseUrl: "https://opencode.ai/zen/v1",
+      })
+      const { runModelsProbe } =
+        await import("~/services/verification/aiApiVerification/probes/modelsProbe")
+
+      await runModelsProbe({
+        apiType: "openai-compatible",
+        baseUrl: "https://opencode.ai/zen/v1",
+        apiKey: "synthetic-key",
+        requestProfile: "opencode",
+        requestHeaders: {
+          "x-opencode-session": "generated-session",
+          "user-agent": "Custom-Gateway-UA/1.0",
+        },
+      })
+
+      expect(mocks.discoverOpenAICompatibleModels).toHaveBeenCalledWith(
+        expect.objectContaining({
+          requestHeaders: { "user-agent": "Custom-Gateway-UA/1.0" },
+        }),
+      )
+    })
+
     it("returns every discovered model and endpoint fallback metadata", async () => {
       const ids = Array.from({ length: 25 }, (_, index) => `model-${index}`)
       mocks.discoverOpenAICompatibleModels.mockResolvedValueOnce({

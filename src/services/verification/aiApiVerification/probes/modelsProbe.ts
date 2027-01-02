@@ -16,6 +16,7 @@ import {
   type ModelsProbeOutput,
 } from "../modelsProbeOutput"
 import { nowMs, okLatency } from "../probeTiming"
+import { omitOpenCodeConversationHeaders } from "../requestProfiles"
 import type {
   ApiVerificationApiType,
   ApiVerificationProbeResult,
@@ -82,13 +83,10 @@ export async function runModelsProbe(
       apiKey: params.apiKey,
       requestHeaders:
         params.requestProfile === API_VERIFICATION_REQUEST_PROFILES.OpenCode
-          ? Object.fromEntries(
-              Object.entries(params.requestHeaders ?? {}).filter(
-                ([name]) =>
-                  name.toLowerCase() !== "x-opencode-session" &&
-                  name.toLowerCase() !== "user-agent",
-              ),
-            )
+          ? (omitOpenCodeConversationHeaders(
+              params.requestProfile,
+              params.requestHeaders,
+            ) ?? {})
           : params.requestHeaders,
       abortSignal: params.abortSignal,
     }

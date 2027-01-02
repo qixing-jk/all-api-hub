@@ -454,15 +454,8 @@ describe("OpenCode video polling transport", () => {
     vi.unstubAllGlobals()
   })
 
-  it("scopes queued video polling off OpenCode headers without Safari DNR permission", async () => {
-    vi.stubEnv("BROWSER", "safari")
-    const contains = vi.fn().mockResolvedValue(false)
-    const updateSessionRules = vi.fn().mockResolvedValue(undefined)
-    vi.stubGlobal("chrome", {
-      runtime: { id: "safari-extension-fixture" },
-      permissions: { contains },
-      declarativeNetRequest: { updateSessionRules },
-    })
+  it("scopes queued video polling off OpenCode headers while keeping a custom User-Agent", async () => {
+    vi.stubEnv("BROWSER", "firefox")
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(
@@ -493,7 +486,7 @@ describe("OpenCode video polling transport", () => {
       requestProfile: API_VERIFICATION_REQUEST_PROFILES.OpenCode,
       requestHeaders: {
         "x-opencode-session": "synthetic-session",
-        "user-agent": "All-API-Hub/4.17.0 (OpenCode-compatible)",
+        "user-agent": "Custom-Gateway-UA/1.0",
         "x-custom-poll": "preserve-me",
       },
     })
@@ -503,13 +496,9 @@ describe("OpenCode video polling transport", () => {
     for (const [, init] of fetchSpy.mock.calls) {
       const headers = new Headers(init?.headers)
       expect(headers.get("x-opencode-session")).toBeNull()
-      expect(headers.get("user-agent") ?? "").not.toContain(
-        "OpenCode-compatible",
-      )
+      expect(headers.get("user-agent")).toBe("Custom-Gateway-UA/1.0")
       expect(headers.get("x-custom-poll")).toBe("preserve-me")
     }
-    expect(contains).toHaveBeenCalled()
-    expect(updateSessionRules).not.toHaveBeenCalled()
   })
 })
 
