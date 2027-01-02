@@ -322,6 +322,48 @@ describe("SearchableSelect", () => {
     expect(screen.queryByRole("status")).not.toBeInTheDocument()
   })
 
+  it("keeps failed fetch details and recovery actions visible while closed", async () => {
+    const onRetry = vi.fn()
+    const props = {
+      options: [{ value: "saved", label: "Saved model" }],
+      value: "saved",
+      onChange: vi.fn(),
+      allowCustomValue: true,
+      showFetchFailureWhenClosed: true,
+      onRetryFetch: onRetry,
+      fetchResult: {
+        status: SELECT_FETCH_STATUSES.Error,
+        message: "Invalid token (request id: example-123)",
+      } as const,
+    }
+    const { rerender } = render(<SearchableSelect {...props} />)
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Invalid token (request id: example-123)",
+    )
+    expect(
+      screen.getByText("ui:searchableSelect.manualInputHint"),
+    ).toBeVisible()
+    fireEvent.click(
+      screen.getByRole("button", { name: "common:actions.retry" }),
+    )
+    expect(onRetry).toHaveBeenCalledOnce()
+
+    rerender(
+      <SearchableSelect
+        {...props}
+        fetchResult={{ status: SELECT_FETCH_STATUSES.Success, count: 2 }}
+      />,
+    )
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    expect(
+      screen.queryByText("ui:searchableSelect.manualInputHint"),
+    ).not.toBeInTheDocument()
+
+    rerender(<SearchableSelect {...props} loading />)
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+  })
+
   it("keeps the selected label and custom entry available while options load", async () => {
     const onChange = vi.fn()
     const props = {

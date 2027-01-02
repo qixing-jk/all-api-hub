@@ -67,12 +67,14 @@ export function SelectFetchFeedback({
   onRetry,
   retryDisabled,
   allowCustomValue,
+  inline = false,
 }: {
   loading: boolean
   result: SelectFetchResult | null
   onRetry?: () => void
   retryDisabled?: boolean
   allowCustomValue?: boolean
+  inline?: boolean
 }) {
   const { t } = useTranslation(["ui", "common"])
   if (!loading && !result) return null
@@ -90,7 +92,13 @@ export function SelectFetchFeedback({
     (message.length > MAX_INLINE_DIAGNOSTIC_LENGTH || message.includes("\n")),
   )
   return (
-    <div className="shrink-0 border-t border-border-subtle px-3 py-1 text-xs leading-relaxed">
+    <div
+      className={
+        inline
+          ? "shrink-0 py-1 text-xs leading-relaxed"
+          : "shrink-0 border-t border-border-subtle px-3 py-1 text-xs leading-relaxed"
+      }
+    >
       <p
         role={failed ? "alert" : "status"}
         className={

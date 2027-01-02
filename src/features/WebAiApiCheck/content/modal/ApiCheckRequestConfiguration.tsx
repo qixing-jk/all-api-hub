@@ -96,6 +96,7 @@ export function ApiCheckRequestConfiguration({
     loading: view.isFetchingModels,
     failed: !!view.fetchModelsError,
     fetched: view.fetchedModelCount !== null,
+    hideStatus: !!view.fetchModelsError,
     disabled: !view.canClose,
     onChange: actions.setModelId,
     onRetry: actions.fetchModels,
@@ -216,6 +217,9 @@ export function ApiCheckRequestConfiguration({
               portalContainer={view.popoverPortalContainer ?? undefined}
               placeholder="gpt-4o-mini"
               loading={view.isFetchingModels}
+              showFetchFailureWhenClosed
+              onRetryFetch={actions.fetchModels}
+              retryFetchDisabled={!view.canFetchModels}
               fetchResult={getSelectFetchResult(
                 view.fetchModelsError,
                 view.fetchedModelCount,

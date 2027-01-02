@@ -1,6 +1,6 @@
 import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
-import type { Locator, Page } from "@playwright/test"
+import type { BrowserContext, Locator, Page } from "@playwright/test"
 
 import { OPTIONS_PAGE_PATH, POPUP_PAGE_PATH } from "~/constants/extensionPages"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
@@ -167,6 +167,259 @@ test("web batch Stop remains clickable after credentials are cleared", async ({
   await expect(stop).toHaveCSS("pointer-events", "auto")
   await stop.click()
   await expect(modal).toContainText(enApiCheck.modal.messages.testStopped)
+})
+
+async function runWebModelFetchFailureRecovery({
+  context,
+  extensionDir,
+  page,
+  failWhileOpen,
+}: {
+  context: BrowserContext
+  extensionDir: string
+  page: Page
+  failWhileOpen: boolean
+}) {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const requestId = "202701020922044492906798268d9d65a3J1UO"
+  const eventOrder = failWhileOpen ? "fail-while-open" : "fail-after-close"
+  const firstRequestStarted = createDeferred<void>()
+  const firstResponseRelease = createDeferred<void>()
+  let fetchCount = 0
+  await context.route(`${API_BASE_URL}/v1/models`, async (route) => {
+    fetchCount += 1
+    if (fetchCount === 1) {
+      firstRequestStarted.resolve()
+      await firstResponseRelease.promise
+    }
+    if (fetchCount < 3) {
+      await route.fulfill({
+        status: 401,
+        json: {
+          error: { message: `Invalid token (request id: ${requestId})` },
+        },
+      })
+      return
+    }
+    await route.fulfill({
+      json: {
+        success: true,
+        message: "ok",
+        data: [{ id: "gpt-4o-mini" }, { id: "recovered-model" }],
+      },
+    })
+  })
+  const { modal } = await openApiCheckModalFromCopiedCredentials(page)
+  const model = modal.getByRole("combobox", { name: "Model ID", exact: true })
+  const closedFailure = modal
+    .getByTestId("verification-config")
+    .getByRole("alert")
+    .filter({ hasText: requestId })
+  const capture = (id: string) =>
+    captureVisualViews({
+      page,
+      ready: modal,
+      captureTarget: modal,
+      id,
+      extensionDir,
+    })
+
+  await firstRequestStarted.promise
+  await expect(model).toContainText("gpt-4o-mini")
+  await expect(model).toHaveAttribute("aria-busy", "true")
+  if (failWhileOpen) {
+    await model.click()
+    await expect(model).toHaveAttribute("aria-expanded", "true")
+    firstResponseRelease.resolve()
+    await expect(modal.getByText(/Invalid token \(request id:/)).toBeVisible()
+    await capture(`web-model-fetch-${eventOrder}-open-at-response-failure`)
+    await modal.getByPlaceholder("Search...").press("Escape")
+  } else {
+    await expect(model).toHaveAttribute("aria-expanded", "false")
+    await model.click()
+    await expect(model).toHaveAttribute("aria-expanded", "true")
+    await modal.getByPlaceholder("Search...").press("Escape")
+    await expect(model).toHaveAttribute("aria-expanded", "false")
+    firstResponseRelease.resolve()
+  }
+  await expect(model).toContainText("gpt-4o-mini")
+  await capture(`web-model-fetch-${eventOrder}-closed-failure`)
+  const failureVisibleWhileClosed = await closedFailure.isVisible()
+  const closedRetry = modal.getByRole("button", {
+    name: "Retry",
+    exact: true,
+  })
+  await expect(closedFailure).toContainText("Invalid token")
+  await expect(
+    modal.getByText("You can enter a model ID directly.", { exact: true }),
+  ).toBeVisible()
+  await expect(closedRetry).toBeVisible()
+  await closedRetry.click()
+  await expect.poll(() => fetchCount).toBe(2)
+  await expect(closedFailure).toBeVisible()
+  await capture(`web-model-fetch-${eventOrder}-closed-retry-failed`)
+
+  await model.click()
+  await expect(model).toHaveAttribute("aria-expanded", "true")
+  await capture(`web-model-fetch-${eventOrder}-open-failure`)
+  const fetchModels = modal.getByRole("button", {
+    name: "Fetch models",
+    exact: true,
+  })
+  await expect(fetchModels).toBeVisible()
+  await expect(modal.getByText(/Invalid token \(request id:/)).toBeVisible()
+  await expect(
+    modal.getByText("You can enter a model ID directly.", { exact: true }),
+  ).toBeVisible()
+
+  await modal.getByPlaceholder("Search...").fill("manually-entered-model")
+  await modal
+    .getByRole("option", { name: 'Use "manually-entered-model"', exact: true })
+    .click()
+  await expect(model).toContainText("manually-entered-model")
+  await expect(closedRetry).toBeVisible()
+  await capture(`web-model-fetch-${eventOrder}-closed-manual-entry`)
+
+  await closedRetry.click()
+  await expect.poll(() => fetchCount).toBe(3)
+  await expect(model.getByLabel("Fetched 2 models.")).toBeVisible()
+  await expect(model).toContainText("manually-entered-model")
+  await model.click()
+  await fetchModels.click()
+  await expect.poll(() => fetchCount).toBe(4)
+  await expect(
+    modal.getByRole("option", { name: "recovered-model" }),
+  ).toBeVisible()
+  await modal.getByRole("option", { name: "recovered-model" }).click()
+  await expect(model).toContainText("recovered-model")
+  await expect(closedFailure).toHaveCount(0)
+  await capture(`web-model-fetch-${eventOrder}-recovered-closed`)
+  expect(failureVisibleWhileClosed).toBe(true)
+}
+
+test("web model fetch failure stays visible when the request fails after closing the picker", async ({
+  context,
+  extensionDir,
+  page,
+}) => {
+  await runWebModelFetchFailureRecovery({
+    context,
+    extensionDir,
+    page,
+    failWhileOpen: false,
+  })
+})
+
+test("web model fetch failure stays visible when the request fails while the picker is open", async ({
+  context,
+  extensionDir,
+  page,
+}) => {
+  await runWebModelFetchFailureRecovery({
+    context,
+    extensionDir,
+    page,
+    failWhileOpen: true,
+  })
+})
+
+test("web model fetch failure preserves the remembered model recovery action", async ({
+  context,
+  extensionDir,
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await context.route(`${API_BASE_URL}/v1/models*`, (route) =>
+    route.fulfill({
+      status: 401,
+      json: {
+        error: { message: "Invalid token (request id: remembered-401)" },
+      },
+    }),
+  )
+  const { modal, contentHost } =
+    await openApiCheckModalFromCopiedCredentials(page)
+  const config = modal.getByTestId("verification-config")
+  const model = modal.getByRole("combobox", { name: "Model ID", exact: true })
+  const protocol = modal.getByRole("combobox", {
+    name: "API type",
+    exact: true,
+  })
+  await expect(model).toContainText("gpt-4o-mini")
+  await context.route(`${API_BASE_URL}/v1/models*`, (route) =>
+    route.fulfill({
+      status: 401,
+      json: {
+        error: { message: "Invalid token (request id: remembered-401)" },
+      },
+    }),
+  )
+  await model.click()
+  await contentHost
+    .getByRole("button", { name: "Fetch models", exact: true })
+    .click()
+  await contentHost
+    .getByPlaceholder("Search...", { exact: true })
+    .press("Escape")
+  await expect(config.getByRole("alert")).toContainText("remembered-401")
+  await model.click()
+  await contentHost
+    .getByPlaceholder("Search...", { exact: true })
+    .fill("previous-openai-model")
+  await contentHost
+    .getByRole("option", { name: 'Use "previous-openai-model"', exact: true })
+    .click()
+  await protocol.click()
+  await contentHost
+    .getByRole("option", { name: "Anthropic", exact: true })
+    .click()
+  await expect(config.getByRole("alert")).toContainText("remembered-401")
+  await model.click()
+  await contentHost
+    .getByPlaceholder("Search...", { exact: true })
+    .fill("claude-manual")
+  await contentHost
+    .getByRole("option", { name: 'Use "claude-manual"', exact: true })
+    .click()
+  await protocol.click()
+  await contentHost
+    .getByRole("option", { name: "OpenAI-compatible", exact: true })
+    .click()
+  await expect(model).toContainText("claude-manual")
+  await expect(config.getByRole("alert")).toContainText("remembered-401")
+  await captureVisualViews({
+    page,
+    ready: modal,
+    captureTarget: modal,
+    id: "web-model-fetch-remembered-failure",
+    extensionDir,
+  })
+  await expect(
+    config.getByRole("button", {
+      name: "previous-openai-model",
+      exact: true,
+    }),
+  ).toBeVisible()
+  await config
+    .getByRole("button", { name: "previous-openai-model", exact: true })
+    .click()
+  await expect(model).toContainText("previous-openai-model")
+  await expect(
+    config.getByRole("button", {
+      name: "previous-openai-model",
+      exact: true,
+    }),
+  ).toHaveCount(0)
+  await expect(config.getByRole("alert")).toContainText("remembered-401")
+  await captureVisualViews({
+    page,
+    ready: modal,
+    captureTarget: modal,
+    id: "web-model-fetch-remembered-restored",
+    extensionDir,
+  })
 })
 
 test("web context test keeps Stop accessible with the mobile list collapsed", async ({
