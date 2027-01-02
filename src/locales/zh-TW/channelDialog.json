@@ -64,11 +64,28 @@
   "warnings": {
     "channelExists": {
       "actions": {
-        "continue": "繼續新增"
+        "backToConfirmation": "返回確認",
+        "continue": "繼續新增",
+        "openGateway": "在網關中打開",
+        "viewDetails": "查看詳情"
       },
-      "description": "管理站點中已存在渠道 {{channelName}}。你仍可以繼續建立新渠道，但可能會造成重複路由。是否繼續？",
-      "title": "渠道已存在",
-      "warningTitle": "可能存在重複渠道"
+      "detailsDescription": "管理站點中的唯讀渠道詳情",
+      "detailsFallback": "無法讀取完整詳情。現在顯示查重時取得的資訊。",
+      "groupLabel": "群組",
+      "idLabel": "渠道 ID",
+      "matchedLabel": "匹配到的渠道",
+      "modelMappingDirection": "來源模型 {{source}} 對應至目標模型 {{target}}",
+      "modelMappingLabel": "模型映射",
+      "modelsLabel_one": "現有模型（{{count}} 個）",
+      "modelsLabel_other": "現有模型（{{count}} 個）",
+      "priorityLabel": "優先級",
+      "secretHint": "這裡不會展示 API key 或其他密鑰。",
+      "statusLabel": "狀態代碼",
+      "subtitle": "管理站點中已有相符的渠道。繼續新增可能造成重複路由。",
+      "title": "可能存在重複渠道",
+      "typeLabel": "渠道類型",
+      "upstreamLabel": "上游地址",
+      "weightLabel": "權重"
     },
     "exactDuplicate": {
       "description": "已確認管理站點中存在重複候選渠道 {{channelName}}。如需避免重複，請先調整名稱、模型或 key；若確認仍要保留重複渠道，也可以繼續建立。",

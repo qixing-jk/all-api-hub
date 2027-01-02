@@ -1,7 +1,11 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
+import { SITE_TYPES } from "~/constants/siteType"
 import { DuplicateChannelWarningDialog } from "~/features/ManagedSiteChannels/editor/ChannelDialog/components/DuplicateChannelWarningDialog"
+import { toDuplicateChannelWarningDetails } from "~/features/ManagedSiteChannels/editor/ChannelDialog/context/ChannelDialogContext"
+import { toManagedResourceMatchCandidate } from "~/services/apiAdapters/managedResources/shared/matchingInputs"
+import { matchingResourceRef } from "~~/tests/test-utils/managedResourceMatching"
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -11,6 +15,140 @@ vi.mock("react-i18next", () => ({
 }))
 
 describe("DuplicateChannelWarningDialog", () => {
+  it("uses the owning site's type names and keeps unknown numeric types raw", () => {
+    const doneHubChannel = toDuplicateChannelWarningDetails({
+      ref: matchingResourceRef(5, { siteType: SITE_TYPES.DONE_HUB }),
+      name: "Gemini route",
+      type: 25,
+      base_url: "https://upstream.example/v1",
+      models: "gemini-2.5",
+    })
+    const unknownChannel = toDuplicateChannelWarningDetails({
+      ref: matchingResourceRef(6, { siteType: SITE_TYPES.DONE_HUB }),
+      name: "Future route",
+      type: 999,
+      base_url: "https://upstream.example/v1",
+      models: "",
+    })
+
+    expect(doneHubChannel?.type).toBe("Google Gemini")
+    expect(unknownChannel?.type).toBe("999")
+  })
+
+  it("distinguishes empty and non-empty New API model mappings in drawer details", () => {
+    const channel = {
+      id: 7,
+      name: "Mapped route",
+      type: 1,
+      base_url: "https://upstream.example/v1",
+      models: "gpt-4",
+      key: "secret-value",
+      param_override: { api_key: "override-secret" },
+      header_override: { Authorization: "header-secret" },
+    }
+    const target = {
+      siteType: SITE_TYPES.NEW_API,
+      config: { baseUrl: "https://managed.example" },
+    }
+    const emptyCandidate = toManagedResourceMatchCandidate(
+      { ...channel, model_mapping: "{}" },
+      target,
+    )
+    const mappedCandidate = toManagedResourceMatchCandidate(
+      { ...channel, model_mapping: '{"gpt-4":"gpt-4-mini"}' },
+      target,
+    )
+    const emptyMapping = toDuplicateChannelWarningDetails(emptyCandidate)
+    const mappedChannel = toDuplicateChannelWarningDetails(mappedCandidate)
+
+    expect(emptyCandidate).not.toEqual(mappedCandidate)
+    expect(mappedCandidate).not.toHaveProperty("param_override")
+    expect(mappedCandidate).not.toHaveProperty("header_override")
+    expect(emptyMapping?.modelMapping).toEqual([])
+    expect(mappedChannel?.modelMapping).toEqual([
+      { source: "gpt-4", target: "gpt-4-mini" },
+    ])
+    expect(emptyMapping).not.toEqual(mappedChannel)
+    expect(mappedChannel).not.toHaveProperty("key")
+    expect(mappedChannel).not.toHaveProperty("model_mapping")
+  })
+
+  it.each([undefined, "{}", "{invalid", "[]", "null", '"model-a"'])(
+    "keeps existing details without a mapping row for %s",
+    (model_mapping) => {
+      const details = toDuplicateChannelWarningDetails({
+        ref: matchingResourceRef(7),
+        name: "Mapped route",
+        type: 1,
+        base_url: "https://upstream.example/v1",
+        models: "gpt-4",
+        model_mapping,
+      })
+      render(
+        <DuplicateChannelWarningDialog
+          isOpen
+          existingChannel={details}
+          onCancel={vi.fn()}
+          onContinue={vi.fn()}
+        />,
+      )
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "channelDialog:warnings.channelExists.actions.viewDetails",
+        }),
+      )
+
+      expect(screen.getByText("OpenAI")).toBeInTheDocument()
+      expect(
+        screen.getByText("https://upstream.example/v1"),
+      ).toBeInTheDocument()
+      expect(
+        screen.queryByText(
+          "channelDialog:warnings.channelExists.modelMappingLabel",
+        ),
+      ).not.toBeInTheDocument()
+    },
+  )
+
+  it("omits malformed mappings and mappings from other site types", () => {
+    const channel = {
+      name: "Mapped route",
+      type: 1,
+      base_url: "https://upstream.example/v1",
+      models: "gpt-4",
+      model_mapping: '{"gpt-4":4," ":"remote","gpt-4o":" "}',
+    }
+
+    expect(
+      toDuplicateChannelWarningDetails({
+        ...channel,
+        ref: matchingResourceRef(7),
+      })?.modelMapping,
+    ).toEqual([])
+    expect(
+      toDuplicateChannelWarningDetails({
+        ...channel,
+        model_mapping:
+          '{"gpt-4":"gpt-4-mini","invalid":{"key":"nested-secret"}}',
+        ref: matchingResourceRef(7),
+      })?.modelMapping,
+    ).toEqual([{ source: "gpt-4", target: "gpt-4-mini" }])
+    expect(
+      toDuplicateChannelWarningDetails({
+        ...channel,
+        model_mapping: "{invalid",
+        ref: matchingResourceRef(8),
+      })?.modelMapping,
+    ).toEqual([])
+    expect(
+      toDuplicateChannelWarningDetails({
+        ...channel,
+        model_mapping: '{"gpt-4":"gpt-4-mini"}',
+        ref: matchingResourceRef(9, { siteType: SITE_TYPES.DONE_HUB }),
+      })?.modelMapping,
+    ).toEqual([])
+  })
+
   it("renders the existing channel name and triggers both footer actions", () => {
     const onCancel = vi.fn()
     const onContinue = vi.fn()
@@ -24,16 +162,7 @@ describe("DuplicateChannelWarningDialog", () => {
       />,
     )
 
-    expect(
-      screen.getByText(
-        JSON.stringify({
-          key: "channelDialog:warnings.channelExists.description",
-          options: {
-            channelName: "Primary Route",
-          },
-        }),
-      ),
-    ).toBeInTheDocument()
+    expect(screen.getByText("Primary Route")).toBeInTheDocument()
 
     fireEvent.click(
       screen.getByRole("button", {
@@ -61,14 +190,101 @@ describe("DuplicateChannelWarningDialog", () => {
     )
 
     expect(
+      screen.getByText("channelDialog:warnings.channelExists.subtitle"),
+    ).toBeInTheDocument()
+  })
+
+  it("opens read-only details with a gateway link and never renders the secret", async () => {
+    const onCancel = vi.fn()
+    const onContinue = vi.fn()
+    render(
+      <DuplicateChannelWarningDialog
+        isOpen
+        existingChannelName="Primary Route"
+        existingChannel={{
+          ref: matchingResourceRef(101),
+          id: "101",
+          name: "Primary Route",
+          type: "OpenAI",
+          baseUrl: "https://upstream.example/v1",
+          models: ["gpt-4.1", "gpt-4.1-mini"],
+          modelMapping: [{ source: "gpt-4.1", target: "upstream-gpt-4.1" }],
+          group: ["default", "example"],
+          status: "1",
+          priority: 3,
+          weight: 2,
+        }}
+        consoleUrl="https://gateway.example/channels"
+        onCancel={onCancel}
+        onContinue={onContinue}
+      />,
+    )
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    const detailsButton = screen.getByRole("button", {
+      name: "channelDialog:warnings.channelExists.actions.viewDetails",
+    })
+    expect(detailsButton).toHaveAttribute("aria-haspopup", "dialog")
+    expect(detailsButton).toHaveTextContent("Primary Route")
+    expect(detailsButton).toHaveTextContent("#101")
+    fireEvent.click(detailsButton)
+
+    expect(
+      await screen.findByText(
+        "channelDialog:warnings.channelExists.detailsDescription",
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByText("101")).toBeInTheDocument()
+    expect(screen.getByText("OpenAI")).toBeInTheDocument()
+    expect(screen.getByText("default, example")).toBeInTheDocument()
+    expect(screen.getByText("1")).toBeInTheDocument()
+    expect(screen.getByText("3")).toBeInTheDocument()
+    expect(screen.getByText("2")).toBeInTheDocument()
+    expect(
       screen.getByText(
-        JSON.stringify({
-          key: "channelDialog:warnings.channelExists.description",
+        "channelDialog:warnings.channelExists.modelMappingLabel",
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getAllByText("gpt-4.1", { exact: true })).toHaveLength(2)
+    expect(screen.getByText("upstream-gpt-4.1")).toBeInTheDocument()
+    expect(
+      screen.getByRole("listitem", {
+        name: JSON.stringify({
+          key: "channelDialog:warnings.channelExists.modelMappingDirection",
           options: {
-            channelName: "",
+            source: "gpt-4.1",
+            target: "upstream-gpt-4.1",
           },
         }),
-      ),
+      }),
+    ).toBeInTheDocument()
+    expect(screen.getByText("→", { exact: true })).toBeInTheDocument()
+    expect(screen.getByText("https://upstream.example/v1")).toBeInTheDocument()
+    expect(screen.getByText("gpt-4.1-mini")).toBeInTheDocument()
+    expect(
+      screen.getByRole("link", {
+        name: "channelDialog:warnings.channelExists.actions.openGateway",
+      }),
+    ).toHaveAttribute("href", "https://gateway.example/channels")
+    expect(screen.queryByText("secret-value")).not.toBeInTheDocument()
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "channelDialog:warnings.channelExists.actions.backToConfirmation",
+      }),
+    )
+    await waitFor(() =>
+      expect(
+        screen.queryByText(
+          "channelDialog:warnings.channelExists.detailsDescription",
+        ),
+      ).not.toBeInTheDocument(),
+    )
+    expect(onCancel).not.toHaveBeenCalled()
+    expect(onContinue).not.toHaveBeenCalled()
+    expect(
+      screen.getByRole("button", {
+        name: "channelDialog:warnings.channelExists.actions.continue",
+      }),
     ).toBeInTheDocument()
   })
 })

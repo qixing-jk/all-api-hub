@@ -6,13 +6,18 @@ import { useChannelDialogContext } from "~/features/ManagedSiteChannels/editor/C
  * through `useChannelDialog` helpers.
  */
 export function DuplicateChannelWarningDialogContainer() {
-  const { duplicateChannelWarning, resolveDuplicateChannelWarning } =
-    useChannelDialogContext()
+  const {
+    duplicateChannelWarning,
+    duplicateChannelWarningDetails,
+    resolveDuplicateChannelWarning,
+  } = useChannelDialogContext()
 
   return (
     <DuplicateChannelWarningDialog
       isOpen={duplicateChannelWarning.isOpen}
       existingChannelName={duplicateChannelWarning.existingChannelName}
+      existingChannel={duplicateChannelWarningDetails.existingChannel}
+      consoleUrl={duplicateChannelWarningDetails.consoleUrl}
       onCancel={() => resolveDuplicateChannelWarning(false)}
       onContinue={() => resolveDuplicateChannelWarning(true)}
     />

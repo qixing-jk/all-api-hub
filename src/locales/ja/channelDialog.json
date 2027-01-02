@@ -64,11 +64,28 @@
   "warnings": {
     "channelExists": {
       "actions": {
-        "continue": "続行"
+        "backToConfirmation": "確認に戻る",
+        "continue": "続行",
+        "openGateway": "ゲートウェイで開く",
+        "viewDetails": "詳細を表示"
       },
-      "description": "管理対象サイトにはすでに {{channelName}} という名前のチャネルがあります。別のチャネルを作成することはできますが、重複したルーティングが発生する可能性があります。このまま続行しますか？",
-      "title": "チャネルはすでに存在します",
-      "warningTitle": "重複の可能性があります"
+      "detailsDescription": "管理サイトにある読み取り専用のチャネル詳細",
+      "detailsFallback": "詳細をすべて取得できませんでした。重複チェック時の情報を表示しています。",
+      "groupLabel": "グループ",
+      "idLabel": "チャネル ID",
+      "matchedLabel": "一致したチャネル",
+      "modelMappingDirection": "元のモデル{{source}}は対象モデル{{target}}にマッピングされます",
+      "modelMappingLabel": "モデルマッピング",
+      "modelsLabel_one": "既存モデル {{count}} 件",
+      "modelsLabel_other": "既存モデル {{count}} 件",
+      "priorityLabel": "優先度",
+      "secretHint": "API キーなどの秘密情報はここに表示しません。",
+      "statusLabel": "ステータスコード",
+      "subtitle": "管理サイトに一致するチャネルがすでにあります。追加を続けると、ルーティングが重複する可能性があります。",
+      "title": "重複の可能性があります",
+      "typeLabel": "チャネル種別",
+      "upstreamLabel": "上流アドレス",
+      "weightLabel": "重み"
     },
     "exactDuplicate": {
       "description": "管理対象サイトに重複候補チャネル {{channelName}} が存在することが確認されました。重複を避けたい場合は保存前に名前、モデル、キーを調整してください。重複したままでも作成を続けることはできます。",

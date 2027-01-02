@@ -787,6 +787,18 @@ describe("useChannelDialog", () => {
         isOpen: true,
         existingChannelName: "Resource duplicate channel",
       })
+      expect(
+        result.current.context.duplicateChannelWarningDetails.existingChannel,
+      ).toMatchObject({
+        id: "81",
+        name: "Resource duplicate channel",
+        baseUrl: "https://upstream.example.com",
+        models: ["gpt-4"],
+        type: "OpenAI",
+      })
+      expect(
+        result.current.context.duplicateChannelWarningDetails.consoleUrl,
+      ).toBe("https://managed.example.com/channels")
     })
 
     await act(async () => {
@@ -796,6 +808,9 @@ describe("useChannelDialog", () => {
 
     expect(mockService.matching.search).toHaveBeenCalled()
     expect(result.current.context.state.isOpen).toBe(false)
+    expect(
+      result.current.context.duplicateChannelWarningDetails.existingChannel,
+    ).toBeNull()
   })
 
   it("does not open an editor when cancelled during model prefill after accepting a duplicate", async () => {

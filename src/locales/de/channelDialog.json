@@ -64,11 +64,28 @@
   "warnings": {
     "channelExists": {
       "actions": {
-        "continue": "Weiter"
+        "backToConfirmation": "Zurück zur Bestätigung",
+        "continue": "Weiter",
+        "openGateway": "Im Gateway öffnen",
+        "viewDetails": "Details ansehen"
       },
-      "description": "Ein Kanal mit dem Namen {{channelName}} ist bereits auf Ihrer verwalteten Website vorhanden. Sie können immer noch einen weiteren Kanal erstellen, es kann jedoch zu doppeltem Routing kommen. Trotzdem weitermachen?",
-      "title": "Kanal existiert bereits",
-      "warningTitle": "Mögliches Duplikat"
+      "detailsDescription": "Nur lesbare Kanaldetails aus der verwalteten Website",
+      "detailsFallback": "Vollständige Details sind nicht verfügbar. Die Informationen stammen aus der Duplikatprüfung.",
+      "groupLabel": "Gruppen",
+      "idLabel": "Kanal-ID",
+      "matchedLabel": "Passender Kanal",
+      "modelMappingDirection": "Quellmodell {{source}} wird dem Zielmodell {{target}} zugeordnet",
+      "modelMappingLabel": "Modellzuordnung",
+      "modelsLabel_one": "{{count}} vorhandenes Modell",
+      "modelsLabel_other": "{{count}} vorhandene Modelle",
+      "priorityLabel": "Priorität",
+      "secretHint": "API-Schlüssel und andere Geheimnisse werden hier nicht angezeigt.",
+      "statusLabel": "Statuscode",
+      "subtitle": "Auf der verwalteten Website gibt es bereits einen passenden Kanal. Ein weiterer Kanal kann zu doppeltem Routing führen.",
+      "title": "Mögliches Duplikat",
+      "typeLabel": "Kanaltyp",
+      "upstreamLabel": "Upstream-Adresse",
+      "weightLabel": "Gewichtung"
     },
     "exactDuplicate": {
       "description": "Ein doppelter Kandidatenkanal {{channelName}} wurde jetzt auf der verwalteten Website bestätigt. Wenn Sie Duplikate vermeiden möchten, passen Sie den Namen, die Modelle oder den Schlüssel vor dem Speichern an. Andernfalls können Sie weiterhin mit der Erstellung des Kanals fortfahren.",

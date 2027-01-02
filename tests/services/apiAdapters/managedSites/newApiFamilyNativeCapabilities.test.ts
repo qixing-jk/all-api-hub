@@ -89,6 +89,10 @@ const nativeCandidate = {
   base_url: "https://upstream.example",
   key: "********",
   models: "model-a,model-b",
+  group: channel.group,
+  status: channel.status,
+  priority: channel.priority,
+  weight: channel.weight,
 }
 
 const { id: resourceId, ...candidateFacts } = nativeCandidate
@@ -279,6 +283,9 @@ describe("New API family native capability consumers", () => {
         items: [
           {
             ...candidate,
+            ...(capabilities.siteType === SITE_TYPES.NEW_API
+              ? { model_mapping: channel.model_mapping }
+              : {}),
             ref: matchingResourceRef(7, { siteType: capabilities.siteType }),
           },
         ],
@@ -291,6 +298,24 @@ describe("New API family native capability consumers", () => {
       )
     },
   )
+
+  it("retains the New API model mapping for duplicate-channel details", async () => {
+    apis.newApi.searchChannel.mockResolvedValue({
+      items: [channel],
+      total: 1,
+      type_counts: { "1": 1 },
+    })
+
+    const result = await newApiManagedSiteCapabilities.matching.search(
+      config,
+      "https://upstream.example",
+    )
+
+    expect(result?.items[0]).toMatchObject({
+      model_mapping: '{"model-a":"remote-a"}',
+      ref: matchingResourceRef(7),
+    })
+  })
 
   it.each(matchingProviders)(
     "preserves an unavailable $name inventory instead of reporting an empty search",
