@@ -320,7 +320,7 @@ for (const origin of ["https://gptgod.online", "https://gptgod.chat"]) {
         extensionDir,
         ready: row,
         captureTarget: row,
-        id: "gptgod-refreshed-account",
+        id: `gptgod-refreshed-account-${new URL(origin).hostname.replaceAll(".", "-")}`,
       })
       expect(site.requests).toContain("/api/user/info")
       await fixture.cleanup()
