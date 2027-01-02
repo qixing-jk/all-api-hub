@@ -3757,4 +3757,57 @@ describe("browser OAuth context", () => {
     await vi.advanceTimersByTimeAsync(20_000)
     await expect(result).resolves.toMatchObject({ status: "authenticated" })
   })
+
+  it("dispatches authorization interaction to the redirected provider URL when OAuth starts on the site", async () => {
+    vi.useFakeTimers()
+    const startUrl = `${origin}/api/v1/auth/oauth/linuxdo/start?redirect=%2Fdashboard%3Fall_api_hub_login%3Dsite-start&intent=login`
+    const redirectedProviderUrl =
+      "https://connect.linux.do/oauth2/authorize?response_type=code&client_id=server-client&redirect_uri=https%3A%2F%2Fprovider.example%2Fapi%2Fv1%2Fauth%2Foauth%2Flinuxdo%2Fcallback&state=server-state"
+    let authorized = false
+    const context = createBrowserOAuthContext({
+      ...testFlow,
+      isAuthorizationUrl: (url) => url.href === startUrl,
+      authorizationGuard: {
+        ...testFlow.authorizationGuard,
+        isAuthorizationRedirect: (url) =>
+          url.origin === "https://connect.linux.do",
+      },
+      authorizationInteraction: {
+        action: actions.authorize,
+        isInteractionUrl: (current: URL, requested: URL) =>
+          requested.href === startUrl && current.href === redirectedProviderUrl,
+      },
+    })
+    browserApi.getTab.mockImplementation(async () =>
+      authorized
+        ? completedTab
+        : browserApi.updateTab.mock.calls.length
+          ? { ...loginTab, url: redirectedProviderUrl }
+          : loginTab,
+    )
+    browserApi.sendTabMessageWithRetry
+      .mockReset()
+      .mockImplementation(async (_tab, message) => {
+        if (message.action === actions.prepare)
+          return { success: true, authorizationUrl: startUrl }
+        if (message.action === actions.authorize) {
+          authorized = true
+          return { success: true }
+        }
+        return { success: true, identity: "user-1", completed: true }
+      })
+
+    const result = context.authenticate({ origin, requestId: "site-start" })
+    await vi.advanceTimersByTimeAsync(45_000)
+    await expect(result).resolves.toMatchObject({ status: "authenticated" })
+    expect(
+      browserApi.sendTabMessageWithRetry.mock.calls.find(
+        ([, message]) => message.action === actions.authorize,
+      )?.[1],
+    ).toEqual({
+      action: actions.authorize,
+      authorizationUrl: redirectedProviderUrl,
+      requestId: "site-start",
+    })
+  })
 })

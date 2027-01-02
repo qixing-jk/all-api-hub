@@ -14,16 +14,24 @@ const BROWSER_OAUTH_REQUEST_TIMEOUT_MS = 15_000
 const NON_MUTATING_OAUTH_METHODS = new Set(["GET", "HEAD"])
 
 export class BrowserOAuthRequestError extends Error {
-  constructor(readonly reason: BrowserOAuthRequestFailureReason) {
+  constructor(
+    readonly reason: BrowserOAuthRequestFailureReason,
+    /** Present only when an actual HTTP response was received. */
+    readonly responseStatus?: number,
+  ) {
     super(reason)
   }
 
   /** A lost or unusable mutation response cannot establish that the request failed. */
-  static fromMutationRisk(mutationRisk: boolean): BrowserOAuthRequestError {
+  static fromMutationRisk(
+    mutationRisk: boolean,
+    responseStatus?: number,
+  ): BrowserOAuthRequestError {
     return new BrowserOAuthRequestError(
       mutationRisk
         ? BROWSER_OAUTH_REQUEST_FAILURE_REASONS.Uncertain
         : BROWSER_OAUTH_REQUEST_FAILURE_REASONS.RequestFailed,
+      responseStatus,
     )
   }
 }
