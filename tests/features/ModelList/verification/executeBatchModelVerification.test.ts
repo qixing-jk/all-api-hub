@@ -15,6 +15,7 @@ import {
 } from "~/services/verification/aiApiVerification"
 import { buildNewApiRuntimeKey } from "~~/tests/test-utils/accountKeyFixtures"
 import {
+  buildApiCredentialProfile,
   buildDisplaySiteData,
   buildNewApiToken,
 } from "~~/tests/test-utils/factories"
@@ -50,6 +51,88 @@ vi.mock(
 )
 
 describe("executeBatchModelVerification", () => {
+  it("does not start inventory when stopped while waiting for a preparation slot", async () => {
+    const controller = new AbortController()
+    const getAccountRuntimeKeys = vi.fn()
+    const persistResult = vi.fn()
+    mockRunApiVerificationProbe.mockClear()
+    const status = await executeBatchModelVerification(
+      {
+        key: "queued",
+        modelId: "gpt-4o",
+        enableGroups: null,
+        source: createAccountSource(buildDisplaySiteData()),
+      },
+      {
+        apiTypeMode: MODEL_LIST_BATCH_VERIFY_API_TYPE_MODES.AUTO,
+        verificationMode: API_VERIFICATION_MODES.Streaming,
+        selectedProbeIds: [API_VERIFICATION_PROBE_IDS.TextGeneration],
+        abortSignal: controller.signal,
+        shouldStop: () => false,
+        prepare: async (_account, task) => {
+          controller.abort()
+          return task()
+        },
+        getAccountRuntimeKeys,
+        getResolvedRuntimeKey: vi.fn(),
+        persistResult,
+        recordFailureCategory: vi.fn(),
+        publish: vi.fn(),
+      },
+    )
+    expect(status).toBeUndefined()
+    expect(getAccountRuntimeKeys).not.toHaveBeenCalled()
+    expect(mockRunApiVerificationProbe).not.toHaveBeenCalled()
+    expect(persistResult).not.toHaveBeenCalled()
+  })
+
+  it.each([undefined, { "x-client": "fixture-private-header" }])(
+    "redacts secret material from rejected profile probes with headers %j",
+    async (requestHeaders) => {
+      const profile = buildApiCredentialProfile({
+        apiKey: "fixture-profile-secret",
+        requestHeaders,
+      })
+      mockLoggerError.mockClear()
+      mockRunApiVerificationProbe.mockRejectedValueOnce(
+        new Error(
+          `Rejected ${profile.apiKey} ${requestHeaders?.["x-client"] ?? ""}`,
+        ),
+      )
+      const publish = vi.fn()
+      const persistResult = vi.fn().mockResolvedValue(undefined)
+      const status = await executeBatchModelVerification(
+        {
+          key: "profile-failure",
+          modelId: "gpt-4o",
+          enableGroups: null,
+          source: createProfileSource(profile),
+        },
+        {
+          apiTypeMode: MODEL_LIST_BATCH_VERIFY_API_TYPE_MODES.AUTO,
+          verificationMode: API_VERIFICATION_MODES.Streaming,
+          selectedProbeIds: [API_VERIFICATION_PROBE_IDS.TextGeneration],
+          abortSignal: new AbortController().signal,
+          shouldStop: () => false,
+          getAccountRuntimeKeys: vi.fn(),
+          getResolvedRuntimeKey: vi.fn(),
+          persistResult,
+          recordFailureCategory: vi.fn(),
+          publish,
+        },
+      )
+      expect(status).toBe("fail")
+      expect(persistResult).toHaveBeenCalled()
+      const output = JSON.stringify([
+        publish.mock.calls,
+        mockLoggerError.mock.calls,
+      ])
+      expect(output).toContain("Rejected")
+      expect(output).not.toContain("fixture-profile-secret")
+      expect(output).not.toContain("fixture-private-header")
+    },
+  )
+
   it("logs an error and continues when persistResult rejects", async () => {
     mockRunApiVerificationProbe.mockResolvedValueOnce({
       id: API_VERIFICATION_PROBE_IDS.Models,

@@ -81,6 +81,7 @@ async function persistPreSaveVerificationHistory(
   profileId: string,
   baseUrl: string,
   snapshot: ReturnType<SaveOptions["getCurrentVerificationResultsSnapshot"]>,
+  verifiedAt: number,
 ) {
   if (!snapshot) return true
 
@@ -94,6 +95,7 @@ async function persistPreSaveVerificationHistory(
     apiType: snapshot.apiType,
     results: snapshot.results,
     preferredModelId: snapshot.modelId,
+    verifiedAt,
   })
   if (!summary) return false
 
@@ -173,6 +175,8 @@ export function useApiCheckProfileSaveWorkflow({
 
     setIsSavingProfile(true)
     try {
+      // Another window can clear or replace this history while the profile saves.
+      const verifiedAt = Date.now()
       const snapshot = getCurrentVerificationResultsSnapshot()
       const response = await sendWebAiApiCheckMessage(
         WebAiApiCheckMessageTypes.SaveProfile,
@@ -191,6 +195,7 @@ export function useApiCheckProfileSaveWorkflow({
           response.profileId,
           response.baseUrl,
           snapshot,
+          verifiedAt,
         )
 
         if (successToast.current) toast.dismiss(successToast.current)

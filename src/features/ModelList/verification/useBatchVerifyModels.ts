@@ -1,23 +1,31 @@
+import PQueue from "p-queue"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import {
+  getBatchVerifyOrigin,
   MODEL_LIST_BATCH_VERIFY_CONCURRENCY,
+  selectBatchVerifyRuntimeKeys,
   type BatchVerifyApiTypeMode,
   type BatchVerifyModelItem,
 } from "~/features/ModelList/verification/batchVerification"
 import {
+  BATCH_PREFLIGHT_STATUSES,
   BATCH_VERIFY_ROW_STATUSES,
   BATCH_VERIFY_ROW_SUMMARIES,
   buildRows,
   getDefaultApiTypeMode,
   getDefaultSelectedProbeIds,
+  isAccountBatchVerifyModelItem,
   isCompletedStatus,
+  type AccountBatchVerifyModelItem,
+  type BatchPreflight,
   type BatchVerifyRow,
   type BatchVerifyRowStatus,
 } from "~/features/ModelList/verification/batchVerificationState"
 import { executeBatchModelVerification } from "~/features/ModelList/verification/executeBatchModelVerification"
 import { useBatchVerificationHistory } from "~/features/ModelList/verification/useBatchVerificationHistory"
 import { useBatchVerificationRuntimeKeys } from "~/features/ModelList/verification/useBatchVerificationRuntimeKeys"
+import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { startProductAnalyticsAction } from "~/services/productAnalytics/actions"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
@@ -33,6 +41,22 @@ import {
   type ApiVerificationMode,
   type ApiVerificationProbeId,
 } from "~/services/verification/aiApiVerification"
+
+/** Accounts whose keys are read at once while the dialog preflight runs. */
+const BATCH_PREFLIGHT_CONCURRENCY = 2
+
+/** Queues live for a single run, including its final history flush. */
+function createBatchQueue(concurrency: number) {
+  const queues = new Map<string, PQueue>()
+  return function schedule<T>(key: string, task: () => Promise<T>) {
+    let queue = queues.get(key)
+    if (!queue) {
+      queue = new PQueue({ concurrency })
+      queues.set(key, queue)
+    }
+    return queue.add(task)
+  }
+}
 
 /** Own the selection snapshot and cancellable run behind the batch verification view. */
 export function useBatchVerifyModels({
@@ -55,8 +79,18 @@ export function useBatchVerifyModels({
   const [selectedModelKeys, setSelectedModelKeys] = useState<string[]>(() =>
     items.map((item) => item.key),
   )
+  const [concurrency, setConcurrency] = useState(
+    MODEL_LIST_BATCH_VERIFY_CONCURRENCY,
+  )
+  const [temporaryConcurrency, setTemporaryConcurrency] = useState<
+    number | null
+  >(null)
+  const [preflight, setPreflight] = useState(new Map<string, BatchPreflight>())
   const [isRunning, setIsRunning] = useState(false)
   const [hasStarted, setHasStarted] = useState(false)
+  const [lastRunProbeCalls, setLastRunProbeCalls] = useState<number | null>(
+    null,
+  )
   const shouldStopRef = useRef(false)
   const batchAbortControllerRef = useRef<AbortController | null>(null)
   const batchFailureCategoryRef = useRef<
@@ -67,6 +101,7 @@ export function useBatchVerifyModels({
     items,
   })
   const {
+    preflightAccount,
     getAccountRuntimeKeys,
     getResolvedRuntimeKey,
     clearCachedRuntimeKeyPromises,
@@ -88,6 +123,7 @@ export function useBatchVerifyModels({
     previousDialogSnapshotRef.current = { isOpen, items }
     shouldStopRef.current = false
     clearCachedRuntimeKeyPromises()
+    setConcurrency(MODEL_LIST_BATCH_VERIFY_CONCURRENCY)
     setRows(buildRows(items))
     setApiTypeMode(getDefaultApiTypeMode(items))
     setVerificationMode(API_VERIFICATION_MODES.Streaming)
@@ -95,12 +131,75 @@ export function useBatchVerifyModels({
     setSelectedModelKeys(items.map((item) => item.key))
     setIsRunning(false)
     setHasStarted(false)
+    setLastRunProbeCalls(null)
   }, [clearCachedRuntimeKeyPromises, isOpen, isRunning, items])
 
+  useEffect(() => {
+    if (!isOpen || hasStarted) return
+    let active = true
+    // Service credentials may include the secret itself. Defer those reads to execution.
+    const deferred = new Map<string, BatchPreflight>()
+    const accounts = new Map<string, AccountBatchVerifyModelItem[]>()
+    for (const item of items) {
+      if (!isAccountBatchVerifyModelItem(item)) continue
+      if (
+        getSiteTypeCapabilities(item.source.account.siteType).account
+          ?.serviceCredential
+      ) {
+        deferred.set(item.key, { status: BATCH_PREFLIGHT_STATUSES.Deferred })
+        continue
+      }
+      const id = item.source.account.id
+      if (!accounts.has(id)) accounts.set(id, [])
+      accounts.get(id)?.push(item)
+    }
+    setPreflight(deferred)
+    const queue = Array.from(accounts.values())
+    const check = async () => {
+      while (active) {
+        const group = queue.shift()
+        if (!group?.[0]) return
+        const keys = await preflightAccount(group[0]).catch(() => null)
+        if (!active) return
+        const updates = group.map((item) => {
+          const match = keys && selectBatchVerifyRuntimeKeys(keys, item)
+          const key = match?.compatibleRuntimeKeys[0]
+          const result: BatchPreflight = key
+            ? {
+                status: BATCH_PREFLIGHT_STATUSES.Ready,
+                key: { id: key.id, baseUrl: key.baseUrl },
+              }
+            : {
+                status: !match
+                  ? BATCH_PREFLIGHT_STATUSES.Unknown
+                  : match.hasUnreadableMatch
+                    ? BATCH_PREFLIGHT_STATUSES.SecretUnavailable
+                    : BATCH_PREFLIGHT_STATUSES.NoKey,
+              }
+          return [item.key, result] as const
+        })
+        setPreflight((current) => new Map([...current, ...updates]))
+      }
+    }
+    // Two workers keep one slow account from delaying every other account's
+    // preflight. Reads stay per-account cached, so each account is fetched once.
+    for (let worker = 0; worker < BATCH_PREFLIGHT_CONCURRENCY; worker += 1)
+      void check()
+    return () => {
+      active = false
+    }
+  }, [items, isOpen, preflightAccount, hasStarted])
+  useEffect(
+    () => () => {
+      batchAbortControllerRef.current?.abort()
+    },
+    [],
+  )
   const summary = useMemo(() => {
     return rows.reduce(
       (acc, row) => {
         acc.total += 1
+        if (row.status === BATCH_VERIFY_ROW_STATUSES.STOPPED) acc.stopped++
         if (row.status === BATCH_VERIFY_ROW_STATUSES.PASS) acc.pass += 1
         if (row.status === BATCH_VERIFY_ROW_STATUSES.FAIL) acc.fail += 1
         if (row.status === BATCH_VERIFY_ROW_STATUSES.SKIPPED) acc.skipped += 1
@@ -114,6 +213,7 @@ export function useBatchVerifyModels({
         completed: 0,
         pass: 0,
         fail: 0,
+        stopped: 0,
         skipped: 0,
         running: 0,
         pending: 0,
@@ -167,38 +267,6 @@ export function useBatchVerifyModels({
     setSelectedModelKeys([])
   }, [])
 
-  const runOne = useCallback(
-    (item: BatchVerifyModelItem, abortSignal: AbortSignal) =>
-      executeBatchModelVerification(item, {
-        apiTypeMode,
-        verificationMode,
-        selectedProbeIds,
-        abortSignal,
-        shouldStop: () => shouldStopRef.current,
-        getAccountRuntimeKeys,
-        getResolvedRuntimeKey,
-        persistResult,
-        recordFailureCategory: (errorCategory) => {
-          if (
-            errorCategory &&
-            errorCategory !== PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown
-          ) {
-            batchFailureCategoryRef.current ??= errorCategory
-          }
-        },
-        publish: (patch) => updateRow(item.key, patch),
-      }),
-    [
-      apiTypeMode,
-      verificationMode,
-      selectedProbeIds,
-      getAccountRuntimeKeys,
-      getResolvedRuntimeKey,
-      persistResult,
-      updateRow,
-    ],
-  )
-
   const markUnfinishedRowsStopped = useCallback(() => {
     setRows((currentRows) =>
       currentRows.map((row) =>
@@ -206,7 +274,7 @@ export function useBatchVerifyModels({
         row.status === BATCH_VERIFY_ROW_STATUSES.RUNNING
           ? {
               ...row,
-              status: BATCH_VERIFY_ROW_STATUSES.SKIPPED,
+              status: BATCH_VERIFY_ROW_STATUSES.STOPPED,
               summary: BATCH_VERIFY_ROW_SUMMARIES.Stopped,
               results: [],
             }
@@ -215,14 +283,18 @@ export function useBatchVerifyModels({
     )
   }, [])
 
-  const runBatch = async () => {
+  const runBatch = async (retry?: Set<string>, retryLimit?: number) => {
     if (isRunning || !canStart) return
 
-    const selectedItems = items.filter((item) =>
-      selectedModelKeySet.has(item.key),
+    const selectedItems = items.filter(
+      (item) =>
+        selectedModelKeySet.has(item.key) && (!retry || retry.has(item.key)),
     )
     shouldStopRef.current = false
-    clearCachedRuntimeKeyPromises()
+    if (!selectedItems.length) return
+    if (hasStarted) clearCachedRuntimeKeyPromises()
+    const limit = retryLimit ?? concurrency
+    setTemporaryConcurrency(retryLimit ?? null)
     const abortController = new AbortController()
     batchAbortControllerRef.current = abortController
     batchFailureCategoryRef.current = undefined
@@ -236,45 +308,69 @@ export function useBatchVerifyModels({
     setHasStarted(true)
     setIsRunning(true)
     setRows(
-      buildRows(items).map((row) =>
-        selectedModelKeySet.has(row.item.key)
-          ? row
-          : {
-              ...row,
-              status: BATCH_VERIFY_ROW_STATUSES.SKIPPED,
-              summary: BATCH_VERIFY_ROW_SUMMARIES.NotSelected,
-            },
+      buildRows(items).map((row, index) =>
+        retry &&
+        (!retry.has(row.item.key) || !selectedModelKeySet.has(row.item.key))
+          ? (rows[index] ?? row)
+          : selectedModelKeySet.has(row.item.key)
+            ? row
+            : {
+                ...row,
+                status: BATCH_VERIFY_ROW_STATUSES.SKIPPED,
+                summary: BATCH_VERIFY_ROW_SUMMARIES.NotSelected,
+              },
       ),
     )
 
-    let nextIndex = 0
+    // Credential reads are bounded separately. Never hold an account slot
+    // while waiting for an inference gateway shared by other accounts.
+    const prepare = createBatchQueue(limit)
+    const probe = createBatchQueue(limit)
+    const claimedRequests = new Set<string>()
+    let probeCalls = 0
+    const runOne = (item: BatchVerifyModelItem, abortSignal: AbortSignal) =>
+      executeBatchModelVerification(item, {
+        apiTypeMode,
+        verificationMode,
+        selectedProbeIds,
+        abortSignal,
+        claimedRequests,
+        prepare,
+        scheduleProbes: (url, task) =>
+          probe(getBatchVerifyOrigin(item, url), task),
+        shouldStop: () => shouldStopRef.current,
+        getAccountRuntimeKeys: (target) =>
+          getAccountRuntimeKeys(target, abortSignal),
+        getResolvedRuntimeKey,
+        onProbeStart: () => {
+          probeCalls += 1
+        },
+        persistResult,
+        recordFailureCategory: (errorCategory) => {
+          if (
+            errorCategory &&
+            errorCategory !== PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown
+          ) {
+            batchFailureCategoryRef.current ??= errorCategory
+          }
+        },
+        publish: (patch) => updateRow(item.key, patch),
+      })
     const selectedOutcomes: BatchVerifyRowStatus[] = []
-    const workerCount = Math.min(
-      MODEL_LIST_BATCH_VERIFY_CONCURRENCY,
-      selectedItems.length,
-    )
-
-    const worker = async () => {
-      while (!shouldStopRef.current) {
-        const index = nextIndex
-        nextIndex += 1
-        const item = selectedItems[index]
-        if (!item) return
-        const outcome = await runOne(item, abortController.signal)
-        if (outcome) {
-          selectedOutcomes.push(outcome)
-        }
-      }
-    }
 
     try {
       await Promise.all(
-        Array.from({ length: workerCount }, async () => {
-          await worker()
+        selectedItems.map(async (item) => {
+          const outcome = await runOne(item, abortController.signal)
+          if (outcome) selectedOutcomes.push(outcome)
         }),
       )
     } finally {
-      if (shouldStopRef.current) {
+      const cancelled =
+        shouldStopRef.current ||
+        (abortController.signal.aborted &&
+          selectedOutcomes.length < selectedItems.length)
+      if (cancelled) {
         markUnfinishedRowsStopped()
       }
       // Flush the last partial batch on every exit path, including stop and
@@ -283,6 +379,8 @@ export function useBatchVerifyModels({
       if (batchAbortControllerRef.current === abortController) {
         batchAbortControllerRef.current = null
       }
+      setTemporaryConcurrency(null)
+      setLastRunProbeCalls(probeCalls)
       setIsRunning(false)
       const completionInsights = {
         itemCount: selectedItems.length,
@@ -293,7 +391,7 @@ export function useBatchVerifyModels({
           (outcome) => outcome === BATCH_VERIFY_ROW_STATUSES.FAIL,
         ).length,
       }
-      if (shouldStopRef.current) {
+      if (cancelled) {
         tracker.complete(PRODUCT_ANALYTICS_RESULTS.Cancelled)
       } else if (
         selectedOutcomes.some(
@@ -327,6 +425,10 @@ export function useBatchVerifyModels({
 
   return {
     rows,
+    preflight,
+    concurrency,
+    temporaryConcurrency,
+    setConcurrency,
     selectedModelKeys,
     verificationMode,
     setVerificationMode,
@@ -336,6 +438,7 @@ export function useBatchVerifyModels({
     selectedModelKeySet,
     isRunning,
     hasStarted,
+    lastRunProbeCalls,
     summary,
     canClose,
     canStart,

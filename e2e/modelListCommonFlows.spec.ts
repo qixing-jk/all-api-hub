@@ -18,6 +18,7 @@ import {
 } from "~/features/DevPanel/modelCardResponses"
 import { MODEL_LIST_TEST_IDS } from "~/features/ModelList/testIds"
 import { OPENROUTER_API_BASE_URL } from "~/services/accountSiteDefinitions/identifiers"
+import type { NewApiToken } from "~/services/apiService/newApiFamily/tokenTypes"
 import { STORAGE_KEYS } from "~/services/core/storageKeys"
 import type { ModelPricing } from "~/services/modelList/pricingModel"
 import { AuthTypeEnum } from "~/types"
@@ -25,6 +26,7 @@ import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import { verifyAccountModelCatalogUsage } from "~~/e2e/scenarios/accountUsage"
 import {
   createStoredAccount,
+  createStubApiToken,
   forceExtensionLanguage,
   installExtensionPageGuards,
   seedStoredAccounts,
@@ -207,6 +209,7 @@ async function seedModelListAccount(
     default: { desc: "Default", ratio: 1 },
     vip: { desc: "VIP", ratio: 1.5 },
   },
+  initialTokens: NewApiToken[] = [],
 ) {
   const serviceWorker = await getServiceWorker(context)
 
@@ -228,6 +231,7 @@ async function seedModelListAccount(
     models: pricingModels.map((model) => model.model_name),
     pricingModels,
     groups,
+    initialTokens,
   })
 }
 
@@ -280,7 +284,9 @@ test("filters the catalog to free model offers and restores the full list", asyn
     .getByRole("option", { name: "Per-call billing", exact: true })
     .click()
   await expect(
-    page.getByText("No matching models found", { exact: true }),
+    page
+      .getByRole("region", { name: "Search results" })
+      .getByText("No matching models found", { exact: true }),
   ).toBeVisible()
   await page
     .getByRole("combobox")
@@ -309,7 +315,9 @@ test("filters the catalog to free model offers and restores the full list", asyn
   const search = panel.getByRole("textbox", { name: "Search models" })
   await search.fill(paidModel)
   await expect(panel.getByText("0 models", { exact: true })).toBeVisible()
-  const noMatches = page.getByText("No matching models found", { exact: true })
+  const noMatches = page
+    .getByRole("region", { name: "Search results" })
+    .getByText("No matching models found", { exact: true })
   await expect(noMatches).toBeVisible()
   await captureVisualViews({
     page,
@@ -939,7 +947,11 @@ test("keeps a loading account selection removable when both catalogs omit accoun
   ).toBeVisible()
   const search = panel.getByRole("textbox", { name: "Search models" })
   await search.fill("group-chat")
-  await expect(page.getByText("No matching models found")).toBeVisible()
+  await expect(
+    page
+      .getByRole("region", { name: "Search results" })
+      .getByText("No matching models found", { exact: true }),
+  ).toBeVisible()
   await clear.click()
   await expect(search).toHaveValue("group-chat")
   await expect(results).toContainText("group-chat")
@@ -1272,6 +1284,323 @@ test("keeps the fee captions on adjacent mixed and single-rate cards", async ({
     id: "adjacent-pricing-items-zh-CN",
     extensionDir,
   })
+})
+
+test("keeps batch settings compact and groups search and status filtering", async ({
+  context,
+  extensionId,
+  extensionDir,
+  page,
+}) => {
+  await stubLlmMetadataIndex(context)
+  await forceExtensionLanguage(page, "en")
+  await seedModelListAccount(
+    context,
+    PRICING_MODELS,
+    "Model Catalog Account",
+    undefined,
+    [
+      createStubApiToken(),
+      createStubApiToken({ id: 2, group: "vip", key: "sk-existing-vip-token" }),
+    ],
+  )
+  await verifyAccountModelCatalogUsage({
+    page,
+    extensionId,
+    account: { accountId: "model-list-account" },
+    expectations: { totalModels: 3 },
+  })
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.getByTestId(MODEL_LIST_TEST_IDS.batchVerifyButton).click()
+  const dialog = page.locator('[data-slot="modal-content"]')
+  const probes = dialog.getByRole("button", { name: /^Test items/ })
+  const textProbe = dialog.getByRole("checkbox", {
+    name: "Text generation",
+    exact: true,
+  })
+  const planned = dialog.getByText(/Planned probe calls/)
+  const status = dialog.getByRole("status")
+  await expect(
+    dialog.getByRole("combobox", { name: "Test mode" }),
+  ).toContainText("Streaming")
+  await expect(probes).toHaveAttribute("aria-expanded", "false")
+  await expect(textProbe).toBeHidden()
+  const hasFriendlyFooter = (await status.innerText()).trim().length > 0
+  const hasLegacyFooter = !hasFriendlyFooter
+  if (hasLegacyFooter) await expect(planned).toBeVisible()
+  else {
+    await expect(status).toContainText(/models? can be tested/)
+    await expect(planned).toBeHidden()
+    const filters = dialog.getByRole("group", { name: "Filter models" })
+    await expect(filters.getByRole("searchbox")).toBeVisible()
+    await expect(filters.getByRole("button", { name: "Total 3" })).toBeVisible()
+  }
+  await expect(dialog.getByText("Compatible key", { exact: true })).toHaveCount(
+    3,
+  )
+  const footer = dialog.locator('[data-slot="modal-footer"]')
+  const rows = dialog.getByTestId(/^batch-verify-row-/)
+  await expect(rows).toHaveCount(3)
+  for (const row of await rows.all()) {
+    expect(
+      (await row.boundingBox())!.y + (await row.boundingBox())!.height,
+    ).toBeLessThanOrEqual((await footer.boundingBox())!.y)
+  }
+  await captureVisualViews({
+    page,
+    ready: dialog,
+    captureTarget: dialog,
+    id: "batch-compact-idle",
+    extensionDir,
+  })
+  await probes.click()
+  await expect(textProbe).toBeVisible()
+  if (hasFriendlyFooter) {
+    await expect(status).toContainText(/models? can be tested/)
+    await dialog.getByText("Test details", { exact: true }).click()
+    await expect(planned).toBeVisible()
+  } else await expect(planned).toBeVisible()
+  await captureVisualViews({
+    page,
+    ready: textProbe,
+    captureTarget: dialog,
+    id: "batch-compact-expanded",
+    extensionDir,
+  })
+  if (hasFriendlyFooter)
+    await dialog.getByText("Test details", { exact: true }).click()
+  await probes.click()
+  if (!hasFriendlyFooter) await expect(planned).toBeVisible()
+  const expectLayerInsidePanel = async (
+    layer: Locator,
+    width: number,
+    state: string,
+  ) => {
+    await expect(layer).toBeVisible()
+    await page.evaluate(async () => {
+      await document.fonts.ready
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      )
+    })
+    const geometry = await layer.evaluate((element) => {
+      const panel = element.closest('[data-slot="modal-panel"]')!
+      const body = panel.querySelector('[data-slot="modal-body"]')!
+      const bounds = (target: Element) => {
+        const { left, right, top, bottom } = target.getBoundingClientRect()
+        return { left, right, top, bottom }
+      }
+      return {
+        layer: bounds(element),
+        panel: bounds(panel),
+        scrollWidth: body.scrollWidth,
+        clientWidth: body.clientWidth,
+        scrollLeft: body.scrollLeft,
+      }
+    })
+    await test.info().attach(`geometry-${width}-${state}`, {
+      body: JSON.stringify(geometry, null, 2),
+      contentType: "application/json",
+    })
+    const label = `${width}px ${state}`
+    expect
+      .soft(geometry.layer.left, label)
+      .toBeGreaterThanOrEqual(geometry.panel.left)
+    expect
+      .soft(geometry.layer.right, label)
+      .toBeLessThanOrEqual(geometry.panel.right)
+    expect
+      .soft(geometry.layer.top, label)
+      .toBeGreaterThanOrEqual(geometry.panel.top)
+    expect
+      .soft(geometry.layer.bottom, label)
+      .toBeLessThanOrEqual(geometry.panel.bottom)
+    expect
+      .soft(geometry.scrollWidth, label)
+      .toBeLessThanOrEqual(geometry.clientWidth)
+    expect.soft(geometry.scrollLeft, label).toBe(0)
+    await captureVisualViews({
+      page,
+      ready: dialog,
+      captureTarget: dialog,
+      id: `batch-${width}-${state}`,
+      extensionDir,
+      useConfiguredViews: false,
+    })
+  }
+  const chip = dialog.getByRole("button", { name: /^Concurrency per origin/ })
+  const concurrency = dialog.getByRole("dialog", {
+    name: "Concurrency per origin",
+  })
+  const input = concurrency.getByRole("textbox", {
+    name: "Concurrency per origin",
+  })
+  const increase = concurrency.getByRole("button", {
+    name: "Increase concurrency",
+  })
+  const start = dialog.getByRole("button", { name: "Start batch test" })
+  const expectCompactAlignment = async (width: number) => {
+    const filters = [
+      "Total 3",
+      "Passed 0",
+      "Failed 0",
+      "Skipped 0",
+      "Stopped 0",
+    ].map((name) => dialog.getByRole("button", { name, exact: true }))
+    const ys = await Promise.all(
+      filters.map(async (filter) => (await filter.boundingBox())!.y),
+    )
+    // The compact group is one row on desktop and intentionally stacks at 390px.
+    if (width > 500) expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(2)
+    else expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(1)
+  }
+  const expectDesktopAnchor = async () => {
+    const anchor = (await chip.boundingBox())!
+    const layer = (await concurrency.boundingBox())!
+    expect(layer.x).toBeCloseTo(anchor.x, 0)
+    expect(layer.y - (anchor.y + anchor.height)).toBeCloseTo(4, 0)
+  }
+  for (const width of [1440, 900, 820, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+    const information = dialog.locator("summary").filter({
+      hasText: /Test information|Test details/,
+    })
+    await information.focus()
+    await information.press("Enter")
+    const hint = dialog.getByText(/Results are advisory/)
+    await expectLayerInsidePanel(hint.locator(".."), width, "information")
+    await expect(dialog.getByText(/Only checked entries run/)).toBeVisible()
+    await information.press("Enter")
+    await expect(hint).toBeHidden()
+    await chip.click()
+    await expect(input).toHaveValue("2")
+    await expect(start).toBeEnabled()
+    await expectLayerInsidePanel(concurrency, width, "default-2")
+    if (width === 1440) await expectDesktopAnchor()
+
+    await input.fill("8")
+    await expect(concurrency.getByText(/Above 6/)).toBeVisible()
+    await expect(start).toBeEnabled()
+    await expectLayerInsidePanel(concurrency, width, "warning-8")
+    await test.step(`click the plus button at ${width}px`, async () => {
+      const { x, y, hit } = await increase.evaluate((button) => {
+        const { left, top, width, height } = button.getBoundingClientRect()
+        const x = left + width / 2
+        const y = top + height / 2
+        return { x, y, hit: button.contains(document.elementFromPoint(x, y)) }
+      })
+      expect.soft(hit, `${width}px plus button is reachable`).toBe(true)
+      if (!hit) return
+      // Click the painted control without letting locator.click scroll it into view.
+      await page.mouse.click(x, y)
+      await expect(input).toHaveValue("9")
+    })
+    await input.fill("8")
+    await input.press("Escape")
+    await expect(concurrency).toBeHidden()
+    await expect(dialog).toBeVisible()
+    await expect(chip).toBeFocused()
+    await chip.click()
+    await expect(input).toHaveValue("8")
+
+    await input.fill("17")
+    await expect(input).toHaveAttribute("aria-invalid", "true")
+    await expect(
+      concurrency.getByText("Enter an integer from 1 to 16"),
+    ).toBeVisible()
+    await expect(start).toBeDisabled()
+    await expect(increase).toBeDisabled()
+    await expectLayerInsidePanel(concurrency, width, "invalid-17")
+    await dialog.getByRole("heading", { name: "Batch Test Models" }).click()
+    await expect(input).toBeHidden()
+    await expect(dialog).toBeVisible()
+    await expect(start).toBeDisabled()
+    await chip.click()
+    await expect(input).toHaveValue("17")
+    await dialog.getByRole("button", { name: "2", exact: true }).click()
+    if (width === 390) {
+      const search = dialog.getByRole("searchbox")
+      // The right-aligned narrow popover covers the search field's center.
+      await search.click({ position: { x: 8, y: 8 } })
+      await expect(search).toBeFocused()
+    } else {
+      await input.press("Escape")
+    }
+    await expect(input).toBeHidden()
+    await expect(start).toBeEnabled()
+    await expectCompactAlignment(width)
+  }
+  await captureVisualViews({
+    page,
+    ready: dialog,
+    captureTarget: dialog,
+    id: "batch-compact-390",
+    extensionDir,
+  })
+
+  await test.step("reposition an open editor when the dialog narrows and widens", async () => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await chip.click()
+    await input.fill("8")
+    await expectDesktopAnchor()
+    await page.setViewportSize({ width: 820, height: 900 })
+    await expectLayerInsidePanel(concurrency, 820, "resize-open-8")
+    await expect(input).toHaveValue("8")
+    await expect(input).toBeFocused()
+    await increase.click()
+    await expect(input).toHaveValue("9")
+    await input.fill("8")
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expectLayerInsidePanel(concurrency, 1440, "resize-open-8")
+    await expectDesktopAnchor()
+    await expect(input).toHaveValue("8")
+    await input.press("Escape")
+    await expect(chip).toBeFocused()
+  })
+})
+
+test("keeps narrow batch settings reachable after manual and automatic collapse", async ({
+  context,
+  extensionId,
+  page,
+}) => {
+  await stubLlmMetadataIndex(context)
+  await forceExtensionLanguage(page, "en")
+  await seedModelListAccount(context)
+  await verifyAccountModelCatalogUsage({
+    page,
+    extensionId,
+    account: { accountId: "model-list-account" },
+    expectations: { totalModels: 3 },
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByTestId(MODEL_LIST_TEST_IDS.batchVerifyButton).click()
+  const dialog = page.getByRole("dialog")
+  const settings = dialog.getByRole("button", {
+    name: "Settings",
+    exact: true,
+  })
+  const mode = dialog.getByRole("combobox", { name: "Test mode" })
+  const results = dialog.getByRole("searchbox")
+  await expect(results).toBeVisible()
+  await settings.click()
+  await expect(mode).toBeVisible()
+  await dialog.getByRole("button", { name: "Models to run" }).click()
+  await expect(results).toBeVisible()
+  await settings.click()
+  await expect(mode).toBeVisible()
+  await dialog.getByRole("button", { name: "Start batch test" }).click()
+  await expect(dialog.getByRole("button", { name: "Skipped 3" })).toBeVisible()
+  await settings.click()
+  await expect(mode).toBeVisible()
+  await dialog.getByRole("button", { name: "Models to run" }).click()
+  await expect(results).toBeVisible()
+  const rows = dialog.getByTestId(/^batch-verify-row-/)
+  await expect(rows).toHaveCount(3)
+  for (const row of await rows.all()) {
+    await expect(row).toHaveCSS("border-bottom-width", "1px")
+  }
 })
 
 test("loads account-backed models from the options route", async ({
@@ -3078,6 +3407,13 @@ async function openVariableHeightComparison(
   await page
     .getByRole("button", { name: "Refresh Data", exact: true })
     .click({ trial: true })
+  if (scheduledModel) {
+    // The scheduled offer can sort above the shared model in the virtual list.
+    // Scroll it into view before checking both fixtures together.
+    await page
+      .getByRole("region", { name: "Search results" })
+      .evaluate((node) => node.scrollIntoView({ block: "start" }))
+  }
   await expect(
     page.getByRole("region", {
       name: `${PRICE_COMPARISON_MODEL_ID} Token-based billing`,

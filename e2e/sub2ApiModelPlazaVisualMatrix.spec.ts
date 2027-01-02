@@ -490,7 +490,7 @@ test("captures normal, narrow and empty account-visible plaza states", async ({
     filters.getByRole("combobox").filter({ hasText: /成功.*失败/ }),
   ).toBeVisible()
   await closeModelListEditor(page)
-  await panel.getByRole("button", { name: "视图与操作" }).click()
+  await panel.getByRole("button", { name: "视图", exact: true }).click()
   await expect(page.getByText("价格币种", { exact: true })).toHaveCount(0)
   await closeModelListEditor(page)
   await expect(panel.locator("details")).toHaveCount(0)
@@ -711,7 +711,11 @@ test("captures filtered-empty results and dark plaza styling", async ({
     id: "plaza-matrix-dark-account-visible-plaza",
   })
   await page.getByRole("textbox", { name: "搜索模型" }).fill("no-match")
-  await expect(page.getByText("没有找到匹配的模型")).toBeVisible()
+  await expect(
+    page
+      .getByRole("region", { name: "搜索结果" })
+      .getByText("没有找到匹配的模型"),
+  ).toBeVisible()
   await expect(
     page.getByRole("button", { name: "清除筛选和搜索词" }),
   ).toBeInViewport()
@@ -860,7 +864,7 @@ test("captures priced plaza cards and inline filters on desktop and mobile", asy
   await sortSelector.click()
   await page.getByRole("option", { name: "默认顺序" }).click()
   await expect(sortSelector).toContainText("默认顺序")
-  await panel.getByRole("button", { name: "视图与操作" }).click()
+  await panel.getByRole("button", { name: "视图", exact: true }).click()
   const endpoint = page.getByText("端点类型", { exact: true })
   await endpoint.scrollIntoViewIfNeeded()
   await expect(endpoint).toBeInViewport({ ratio: 1 })

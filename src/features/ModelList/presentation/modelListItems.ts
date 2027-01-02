@@ -1,4 +1,5 @@
 import {
+  MODEL_LIST_GROUP_SEMANTICS,
   MODEL_MANAGEMENT_SOURCE_KINDS,
   type ModelManagementItemSource,
 } from "~/features/ModelList/catalog/modelManagementSources"
@@ -8,7 +9,10 @@ import type {
   ModelGroupContext,
 } from "~/features/ModelList/groups/groupContext"
 import type { ModelCatalogSnapshot } from "~/services/modelCatalog/snapshot"
-import { type ModelListSourceIdentity } from "~/services/modelCatalog/sourceIdentity"
+import {
+  MODEL_LIST_SOURCE_IDENTITY_KINDS,
+  type ModelListSourceIdentity,
+} from "~/services/modelCatalog/sourceIdentity"
 import { isModelPriceUnavailable } from "~/services/modelList/pricingModel"
 import type { ModelOffer } from "~/services/modelPricing/modelOffers"
 import type { MODEL_OFFER_SCOPE_KINDS } from "~/services/modelPricing/pricingConstants"
@@ -78,6 +82,18 @@ export type CalculatedModelItem = {
   isPriceComparable?: boolean
 }
 
+/** Published catalogs need an explicit account before enabling account actions. */
+export function hasModelAccountActions(
+  source: ModelManagementItemSource,
+  identity?: ModelListSourceIdentity,
+) {
+  return (
+    source.groupSemantics !== MODEL_LIST_GROUP_SEMANTICS.PUBLISHED_CATALOG ||
+    (identity?.kind === MODEL_LIST_SOURCE_IDENTITY_KINDS.PROVIDER_CATALOG &&
+      identity.hasSelectedAccount === true)
+  )
+}
+
 /** Resolves the row identity used for source-scoped model-list comparisons. */
 export function getModelListSourceIdentityKey(params: {
   source: ModelManagementItemSource
@@ -112,6 +128,44 @@ export function getModelItemKey(
     item.model.model_name,
     item.comparisonGroup,
   ])
+}
+
+/** Only a single action group identifies an equivalent expanded offer. */
+export function getModelOfferKey(item: CalculatedModelItem) {
+  const groups = item.activeGroupContext?.actionGroups
+  if (item.comparisonGroup !== undefined || !groups?.length)
+    return getModelItemKey(item)
+  if (groups.length > 1) {
+    // Filtering a range can leave a different range on the same folded card.
+    return JSON.stringify([getModelItemKey(item), [...groups].sort()])
+  }
+  return getModelItemKey({
+    source: item.source,
+    sourceIdentity: item.sourceIdentity,
+    model: item.model,
+    comparisonGroup: groups[0],
+  })
+}
+
+/** Label a folded offer only when its selected siblings need distinguishing. */
+export function createModelOfferGroupLabel(items: CalculatedModelItem[]) {
+  const seen = new Set<string>()
+  const grouped = new Set<string>()
+  for (const item of items) {
+    const { source, sourceIdentity, model } = item
+    const card = getModelItemKey({ source, sourceIdentity, model })
+    if (seen.has(card)) grouped.add(card)
+    seen.add(card)
+  }
+  return (item: CalculatedModelItem) => {
+    if (
+      item.comparisonGroup !== undefined ||
+      !grouped.has(getModelItemKey(item))
+    )
+      return item.comparisonGroup
+    const groups = item.activeGroupContext.actionGroups
+    return groups.length > 1 ? `[${groups.join(", ")}]` : groups[0]
+  }
 }
 
 export interface ModelListItem extends PreparedModelListItem {

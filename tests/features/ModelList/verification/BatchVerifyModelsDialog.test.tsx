@@ -1,10 +1,16 @@
-import { act } from "@testing-library/react"
+import { act, renderHook } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type React from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
-import { MODEL_MANAGEMENT_SOURCE_KINDS } from "~/features/ModelList/catalog/modelManagementSources"
+import {
+  createAccountSource,
+  createProfileSource,
+  MODEL_MANAGEMENT_SOURCE_KINDS,
+} from "~/features/ModelList/catalog/modelManagementSources"
+import { ModelActions } from "~/features/ModelList/filtering/ModelActions"
+import { ModelSelection } from "~/features/ModelList/filtering/ModelSelection"
 import {
   getBatchVerifyModelCheckboxTestId,
   getBatchVerifyRowTestId,
@@ -12,18 +18,24 @@ import {
 import {
   MODEL_LIST_BATCH_VERIFY_CONCURRENCY,
   MODEL_LIST_BATCH_VERIFY_PERSIST_FLUSH_SIZE,
+  type BatchVerifyModelItem,
 } from "~/features/ModelList/verification/batchVerification"
 import {
   deriveBatchVerifyRowStatus,
   getBatchVerifyFailureLogIds,
+  getDefaultSelectedProbeIds,
 } from "~/features/ModelList/verification/batchVerificationState"
 import { BatchVerifyModelsDialog } from "~/features/ModelList/verification/BatchVerifyModelsDialog"
+import { useBatchVerifyModels } from "~/features/ModelList/verification/useBatchVerifyModels"
+import enModelList from "~/locales/en/modelList.json"
+import zhCNModelList from "~/locales/zh-CN/modelList.json"
 import {
   buildAccountKeyResourceRuntimeKey,
   buildAccountRuntimeKeyAccount,
   buildServiceCredentialRuntimeKey,
 } from "~/services/accounts/keys/accountRuntimeKeys"
 import { AccountRuntimeKeySecretUnavailableError } from "~/services/accounts/utils/apiServiceRequest"
+import { toVersionedProtocolMount } from "~/services/aiApi/protocolAddress"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
   PRODUCT_ANALYTICS_ENTRYPOINTS,
@@ -42,10 +54,20 @@ import {
   buildApioneRuntimeKey,
   buildNewApiRuntimeKey,
 } from "~~/tests/test-utils/accountKeyFixtures"
-import { buildNewApiToken } from "~~/tests/test-utils/factories"
+import { createDeferred } from "~~/tests/test-utils/deferred"
+import {
+  buildApiCredentialProfile,
+  buildNewApiToken,
+} from "~~/tests/test-utils/factories"
 import { testI18n } from "~~/tests/test-utils/i18n"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
-import { fireEvent, render, screen, waitFor } from "~~/tests/test-utils/render"
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "~~/tests/test-utils/render"
 
 const {
   mockFetchDisplayAccountRuntimeKeys,
@@ -242,13 +264,623 @@ const account = {
   userId: "1",
 } as any
 
-function renderDialog(items: any[]) {
-  return render(
+async function renderDialog(items: any[]) {
+  const result = render(
     <BatchVerifyModelsDialog isOpen={true} onClose={() => {}} items={items} />,
   )
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: /modelList:batchVerify.probes.label/,
+    }),
+  )
+  return result
 }
 
 describe("BatchVerifyModelsDialog", () => {
+  it("ignores retry targets outside the run while preserving the selected profile", async () => {
+    const items = [
+      {
+        key: "selected",
+        modelId: "gpt-4o",
+        enableGroups: [],
+        source: createProfileSource(buildApiCredentialProfile()),
+      },
+    ]
+    const { result } = renderHook(() =>
+      useBatchVerifyModels({ isOpen: true, items }),
+    )
+    expect(result.current.canStart).toBe(true)
+    await act(async () => result.current.runBatch(new Set(["previous-run"])))
+    expect(result.current.isRunning).toBe(false)
+    expect(result.current.hasStarted).toBe(false)
+    expect(result.current.selectedModelKeys).toEqual(["selected"])
+    expect(mockRunApiVerificationProbe).not.toHaveBeenCalled()
+    expect(mockStartProductAnalyticsAction).not.toHaveBeenCalled()
+  })
+
+  it("preserves narrow settings, filters and progress through both resume entry points", async () => {
+    const previousMatchMedia = window.matchMedia
+    window.matchMedia = (query) => ({
+      matches: query === "(max-width: 639px)",
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => true,
+    })
+    const probe = createDeferred<{
+      id: string
+      status: string
+      latencyMs: number
+      summary: string
+    }>()
+    const profile = buildApiCredentialProfile({ apiType: API_TYPES.OPENAI })
+    const items = ["gpt-pass", "gpt-fail"].map((modelId) => ({
+      key: modelId,
+      modelId,
+      enableGroups: [],
+      source: createProfileSource(profile),
+    }))
+    mockRunApiVerificationProbe
+      .mockReturnValueOnce(probe.promise)
+      .mockResolvedValueOnce({
+        id: "text-generation",
+        status: "fail",
+        latencyMs: 1,
+        summary: "Failed in the fixture",
+      })
+    const list = (batchOpen: boolean) => (
+      <ModelSelection
+        models={[]}
+        displayedBatchCount={items.length}
+        supported
+        openBatch={() => {}}
+        batchOpen={batchOpen}
+      >
+        <ModelActions models={[]} mobile />
+        <BatchVerifyModelsDialog
+          isOpen={batchOpen}
+          items={items}
+          outside={1}
+          onClose={() => {}}
+        />
+      </ModelSelection>
+    )
+    const view = render(list(true))
+    try {
+      expect(await screen.findByText(/modelList:tools.outside/)).toBeVisible()
+      fireEvent.click(
+        screen.getByRole("button", { name: "common:labels.settings" }),
+      )
+      expect(screen.queryByRole("searchbox")).not.toBeInTheDocument()
+      const limit = "modelList:tools.concurrent"
+      fireEvent.click(screen.getByRole("button", { name: `${limit} 2` }))
+      const slider = screen.getByRole("slider", { name: limit })
+      const editor = screen.getByRole("textbox", { name: limit })
+      fireEvent.change(slider, { target: { value: "4" } })
+      expect(editor).toHaveValue("4")
+      fireEvent.click(
+        screen.getByRole("button", { name: "modelList:tools.increase" }),
+      )
+      expect(editor).toHaveValue("5")
+      fireEvent.click(screen.getByRole("button", { name: `${limit} 5` }))
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "modelList:batchVerify.modelSelection.label",
+        }),
+      )
+      expect(screen.getByRole("searchbox")).toBeVisible()
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "modelList:batchVerify.actions.start",
+        }),
+      )
+      await waitFor(() =>
+        expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(2),
+      )
+      const minimize = () =>
+        fireEvent.click(
+          screen.getByRole("button", { name: "modelList:tools.minimize" }),
+        )
+      minimize()
+      expect(screen.queryByRole("searchbox")).not.toBeInTheDocument()
+      fireEvent.click(
+        screen.getByRole("button", { name: /^modelList:tools.resume ·/ }),
+      )
+      expect(screen.getByRole("searchbox")).toBeVisible()
+      minimize()
+      fireEvent.click(
+        screen.getByRole("button", { name: "modelList:tools.resume" }),
+      )
+      expect(screen.getByRole("searchbox")).toBeVisible()
+      await act(async () =>
+        probe.resolve({
+          id: "text-generation",
+          status: "pass",
+          latencyMs: 1,
+          summary: "Passed in the fixture",
+        }),
+      )
+      const failures = screen.getByRole("button", {
+        name: /modelList:batchVerify.counts.fail/,
+      })
+      fireEvent.click(failures)
+      expect(failures).toHaveAttribute("aria-pressed", "true")
+      expect(
+        screen.queryByTestId(getBatchVerifyRowTestId("gpt-pass")),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.getByTestId(getBatchVerifyRowTestId("gpt-fail")),
+      ).toBeVisible()
+      expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(2)
+      view.rerender(list(false))
+      expect(
+        screen.queryByRole("button", { name: /modelList:tools.resume/ }),
+      ).not.toBeInTheDocument()
+    } finally {
+      view.unmount()
+      window.matchMedia = previousMatchMedia
+    }
+  })
+
+  it("renders the real Simplified Chinese footer from readiness through completion", async () => {
+    const probe = createDeferred<{
+      id: string
+      status: string
+      latencyMs: number
+      summary: string
+    }>()
+    const profile = buildApiCredentialProfile({
+      apiType: API_TYPES.OPENAI_COMPATIBLE,
+    })
+    mockRunApiVerificationProbe.mockReturnValueOnce(probe.promise)
+    testI18n.addResourceBundle("zh-CN", "modelList", zhCNModelList)
+    await testI18n.changeLanguage("zh-CN")
+
+    try {
+      render(
+        <BatchVerifyModelsDialog
+          isOpen
+          onClose={() => {}}
+          items={[
+            {
+              key: "gpt-4o",
+              modelId: "gpt-4o",
+              enableGroups: [],
+              source: createProfileSource(profile),
+            },
+          ]}
+        />,
+      )
+      expect(await screen.findByText("1 个模型可以测试")).toBeVisible()
+      fireEvent.click(screen.getByRole("button", { name: "开始批量测试" }))
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "已完成 0 / 1 个模型",
+      )
+      await act(async () => {
+        probe.resolve({
+          id: "text-generation",
+          status: "pass",
+          latencyMs: 1,
+          summary: "OK",
+        })
+      })
+      expect(
+        await screen.findByText("测试完成 · 1 个通过 · 0 个失败 · 0 个跳过"),
+      ).toBeVisible()
+    } finally {
+      await act(async () => {
+        await testI18n.changeLanguage("en")
+      })
+      testI18n.removeResourceBundle("zh-CN", "modelList")
+    }
+  })
+
+  it.each(["before", "after"] as const)(
+    "keeps unfinished models visible when the final history write settles %s the stopped status is observed",
+    async (writeOrder) => {
+      const profile = buildApiCredentialProfile({
+        apiType: API_TYPES.OPENAI_COMPATIBLE,
+      })
+      const failed = {
+        id: "text-generation",
+        status: "fail",
+        latencyMs: 1,
+        summary: "Temporary failure",
+      }
+      const pass = { ...failed, status: "pass", summary: "OK" }
+      const interruptedProbe = createDeferred<typeof pass>()
+      const historyWrite = createDeferred<void>()
+      mockRunApiVerificationProbe.mockImplementation(({ modelId }) =>
+        modelId === "needs-retry" ? failed : interruptedProbe.promise,
+      )
+      mockUpsertLatestSummary.mockReturnValueOnce(historyWrite.promise)
+      testI18n.addResourceBundle("en", "modelList", {
+        batchVerify: { footer: enModelList.batchVerify.footer },
+      })
+      try {
+        await renderDialog(
+          ["needs-retry", "interrupted", "queued"].map((modelId) => ({
+            key: modelId,
+            modelId,
+            enableGroups: [],
+            source: createProfileSource(profile),
+          })),
+        )
+        fireEvent.click(
+          await screen.findByRole("button", {
+            name: "modelList:batchVerify.actions.start",
+          }),
+        )
+        expect(await screen.findByText("Completed 1 / 3 models")).toBeVisible()
+        fireEvent.click(
+          screen.getByRole("button", {
+            name: "modelList:batchVerify.actions.stop",
+          }),
+        )
+        await act(async () => {
+          if (writeOrder === "before") historyWrite.resolve()
+          interruptedProbe.resolve(pass)
+        })
+        if (writeOrder === "after") {
+          await waitFor(() =>
+            expect(mockUpsertLatestSummary).toHaveBeenCalled(),
+          )
+          expect(screen.getByRole("status")).toHaveTextContent(
+            "Test stopped · 2 models unfinished",
+          )
+          expect(
+            screen.getByRole("button", {
+              name: "modelList:batchVerify.actions.stop",
+            }),
+          ).toBeVisible()
+          await act(async () => historyWrite.resolve())
+        }
+
+        await screen.findByRole("button", {
+          name: "modelList:batchVerify.actions.rerun",
+        })
+        expect(screen.getByRole("status")).toHaveTextContent(
+          "Test stopped · 2 models unfinished",
+        )
+
+        const retry = createDeferred<typeof pass>()
+        mockRunApiVerificationProbe.mockReturnValueOnce(retry.promise)
+        fireEvent.click(
+          screen.getByRole("button", {
+            name: "modelList:tools.retry needs-retry",
+          }),
+        )
+        expect(await screen.findByText("Completed 0 / 1 model")).toBeVisible()
+        await act(async () => retry.resolve(pass))
+        expect(
+          await screen.findByRole("button", {
+            name: "modelList:batchVerify.actions.rerun",
+          }),
+        ).toBeVisible()
+        expect(screen.getByRole("status")).toHaveTextContent(
+          "Test stopped · 2 models unfinished",
+        )
+        expect(
+          screen.getAllByText("modelList:batchVerify.messages.stopped"),
+        ).toHaveLength(2)
+        expect(
+          screen.getByText("modelList:batchVerify.status.pass"),
+        ).toBeVisible()
+      } finally {
+        await act(async () => {
+          interruptedProbe.resolve(pass)
+          historyWrite.resolve()
+        })
+        testI18n.removeResourceBundle("en", "modelList")
+      }
+    },
+  )
+
+  it.each(["immediate", "held"] as const)(
+    "confirms a stopped 429 retry when the final history write is %s",
+    async (writeTiming) => {
+      const profile = buildApiCredentialProfile({
+        apiType: API_TYPES.OPENAI_COMPATIBLE,
+      })
+      const pass = {
+        id: "text-generation",
+        status: "pass",
+        latencyMs: 1,
+        summary: "OK",
+      }
+      const limited = {
+        ...pass,
+        status: "fail",
+        output: { inferredHttpStatus: 429 },
+      }
+      const interruptedRetry = createDeferred<typeof pass>()
+      const historyWrite = createDeferred<void>()
+      mockRunApiVerificationProbe
+        .mockResolvedValueOnce(limited)
+        .mockResolvedValueOnce(limited)
+        .mockResolvedValueOnce(pass)
+        .mockResolvedValueOnce(pass)
+        .mockReturnValueOnce(interruptedRetry.promise)
+      testI18n.addResourceBundle("en", "modelList", {
+        batchVerify: { footer: enModelList.batchVerify.footer },
+      })
+      try {
+        await renderDialog(
+          ["first-retry", "second-retry", "already-passed"].map((modelId) => ({
+            key: modelId,
+            modelId,
+            enableGroups: [],
+            source: createProfileSource(profile),
+          })),
+        )
+        fireEvent.click(
+          await screen.findByRole("button", {
+            name: "modelList:batchVerify.actions.start",
+          }),
+        )
+        const rerun = () =>
+          screen.findByRole("button", {
+            name: "modelList:batchVerify.actions.rerun",
+          })
+        await rerun()
+        mockUpsertLatestSummaries.mockClear()
+        if (writeTiming === "held")
+          mockUpsertLatestSummary.mockReturnValueOnce(historyWrite.promise)
+
+        fireEvent.click(
+          screen.getByRole("button", { name: /modelList:tools.rate/ }),
+        )
+        await waitFor(() =>
+          expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(5),
+        )
+        expect(screen.getByRole("status")).toHaveTextContent(
+          "The site limited the test speed. Retrying one at a time per site. Your setting of 2 is unchanged.",
+        )
+        expect(mockUpsertLatestSummaries).not.toHaveBeenCalled()
+        const stop = screen.getByRole("button", {
+          name: "modelList:batchVerify.actions.stop",
+        })
+        fireEvent.click(stop)
+        await act(async () => interruptedRetry.resolve(pass))
+        await waitFor(() =>
+          expect(mockUpsertLatestSummaries).toHaveBeenCalledTimes(1),
+        )
+        if (writeTiming === "held") {
+          expect(stop).toBeVisible()
+          expect(screen.getByRole("status")).toHaveTextContent(
+            "Test stopped · 1 model unfinished",
+          )
+          await act(async () => historyWrite.resolve())
+        }
+        await rerun()
+        expect(screen.getByRole("status")).toHaveTextContent(
+          "Test stopped · 1 model unfinished",
+        )
+        expect(
+          screen.getAllByText("modelList:batchVerify.status.pass"),
+        ).toHaveLength(2)
+        expect(
+          screen.getByText("modelList:batchVerify.messages.stopped"),
+        ).toBeVisible()
+      } finally {
+        await act(async () => {
+          interruptedRetry.resolve(pass)
+          historyWrite.resolve()
+        })
+        testI18n.removeResourceBundle("en", "modelList")
+      }
+    },
+  )
+
+  it("shows a readiness sentence and groups search with the status filters", async () => {
+    mockNewApiInventory.mockResolvedValue([
+      buildNewApiToken({ id: 1, group: "default", status: 1 }),
+    ])
+    await renderDialog(
+      ["alpha", "beta"].map((modelId) => ({
+        key: modelId,
+        modelId,
+        enableGroups: ["default"],
+        source: createAccountSource(account),
+      })),
+    )
+    expect(
+      await screen.findByText("modelList:batchVerify.footer.ready"),
+    ).toBeVisible()
+    const filters = screen.getByRole("group", {
+      name: "modelList:batchVerify.filters",
+    })
+    expect(filters).toContainElement(screen.getByRole("searchbox"))
+    expect(filters).toContainElement(
+      screen.getByRole("button", {
+        name: "modelList:batchVerify.counts.total",
+      }),
+    )
+    expect(screen.getByText("modelList:tools.requests")).not.toBeVisible()
+    fireEvent.click(screen.getByText("modelList:batchVerify.details"))
+    expect(screen.getByText("modelList:tools.requests")).toBeVisible()
+  })
+  it("keeps concurrency in a compact top strip and opens its controls on demand", async () => {
+    render(
+      <BatchVerifyModelsDialog
+        isOpen
+        onClose={() => {}}
+        items={[
+          {
+            key: "chip",
+            modelId: "gpt-4o",
+            enableGroups: ["default"],
+            source: createAccountSource(account),
+          },
+        ]}
+      />,
+    )
+
+    const chip = await screen.findByRole("button", {
+      name: "modelList:tools.concurrent 2",
+    })
+    expect(chip).toBeVisible()
+    expect(
+      screen.getByRole("checkbox", {
+        name: "aiApiVerification:verifyDialog.probes.text-generation",
+        hidden: true,
+      }),
+    ).not.toBeVisible()
+    expect(screen.getByText("modelList:tools.requests")).not.toBeVisible()
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /modelList:batchVerify.probes.label/,
+      }),
+    )
+    expect(
+      screen.getByRole("checkbox", {
+        name: "aiApiVerification:verifyDialog.probes.text-generation",
+      }),
+    ).toBeVisible()
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /modelList:batchVerify.probes.label/,
+      }),
+    )
+    expect(screen.getByText("modelList:tools.requests")).not.toBeVisible()
+    expect(
+      screen.queryByRole("textbox", { name: "modelList:tools.concurrent" }),
+    ).not.toBeInTheDocument()
+    fireEvent.click(chip)
+    expect(
+      screen.getByRole("textbox", { name: "modelList:tools.concurrent" }),
+    ).toBeVisible()
+    expect(
+      screen.getAllByRole("slider", { name: "modelList:tools.concurrent" }),
+    ).toHaveLength(1)
+  })
+
+  it.each([
+    { barWidth: 640, right: "280px", top: "52px" },
+    { barWidth: 280, right: "0px", top: "100%" },
+  ])(
+    "keeps the concurrency panel inside a $barWidth px bar",
+    async ({ barWidth, right, top }) => {
+      await renderDialog([
+        {
+          key: "geometry-profile",
+          modelId: "gpt-4o",
+          enableGroups: [],
+          source: createProfileSource(buildApiCredentialProfile()),
+        },
+      ])
+      const limit = "modelList:tools.concurrent"
+      const trigger = screen.getByRole("button", { name: `${limit} 2` })
+      const anchor = trigger.parentElement!
+      const bar = anchor.parentElement!
+      Object.defineProperties(anchor, {
+        offsetLeft: { value: 120 },
+        offsetTop: { value: 20 },
+        offsetHeight: { value: 32 },
+      })
+      Object.defineProperty(bar, "clientWidth", { value: barWidth })
+      const width = vi
+        .spyOn(HTMLElement.prototype, "offsetWidth", "get")
+        .mockReturnValue(240)
+      try {
+        fireEvent.click(trigger)
+        const panel = screen.getByRole("dialog", { name: limit })
+        expect(panel.style.getPropertyValue("--concurrency-right")).toBe(right)
+        expect(panel.style.getPropertyValue("--concurrency-top")).toBe(top)
+      } finally {
+        width.mockRestore()
+      }
+    },
+  )
+  it("dismisses concurrency outside without losing an invalid draft or stealing focus", async () => {
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+    render(
+      <BatchVerifyModelsDialog
+        isOpen
+        onClose={onClose}
+        items={[
+          {
+            key: "profile-outside",
+            modelId: "gpt-4o",
+            enableGroups: [],
+            source: createProfileSource(
+              buildApiCredentialProfile({
+                id: "profile-outside",
+                name: "Profile",
+                baseUrl: "https://example.invalid",
+                apiKey: "synthetic",
+                apiType: API_TYPES.OPENAI_COMPATIBLE,
+              }),
+            ),
+          },
+        ]}
+      />,
+    )
+    const chip = await screen.findByRole("button", {
+      name: "modelList:tools.concurrent 2",
+    })
+    await user.click(chip)
+    const input = screen.getByRole("textbox", {
+      name: "modelList:tools.concurrent",
+    })
+    await user.clear(input)
+    await user.type(input, "17")
+    await user.click(
+      screen.getByRole("heading", { name: "modelList:batchVerify.title" }),
+    )
+    expect(input).not.toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(
+      screen.getByRole("button", {
+        name: "modelList:batchVerify.actions.start",
+      }),
+    ).toBeDisabled()
+    await user.click(chip)
+    expect(
+      screen.getByRole("textbox", { name: "modelList:tools.concurrent" }),
+    ).toHaveValue("17")
+    await user.click(screen.getByRole("button", { name: "4" }))
+    const search = screen.getByRole("searchbox")
+    await user.click(search)
+    expect(search).toHaveFocus()
+    expect(
+      screen.queryByRole("textbox", { name: "modelList:tools.concurrent" }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole("button", {
+        name: "modelList:batchVerify.actions.start",
+      }),
+    ).toBeEnabled()
+  })
+
+  it("dismisses concurrency with Escape and returns focus before closing the batch", async () => {
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+    render(<BatchVerifyModelsDialog isOpen items={[]} onClose={onClose} />)
+    const chip = await screen.findByRole("button", {
+      name: "modelList:tools.concurrent 2",
+    })
+    await user.click(chip)
+    const input = screen.getByRole("textbox", {
+      name: "modelList:tools.concurrent",
+    })
+    await user.clear(input)
+    await user.type(input, "4{Escape}")
+    expect(onClose).not.toHaveBeenCalled()
+    expect(input).not.toBeInTheDocument()
+    expect(chip).toHaveFocus()
+    expect(chip).toHaveAccessibleName("modelList:tools.concurrent 4")
+    await user.keyboard("{Enter}{Escape}")
+    expect(onClose).not.toHaveBeenCalled()
+    expect(chip).toHaveAttribute("aria-expanded", "false")
+    await user.keyboard("{Escape}")
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
   beforeEach(() => {
     mockFetchDisplayAccountRuntimeKeys.mockReset()
     mockNewApiInventory.mockReset()
@@ -293,7 +925,7 @@ describe("BatchVerifyModelsDialog", () => {
       summary: "Text generation succeeded",
       mode: "non-streaming",
     })
-    renderDialog(
+    await renderDialog(
       ["gpt-a", "gpt-b"].map((modelId) => ({
         key: "profile:profile-mode:model:" + modelId,
         modelId,
@@ -323,6 +955,7 @@ describe("BatchVerifyModelsDialog", () => {
     await waitFor(() =>
       expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(2),
     )
+    await user.click(screen.getByText("modelList:batchVerify.details"))
     for (const modelId of ["gpt-a", "gpt-b"]) {
       expect(mockRunApiVerificationProbe).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -331,9 +964,13 @@ describe("BatchVerifyModelsDialog", () => {
           requestHeaders: { "x-client": "batch-profile" },
         }),
       )
+      const modelDetails = screen.getByText(modelId, {
+        selector: "p",
+      }).parentElement
+      expect(modelDetails).not.toBeNull()
       expect(
-        await screen.findByTestId(
-          getBatchVerifyRowTestId("profile:profile-mode:model:" + modelId),
+        within(modelDetails!).getByText(
+          /aiApiVerification:verifyDialog\.probes\.text-generation/,
         ),
       ).toHaveTextContent("aiApiVerification:verifyDialog.modes.nonStreaming")
     }
@@ -366,7 +1003,7 @@ describe("BatchVerifyModelsDialog", () => {
           }
         : {}),
     }))
-    renderDialog(
+    await renderDialog(
       ["gpt-4o", "custom-vector", "gpt-image-1"].map((modelId) => ({
         key: modelId,
         modelId,
@@ -375,6 +1012,11 @@ describe("BatchVerifyModelsDialog", () => {
           modelId === "custom-vector" ? ["/v1/embeddings"] : undefined,
         source: { kind: "profile", profile },
       })),
+    )
+    await user.click(
+      await screen.findByText(
+        "aiApiVerification:verifyDialog.probes.image-generation",
+      ),
     )
     await user.click(
       await screen.findByRole("button", {
@@ -403,6 +1045,489 @@ describe("BatchVerifyModelsDialog", () => {
     expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(3)
   })
 
+  it("defaults to two workers and keeps paid media opt-in", () => {
+    expect(
+      getDefaultSelectedProbeIds(
+        ["gpt-4o", "gpt-image-1", "sora-2"].map(
+          (modelId) => ({ modelId }) as BatchVerifyModelItem,
+        ),
+      ),
+    ).toEqual(["text-generation"])
+    expect(MODEL_LIST_BATCH_VERIFY_CONCURRENCY).toBe(2)
+  })
+  it("blocks invalid origin limits and repairs the draft even with the last valid preset", async () => {
+    await renderDialog([
+      {
+        key: "first",
+        modelId: "gpt-4o",
+        enableGroups: [],
+        source: { kind: "account", account },
+      },
+    ])
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "modelList:tools.concurrent 2",
+      }),
+    )
+    const input = await screen.findByRole("textbox", {
+      name: "modelList:tools.concurrent",
+    })
+    const start = screen.getByRole("button", {
+      name: "modelList:batchVerify.actions.start",
+    })
+    expect(input).toHaveValue("2")
+    for (const value of ["", "0", "1.5", "-1", "abc", "17"]) {
+      fireEvent.change(input, { target: { value } })
+      expect(input).toHaveAttribute("aria-invalid", "true")
+      expect(start).toBeDisabled()
+    }
+    fireEvent.click(screen.getByRole("button", { name: "2" }))
+    expect(input).toHaveValue("2")
+    fireEvent.change(input, { target: { value: "16" } })
+    expect(screen.getByText("modelList:tools.concurrencyWarning")).toBeVisible()
+    expect(start).toBeEnabled()
+    fireEvent.click(
+      screen.getByRole("button", { name: "modelList:tools.decrease" }),
+    )
+    expect(input).toHaveValue("15")
+  })
+
+  it("runs separate origins concurrently while limiting each origin independently", async () => {
+    let active = 0
+    let peak = 0
+    const perOrigin = new Map<string, number>()
+    const originPeaks = new Map<string, number>()
+    mockRunApiVerificationProbe.mockImplementation(
+      async ({ baseUrl }: { baseUrl: string }) => {
+        const origin = new URL(baseUrl).origin
+        const next = (perOrigin.get(origin) ?? 0) + 1
+        perOrigin.set(origin, next)
+        originPeaks.set(origin, Math.max(originPeaks.get(origin) ?? 0, next))
+        peak = Math.max(peak, ++active)
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        active -= 1
+        perOrigin.set(origin, perOrigin.get(origin)! - 1)
+        return {
+          id: "text-generation",
+          status: "pass",
+          latencyMs: 1,
+          summary: "OK",
+        }
+      },
+    )
+    const profile = (origin: string, id: string) => ({
+      id: `profile-${id}`,
+      requestHeaders: {},
+      name: origin,
+      baseUrl: `https://${origin}.example.invalid`,
+      apiKey: "synthetic",
+      apiType: API_TYPES.OPENAI,
+      tagIds: [],
+      notes: "",
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    await renderDialog(
+      ["a1", "a2", "a3", "b1", "b2", "b3"].map((modelId) => ({
+        key: modelId,
+        modelId,
+        enableGroups: [],
+        source: {
+          kind: "profile",
+          profile: { ...profile(modelId[0]!, modelId), id: modelId },
+        },
+      })),
+    )
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "modelList:batchVerify.actions.start",
+      }),
+    )
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", {
+          name: "modelList:batchVerify.actions.rerun",
+        }),
+      ).toBeVisible(),
+    )
+    expect(peak).toBe(4)
+    expect(originPeaks).toEqual(
+      new Map([
+        ["https://a.example.invalid", 2],
+        ["https://b.example.invalid", 2],
+      ]),
+    )
+  })
+
+  it.each(
+    (
+      [
+        ["ab", "xx", false],
+        ["aa", "xy", false],
+        ["ab", "xy", false],
+        ["aa", "xx", false],
+        ["ab", "xx", true],
+        ["ab", "xx", false, true],
+      ] as const
+    ).flatMap(([accounts, gateways, retry, schemeLess = false]) =>
+      [0, 1].map((first) => ({
+        accounts,
+        gateways,
+        retry,
+        first,
+        schemeLess,
+      })),
+    ),
+  )(
+    "limits actual probe origins $accounts → $gateways (429 retry $retry, first $first, scheme-less $schemeLess)",
+    async ({ accounts, gateways, retry, first, schemeLess }) => {
+      const events: string[] = []
+      const releaseKey: Array<() => void> = []
+      let finish!: () => void
+      const blocked = new Promise<void>((resolve) => {
+        finish = resolve
+      })
+      let measuring = !retry
+      const keys = [0, 1].map(
+        (i) =>
+          new Promise<void>((resolve) => {
+            releaseKey[i] = resolve
+          }),
+      )
+      mockNewApiInventory.mockResolvedValue([
+        buildNewApiToken({ id: 1, group: "default", key: "demo", status: 1 }),
+      ])
+      mockResolveDisplayAccountRuntimeKeySecret.mockImplementation(
+        async ({ id }, key) => {
+          const i = Number(id)
+          if (measuring) {
+            await keys[i]
+            events.push("key" + i)
+          }
+          return {
+            ...key,
+            baseUrl:
+              (schemeLess && i === 0 ? "" : "https://") +
+              gateways[i] +
+              ".example.invalid/v" +
+              i,
+          }
+        },
+      )
+      mockRunApiVerificationProbe.mockImplementation(
+        async ({ baseUrl, modelId }) => {
+          if (!measuring)
+            return {
+              id: "text-generation",
+              status: "fail",
+              output: { inferredHttpStatus: 429 },
+              latencyMs: 1,
+              summary: "Limited",
+            }
+          const origin = new URL(
+            toVersionedProtocolMount(API_TYPES.OPENAI, baseUrl)!,
+          ).origin
+          const target = modelId + "@" + origin
+          events.push("+" + target)
+          await blocked
+          events.push("-" + target)
+          return {
+            id: "text-generation",
+            status: "pass",
+            latencyMs: 1,
+            summary: "OK",
+          }
+        },
+      )
+      await renderDialog(
+        [0, 1].map((i) => ({
+          key: String(i),
+          modelId: "gpt-4o-" + i,
+          enableGroups: ["default"],
+          source: {
+            kind: "account",
+            account: {
+              ...account,
+              id: String(i),
+              baseUrl: "https://" + accounts[i] + ".example.invalid",
+            },
+          },
+        })),
+      )
+      if (!retry) {
+        fireEvent.click(
+          await screen.findByRole("button", {
+            name: "modelList:tools.concurrent 2",
+          }),
+        )
+        fireEvent.change(
+          await screen.findByRole("textbox", {
+            name: "modelList:tools.concurrent",
+          }),
+          { target: { value: "1" } },
+        )
+      }
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: "modelList:batchVerify.actions.start",
+        }),
+      )
+      if (retry) {
+        const retryButton = await screen.findByRole("button", {
+          name: /modelList:tools.rate/,
+        })
+        expect(
+          screen.getAllByText("modelList:batchVerify.status.fail"),
+        ).toHaveLength(2)
+        measuring = true
+        fireEvent.click(retryButton)
+      }
+      const second = 1 - first
+      await act(async () => releaseKey[first]!())
+      await act(async () => releaseKey[second]!())
+      await act(async () => finish())
+      await screen.findByRole("button", {
+        name: "modelList:batchVerify.actions.rerun",
+      })
+      const target = (i: number) =>
+        "gpt-4o-" + i + "@https://" + gateways[i] + ".example.invalid"
+      const a = target(first)
+      const b = target(second)
+      expect(events).toEqual([
+        "key" + first,
+        "+" + a,
+        "key" + second,
+        ...(gateways === "xx" ? ["-" + a, "+" + b] : ["+" + b, "-" + a]),
+        "-" + b,
+      ])
+      expect(
+        screen.getAllByText("modelList:batchVerify.status.pass"),
+      ).toHaveLength(2)
+      expect(
+        screen.getByRole("button", {
+          name: `modelList:tools.concurrent ${retry ? "2" : "1"}`,
+        }),
+      ).toBeVisible()
+    },
+  )
+
+  it("keeps row retry inactive until the failed model is checked again", async () => {
+    const user = userEvent.setup()
+    const profile = buildApiCredentialProfile({
+      apiType: API_TYPES.OPENAI_COMPATIBLE,
+    })
+    const pass = {
+      id: "text-generation",
+      status: "pass",
+      latencyMs: 1,
+      summary: "OK",
+    }
+    mockRunApiVerificationProbe
+      .mockResolvedValueOnce({ ...pass, status: "fail", summary: "Error" })
+      .mockResolvedValue(pass)
+    await renderDialog(
+      ["gpt-4o", "gpt-4.1"].map((modelId) => ({
+        key: modelId,
+        modelId,
+        enableGroups: [],
+        source: createProfileSource(profile),
+      })),
+    )
+    await user.click(
+      await screen.findByRole("button", {
+        name: "modelList:batchVerify.actions.start",
+      }),
+    )
+    const retry = await screen.findByRole("button", {
+      name: "modelList:tools.retry gpt-4o",
+    })
+    const search = screen.getByRole("searchbox")
+    await user.type(search, "4o")
+    const checkbox = screen.getByTestId(
+      getBatchVerifyModelCheckboxTestId("gpt-4o"),
+    )
+    await user.click(checkbox)
+    expect(retry).toBeDisabled()
+    await user.click(retry)
+    expect(search).toHaveValue("4o")
+    expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(2)
+    await user.click(checkbox)
+    expect(retry).toBeEnabled()
+    await user.click(retry)
+    await waitFor(() =>
+      expect(
+        screen.getAllByText("modelList:batchVerify.status.pass"),
+      ).toHaveLength(2),
+    )
+    expect(
+      mockRunApiVerificationProbe.mock.calls.map(([args]) => args.modelId),
+    ).toEqual(["gpt-4o", "gpt-4.1", "gpt-4o"])
+  })
+
+  it.each([1, 2])(
+    "announces and preserves the configured speed of %i while retrying only selected 429 failures",
+    async (configured) => {
+      const profile = {
+        id: "test",
+        name: "Profile",
+        baseUrl: "https://example.invalid",
+        apiKey: "synthetic",
+        apiType: API_TYPES.OPENAI_COMPATIBLE,
+        tagIds: [],
+        notes: "",
+        createdAt: 1,
+        updatedAt: 1,
+      }
+      const pass = {
+        id: "text-generation",
+        status: "pass",
+        latencyMs: 1,
+        summary: "OK",
+      }
+      let resolveRetry!: (result: typeof pass) => void
+      const retry = new Promise<typeof pass>((resolve) => {
+        resolveRetry = resolve
+      })
+      mockRunApiVerificationProbe
+        .mockResolvedValueOnce({
+          ...pass,
+          status: "fail",
+          output: { inferredHttpStatus: 429 },
+        })
+        .mockResolvedValueOnce(pass)
+        .mockReturnValueOnce(retry)
+      await renderDialog(
+        ["gpt-4o", "gpt-4.1"].map((modelId) => ({
+          key: modelId,
+          modelId,
+          enableGroups: [],
+          source: { kind: "profile", profile },
+        })),
+      )
+      if (configured === 1) {
+        fireEvent.click(
+          screen.getByRole("button", { name: "modelList:tools.concurrent 2" }),
+        )
+        fireEvent.click(screen.getByRole("button", { name: "1" }))
+      }
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: "modelList:batchVerify.actions.start",
+        }),
+      )
+      fireEvent.click(
+        await screen.findByRole("button", { name: /modelList:tools.rate/ }),
+      )
+      const temporaryChip = await screen.findByRole("button", {
+        name: "modelList:tools.concurrent 1",
+      })
+      const explanation = "modelList:batchVerify.footer.rateLimited"
+      try {
+        expect(temporaryChip).toBeDisabled()
+        expect(temporaryChip).toHaveAttribute("title", explanation)
+        const announcement = await screen.findByText(explanation, {
+          exact: true,
+        })
+        expect(announcement).toBeVisible()
+        expect(announcement).toHaveAttribute("role", "status")
+      } finally {
+        resolveRetry(pass)
+      }
+      await waitFor(() =>
+        expect(
+          screen.getAllByText("modelList:batchVerify.status.pass").length,
+        ).toBe(2),
+      )
+      expect(
+        mockRunApiVerificationProbe.mock.calls.map(([args]) => args.modelId),
+      ).toEqual(["gpt-4o", "gpt-4.1", "gpt-4o"])
+      expect(
+        screen.queryByText(explanation, { exact: true }),
+      ).not.toBeInTheDocument()
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: `modelList:tools.concurrent ${configured}`,
+        }),
+      )
+      expect(
+        screen.getByRole("button", { name: String(configured) }),
+      ).toHaveAttribute("aria-pressed", "true")
+      expect(
+        screen.getByRole("button", { name: String(3 - configured) }),
+      ).toHaveAttribute("aria-pressed", "false")
+    },
+  )
+
+  it("counts only the models in a partial retry while it is running", async () => {
+    testI18n.addResourceBundle("en", "modelList", {
+      batchVerify: {
+        footer: {
+          running_one: "Completed {{completed}} / {{count}} model",
+          running_other: "Completed {{completed}} / {{count}} models",
+        },
+      },
+    })
+    const profile = {
+      id: "retry-count",
+      name: "Profile",
+      baseUrl: "https://example.invalid",
+      apiKey: "synthetic",
+      apiType: API_TYPES.OPENAI_COMPATIBLE,
+      tagIds: [],
+      notes: "",
+      createdAt: 1,
+      updatedAt: 1,
+    }
+    let releaseRetry!: (result: any) => void
+    mockRunApiVerificationProbe
+      .mockResolvedValueOnce({
+        id: "text-generation",
+        status: "fail",
+        latencyMs: 1,
+        summary: "Temporary failure",
+      })
+      .mockResolvedValueOnce({
+        id: "text-generation",
+        status: "pass",
+        latencyMs: 1,
+        summary: "OK",
+      })
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          releaseRetry = resolve
+        }),
+      )
+    await renderDialog(
+      ["failed", "already-passed"].map((modelId) => ({
+        key: modelId,
+        modelId,
+        enableGroups: [],
+        source: { kind: "profile", profile },
+      })),
+    )
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "modelList:batchVerify.actions.start",
+      }),
+    )
+    await screen.findByRole("button", {
+      name: "modelList:batchVerify.actions.rerun",
+    })
+    fireEvent.click(
+      screen.getByRole("button", { name: "modelList:tools.retry failed" }),
+    )
+    await screen.findByRole("button", {
+      name: "modelList:batchVerify.actions.stop",
+    })
+    expect(screen.getByRole("status")).toHaveTextContent("0 / 1")
+    releaseRetry({
+      id: "text-generation",
+      status: "pass",
+      latencyMs: 1,
+      summary: "Recovered",
+    })
+    testI18n.removeResourceBundle("en", "modelList")
+  })
   it("derives skipped status for empty probe results", () => {
     expect(deriveBatchVerifyRowStatus([])).toBe("skipped")
   })
@@ -437,7 +1562,7 @@ describe("BatchVerifyModelsDialog", () => {
   })
 
   it("uses the virtual row list for every batch size", async () => {
-    renderDialog([
+    await renderDialog([
       {
         key: "account:acc-1:model:gpt-4o",
         modelId: "gpt-4o",
@@ -457,7 +1582,7 @@ describe("BatchVerifyModelsDialog", () => {
   })
 
   it("shows each row source account and site host before running", async () => {
-    renderDialog([
+    await renderDialog([
       {
         key: "account:acc-1:model:gpt-4o",
         modelId: "gpt-4o",
@@ -471,14 +1596,13 @@ describe("BatchVerifyModelsDialog", () => {
     )
 
     expect(row).toHaveTextContent("Account One · api.example.com")
-    const sourceBadge = row.querySelector(
-      '[data-slot="badge"][title="https://api.example.com"]',
-    )
-    expect(sourceBadge).toHaveTextContent("Account One · api.example.com")
+    expect(
+      row.querySelector('[title="https://api.example.com"]'),
+    ).toHaveTextContent("Account One · api.example.com")
   })
 
   it("shrinks the virtual row container to the measured content height", async () => {
-    renderDialog([
+    await renderDialog([
       {
         key: "account:acc-1:model:gpt-4o",
         modelId: "gpt-4o",
@@ -514,7 +1638,7 @@ describe("BatchVerifyModelsDialog", () => {
       latencyMs: 1,
       summary: "OK",
     })
-    renderDialog([
+    await renderDialog([
       {
         key: "points",
         modelId: "gpt-5.6",
@@ -541,6 +1665,351 @@ describe("BatchVerifyModelsDialog", () => {
           command: "manage_api_keys",
         }),
       }),
+    )
+  })
+
+  it.each([1, 2, 4])(
+    "runs overlapping offers once per resolved key at concurrency %i",
+    async (concurrency) => {
+      mockFetchDisplayAccountRuntimeKeys.mockResolvedValue(
+        ["default", "vip"].map((group, i) =>
+          buildNewApiRuntimeKey(
+            account,
+            buildNewApiToken({
+              id: i + 1,
+              key: "synthetic-" + group,
+              group,
+              status: 1,
+            }),
+          ),
+        ),
+      )
+      mockResolveDisplayAccountRuntimeKeySecret.mockImplementation(
+        async (_account, key) => key,
+      )
+      mockRunApiVerificationProbe.mockResolvedValue({
+        id: "text-generation",
+        status: "pass",
+        latencyMs: 1,
+        summary: "Pass",
+      })
+      await renderDialog(
+        [["default", "vip"], ["default"], ["vip"]].map((enableGroups) => ({
+          key: enableGroups.join(","),
+          comparisonGroup: enableGroups.join(","),
+          modelId: "gpt-4o",
+          enableGroups,
+          source: { kind: "account", account },
+        })),
+      )
+      await screen.findByText("modelList:tools.duplicate")
+      const toggle = screen.getByTestId(
+        getBatchVerifyModelCheckboxTestId("default,vip"),
+      )
+      fireEvent.click(toggle)
+      expect(
+        screen.queryByText("modelList:tools.duplicate"),
+      ).not.toBeInTheDocument()
+      fireEvent.click(toggle)
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: "modelList:tools.concurrent 2",
+        }),
+      )
+      fireEvent.click(
+        await screen.findByRole("button", { name: String(concurrency) }),
+      )
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "modelList:batchVerify.actions.start",
+        }),
+      )
+      await waitFor(() =>
+        expect(mockCompleteStartProductAnalyticsAction).toHaveBeenCalledTimes(
+          1,
+        ),
+      )
+      expect(
+        mockRunApiVerificationProbe.mock.calls
+          .map(([args]) => args.apiKey)
+          .sort(),
+      ).toEqual(["synthetic-default", "synthetic-vip"])
+      expect(mockUpsertLatestSummary).toHaveBeenCalledTimes(2)
+      expect(screen.getByText("modelList:tools.duplicate")).toBeVisible()
+    },
+  )
+
+  it("counts only applicable, distinct and potentially runnable requests in preflight", async () => {
+    testI18n.addResourceBundle("en", "modelList", {
+      tools: { requests: "Planned {{value}}" },
+      batchVerify: {
+        workbench: {
+          results: "Models & results · {{value}}",
+          ready: "Ready",
+          missing: "Missing",
+          merged: "Merged",
+          deferred: "Deferred",
+          unknown: "Unconfirmed",
+        },
+      },
+    })
+    try {
+      mockFetchDisplayAccountRuntimeKeys.mockImplementation(async ({ id }) => {
+        if (id === "unknown") throw new Error("inventory failed")
+        return id === "missing"
+          ? []
+          : [
+              buildNewApiToken({
+                id: 1,
+                group: "default",
+                key: "demo",
+                status: 1,
+              }),
+            ]
+      })
+      await renderDialog(
+        ["ready", "ready", "missing", "deferred", "unknown"].map((id, i) => ({
+          key: String(i),
+          modelId: "gpt-4o",
+          enableGroups: ["default"],
+          source: {
+            kind: "account",
+            account: {
+              ...account,
+              id,
+              siteType:
+                id === "deferred" ? SITE_TYPES.SHAREDCHAT : SITE_TYPES.NEW_API,
+            },
+          },
+        })),
+      )
+      await screen.findByText("modelList:tools.duplicate")
+      await screen.findByText("modelList:tools.unknown")
+      fireEvent.click(screen.getByText("modelList:batchVerify.details"))
+      await waitFor(() => expect(screen.getByText(/Planned 3/)).toBeVisible())
+      // Accessible names collapse whitespace, hiding a missing interpolation.
+      expect(screen.getByText("Planned 3")).toBeVisible()
+      for (const label of [
+        "Ready",
+        "Missing",
+        "Merged",
+        "Deferred",
+        "Unconfirmed",
+      ]) {
+        expect(screen.getByText(label).parentElement).toHaveTextContent("1")
+      }
+      expect(screen.queryByText("-")).not.toBeInTheDocument()
+      for (const id of ["0", "1", "3", "4"])
+        fireEvent.click(
+          screen.getByTestId(getBatchVerifyModelCheckboxTestId(id)),
+        )
+      expect(screen.getByText(/Planned 0/)).toBeVisible()
+      expect(
+        screen.getByRole("button", {
+          name: "modelList:batchVerify.actions.start",
+        }),
+      ).toBeEnabled()
+    } finally {
+      testI18n.removeResourceBundle("en", "modelList")
+    }
+  })
+
+  it("reports the started probe count when Start beats key preflight", async () => {
+    testI18n.addResourceBundle("en", "modelList", {
+      tools: {
+        requests: "Planned calls {{value}}",
+        lastRunProbeCalls: "Last run started {{value}} probes",
+      },
+    })
+    try {
+      const key = buildNewApiRuntimeKey(
+        account,
+        buildNewApiToken({ id: 1, group: "default", key: "demo", status: 1 }),
+      )
+      let release!: () => void
+      mockFetchDisplayAccountRuntimeKeys.mockReturnValueOnce(
+        new Promise((resolve) => {
+          release = () => resolve([key])
+        }),
+      )
+      mockResolveDisplayAccountRuntimeKeySecret.mockResolvedValue(key)
+      mockRunApiVerificationProbe.mockResolvedValue({
+        id: "text-generation",
+        status: "pass",
+        latencyMs: 1,
+        summary: "Pass",
+      })
+      await renderDialog(
+        [["default", "vip"], ["default"]].map((enableGroups) => ({
+          source: { kind: "account", account },
+          enableGroups,
+          key: enableGroups.join(","),
+          modelId: "gpt-4o",
+        })),
+      )
+      fireEvent.click(screen.getByText("modelList:batchVerify.details"))
+      expect(await screen.findByText("Planned calls 2")).toBeVisible()
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "modelList:batchVerify.actions.start",
+        }),
+      )
+      release()
+      await screen.findByRole("button", {
+        name: "modelList:batchVerify.actions.rerun",
+      })
+      expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(1)
+      expect(screen.getByText("Last run started 1 probes")).toBeVisible()
+    } finally {
+      testI18n.removeResourceBundle("en", "modelList")
+    }
+  })
+
+  it.each([
+    ["default", "default", 1, 1, 1],
+    ["default", "default", 2, 1, 1],
+    ["default", "vip", 2, 1, 2],
+    ["vip", "default", 2, 2, 1],
+  ] as const)(
+    "shows an upper bound before rerunning with inventory first key %s → %s and %i rows",
+    async (first, next, rows, firstCalls, rerunCalls) => {
+      testI18n.addResourceBundle("en", "modelList", {
+        tools: {
+          rerunRequestLimit_one: "Up to {{count}} probe next run",
+          rerunRequestLimit_other: "Up to {{count}} probes next run",
+          lastRunProbeCalls: "Last run started {{value}} probes",
+        },
+      })
+      try {
+        const keys = ["default", "vip"].map((group, i) =>
+          buildNewApiRuntimeKey(
+            account,
+            buildNewApiToken({ id: i + 1, key: group, group, status: 1 }),
+          ),
+        )
+        mockFetchDisplayAccountRuntimeKeys
+          .mockResolvedValueOnce(
+            first === "default" ? keys : [...keys].reverse(),
+          )
+          .mockResolvedValueOnce(
+            next === "default" ? keys : [...keys].reverse(),
+          )
+        mockResolveDisplayAccountRuntimeKeySecret.mockImplementation(
+          async (_account, key) => key,
+        )
+        mockRunApiVerificationProbe.mockResolvedValue({
+          id: "text-generation",
+          status: "pass",
+          latencyMs: 1,
+          summary: "Pass",
+        })
+        const groups = [["default", "vip"], ["default"]].slice(0, rows)
+        await renderDialog(
+          groups.map((enableGroups) => ({
+            source: { kind: "account", account },
+            enableGroups,
+            key: enableGroups.join(","),
+            modelId: "gpt-4o",
+          })),
+        )
+        await waitFor(() =>
+          expect(
+            screen.getAllByText(/modelList:tools.(ready|duplicate)/),
+          ).toHaveLength(rows),
+        )
+        fireEvent.click(
+          screen.getByRole("button", {
+            name: "modelList:batchVerify.actions.start",
+          }),
+        )
+        const rerun = () =>
+          screen.findByRole("button", {
+            name: "modelList:batchVerify.actions.rerun",
+          })
+        await rerun()
+        expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(firstCalls)
+        expect(mockFetchDisplayAccountRuntimeKeys).toHaveBeenCalledTimes(1)
+        const limit =
+          rows === 1 ? "Up to 1 probe next run" : "Up to 2 probes next run"
+        if (
+          !screen.getByText("modelList:batchVerify.details").closest("details")
+            ?.open
+        ) {
+          fireEvent.click(screen.getByText("modelList:batchVerify.details"))
+        }
+        expect(screen.getByText(limit)).toBeVisible()
+        expect(
+          screen.getByText(`Last run started ${firstCalls} probes`),
+        ).toBeVisible()
+
+        fireEvent.click(await rerun())
+        await rerun()
+        expect(mockFetchDisplayAccountRuntimeKeys).toHaveBeenCalledTimes(2)
+        expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(
+          firstCalls + rerunCalls,
+        )
+        if (
+          !screen.getByText("modelList:batchVerify.details").closest("details")
+            ?.open
+        )
+          fireEvent.click(screen.getByText("modelList:batchVerify.details"))
+        expect(screen.getByText(limit)).toBeVisible()
+        expect(
+          screen.getByText(`Last run started ${rerunCalls} probes`),
+        ).toBeVisible()
+      } finally {
+        testI18n.removeResourceBundle("en", "modelList")
+      }
+    },
+  )
+
+  it("keeps different protocols and source bindings independent on the same key", async () => {
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([
+      buildNewApiRuntimeKey(
+        account,
+        buildNewApiToken({ id: 1, key: "demo", group: "default", status: 1 }),
+      ),
+    ])
+    mockResolveDisplayAccountRuntimeKeySecret.mockImplementation(
+      async (_account, key) => key,
+    )
+    mockRunApiVerificationProbe.mockResolvedValue({
+      id: "text-generation",
+      status: "pass",
+      latencyMs: 1,
+      summary: "Pass",
+    })
+    await renderDialog(
+      ["chat", "responses", "chat"].map((endpoint, i) => ({
+        key: String(i),
+        modelId: "gpt-4o",
+        enableGroups: ["default"],
+        source: { kind: "account", account },
+        sourceIdentity:
+          i === 2
+            ? { kind: "account-token", tokenId: 1, id: "acc-1:token:1" }
+            : undefined,
+        supportedEndpointTypes: [endpoint],
+      })),
+    )
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "modelList:batchVerify.actions.start",
+      }),
+    )
+    await waitFor(() =>
+      expect(mockCompleteStartProductAnalyticsAction).toHaveBeenCalledTimes(1),
+    )
+    expect(
+      mockRunApiVerificationProbe.mock.calls
+        .map(([args]) => args.apiType)
+        .sort(),
+    ).toEqual(
+      [
+        API_TYPES.OPENAI,
+        API_TYPES.OPENAI_COMPATIBLE,
+        API_TYPES.OPENAI_COMPATIBLE,
+      ].sort(),
     )
   })
 
@@ -574,7 +2043,7 @@ describe("BatchVerifyModelsDialog", () => {
       summary: "Text generation succeeded",
     })
 
-    renderDialog([
+    await renderDialog([
       {
         key: "account:acc-1:model:gpt-4o",
         modelId: "gpt-4o",
@@ -641,7 +2110,7 @@ describe("BatchVerifyModelsDialog", () => {
     mockResolveDisplayAccountRuntimeKeySecret.mockRejectedValue(
       new AccountRuntimeKeySecretUnavailableError("unavailable"),
     )
-    renderDialog([
+    await renderDialog([
       {
         key: "gptgod:gpt-4o:vip",
         modelId: "gpt-4o",
@@ -707,7 +2176,7 @@ describe("BatchVerifyModelsDialog", () => {
       summary: "Succeeded",
     })
 
-    renderDialog([
+    await renderDialog([
       {
         key: "gptgod:gpt-4o:vip",
         modelId: "gpt-4o",
@@ -788,7 +2257,7 @@ describe("BatchVerifyModelsDialog", () => {
       summary: "Text generation succeeded",
     })
 
-    renderDialog([
+    await renderDialog([
       {
         key: "account:acc-1:runtime-key:2:model:gpt-4o",
         modelId: "gpt-4o",
@@ -855,7 +2324,7 @@ describe("BatchVerifyModelsDialog", () => {
       summary: "Text generation succeeded",
     })
 
-    renderDialog([
+    await renderDialog([
       {
         key: "account:acc-1:runtime-key:codex:model:gpt-4o",
         modelId: "gpt-4o",
@@ -925,7 +2394,7 @@ describe("BatchVerifyModelsDialog", () => {
           summary: probeId,
         }
       })
-      renderDialog([
+      await renderDialog([
         {
           key: SITE_TYPES.APIONE,
           modelId: "deepseek-v4-flash",
@@ -962,10 +2431,15 @@ describe("BatchVerifyModelsDialog", () => {
           ? "modelList:batchVerify.status.pass"
           : "aiApiVerification:verifyDialog.status.unverified",
       )
-      expect(row).toHaveTextContent(
-        "aiApiVerification:verifyDialog.probes.models · modelList:batchVerify.status." +
-          (listFails ? "fail" : "pass"),
-      )
+      if (generate) {
+        expect(row).not.toHaveTextContent(
+          "aiApiVerification:verifyDialog.probes.models",
+        )
+      } else {
+        expect(row).toHaveTextContent(
+          "aiApiVerification:verifyDialog.status.unverified",
+        )
+      }
       if (generate)
         expect(mockCompleteStartProductAnalyticsAction).toHaveBeenCalledWith(
           PRODUCT_ANALYTICS_RESULTS.Success,
@@ -989,13 +2463,102 @@ describe("BatchVerifyModelsDialog", () => {
     },
   )
 
+  it.each([
+    [SITE_TYPES.APIONE, 429, 400, false],
+    [SITE_TYPES.APIONE, 400, 429, true],
+    [SITE_TYPES.APIONE, 429, 200, false],
+    [SITE_TYPES.NEW_API, 429, 400, true],
+    [MODEL_MANAGEMENT_SOURCE_KINDS.PROFILE, 429, 400, true],
+  ] as const)(
+    "offers 429 retry for model failures on %s (catalog %i, generation %i, retry %s)",
+    async (source, catalog, generation, retry) => {
+      const isProfile = source === MODEL_MANAGEMENT_SOURCE_KINDS.PROFILE
+      const owner = { ...account, siteType: source }
+      if (!isProfile) {
+        const key =
+          source === SITE_TYPES.APIONE
+            ? buildApioneRuntimeKey(owner)
+            : buildNewApiRuntimeKey(owner, buildNewApiToken())
+        mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([key])
+        mockResolveDisplayAccountRuntimeKeySecret.mockResolvedValue(key)
+      }
+      mockRunApiVerificationProbe.mockImplementation(async ({ probeId }) => {
+        const code =
+          probeId === API_VERIFICATION_PROBE_IDS.Models ? catalog : generation
+        return {
+          id: probeId,
+          status: code === 200 ? "pass" : "fail",
+          latencyMs: 1,
+          summary: `${probeId} HTTP ${code}`,
+          output: { inferredHttpStatus: code },
+        }
+      })
+      await renderDialog([
+        {
+          key: source,
+          modelId: "deepseek-v4-flash",
+          enableGroups: null,
+          source: isProfile
+            ? createProfileSource(buildApiCredentialProfile())
+            : createAccountSource(owner),
+        },
+      ])
+      fireEvent.click(
+        await screen.findByText("aiApiVerification:verifyDialog.probes.models"),
+      )
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "modelList:batchVerify.actions.start",
+        }),
+      )
+      await waitFor(() =>
+        expect(mockCompleteStartProductAnalyticsAction).toHaveBeenCalled(),
+      )
+      if (
+        !screen.getByText("modelList:batchVerify.details").closest("details")
+          ?.open
+      )
+        fireEvent.click(screen.getByText("modelList:batchVerify.details"))
+      expect(await screen.findByText(`models HTTP ${catalog}`)).toBeVisible()
+      const rate = screen.queryByRole("button", {
+        name: /modelList:tools.rate/,
+      })
+      const failed = screen.queryByRole("button", {
+        name: "modelList:tools.retry deepseek-v4-flash",
+      })
+      if (retry) expect(rate).toBeEnabled()
+      else expect(rate).not.toBeInTheDocument()
+      if (generation === 200) {
+        expect(failed).not.toBeInTheDocument()
+        expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(2)
+        return
+      }
+      expect(failed).toBeEnabled()
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: retry
+            ? /modelList:tools.rate/
+            : "modelList:tools.retry deepseek-v4-flash",
+        }),
+      )
+      await waitFor(() =>
+        expect(mockCompleteStartProductAnalyticsAction).toHaveBeenCalledTimes(
+          2,
+        ),
+      )
+      expect(
+        mockRunApiVerificationProbe.mock.calls.map(([args]) => args.probeId),
+      ).toEqual(["models", "text-generation", "models", "text-generation"])
+    },
+  )
+
   it.each(["inventory", "generation"])(
     "reports APIONE setup failure against generation with %s selected first",
     async (first) => {
       mockFetchDisplayAccountRuntimeKeys.mockRejectedValue(
         new Error("Key load failed"),
       )
-      renderDialog([
+      await renderDialog([
         {
           key: SITE_TYPES.APIONE,
           modelId: "deepseek-v4-flash",
@@ -1082,7 +2645,7 @@ describe("BatchVerifyModelsDialog", () => {
         summary: "Tool calling succeeded",
       })
 
-    renderDialog([
+    await renderDialog([
       {
         key: "account:acc-1:model:gpt-4o",
         modelId: "gpt-4o",
@@ -1151,7 +2714,7 @@ describe("BatchVerifyModelsDialog", () => {
       summary: "Available",
     })
 
-    renderDialog(
+    await renderDialog(
       Array.from({ length: modelCount }, (_, index) => ({
         key: `account:acc-1:model:bulk-${index}`,
         modelId: `bulk-${index}`,
@@ -1208,7 +2771,7 @@ describe("BatchVerifyModelsDialog", () => {
       }),
     )
 
-    renderDialog([
+    await renderDialog([
       {
         key: "account:acc-1:model:gpt-4o",
         modelId: "gpt-4o",
@@ -1270,6 +2833,63 @@ describe("BatchVerifyModelsDialog", () => {
     }
   })
 
+  it.each([0, 1])(
+    "reports cancellation on unmount after %i completed rows",
+    async (completed) => {
+      const source = {
+        kind: "profile",
+        profile: {
+          id: "sample",
+          name: "Sample",
+          apiType: API_TYPES.OPENAI,
+          baseUrl: "https://example.invalid",
+          apiKey: "synthetic",
+        },
+      }
+      const items = ["first", "second"].map((modelId) => ({
+        source,
+        modelId,
+        key: modelId,
+        enableGroups: null,
+      }))
+      if (completed)
+        mockRunApiVerificationProbe.mockResolvedValueOnce({
+          id: "text-generation",
+          status: "pass",
+          latencyMs: 1,
+          summary: "Pass",
+        })
+      mockRunApiVerificationProbe.mockImplementation(
+        ({ abortSignal }) =>
+          new Promise((_, reject) => {
+            abortSignal.addEventListener(
+              "abort",
+              () => reject(abortSignal.reason),
+              { once: true },
+            )
+          }),
+      )
+      const { unmount } = await renderDialog(items)
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: "modelList:batchVerify.actions.start",
+        }),
+      )
+      await waitFor(() =>
+        expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(2),
+      )
+      if (completed)
+        await screen.findByText("modelList:batchVerify.status.pass")
+      unmount()
+      await waitFor(() =>
+        expect(mockCompleteStartProductAnalyticsAction).toHaveBeenCalledWith(
+          PRODUCT_ANALYTICS_RESULTS.Cancelled,
+        ),
+      )
+      expect(mockUpsertLatestSummary).toHaveBeenCalledTimes(completed)
+    },
+  )
+
   it("aborts the running probe request when the batch is stopped", async () => {
     mockNewApiInventory.mockResolvedValueOnce([
       {
@@ -1308,7 +2928,7 @@ describe("BatchVerifyModelsDialog", () => {
       },
     )
 
-    renderDialog([
+    await renderDialog([
       {
         key: "account:acc-1:model:gpt-4o",
         modelId: "gpt-4o",
@@ -1397,7 +3017,7 @@ describe("BatchVerifyModelsDialog", () => {
       },
     )
 
-    renderDialog([
+    await renderDialog([
       {
         key: "account:acc-1:model:gpt-4o",
         modelId: "gpt-4o",
@@ -1459,7 +3079,7 @@ describe("BatchVerifyModelsDialog", () => {
       summary: "Text generation succeeded",
     })
 
-    renderDialog([
+    await renderDialog([
       {
         key: "account:acc-1:model:gpt-4o",
         modelId: "gpt-4o",
@@ -1519,7 +3139,7 @@ describe("BatchVerifyModelsDialog", () => {
       output: { inferredHttpStatus: 401 },
     })
 
-    renderDialog([
+    await renderDialog([
       {
         key: "account:acc-1:model:gpt-4o",
         modelId: "gpt-4o",
@@ -1591,7 +3211,7 @@ describe("BatchVerifyModelsDialog", () => {
         output: { inferredHttpStatus: 401 },
       })
 
-    renderDialog([
+    await renderDialog([
       {
         key: "account:acc-1:model:gpt-4o",
         modelId: "gpt-4o",
@@ -1654,7 +3274,7 @@ describe("BatchVerifyModelsDialog", () => {
       message: "Unauthorized",
     })
 
-    renderDialog([
+    await renderDialog([
       {
         key: "account:acc-1:model:gpt-4o",
         modelId: "gpt-4o",
@@ -1692,7 +3312,7 @@ describe("BatchVerifyModelsDialog", () => {
     mockFetchDisplayAccountRuntimeKeys.mockResolvedValueOnce([
       { ...key, capabilities: { ...key.capabilities, verify: false } },
     ])
-    renderDialog([
+    await renderDialog([
       {
         key: "account:acc-1:model:gpt-4o",
         modelId: "gpt-4o",
@@ -1726,7 +3346,7 @@ describe("BatchVerifyModelsDialog", () => {
       },
     ])
 
-    renderDialog([
+    await renderDialog([
       {
         key: "account:acc-1:model:gpt-4o",
         modelId: "gpt-4o",
@@ -1775,7 +3395,7 @@ describe("BatchVerifyModelsDialog", () => {
     mockRunApiVerificationProbe.mockRejectedValue(new Error("probe failed"))
     mockUpsertLatestSummary.mockRejectedValueOnce(new Error("storage failed"))
 
-    renderDialog([
+    await renderDialog([
       {
         key: "account:acc-1:model:gpt-4o",
         modelId: "gpt-4o",
@@ -1820,17 +3440,18 @@ describe("BatchVerifyModelsDialog", () => {
     expect(
       atIndex(mockUpsertLatestSummary.mock.calls, 0)[0].probes[0].mode,
     ).toBeUndefined()
+    fireEvent.click(screen.getByText("modelList:batchVerify.details"))
     expect(
-      await screen.findByTestId(
-        getBatchVerifyRowTestId("account:acc-1:model:gpt-4o"),
+      await screen.findByText(
+        "aiApiVerification:verifyDialog.modes.nonStreaming",
       ),
-    ).toHaveTextContent("aiApiVerification:verifyDialog.modes.nonStreaming")
+    ).toBeVisible()
     expect(
       await screen.findByText("modelList:batchVerify.messages.probeSummary"),
     ).toBeInTheDocument()
   })
 
-  it("shows the failed probe response summary in the final row feedback", async () => {
+  it("keeps the failed probe response in the expandable test details", async () => {
     mockNewApiInventory.mockResolvedValueOnce([
       {
         id: 1,
@@ -1860,7 +3481,7 @@ describe("BatchVerifyModelsDialog", () => {
       summary: "model not available to token group",
     })
 
-    renderDialog([
+    await renderDialog([
       {
         key: "account:acc-1:model:gpt-4o",
         modelId: "gpt-4o",
@@ -1879,8 +3500,14 @@ describe("BatchVerifyModelsDialog", () => {
       getBatchVerifyRowTestId("account:acc-1:model:gpt-4o"),
     )
     await waitFor(() => {
-      expect(row).toHaveTextContent("model not available to token group")
+      expect(row).toHaveTextContent("modelList:batchVerify.status.fail")
     })
+    expect(row).not.toHaveTextContent("model not available to token group")
+    expect(
+      screen.getByText("model not available to token group"),
+    ).not.toBeVisible()
+    fireEvent.click(screen.getByText("modelList:batchVerify.details"))
+    expect(screen.getByText("model not available to token group")).toBeVisible()
   })
 
   it.each([
@@ -1923,7 +3550,7 @@ describe("BatchVerifyModelsDialog", () => {
 
       try {
         const itemKey = "account:acc-1:model:gpt-4o"
-        renderDialog([
+        await renderDialog([
           {
             key: itemKey,
             modelId: "gpt-4o",
@@ -1954,17 +3581,19 @@ describe("BatchVerifyModelsDialog", () => {
             ],
           }),
         )
-        const row = screen.getByTestId(getBatchVerifyRowTestId(itemKey))
-        expect(row).toHaveTextContent(
-          testI18n.t(`aiApiVerification:${summaryKey}`),
-        )
+        fireEvent.click(screen.getByText("modelList:batchVerify.details"))
+        expect(
+          screen.getByText(testI18n.t(`aiApiVerification:${summaryKey}`)),
+        ).toBeVisible()
         await act(async () => {
           await testI18n.changeLanguage("zh-CN")
         })
-        expect(row).toHaveTextContent(
-          testI18n.t(`aiApiVerification:${summaryKey}`),
+        expect(
+          screen.getByText(testI18n.t(`aiApiVerification:${summaryKey}`)),
+        ).toBeVisible()
+        expect(mockNewApiInventory).toHaveBeenCalledTimes(
+          phase === "setup" ? 2 : 1,
         )
-        expect(mockNewApiInventory).toHaveBeenCalledTimes(1)
         expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(
           phase === "probe" ? 1 : 0,
         )
@@ -2010,7 +3639,7 @@ describe("BatchVerifyModelsDialog", () => {
       summaryKey: "verifyDialog.noCompatibleRuntimeKeyHint",
     })
 
-    renderDialog([
+    await renderDialog([
       {
         key: "account:acc-1:model:gpt-4o",
         modelId: "gpt-4o",
@@ -2025,21 +3654,19 @@ describe("BatchVerifyModelsDialog", () => {
       }),
     )
 
-    const row = await screen.findByTestId(
-      getBatchVerifyRowTestId("account:acc-1:model:gpt-4o"),
-    )
-    await waitFor(() => {
-      expect(row).toHaveTextContent(
+    fireEvent.click(screen.getByText("modelList:batchVerify.details"))
+    expect(
+      await screen.findByText(
         "aiApiVerification:verifyDialog.noCompatibleRuntimeKeyHint",
-      )
-    })
-    expect(row).not.toHaveTextContent(
-      "modelList:batchVerify.messages.unexpected",
-    )
+      ),
+    ).toBeVisible()
+    expect(
+      screen.queryByText("modelList:batchVerify.messages.unexpected"),
+    ).not.toBeInTheDocument()
   })
 
   it("requires at least one selected probe before starting", async () => {
-    renderDialog([
+    await renderDialog([
       {
         key: "account:acc-1:model:gpt-4o",
         modelId: "gpt-4o",
@@ -2062,6 +3689,9 @@ describe("BatchVerifyModelsDialog", () => {
     expect(
       screen.getByText("modelList:batchVerify.probes.noneSelected"),
     ).toBeInTheDocument()
+    expect(
+      screen.getAllByText("modelList:batchVerify.probes.noneSelected"),
+    ).toHaveLength(1)
   })
 
   it("defaults to all models selected and only runs checked models", async () => {
@@ -2094,7 +3724,7 @@ describe("BatchVerifyModelsDialog", () => {
       summary: "Selected model ok",
     })
 
-    renderDialog([
+    await renderDialog([
       {
         key: "account:acc-1:model:gpt-4o",
         modelId: "gpt-4o",
@@ -2178,7 +3808,7 @@ describe("BatchVerifyModelsDialog", () => {
   })
 
   it("requires at least one selected model before starting", async () => {
-    renderDialog([
+    await renderDialog([
       {
         key: "account:acc-1:model:gpt-4o",
         modelId: "gpt-4o",
@@ -2259,7 +3889,7 @@ describe("BatchVerifyModelsDialog", () => {
       summary: "Not supported",
     })
 
-    renderDialog([
+    await renderDialog([
       {
         key: "account:acc-1:model:gpt-4o",
         modelId: "gpt-4o",
@@ -2308,7 +3938,7 @@ describe("BatchVerifyModelsDialog", () => {
       }),
     )
     mockFetchDisplayAccountRuntimeKeys.mockResolvedValueOnce([first, second])
-    renderDialog([
+    await renderDialog([
       {
         key: "account:acc-1:model:gpt-4o",
         modelId: "gpt-4o",
@@ -2348,7 +3978,7 @@ describe("BatchVerifyModelsDialog", () => {
       },
     ])
 
-    renderDialog([
+    await renderDialog([
       {
         key: "account:acc-1:model:gpt-4o",
         modelId: "gpt-4o",
@@ -2399,7 +4029,7 @@ describe("BatchVerifyModelsDialog", () => {
       models: "",
     })
 
-    renderDialog([
+    await renderDialog([
       {
         key: "account:acc-1:model:gpt-4o",
         modelId: "gpt-4o",
@@ -2427,12 +4057,10 @@ describe("BatchVerifyModelsDialog", () => {
     mockProbeDefinitions.mockReturnValue([
       { id: "models", requiresModelId: false },
     ])
-    mockNewApiInventory.mockRejectedValueOnce(
-      new Error("temporary token failure"),
-    )
+    mockNewApiInventory.mockRejectedValue(new Error("temporary token failure"))
     mockUpsertLatestSummary.mockRejectedValueOnce(new Error("storage failed"))
 
-    renderDialog([
+    await renderDialog([
       {
         key: "account:acc-1:model:gpt-4o",
         modelId: "gpt-4o",
@@ -2471,11 +4099,9 @@ describe("BatchVerifyModelsDialog", () => {
 
   it("uses text generation for setup failures when no probe definition is available", async () => {
     mockProbeDefinitions.mockReturnValue([])
-    mockNewApiInventory.mockRejectedValueOnce(
-      new Error("temporary token failure"),
-    )
+    mockNewApiInventory.mockRejectedValue(new Error("temporary token failure"))
 
-    renderDialog([
+    await renderDialog([
       {
         key: "account:acc-1:model:gpt-4o",
         modelId: "gpt-4o",
@@ -2505,8 +4131,233 @@ describe("BatchVerifyModelsDialog", () => {
     })
   })
 
+  it.each([
+    ["before", 1],
+    ["after", 1],
+    ["before", 2],
+    ["after", 2],
+  ] as const)(
+    "bounds inventory reads when preflight fails %s start at concurrency %i",
+    async (order, concurrency) => {
+      let reject!: (reason: Error) => void
+      mockNewApiInventory
+        .mockReturnValueOnce(
+          new Promise((_, fail) => {
+            reject = fail
+          }),
+        )
+        .mockRejectedValue(new Error("offline"))
+      await renderDialog(
+        Array.from({ length: 10 }, (_, i) => ({
+          key: String(i),
+          modelId: "gpt-" + i,
+          enableGroups: ["default"],
+          source: { kind: "account", account },
+        })),
+      )
+      await waitFor(() => expect(mockNewApiInventory).toHaveBeenCalledTimes(1))
+      if (order === "before") {
+        reject(new Error("offline"))
+        await screen.findAllByText("modelList:tools.unknown")
+      }
+      fireEvent.click(
+        screen.getByRole("button", { name: "modelList:tools.concurrent 2" }),
+      )
+      fireEvent.click(screen.getByRole("button", { name: String(concurrency) }))
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "modelList:batchVerify.actions.start",
+        }),
+      )
+      if (order === "after") reject(new Error("offline"))
+      await screen.findByRole("button", {
+        name: "modelList:batchVerify.actions.rerun",
+      })
+      expect(mockNewApiInventory).toHaveBeenCalledTimes(2)
+      expect(mockRunApiVerificationProbe).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each(["cancel", "unchecked", "start"])(
+    "defers service credentials until selected execution: %s",
+    async (action) => {
+      mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([])
+      const { unmount } = await renderDialog(
+        [SITE_TYPES.SHAREDCHAT, SITE_TYPES.NEW_API].map((siteType, i) => ({
+          key: String(i),
+          modelId: "gpt-" + i,
+          enableGroups: null,
+          source: {
+            kind: "account",
+            account: { ...account, id: String(i), siteType },
+          },
+        })),
+      )
+      await waitFor(() =>
+        expect(mockFetchDisplayAccountRuntimeKeys).toHaveBeenCalledWith(
+          expect.objectContaining({ id: "1" }),
+        ),
+      )
+      const serviceReads = () =>
+        mockFetchDisplayAccountRuntimeKeys.mock.calls.filter(
+          ([a]) => a.id === "0",
+        ).length
+      expect(serviceReads()).toBe(0)
+      if (action === "cancel") {
+        unmount()
+        expect(serviceReads()).toBe(0)
+        return
+      }
+      if (action === "unchecked")
+        fireEvent.click(
+          screen.getByTestId(getBatchVerifyModelCheckboxTestId("0")),
+        )
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "modelList:batchVerify.actions.start",
+        }),
+      )
+      await screen.findByRole("button", {
+        name: "modelList:batchVerify.actions.rerun",
+      })
+      expect(serviceReads()).toBe(action === "start" ? 1 : 0)
+      expect(mockFetchDisplayAccountRuntimeKeys).toHaveBeenCalledTimes(
+        action === "start" ? 2 : 1,
+      )
+    },
+  )
+
+  it("offers key recovery only for rows with a card action", async () => {
+    mockNewApiInventory.mockResolvedValue([])
+    const manage = vi.fn()
+    const rows = ["disabled", "enabled"].map((key) => ({
+      key,
+      modelId: key,
+      enableGroups: null,
+      source: createAccountSource(account),
+      keyRecovery:
+        key === "enabled"
+          ? { groups: { supportedGroups: ["vip"] } }
+          : undefined,
+    }))
+    render(
+      <BatchVerifyModelsDialog
+        isOpen
+        onClose={vi.fn()}
+        onManageKey={manage}
+        items={rows}
+      />,
+    )
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "modelList:actions.openSelectedAccountKeys",
+      }),
+    )
+    expect(manage).toHaveBeenCalledWith(rows[1])
+  })
+
+  it("shows both offer groups and counts checked rows hidden by search", async () => {
+    mockNewApiInventory.mockResolvedValue([])
+    await renderDialog(
+      ["vip", "default"].map((group) => ({
+        key: group,
+        modelId: "shared",
+        comparisonGroup: group,
+        enableGroups: [group],
+        source: { kind: "account", account },
+      })),
+    )
+    expect(await screen.findByText("modelList:tools.scope")).toBeVisible()
+    expect(screen.getByText("vip")).toBeVisible()
+    expect(screen.getByText("default")).toBeVisible()
+    fireEvent.change(screen.getByRole("searchbox"), {
+      target: { value: "zzz" },
+    })
+    expect(screen.getByText("modelList:tools.hidden")).toBeVisible()
+  })
+
+  it.each(["before", "after"] as const)(
+    "recovers or stops consistently when rejection comes %s start",
+    async (order) => {
+      for (const result of ["pass", "empty", "stop"]) {
+        mockNewApiInventory.mockReset()
+        mockRunApiVerificationProbe.mockReset()
+        let reject!: (error: Error) => void
+        let release!: () => void
+        const pending = new Promise<void>((resolve) => {
+          release = resolve
+        })
+        const key = buildNewApiToken({ id: 1, group: "default", status: 1 })
+        mockNewApiInventory
+          .mockReturnValueOnce(
+            new Promise((_, fail) => {
+              reject = fail
+            }),
+          )
+          .mockImplementation(async () => {
+            await pending
+            return result === "empty" ? [] : [key]
+          })
+        mockNewApiSecret.mockResolvedValue(key)
+        mockRunApiVerificationProbe.mockResolvedValue({
+          id: "text-generation",
+          status: "pass",
+          latencyMs: 5,
+          summary: "OK",
+        })
+        const { unmount } = await renderDialog([
+          {
+            key: "target",
+            modelId: "gpt-4o",
+            enableGroups: ["default"],
+            source: { kind: "account", account },
+          },
+        ])
+        await waitFor(() =>
+          expect(mockNewApiInventory).toHaveBeenCalledTimes(1),
+        )
+        if (order === "before") {
+          reject(new Error("offline"))
+          await screen.findByText("modelList:tools.unknown")
+        }
+        fireEvent.click(
+          await screen.findByRole("button", {
+            name: "modelList:batchVerify.actions.start",
+          }),
+        )
+        if (result === "stop")
+          fireEvent.click(
+            await screen.findByRole("button", {
+              name: "modelList:batchVerify.actions.stop",
+            }),
+          )
+        if (order === "after") reject(new Error("offline"))
+        release()
+        await screen.findByRole("button", {
+          name: "modelList:batchVerify.actions.rerun",
+        })
+        expect(mockNewApiInventory).toHaveBeenCalledTimes(
+          result === "stop" && order === "after" ? 1 : 2,
+        )
+        expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(
+          result === "pass" ? 1 : 0,
+        )
+        expect(
+          screen.getByTestId(getBatchVerifyRowTestId("target")),
+        ).toHaveTextContent(
+          result === "stop"
+            ? "modelList:tools.stopped"
+            : "modelList:batchVerify.status." +
+                (result === "pass" ? "pass" : "skipped"),
+        )
+        unmount()
+      }
+    },
+  )
+
   it("refetches runtime keys after a failed run when rerunning the batch", async () => {
     mockNewApiInventory
+      .mockRejectedValueOnce(new Error("preflight failed"))
       .mockRejectedValueOnce(new Error("temporary token failure"))
       .mockResolvedValueOnce([
         {
@@ -2537,7 +4388,7 @@ describe("BatchVerifyModelsDialog", () => {
       summary: "Recovered",
     })
 
-    renderDialog([
+    await renderDialog([
       {
         key: "account:acc-1:model:gpt-4o",
         modelId: "gpt-4o",
@@ -2546,6 +4397,8 @@ describe("BatchVerifyModelsDialog", () => {
       },
     ])
 
+    expect(await screen.findByText("modelList:tools.unknown")).toBeVisible()
+    expect(mockRunApiVerificationProbe).not.toHaveBeenCalled()
     fireEvent.click(
       await screen.findByRole("button", {
         name: "modelList:batchVerify.actions.start",
@@ -2553,7 +4406,7 @@ describe("BatchVerifyModelsDialog", () => {
     )
 
     await waitFor(() => {
-      expect(mockNewApiInventory).toHaveBeenCalledTimes(1)
+      expect(mockNewApiInventory).toHaveBeenCalledTimes(2)
     })
 
     const rerunButton = await screen.findByRole("button", {
@@ -2565,7 +4418,7 @@ describe("BatchVerifyModelsDialog", () => {
     fireEvent.click(rerunButton)
 
     await waitFor(() => {
-      expect(mockNewApiInventory).toHaveBeenCalledTimes(2)
+      expect(mockNewApiInventory).toHaveBeenCalledTimes(3)
     })
     await waitFor(() => {
       expect(mockRunApiVerificationProbe).toHaveBeenCalledWith(
@@ -2707,7 +4560,7 @@ describe("BatchVerifyModelsDialog", () => {
     })
     mockRunApiVerificationProbe.mockReturnValue(blockedProbe)
 
-    renderDialog(
+    await renderDialog(
       Array.from(
         { length: MODEL_LIST_BATCH_VERIFY_CONCURRENCY + 1 },
         (_, index) => ({
@@ -2763,7 +4616,7 @@ describe("BatchVerifyModelsDialog", () => {
           summary: "Profile model ok",
         })
 
-      renderDialog([
+      await renderDialog([
         {
           key: "profile:profile-1:model:gpt-4o",
           modelId: "gpt-4o",
@@ -2793,13 +4646,13 @@ describe("BatchVerifyModelsDialog", () => {
       const row = await screen.findByTestId(
         getBatchVerifyRowTestId("profile:profile-1:model:gpt-4o"),
       )
-      const sourceBadge = row.querySelector(
-        '[data-slot="badge"][title="https://anthropic.example.com"]',
+      const sourceLabel = row.querySelector(
+        '[title="https://anthropic.example.com"]',
       )
-      expect(sourceBadge).toHaveTextContent(
+      expect(sourceLabel).toHaveTextContent(
         "modelList:sourceLabels.profileBadge",
       )
-      expect(sourceBadge).toHaveAttribute(
+      expect(sourceLabel).toHaveAttribute(
         "title",
         "https://anthropic.example.com",
       )
@@ -2852,7 +4705,7 @@ describe("BatchVerifyModelsDialog", () => {
 
   it("renders a provider-catalog source label from the source identity", async () => {
     const itemKey = "account:acc-1:provider-catalog:model:example-model"
-    renderDialog([
+    await renderDialog([
       {
         key: itemKey,
         modelId: "example-model",
@@ -2874,7 +4727,7 @@ describe("BatchVerifyModelsDialog", () => {
 
   it("renders a personalized-catalog source label from the saved account", async () => {
     const itemKey = "account:acc-1:personalized-catalog:model:example-model"
-    renderDialog([
+    await renderDialog([
       {
         key: itemKey,
         modelId: "example-model",

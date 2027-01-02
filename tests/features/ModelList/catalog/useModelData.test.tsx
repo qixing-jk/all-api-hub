@@ -3286,6 +3286,10 @@ describe("useModelData all-accounts loading", () => {
       requestedAuthMode: AuthTypeEnum.AccessToken,
       cacheHit: false,
     })
+    expect(toastSuccessMock).toHaveBeenCalledWith(
+      "modelList:status.dataLoaded",
+      { id: "model-list-success", position: "top-center" },
+    )
     expect(result.current.hasAuthoritativePricingData).toBe(true)
 
     rerender()
@@ -3755,6 +3759,10 @@ describe("useModelData all-accounts loading", () => {
       modelCount: 2,
       apiType: API_TYPES.OPENAI_COMPATIBLE,
     })
+    expect(toastSuccessMock).toHaveBeenCalledWith(
+      "modelList:status.dataLoaded",
+      { id: "model-list-success", position: "top-center" },
+    )
 
     rerender({
       source: createProfileSource({
@@ -3913,6 +3921,10 @@ describe("useModelData all-accounts loading", () => {
       fallbackAvailable: true,
       fallbackUsed: true,
     })
+    expect(toastSuccessMock).toHaveBeenCalledWith(
+      "modelList:status.dataLoaded",
+      { id: "model-list-success", position: "top-center" },
+    )
 
     await act(async () => {
       await result.current.accountFallback?.loadCatalog()
