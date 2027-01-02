@@ -18,7 +18,13 @@ import type { CheckInMethodStatus } from "~/types/checkIn"
 import { formatLocaleDateTime } from "~/utils/core/formatters"
 import { buildDisplaySiteData } from "~~/tests/test-utils/factories"
 import { infistarCheckIn } from "~~/tests/test-utils/infistar"
-import { render, screen, waitFor } from "~~/tests/test-utils/render"
+import {
+  act,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "~~/tests/test-utils/render"
 
 vi.mock("~/features/AccountManagement/dialogs/useDialogStateContext", () => ({
   useDialogStateContext: () => ({ openEditAccount: mockOpenEditAccount }),
@@ -670,6 +676,86 @@ describe("SiteInfo", () => {
       screen.getByRole("button", {
         name: message + " · account:list.site." + hint,
       }),
+    ).toBeVisible()
+  })
+
+  it("shows a concise restriction reason and opens the confirmed details by keyboard focus", async () => {
+    const checkIn = infistarCheckIn(
+      "autoCheckin:methods.infistar.paymentRequired",
+    )
+    const status =
+      checkIn.methodKnowledge.methods[
+        AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn
+      ]?.status
+    if (status?.outcome !== "known") throw new Error("Missing status")
+    status.evidence = { source: "probe", observedAt: Date.now() }
+    render(
+      <SiteInfo
+        site={buildSite({ baseUrl: "https://infistar.cc", checkIn })}
+      />,
+    )
+
+    expect(
+      screen.queryByText("account:filter.checkIn.reason.paymentRequired"),
+    ).not.toBeInTheDocument()
+    const details = screen.getByRole("button", {
+      name: "account:list.site.checkInDetails",
+    })
+    act(() => details.focus())
+    expect(
+      screen.getByRole("dialog", {
+        name: "account:list.site.checkInDetails",
+      }),
+    ).toBeVisible()
+    expect(
+      screen.getByText("autoCheckin:methods.infistar.paymentRequired"),
+    ).toBeVisible()
+    expect(
+      within(
+        screen.getByRole("dialog", {
+          name: "account:list.site.checkInDetails",
+        }),
+      ).getByText("account:filter.checkIn.reason.paymentRequired"),
+    ).toBeVisible()
+    expect(
+      screen.getByText(/account:list.site.checkInRestrictionConfirmed/),
+    ).toBeVisible()
+    await userEvent.setup().click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "account:list.site.openCheckInPage",
+      }),
+    )
+    expect(mockOpenCheckInPage).toHaveBeenCalledOnce()
+  })
+
+  it("labels manual-only sites separately and distinguishes details from the status action", () => {
+    render(<SiteInfo site={buildSite({ siteType: SITE_TYPES.NOFXONE })} />)
+
+    expect(
+      screen.queryByText("account:filter.checkIn.manual-only"),
+    ).not.toBeInTheDocument()
+    const statusAction = screen.getByRole("button", {
+      name: "accountDialog:form.checkIn.status.manualOnly",
+    })
+    const details = screen.getByRole("button", {
+      name: "account:list.site.checkInDetails",
+    })
+    expect(details).toBeVisible()
+    expect(statusAction.querySelector("svg")?.innerHTML).not.toEqual(
+      details.querySelector("svg")?.innerHTML,
+    )
+    act(() => details.focus())
+    expect(
+      screen.getByRole("dialog", {
+        name: "account:list.site.checkInDetails",
+      }),
+    ).toBeVisible()
+    expect(
+      within(
+        screen.getByRole("dialog", {
+          name: "account:list.site.checkInDetails",
+        }),
+      ).getByText("account:filter.checkIn.manual-only"),
     ).toBeVisible()
   })
 

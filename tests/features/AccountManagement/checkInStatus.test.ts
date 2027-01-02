@@ -17,6 +17,10 @@ import {
   ACCOUNT_CHECK_IN_FILTER_VALUES,
   getAccountCheckInFilterValue,
 } from "~/features/AccountManagement/components/AccountList/filtering/checkInFilter"
+import {
+  getCheckInRestrictionShortReason,
+  isExplicitCheckInRestrictionMessage,
+} from "~/features/CheckIn/disabledMethodMessage"
 import { createCompatibilityCheckInConfig } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
 import {
   getCheckInStatusForDisplay,
@@ -130,6 +134,129 @@ describe("unified check-in presentation", () => {
       reason: "method_disabled",
     })
   })
+  it("classifies explicit Hanhegufei eligibility reasons as restricted and exposes their confirmation time", () => {
+    const site = account()
+    const observedAt = Date.now()
+    const methodId = AUTO_CHECKIN_METHOD_IDS.HanhegufeiDailyCheckIn
+    site.siteType = SITE_TYPES.SUB2API
+    site.checkIn = createCompatibilityCheckInConfig({
+      siteType: SITE_TYPES.SUB2API,
+      supported: true,
+      automaticExecutionEnabled: true,
+    })
+    site.checkIn.selection = { mode: "manual", methodId }
+    site.checkIn.methodKnowledge.methods[methodId] = {
+      detection: {
+        outcome: "matched",
+        evidence: { source: "probe", observedAt },
+      },
+      status: {
+        outcome: "known",
+        availability: "disabled",
+        availabilityMessage: {
+          messageKey: CHECK_IN_AVAILABILITY_MESSAGE_KEYS.HanhegufeiIneligible,
+        },
+        today: "not_checked",
+        evidence: { source: "probe", observedAt },
+      },
+    }
+
+    expect(getAccountCheckInFilterValue(site)).toBe(
+      ACCOUNT_CHECK_IN_FILTER_VALUES.RewardUnavailable,
+    )
+    expect(getSiteCheckInDisplayState(site)).toMatchObject({
+      kind: SITE_CHECK_IN_DISPLAY_KINDS.RewardUnavailable,
+      observedAt,
+      message: {
+        messageKey: CHECK_IN_AVAILABILITY_MESSAGE_KEYS.HanhegufeiIneligible,
+      },
+    })
+  })
+  it.each([
+    [
+      CHECK_IN_AVAILABILITY_MESSAGE_KEYS.MonthlyRechargeRequired,
+      "account:filter.checkIn.reason.monthlyRechargeRequired",
+    ],
+    [
+      CHECK_IN_AVAILABILITY_MESSAGE_KEYS.InfistarBlocked,
+      "account:filter.checkIn.reason.rewardRestricted",
+    ],
+    [
+      CHECK_IN_AVAILABILITY_MESSAGE_KEYS.InfistarExhausted,
+      "account:filter.checkIn.reason.rewardPoolEmpty",
+    ],
+    [
+      CHECK_IN_AVAILABILITY_MESSAGE_KEYS.InfistarPaymentRequired,
+      "account:filter.checkIn.reason.paymentRequired",
+    ],
+    [
+      CHECK_IN_AVAILABILITY_MESSAGE_KEYS.HanhegufeiHold,
+      "account:filter.checkIn.reason.accountOnHold",
+    ],
+    [
+      CHECK_IN_AVAILABILITY_MESSAGE_KEYS.HanhegufeiMigration,
+      "account:filter.checkIn.reason.migrationPending",
+    ],
+    [
+      CHECK_IN_AVAILABILITY_MESSAGE_KEYS.HanhegufeiIneligible,
+      "account:filter.checkIn.reason.accountIneligible",
+    ],
+  ] as const)(
+    "recognizes the explicit restriction reason %s and its compact label",
+    (messageKey, labelKey) => {
+      const message = { messageKey }
+      const translate = ((key: string) => key) as Parameters<
+        typeof getCheckInRestrictionShortReason
+      >[0]
+      expect(isExplicitCheckInRestrictionMessage(message)).toBe(true)
+      expect(getCheckInRestrictionShortReason(translate, message)).toBe(
+        labelKey,
+      )
+    },
+  )
+  it("leaves an unknown structured restriction without a compact label", () => {
+    const translate = ((key: string) => key) as Parameters<
+      typeof getCheckInRestrictionShortReason
+    >[0]
+    expect(
+      getCheckInRestrictionShortReason(translate, {
+        messageKey: CHECK_IN_AVAILABILITY_MESSAGE_KEYS.InfistarChecked,
+      }),
+    ).toBeUndefined()
+  })
+  it("keeps an unknown disabled reason in the site-disabled bucket", () => {
+    const site = account()
+    const method = AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn
+    const observedAt = Date.now()
+    site.checkIn = createCompatibilityCheckInConfig({
+      siteType: SITE_TYPES.NEW_API,
+      supported: true,
+      automaticExecutionEnabled: true,
+    })
+    site.checkIn.methodKnowledge.methods[method]!.status = {
+      outcome: "known",
+      availability: "disabled",
+      availabilityMessage: "The site returned an unfamiliar restriction.",
+      evidence: { source: "probe", observedAt },
+    }
+
+    expect(getAccountCheckInFilterValue(site)).toBe(
+      ACCOUNT_CHECK_IN_FILTER_VALUES.SiteDisabled,
+    )
+  })
+  it("does not turn closed automation or an account switch into a site restriction", () => {
+    const automationOff = account()
+    automationOff.checkIn.automaticExecutionEnabled = false
+    expect(getAccountCheckInFilterValue(automationOff)).not.toBe(
+      ACCOUNT_CHECK_IN_FILTER_VALUES.RewardUnavailable,
+    )
+
+    const disabledAccount = account()
+    disabledAccount.disabled = true
+    expect(getAccountCheckInFilterValue(disabledAccount)).not.toBe(
+      ACCOUNT_CHECK_IN_FILTER_VALUES.RewardUnavailable,
+    )
+  })
   it.each(["blocked", "paymentRequired", "exhausted"] as const)(
     "separates %s from site disablement and expires the reason",
     (reason) => {
@@ -182,14 +309,36 @@ describe("unified check-in presentation", () => {
     site.siteType = SITE_TYPES.NOFXONE
     site.checkIn.automaticExecutionEnabled = false
     expect(getSiteCheckInDisplayState(site)).toEqual({
-      kind: SITE_CHECK_IN_DISPLAY_KINDS.Manual,
+      kind: SITE_CHECK_IN_DISPLAY_KINDS.ManualOnly,
     })
+    expect(getAccountCheckInFilterValue(site)).toBe(
+      ACCOUNT_CHECK_IN_FILTER_VALUES.ManualOnly,
+    )
     expect(getAccountCheckInAutomationState(site, false)).toEqual({
       kind: ACCOUNT_CHECK_IN_AUTOMATION_KINDS.ManualOnly,
     })
     expect(getAccountCheckInAutomationState(site, true)).toEqual({
       kind: ACCOUNT_CHECK_IN_AUTOMATION_KINDS.ManualOnly,
     })
+  })
+  it("keeps an external check-in todo visible when the built-in method is restricted", () => {
+    const site = rewardAccount()
+    const status = site.checkIn.methodKnowledge.methods[methodId]!.status
+    if (status?.outcome !== "known") throw new Error("Missing reward status")
+    status.availabilityMessage = {
+      messageKey: CHECK_IN_AVAILABILITY_MESSAGE_KEYS.InfistarBlocked,
+    }
+    site.checkIn.customCheckIn = {
+      url: "https://example.invalid/check-in",
+      isCheckedInToday: false,
+    }
+
+    expect(getSiteCheckInDisplayState(site)).toMatchObject({
+      kind: SITE_CHECK_IN_DISPLAY_KINDS.RewardUnavailable,
+    })
+    expect(getAccountCheckInFilterValue(site)).toBe(
+      ACCOUNT_CHECK_IN_FILTER_VALUES.NotCheckedIn,
+    )
   })
   it("exposes missing configuration when automation was requested without a usable method", () => {
     expect(getSiteCheckInDisplayState(account())).toMatchObject({

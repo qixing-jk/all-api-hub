@@ -5,13 +5,14 @@ import {
   CircleHelp,
   CircleMinus,
   Clock3,
+  Info,
   Settings2,
   TriangleAlert,
 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 import Tooltip from "~/components/Tooltip"
-import { IconButton } from "~/components/ui"
+import { Button, IconButton } from "~/components/ui"
 import { CHECK_IN_METHOD_TODAY_STATUSES } from "~/constants/checkIn"
 import { useUserPreferencesContext } from "~/contexts/UserPreferencesContext"
 import { useAccountActionsContext } from "~/features/AccountManagement/actions/AccountActionsContext"
@@ -22,10 +23,14 @@ import {
   getSiteCheckInDisplayState,
   SITE_CHECK_IN_DISPLAY_KINDS,
 } from "~/features/AccountManagement/checkInStatus"
+import { AllowanceDetailsPopover } from "~/features/AccountManagement/components/AccountList/rows/AllowanceDetailsPopover"
 import { useAccountDataContext } from "~/features/AccountManagement/data/AccountDataContext"
 import { useAccountDialogActions } from "~/features/AccountManagement/dialogs/useDialogStateContext"
 import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testIds"
-import { getDisabledMethodMessage } from "~/features/CheckIn/disabledMethodMessage"
+import {
+  getCheckInRestrictionShortReason,
+  getDisabledMethodMessage,
+} from "~/features/CheckIn/disabledMethodMessage"
 import { useCheckInRedetection } from "~/features/CheckIn/useCheckInRedetection"
 import { cn } from "~/lib/utils"
 import {
@@ -197,6 +202,26 @@ export function SiteInfoCheckInIndicators({
       isRewardStateCheckInMethod(site.checkIn.selection.methodId))
       ? t("list.site.openCustomCheckInPage")
       : undefined
+  const checkInPageHint = customPageHint ?? t("list.site.openCheckInPage")
+  const canOpenCheckInPage =
+    !isAccountDisabled &&
+    !!getStaticAccountSiteRouteUrl(site, SITE_ROUTE_KINDS.CheckIn)
+  const restrictionSummary =
+    siteState?.kind === SITE_CHECK_IN_DISPLAY_KINDS.RewardUnavailable
+      ? (getCheckInRestrictionShortReason(t, siteState.message) ??
+        t("filter.checkIn.reward-unavailable"))
+      : siteState?.kind === SITE_CHECK_IN_DISPLAY_KINDS.ManualOnly
+        ? t("filter.checkIn.manual-only")
+        : undefined
+  const restrictionDetails =
+    siteState?.kind === SITE_CHECK_IN_DISPLAY_KINDS.RewardUnavailable
+      ? (getDisabledMethodMessage(t, undefined, siteState.message) ??
+        t("filter.checkIn.reward-unavailable"))
+      : siteState?.kind === SITE_CHECK_IN_DISPLAY_KINDS.ManualOnly
+        ? isAccountDisabled
+          ? t("list.site.checkInManualOnlyDisabled")
+          : t("accountDialog:form.checkIn.status.manualOnly")
+        : undefined
   const statusLabel = (() => {
     switch (siteState?.kind) {
       case SITE_CHECK_IN_DISPLAY_KINDS.Configuration:
@@ -210,12 +235,7 @@ export function SiteInfoCheckInIndicators({
       case SITE_CHECK_IN_DISPLAY_KINDS.SiteDisabled:
         return t("list.site.checkInSiteDisabled")
       case SITE_CHECK_IN_DISPLAY_KINDS.RewardUnavailable:
-        return [
-          getDisabledMethodMessage(t, undefined, siteState.message) ??
-            t("filter.checkIn.reward-unavailable"),
-          !isAccountDisabled &&
-            (customPageHint ?? t("list.site.openCheckInPage")),
-        ]
+        return [restrictionDetails, !isAccountDisabled && checkInPageHint]
           .filter(Boolean)
           .join(" · ")
       case SITE_CHECK_IN_DISPLAY_KINDS.Outdated:
@@ -240,6 +260,11 @@ export function SiteInfoCheckInIndicators({
         return isAccountDisabled
           ? t("list.site.checkInManualOnlyDisabled")
           : t("accountDialog:form.checkIn.status.manualOnly")
+      case SITE_CHECK_IN_DISPLAY_KINDS.ManualOnly:
+        return (
+          restrictionDetails ??
+          t("accountDialog:form.checkIn.status.manualOnly")
+        )
       default:
         return t("list.site.checkInStatusPending")
     }
@@ -252,11 +277,13 @@ export function SiteInfoCheckInIndicators({
         ? CircleMinus
         : siteState?.kind === SITE_CHECK_IN_DISPLAY_KINDS.Failed
           ? TriangleAlert
-          : siteState?.kind === SITE_CHECK_IN_DISPLAY_KINDS.Manual
+          : siteState?.kind === SITE_CHECK_IN_DISPLAY_KINDS.Manual ||
+              siteState?.kind === SITE_CHECK_IN_DISPLAY_KINDS.ManualOnly
             ? CircleHelp
             : Clock3
   const manual =
     siteState?.kind === SITE_CHECK_IN_DISPLAY_KINDS.Manual ||
+    siteState?.kind === SITE_CHECK_IN_DISPLAY_KINDS.ManualOnly ||
     siteState?.kind === SITE_CHECK_IN_DISPLAY_KINDS.RewardUnavailable ||
     siteState?.kind === SITE_CHECK_IN_DISPLAY_KINDS.SiteDisabled
   const configuration =
@@ -322,10 +349,7 @@ export function SiteInfoCheckInIndicators({
                             CHECK_IN_CONFIGURATION_ACTIONS.Redetect)
                       : isAccountDisabled ||
                         (manual
-                          ? !getStaticAccountSiteRouteUrl(
-                              site,
-                              SITE_ROUTE_KINDS.CheckIn,
-                            )
+                          ? !canOpenCheckInPage
                           : isRefreshLocked || isRedetecting)
                   }
                   aria-label={statusLabel}
@@ -342,6 +366,38 @@ export function SiteInfoCheckInIndicators({
                 </IconButton>
               </Tooltip>
             )}
+          {restrictionSummary && restrictionDetails && (
+            <AllowanceDetailsPopover
+              label={t("list.site.checkInDetails")}
+              trigger={<Info className="size-3.5" aria-hidden="true" />}
+              triggerClassName="text-muted-foreground"
+              focusContentOnTab
+            >
+              <div className="space-y-1.5">
+                <p className="font-medium">{restrictionSummary}</p>
+                <p>{restrictionDetails}</p>
+                {siteState?.kind ===
+                  SITE_CHECK_IN_DISPLAY_KINDS.RewardUnavailable &&
+                  siteState.observedAt !== undefined && (
+                    <p className="text-muted-foreground">
+                      {t("list.site.checkInRestrictionConfirmed", {
+                        time: formatTime(siteState.observedAt),
+                      })}
+                    </p>
+                  )}
+                {canOpenCheckInPage && (
+                  <Button
+                    variant="link"
+                    size="sm"
+                    className="h-auto px-0 py-1 text-left text-xs whitespace-normal"
+                    onClick={() => void handleCheckIn("site")}
+                  >
+                    {checkInPageHint}
+                  </Button>
+                )}
+              </div>
+            </AllowanceDetailsPopover>
+          )}
           {siteState?.kind === SITE_CHECK_IN_DISPLAY_KINDS.Current && (
             <CheckInStatusButton
               source="site"

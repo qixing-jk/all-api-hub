@@ -5,7 +5,10 @@ import {
   CHECK_IN_METHOD_TODAY_STATUSES,
   CHECK_IN_SELECTION_STATUSES,
 } from "~/constants/checkIn"
-import { isManualRewardAvailable } from "~/features/CheckIn/disabledMethodMessage"
+import {
+  isExplicitCheckInRestrictionMessage,
+  isManualRewardAvailable,
+} from "~/features/CheckIn/disabledMethodMessage"
 import { getAccountSiteDefinition } from "~/services/accountSiteDefinitions"
 import {
   inspectAccountCheckIn,
@@ -32,6 +35,7 @@ export const SITE_CHECK_IN_DISPLAY_KINDS = {
   Failed: "failed",
   Pending: "pending",
   Manual: "manual",
+  ManualOnly: "manual-only",
   SiteDisabled: "site-disabled",
   RewardUnavailable: "reward-unavailable",
   Configuration: "configuration",
@@ -74,11 +78,13 @@ type SiteCheckInDisplayState =
       kind:
         | typeof SITE_CHECK_IN_DISPLAY_KINDS.Pending
         | typeof SITE_CHECK_IN_DISPLAY_KINDS.Manual
+        | typeof SITE_CHECK_IN_DISPLAY_KINDS.ManualOnly
         | typeof SITE_CHECK_IN_DISPLAY_KINDS.SiteDisabled
     }
   | {
       kind: typeof SITE_CHECK_IN_DISPLAY_KINDS.RewardUnavailable
       message: KnownStatus["availabilityMessage"]
+      observedAt?: number
     }
   | {
       kind: typeof SITE_CHECK_IN_DISPLAY_KINDS.Configuration
@@ -120,7 +126,7 @@ export function getSiteCheckInDisplayState(
     if (
       getAccountSiteDefinition(account.siteType)?.onboarding?.manualCheckInOnly
     )
-      return { kind: SITE_CHECK_IN_DISPLAY_KINDS.Manual }
+      return { kind: SITE_CHECK_IN_DISPLAY_KINDS.ManualOnly }
     if (!account.checkIn.automaticExecutionEnabled) return null
     const inspection = inspectAccountCheckIn(input)
     return {
@@ -141,7 +147,10 @@ export function getSiteCheckInDisplayState(
     status.availability === CHECK_IN_METHOD_AVAILABILITIES.Disabled &&
     !(status.today === CHECK_IN_METHOD_TODAY_STATUSES.Checked && current)
   ) {
-    if (!isRewardStateCheckInMethod(methodId))
+    if (
+      !isRewardStateCheckInMethod(methodId) &&
+      !isExplicitCheckInRestrictionMessage(status.availabilityMessage)
+    )
       return { kind: SITE_CHECK_IN_DISPLAY_KINDS.SiteDisabled }
     if (!current)
       return {
@@ -158,7 +167,11 @@ export function getSiteCheckInDisplayState(
         checkedIn: false,
         message,
       }
-    return { kind: SITE_CHECK_IN_DISPLAY_KINDS.RewardUnavailable, message }
+    return {
+      kind: SITE_CHECK_IN_DISPLAY_KINDS.RewardUnavailable,
+      message,
+      observedAt: getCheckInObservationTime(status),
+    }
   }
   const readable = supportsCheckInStatusReadback(methodId)
   if (status?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Unknown) {

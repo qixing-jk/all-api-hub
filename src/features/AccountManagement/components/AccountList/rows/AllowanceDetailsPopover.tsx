@@ -14,11 +14,14 @@ export function AllowanceDetailsPopover({
   children,
   trigger,
   triggerClassName,
+  focusContentOnTab = false,
 }: {
   label: string
   children: ReactNode
   trigger?: ReactNode
   triggerClassName?: string
+  /** Route forward Tab into interactive details without changing hover previews. */
+  focusContentOnTab?: boolean
 }) {
   const { t } = useTranslation("common")
   const contentId = useId()
@@ -31,6 +34,44 @@ export function AllowanceDetailsPopover({
   const restoreFocusRef = useRef(false)
   const restoringFocusRef = useRef(false)
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const firstContentButton = () =>
+    contentRef.current?.querySelector<HTMLButtonElement>(
+      "button:not(:disabled)",
+    )
+  const lastContentButton = () => {
+    const buttons = contentRef.current?.querySelectorAll<HTMLButtonElement>(
+      "button:not(:disabled)",
+    )
+    return buttons?.[buttons.length - 1]
+  }
+  const focusNextTabStop = () => {
+    const trigger = triggerRef.current
+    if (!trigger) return
+    const root = trigger.getRootNode()
+    const queryRoot =
+      root instanceof Document || root instanceof ShadowRoot ? root : document
+    const tabbable = Array.from(
+      queryRoot.querySelectorAll<HTMLElement>(
+        'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+      ),
+    ).filter((element) => {
+      if (
+        contentRef.current?.contains(element) ||
+        element.closest("[inert], [aria-hidden='true']")
+      )
+        return false
+      let ancestor: HTMLElement | null = element
+      while (ancestor) {
+        const style = window.getComputedStyle(ancestor)
+        if (style.visibility === "hidden" || style.display === "none")
+          return false
+        ancestor = ancestor.parentElement
+      }
+      return true
+    })
+    const next = tabbable[tabbable.indexOf(trigger) + 1]
+    if (next) requestAnimationFrame(() => next.focus())
+  }
   const clearCloseTimer = () => {
     if (closeTimerRef.current !== null) {
       clearTimeout(closeTimerRef.current)
@@ -108,6 +149,20 @@ export function AllowanceDetailsPopover({
             setOpen(true)
           }}
           onBlur={scheduleClose}
+          onKeyDown={(event) => {
+            if (
+              focusContentOnTab &&
+              open &&
+              event.key === "Tab" &&
+              !event.shiftKey
+            ) {
+              const firstButton = firstContentButton()
+              if (firstButton) {
+                event.preventDefault()
+                firstButton.focus()
+              }
+            }
+          }}
           onClick={() => {
             clearCloseTimer()
             pinnedRef.current = !pinnedRef.current
@@ -131,6 +186,30 @@ export function AllowanceDetailsPopover({
         }}
         onFocusCapture={clearCloseTimer}
         onBlurCapture={scheduleClose}
+        onKeyDownCapture={(event) => {
+          if (
+            focusContentOnTab &&
+            event.key === "Tab" &&
+            event.shiftKey &&
+            document.activeElement === firstContentButton()
+          ) {
+            event.preventDefault()
+            triggerRef.current?.focus()
+          } else if (
+            focusContentOnTab &&
+            event.key === "Tab" &&
+            !event.shiftKey &&
+            document.activeElement === lastContentButton()
+          ) {
+            event.preventDefault()
+            event.stopPropagation()
+            focusNextTabStop()
+            clearCloseTimer()
+            pinnedRef.current = false
+            pointerInsideRef.current = false
+            setOpen(false)
+          }
+        }}
         onInteractOutside={(event) => {
           // The anchor owns click-to-pin; Radix must not dismiss it before that click.
           if (
