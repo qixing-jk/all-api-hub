@@ -24,9 +24,10 @@ export function projectLaozhangTokenModelAccess(
     .map((group) => group.trim())
     .filter((group) => group.length > 0 && group !== LAOZHANG_AUTO_GROUP)
   if (!fallbackGroups.length) return modelAccess
+  if (!modelAccess.groups) return modelAccess
 
   return {
     ...modelAccess,
-    groups: [...new Set([...(modelAccess.groups ?? []), ...fallbackGroups])],
+    groups: [...new Set([...modelAccess.groups, ...fallbackGroups])],
   }
 }
