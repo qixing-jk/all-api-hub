@@ -256,16 +256,37 @@ export function isCanonicalNovitaUrl(value: string): boolean {
 }
 
 /**
- * GPT-GOD serves the UmiJS console and its `/api/*` account routes from
- * `gptgod.online`. `api.gptgod.online` is the OpenAI/Anthropic-compatible
- * inference gateway documented on the console's Coding Tools tab, and it never
- * accepts the console session. Verified 2026-10-28 on https://gptgod.online.
+ * GPT-GOD serves the UmiJS console and account routes from gptgod.online and
+ * gptgod.chat. Their HttpOnly console Cookies stay origin-scoped. The
+ * api.gptgod.online gateway is the documented inference host and does not
+ * accept the console session. Observed on both consoles 2027-01-02.
  */
-export const GPTGOD_HOSTNAMES = ["gptgod.online"] as const
+export const GPTGOD_CONSOLE_HOSTNAMES = [
+  "gptgod.online",
+  "gptgod.chat",
+] as const
 export const GPTGOD_DISPLAY_NAME = "GPT-GOD"
 export const GPTGOD_WEB_ORIGIN = "https://gptgod.online"
+const GPTGOD_CONSOLE_ORIGINS = [
+  GPTGOD_WEB_ORIGIN,
+  "https://gptgod.chat",
+] as const
 export const GPTGOD_INFERENCE_ORIGIN = "https://api.gptgod.online"
 export const GPTGOD_API_BASE_URL = `${GPTGOD_INFERENCE_ORIGIN}/v1`
+
+/** Resolve a supported console origin while preserving the account's selected alias. */
+export function getGptGodConsoleOrigin(value: string): string | undefined {
+  try {
+    const origin = new URL(value).origin
+    return GPTGOD_CONSOLE_ORIGINS.includes(
+      origin as (typeof GPTGOD_CONSOLE_ORIGINS)[number],
+    )
+      ? origin
+      : undefined
+  } catch {
+    return undefined
+  }
+}
 
 /**
  * GPT-GOD prices every model in its own credits; the recharge ladder has

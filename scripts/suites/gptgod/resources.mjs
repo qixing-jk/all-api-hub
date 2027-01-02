@@ -5,6 +5,7 @@ import {
   throwScenarioError,
 } from "../../../e2e/utils/scenarioErrors.ts"
 import {
+  getGptGodConsoleOrigin,
   GPTGOD_WEB_ORIGIN,
   SITE_TYPES,
 } from "../../../src/services/accountSiteDefinitions/identifiers.ts"
@@ -30,6 +31,17 @@ export function assertGptGodIdentity(userId, expectedUserId) {
     )
 }
 
+/** Resolve the explicitly selected, supported console alias for this run. */
+export function getGptGodTestConsoleOrigin() {
+  const configured = process.env.GPTGOD_CONSOLE_ORIGIN || GPTGOD_WEB_ORIGIN
+  const origin = getGptGodConsoleOrigin(configured)
+  if (!origin || origin !== configured)
+    throw new Error(
+      "GPTGOD_CONSOLE_ORIGIN must be a supported HTTPS console origin",
+    )
+  return origin
+}
+
 /** A disposable saved account never changes the operator's existing settings. */
 export async function withGptGodTestAccount(
   options,
@@ -37,6 +49,7 @@ export async function withGptGodTestAccount(
   run,
   { onCleanup } = {},
 ) {
+  const origin = getGptGodTestConsoleOrigin()
   let primaryError
   let hasPrimaryError = false
   let result
@@ -47,7 +60,7 @@ export async function withGptGodTestAccount(
       options.serviceWorker,
       {
         site_name: "GPT-GOD acceptance",
-        site_url: GPTGOD_WEB_ORIGIN,
+        site_url: origin,
         site_type: SITE_TYPES.GPTGOD,
         authType: "cookie",
         checkIn: {

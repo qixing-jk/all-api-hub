@@ -5,6 +5,8 @@ export type GptGodSuite =
 
 export interface GptGodRunnerOptions {
   suite: GptGodSuite
+  /** Exact supported GPT-GOD console origin used for this live run. */
+  consoleOrigin: string
   /** Claim today's daily check-in once through the extension (`--execute`). */
   execute: boolean
   /** Exercise disposable key writes (`--mutate`). */

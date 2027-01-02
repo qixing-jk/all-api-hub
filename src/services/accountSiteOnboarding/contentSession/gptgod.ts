@@ -1,6 +1,5 @@
 import {
-  GPTGOD_HOSTNAMES,
-  GPTGOD_WEB_ORIGIN,
+  getGptGodConsoleOrigin,
   SITE_TYPES,
 } from "~/services/accountSiteDefinitions/identifiers"
 import { GPTGOD_ENDPOINTS } from "~/services/apiService/gptgod/constants"
@@ -18,23 +17,20 @@ export const gptGodContentSessionExtractor: ContentSessionExtractor = {
   canExtract({ siteTypeHint, url }) {
     if (siteTypeHint !== SITE_TYPES.GPTGOD || !url) return false
     try {
-      const parsed = new URL(url)
-      return (
-        parsed.origin === GPTGOD_WEB_ORIGIN &&
-        GPTGOD_HOSTNAMES.includes(
-          parsed.hostname as (typeof GPTGOD_HOSTNAMES)[number],
-        )
-      )
+      const origin = new URL(url).origin
+      return getGptGodConsoleOrigin(origin) === origin
     } catch {
       return false
     }
   },
-  async extract() {
+  async extract({ url }) {
     try {
-      const response = await fetch(
-        `${GPTGOD_WEB_ORIGIN}${GPTGOD_ENDPOINTS.Info}?lite=1`,
-        { credentials: "include", cache: "no-store" },
-      )
+      const origin = getGptGodConsoleOrigin(url ?? "")
+      if (!origin) return null
+      const response = await fetch(`${origin}${GPTGOD_ENDPOINTS.Info}?lite=1`, {
+        credentials: "include",
+        cache: "no-store",
+      })
       if (!response.ok) return null
       const user = parseGptGodIdentity(await response.json())
       return user

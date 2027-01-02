@@ -28,10 +28,43 @@ it("restricts automatic session detection to the GPT-GOD console", () => {
     "bad url",
     origin + ".example.invalid",
     "http://gptgod.online",
+    "http://gptgod.chat",
+    "https://gptgod.chat.example.invalid",
+    "https://sub.gptgod.chat",
+    "https://api.gptgod.chat",
   ]) {
     expect(extractor.canExtract({ ...page, url })).toBe(false)
     expect(browserIdentity.canObserve({ ...context, origin: url })).toBe(false)
   }
+})
+
+it("observes and extracts the signed-in session from the selected .chat origin", async () => {
+  const chatOrigin = "https://gptgod.chat"
+  const chatPage = {
+    url: `${chatOrigin}/profile/profile`,
+    siteTypeHint: SITE_TYPES.GPTGOD,
+  }
+  const chatContext = { ...context, origin: chatOrigin }
+  const fetch = vi.fn().mockResolvedValue(Response.json(user))
+  vi.stubGlobal("fetch", fetch)
+
+  expect(extractor.canExtract(chatPage)).toBe(true)
+  expect(browserIdentity.canObserve(chatContext)).toBe(true)
+  await expect(extractor.extract(chatPage)).resolves.toMatchObject({
+    userId: "321",
+    siteTypeHint: SITE_TYPES.GPTGOD,
+  })
+  expect(fetch).toHaveBeenCalledWith(
+    `${chatOrigin}/api/user/info?lite=1`,
+    expect.objectContaining({ credentials: "include" }),
+  )
+  const read = vi.fn().mockResolvedValue(user)
+  await expect(
+    browserIdentity.observe(chatContext)!.verify(read),
+  ).resolves.toBe("321")
+  expect(read).toHaveBeenCalledWith({
+    url: `${chatOrigin}/api/user/info?lite=1`,
+  })
 })
 
 it("rechecks browser identity after a session change and returns only the signed-in user", async () => {

@@ -5,6 +5,10 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 
 import { runScenarioWithCleanup } from "../e2e/utils/scenarioErrors.ts"
+import {
+  getGptGodConsoleOrigin,
+  GPTGOD_WEB_ORIGIN,
+} from "../src/services/accountSiteDefinitions/identifiers.ts"
 import { connectWorktreeExtension, defaultCdpUrl } from "./cdp/client.mjs"
 import { applyIsolateFlag } from "./cdp/dev-profile.mjs"
 import { runLiveSuites } from "./cdp/live-suites.mjs"
@@ -36,8 +40,15 @@ export function parseArgs(args, env = process.env) {
   const suite = value("suite", "all")
   if (!SUITES.includes(suite))
     throw new Error(`Invalid suite; use ${SUITES.join(", ")}`)
+  const configuredOrigin = env.GPTGOD_CONSOLE_ORIGIN || GPTGOD_WEB_ORIGIN
+  const consoleOrigin = getGptGodConsoleOrigin(configuredOrigin)
+  if (!consoleOrigin || consoleOrigin !== configuredOrigin)
+    throw new Error(
+      "GPTGOD_CONSOLE_ORIGIN must be https://gptgod.online or https://gptgod.chat",
+    )
   return {
     suite,
+    consoleOrigin,
     execute: args.includes("--execute"),
     mutate: args.includes("--mutate"),
     // Optional local JSON of the console Cookie pair; never a checked-in secret.
@@ -52,19 +63,21 @@ export function parseArgs(args, env = process.env) {
   }
 }
 
-/** Import only the gptgod.online session pair from a local evidence file. */
-async function seedSession(context, file) {
+/** Import only the selected GPT-GOD console's session pair from a local file. */
+async function seedSession(context, file, consoleOrigin) {
   if (!file) return false
   const imported = JSON.parse(await fs.readFile(file, "utf8"))
+  const hostname = new URL(consoleOrigin).hostname
   assert.ok(
     Array.isArray(imported.cookies) &&
       imported.cookies.length > 0 &&
       imported.cookies.every(
         (cookie) =>
           ["EGG_SESS", "EGG_SESS.sig"].includes(cookie.name) &&
-          cookie.domain === "gptgod.online",
+          typeof cookie.domain === "string" &&
+          cookie.domain.replace(/^\./, "") === hostname,
       ),
-    "Refusing to import anything but the gptgod.online session pair",
+    `Refusing to import anything but the ${hostname} session pair`,
   )
   await context.addCookies(imported.cookies)
   return true
@@ -75,7 +88,7 @@ export async function main(args = process.argv.slice(2)) {
   let dev
   let sessionSeeded = false
   const environment = {
-    targetUrl: "https://gptgod.online",
+    targetUrl: options.consoleOrigin,
     commit: execFileSync("git", ["rev-parse", "HEAD"], {
       encoding: "utf8",
     }).trim(),
@@ -111,6 +124,7 @@ export async function main(args = process.argv.slice(2)) {
               sessionSeeded = await seedSession(
                 dev.context,
                 options.sessionFile,
+                options.consoleOrigin,
               )
               environment.sessionSeeded = sessionSeeded
             }
@@ -154,6 +168,7 @@ if (
   --extension-path=<abs build path>   (default .output/chrome-mv3)
   --cdp=<endpoint>                    (default: isolate-aware dev browser)
   GPTGOD_SESSION_FILE: local JSON {cookies:[EGG_SESS, EGG_SESS.sig]} to seed
+  GPTGOD_CONSOLE_ORIGIN: https://gptgod.online (default) or https://gptgod.chat
   GPTGOD_USER_ID: optional expected console uid
   GPTGOD_EVIDENCE_DIR: private local evidence directory
   all includes EVERY suite; a missing console session blocks the affected

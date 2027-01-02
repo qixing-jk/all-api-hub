@@ -35,7 +35,7 @@ import {
   ANYROUTER_CONSOLE,
   isAnyRouterConsole,
 } from "~/services/accountSiteDefinitions/deployments"
-import { GPTGOD_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
+import { getGptGodConsoleOrigin } from "~/services/accountSiteDefinitions/identifiers"
 import { isBalanceOnlyAccountSite } from "~/services/accountSiteDefinitions/registry"
 import {
   balanceSnapshotSchema,
@@ -605,7 +605,7 @@ export function normalizeSiteAccount(raw: SiteAccount): SiteAccount {
   delete normalized.passwordAuth
   if (
     normalized.site_type !== SITE_TYPES.GPTGOD ||
-    normalized.site_url !== GPTGOD_WEB_ORIGIN ||
+    getGptGodConsoleOrigin(normalized.site_url) !== normalized.site_url ||
     normalized.authType !== AuthTypeEnum.Cookie ||
     typeof normalized.gptGodBackupKey !== "string" ||
     !normalized.gptGodBackupKey.trim()

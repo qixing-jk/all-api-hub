@@ -201,6 +201,7 @@ it.each(["keys", "checkin"])(
     const close = vi.fn().mockResolvedValue(undefined)
     vi.mocked(openExtensionPage).mockResolvedValue({
       emulateMedia: vi.fn().mockRejectedValue(new Error("UI setup failed")),
+      getByTestId: vi.fn(() => ({})),
       close,
       screenshot: vi.fn().mockResolvedValue(undefined),
     } as never)

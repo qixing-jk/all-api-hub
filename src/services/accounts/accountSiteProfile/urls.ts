@@ -121,8 +121,22 @@ export function normalizeAccountSiteProfileUrlForStorage(params: {
     ? getAccountSiteProductProfile(params.siteType)
     : null
 
-  if (profile?.urls.storeOriginOnly)
-    return sanitizeOriginUrl(params.url) ?? params.url.trim()
+  if (profile?.urls.storeOriginOnly) {
+    const origin = sanitizeOriginUrl(params.url)
+    if (!origin) return params.url.trim()
+
+    if (!profile.urls.forceHttpsForRecognizedHosts) return origin
+
+    const parsed = new URL(origin)
+    if (
+      parsed.protocol === "http:" &&
+      profile.urls.recognizedHostnames.includes(parsed.hostname.toLowerCase())
+    ) {
+      parsed.protocol = "https:"
+      return parsed.origin
+    }
+    return origin
+  }
   return profile?.urls.storageOrigin ?? params.url.trim()
 }
 

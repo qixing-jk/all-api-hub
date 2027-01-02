@@ -79,6 +79,8 @@ export type AccountSiteUrlProfile = {
   loginOrigin?: string
   /** Console routes are rooted at the selected deployment, even for pasted dashboard URLs. */
   storeOriginOnly?: boolean
+  /** Upgrade HTTP inputs to HTTPS when the host is explicitly recognized. */
+  forceHttpsForRecognizedHosts?: boolean
   storageOrigin?: string
   /** Canonical browser/API origin used by automatic account detection. */
   autoDetectOrigin?: string

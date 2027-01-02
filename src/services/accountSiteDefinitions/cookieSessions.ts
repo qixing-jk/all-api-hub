@@ -7,6 +7,7 @@ import {
   DAYA_WEB_ORIGIN,
   EMRANK_WEB_ORIGIN,
   FOXCODE_WEB_ORIGIN,
+  getGptGodConsoleOrigin,
   GPTGOD_WEB_ORIGIN,
   KRILL_WEB_ORIGIN,
   NOFXONE_WEB_ORIGIN,
@@ -122,6 +123,10 @@ export function getAccountCookieCredential(
     if (origin)
       return { origin, loginCookieName: weiwanLoginCookieName(origin) }
     return
+  }
+  if (siteType === SITE_TYPES.GPTGOD) {
+    const origin = getGptGodConsoleOrigin(parsed.origin)
+    return origin ? { ...CONSOLE_COOKIE_SESSIONS.gptgod, origin } : undefined
   }
   const session =
     CONSOLE_COOKIE_SESSIONS[siteType as keyof typeof CONSOLE_COOKIE_SESSIONS]

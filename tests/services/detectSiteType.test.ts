@@ -187,6 +187,43 @@ describe("detectSiteType", () => {
     })
 
     describe("Domain-based detection", () => {
+      it.each([
+        "https://gptgod.chat/profile/profile",
+        "https://GPTGOD.CHAT/profile/profile?tab=account#details",
+        "https://gptgod.online/profile/profile",
+      ])("detects the GPT-GOD console at %s without probes", async (url) => {
+        const probe = vi.fn(() =>
+          HttpResponse.html("<html><body><div id='root'></div></body></html>"),
+        )
+        server.use(http.get(`${new URL(url).origin}/*`, probe))
+
+        await expect(getAccountSiteType(url)).resolves.toBe(SITE_TYPES.GPTGOD)
+        expect(probe).not.toHaveBeenCalled()
+      })
+
+      it.each([
+        "api.gptgod.chat",
+        "www.gptgod.chat",
+        "gptgod.chat.example.com",
+        "not-gptgod.chat",
+        "api.gptgod.online",
+      ])(
+        "does not identify the unregistered GPT-GOD hostname %s",
+        async (host) => {
+          server.use(
+            http.get(`https://${host}/*`, () =>
+              HttpResponse.html(
+                "<html><body><div id='root'></div></body></html>",
+              ),
+            ),
+          )
+
+          await expect(
+            getAccountSiteType(`https://${host}/profile/profile`),
+          ).resolves.toBe(SITE_TYPES.UNKNOWN)
+        },
+      )
+
       it("detects the Qulink account type without probing its unbranded title", async () => {
         let titleFetched = false
         server.use(

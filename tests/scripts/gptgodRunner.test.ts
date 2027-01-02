@@ -40,7 +40,10 @@ beforeEach(() => {
   })
   mocks.probe.mockResolvedValue({ ok: true })
 })
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
+})
 
 it("rejects an unknown suite before connecting to a browser", async () => {
   await expect(main(["--suite=typo"])).rejects.toThrow(/Invalid suite/)
@@ -131,6 +134,27 @@ it("reads the optional session seed and expected identity from the environment",
     expectedUserId: "66348",
   })
   expect(parseArgs(["--suite=probe"], {}).sessionFile).toBeUndefined()
+})
+
+it("accepts the verified .chat console origin and rejects unrelated hosts", () => {
+  expect(
+    parseArgs(["--suite=onboarding"], {
+      GPTGOD_CONSOLE_ORIGIN: "https://gptgod.chat",
+    }).consoleOrigin,
+  ).toBe("https://gptgod.chat")
+  expect(() =>
+    parseArgs(["--suite=onboarding"], {
+      GPTGOD_CONSOLE_ORIGIN: "https://gptgod.chat.example.invalid",
+    }),
+  ).toThrow(/must be https/)
+})
+
+it("passes the selected .chat origin to the live suite", async () => {
+  vi.stubEnv("GPTGOD_CONSOLE_ORIGIN", "https://gptgod.chat")
+  await main(["--suite=onboarding"])
+  expect(mocks.onboarding).toHaveBeenCalledWith(
+    expect.objectContaining({ consoleOrigin: "https://gptgod.chat" }),
+  )
 })
 
 it("keeps each run's suite evidence inside its allocated directory", async () => {
