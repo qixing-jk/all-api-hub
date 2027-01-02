@@ -255,11 +255,11 @@
       "reason": {
         "accountIneligible": "Chưa đủ điều kiện",
         "accountOnHold": "Đang xem xét",
-        "accountRestricted": "Tài khoản bị hạn chế",
         "migrationPending": "Đang chuyển dữ liệu",
         "monthlyRechargeRequired": "Nạp tiền tháng này",
         "paymentRequired": "Cần thanh toán",
-        "rewardPoolEmpty": "Hết quỹ thưởng"
+        "rewardPoolEmpty": "Hết quỹ thưởng",
+        "rewardRestricted": "Phần thưởng bị hạn chế"
       },
       "reward-unavailable": "Chưa thể nhận thưởng",
       "site-disabled": "Trang web đã tắt",

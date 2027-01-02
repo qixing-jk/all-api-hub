@@ -255,11 +255,11 @@
       "reason": {
         "accountIneligible": "条件未達",
         "accountOnHold": "確認中",
-        "accountRestricted": "アカウント制限",
         "migrationPending": "記録移行中",
         "monthlyRechargeRequired": "今月のチャージ",
         "paymentRequired": "支払い条件",
-        "rewardPoolEmpty": "報酬枠なし"
+        "rewardPoolEmpty": "報酬枠なし",
+        "rewardRestricted": "報酬制限"
       },
       "reward-unavailable": "報酬を受け取れません",
       "site-disabled": "サイトで無効",

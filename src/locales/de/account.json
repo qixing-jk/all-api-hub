@@ -271,11 +271,11 @@
       "reason": {
         "accountIneligible": "Nicht berechtigt",
         "accountOnHold": "In Prüfung",
-        "accountRestricted": "Konto eingeschränkt",
         "migrationPending": "Datenmigration",
         "monthlyRechargeRequired": "Aufladung diesen Monat",
         "paymentRequired": "Zahlung nötig",
-        "rewardPoolEmpty": "Prämienpool leer"
+        "rewardPoolEmpty": "Prämienpool leer",
+        "rewardRestricted": "Belohnung eingeschränkt"
       },
       "reward-unavailable": "Prämie nicht verfügbar",
       "site-disabled": "Von Website deaktiviert",

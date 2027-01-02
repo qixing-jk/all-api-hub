@@ -309,11 +309,11 @@
       "reason": {
         "accountIneligible": "Нет допуска",
         "accountOnHold": "На проверке",
-        "accountRestricted": "Аккаунт ограничен",
         "migrationPending": "Перенос записей",
         "monthlyRechargeRequired": "Пополнение в этом месяце",
         "paymentRequired": "Требуется оплата",
-        "rewardPoolEmpty": "Награды закончились"
+        "rewardPoolEmpty": "Награды закончились",
+        "rewardRestricted": "Награда ограничена"
       },
       "reward-unavailable": "Награда недоступна",
       "site-disabled": "Отключено сайтом",

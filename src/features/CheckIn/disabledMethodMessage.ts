@@ -70,7 +70,7 @@ export function getCheckInRestrictionShortReason(
     case CHECK_IN_AVAILABILITY_MESSAGE_KEYS.MonthlyRechargeRequired:
       return t("account:filter.checkIn.reason.monthlyRechargeRequired")
     case CHECK_IN_AVAILABILITY_MESSAGE_KEYS.InfistarBlocked:
-      return t("account:filter.checkIn.reason.accountRestricted")
+      return t("account:filter.checkIn.reason.rewardRestricted")
     case CHECK_IN_AVAILABILITY_MESSAGE_KEYS.InfistarExhausted:
       return t("account:filter.checkIn.reason.rewardPoolEmpty")
     case CHECK_IN_AVAILABILITY_MESSAGE_KEYS.InfistarPaymentRequired:

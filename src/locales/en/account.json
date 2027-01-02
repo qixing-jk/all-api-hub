@@ -271,11 +271,11 @@
       "reason": {
         "accountIneligible": "Not eligible",
         "accountOnHold": "Under review",
-        "accountRestricted": "Account restricted",
         "migrationPending": "Records migrating",
         "monthlyRechargeRequired": "Recharge this month",
         "paymentRequired": "Payment required",
-        "rewardPoolEmpty": "Reward pool empty"
+        "rewardPoolEmpty": "Reward pool empty",
+        "rewardRestricted": "Reward restricted"
       },
       "reward-unavailable": "Reward unavailable",
       "site-disabled": "Disabled by site",

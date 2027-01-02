@@ -290,11 +290,11 @@
       "reason": {
         "accountIneligible": "Não atende aos requisitos",
         "accountOnHold": "Em análise",
-        "accountRestricted": "Conta restrita",
         "migrationPending": "Migração dos registros",
         "monthlyRechargeRequired": "Recarga neste mês",
         "paymentRequired": "Pagamento necessário",
-        "rewardPoolEmpty": "Recompensas esgotadas"
+        "rewardPoolEmpty": "Recompensas esgotadas",
+        "rewardRestricted": "Recompensa restrita"
       },
       "reward-unavailable": "Recompensa indisponível",
       "site-disabled": "Desativado pelo site",

@@ -252,11 +252,11 @@
       "reason": {
         "accountIneligible": "暂不符合条件",
         "accountOnHold": "记录待核查",
-        "accountRestricted": "账号受限",
         "migrationPending": "记录迁移中",
         "monthlyRechargeRequired": "本月需充值",
         "paymentRequired": "需有效付费",
-        "rewardPoolEmpty": "奖池已空"
+        "rewardPoolEmpty": "奖池已空",
+        "rewardRestricted": "奖励受限"
       },
       "reward-unavailable": "暂不可领取",
       "site-disabled": "站点未开启",

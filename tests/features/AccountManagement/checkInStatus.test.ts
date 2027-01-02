@@ -179,7 +179,7 @@ describe("unified check-in presentation", () => {
     ],
     [
       CHECK_IN_AVAILABILITY_MESSAGE_KEYS.InfistarBlocked,
-      "account:filter.checkIn.reason.accountRestricted",
+      "account:filter.checkIn.reason.rewardRestricted",
     ],
     [
       CHECK_IN_AVAILABILITY_MESSAGE_KEYS.InfistarExhausted,

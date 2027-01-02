@@ -255,11 +255,11 @@
       "reason": {
         "accountIneligible": "暫不符合條件",
         "accountOnHold": "記錄待核對",
-        "accountRestricted": "帳號受限",
         "migrationPending": "記錄移轉中",
         "monthlyRechargeRequired": "本月需儲值",
         "paymentRequired": "需有效付費",
-        "rewardPoolEmpty": "獎池已用完"
+        "rewardPoolEmpty": "獎池已用完",
+        "rewardRestricted": "獎勵受限"
       },
       "reward-unavailable": "暫時無法領取",
       "site-disabled": "站點未開啟",
