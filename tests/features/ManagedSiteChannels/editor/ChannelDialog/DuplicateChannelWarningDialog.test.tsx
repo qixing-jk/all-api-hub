@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
@@ -9,13 +9,24 @@ import type { ResourceDisplayFacts } from "~/services/apiAdapters/contracts/mana
 import * as managedResourceRegistry from "~/services/apiAdapters/managedResources/registry"
 import { toManagedResourceMatchCandidate } from "~/services/apiAdapters/managedResources/shared/matchingInputs"
 import { matchingResourceRef } from "~~/tests/test-utils/managedResourceMatching"
+import { render as appRender } from "~~/tests/test-utils/render"
 
-vi.mock("react-i18next", () => ({
-  useTranslation: () => ({
-    t: (key: string, options?: Record<string, unknown>) =>
-      options ? JSON.stringify({ key, options }) : key,
-  }),
-}))
+const render = (ui: Parameters<typeof appRender>[0]) =>
+  appRender(ui, {
+    withUserPreferencesProvider: false,
+    withThemeProvider: false,
+  })
+
+vi.mock("react-i18next", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react-i18next")>()
+  return {
+    ...actual,
+    useTranslation: () => ({
+      t: (key: string, options?: Record<string, unknown>) =>
+        options ? JSON.stringify({ key, options }) : key,
+    }),
+  }
+})
 
 describe("DuplicateChannelWarningDialog", () => {
   it("renders empty display values using the configured missing label", () => {
