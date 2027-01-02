@@ -1,5 +1,52 @@
 # Changelog
 
+## [4.18.0](https://github.com/qixing-jk/all-api-hub/compare/v4.17.0...v4.18.0) (2027-01-02)
+
+
+### Features
+
+* **account:** clarify gated check-in filters and row reasons ([#2310](https://github.com/qixing-jk/all-api-hub/issues/2310)) ([f6f038c](https://github.com/qixing-jk/all-api-hub/commit/f6f038c9e84292cb0f38faeb0184232dca121dd5))
+* identify development extension content surfaces ([#2297](https://github.com/qixing-jk/all-api-hub/issues/2297)) ([11ddddd](https://github.com/qixing-jk/all-api-hub/commit/11ddddd3a311a76d98b7bab369d609f028743022))
+* **key-management:** combine status filtering with batch selection ([#2307](https://github.com/qixing-jk/all-api-hub/issues/2307)) ([079c7a1](https://github.com/qixing-jk/all-api-hub/commit/079c7a1d76bd6b608d6bd4b9cdf581482cfc05bc))
+* **magpie:** default imports to the provider list and offer model source choices ([#2283](https://github.com/qixing-jk/all-api-hub/issues/2283)) ([57afab0](https://github.com/qixing-jk/all-api-hub/commit/57afab0927d8884a667c65d5db22f4a5bc9b5e23))
+* **model-list:** add batch actions and selectable verification ([#2304](https://github.com/qixing-jk/all-api-hub/issues/2304)) ([7ce4653](https://github.com/qixing-jk/all-api-hub/commit/7ce4653794bc464ac249734948368fa3656ed9ce))
+* **site-announcements:** group and filter check results ([#2291](https://github.com/qixing-jk/all-api-hub/issues/2291)) ([3fbb275](https://github.com/qixing-jk/all-api-hub/commit/3fbb275b948e28b3a06b8d8d4fec77bdff68a774))
+* **verification:** guide Responses selection for explicit routes and disabled Chat ([#2288](https://github.com/qixing-jk/all-api-hub/issues/2288)) ([5fcfc92](https://github.com/qixing-jk/all-api-hub/commit/5fcfc92db0144afd8c92a9a6a1c095059a132b9d))
+* **verification:** preselect OpenCode for its API address ([#2305](https://github.com/qixing-jk/all-api-hub/issues/2305)) ([c52f6a2](https://github.com/qixing-jk/all-api-hub/commit/c52f6a2e6724844d1547f992195f63b1c7e8d55b))
+
+
+### Bug Fixes
+
+* **accounts:** align filtered usage rows with the full filter width ([#2249](https://github.com/qixing-jk/all-api-hub/issues/2249)) ([2197132](https://github.com/qixing-jk/all-api-hub/commit/21971326821620d870f4bc21924cd8d55c9a267d))
+* **accounts:** show readable reporting periods and reset times ([#2267](https://github.com/qixing-jk/all-api-hub/issues/2267)) ([1497fb9](https://github.com/qixing-jk/all-api-hub/commit/1497fb940b6ed685958dc1fa37bb45924311e1a9))
+* **api-credentials:** clarify stale balances and report refresh failures ([#2277](https://github.com/qixing-jk/all-api-hub/issues/2277)) ([9cc2cc2](https://github.com/qixing-jk/all-api-hub/commit/9cc2cc2045f036256c324f35032f535a03be4a47))
+* **auto-checkin:** count same-day duplicate skips as already checked in ([#2281](https://github.com/qixing-jk/all-api-hub/issues/2281)) ([8f22594](https://github.com/qixing-jk/all-api-hub/commit/8f22594cb51a4e320c728cc6387bcfe493128205))
+* **checkin:** borrow Turnstile and ALTCHA proofs for check-ins ([#2293](https://github.com/qixing-jk/all-api-hub/issues/2293)) ([e649d64](https://github.com/qixing-jk/all-api-hub/commit/e649d6426784cfcff17e78a538fd11528cfb1844))
+* **checkin:** classify read-only verification after a skipped run ([#2265](https://github.com/qixing-jk/all-api-hub/issues/2265)) ([e783e0f](https://github.com/qixing-jk/all-api-hub/commit/e783e0fe5685592d1beb6820c74a1cf0aaa8116e))
+* clarify duplicate channel confirmation ([#2309](https://github.com/qixing-jk/all-api-hub/issues/2309)) ([942e42c](https://github.com/qixing-jk/all-api-hub/commit/942e42ce95fc731317468a42e63ec66654748fda))
+* clean linked GPT Load credentials by native id ([#2269](https://github.com/qixing-jk/all-api-hub/issues/2269)) ([583e662](https://github.com/qixing-jk/all-api-hub/commit/583e662d394eee96195f6ca6c07d59da972a8f87))
+* **cli-proxy:** verify linked cleanup with fresh key readback ([#2282](https://github.com/qixing-jk/all-api-hub/issues/2282)) ([0cf7826](https://github.com/qixing-jk/all-api-hub/commit/0cf78261da5d1053106d23e4b653c833b3d4da2d))
+* **key-management:** distinguish failed checks from unfinished channel cleanup ([#2284](https://github.com/qixing-jk/all-api-hub/issues/2284)) ([9be52f0](https://github.com/qixing-jk/all-api-hub/commit/9be52f078fc853038a6cfaeb80ea8cbbabf78ad1))
+* **magpie:** clean up matching channels when deleting API keys ([#2263](https://github.com/qixing-jk/all-api-hub/issues/2263)) ([d66494c](https://github.com/qixing-jk/all-api-hub/commit/d66494c655331520d107a2ec5073eeba86bab696))
+* **model-keys:** include LaoZhang token fallback groups ([#2306](https://github.com/qixing-jk/all-api-hub/issues/2306)) ([47ca8ee](https://github.com/qixing-jk/all-api-hub/commit/47ca8ee166b8ac3be3cdebaea7565d49da0dd16c))
+* **model-keys:** respect New API auto-group boundaries ([#2303](https://github.com/qixing-jk/all-api-hub/issues/2303)) ([e68a90c](https://github.com/qixing-jk/all-api-hub/commit/e68a90c8db74a1c7d9bc75be7dc7e1e1fc5f7338))
+* **model-list:** check effective groups before quick key creation ([#2261](https://github.com/qixing-jk/all-api-hub/issues/2261)) ([c778ddd](https://github.com/qixing-jk/all-api-hub/commit/c778dddecd8f8f040469cb8d17d72f2dc3375450))
+* **site-announcements:** keep the list in place when marking one announcement as read ([#2266](https://github.com/qixing-jk/all-api-hub/issues/2266)) ([5622fc7](https://github.com/qixing-jk/all-api-hub/commit/5622fc7279af115e9a2dd09a21e18cbc7872a2cc))
+* **sub2api:** name automatically created keys after their groups ([#2287](https://github.com/qixing-jk/all-api-hub/issues/2287)) ([4e18a2b](https://github.com/qixing-jk/all-api-hub/commit/4e18a2b2bf0c6615a73d27e121db3509f83d9161))
+* **tooling:** deduplicate symlinked primary checkout in local env loader ([#2254](https://github.com/qixing-jk/all-api-hub/issues/2254)) ([2d2d435](https://github.com/qixing-jk/all-api-hub/commit/2d2d435e09ab205e63fde105b281c17fd77e355f))
+* **verification:** guide unauthorized-client model-list recovery ([#2308](https://github.com/qixing-jk/all-api-hub/issues/2308)) ([de894e7](https://github.com/qixing-jk/all-api-hub/commit/de894e7403349b1b72f242488b8935edde54fb7c))
+* **verification:** present recoverable authenticity batch outcomes ([#2302](https://github.com/qixing-jk/all-api-hub/issues/2302)) ([e690374](https://github.com/qixing-jk/all-api-hub/commit/e69037481400edbbc78fe2407957865b295a3728))
+* **verification:** restore saved history and keep live results on their original key and model ([#2262](https://github.com/qixing-jk/all-api-hub/issues/2262)) ([5b5b87f](https://github.com/qixing-jk/all-api-hub/commit/5b5b87f34b5fa4f90703acd5a42eff74442d952e))
+* **web-api-check:** keep model fetch failures visible ([#2315](https://github.com/qixing-jk/all-api-hub/issues/2315)) ([d0737f9](https://github.com/qixing-jk/all-api-hub/commit/d0737f97ac098ec04aa505a5cc1d5790bdea6832))
+
+
+### Performance Improvements
+
+* **accounts:** skip unused key detail reads during repair ([#2270](https://github.com/qixing-jk/all-api-hub/issues/2270)) ([2c4750b](https://github.com/qixing-jk/all-api-hub/commit/2c4750b80bef30ded834c26ff132f2b60133b49b))
+* **batch-import:** avoid identity reads for New API single-key creates ([#2312](https://github.com/qixing-jk/all-api-hub/issues/2312)) ([393dde4](https://github.com/qixing-jk/all-api-hub/commit/393dde4c8d09787fc9a4494eb2b67bfe77dc18da))
+* **batch-import:** speed up large import previews ([#2300](https://github.com/qixing-jk/all-api-hub/issues/2300)) ([6caae7a](https://github.com/qixing-jk/all-api-hub/commit/6caae7a16bbc936f447711983d42aba76ceeea30))
+* **tooling:** schedule local checks across linked worktrees by default ([#2251](https://github.com/qixing-jk/all-api-hub/issues/2251)) ([05679b8](https://github.com/qixing-jk/all-api-hub/commit/05679b860ee3b2083c86ff88e02eb5897d474136))
+
 ## [4.17.0](https://github.com/qixing-jk/all-api-hub/compare/v4.16.0...v4.17.0) (2026-12-28)
 
 
