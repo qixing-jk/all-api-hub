@@ -7,7 +7,7 @@ feat(key-management): combine status filtering with batch selection
 ## Base and head
 
 - Base `main` at `47ca8ee166`
-- Local head `qixing-jk/key-list-filter-eval` at `5ba1d90b05`
+- Product code head `3844f2280a`; the final branch also carries the local handoff documents
 - Publication remains unauthorized. This file is a local copy-ready proposal.
 
 ## Body
