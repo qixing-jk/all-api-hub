@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { SITE_TYPES } from "~/constants/siteType"
 import { accountMutations } from "~/services/accounts/accountStorage/accountMutations"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
+import { validateAndSaveAccount } from "~/services/accounts/editing/accountCreation"
 import { validateAndUpdateAccount } from "~/services/accounts/editing/accountUpdate"
 import { acceptBalanceRefresh } from "~/services/accounts/refresh/balanceAcceptance"
 import { ACCOUNT_BOOTSTRAP_ROUTE_KINDS } from "~/services/apiAdapters/contracts/accountBootstrap"
@@ -119,6 +120,49 @@ describe("GPT-GOD account workflows", () => {
     vi.restoreAllMocks()
     vi.unstubAllEnvs()
   })
+
+  it.each(["gptgod.online", "gptgod.chat"])(
+    "normalizes an HTTP %s URL to HTTPS even when the initial refresh fails",
+    async (hostname) => {
+      const origin = `https://${hostname}`
+      const [cookie] = await browser.cookies.getAll({})
+      vi.mocked(browser.cookies.getAll).mockResolvedValue([
+        { ...cookie!, domain: hostname, name: "EGG_SESS" },
+      ])
+      server.use(
+        http.get(`${origin}/api/user/info`, () =>
+          HttpResponse.json(
+            { code: -1, msg: "fixture unavailable" },
+            { status: 503 },
+          ),
+        ),
+      )
+
+      const result = await validateAndSaveAccount({
+        url: `http://${hostname}/profile/profile`,
+        siteName: "GPT-GOD fixture",
+        username: userFacts.email,
+        accessToken: "",
+        userId,
+        exchangeRate: "7",
+        notes: "",
+        tagIds: [],
+        checkInConfig: account().checkIn,
+        siteType: SITE_TYPES.GPTGOD,
+        authType: AuthTypeEnum.Cookie,
+        cookieAuthSessionCookie: "",
+        options: { skipAutoProvisionKeyOnAccountAdd: true },
+      })
+
+      expect(result).toMatchObject({
+        success: true,
+        message: "messages:warnings.accountSavedWithoutDataRefresh",
+        feedbackLevel: "warning",
+      })
+      const saved = await accountQueries.getAccountById(result.accountId!)
+      expect(saved?.site_url).toBe(origin)
+    },
+  )
 
   it("keeps the Firefox console login pair separate from browser and fallback credentials", async () => {
     vi.stubEnv("BROWSER", "firefox")

@@ -20,11 +20,13 @@ The retained 2027-01-02 investigation found the same GPT-GOD UID and account fac
 
 The cookie-session registry is shared infrastructure, so its only change is a GPT-GOD-specific origin resolver for the two verified aliases. No generic transport policy or other site type changes.
 
+The saved console origin is HTTPS-only for the two recognized GPT-GOD hostnames. HTTP input keeps the selected hostname and upgrades its scheme before either a normal save or the configuration-only save used after a failed account-data refresh. The URL profile carries this host-scoped policy so other account types retain their prior storage behavior.
+
 ## Implementation and regression coverage
 
 A GPT-GOD account defaults to Cookie authentication on either supported console. The supplied console URL determines its saved origin. Both console hostnames are recognized. Account creation stores the origin supplied by the detected page, content-session confirmation and browser identity read from that same origin, and GPT-GOD console transport binds Cookie requests to the saved origin. Inference routes and the canonical credit-asset identifier remain unchanged. Existing `.online` accounts require no migration.
 
-Focused tests first reproduced the `.chat` failures in account-site profile recognition, browser identity/content-session extraction and authenticated console transport. The corresponding regressions then passed, including saved-origin normalization, shared duplicate identity and `.online` compatibility. The live GPT-GOD runner accepts only the two verified HTTPS console origins and uses the selected host for onboarding, probes, keys and check-in status.
+Focused tests first reproduced the `.chat` failures in account-site profile recognition, browser identity/content-session extraction and authenticated console transport. The corresponding regressions then passed, including saved-origin normalization, shared duplicate identity and `.online` compatibility. Follow-up account-flow tests verify that HTTP input for both recognized console hosts is saved as the matching HTTPS origin even when refresh fails. The live GPT-GOD runner accepts only the two verified HTTPS console origins and uses the selected host for onboarding, probes, keys and check-in status. The optional E2E visual capture gives each origin a distinct ID.
 
 ## Acceptance checklist
 

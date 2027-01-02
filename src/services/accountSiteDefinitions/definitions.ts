@@ -2142,6 +2142,7 @@ const ACCOUNT_SITE_DEFINITIONS = [
         recognizedHostnames: GPTGOD_CONSOLE_HOSTNAMES,
         inferFromHostname: true,
         storeOriginOnly: true,
+        forceHttpsForRecognizedHosts: true,
         duplicateOrigin: GPTGOD_WEB_ORIGIN,
         managedChannelOrigin: GPTGOD_INFERENCE_ORIGIN,
         inferenceApiBaseUrls: {
