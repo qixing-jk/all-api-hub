@@ -50,6 +50,7 @@ type ModelCheckProps = {
   labelOrdinaryLookup?: boolean
   incomplete?: boolean
   keySuggestions?: boolean
+  hideStatus?: boolean
   disabled: boolean
   onChange: (id: string) => void
   onRetry?: () => void
@@ -127,6 +128,7 @@ export function VerificationModelFeedback({
   onRetry,
   onBrowse,
   variants,
+  hideStatus = false,
 }: ModelCheckProps & { variants?: string[] }) {
   const { t } = useTranslation("aiApiVerification")
   const modelsOnly = useVerificationModel()?.modelsOnly
@@ -148,6 +150,7 @@ export function VerificationModelFeedback({
 
   /** A missing model is actionable only when a list was actually returned. */
   function status() {
+    if (hideStatus) return null
     // A truncated list may have returned no usable ID to prefill.
     if (!id && (!incomplete || failed || loading)) return null
     if (loading && carried !== id) return null

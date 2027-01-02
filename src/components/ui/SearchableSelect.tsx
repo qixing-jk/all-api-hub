@@ -16,6 +16,7 @@ import {
 } from "./command"
 import { Popover, PopoverContent, PopoverTrigger } from "./popover"
 import {
+  SELECT_FETCH_STATUSES,
   SelectFetchFeedback,
   SelectFetchIndicator,
   type SelectFetchResult,
@@ -82,6 +83,8 @@ export interface SearchableSelectProps extends Omit<
   loading?: boolean
   /** null means no completed request; undefined leaves fetch feedback to the caller. */
   fetchResult?: SelectFetchResult | null
+  /** Keep a fetch failure and its recovery actions visible while closed. */
+  showFetchFailureWhenClosed?: boolean
   onRetryFetch?: () => void
   retryFetchDisabled?: boolean
   /** Persistent dropdown content for actions or status, outside the filtered options. */
@@ -159,6 +162,7 @@ export const SearchableSelect = React.forwardRef<
     emptyMessage,
     loading = false,
     fetchResult,
+    showFetchFailureWhenClosed = false,
     onRetryFetch,
     retryFetchDisabled,
     footer,
@@ -222,8 +226,8 @@ export const SearchableSelect = React.forwardRef<
     normalizedSearchTerm.length > 0 &&
     !options.some((option) => option.value === normalizedSearchTerm)
 
-  return (
-    <Popover open={resolvedOpen} onOpenChange={setResolvedOpen}>
+  return [
+    <Popover key="select" open={resolvedOpen} onOpenChange={setResolvedOpen}>
       <PopoverTrigger asChild>
         <Button
           ref={ref}
@@ -388,6 +392,21 @@ export const SearchableSelect = React.forwardRef<
           </div>
         ) : null}
       </PopoverContent>
-    </Popover>
-  )
+    </Popover>,
+    showFetchFailureWhenClosed &&
+    !resolvedOpen &&
+    !loading &&
+    fetchResult?.status === SELECT_FETCH_STATUSES.Error ? (
+      <div key="fetch-feedback" className="mt-1">
+        <SelectFetchFeedback
+          loading={loading}
+          result={fetchResult}
+          onRetry={onRetryFetch}
+          retryDisabled={retryFetchDisabled}
+          allowCustomValue={allowCustomValue}
+          inline
+        />
+      </div>
+    ) : null,
+  ]
 })
