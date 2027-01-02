@@ -96,13 +96,13 @@ type CatalogModelSelection = {
 function selectCatalogModel(
   pricing: ModelCatalogSnapshot,
   params: CatalogModelSelection,
-): ModelCatalogSnapshot {
+): ModelCatalogSnapshot | undefined {
   const identify = params.identity ?? ((modelId: string) => modelId)
   const identity = identify(params.modelId)
   const data = pricing.data.filter(
     (candidate) => identify(candidate.model_name) === identity,
   )
-  if (!data.length) throw createInvalidFormatError()
+  if (!data.length) return undefined
   return { ...pricing, data }
 }
 
@@ -113,7 +113,7 @@ export async function loadAccountModelCatalogForModel(
     capability: ModelPricingCapability
     abortSignal?: AbortSignal
   },
-): Promise<ModelCatalogSnapshot> {
+): Promise<ModelCatalogSnapshot | undefined> {
   throwIfCatalogLoadAborted(params.abortSignal)
   const request = createAccountModelPricingRequest(
     params.account,
@@ -145,6 +145,12 @@ export async function loadAccountCatalogModelSource(
       identity: params.identity,
       abortSignal: params.abortSignal,
     })
+    if (!pricing) {
+      return {
+        contexts: [],
+        notFoundSourceIds: [params.account.id],
+      }
+    }
     return {
       contexts: [
         {
@@ -162,12 +168,13 @@ export async function loadAccountCatalogModelSource(
     readiness.route ===
     MODEL_LIST_ACCOUNT_SOURCE_ROUTES.TokenScopedRuntimeCatalog
   ) {
-    const { contexts, failures } = await collectRuntimeKeyCatalogs(
-      params.account,
-      params.abortSignal,
-      params,
-    )
-    return modelSourceResult(contexts, failures)
+    const { contexts, failures, notFoundSourceIds } =
+      await collectRuntimeKeyCatalogs(
+        params.account,
+        params.abortSignal,
+        params,
+      )
+    return modelSourceResult(contexts, failures, notFoundSourceIds)
   }
 
   if (readiness.route !== MODEL_LIST_ACCOUNT_SOURCE_ROUTES.ProviderCatalog) {
@@ -183,13 +190,19 @@ type ModelSourceFailure = { sourceId: string; error: unknown }
 function modelSourceResult(
   contexts: AccountPricingContext[],
   failures: ModelSourceFailure[],
+  notFoundSourceIds: string[] = [],
 ): AccountPricingQueryResult {
-  if (!failures.length) return { contexts }
+  if (!failures.length && !notFoundSourceIds.length) return { contexts }
   return {
     contexts,
-    partialFailureCount: failures.length,
-    partialFailureErrors: failures.map(({ error }) => error),
-    failedSourceIds: failures.map(({ sourceId }) => sourceId),
+    ...(failures.length
+      ? {
+          partialFailureCount: failures.length,
+          partialFailureErrors: failures.map(({ error }) => error),
+          failedSourceIds: failures.map(({ sourceId }) => sourceId),
+        }
+      : {}),
+    ...(notFoundSourceIds.length ? { notFoundSourceIds } : {}),
   }
 }
 
@@ -213,6 +226,7 @@ async function loadProviderCatalogModel(
       const sourceIdentity = createPersonalizedCatalogModelListSourceIdentity(
         params.account.id,
       )
+      sourceId = sourceIdentity.id
       const request = {
         accountId: params.account.id,
         userId: params.account.userId,
@@ -230,6 +244,7 @@ async function loadProviderCatalogModel(
       }
     }
 
+    sourceId = publicIdentity.id
     const request = { abortSignal: params.abortSignal }
     const pricing = capability.fetchPricingForModel
       ? await capability.fetchPricingForModel(request, params.modelId)
@@ -248,6 +263,7 @@ async function loadProviderCatalogModel(
       throw createInvalidFormatError()
     }
     const selected = selectCatalogModel(pricing, params)
+    if (!selected) return modelSourceResult([], failures, [sourceIdentity.id])
     return modelSourceResult(
       [{ account: params.account, pricing: selected, sourceIdentity }],
       failures,
@@ -270,6 +286,7 @@ interface AccountPricingQueryResult {
   partialFailureCount?: number
   partialFailureErrors?: unknown[]
   failedSourceIds?: string[]
+  notFoundSourceIds?: string[]
 }
 
 const MODEL_PRICING_UNSUPPORTED_ERROR = "model_pricing_unsupported"
@@ -622,13 +639,18 @@ async function collectRuntimeKeyCatalogs(
           runtimeKey,
           abortSignal,
         })
+        const pricing = selection
+          ? selectCatalogModel(context.pricing, selection)
+          : context.pricing
+        if (selection && !pricing) {
+          return {
+            notFoundSourceId:
+              context.sourceIdentity?.id ??
+              runtimeKeySourceIdentity(account, runtimeKey).id,
+          }
+        }
         return {
-          context: selection
-            ? {
-                ...context,
-                pricing: selectCatalogModel(context.pricing, selection),
-              }
-            : context,
+          context: selection ? { ...context, pricing: pricing! } : context,
         }
       } catch (error) {
         if (isAbortError(error, abortSignal)) throw error
@@ -648,6 +670,9 @@ async function collectRuntimeKeyCatalogs(
     ),
     failures: results.flatMap(({ failure }) =>
       failure?.error ? [failure] : [],
+    ),
+    notFoundSourceIds: results.flatMap(({ notFoundSourceId }) =>
+      notFoundSourceId ? [notFoundSourceId] : [],
     ),
   }
 }

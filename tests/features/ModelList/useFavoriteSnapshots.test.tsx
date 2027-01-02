@@ -167,6 +167,49 @@ describe("useFavoriteSnapshots", () => {
     await waitFor(() => expect(result.current.isRefreshing).toBe(false))
   })
 
+  it("passes confirmed missing sources through without a failure timestamp", async () => {
+    const refreshModelPricingData = vi.fn().mockResolvedValue({
+      refreshedAt: 789,
+      successfulSourceIds: [],
+      failedSourceIds: [],
+      notFoundSourceIds: ["north"],
+    })
+    const state = workbench({
+      snapshotsById: new Map([
+        [
+          "gpt-4o",
+          {
+            modelId: "gpt-4o",
+            capturedAt: 100,
+            sources: [{ id: "north:", name: "North", stale: false }],
+          },
+        ],
+      ]),
+    })
+    const { result } = renderHook(() =>
+      useFavoriteSnapshots({
+        workbench: state,
+        favoriteRefreshModels: [],
+        catalogTimes: new Map(),
+        refreshModelPricingData,
+        isLoading: false,
+        isOnline: true,
+      }),
+    )
+
+    await act(async () => {
+      await result.current.handleRefreshFavorite?.("gpt-4o")
+    })
+    await waitFor(() => expect(state.applyRefresh).toHaveBeenCalledOnce())
+    expect(state.applyRefresh).toHaveBeenCalledWith(
+      "gpt-4o",
+      expect.objectContaining({
+        failedSourceIds: [],
+        notFoundSourceIds: ["north:"],
+      }),
+    )
+  })
+
   it("records failed account groups from the previous snapshot when refresh yields no rows", async () => {
     const refreshModelPricingData = vi.fn().mockResolvedValue({
       refreshedAt: 789,

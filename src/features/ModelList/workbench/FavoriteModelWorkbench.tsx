@@ -200,7 +200,7 @@ export function FavoriteModelWorkbench({
     !catalog.failureMessage &&
     !targets.length
   const noMatch =
-    !hasQuotes && (checkedAt !== undefined || currentSourceNoMatch)
+    !hasQuotes && (snapshot?.notFoundAt !== undefined || currentSourceNoMatch)
   const testUnavailable =
     isOnline && !testItems.length && !!activeFavorite && !needsSetup
   const testUnavailableReason = noMatch

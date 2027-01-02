@@ -117,7 +117,6 @@ describe("modelListWorkbench", () => {
     await modelListWorkbench.saveSnapshot({
       modelId: "gpt-4o",
       capturedAt: 100,
-      lowestPrice: { amount: 0.38, currency: "USD", unit: "per-million" },
       sources: [
         {
           id: "account:one",
@@ -750,6 +749,120 @@ describe("modelListWorkbench", () => {
       refreshFailedAt: 200,
     })
   })
+
+  it("removes a prior quote when a successful refresh confirms the model is absent", async () => {
+    await modelListWorkbench.saveSnapshot({
+      modelId: "gpt-4o",
+      capturedAt: 100,
+      lowestPrice: { amount: 0.38, currency: "USD", unit: "per-million" },
+      sources: [
+        {
+          id: "account:one",
+          name: "Northstar",
+          price: { amount: 0.38, currency: "USD", unit: "per-million" },
+          stale: false,
+        },
+      ],
+    })
+
+    await modelListWorkbench.applyRefresh("gpt-4o", {
+      capturedAt: 200,
+      successfulSources: [],
+      failedSourceIds: [],
+      notFoundSourceIds: ["account:one"],
+    })
+
+    expect((await modelListWorkbench.read()).snapshots[0]).toEqual({
+      modelId: "gpt-4o",
+      capturedAt: 200,
+      sources: [],
+      notFoundAt: 200,
+    })
+  })
+
+  it("keeps real failures visible while dropping a different confirmed missing source", async () => {
+    await modelListWorkbench.saveSnapshot({
+      modelId: "gpt-4o",
+      capturedAt: 100,
+      lowestPrice: { amount: 0.1, currency: "USD", unit: "per-million" },
+      sources: [
+        {
+          id: "account:one:",
+          name: "Northstar",
+          price: { amount: 0.1, currency: "USD", unit: "per-million" },
+          stale: false,
+        },
+        {
+          id: "account:two:",
+          name: "Aurora",
+          price: { amount: 0.2, currency: "USD", unit: "per-million" },
+          stale: false,
+        },
+      ],
+    })
+
+    await modelListWorkbench.applyRefresh("gpt-4o", {
+      capturedAt: 200,
+      successfulSources: [],
+      failedSourceIds: ["account:one"],
+      notFoundSourceIds: ["account:two"],
+    })
+
+    expect((await modelListWorkbench.read()).snapshots[0]).toMatchObject({
+      refreshFailedAt: 200,
+      sources: [
+        {
+          id: "account:one:",
+          stale: true,
+          staleReason: "failed",
+        },
+      ],
+    })
+    expect((await modelListWorkbench.read()).snapshots[0]?.lowestPrice).toEqual(
+      {
+        amount: 0.1,
+        currency: "USD",
+        unit: "per-million",
+      },
+    )
+  })
+
+  it.each([true, false])(
+    "does not restore an absent offer from an older catalog (old first: %s)",
+    async (oldFirst) => {
+      const old = {
+        modelId: "model",
+        sources: [
+          {
+            id: "north:",
+            name: "North",
+            stale: false,
+            catalogUpdatedAt: 100,
+            price: { amount: 1, currency: "USD", unit: "request" },
+          },
+        ],
+      }
+      if (oldFirst) await modelListWorkbench.saveSnapshot(old)
+      await modelListWorkbench.applyRefresh("model", {
+        capturedAt: 200,
+        successfulSources: [],
+        failedSourceIds: [],
+        notFoundSourceIds: ["north"],
+      })
+      if (!oldFirst) await modelListWorkbench.saveSnapshot(old)
+      const [absent] = (await modelListWorkbench.read()).snapshots
+      expect(absent?.sources).toEqual([])
+      expect(absent?.lowestPrice).toBeUndefined()
+      expect(absent?.notFoundAt).toBe(200)
+      await modelListWorkbench.saveSnapshot({
+        ...old,
+        sources: old.sources.map((row) => ({ ...row, catalogUpdatedAt: 300 })),
+      })
+      const [recovered] = (await modelListWorkbench.read()).snapshots
+      expect(recovered?.sources).toHaveLength(1)
+      expect(recovered?.notFoundAt).toBeUndefined()
+    },
+  )
 
   it("marks every retained quote stale after a total failure following a partial refresh", async () => {
     await modelListWorkbench.saveSnapshot({

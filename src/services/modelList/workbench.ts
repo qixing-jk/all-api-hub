@@ -192,6 +192,10 @@ function normalizeSnapshot(value: unknown): FavoriteModelSnapshot | undefined {
           ),
         }
       : {}),
+    ...(typeof snapshot.notFoundAt === "number" &&
+    Number.isFinite(snapshot.notFoundAt)
+      ? { notFoundAt: snapshot.notFoundAt }
+      : {}),
     ...(typeof snapshot.refreshFailedAt === "number"
       ? { refreshFailedAt: snapshot.refreshFailedAt }
       : {}),
@@ -424,7 +428,8 @@ export const modelListWorkbench = {
           JSON.stringify(next.lowestPrice) &&
         JSON.stringify(previous.scenario) === JSON.stringify(next.scenario) &&
         previous.capturedAt === next.capturedAt &&
-        previous.refreshFailedAt === next.refreshFailedAt
+        previous.refreshFailedAt === next.refreshFailedAt &&
+        previous.notFoundAt === next.notFoundAt
       )
         return current
       return {

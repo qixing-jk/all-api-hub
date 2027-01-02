@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { SITE_TYPES } from "~/constants/siteType"
 import { createModelPricingQueryKey } from "~/features/ModelList/catalog/modelDataQueryPolicy"
 import { MODEL_LIST_QUERY_KEYS } from "~/features/ModelList/catalog/modelDataStates"
+import * as apiAdapterRegistry from "~/services/apiAdapters/registry"
 import { MODEL_LIST_DATA_ERROR_CODES } from "~/services/modelCatalog/errors"
 import {
   createModelPricingCacheKey,
@@ -79,7 +80,8 @@ describe("account catalog loader", () => {
     })
 
     expect(fetchPricing).toHaveBeenCalledOnce()
-    expect(result.data).toEqual([{ model_name: "gpt-4o", model_ratio: 1 }])
+    expect(result).toBeDefined()
+    expect(result!.data).toEqual([{ model_name: "gpt-4o", model_ratio: 1 }])
     expect(modelPricingCache.set).not.toHaveBeenCalled()
   })
 
@@ -100,9 +102,39 @@ describe("account catalog loader", () => {
       identity: (name) => name.replace(/^openai\//, ""),
       capability: { fetchPricing },
     })
-    expect(result.data).toEqual([token, call])
+    expect(result).toBeDefined()
+    expect(result!.data).toEqual([token, call])
     expect(fetchPricing).toHaveBeenCalledOnce()
     expect(modelPricingCache.set).not.toHaveBeenCalled()
+  })
+
+  it("classifies a successful catalog that omits the requested model as not found", async () => {
+    const account = buildDisplaySiteData({ siteType: SITE_TYPES.NEW_API })
+    const fetchPricing = vi.fn().mockResolvedValue({
+      ...emptyPricing,
+      data: [{ model_name: "other-model", model_ratio: 1 }],
+    })
+    const capabilities = apiAdapterRegistry.getSiteTypeCapabilities(
+      account.siteType,
+    )
+    vi.spyOn(apiAdapterRegistry, "getSiteTypeCapabilities").mockReturnValue({
+      ...capabilities,
+      account: {
+        ...capabilities.account,
+        modelPricing: { fetchPricing },
+      },
+    })
+
+    const result = await loadAccountCatalogModelSource({
+      account,
+      modelId: "gpt-4o",
+    })
+
+    expect(result.contexts).toEqual([])
+    expect(result.notFoundSourceIds).toEqual([account.id])
+    expect(result.failedSourceIds).toBeUndefined()
+    expect(fetchPricing).toHaveBeenCalledOnce()
+    vi.restoreAllMocks()
   })
 
   it.each([

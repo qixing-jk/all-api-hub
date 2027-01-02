@@ -2245,7 +2245,7 @@ describe("useModelData all-accounts loading", () => {
     ])
   })
 
-  it.each(["rejected", "invalid", "missing"])(
+  it.each(["rejected", "invalid"])(
     "reports both attempted favorite sources when the public fallback is %s",
     async (failure) => {
       const { account, modelId, fetchPricing, pricing } =
@@ -2268,6 +2268,18 @@ describe("useModelData all-accounts loading", () => {
     },
   )
 
+  it("classifies a valid public provider catalog without the favorite as not found", async () => {
+    const { account, modelId, fetchPricing, pricing } = setupFavoriteProvider()
+    fetchPricing.mockResolvedValue({
+      ...pricing,
+      data: [createProviderCatalogModel("other")],
+    })
+    const result = await loadAccountCatalogModelSource({ account, modelId })
+    expect(result.contexts).toEqual([])
+    expect(result.failedSourceIds).toEqual(["personalized-catalog:saved"])
+    expect(result.notFoundSourceIds).toEqual(["provider-catalog:public"])
+  })
+
   it.each(["invalid", "missing"])(
     "does not attribute an %s personalized favorite to the unrequested public source",
     async (failure) => {
@@ -2287,7 +2299,12 @@ describe("useModelData all-accounts loading", () => {
       )
       const result = await loadAccountCatalogModelSource({ account, modelId })
       expect(result.contexts).toEqual([])
-      expect(result.failedSourceIds).toEqual(["personalized-catalog:saved"])
+      if (failure === "missing") {
+        expect(result.failedSourceIds).toBeUndefined()
+        expect(result.notFoundSourceIds).toEqual(["personalized-catalog:saved"])
+      } else {
+        expect(result.failedSourceIds).toEqual(["personalized-catalog:saved"])
+      }
       expect(fetchPricing).not.toHaveBeenCalled()
     },
   )
@@ -4766,7 +4783,8 @@ describe("useModelData all-accounts loading", () => {
       expect(outcome.successfulSourceIds).toEqual([
         result.current.pricingContexts[0]!.sourceIdentity!.id,
       ])
-      expect(outcome.failedSourceIds).toEqual([
+      expect(outcome.failedSourceIds).toEqual([])
+      expect(outcome.notFoundSourceIds).toEqual([
         "sharedchat-all-accounts-runtime:runtime-key:other",
       ])
     })

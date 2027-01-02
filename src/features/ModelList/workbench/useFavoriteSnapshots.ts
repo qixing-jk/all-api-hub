@@ -49,6 +49,7 @@ export function useFavoriteSnapshots({
     refreshedAt: number
     successfulSourceIds: Set<string>
     failedSourceIds: string[]
+    notFoundSourceIds: string[]
   } | null>(null)
 
   useEffect(() => {
@@ -112,7 +113,8 @@ export function useFavoriteSnapshots({
       const outcome = await refreshModelPricingData(modelId, identity)
       if (
         !outcome.successfulSourceIds.length &&
-        !outcome.failedSourceIds.length
+        !outcome.failedSourceIds.length &&
+        !outcome.notFoundSourceIds?.length
       ) {
         setPendingRefreshModelId(null)
         return
@@ -122,6 +124,7 @@ export function useFavoriteSnapshots({
         refreshedAt: outcome.refreshedAt ?? Date.now(),
         successfulSourceIds: new Set(outcome.successfulSourceIds),
         failedSourceIds: outcome.failedSourceIds,
+        notFoundSourceIds: outcome.notFoundSourceIds ?? [],
       })
     },
     [identity, refreshModelPricingData],
@@ -167,11 +170,22 @@ export function useFavoriteSnapshots({
       )
       return matches?.length ? matches.map((source) => source.id) : [id]
     })
+    const notFound = new Set<string>()
+    for (const id of completedRefresh.notFoundSourceIds) {
+      notFound.add(sharedCatalogs.get(id)?.id ?? id)
+    }
+    const notFoundSourceIds = Array.from(notFound).flatMap((id) => {
+      const matches = previous?.sources.filter(
+        (source) => workbenchSourceKey(source) === id,
+      )
+      return matches?.length ? matches.map((source) => source.id) : [id]
+    })
 
     void applyRefresh(favorite.id, {
       capturedAt: completedRefresh.refreshedAt,
       successfulSources,
       failedSourceIds,
+      notFoundSourceIds,
     }).finally(() => {
       setCompletedRefresh(null)
       setPendingRefreshModelId(null)

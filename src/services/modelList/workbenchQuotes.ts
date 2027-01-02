@@ -47,6 +47,8 @@ export interface FavoriteModelSnapshot {
   refreshFailedAt?: number
   /** Failed sources with no quote row to carry the failure timestamp. */
   missingSourceIds?: string[]
+  /** Time of the last complete refresh that confirmed the model is absent. */
+  notFoundAt?: number
 }
 
 export interface WorkbenchRefreshResult {
@@ -55,6 +57,7 @@ export interface WorkbenchRefreshResult {
     Omit<WorkbenchSourceSnapshot, "stale" | "staleReason">
   >
   failedSourceIds: string[]
+  notFoundSourceIds?: string[]
 }
 
 /** Strip only the group suffix. Runtime key and provider identities may contain colons. */
@@ -260,6 +263,7 @@ export function mergeCatalogQuotes(
       0,
     )
     const previous = bySource.get(key)
+    if (saved?.notFoundAt !== undefined && time <= saved.notFoundAt) continue
     // A partial failure also timestamps the successful sources. Only these
     // sources may reprice that same observation without a newer catalog.
     if (saved?.refreshFailedAt !== undefined) {
@@ -304,6 +308,7 @@ export function mergeCatalogQuotes(
     scenario,
     lowestPrice: getLowestComparablePrice(sources, scenario, preferred),
     missingSourceIds: missingSourceIds?.length ? missingSourceIds : undefined,
+    notFoundAt: undefined,
     refreshFailedAt:
       missingSourceIds?.length || sources.some(isFailedQuote)
         ? saved?.refreshFailedAt
@@ -341,26 +346,44 @@ export function mergeRefreshedQuotes(
     })),
   )
   const failed = new Set(refresh.failedSourceIds)
+  const notFound = new Set(refresh.notFoundSourceIds ?? [])
   const missing = refresh.failedSourceIds.filter(
     (id) => !previous.sources.some((row) => row.id === id),
   )
   const missingSourceIds = missing.length ? missing : undefined
+  const confirmedNotFound =
+    refresh.successfulSources.length === 0 &&
+    refresh.failedSourceIds.length === 0 &&
+    notFound.size > 0
+  const remainingPreviousSources = previous.sources.filter((source) => {
+    const key = workbenchSourceKey(source)
+    return !notFound.has(source.id) && !notFound.has(key)
+  })
+  const previousMinimum = findRetainedMinimum(previous.sources, previous)
+  const retainedLowestPrice =
+    previousMinimum && !remainingPreviousSources.includes(previousMinimum)
+      ? findRetainedMinimum(remainingPreviousSources, previous)?.price
+      : previous.lowestPrice
   const retainQuote = (
     source: WorkbenchSourceSnapshot,
   ): WorkbenchSourceSnapshot => ({
     ...source,
     catalogUpdatedAt: refresh.capturedAt,
     stale: true,
-    staleReason: failed.has(source.id)
-      ? WORKBENCH_STALE_REASONS.FAILED
-      : WORKBENCH_STALE_REASONS.SKIPPED,
+    staleReason:
+      failed.has(source.id) || failed.has(workbenchSourceKey(source))
+        ? WORKBENCH_STALE_REASONS.FAILED
+        : WORKBENCH_STALE_REASONS.SKIPPED,
   })
   if (refresh.successfulSources.length === 0) {
     return {
       ...previous,
-      sources: previous.sources.map(retainQuote),
+      ...(confirmedNotFound ? { capturedAt: refresh.capturedAt } : {}),
+      ...(notFound.size ? { lowestPrice: retainedLowestPrice } : {}),
+      sources: remainingPreviousSources.map(retainQuote),
       missingSourceIds,
-      refreshFailedAt: refresh.capturedAt,
+      ...(confirmedNotFound ? { notFoundAt: refresh.capturedAt } : {}),
+      refreshFailedAt: confirmedNotFound ? undefined : refresh.capturedAt,
     }
   }
 
@@ -370,7 +393,12 @@ export function mergeRefreshedQuotes(
   const sources = [
     ...refreshedSources,
     ...previous.sources
-      .filter((source) => !updated.has(workbenchSourceKey(source)))
+      .filter(
+        (source) =>
+          !updated.has(workbenchSourceKey(source)) &&
+          !notFound.has(source.id) &&
+          !notFound.has(workbenchSourceKey(source)),
+      )
       .map(retainQuote),
   ]
   const scenario = refreshedSources[0]?.scenario
@@ -384,6 +412,7 @@ export function mergeRefreshedQuotes(
     ...previous,
     capturedAt: refresh.capturedAt,
     missingSourceIds,
+    notFoundAt: undefined,
     scenario,
     sources,
     lowestPrice,

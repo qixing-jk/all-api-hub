@@ -118,6 +118,63 @@ describe("useFavoriteRefreshes", () => {
     expect(outcome?.failedSourceIds).toEqual(["north"])
   })
 
+  it("preserves a successful catalog miss as a not-found source outcome", async () => {
+    const account = buildDisplaySiteData({
+      id: "north",
+      siteType: SITE_TYPES.NEW_API,
+    })
+    loadModelSource.mockResolvedValue({
+      contexts: [],
+      notFoundSourceIds: ["north"],
+    })
+    const { result } = renderRefreshHook([account])
+
+    let outcome:
+      | Awaited<
+          ReturnType<NonNullable<typeof result.current.refreshModelPricingData>>
+        >
+      | undefined
+    await act(async () => {
+      outcome = await result.current.refreshModelPricingData!(
+        "gpt-4o",
+        (id) => id,
+      )
+    })
+
+    expect(outcome?.notFoundSourceIds).toEqual(["north"])
+    expect(outcome?.successfulSourceIds).toEqual([])
+    expect(outcome?.failedSourceIds).toEqual([])
+  })
+
+  it("lets a shared successful source override another account's absence", async () => {
+    const accounts = [
+      buildDisplaySiteData({ id: "north", siteType: SITE_TYPES.NEW_API }),
+      buildDisplaySiteData({ id: "south", siteType: SITE_TYPES.NEW_API }),
+    ]
+    loadModelSource
+      .mockResolvedValueOnce({
+        contexts: [],
+        notFoundSourceIds: ["provider-catalog:public"],
+      })
+      .mockResolvedValueOnce({
+        contexts: [context(accounts[1]!, "provider-catalog:public")],
+      })
+    const { result } = renderRefreshHook(accounts)
+    let outcome:
+      | Awaited<
+          ReturnType<NonNullable<typeof result.current.refreshModelPricingData>>
+        >
+      | undefined
+    await act(async () => {
+      outcome = await result.current.refreshModelPricingData!(
+        "gpt-4o",
+        (id) => id,
+      )
+    })
+    expect(outcome?.successfulSourceIds).toEqual(["provider-catalog:public"])
+    expect(outcome?.notFoundSourceIds).toEqual([])
+  })
+
   it("retains prior quote identities when a scoped refresh fails", async () => {
     const account = buildDisplaySiteData({
       id: "north",

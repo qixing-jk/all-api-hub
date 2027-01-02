@@ -1244,7 +1244,7 @@ async function openFavoriteComparison(
     await page.getByRole("button", { name: "开始比价" }).click()
     await expect(price).toBeEnabled()
   }
-  const reopenOffline = async () => {
+  const reopenOffline = async (expectPersonal = true) => {
     // A remembered source may attempt to load even when Chromium is offline.
     await context.route(OPENROUTER_API_BASE_URL + "/models**", (route) =>
       route.abort("internetdisconnected"),
@@ -1254,7 +1254,7 @@ async function openFavoriteComparison(
     await waitForExtensionRoot(page)
     if (!(await wb.isVisible())) await enter.click()
     await expect(wb.getByText("离线 · 本地数据")).toBeVisible()
-    await expect(wb).toContainText("USD 2.8454")
+    await expect(wb).toContainText(expectPersonal ? "USD 2.8454" : "USD 1.1546")
   }
   return {
     site,
@@ -1362,22 +1362,33 @@ for (const order of ["failure first", "retry first"]) {
       const before = await read()
       if (!before?.capturedAt)
         throw new Error("Expected a saved quote before comparison")
+      const id = (bothFail ? "down-" : "other-") + order.split(" ")[0]
+      await capture(id + "-before")
       const start = site.events.length
       site.recovered = !bothFail
       site.publicDown = bothFail
       site.personalModel = "other-web-model"
       await compare()
-      await expect(wb).toContainText("上次刷新未能更新报价")
-      await expect
-        .poll(async () => (await read())?.refreshFailedAt)
-        .toBeGreaterThan(before.capturedAt)
+      if (bothFail) {
+        await expect(wb).toContainText("上次刷新未能更新报价")
+        await expect
+          .poll(async () => (await read())?.refreshFailedAt)
+          .toBeGreaterThan(before.capturedAt)
+      } else {
+        await expect(wb).not.toContainText("上次刷新未能更新报价")
+        await expect
+          .poll(async () => (await read())?.notFoundAt)
+          .toBeGreaterThan(before.capturedAt)
+      }
       const failed = await read()
       expect(site.events.slice(start)).toEqual(
         bothFail ? ["personal 403", "public 503"] : ["personal 200 other"],
       )
-      expect(failed?.capturedAt).toBe(before?.capturedAt)
-      expect(failed?.lowestPrice).toEqual(before?.lowestPrice)
-      expect(failed?.sources).toHaveLength(2)
+      if (bothFail) expect(failed?.capturedAt).toBe(before?.capturedAt)
+      else expect(failed?.capturedAt).toEqual(expect.any(Number))
+      if (bothFail) expect(failed?.lowestPrice).toEqual(before?.lowestPrice)
+      else expect(failed?.lowestPrice).toBeUndefined()
+      expect(failed?.sources).toHaveLength(bothFail ? 2 : 1)
       const retainedPublic = expect.objectContaining({
         id: publicQuote?.id,
         price: publicQuote?.price,
@@ -1386,16 +1397,19 @@ for (const order of ["failure first", "retry first"]) {
       })
       expect(failed?.sources).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({
-            id: expect.stringMatching(/^personalized-catalog:/),
-            price: expect.objectContaining({ amount: 2.8454 }),
-            stale: true,
-            staleReason: "failed",
-          }),
+          ...(bothFail
+            ? [
+                expect.objectContaining({
+                  id: expect.stringMatching(/^personalized-catalog:/),
+                  price: expect.objectContaining({ amount: 2.8454 }),
+                  stale: true,
+                  staleReason: "failed",
+                }),
+              ]
+            : []),
           retainedPublic,
         ]),
       )
-      const id = (bothFail ? "down-" : "other-") + order.split(" ")[0]
       await capture(id)
       if (order === "failure first") {
         site.recovered = true
@@ -1417,10 +1431,10 @@ for (const order of ["failure first", "retry first"]) {
         )
       }
       const saved = await read()
-      await reopenOffline()
+      await reopenOffline(bothFail)
       await expect(wb.getByText("未参与本次刷新")).toHaveCount(bothFail ? 0 : 1)
       await expect(wb.getByText("刷新失败", { exact: true })).toHaveCount(
-        Number(bothFail) + Number(order === "retry first"),
+        bothFail ? (order === "retry first" ? 2 : 1) : 0,
       )
       expect(await read()).toEqual(saved)
       await capture(id + "-offline")

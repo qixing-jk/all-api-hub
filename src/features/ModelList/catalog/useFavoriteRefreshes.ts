@@ -62,7 +62,8 @@ export function useFavoriteRefreshes(
             })
             if (
               !refreshed.contexts.length &&
-              !refreshed.failedSourceIds?.length
+              !refreshed.failedSourceIds?.length &&
+              !refreshed.notFoundSourceIds?.length
             ) {
               throw new Error("Model-scoped pricing response was empty")
             }
@@ -70,6 +71,7 @@ export function useFavoriteRefreshes(
             return {
               successfulContexts: refreshed.contexts,
               failedSourceIds: refreshed.failedSourceIds ?? [],
+              notFoundSourceIds: refreshed.notFoundSourceIds ?? [],
               // Only a key inventory can drop individual sources. A successful
               // personalized load never attempted its public fallback.
               previousKeyIds:
@@ -90,6 +92,7 @@ export function useFavoriteRefreshes(
               successfulContexts: [],
               failedSourceIds:
                 previousSourceIds.length > 0 ? previousSourceIds : [sourceId],
+              notFoundSourceIds: [],
               previousKeyIds: [],
             }
           }
@@ -119,8 +122,12 @@ export function useFavoriteRefreshes(
       const failedSourceIds = new Set(
         outcomes.flatMap((outcome) => outcome.failedSourceIds),
       )
+      const notFoundSourceIds = new Set(
+        outcomes.flatMap((outcome) => outcome.notFoundSourceIds),
+      )
       // Two accounts may attempt the same public quote with different results.
       for (const id of bySource.keys()) failedSourceIds.delete(id)
+      for (const id of bySource.keys()) notFoundSourceIds.delete(id)
       for (const outcome of outcomes) {
         for (const sourceId of outcome.previousKeyIds) {
           if (!bySource.has(sourceId)) failedSourceIds.add(sourceId)
@@ -131,6 +138,7 @@ export function useFavoriteRefreshes(
         refreshedAt,
         successfulSourceIds: Array.from(bySource.keys()),
         failedSourceIds: Array.from(failedSourceIds),
+        notFoundSourceIds: Array.from(notFoundSourceIds),
         successfulContexts,
       }
     },

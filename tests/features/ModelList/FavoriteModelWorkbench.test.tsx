@@ -68,13 +68,13 @@ describe("FavoriteModelWorkbench", () => {
     },
     {
       label: "comparison with no matching model",
-      snapshot: { modelId: "m", capturedAt: 1, sources: [] },
+      snapshot: { modelId: "m", capturedAt: 1, notFoundAt: 1, sources: [] },
       reason: noMatchingQuote,
       excluded: noPricesYet,
     },
     {
       label: "confirmed comparison without a matching model",
-      snapshot: { modelId: "m", refreshFailedAt: 1, sources: [] },
+      snapshot: { modelId: "m", notFoundAt: 1, sources: [] },
       reason: noMatchingQuote,
       excluded: noPricesYet,
     },
@@ -164,9 +164,7 @@ describe("FavoriteModelWorkbench", () => {
         exact: true,
       }),
     ).toBeNull()
-    expect(
-      screen.getByText("Last comparison found no quotes for m."),
-    ).toBeVisible()
+    expect(screen.getByText("No prices yet for this model.")).toBeVisible()
   })
 
   it("labels absent timestamps and renders pure refresh failures without missing sources", () => {
@@ -187,7 +185,7 @@ describe("FavoriteModelWorkbench", () => {
       </I18nextProvider>,
     )
 
-    expect(screen.getByText(/Last checked ·/)).toBeVisible()
+    expect(screen.queryByText(/Last checked ·/)).toBeNull()
     expect(
       screen.getByText(/Last refresh did not update the saved quotes/),
     ).toBeVisible()
@@ -768,7 +766,15 @@ describe("FavoriteModelWorkbench", () => {
           favorites={[{ id: "gpt-4o", name: "GPT-4o" }]}
           snapshotsById={
             new Map([
-              ["gpt-4o", { modelId: "gpt-4o", capturedAt: 1, sources: [] }],
+              [
+                "gpt-4o",
+                {
+                  modelId: "gpt-4o",
+                  capturedAt: 1,
+                  notFoundAt: 1,
+                  sources: [],
+                },
+              ],
             ])
           }
           models={[]}

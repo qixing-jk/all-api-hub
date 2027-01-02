@@ -93,6 +93,7 @@ export interface UseModelDataReturn {
     refreshedAt: number
     successfulSourceIds: string[]
     failedSourceIds: string[]
+    notFoundSourceIds?: string[]
     successfulContexts: AccountPricingContext[]
   }>
   loadErrorMessage: string | null
