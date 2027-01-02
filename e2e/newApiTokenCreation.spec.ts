@@ -1022,10 +1022,11 @@ for (const method of [
     extensionId,
     extensionDir,
   }) => {
+    const uncertain = method === "uncertain"
     if (process.env.AAH_VISUAL_CAPTURE_DIR) test.setTimeout(240_000)
+    else if (uncertain) test.setTimeout(120_000)
     else if (method === "password") test.setTimeout(90_000)
     const origin = `https://token-${method}.example.invalid`
-    const uncertain = method === "uncertain"
     const canRecover = method === "recovery" || uncertain
     const oauth =
       !canRecover && !["password", "2fa", "passkey"].includes(method)

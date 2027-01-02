@@ -296,8 +296,8 @@
     }
   },
   "filteredCountSummary_one": "Mostrando {{showing}} de {{total}} clave",
-  "filteredCountSummary_many": "Se muestran {{showing}} de {{total}} claves",
-  "filteredCountSummary_other": "Se muestran {{showing}} de {{total}} claves",
+  "filteredCountSummary_many": "Mostrando {{showing}} de {{total}} claves",
+  "filteredCountSummary_other": "Mostrando {{showing}} de {{total}} claves",
   "financial": {
     "alertOnly": "Solo aviso",
     "allocation": "Saldo asignado",

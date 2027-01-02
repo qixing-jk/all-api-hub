@@ -102,6 +102,35 @@ describe("compact account inventory counts", () => {
     ).toBeVisible()
   })
 
+  it.each([3, 1_000_000])(
+    "keeps Spanish wording grammatical when one of %s service keys matches",
+    async (total) => {
+      const i18n = await createResourceTestI18n(
+        { "es-419": { keyManagement: es419 } },
+        "es-419",
+      )
+      render(
+        <I18nextProvider i18n={i18n}>
+          <KeyInventoryInlineCountSummary
+            counts={{
+              total,
+              enabled: null,
+              showing: 1,
+              knownTotal: total,
+              knownEnabled: 0,
+              knownShowing: 1,
+            }}
+            searching
+            native={false}
+          />
+        </I18nextProvider>,
+      )
+      expect(
+        screen.getByText(`Mostrando 1 de ${total} claves`, { exact: true }),
+      ).toBeVisible()
+    },
+  )
+
   it.each([
     [false, "共 3 个密钥 · 启用 2 个"],
     [true, "显示 1 个 / 共 3 个密钥 · 启用 2 个"],
