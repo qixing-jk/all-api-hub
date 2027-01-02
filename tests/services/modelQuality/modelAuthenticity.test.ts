@@ -11,6 +11,7 @@ import {
 } from "~/services/verification/modelQuality/identityConstants"
 import { createIdentityDiagnostics } from "~/services/verification/modelQuality/identityDiagnostics"
 import { runIdentityProbe } from "~/services/verification/modelQuality/identityProbe"
+import type { IdentityRetry } from "~/services/verification/modelQuality/modelAuthenticity"
 import { server } from "~~/tests/msw/server"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 
@@ -1177,6 +1178,20 @@ it("retains HTTP status text on an unreadable response and never invents a reque
   })
 })
 
+it("distinguishes an event-stream header from a missing response or content type", async () => {
+  const diagnostics = createIdentityDiagnostics(target, 1)
+  expect(diagnostics.isEventStream()).toBe(false)
+  await diagnostics.observe(async () => new Response(null))(route)
+  expect(diagnostics.isEventStream()).toBe(false)
+  await diagnostics.observe(
+    async () =>
+      new Response(null, {
+        headers: { "Content-Type": "text/event-stream; charset=utf-8" },
+      }),
+  )(route)
+  expect(diagnostics.isEventStream()).toBe(true)
+})
+
 it("keeps a failed clone read from discarding the actual response", async () => {
   const diagnostics = createIdentityDiagnostics(target, 1)
   const input = new Request(route, {
@@ -1201,3 +1216,1036 @@ it("does not invent diagnostics when the endpoint is invalid before dispatch", a
   expect(report).toMatchObject({ valid: 0, ids: [], verdict: "unknown" })
   expect(report.requests).toBeUndefined()
 })
+
+it("keeps every HTTP 200 reply when the batch is refused or not numeric", async () => {
+  serveFingerprintDownloads()
+  const replies = [
+    "I'm limited to verification tasks, so I can't generate the sequence.",
+    "Sure! Here are some tips on how random numbers work in Python...",
+    digits.match[0],
+  ]
+  let i = 0
+  server.use(http.post(route, () => completion("alias", replies[i++])))
+  const report = await runIdentityProbe(target)
+  expect(report).toMatchObject({ valid: 1, verdict: "unknown" })
+  expect(report.requests).toHaveLength(3)
+  expect(
+    report.requests?.map(({ sample, failed, valid, output }) => [
+      sample,
+      failed,
+      valid,
+      output.status,
+    ]),
+  ).toEqual([
+    [1, false, false, 200],
+    [2, false, false, 200],
+    [3, false, true, 200],
+  ])
+  // Every reply keeps its preview so the panel can show all three rows.
+  expect(report.requests?.[0]?.message).toContain("limited to verification")
+  expect(report.requests?.[1]?.message).toContain("Python")
+  expect(report.requests?.[2]?.output.body).toEqual({ text: digits.match[0] })
+})
+
+it("keeps no raw exchange when every sample is usable", async () => {
+  serveFingerprintDownloads()
+  let i = 0
+  server.use(http.post(route, () => completion("alias", digits.match[i++])))
+  const report = await runIdentityProbe(target)
+  expect(report).toMatchObject({ valid: 3, verdict: "pass" })
+  expect(report.requests).toBeUndefined()
+})
+
+it("keeps a failed sample marked invalid next to usable replies in a partial batch", async () => {
+  serveFingerprintDownloads()
+  let i = 0
+  server.use(
+    http.post(route, () => {
+      const index = i++
+      return index === 1
+        ? HttpResponse.json(
+            { error: { message: "Slow down" } },
+            { status: 429 },
+          )
+        : completion("alias", digits.match[index])
+    }),
+  )
+  const report = await runIdentityProbe(target)
+  expect(report).toMatchObject({ valid: 2, errorCategory: "rate_limit" })
+  expect(
+    report.requests?.map(({ sample, valid, output }) => [
+      sample,
+      valid,
+      output.status,
+    ]),
+  ).toEqual([
+    [1, true, 200],
+    [2, false, 429],
+    [3, true, 200],
+  ])
+})
+
+it("keeps an HTTP 200 stream failure without completion metadata as a transfer failure", async () => {
+  serveFingerprintDownloads()
+  const serverState = { replies: [digits.match[0], null, digits.match[2]] }
+  server.use(
+    http.post(route, () => {
+      const reply = serverState.replies.shift()
+      if (reply) return completion("alias", reply)
+      return new HttpResponse("data: {not-json}\n\n", {
+        headers: { "Content-Type": "text/event-stream" },
+      })
+    }),
+  )
+  const report = await runIdentityProbe(target)
+  expect(report).toMatchObject({ valid: 2 })
+  const failed = report.requests?.find(({ sample }) => sample === 2)
+  expect(failed).toMatchObject({
+    failed: true,
+    valid: false,
+    output: { status: 200 },
+  })
+  expect(failed?.output.body).toBeUndefined()
+  expect(failed?.output.error).toContain("JSON")
+})
+
+it("keeps HTTP 200 refusal metadata distinguishable from a stream failure", async () => {
+  serveFingerprintDownloads()
+  let i = 0
+  server.use(
+    http.post(route, () => {
+      const index = i++
+      if (index === 1)
+        return new HttpResponse(
+          'data: {"choices":[{"delta":{"refusal":"no"}}]}\n\ndata: [DONE]\n\n',
+          { headers: { "Content-Type": "text/event-stream" } },
+        )
+      return completion("alias", digits.match[index])
+    }),
+  )
+  const report = await runIdentityProbe(target)
+  expect(report).toMatchObject({ valid: 2 })
+  const refused = report.requests?.find(({ sample }) => sample === 2)
+  expect(refused).toMatchObject({
+    failed: true,
+    valid: false,
+    output: { status: 200, error: "refused" },
+  })
+  expect(refused?.output.body).toMatchObject({ textLength: expect.any(Number) })
+})
+
+it.each([
+  [
+    "numeric deltas",
+    'data: {"choices":[{"delta":{"content":"101, 1, 1"}}]}\n\n',
+  ],
+  ["heartbeat only", 'data: {"choices":[{"delta":{}}]}\n\n'],
+])(
+  "keeps an HTTP 200 SSE stream that ends without an end marker as a transport failure (%s)",
+  async (_label, frame) => {
+    serveFingerprintDownloads()
+    let i = 0
+    server.use(
+      http.post(route, () => {
+        const index = i++
+        if (index === 1)
+          return new HttpResponse(frame, {
+            headers: { "Content-Type": "text/event-stream" },
+          })
+        return completion("alias", digits.match[index])
+      }),
+    )
+    const report = await runIdentityProbe(target)
+    expect(report).toMatchObject({ valid: 2 })
+    const interrupted = report.requests?.find(({ sample }) => sample === 2)
+    expect(interrupted).toMatchObject({
+      failed: true,
+      valid: false,
+      output: { status: 200 },
+    })
+    // No completion metadata survives, so the row is a transfer failure.
+    expect(interrupted?.output.body).toBeUndefined()
+    expect(interrupted?.output.error).toEqual(expect.any(String))
+  },
+)
+
+it("keeps an explicit length stop as completion evidence on an SSE stream", async () => {
+  serveFingerprintDownloads()
+  let i = 0
+  server.use(
+    http.post(route, () => {
+      const index = i++
+      if (index === 1)
+        return new HttpResponse(
+          'data: {"choices":[{"delta":{"content":"101, 1, 1"},"finish_reason":"length"}]}\n\n',
+          { headers: { "Content-Type": "text/event-stream" } },
+        )
+      return completion("alias", digits.match[index])
+    }),
+  )
+  const report = await runIdentityProbe(target)
+  expect(report).toMatchObject({ valid: 2 })
+  const truncated = report.requests?.find(({ sample }) => sample === 2)
+  expect(truncated).toMatchObject({
+    failed: true,
+    valid: false,
+    output: {
+      status: 200,
+      error: "incomplete",
+      body: { finishReason: "length", textLength: expect.any(Number) },
+    },
+  })
+})
+
+const responsesRoute = target.baseUrl + "/v1/responses"
+const responsesTarget = { ...target, apiType: API_TYPES.OPENAI } as const
+/** A completed Responses stream carrying one usable number sequence. */
+function responsesCompleted(text: string) {
+  return new HttpResponse(
+    "data: " +
+      JSON.stringify({
+        type: "response.completed",
+        response: {
+          status: "completed",
+          output: [
+            { type: "message", content: [{ type: "output_text", text }] },
+          ],
+        },
+      }) +
+      "\n\ndata: [DONE]\n\n",
+    { headers: { "Content-Type": "text/event-stream" } },
+  )
+}
+
+it("keeps a Responses response.failed stream event as a transport error with its message", async () => {
+  serveFingerprintDownloads()
+  let i = 0
+  server.use(
+    http.post(responsesRoute, () => {
+      const index = i++
+      if (index === 1)
+        return new HttpResponse(
+          'data: {"type":"response.failed","response":{"status":"failed","error":{"message":"upstream unavailable"}}}\n\n',
+          { headers: { "Content-Type": "text/event-stream" } },
+        )
+      return responsesCompleted(digits.match[index]!)
+    }),
+  )
+  const report = await runIdentityProbe(responsesTarget)
+  expect(report).toMatchObject({ valid: 2 })
+  const failed = report.requests?.find(({ sample }) => sample === 2)
+  expect(failed).toMatchObject({
+    failed: true,
+    valid: false,
+    output: {
+      status: 200,
+      error: expect.stringContaining("upstream unavailable"),
+    },
+  })
+  // A failed response is a regular error, not an incomplete/empty content outcome.
+  expect(failed?.output.body).toBeUndefined()
+  expect(report.errorCategory).not.toBe(COMPLETION.Truncated)
+  expect(report.errorCategory).not.toBe(COMPLETION.Empty)
+  expect(report.errorCategory).not.toBe(COMPLETION.Refused)
+})
+
+it("keeps a Responses response.incomplete stream event as a content outcome", async () => {
+  serveFingerprintDownloads()
+  let i = 0
+  server.use(
+    http.post(responsesRoute, () => {
+      const index = i++
+      if (index === 1)
+        return new HttpResponse(
+          'data: {"type":"response.incomplete","response":{"status":"incomplete","output":[{"type":"message","content":[{"type":"output_text","text":"101, 1"}]}],"error":{"message":"Output cut short"}}}\n\n',
+          { headers: { "Content-Type": "text/event-stream" } },
+        )
+      return responsesCompleted(digits.match[index]!)
+    }),
+  )
+  const report = await runIdentityProbe(responsesTarget)
+  expect(report).toMatchObject({
+    valid: 2,
+    errorCategory: COMPLETION.Truncated,
+  })
+  const incomplete = report.requests?.find(({ sample }) => sample === 2)
+  expect(incomplete).toMatchObject({
+    failed: true,
+    valid: false,
+    output: {
+      status: 200,
+      error: "incomplete",
+      body: { finishReason: "incomplete", textLength: "101, 1".length },
+    },
+  })
+})
+
+it.each([
+  {
+    status: "failed",
+    output: [],
+    category: undefined,
+    body: undefined,
+  },
+  {
+    status: "incomplete",
+    output: [],
+    category: COMPLETION.Truncated,
+    body: { finishReason: "incomplete", textLength: 0 },
+  },
+  {
+    status: "completed",
+    output: [],
+    category: COMPLETION.Empty,
+    body: { finishReason: "completed", textLength: 0 },
+  },
+])(
+  "classifies a Responses JSON reply with status $status",
+  async ({ status, output, category, body }) => {
+    serveFingerprintDownloads()
+    let i = 0
+    server.use(
+      http.post(responsesRoute, () => {
+        const index = i++
+        return index === 1
+          ? HttpResponse.json({ status, output })
+          : responsesCompleted(digits.match[index]!)
+      }),
+    )
+    const report = await runIdentityProbe(responsesTarget)
+    const sample = report.requests?.find((row) => row.sample === 2)
+    expect(report.valid).toBe(2)
+    if (category) expect(report.errorCategory).toBe(category)
+    else expect(Object.values(COMPLETION)).not.toContain(report.errorCategory)
+    expect(sample).toMatchObject({
+      valid: false,
+      failed: true,
+      output: { status: 200 },
+    })
+    expect(sample?.output.body).toEqual(body)
+  },
+)
+
+it("completes only the failed sample and merges the retained replies", async () => {
+  serveFingerprintDownloads()
+  const bodies: Record<string, unknown>[] = []
+  let failedBody: Record<string, unknown> | undefined
+  let i = 0
+  server.use(
+    http.post(route, async ({ request }) => {
+      const body = (await request.json()) as Record<string, unknown>
+      const index = i++
+      if (index === 1) {
+        failedBody = body
+        return HttpResponse.json(
+          { error: { message: "Slow down" } },
+          { status: 429 },
+        )
+      }
+      bodies.push(body)
+      return completion("alias", digits.match[index])
+    }),
+  )
+  const first = await runIdentityProbe(target)
+  expect(first).toMatchObject({
+    verdict: "unknown",
+    reason: "partial",
+    valid: 2,
+    errorCategory: "rate_limit",
+  })
+  expect(first.slots?.map(({ sample, valid }) => [sample, valid])).toEqual([
+    [1, true],
+    [2, false],
+    [3, true],
+  ])
+  expect(first.requests).toHaveLength(3)
+  expect(failedBody).toBeDefined()
+
+  const retriedBodies: Record<string, unknown>[] = []
+  server.use(
+    http.post(route, async ({ request }) => {
+      retriedBodies.push((await request.json()) as Record<string, unknown>)
+      return completion("alias", digits.match[1])
+    }),
+  )
+  const completed = await runIdentityProbe({
+    ...target,
+    retry: {
+      samples: [2],
+      slots: first.slots!,
+      requests: first.requests ?? [],
+    },
+  })
+  // Only the unusable sample is dispatched again, with its original challenge.
+  expect(retriedBodies).toEqual([failedBody])
+  expect(completed).toMatchObject({
+    verdict: "pass",
+    valid: 3,
+    ids: [{ model: "alias", count: 3, match: false }],
+  })
+  expect(completed.requests).toBeUndefined()
+  expect(completed.slots).toBeUndefined()
+})
+
+it("keeps the usable replies when the retried sample fails again", async () => {
+  serveFingerprintDownloads()
+  let i = 0
+  server.use(
+    http.post(route, () => {
+      const index = i++
+      return index === 1
+        ? HttpResponse.json(
+            { error: { message: "Slow down" } },
+            { status: 429 },
+          )
+        : completion("alias", digits.match[index])
+    }),
+  )
+  const first = await runIdentityProbe(target)
+  expect(first.valid).toBe(2)
+  const retriedBodies: Record<string, unknown>[] = []
+  server.use(
+    http.post(route, async ({ request }) => {
+      retriedBodies.push((await request.json()) as Record<string, unknown>)
+      return HttpResponse.json(
+        { error: { message: "Still limited" } },
+        { status: 429 },
+      )
+    }),
+  )
+  const retried = await runIdentityProbe({
+    ...target,
+    retry: {
+      samples: [2],
+      slots: first.slots!,
+      requests: first.requests ?? [],
+    },
+  })
+  expect(retriedBodies).toHaveLength(1)
+  // The failed retry updates its own row; the two usable replies are kept.
+  expect(retried).toMatchObject({
+    verdict: "unknown",
+    reason: "partial",
+    valid: 2,
+    errorCategory: "rate_limit",
+  })
+  expect(
+    retried.requests?.map(({ sample, valid, output }) => [
+      sample,
+      valid,
+      output.status,
+    ]),
+  ).toEqual([
+    [1, true, 200],
+    [2, false, 429],
+    [3, true, 200],
+  ])
+  expect(retried.requests?.[0]).toEqual(first.requests?.[0])
+  expect(retried.requests?.[2]).toEqual(first.requests?.[2])
+  expect(retried.requests?.[1]?.message).toBe("Still limited")
+  expect(retried.dubias).toMatchObject({
+    status: "partial",
+    ranking: ["gpt-5.4", "gpt-5.5", "claude-opus-4.7"],
+  })
+  expect(retried.slots?.map(({ sample, valid }) => [sample, valid])).toEqual([
+    [1, true],
+    [2, false],
+    [3, true],
+  ])
+  expect(retried.slots?.[0]?.text).toBe(digits.match[0])
+  expect(retried.slots?.[2]?.text).toBe(digits.match[2])
+})
+
+it("retries a single row of an all-failed batch without resending the other rows", async () => {
+  serveFingerprintDownloads()
+  const bodies: Record<string, unknown>[] = []
+  let phase = 0
+  server.use(
+    http.post(route, async ({ request }) => {
+      bodies.push((await request.json()) as Record<string, unknown>)
+      return phase === 0
+        ? HttpResponse.json(
+            { error: { message: "Upstream unavailable" } },
+            { status: 500 },
+          )
+        : completion("alias", digits.match[bodies.length - 1])
+    }),
+  )
+  const failed = await runIdentityProbe(target)
+  expect(failed).toMatchObject({ valid: 0, errorCategory: "server" })
+  expect(failed.slots?.map(({ valid }) => valid)).toEqual([false, false, false])
+  expect(failed.requests).toHaveLength(3)
+
+  phase = 1
+  bodies.length = 0
+  const retried = await runIdentityProbe({
+    ...target,
+    retry: {
+      samples: [2],
+      slots: failed.slots!,
+      requests: failed.requests ?? [],
+    },
+  })
+  expect(bodies).toHaveLength(1)
+  expect(retried).toMatchObject({
+    valid: 1,
+    reason: "partial",
+    ids: [{ model: "alias", count: 1, match: false }],
+  })
+  expect(
+    retried.requests?.map(({ sample, valid, output }) => [
+      sample,
+      valid,
+      output.status,
+    ]),
+  ).toEqual([
+    [1, false, 500],
+    [2, true, 200],
+    [3, false, 500],
+  ])
+  expect(retried.requests?.[0]).toEqual(failed.requests?.[0])
+  expect(retried.requests?.[2]).toEqual(failed.requests?.[2])
+})
+
+it("never resends a sample marked usable even if a retry names it", async () => {
+  serveFingerprintDownloads()
+  let i = 0
+  server.use(
+    http.post(route, () => {
+      const index = i++
+      return index === 1
+        ? HttpResponse.json(
+            { error: { message: "Slow down" } },
+            { status: 429 },
+          )
+        : completion("alias", digits.match[index])
+    }),
+  )
+  const first = await runIdentityProbe(target)
+  expect(first.valid).toBe(2)
+  const retriedBodies: Record<string, unknown>[] = []
+  server.use(
+    http.post(route, async ({ request }) => {
+      retriedBodies.push((await request.json()) as Record<string, unknown>)
+      return completion("alias", digits.match[0])
+    }),
+  )
+  const unchanged = await runIdentityProbe({
+    ...target,
+    retry: {
+      samples: [1],
+      slots: first.slots!,
+      requests: first.requests ?? [],
+    },
+  })
+  expect(retriedBodies).toHaveLength(0)
+  expect(unchanged.valid).toBe(2)
+  expect(unchanged.requests?.[0]).toEqual(first.requests?.[0])
+})
+
+it("merges the retained response IDs with the retried reply", async () => {
+  serveFingerprintDownloads()
+  let i = 0
+  server.use(
+    http.post(route, () => {
+      const index = i++
+      return index === 1
+        ? HttpResponse.json(
+            { error: { message: "Slow down" } },
+            { status: 429 },
+          )
+        : completion("alias", digits.match[index])
+    }),
+  )
+  const first = await runIdentityProbe(target)
+  server.use(http.post(route, () => completion("other-model", digits.match[1])))
+  const completed = await runIdentityProbe({
+    ...target,
+    retry: {
+      samples: [2],
+      slots: first.slots!,
+      requests: first.requests ?? [],
+    },
+  })
+  expect(completed.ids).toEqual([
+    { model: "alias", count: 2, match: false },
+    { model: "other-model", count: 1, match: false },
+  ])
+})
+
+it("completes a partial similarity exploration in explore mode", async () => {
+  serveFingerprintDownloads()
+  let i = 0
+  server.use(
+    http.post(route, () => {
+      const index = i++
+      return index === 1
+        ? HttpResponse.json(
+            { error: { message: "Slow down" } },
+            { status: 429 },
+          )
+        : completion("alias", digits.match[index])
+    }),
+  )
+  const first = await runIdentityProbe({ ...alias, mode: MODE.Explore })
+  expect(first).toMatchObject({ valid: 2, reason: "partial" })
+  const retriedBodies: Record<string, unknown>[] = []
+  server.use(
+    http.post(route, async ({ request }) => {
+      retriedBodies.push((await request.json()) as Record<string, unknown>)
+      return completion("alias", digits.match[1])
+    }),
+  )
+  const completed = await runIdentityProbe({
+    ...alias,
+    mode: MODE.Explore,
+    retry: {
+      samples: [2],
+      slots: first.slots!,
+      requests: first.requests ?? [],
+    },
+  })
+  expect(retriedBodies).toHaveLength(1)
+  expect(completed).toMatchObject({
+    verdict: "unknown",
+    valid: 3,
+    candidate: "gpt-5.4",
+  })
+  expect(completed.requests).toBeUndefined()
+})
+
+it("refuses a malformed retry state without dispatching a fresh batch", async () => {
+  serveFingerprintDownloads()
+  const bodies: Record<string, unknown>[] = []
+  server.use(
+    http.post(route, async ({ request }) => {
+      bodies.push((await request.json()) as Record<string, unknown>)
+      return completion("alias", digits.match[0])
+    }),
+  )
+  await expect(
+    runIdentityProbe({
+      ...target,
+      retry: { samples: [2], slots: [], requests: [] },
+    }),
+  ).rejects.toThrow("Invalid identity retry state")
+  expect(bodies).toHaveLength(0)
+})
+
+it("rejects a retry without dispatching samples when no fingerprint references are available", async () => {
+  serveFingerprintDownloads()
+  let i = 0
+  server.use(
+    http.post(route, () => {
+      const index = i++
+      return index === 1
+        ? HttpResponse.json(
+            { error: { message: "Slow down" } },
+            { status: 429 },
+          )
+        : completion(undefined, digits.match[index])
+    }),
+  )
+  const first = await runIdentityProbe(target)
+  expect(first.valid).toBe(2)
+  expect(first.ids).toEqual([{ count: 2, match: false }])
+  const run = await coldProbe()
+  server.use(
+    http.get("https://raw.githubusercontent.com/*", () => HttpResponse.error()),
+  )
+  const progress = vi.fn()
+  await expect(
+    run(
+      {
+        ...target,
+        retry: { samples: [2], slots: first.slots!, requests: first.requests! },
+      },
+      progress,
+    ),
+  ).rejects.toThrow("Fingerprint references unavailable for identity retry")
+  expect(i).toBe(3)
+  expect(progress).not.toHaveBeenCalled()
+})
+
+it("rejects an Explore retry when one previously used fingerprint bank is lost", async ({
+  onTestFinished,
+}) => {
+  const run = await coldProbe()
+  vi.useFakeTimers({ toFake: ["Date"] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  serveFingerprintDownloads()
+  let sent = 0
+  server.use(
+    http.post(route, () => {
+      const index = sent++
+      return index === 1
+        ? HttpResponse.json(
+            { error: { message: "Slow down" } },
+            { status: 429 },
+          )
+        : completion("alias", digits.match[index])
+    }),
+  )
+  const modelId = "gpt-9.9"
+  const first = await run({ ...target, modelId, mode: MODE.Explore })
+  expect(first).toMatchObject({
+    valid: 2,
+    dubias: { ranking: expect.any(Array) },
+    modelTrace: { ranking: expect.any(Array) },
+  })
+
+  vi.setSystemTime(Date.now() + 6 * 60_000)
+  server.use(
+    http.get(
+      "https://raw.githubusercontent.com/Ikaleio/dubias/HEAD/data/shared_detector.bin",
+      () => HttpResponse.error(),
+    ),
+    http.get(
+      "https://raw.githubusercontent.com/xqy2006/ModelTrace/HEAD/data/unified_bank.json",
+      () => HttpResponse.arrayBuffer(mockBank("modeltrace.json")),
+    ),
+  )
+  const retryBodies: unknown[] = []
+  server.use(
+    http.post(route, async ({ request }) => {
+      retryBodies.push(await request.json())
+      return completion("alias", digits.match[1])
+    }),
+  )
+
+  await expect(
+    run({
+      ...target,
+      modelId,
+      mode: MODE.Explore,
+      retry: {
+        samples: [2],
+        slots: first.slots!,
+        requests: first.requests!,
+        referenceBanks: ["dubias", "modelTrace"],
+      },
+    }),
+  ).rejects.toThrow("Fingerprint references changed for identity retry")
+  expect(retryBodies).toHaveLength(0)
+  expect(sent).toBe(3)
+})
+
+it("allows a single-bank retry when the unused bank is unavailable", async ({
+  onTestFinished,
+}) => {
+  const run = await coldProbe()
+  vi.useFakeTimers({ toFake: ["Date"] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  serveFingerprintDownloads()
+  server.use(
+    http.get(
+      "https://raw.githubusercontent.com/xqy2006/ModelTrace/HEAD/data/unified_bank.json",
+      () => HttpResponse.error(),
+    ),
+  )
+  let sent = 0
+  server.use(
+    http.post(route, () => {
+      const index = sent++
+      return index === 1
+        ? HttpResponse.json(
+            { error: { message: "Slow down" } },
+            { status: 429 },
+          )
+        : completion("alias", digits.match[index])
+    }),
+  )
+  const modelId = "gpt-6.3-astra"
+  const first = await run({ ...target, modelId })
+  expect(first).toMatchObject({
+    valid: 2,
+    dubias: { ranking: expect.any(Array) },
+    modelTrace: { status: "unavailable" },
+  })
+
+  vi.setSystemTime(Date.now() + 6 * 60_000)
+  server.use(
+    http.get(
+      "https://raw.githubusercontent.com/xqy2006/ModelTrace/HEAD/data/unified_bank.json",
+      () => HttpResponse.error(),
+    ),
+  )
+  const retryBodies: unknown[] = []
+  server.use(
+    http.post(route, async ({ request }) => {
+      retryBodies.push(await request.json())
+      return completion("alias", digits.match[1])
+    }),
+  )
+
+  const completed = await run({
+    ...target,
+    modelId,
+    retry: {
+      samples: [2],
+      slots: first.slots!,
+      requests: first.requests!,
+      referenceBanks: ["dubias"],
+    },
+  })
+  expect(retryBodies).toHaveLength(1)
+  expect(completed).toMatchObject({
+    valid: 3,
+    dubias: { ranking: expect.any(Array) },
+    modelTrace: { status: "unavailable" },
+  })
+})
+
+it("rejects retry snapshots with duplicate sample positions before sending requests", async () => {
+  serveFingerprintDownloads()
+  let sent = 0
+  server.use(
+    http.post(route, () => {
+      sent++
+      return HttpResponse.json(
+        { error: { message: "Slow down" } },
+        { status: 429 },
+      )
+    }),
+  )
+  const first = await runIdentityProbe(target)
+  const [one, , three] = first.slots!
+  await expect(
+    runIdentityProbe({
+      ...target,
+      retry: {
+        samples: [2],
+        slots: [one!, one!, three!],
+        requests: first.requests!,
+      },
+    }),
+  ).rejects.toThrow("Invalid identity retry state")
+  expect(sent).toBe(3)
+})
+
+it("keeps the original row if a retry snapshot repeats it", async () => {
+  serveFingerprintDownloads()
+  let sent = 0
+  server.use(
+    http.post(route, () => {
+      sent++
+      return HttpResponse.json(
+        { error: { message: "Slow down" } },
+        { status: 429 },
+      )
+    }),
+  )
+  const first = await runIdentityProbe(target)
+  const [one, two, three] = first.requests!
+  const retried = await runIdentityProbe({
+    ...target,
+    retry: {
+      samples: [],
+      slots: first.slots!,
+      requests: [
+        { ...one!, sample: 0 },
+        one!,
+        { ...one!, message: "duplicate" },
+        two!,
+        three!,
+        { ...three!, sample: 4 },
+      ],
+    },
+  })
+  expect(sent).toBe(3)
+  expect(retried.requests).toEqual(first.requests)
+})
+
+it("does not resend when the retry message lost its sample and row lists", async () => {
+  serveFingerprintDownloads()
+  let sent = 0
+  server.use(
+    http.post(route, () => {
+      const index = sent++
+      return index === 1
+        ? HttpResponse.json(
+            { error: { message: "Slow down" } },
+            { status: 429 },
+          )
+        : completion("keep-model", digits.match[index])
+    }),
+  )
+  const first = await runIdentityProbe(target)
+  const retry = { slots: first.slots! } as IdentityRetry
+  const retained = await runIdentityProbe({ ...target, retry })
+  expect(sent).toBe(3)
+  expect(retained).toMatchObject({
+    valid: 2,
+    ids: first.ids,
+    errorCategory: "rate_limit",
+  })
+  expect(retained.requests).toBeUndefined()
+})
+
+it("retains received replies without model IDs when completing their batch", async () => {
+  serveFingerprintDownloads()
+  let sent = 0
+  server.use(
+    http.post(route, () => {
+      const index = sent++
+      return index === 1
+        ? HttpResponse.json(
+            { error: { message: "Slow down" } },
+            { status: 429 },
+          )
+        : completion(undefined, digits.match[index])
+    }),
+  )
+  const first = await runIdentityProbe(target)
+  expect(first.ids).toEqual([{ count: 2, match: false }])
+  server.use(
+    http.post(route, () => {
+      sent++
+      return completion(undefined, digits.match[1])
+    }),
+  )
+  const completed = await runIdentityProbe({
+    ...target,
+    retry: { samples: [2], slots: first.slots!, requests: first.requests! },
+  })
+  expect(sent).toBe(4)
+  expect(completed.valid).toBe(3)
+  expect(completed.ids).toEqual([{ count: 3, match: false }])
+  expect(completed.slots).toBeUndefined()
+})
+
+it.each([undefined, 1])(
+  "retains older hidden-ID snapshots with group %s across another failed retry",
+  async (group) => {
+    serveFingerprintDownloads()
+    const connection = { ...target, requestHeaders: { "x-tenant-id": "1" } }
+    let sent = 0
+    server.use(
+      http.post(route, () => {
+        const index = sent++
+        return index === 1
+          ? HttpResponse.json(
+              { error: { message: "Slow down" } },
+              { status: 429 },
+            )
+          : completion("gpt-4.1", digits.match[index])
+      }),
+    )
+    const first = await runIdentityProbe(connection)
+    expect(first.ids).toEqual([{ hidden: true, count: 2, match: false }])
+    const slots = first.slots!.map((slot) =>
+      slot.identity?.hidden
+        ? {
+            ...slot,
+            identity: {
+              hidden: true,
+              match: false,
+              ...(group === undefined ? {} : { group }),
+            },
+          }
+        : slot,
+    )
+    server.use(
+      http.post(route, () => {
+        sent++
+        return HttpResponse.json(
+          { error: { message: "Slow down" } },
+          { status: 429 },
+        )
+      }),
+    )
+    const retained = await runIdentityProbe({
+      ...connection,
+      retry: { samples: [2], slots, requests: first.requests! },
+    })
+    expect(sent).toBe(4)
+    expect(retained.valid).toBe(2)
+    expect(retained.ids).toEqual(
+      group === undefined
+        ? [
+            { hidden: true, count: 1, match: false },
+            { hidden: true, count: 1, match: false },
+          ]
+        : [{ hidden: true, count: 2, match: false }],
+    )
+    expect(JSON.stringify(retained)).not.toContain("gpt-4.1")
+  },
+)
+
+it("retains hidden wire-ID grouping without exposing the raw ID on a retry", async () => {
+  serveFingerprintDownloads()
+  const failing = () =>
+    HttpResponse.json({ error: { message: "Slow down" } }, { status: 429 })
+  let i = 0
+  server.use(
+    http.post(route, () =>
+      i++ === 1 ? failing() : completion("gpt-4.1", digits.match[i - 1]),
+    ),
+  )
+  const headers = { "x-tenant-id": "1" }
+  const first = await runIdentityProbe({ ...target, requestHeaders: headers })
+  expect(first.ids).toEqual([{ hidden: true, count: 2, match: false }])
+  expect(JSON.stringify(first)).not.toContain("gpt-4.1")
+  server.use(http.post(route, failing))
+  const retried = await runIdentityProbe({
+    ...target,
+    requestHeaders: headers,
+    retry: {
+      samples: [2],
+      slots: first.slots!,
+      requests: first.requests ?? [],
+    },
+  })
+  expect(retried.valid).toBe(2)
+  expect(retried.ids).toEqual([{ hidden: true, count: 2, match: false }])
+  expect(JSON.stringify(retried)).not.toContain("gpt-4.1")
+})
+
+it.each([
+  { model: "gpt-4.1", counts: [3] },
+  { model: "gpt-4.1-mini", counts: [2, 1] },
+])(
+  "groups a hidden model ID across a successful retry of $model",
+  async ({ model, counts }) => {
+    serveFingerprintDownloads()
+    let i = 0
+    server.use(
+      http.post(route, () => {
+        const index = i++
+        return index === 1
+          ? HttpResponse.json(
+              { error: { message: "Slow down" } },
+              { status: 429 },
+            )
+          : completion("gpt-4.1", digits.match[index])
+      }),
+    )
+    const connection = {
+      ...target,
+      requestHeaders: { "x-tenant-id": "1" },
+    }
+    const first = await runIdentityProbe(connection)
+    expect(first.ids).toEqual([{ hidden: true, count: 2, match: false }])
+    expect(JSON.stringify(first)).not.toContain("gpt-4.1")
+    server.use(http.post(route, () => completion(model, digits.match[1])))
+    // Extension messaging creates a fresh copy of the retained data.
+    const retry = JSON.parse(
+      JSON.stringify({
+        samples: [2],
+        slots: first.slots,
+        requests: first.requests,
+      }),
+    )
+    const completed = await runIdentityProbe({ ...connection, retry })
+    expect(completed.valid).toBe(3)
+    expect(completed.ids).toEqual(
+      counts.map((count) => ({ hidden: true, count, match: false })),
+    )
+    expect(completed.slots).toBeUndefined()
+    expect(JSON.stringify(completed)).not.toContain("gpt-4.1")
+  },
+)

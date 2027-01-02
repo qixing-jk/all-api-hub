@@ -249,7 +249,7 @@ export async function expectSimilarModels(
     ["conflict", digits.conflict, "两种方法指向不同的模型"],
     ["close", digits.close, "候选过于接近"],
     ["invalid", digits.invalid, "变化规律不符"],
-    ["partial", ["1", "2", "3"], "有效回答不足"],
+    ["partial", ["1", "2", "3"], "可用的回复不足"],
   ] as const) {
     stream.replies = [...samples]
     await batch()
@@ -283,12 +283,16 @@ export async function expectSimilarModels(
   await stopBatch()
   stream.fail = true
   await batch()
-  await expect(detail.getByRole("alert")).toContainText("无法判断")
+  await expect(header).toContainText("探索线索")
   await expect(detail).toContainText("HTTP 429")
   await capture("failure")
   await setDarkMobile(true)
   await capture("mobile-failure")
   await setDarkMobile(false)
+  // The failed reply opens by default now; collapse it so the compact capture
+  // is visible, then reopen to show the exchange.
+  await detail.getByRole("button", { name: /请求 2/ }).click()
+  await capture("failure-collapsed")
   await detail.getByRole("button", { name: /请求 2/ }).click()
   await expect(detail.locator("pre").last()).toContainText("Slow down")
   await detail.locator("pre").last().scrollIntoViewIfNeeded()

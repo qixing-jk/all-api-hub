@@ -75,7 +75,7 @@ export function createIdentityDiagnostics(
           }
         }
       | { text: string },
-  ): Promise<IdentityExchange | undefined> => {
+  ): Promise<Omit<IdentityExchange, "valid"> | undefined> => {
     if (!request) return
     const input = {
       method: "POST" as const,
@@ -138,5 +138,9 @@ export function createIdentityDiagnostics(
       output: { status: response.status, body },
     }
   }
-  return { observe, exchange }
+  /** Whether the recorded response is an event stream rather than a complete JSON body. */
+  const isEventStream = () =>
+    response?.headers.get("content-type")?.includes("text/event-stream") ??
+    false
+  return { observe, exchange, isEventStream }
 }
