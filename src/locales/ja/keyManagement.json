@@ -173,8 +173,13 @@
   },
   "batchSelection": {
     "accountUnavailableReason": "このアカウントには一括操作に対応するキーがありません。",
+    "currentResultsSelected_other": "現在の結果で {{count}} 件選択中",
     "eligibilityHint": "一括操作では、エクスポート可能な推論用キーのみを選択します。管理キーや完全な値を取得できないキーは対象外です。",
     "helpLabel": "一括選択について",
+    "outOfFilterHint_one": "選択したキーのうち {{count}} 件は現在の絞り込み外ですが、一括操作に含まれます。",
+    "outOfFilterHint_other": "選択したキーのうち {{count}} 件は現在の絞り込み外ですが、一括操作に含まれます。",
+    "selectCurrentEligibleResults": "一括操作可能な現在の結果をすべて選択",
+    "selectCurrentResults": "現在の結果をすべて選択",
     "unavailableReason": "このキーは一括操作に対応していません。"
   },
   "clearAccountFilter": "アカウントの絞り込みを解除",
@@ -271,6 +276,9 @@
       "gateways": "ゲートウェイとルーティングツール"
     }
   },
+  "filteredCountSummary_one": "{{total}} 件中 {{showing}} 件を表示",
+
+  "filteredCountSummary_other": "{{total}} 件中 {{showing}} 件を表示",
   "financial": {
     "alertOnly": "通知のみ",
     "allocation": "割当残高",

@@ -191,8 +191,18 @@
   },
   "batchSelection": {
     "accountUnavailableReason": "В этой учётной записи нет ключей, поддерживающих пакетные действия.",
+    "currentResultsSelected_one": "Выбран {{count}} ключ в текущих результатах",
+    "currentResultsSelected_few": "Выбрано {{count}} ключа в текущих результатах",
+    "currentResultsSelected_many": "Выбрано {{count}} ключей в текущих результатах",
+    "currentResultsSelected_other": "Выбрано {{count}} ключа в текущих результатах",
     "eligibilityHint": "Пакетные действия выбирают только экспортируемые ключи вывода. Исключаются ключи управления и ключи, полное значение которых недоступно.",
     "helpLabel": "О групповом выборе",
+    "outOfFilterHint_one": "{{count}} выбранный ключ вне текущих фильтров, но будет включён в пакетные действия.",
+    "outOfFilterHint_few": "{{count}} выбранных ключа вне текущих фильтров, но будут включены в пакетные действия.",
+    "outOfFilterHint_many": "{{count}} выбранных ключей вне текущих фильтров, но будут включены в пакетные действия.",
+    "outOfFilterHint_other": "{{count}} выбранных ключей вне текущих фильтров, но будут включены в пакетные действия.",
+    "selectCurrentEligibleResults": "Выбрать все текущие результаты для пакетных действий",
+    "selectCurrentResults": "Выбрать все текущие результаты",
     "unavailableReason": "Этот ключ не поддерживает пакетные действия."
   },
   "clearAccountFilter": "Сбросить фильтр аккаунта",
@@ -295,6 +305,10 @@
       "gateways": "Шлюзы и инструменты маршрутизации"
     }
   },
+  "filteredCountSummary_one": "Показано {{showing}} из {{total}} ключа",
+  "filteredCountSummary_few": "Показано {{showing}} из {{total}} ключей",
+  "filteredCountSummary_many": "Показано {{showing}} из {{total}} ключей",
+  "filteredCountSummary_other": "Показано {{showing}} из {{total}} ключей",
   "financial": {
     "alertOnly": "Только оповещение",
     "allocation": "Выделенный баланс",

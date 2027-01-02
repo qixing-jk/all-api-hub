@@ -173,8 +173,13 @@
   },
   "batchSelection": {
     "accountUnavailableReason": "Tài khoản này không có khóa nào hỗ trợ thao tác hàng loạt.",
+    "currentResultsSelected_other": "Đã chọn {{count}} trong kết quả hiện tại",
     "eligibilityHint": "Thao tác hàng loạt chỉ chọn các khóa suy luận có thể xuất. Khóa quản lý và khóa không thể lấy được giá trị đầy đủ sẽ không được chọn.",
     "helpLabel": "Về việc chọn hàng loạt",
+    "outOfFilterHint_one": "{{count}} khóa đã chọn nằm ngoài bộ lọc hiện tại nhưng vẫn được bao gồm trong thao tác hàng loạt.",
+    "outOfFilterHint_other": "{{count}} khóa đã chọn nằm ngoài bộ lọc hiện tại nhưng vẫn được bao gồm trong thao tác hàng loạt.",
+    "selectCurrentEligibleResults": "Chọn tất cả kết quả hiện tại có thể thao tác hàng loạt",
+    "selectCurrentResults": "Chọn tất cả kết quả hiện tại",
     "unavailableReason": "Khóa này không hỗ trợ thao tác hàng loạt."
   },
   "clearAccountFilter": "Xóa bộ lọc tài khoản",
@@ -271,6 +276,9 @@
       "gateways": "Cổng kết nối và công cụ định tuyến"
     }
   },
+  "filteredCountSummary_one": "Đang hiển thị {{showing}}/{{total}} khóa",
+
+  "filteredCountSummary_other": "Đang hiển thị {{showing}}/{{total}} khóa",
   "financial": {
     "alertOnly": "Chỉ cảnh báo",
     "allocation": "Số dư phân bổ",

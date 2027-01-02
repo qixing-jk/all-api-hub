@@ -185,8 +185,16 @@
   },
   "batchSelection": {
     "accountUnavailableReason": "Esta conta não tem chaves compatíveis com ações em lote.",
+    "currentResultsSelected_one": "{{count}} chave selecionada nos resultados atuais",
+    "currentResultsSelected_many": "{{count}} chaves selecionadas nos resultados atuais",
+    "currentResultsSelected_other": "{{count}} chaves selecionadas nos resultados atuais",
     "eligibilityHint": "As ações em lote selecionam apenas chaves de inferência exportáveis. Chaves de gerenciamento e chaves cujo valor completo não está disponível são excluídas.",
     "helpLabel": "Sobre a seleção em lote",
+    "outOfFilterHint_one": "{{count}} chave selecionada está fora dos filtros atuais, mas continuará incluída nas ações em lote.",
+    "outOfFilterHint_many": "{{count}} chaves selecionadas estão fora dos filtros atuais, mas continuarão incluídas nas ações em lote.",
+    "outOfFilterHint_other": "{{count}} chaves selecionadas estão fora dos filtros atuais, mas continuarão incluídas nas ações em lote.",
+    "selectCurrentEligibleResults": "Selecionar todos os resultados aptos para ações em lote",
+    "selectCurrentResults": "Selecionar todos os resultados atuais",
     "unavailableReason": "Esta chave não é compatível com ações em lote."
   },
   "clearAccountFilter": "Limpar filtro da conta",
@@ -287,6 +295,9 @@
       "gateways": "Gateways e ferramentas de roteamento"
     }
   },
+  "filteredCountSummary_one": "Exibindo {{showing}} de {{total}} chave",
+  "filteredCountSummary_many": "Exibindo {{showing}} de {{total}} chaves",
+  "filteredCountSummary_other": "Exibindo {{showing}} de {{total}} chaves",
   "financial": {
     "alertOnly": "Apenas alerta",
     "allocation": "Saldo alocado",

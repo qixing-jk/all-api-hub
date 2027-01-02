@@ -179,8 +179,14 @@
   },
   "batchSelection": {
     "accountUnavailableReason": "This account has no keys that support batch actions.",
+    "currentResultsSelected_one": "{{count}} key selected in the current results",
+    "currentResultsSelected_other": "{{count}} keys selected in the current results",
     "eligibilityHint": "Batch actions select only exportable inference keys. Management keys and keys whose full value is unavailable are excluded.",
     "helpLabel": "About batch selection",
+    "outOfFilterHint_one": "{{count}} selected key is outside the current filters and will still be included in batch actions.",
+    "outOfFilterHint_other": "{{count}} selected keys are outside the current filters and will still be included in batch actions.",
+    "selectCurrentEligibleResults": "Select all current results eligible for batch actions",
+    "selectCurrentResults": "Select all current results",
     "unavailableReason": "This key does not support batch actions."
   },
   "clearAccountFilter": "Clear account filter",
@@ -279,6 +285,9 @@
       "gateways": "Gateways and routing tools"
     }
   },
+  "filteredCountSummary_one": "Showing {{showing}} of {{total}} key",
+
+  "filteredCountSummary_other": "Showing {{showing}} of {{total}} keys",
   "financial": {
     "alertOnly": "Alert only",
     "allocation": "Allocated balance",

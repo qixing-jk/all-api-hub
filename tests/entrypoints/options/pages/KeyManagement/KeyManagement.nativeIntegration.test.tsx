@@ -829,16 +829,12 @@ describe("KeyManagement native page integration", () => {
         }}
       />,
     )
-    const status = await screen.findByTestId(
-      KEY_MANAGEMENT_TEST_IDS.nativeStatusFilter,
-    )
+    const status = await screen.findByRole("button", {
+      name: /keyManagement:native.status.enabled \d+/,
+    })
+    expect(status).toBeVisible()
     await user.click(status)
-    await user.click(
-      await screen.findByRole("option", {
-        name: "keyManagement:native.status.enabled",
-      }),
-    )
-    expect(status).toHaveTextContent("keyManagement:native.status.enabled")
+    expect(status).toHaveAttribute("aria-pressed", "true")
     const search = screen.getByPlaceholderText(
       "keyManagement:searchPlaceholder",
     )
@@ -866,9 +862,9 @@ describe("KeyManagement native page integration", () => {
     await waitFor(() => expect(submit).toHaveBeenCalledTimes(1))
     replaceWithinOptionsPageMock.mockClear()
     const scope = screen.getByTestId(KEY_MANAGEMENT_TEST_IDS.nativeScopeSelect)
-    const currentStatus = screen.getByTestId(
-      KEY_MANAGEMENT_TEST_IDS.nativeStatusFilter,
-    )
+    const currentStatus = screen.getByRole("button", {
+      name: /keyManagement:native.status.enabled \d+/,
+    })
     const initialScope = scope.textContent
     const initialStatus = currentStatus.textContent
     // Component-level event wiring complements Chromium's real keyboard reproduction.
@@ -877,18 +873,19 @@ describe("KeyManagement native page integration", () => {
       await screen.findByRole("option", { name: /Second workspace/ }),
     )
     await user.click(currentStatus)
-    await user.click(
-      await screen.findByRole("option", {
-        name: "keyManagement:native.status.enabled",
-      }),
-    )
     expect(scope).toHaveTextContent(initialScope!)
-    expect(currentStatus).toHaveTextContent(initialStatus!)
+    expect(currentStatus).toHaveAttribute("aria-pressed", "true")
     expect(replaceWithinOptionsPageMock).not.toHaveBeenCalled()
     act(() => {
       tokenListPropsSpy.mock.lastCall?.[0].onClearStatusFilter()
     })
     expect(currentStatus).toHaveTextContent(initialStatus!)
+    expect(currentStatus).toHaveAttribute("aria-pressed", "true")
+    expect(
+      screen.getByRole("button", {
+        name: /keyManagement:native.status.all \d+/,
+      }),
+    ).toHaveAttribute("aria-pressed", "false")
     act(() => {
       tokenListPropsSpy.mock.lastCall?.[0].onClearSearch()
     })
@@ -912,14 +909,7 @@ describe("KeyManagement native page integration", () => {
       }),
     )
     await user.click(currentStatus)
-    await user.click(
-      await screen.findByRole("option", {
-        name: "keyManagement:native.status.enabled",
-      }),
-    )
-    expect(currentStatus).toHaveTextContent(
-      "keyManagement:native.status.enabled",
-    )
+    expect(currentStatus).toHaveAttribute("aria-pressed", "true")
     expect(replaceWithinOptionsPageMock).toHaveBeenCalledWith("#keys", {
       accountId: account.id,
     })
@@ -927,7 +917,11 @@ describe("KeyManagement native page integration", () => {
     act(() => {
       tokenListPropsSpy.mock.lastCall?.[0].onClearStatusFilter()
     })
-    expect(currentStatus).toHaveTextContent("keyManagement:native.status.all")
+    expect(
+      screen.getByRole("button", {
+        name: /keyManagement:native.status.all \d+/,
+      }),
+    ).toHaveAttribute("aria-pressed", "true")
   })
 
   afterEach(() => vi.restoreAllMocks())
@@ -2381,16 +2375,16 @@ describe("KeyManagement native page integration", () => {
 
     render(<KeyManagement routeParams={{ accountId: nativeAccount.id }} />)
 
-    const statusFilter = await screen.findByRole("combobox", {
-      name: "keyManagement:native.statusFilter.label",
+    const statusFilter = await screen.findByRole("button", {
+      name: /keyManagement:native.status.all \d+/,
     })
+    expect(statusFilter).toBeVisible()
     await waitFor(() =>
       expect(screen.getByText(enabledRow.displayName)).toBeVisible(),
     )
-    await user.click(statusFilter)
     await user.click(
-      await screen.findByRole("option", {
-        name: "keyManagement:native.status.disabled",
+      screen.getByRole("button", {
+        name: /keyManagement:native.status.disabled \d+/,
       }),
     )
     await waitFor(() =>
@@ -2413,11 +2407,7 @@ describe("KeyManagement native page integration", () => {
       expect(screen.getByText(enabledRow.displayName)).toBeVisible(),
     )
     expect(screen.getByText(disabledRow.displayName)).toBeVisible()
-    expect(
-      screen.queryByRole("combobox", {
-        name: "keyManagement:native.statusFilter.label",
-      }),
-    ).toBeNull()
+    expect(screen.queryByTestId("key-management-status-chips")).toBeNull()
     expect(
       (accountKeyResourceControllerOptionsSpy.mock.lastCall?.[0] as any)
         .selectedAccount,
@@ -2618,8 +2608,13 @@ describe("KeyManagement native page integration", () => {
       ).toHaveTextContent("keyManagement:totalKeys"),
     )
     expect(countSummaryPropsSpy.mock.lastCall?.[0]).toMatchObject({
-      counts: { total: 2, enabled: 2, showing: 2 },
+      counts: {
+        total: 2,
+        enabled: 2,
+        showing: 2,
+      },
     })
+    expect(countSummary).toBeVisible()
     act(() => {
       accountSummaryBarPropsSpy.mock.lastCall?.[0].onAccountClick(
         nativeAccount.id,
@@ -2897,12 +2892,16 @@ describe("KeyManagement native page integration", () => {
 
     render(<KeyManagement routeParams={{ accountId: nativeAccount.id }} />)
     await waitFor(() => expect(openResources).toHaveBeenCalledTimes(1))
-    expect(
-      screen.getByTestId("key-management-inventory-counts"),
-    ).toHaveTextContent("keyManagement:showingCount")
+    const statusChips = screen.getByTestId("key-management-status-chips")
+    expect(statusChips).toBeVisible()
     expect(
       screen.getByRole("button", {
         name: "keyManagement:refreshTokenList",
+      }),
+    ).toBeDisabled()
+    expect(
+      screen.getByRole("button", {
+        name: /keyManagement:native.status.all/,
       }),
     ).toBeDisabled()
 
@@ -2914,12 +2913,11 @@ describe("KeyManagement native page integration", () => {
         }),
       ).toBeEnabled(),
     )
-    const countSummary = screen.getByTestId("key-management-inventory-counts")
-    expect(countSummary).toHaveTextContent("keyManagement:totalKeys")
-    expect(countSummary).toHaveTextContent("keyManagement:enabledCount")
-    expect(countSummaryPropsSpy.mock.lastCall?.[0]).toMatchObject({
-      counts: { total: 0, enabled: 0, showing: 0 },
-    })
+    expect(
+      screen.getByRole("button", {
+        name: /keyManagement:native.status.all 0/,
+      }),
+    ).toBeEnabled()
   })
 
   it("refreshes both legacy and native inventories in all-account mode and stays busy until both settle", async () => {

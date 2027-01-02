@@ -173,8 +173,13 @@
   },
   "batchSelection": {
     "accountUnavailableReason": "此帳號沒有支援批次操作的金鑰。",
+    "currentResultsSelected_other": "目前結果已選 {{count}} 個",
     "eligibilityHint": "批次操作僅選取可匯出的推論金鑰。管理金鑰及無法取得明文的金鑰不會參與。",
     "helpLabel": "批次選取說明",
+    "outOfFilterHint_one": "其中 {{count}} 個已選金鑰不在目前篩選內，仍會包含在批次操作中",
+    "outOfFilterHint_other": "其中 {{count}} 個已選金鑰不在目前篩選內，仍會包含在批次操作中",
+    "selectCurrentEligibleResults": "全選目前可批次操作的結果",
+    "selectCurrentResults": "全選目前結果",
     "unavailableReason": "此金鑰不支援批次操作。"
   },
   "clearAccountFilter": "清除帳號篩選",
@@ -271,6 +276,9 @@
       "gateways": "閘道與路由工具"
     }
   },
+  "filteredCountSummary_one": "顯示 {{showing}} / 共 {{total}} 個金鑰",
+
+  "filteredCountSummary_other": "顯示 {{showing}} / 共 {{total}} 個金鑰",
   "financial": {
     "alertOnly": "僅提醒",
     "allocation": "分配餘額",

@@ -6,6 +6,7 @@ import {
   ACCOUNT_KEY_STATUS_FILTERS,
   KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE,
 } from "~/features/KeyManagement/constants"
+import type { KeyStatusCounts } from "~/features/KeyManagement/inventory/KeyInventoryFilters"
 import type { useKeyManagement } from "~/features/KeyManagement/inventory/useKeyManagement"
 import { useKeySecretSearch } from "~/features/KeyManagement/inventory/useKeySecretSearch"
 import type { useAccountKeyResourceController } from "~/features/KeyManagement/resources/workflows/useAccountKeyResourceController"
@@ -32,12 +33,13 @@ import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 type NativeInventory = Pick<
   ReturnType<typeof useAccountKeyResourceController>,
   | "allRows"
-  | "rows"
   | "statusFilter"
   | "search"
   | "selectedScope"
   | "getResourceScope"
   | "failures"
+  | "scopeInventoryFailure"
+  | "scopeResolutionFailed"
   | "settledAccountIds"
   | "isLoading"
   | "progress"
@@ -181,15 +183,6 @@ export function useKeyManagementInventoryPresentation({
       ),
     [allAccountsFilterAccountIds, allNativeRows, selectedAccount],
   )
-  const statusRows = useMemo(
-    () =>
-      nativeUnfilteredRows.filter(
-        (row) =>
-          nativeKeys.statusFilter === ACCOUNT_KEY_STATUS_FILTERS.All ||
-          row.facts.status === nativeKeys.statusFilter,
-      ),
-    [nativeUnfilteredRows, nativeKeys.statusFilter],
-  )
   const getLinkedKey = useCallback(
     (row: NativeKeyManagementRow) =>
       getProfileForLocator(
@@ -203,17 +196,34 @@ export function useKeyManagementInventoryPresentation({
   )
   const secretSearch = useKeySecretSearch({
     search: nativeKeys.search,
-    rows: statusRows,
+    rows: nativeUnfilteredRows,
     accounts: displayData,
     getLinkedKey,
   })
   const { matches } = secretSearch
-  const nativeRows = useMemo(() => {
-    const local = new Set(nativeKeys.rows)
-    return statusRows.filter((row) =>
-      matches(row, undefined, local.has(row.facts)),
-    )
-  }, [matches, nativeKeys.rows, statusRows])
+  // Both the chips and the visible rows use the same search snapshot. Changing
+  // status only narrows the results and doesn't restart secret discovery.
+  const { nativeRows, statusCounts } = useMemo(() => {
+    const statusCounts: KeyStatusCounts = {
+      [ACCOUNT_KEY_STATUS_FILTERS.All]: 0,
+      [ACCOUNT_KEY_RESOURCE_STATUSES.Enabled]: 0,
+      [ACCOUNT_KEY_RESOURCE_STATUSES.Disabled]: 0,
+      [ACCOUNT_KEY_RESOURCE_STATUSES.Expired]: 0,
+      [ACCOUNT_KEY_RESOURCE_STATUSES.Unknown]: 0,
+    }
+    const nativeRows: NativeKeyManagementRow[] = []
+    for (const row of nativeUnfilteredRows) {
+      if (!matches(row)) continue
+      statusCounts.all++
+      statusCounts[row.facts.status]++
+      if (
+        nativeKeys.statusFilter === ACCOUNT_KEY_STATUS_FILTERS.All ||
+        nativeKeys.statusFilter === row.facts.status
+      )
+        nativeRows.push(row)
+    }
+    return { nativeRows, statusCounts }
+  }, [matches, nativeKeys.statusFilter, nativeUnfilteredRows])
   const combinedAccountSummaryItems = useMemo(() => {
     const nativeCountByAccount = new Map<string, number>()
     for (const facts of nativeKeys.allRows) {
@@ -329,6 +339,9 @@ export function useKeyManagementInventoryPresentation({
     )
     const hasUnknownCount =
       (nativeKeys.isLoading && hasIncludedNativeAccount) ||
+      ((nativeKeys.scopeResolutionFailed ||
+        nativeKeys.scopeInventoryFailure !== null) &&
+        hasIncludedNativeAccount) ||
       (isLoading && hasIncludedCredentialAccount) ||
       Object.keys(nativeKeys.failures).some(isIncluded) ||
       failedAccounts.some((account) => isIncluded(account.accountId)) ||
@@ -353,6 +366,8 @@ export function useKeyManagementInventoryPresentation({
     isLoading,
     nativeKeys.failures,
     nativeKeys.isLoading,
+    nativeKeys.scopeInventoryFailure,
+    nativeKeys.scopeResolutionFailed,
     nativeRows.length,
     nativeUnfilteredRows,
     selectedAccount,
@@ -388,6 +403,7 @@ export function useKeyManagementInventoryPresentation({
     combinedFailedAccounts,
     combinedTokenLoadProgress,
     aggregateCounts,
+    statusCounts,
     retryCombinedFailedAccounts,
     nativeInventoryLoadError,
     authenticationFailedAccountIds,

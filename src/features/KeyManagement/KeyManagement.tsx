@@ -1,17 +1,19 @@
-import type { TFunction } from "i18next"
 import { useCallback, useRef } from "react"
 import { useTranslation } from "react-i18next"
 
-import {
-  InlineMessage,
-  NoticeActionButton,
-  SearchableSelect,
-} from "~/components/ui"
+import { InlineMessage, NoticeActionButton } from "~/components/ui"
 import { BASIC_SETTINGS_TAB_IDS } from "~/constants/basicSettingsTabs"
 import { AssociateApiCredentialProfileDialog } from "~/features/KeyManagement/associations/AssociateApiCredentialProfileDialog"
 import { AccountSelectorPanel } from "~/features/KeyManagement/inventory/AccountSelectorPanel"
 import { AccountSummaryBar } from "~/features/KeyManagement/inventory/AccountSummaryBar"
-import { KeyInventoryCountSummary } from "~/features/KeyManagement/inventory/KeyInventoryCountSummary"
+import {
+  KeyInventoryCountSummary,
+  KeyInventoryInlineCountSummary,
+} from "~/features/KeyManagement/inventory/KeyInventoryCountSummary"
+import {
+  getKeyInventoryStatusOptions,
+  KeyInventoryFilters,
+} from "~/features/KeyManagement/inventory/KeyInventoryFilters"
 import { KeySearchStatus } from "~/features/KeyManagement/inventory/KeySearchStatus"
 import { TokenList } from "~/features/KeyManagement/inventory/TokenList"
 import { TokenSearchBar } from "~/features/KeyManagement/inventory/TokenSearchBar"
@@ -41,30 +43,6 @@ import {
   KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE,
 } from "./constants"
 import { getAccountKeyScopeMessages } from "./presentation/accountKeyResourcePresentation"
-import { KEY_MANAGEMENT_TEST_IDS } from "./testIds"
-
-const nativeStatusOptions = (t: TFunction) => [
-  {
-    value: ACCOUNT_KEY_STATUS_FILTERS.All,
-    label: t("keyManagement:native.status.all"),
-  },
-  {
-    value: ACCOUNT_KEY_STATUS_FILTERS.Enabled,
-    label: t("keyManagement:native.status.enabled"),
-  },
-  {
-    value: ACCOUNT_KEY_STATUS_FILTERS.Disabled,
-    label: t("keyManagement:native.status.disabled"),
-  },
-  {
-    value: ACCOUNT_KEY_STATUS_FILTERS.Expired,
-    label: t("keyManagement:native.status.expired"),
-  },
-  {
-    value: ACCOUNT_KEY_STATUS_FILTERS.Unknown,
-    label: t("keyManagement:native.status.unknown"),
-  },
-]
 
 /**
  * Key management page rendering header, filters, token list, and dialogs.
@@ -129,6 +107,7 @@ export default function KeyManagement(props: {
     combinedFailedAccounts,
     combinedTokenLoadProgress,
     aggregateCounts,
+    statusCounts,
     retryCombinedFailedAccounts,
     nativeInventoryLoadError,
     authenticationFailedAccountIds,
@@ -168,7 +147,7 @@ export default function KeyManagement(props: {
   const activeNativeStatusLabel =
     nativeKeys.statusFilter === ACCOUNT_KEY_STATUS_FILTERS.All
       ? undefined
-      : nativeStatusOptions(t).find(
+      : getKeyInventoryStatusOptions(t).find(
           (option) => option.value === nativeKeys.statusFilter,
         )?.label
   const accountSelectorTriggerRef = useRef<HTMLButtonElement>(null)
@@ -329,44 +308,40 @@ export default function KeyManagement(props: {
         )}
 
       {selectedAccount ? (
-        <div className="mb-density-4 flex flex-col gap-density-3 sm:flex-row sm:items-end">
-          <div className="min-w-0 flex-1">
+        <div className="mb-density-4 flex flex-wrap items-center gap-density-2">
+          <div
+            className={
+              isSelectedNativeKeyAccount ? "min-w-52 flex-1" : "min-w-0 flex-1"
+            }
+          >
             <TokenSearchBar
               searchTerm={searchTerm}
               setSearchTerm={handleSearchTermChange}
             />
           </div>
           {isSelectedNativeKeyAccount ? (
-            <div className="flex shrink-0 items-center gap-density-2">
-              <label
-                className="text-sm text-muted-foreground"
-                htmlFor={KEY_MANAGEMENT_TEST_IDS.nativeStatusFilter}
-              >
-                {t("keyManagement:native.statusFilter.label")}
-              </label>
-              <SearchableSelect
-                id={KEY_MANAGEMENT_TEST_IDS.nativeStatusFilter}
-                className="w-44"
-                data-testid={KEY_MANAGEMENT_TEST_IDS.nativeStatusFilter}
-                aria-label={t("keyManagement:native.statusFilter.label")}
-                disabled={
-                  nativeKeys.isLoading || nativeKeys.scopes.length === 0
-                }
-                options={nativeStatusOptions(t)}
-                value={nativeKeys.statusFilter}
-                onChange={(value) => {
-                  if (routeAssociationId && !clearAssociationTarget()) return
-                  nativeKeys.setStatusFilter(
-                    value as (typeof ACCOUNT_KEY_STATUS_FILTERS)[keyof typeof ACCOUNT_KEY_STATUS_FILTERS],
-                  )
-                }}
-              />
-            </div>
+            <KeyInventoryFilters
+              counts={statusCounts}
+              countsComplete={aggregateCounts.total !== null}
+              value={nativeKeys.statusFilter}
+              disabled={nativeKeys.isLoading || nativeKeys.scopes.length === 0}
+              onChange={(value) => {
+                if (routeAssociationId && !clearAssociationTarget()) return
+                nativeKeys.setStatusFilter(value)
+              }}
+            />
+          ) : null}
+          {selectedAccount !== KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE ? (
+            <KeyInventoryInlineCountSummary
+              counts={aggregateCounts}
+              searching={Boolean(searchTerm.trim())}
+              native={isSelectedNativeKeyAccount}
+            />
           ) : null}
         </div>
       ) : null}
 
-      {selectedAccount ? (
+      {selectedAccount === KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE ? (
         <KeyInventoryCountSummary counts={aggregateCounts} />
       ) : null}
 
