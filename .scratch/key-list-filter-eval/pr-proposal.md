@@ -7,7 +7,7 @@ feat(key-management): combine status filtering with batch selection
 ## Base and head
 
 - Base `main` at `47ca8ee166`
-- Local head `qixing-jk/key-list-filter-eval` at `3844f2280a`
+- Local head `qixing-jk/key-list-filter-eval` at `5ba1d90b05`
 - Publication remains unauthorized. This file is a local copy-ready proposal.
 
 ## Body

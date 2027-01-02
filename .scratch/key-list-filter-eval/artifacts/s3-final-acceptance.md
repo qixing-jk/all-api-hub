@@ -9,9 +9,9 @@
 ## 最终分支与同步
 
 - 分支 `qixing-jk/key-list-filter-eval`
-- 最终头 `3844f2280a72211f9b011ca8eac5ec049f6f6eff`
+- 最终头 `5ba1d90b0521d94bc36276f4d2cf565dcbe50fd6`
 - `origin/main` `47ca8ee166b8ac3be3cdebaea7565d49da0dd16c`
-- 原候选头 `786933359b41a276ee65c3fdb5908d448996ccab` 已重放到最新基线，产品提交对应为 `83426c5566`、`e357474659`、`df93968d4d`，S3 维护性提交为 `3844f2280a`。
+- 原候选头 `786933359b41a276ee65c3fdb5908d448996ccab` 已重放到最新基线，产品提交对应为 `83426c5566`、`e357474659`、`df93968d4d`，S3 维护性提交为 `3844f2280a`，最终交付材料提交为 `a1d42538a1` 与 `5ba1d90b05`。
 - 旧头保留在本地恢复引用 `refs/backup/key-list-filter-eval-before-s3`。
 - 上游 5 笔提交与本分支产品路径没有重叠。`ManagedSiteTokenBatchExportPreviewList.tsx` 的上游虚拟化改动属于未触碰的独立路径，按无影响处理。
 - 工作区产品改动已提交。既有 `.scratch/key-list-filter-eval` 证据材料继续保留在当前 worktree，未清理或推送。
