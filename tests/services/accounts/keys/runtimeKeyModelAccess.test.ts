@@ -4,6 +4,8 @@ import { SITE_TYPES } from "~/constants/siteType"
 import {
   buildAccountKeyResourceRuntimeKey,
   isAccountRuntimeKeyCompatibleWithModel,
+  MODEL_KEY_ACTIONS,
+  selectRuntimeKeysForModelAction,
 } from "~/services/accounts/keys/accountRuntimeKeys"
 import { projectNewApiTokenModelAccess } from "~/services/apiAdapters/newApi/keys/tokenModelAccess"
 import type { NewApiToken } from "~/services/apiService/newApiFamily/tokenTypes"
@@ -130,6 +132,117 @@ describe("runtime key model access", () => {
       allowedModelIds: null,
       suggestedModelIds: [],
     })
+  })
+
+  it.each([
+    {
+      name: "auto token inherits its configured groups when no list is returned",
+      token: { group: "auto" },
+      matches: ["fast", "economy", "default"],
+    },
+    {
+      name: "auto token inherits its configured groups from an empty list",
+      token: { group: "auto", auto_groups: [] },
+      matches: ["fast", "economy", "default"],
+    },
+    {
+      name: "auto token inherits its configured groups from a null list",
+      token: { group: "auto", auto_groups: null },
+      matches: ["fast", "economy", "default"],
+    },
+    {
+      name: "auto token with an explicit list matches only listed groups",
+      token: { group: "auto", auto_groups: ["fast", "economy"] },
+      matches: ["fast", "economy"],
+    },
+    {
+      name: "cross-group retry keeps an explicit auto-group list restrictive",
+      token: {
+        group: "auto",
+        auto_groups: ["fast"],
+        cross_group_retry: true,
+      },
+      matches: ["fast"],
+    },
+  ])("$name", ({ token, matches }) => {
+    const key = buildNewApiRuntimeKey(
+      account,
+      buildNewApiToken({ status: 1, ...token }),
+    )
+
+    for (const action of [MODEL_KEY_ACTIONS.Copy, MODEL_KEY_ACTIONS.Verify]) {
+      for (const group of ["fast", "economy", "default"]) {
+        const result = selectRuntimeKeysForModelAction(
+          [key],
+          { id: "gpt-5", enableGroups: [group] },
+          action,
+        )
+        expect(
+          result.compatibleRuntimeKeys.length > 0,
+          `${action}: ${group}`,
+        ).toBe(matches.includes(group))
+      }
+    }
+  })
+
+  it.each([false, true])(
+    "prefers a known matching key over inherited auto scope (reversed %s)",
+    (reversed) => {
+      const auto = buildNewApiRuntimeKey(
+        account,
+        buildNewApiToken({
+          id: 1,
+          status: 1,
+          group: "auto",
+          auto_groups: null,
+        }),
+      )
+      const vip = buildNewApiRuntimeKey(
+        account,
+        buildNewApiToken({ id: 2, status: 1, group: "vip" }),
+      )
+      const { compatibleRuntimeKeys, defaultRuntimeKey } =
+        selectRuntimeKeysForModelAction(
+          reversed ? [vip, auto] : [auto, vip],
+          { id: "gpt-5", enableGroups: ["vip"] },
+          MODEL_KEY_ACTIONS.Copy,
+        )
+
+      expect(
+        compatibleRuntimeKeys.map((key) => key.modelAccess.groups),
+      ).toEqual([["vip"], null])
+      expect(defaultRuntimeKey?.id).toBe(vip.id)
+    },
+  )
+
+  it.each<[string, Partial<NewApiToken>[]]>([
+    // Inventory order must never make the explicit fast-only key eligible.
+    [
+      "auto-first",
+      [
+        { group: "auto", auto_groups: ["fast"], cross_group_retry: true },
+        { group: "vip" },
+      ],
+    ],
+    [
+      "vip-first",
+      [
+        { group: "vip" },
+        { group: "auto", auto_groups: ["fast"], cross_group_retry: true },
+      ],
+    ],
+  ])("selects only the compatible key in %s order", (_order, tokens) => {
+    const keys = tokens.map((token) =>
+      buildNewApiRuntimeKey(account, buildNewApiToken({ status: 1, ...token })),
+    )
+    const { compatibleRuntimeKeys } = selectRuntimeKeysForModelAction(
+      keys,
+      { id: "gpt-5", enableGroups: ["vip"] },
+      MODEL_KEY_ACTIONS.Copy,
+    )
+    expect(compatibleRuntimeKeys.map((key) => key.modelAccess.groups)).toEqual([
+      ["vip"],
+    ])
   })
 
   it("applies native resource restrictions without a token projection", () => {
