@@ -5,6 +5,7 @@ import {
   isAccountRuntimeKeyCompatibleWithModel,
   isActiveAccountRuntimeKey,
   isInferenceCapableAccountRuntimeKey,
+  prioritizeKnownGroupMatches,
   resourceSecretActions,
   type AccountRuntimeKey,
 } from "~/services/accounts/keys/accountRuntimeKeys"
@@ -298,12 +299,15 @@ export async function ensureAccountKey(
   const run = (async (): Promise<EnsureAccountKeyResult> => {
     const inventory = await fetchDisplayAccountRuntimeKeys(account, options)
     options.signal?.throwIfAborted()
+    const intent = options.intent
+    const intentGroups = intent?.preferredGroup?.trim()
+      ? [intent.preferredGroup.trim()]
+      : intent?.allowedGroups?.map((group) => group.trim())
     const matching = [...inventory].reverse().filter((key) => {
       if (!isActiveAccountRuntimeKey(key)) return false
       // A management key is not the account's inference credential; counting it
       // as coverage would leave the account without a key clients may use.
       if (!isInferenceCapableAccountRuntimeKey(key)) return false
-      const intent = options.intent
       if (
         intent?.modelContext &&
         !isAccountRuntimeKeyCompatibleWithModel(key, {
@@ -312,19 +316,21 @@ export async function ensureAccountKey(
         })
       )
         return false
-      const groups = intent?.preferredGroup?.trim()
-        ? [intent.preferredGroup.trim()]
-        : intent?.allowedGroups?.map((group) => group.trim())
       return (
-        !groups ||
+        !intentGroups ||
         key.modelAccess.groups === null ||
-        key.modelAccess.groups.some((group) => groups.includes(group))
+        key.modelAccess.groups.some((group) => intentGroups.includes(group))
       )
     })
-    // Keep the previous last-match order. An unreadable resource still counts
-    // for provisioning so lack of disclosure alone never causes a duplicate write.
+    // Preserve last-match order within each scope tier and without a group intent.
+    // An unreadable resource still counts so disclosure cannot cause a duplicate write.
+    const candidates =
+      intentGroups?.some(Boolean) === true
+        ? prioritizeKnownGroupMatches(matching)
+        : matching
     const existing =
-      matching.find((key) => key.capabilities?.export !== false) ?? matching[0]
+      candidates.find((key) => key.capabilities?.export !== false) ??
+      candidates[0]
     if (existing) {
       uncertainCreations.delete(signature)
       unreconciledCreations.delete(signature)

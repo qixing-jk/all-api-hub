@@ -4,6 +4,8 @@ import { DEFAULT_MODEL_GROUP } from "~/services/models/constants"
 /** Translate the remaining token protocol fields before runtime consumers see them. */
 export function projectNewApiTokenModelAccess(token: {
   group?: string
+  cross_group_retry?: boolean
+  auto_groups?: string[] | null
   model_limits_enabled?: boolean
   model_limits?: string
   models?: string
@@ -33,8 +35,24 @@ export function projectNewApiTokenModelAccess(token: {
     ),
   ]
 
+  const group = token.group?.trim() || DEFAULT_MODEL_GROUP
+  // New API's empty auto_groups inherits deployment-wide groups, which are
+  // unavailable in token responses. Preserve a returned non-empty list even
+  // when cross_group_retry is enabled because routing still starts from the
+  // explicit auto-group boundary.
+  const groups =
+    group !== "auto"
+      ? [group]
+      : token.auto_groups?.length
+        ? [
+            ...new Set(
+              token.auto_groups.map((value) => value.trim()).filter(Boolean),
+            ),
+          ]
+        : null
+
   return {
-    groups: [token.group?.trim() || DEFAULT_MODEL_GROUP],
+    groups,
     allowedModelIds,
     suggestedModelIds,
   }
