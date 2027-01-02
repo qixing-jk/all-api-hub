@@ -211,8 +211,12 @@ describe("AllowanceDetailsPopover", () => {
     ).toHaveFocus()
     container.remove()
     await user.tab()
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => resolve())
+    })
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+      // Radix's first document tab stop is a temporary focus guard removed on close.
       expect(document.body).toHaveFocus()
     })
   })
