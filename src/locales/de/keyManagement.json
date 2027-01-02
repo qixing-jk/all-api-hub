@@ -285,7 +285,7 @@
       "gateways": "Gateways und Routing-Tools"
     }
   },
-  "filteredCountSummary_one": "{{showing}} von {{total}} Schlüsseln angezeigt",
+  "filteredCountSummary_one": "{{showing}} von {{total}} Schlüssel angezeigt",
 
   "filteredCountSummary_other": "{{showing}} von {{total}} Schlüsseln angezeigt",
   "financial": {

@@ -305,7 +305,7 @@
       "gateways": "Шлюзы и инструменты маршрутизации"
     }
   },
-  "filteredCountSummary_one": "Показано {{showing}} из {{total}} ключей",
+  "filteredCountSummary_one": "Показано {{showing}} из {{total}} ключа",
   "filteredCountSummary_few": "Показано {{showing}} из {{total}} ключей",
   "filteredCountSummary_many": "Показано {{showing}} из {{total}} ключей",
   "filteredCountSummary_other": "Показано {{showing}} из {{total}} ключей",

@@ -295,7 +295,7 @@
       "gateways": "Gateways e ferramentas de roteamento"
     }
   },
-  "filteredCountSummary_one": "Exibindo {{showing}} de {{total}} chaves",
+  "filteredCountSummary_one": "Exibindo {{showing}} de {{total}} chave",
   "filteredCountSummary_many": "Exibindo {{showing}} de {{total}} chaves",
   "filteredCountSummary_other": "Exibindo {{showing}} de {{total}} chaves",
   "financial": {

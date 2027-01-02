@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest"
 
 import { KeyInventoryInlineCountSummary } from "~/features/KeyManagement/inventory/KeyInventoryCountSummary"
 import type { KeyManagementAggregateCounts } from "~/features/KeyManagement/types"
+import en from "~/locales/en/keyManagement.json"
 import zhCN from "~/locales/zh-CN/keyManagement.json"
 import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
 
@@ -41,6 +42,30 @@ async function renderCounts({
 }
 
 describe("compact account inventory counts", () => {
+  it("uses singular wording when a filtered service inventory has one key", async () => {
+    const i18n = await createResourceTestI18n(
+      { en: { keyManagement: en } },
+      "en",
+    )
+    const { container } = render(
+      <I18nextProvider i18n={i18n}>
+        <KeyInventoryInlineCountSummary
+          counts={{
+            total: 1,
+            enabled: 1,
+            showing: 1,
+            knownTotal: 1,
+            knownEnabled: 1,
+            knownShowing: 1,
+          }}
+          searching
+          native={false}
+        />
+      </I18nextProvider>,
+    )
+    expect(container).toHaveTextContent("Showing 1 of 1 key · Enabled 1")
+  })
+
   it.each([
     [false, "共 3 个密钥 · 启用 2 个"],
     [true, "显示 1 个 / 共 3 个密钥 · 启用 2 个"],
