@@ -130,6 +130,9 @@ jobs:
           AAH_E2E_SHARD_INDEX: ${{ matrix.shard }}
           AAH_E2E_SHARD_TOTAL: "2"
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/compatibility
+          AAH_E2E_TELEMETRY_DIR: ci-telemetry
+          AAH_E2E_TELEMETRY_CHROME: ${{ matrix.chrome_version }}
+          AAH_E2E_TELEMETRY_SHARD: ${{ matrix.shard }}
         # Two shards keep the eight-version matrix at sixteen jobs, below the
         # 20-job concurrency limit; each shard carries about 1.5x the previous
         # three-shard work. Slow shards have reached 60 minutes without retries.
@@ -145,7 +148,7 @@ jobs:
           else
             spec_args=("--shard=${AAH_E2E_SHARD_INDEX}/${AAH_E2E_SHARD_TOTAL}")
           fi
-          pnpm run e2e:default "${spec_args[@]}" --grep-invert="major pages with" --output=test-results/compatibility --global-timeout=4200000 --fail-on-flaky-tests --reporter=list,github,html
+          pnpm run e2e:default "${spec_args[@]}" --grep-invert="major pages with" --output=test-results/compatibility --global-timeout=4200000 --fail-on-flaky-tests --reporter=list,github,html,./scripts/ci-e2e-telemetry-reporter.ts
 
       # Performance measurements need a single browser context on the runner.
       # Execute the complete file once per Chrome version, outside the sharded
@@ -178,4 +181,5 @@ jobs:
           path: |
             playwright-report/
             test-results/
+            ci-telemetry/
           retention-days: 7

@@ -33,6 +33,53 @@ type ExtensionContextStartupRetryOptions<
   retryLaunchTimeouts?: boolean
   onReadinessFailure?: (error: unknown, attempt: number) => void
   onRetry?: (error: unknown, attempt: number) => void
+  onContextClose?: (event: ExtensionContextCloseEvent) => void
+}
+
+export type ExtensionContextCloseEvent = {
+  attempt: number
+  reason: "readiness_failure" | "fixture_teardown"
+  outcome: "start" | "returned" | "threw"
+  durationMs?: number
+  errorType?: string
+}
+
+/** Close a real context and measure only the close call itself. */
+export async function closeContextWithTelemetry<
+  TContext extends { close(): Promise<void> },
+>(
+  context: TContext | undefined,
+  attempt: number | undefined,
+  reason: ExtensionContextCloseEvent["reason"],
+  onContextClose?: (event: ExtensionContextCloseEvent) => void,
+) {
+  if (!context || attempt === undefined) return false
+  if (!onContextClose) {
+    await context.close()
+    return true
+  }
+
+  onContextClose({ attempt, reason, outcome: "start" })
+  const startedAt = performance.now()
+  try {
+    await context.close()
+    onContextClose({
+      attempt,
+      reason,
+      outcome: "returned",
+      durationMs: Math.max(0, Math.round(performance.now() - startedAt)),
+    })
+    return true
+  } catch (error) {
+    onContextClose({
+      attempt,
+      reason,
+      outcome: "threw",
+      durationMs: Math.max(0, Math.round(performance.now() - startedAt)),
+      errorType: Object.prototype.toString.call(error).slice(8, -1),
+    })
+    throw error
+  }
 }
 
 /**
@@ -46,6 +93,7 @@ export async function launchExtensionContextWithStartupRetry<
 >({
   launch,
   onReadinessFailure,
+  onContextClose,
   onRetry,
   waitForReady,
   retryLaunchTimeouts = true,
@@ -75,7 +123,12 @@ export async function launchExtensionContextWithStartupRetry<
       // Report before cleanup, which can outlive the enclosing test timeout.
       onReadinessFailure?.(startupError, attempt)
       try {
-        await context.close()
+        await closeContextWithTelemetry(
+          context,
+          attempt,
+          "readiness_failure",
+          onContextClose,
+        )
       } catch (closeError) {
         throw new AggregateError(
           [startupError, closeError],

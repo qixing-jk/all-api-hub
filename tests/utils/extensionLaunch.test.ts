@@ -236,6 +236,103 @@ describe("launchExtensionContextWithStartupRetry", () => {
     expect(context.close).toHaveBeenCalledTimes(2)
   })
 
+  it("records the real close boundary without counting synchronous telemetry", async () => {
+    let timestamp = 100
+    const now = vi.spyOn(performance, "now").mockImplementation(() => timestamp)
+    const events: Array<Record<string, unknown>> = []
+    const context = {
+      close: vi.fn(async () => {
+        timestamp += 17
+      }),
+    }
+
+    await expect(
+      launchExtensionContextWithStartupRetry({
+        launch: async () => context,
+        waitForReady: async () => {
+          throw new Error("readiness failed")
+        },
+        onContextClose: (event) => {
+          events.push(event)
+          if (event.outcome === "start") timestamp += 37
+        },
+      }),
+    ).rejects.toThrow("readiness failed")
+
+    expect(events).toEqual([
+      {
+        attempt: 1,
+        reason: "readiness_failure",
+        outcome: "start",
+      },
+      {
+        attempt: 1,
+        reason: "readiness_failure",
+        outcome: "returned",
+        durationMs: 17,
+      },
+      {
+        attempt: 2,
+        reason: "readiness_failure",
+        outcome: "start",
+      },
+      {
+        attempt: 2,
+        reason: "readiness_failure",
+        outcome: "returned",
+        durationMs: 17,
+      },
+    ])
+    now.mockRestore()
+  })
+
+  it("records only a real close start while readiness cleanup is pending", async () => {
+    let release!: () => void
+    const events: Array<Record<string, unknown>> = []
+    const context = {
+      close: vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            release = resolve
+          }),
+      ),
+    }
+    const startupError = new Error("readiness failed")
+    const pending = launchExtensionContextWithStartupRetry({
+      launch: async () => context,
+      waitForReady: async (_context, attempt) => {
+        if (attempt === 1) throw startupError
+      },
+      onContextClose: (event) => events.push(event),
+    })
+
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(events[0]).toEqual({
+      attempt: 1,
+      reason: "readiness_failure",
+      outcome: "start",
+    })
+    release()
+    await expect(pending).resolves.toBe(context)
+  })
+
+  it("does not record a close interval when launch never returns a context", async () => {
+    const onContextClose = vi.fn()
+    const launchError = new errors.TimeoutError("launch timed out")
+
+    await expect(
+      launchExtensionContextWithStartupRetry({
+        launch: async () => {
+          throw launchError
+        },
+        waitForReady: async () => {},
+        onContextClose,
+      }),
+    ).rejects.toBe(launchError)
+
+    expect(onContextClose).not.toHaveBeenCalled()
+  })
+
   it("does not retry when the failed context cannot be closed", async () => {
     const closeError = new Error("context close failed")
     const context = { close: vi.fn().mockRejectedValue(closeError) }

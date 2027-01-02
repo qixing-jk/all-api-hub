@@ -17,9 +17,11 @@ import {
 } from "~~/e2e/utils/extension"
 import {
   buildExtensionLaunchOptions,
+  closeContextWithTelemetry,
   launchExtensionContextWithStartupRetry,
 } from "~~/e2e/utils/extensionLaunch"
 import { removeTemporaryExtensionProfile } from "~~/e2e/utils/extensionProfile"
+import { createWorkerTelemetrySession } from "~~/scripts/ci-e2e-telemetry"
 
 type ExtensionFixtures = {
   extensionId: string
@@ -69,6 +71,14 @@ export const test = base.extend<ExtensionFixtures>({
       chromeExecutablePath,
     })
     const originalTestTimeoutMs = testInfo.timeout
+    const telemetrySession = createWorkerTelemetrySession({
+      workerIndex: testInfo.workerIndex,
+      testId: testInfo.testId,
+      retry: testInfo.retry,
+      file: path.basename(testInfo.file),
+      project: testInfo.project.name,
+    })
+    telemetrySession.start()
 
     // Preserve unlimited timeouts while extending finite test-body budgets for
     // two attempts, each with a browser-launch and service-worker budget.
@@ -80,12 +90,15 @@ export const test = base.extend<ExtensionFixtures>({
 
     let context:
       Awaited<ReturnType<typeof chromium.launchPersistentContext>> | undefined
+    let contextLaunchAttempt: number | undefined
 
     try {
       const startupStartedAt = Date.now()
 
       context = await launchExtensionContextWithStartupRetry({
         launch: async (attempt) => {
+          contextLaunchAttempt = attempt
+          telemetrySession.setPhase("browser_launch")
           const userDataDir =
             reusableUserDataDir ??
             (await fs.mkdtemp(
@@ -115,6 +128,7 @@ export const test = base.extend<ExtensionFixtures>({
         // lock file can precede Chromium acquiring the profile during startup.
         retryLaunchTimeouts: !reusableUserDataDir,
         waitForReady: async (candidateContext) => {
+          telemetrySession.setPhase("fixture_ready")
           await Promise.all([
             stubBackgroundRemoteFeeds(candidateContext),
             stubSponsorRemoteCatalog(candidateContext),
@@ -125,17 +139,27 @@ export const test = base.extend<ExtensionFixtures>({
           ])
         },
         onReadinessFailure: (error, attempt) => {
+          telemetrySession.event("browser_readiness_failure", {
+            attempt,
+            errorType: Object.prototype.toString.call(error).slice(8, -1),
+          })
           console.warn(
             `Extension service-worker readiness failed on attempt ${attempt}; closing browser context`,
             error,
           )
         },
         onRetry: (error, attempt) => {
+          telemetrySession.event("browser_retry", {
+            attempt,
+            errorType: Object.prototype.toString.call(error).slice(8, -1),
+          })
           console.warn(
             `Extension startup failed on attempt ${attempt}; retrying browser context startup`,
             error,
           )
         },
+        onContextClose: (event) =>
+          telemetrySession.event(`context_close_${event.outcome}`, event),
       })
 
       if (originalTestTimeoutMs > 0) {
@@ -144,10 +168,20 @@ export const test = base.extend<ExtensionFixtures>({
         )
       }
 
+      telemetrySession.setPhase("test_body")
+      context.on("close", () =>
+        telemetrySession.event("browser_context_closed"),
+      )
       await run(context)
     } finally {
       try {
-        await context?.close()
+        await closeContextWithTelemetry(
+          context,
+          contextLaunchAttempt,
+          "fixture_teardown",
+          (event) =>
+            telemetrySession.event(`context_close_${event.outcome}`, event),
+        )
       } catch (error) {
         console.warn("Failed to close persistent context", error)
       }
@@ -159,6 +193,8 @@ export const test = base.extend<ExtensionFixtures>({
           console.warn(`Failed to remove userDataDir '${userDataDir}'`, error)
         }
       }
+      telemetrySession.setPhase("fixture_teardown")
+      telemetrySession.stop("fixture_complete")
     }
   },
   extensionId: async ({ context }, run) => {
