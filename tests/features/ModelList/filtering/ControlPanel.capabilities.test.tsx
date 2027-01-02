@@ -2,18 +2,29 @@ import userEvent from "@testing-library/user-event"
 import { useState } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { createProfileSource } from "~/features/ModelList/catalog/modelManagementSources"
+import {
+  createAccountSource,
+  createProfileSource,
+  MODEL_MANAGEMENT_SOURCE_KINDS,
+} from "~/features/ModelList/catalog/modelManagementSources"
 import { ControlPanel } from "~/features/ModelList/filtering/ControlPanel"
+import { CopyModelNames } from "~/features/ModelList/filtering/CopyModelNames"
+import { ModelActions } from "~/features/ModelList/filtering/ModelActions"
+import { ModelSelection } from "~/features/ModelList/filtering/ModelSelection"
 import { MODEL_LIST_SORT_MODES } from "~/features/ModelList/filtering/sortModes"
+import type { CalculatedModelItem } from "~/features/ModelList/presentation/modelListItems"
 import { MODEL_LIST_BILLING_MODES } from "~/features/ModelList/pricing/billingModes"
 import {
   DEFAULT_MODEL_PRICE_COMPARISON_PRESET_ID,
+  DEFAULT_MODEL_PRICE_COMPARISON_WEIGHTS,
   MODEL_PRICE_COMPARISON_PRESET_IDS,
   MODEL_PRICE_COMPARISON_PRESETS,
   type ModelPriceComparisonPresetId,
   type ModelPriceComparisonWeights,
 } from "~/features/ModelList/pricing/priceComparison"
+import { calculateModelListPrices } from "~/features/ModelList/pricing/priceEvaluation"
 import toast from "~/lib/notify"
+import { MODEL_LIST_SOURCE_IDENTITY_KINDS } from "~/services/modelCatalog/sourceIdentity"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
   PRODUCT_ANALYTICS_ENTRYPOINTS,
@@ -25,7 +36,9 @@ import {
   PRODUCT_ANALYTICS_TARGET_KINDS,
 } from "~/services/productAnalytics/contracts"
 import { API_TYPES } from "~/services/verification/aiApiVerification"
+import { buildDisplaySiteData } from "~~/tests/test-utils/factories"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
+import { buildModelListItemFixture } from "~~/tests/test-utils/modelListSource"
 import {
   fireEvent,
   render,
@@ -77,6 +90,59 @@ describe("ControlPanel profile capabilities", () => {
         writeText: vi.fn().mockResolvedValue(undefined),
       },
     })
+  })
+
+  it("copies checked names in each explicit format and reports clipboard rejection", async () => {
+    const rawItems = ["shared", "shared", "second"].map((name, index) => {
+      const item = buildModelListItemFixture(`account-${index}`, { default: 1 })
+      return { ...item, model: { ...item.model, model_name: name } }
+    })
+    const models = calculateModelListPrices({
+      rawItems,
+      expandGroups: false,
+      getGroupCandidates: () => undefined,
+      comparisonCurrency: "USD",
+      priceComparisonWeights: DEFAULT_MODEL_PRICE_COMPARISON_WEIGHTS,
+    })
+    render(<CopyModelNames models={models} compact />)
+    const clipboard = vi.mocked(navigator.clipboard.writeText)
+    const copy = await screen.findByRole("button", {
+      name: "modelList:copyAllNames",
+    })
+    fireEvent.click(copy)
+    await waitFor(() =>
+      expect(clipboard).toHaveBeenLastCalledWith("shared,second"),
+    )
+    fireEvent.click(
+      screen.getByRole("button", { name: "modelList:tools.format" }),
+    )
+    fireEvent.click(
+      await screen.findByRole("button", { name: "modelList:tools.account" }),
+    )
+    await waitFor(() =>
+      expect(clipboard.mock.lastCall?.[0].split("\n")).toHaveLength(3),
+    )
+    for (const [format, expected] of [
+      ["lines", "shared\nsecond"],
+      ["json", '["shared","second"]'],
+      ["raw", "shared,shared,second"],
+    ] as const) {
+      fireEvent.click(
+        screen.getByRole("button", { name: "modelList:tools.format" }),
+      )
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: `modelList:tools.${format}`,
+        }),
+      )
+      await waitFor(() => expect(clipboard).toHaveBeenLastCalledWith(expected))
+    }
+    clipboard.mockRejectedValueOnce(new Error("Clipboard permission denied"))
+    fireEvent.click(copy)
+    await waitFor(() =>
+      expect(toastErrorMock).toHaveBeenCalledWith("common:feedback.copyFailed"),
+    )
+    expect(toastSuccessMock).toHaveBeenCalledTimes(5)
   })
 
   it("applies a price workload preset and switches to custom after editing a weight", async () => {
@@ -348,7 +414,7 @@ describe("ControlPanel profile capabilities", () => {
     expect(
       screen.queryByText("modelList:sortOptions.priceDesc"),
     ).not.toBeInTheDocument()
-    await openEditor("viewActions")
+    await openEditor("view")
     expect(
       await screen.findByText("modelList:endpointTypes"),
     ).toBeInTheDocument()
@@ -450,7 +516,7 @@ describe("ControlPanel profile capabilities", () => {
 
     await openEditor("controlPanelSections.filters")
     expect(await screen.findByText("modelList:billingMode")).toBeInTheDocument()
-    await openEditor("viewActions")
+    await openEditor("view")
     expect(screen.getByText("modelList:showConvertedPrice")).toBeInTheDocument()
     expect(screen.queryByText("modelList:showRatio")).not.toBeInTheDocument()
     const freeOnlySwitch = screen.getByRole("switch", {
@@ -531,7 +597,7 @@ describe("ControlPanel profile capabilities", () => {
       await screen.findByText("modelList:groupSelectionHint"),
     ).toBeInTheDocument()
 
-    await openEditor("viewActions")
+    await openEditor("view")
     fireEvent.click(
       screen.getByRole("combobox", { name: "modelList:priceCurrency" }),
     )
@@ -574,6 +640,7 @@ describe("ControlPanel profile capabilities", () => {
     })
     expect(toast.success).toHaveBeenCalledWith(
       "modelList:messages.modelNamesCopied",
+      { id: "model-list-success", position: "top-center" },
     )
     fireEvent.click(
       screen.getByRole("button", { name: "common:actions.clear" }),
@@ -612,18 +679,227 @@ describe("ControlPanel profile capabilities", () => {
       />,
     )
 
-    await openEditor("viewActions")
+    await openEditor("view")
     fireEvent.click(
       await screen.findByRole("button", { name: "modelList:copyAllNames" }),
     )
 
-    expect(toast.error).toHaveBeenCalledWith("modelList:noMatchingModels")
+    expect(
+      screen.getByRole("button", { name: "modelList:copyAllNames" }),
+    ).toBeDisabled()
     expect(navigator.clipboard.writeText).not.toHaveBeenCalled()
     expect(screen.queryByText("modelList:userGroup")).toBeNull()
     expect(screen.queryByText("modelList:showConvertedPrice")).toBeNull()
     expect(screen.queryByText("modelList:showRatio")).toBeNull()
     expect(screen.queryByText("modelList:sortBy")).toBeNull()
     expect(screen.queryByText("modelList:billingMode")).toBeNull()
+  })
+
+  it("deduplicates copied names but retains hidden account offers until the source changes", async () => {
+    const rows = ["A", "B"].map(
+      (id) =>
+        ({
+          source: {
+            kind: MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT,
+            account: { id, name: id },
+          },
+          model: { model_name: "shared" },
+        }) as CalculatedModelItem,
+    )
+    const list = (scope: string, models: CalculatedModelItem[]) => (
+      <ModelSelection
+        scope={scope}
+        models={models}
+        displayedBatchCount={0}
+        supported={false}
+        openBatch={vi.fn()}
+        batchOpen={false}
+      >
+        <ModelActions models={models} />
+      </ModelSelection>
+    )
+    const { rerender } = render(list("all", rows))
+    fireEvent.click(
+      await screen.findByRole("button", { name: "modelList:copyAllNames" }),
+    )
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith("shared")
+    fireEvent.click(
+      screen.getByRole("button", { name: "modelList:tools.select" }),
+    )
+    fireEvent.click(
+      screen.getByRole("button", { name: "modelList:tools.visible" }),
+    )
+    rerender(list("all", rows.slice(0, 1)))
+    expect(screen.getByText(/modelList:tools.outside/)).toBeVisible()
+    const dock = screen.getByRole("group", { name: "modelList:tools.selected" })
+    fireEvent.click(
+      within(dock).getByRole("button", { name: "modelList:tools.format" }),
+    )
+    fireEvent.click(
+      await screen.findByRole("button", { name: "modelList:tools.account" }),
+    )
+    expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith(
+      "A / shared\nB / shared",
+    )
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenLastCalledWith(
+        "modelList:messages.modelNamesCopied",
+        { id: "model-list-success", position: "top-center" },
+      ),
+    )
+    rerender(list("A", rows.slice(0, 1)))
+    expect(dock).not.toBeInTheDocument()
+  })
+  it("counts eligible targets and preserves distinct hosts for mixed selections", async () => {
+    const rows = [true, false].map((eligible, i) => {
+      const source = createAccountSource(
+        buildDisplaySiteData({
+          id: String(i),
+          name: "Same",
+          baseUrl: "https://site" + i + ".invalid",
+        }),
+      )
+      return {
+        model: {
+          model_name: "shared",
+          quota_type: 0,
+          model_ratio: 1,
+          model_price: 0,
+          completion_ratio: 1,
+          enable_groups: [],
+          supported_endpoint_types: ["chat"],
+        },
+        calculatedPrice: {
+          kind: "token",
+          usdPerMillionTokens: { input: 1, output: 2 },
+        },
+        groupRatios: {},
+        resolvedVendor: { state: "unknown" },
+        comparableModelIdentity: { key: "exact:shared", displayName: "shared" },
+        source: {
+          ...source,
+          capabilities: {
+            ...source.capabilities,
+            supportsBatchCredentialVerification: eligible,
+          },
+        },
+        groupContext: {
+          accessState: "known",
+          supportedGroups: [],
+          usableGroups: [],
+          priceableGroups: [],
+        },
+        activeGroupContext: {
+          actionGroups: [],
+          activeUsableGroups: [],
+          activePriceableGroups: [],
+        },
+      } satisfies CalculatedModelItem
+    })
+    render(
+      <ModelSelection
+        models={rows}
+        displayedBatchCount={1}
+        supported
+        openBatch={vi.fn()}
+        batchOpen={false}
+      >
+        <ModelActions models={rows} onBatch={vi.fn()} />
+      </ModelSelection>,
+    )
+    fireEvent.click(
+      await screen.findByRole("button", { name: "modelList:tools.select" }),
+    )
+    fireEvent.click(
+      screen.getByRole("button", { name: "modelList:tools.visible" }),
+    )
+    const dock = screen.getByRole("group")
+    expect(within(dock).getByText("modelList:tools.eligible")).toBeVisible()
+    const batch = within(dock).getByRole("button", {
+      name: "modelList:batchVerify.actions.open",
+    })
+    expect(batch).toBeEnabled()
+    fireEvent.click(
+      within(dock).getByRole("button", { name: "modelList:tools.selected" }),
+    )
+    const first = await screen.findByText("Same · site0.invalid")
+    expect(screen.getByText("Same · site1.invalid")).toBeVisible()
+    fireEvent.click(within(first.parentElement!).getByRole("checkbox"))
+    expect(batch).toBeDisabled()
+    expect(
+      screen.getAllByText("modelList:tools.unsupported").length,
+    ).toBeGreaterThan(0)
+  })
+
+  it("distinguishes scoped offers, explains unsupported selection and exits with no matches", async () => {
+    const rows = ["Default key", "VIP key"].map(
+      (tokenName, i) =>
+        ({
+          model: { model_name: "shared" },
+          source: {
+            kind: MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT,
+            account: { id: "1", name: "Demo", baseUrl: "https://demo.invalid" },
+            capabilities: {
+              supportsBatchCredentialVerification: false,
+              supportsCredentialVerification: false,
+            },
+          },
+          sourceIdentity: {
+            kind: MODEL_LIST_SOURCE_IDENTITY_KINDS.ACCOUNT_TOKEN,
+            id: String(i),
+            tokenName,
+            tokenId: i,
+          },
+        }) as CalculatedModelItem,
+    )
+    const list = (models: CalculatedModelItem[]) => (
+      <ModelSelection
+        models={models}
+        displayedBatchCount={0}
+        supported
+        openBatch={vi.fn()}
+        batchOpen={false}
+      >
+        <ModelActions models={models} />
+      </ModelSelection>
+    )
+    const { rerender } = render(list(rows))
+    fireEvent.click(
+      await screen.findByRole("button", { name: "modelList:tools.select" }),
+    )
+    fireEvent.click(
+      screen.getByRole("button", { name: "modelList:tools.visible" }),
+    )
+    const dock = screen.getByRole("group")
+    expect(within(dock).getByText("modelList:tools.switchSource")).toBeVisible()
+    fireEvent.click(
+      within(dock).getByRole("button", { name: "modelList:tools.format" }),
+    )
+    fireEvent.click(
+      await screen.findByRole("button", { name: "modelList:tools.account" }),
+    )
+    expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith(
+      "Demo / Default key · demo.invalid / shared\nDemo / VIP key · demo.invalid / shared",
+    )
+    fireEvent.click(
+      within(dock).getByRole("button", { name: "modelList:tools.selected" }),
+    )
+    const group = await screen.findByText("Demo / Default key · demo.invalid")
+    fireEvent.click(within(group.parentElement!).getByRole("checkbox"))
+    expect(screen.queryByText("Demo / Default key · demo.invalid")).toBeNull()
+    if (!screen.queryByText("Demo / VIP key · demo.invalid"))
+      fireEvent.click(
+        within(dock).getByRole("button", { name: "modelList:tools.selected" }),
+      )
+    expect(
+      await screen.findByText("Demo / VIP key · demo.invalid"),
+    ).toBeVisible()
+    fireEvent.keyDown(document, { key: "Escape" })
+    rerender(list([]))
+    fireEvent.click(
+      screen.getByRole("button", { name: "modelList:tools.exit" }),
+    )
+    expect(dock).not.toBeInTheDocument()
   })
 
   it("renders the batch verification action when a handler is provided", async () => {
@@ -658,7 +934,6 @@ describe("ControlPanel profile capabilities", () => {
       />,
     )
 
-    await openEditor("viewActions")
     fireEvent.click(
       await screen.findByRole("button", {
         name: "modelList:batchVerify.actions.open",
@@ -706,7 +981,7 @@ describe("ControlPanel profile capabilities", () => {
       />,
     )
 
-    await openEditor("viewActions")
+    await openEditor("view")
     const batchVerifyButton = await screen.findByRole("button", {
       name: "modelList:batchVerify.actions.open",
     })

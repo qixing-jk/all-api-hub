@@ -345,13 +345,24 @@ for (const { width, height } of DIRECTORY_VIEWPORTS)
       await extra.click()
       const header = list.getByText("Cache read", { exact: true }).first()
       const headerBox = await header.boundingBox()
+      const cardBox = await card.boundingBox()
       await search.fill("identifier-17")
       await list
         .getByRole("button", { name: shorter.route_choice, exact: true })
         .click()
       expect.soft((await metrics()).height).toBe(open.height)
-      if (width === DESKTOP.width)
-        expect.soft(await header.boundingBox()).toEqual(headerBox)
+      if (width === DESKTOP.width) {
+        const afterHeader = await header.boundingBox()
+        const afterCard = await card.boundingBox()
+        expect.soft(afterHeader).toMatchObject({
+          x: headerBox!.x,
+          width: headerBox!.width,
+          height: headerBox!.height,
+        })
+        expect
+          .soft(afterHeader!.y - afterCard!.y)
+          .toBeCloseTo(headerBox!.y - cardBox!.y, 0)
+      }
       await checkLocateReturn("inline")
       await search.fill("")
       await list.getByRole("button", { name: "Path01", exact: true }).click()

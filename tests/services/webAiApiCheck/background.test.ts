@@ -368,7 +368,7 @@ describe("webAiApiCheck background handlers", () => {
       .mockRejectedValue(new Error("Unavailable"))
     const get = vi
       .spyOn(needleHistory, "get")
-      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null as never)
       .mockRejectedValue(new Error("Unavailable"))
     const discard = vi
       .spyOn(durable, "discardInactiveNeedleCheckpoints")
@@ -2704,6 +2704,7 @@ describe("webAiApiCheck background handlers", () => {
     const upsert = vi
       .spyOn(verificationResultHistoryStorage, "upsertLatestSummary")
       .mockImplementationOnce(async (summary) => summary)
+      .mockResolvedValueOnce(null as never)
       .mockRejectedValueOnce(new Error("Credential changed"))
     const commit = webAiApiCheckMessageHandlers.get(
       WebAiApiCheckMessageTypes.SaveProfileHistory,
@@ -2724,13 +2725,17 @@ describe("webAiApiCheck background handlers", () => {
       true,
     )
     expect(upsert).toHaveBeenCalledWith(summary, credential)
+    // A competing clear or newer result can discard this write without throwing.
+    await expect(saveApiCheckProfileHistory(summary, credential)).resolves.toBe(
+      false,
+    )
     await expect(saveApiCheckProfileHistory(summary, credential)).resolves.toBe(
       false,
     )
     await expect(commit({ data: { summary } })).resolves.toEqual({
       success: false,
     })
-    expect(upsert).toHaveBeenCalledTimes(2)
+    expect(upsert).toHaveBeenCalledTimes(3)
     upsert.mockRestore()
     transport.mockRestore()
   })

@@ -72,14 +72,28 @@
       "skipped": "跳過 {{value}}",
       "total": "總計 {{value}}"
     },
-    "idleHint": "將按所選測試項目批量驗證目前篩選模型。",
+    "details": "測試詳情",
+    "filters": "篩選模型清單",
+    "footer": {
+      "checking": "正在檢查哪些模型可以測試",
+      "checkOnStart": "開始時將檢查哪些模型可以測試",
+      "failed_other": "{{count}} 個失敗",
+      "finished": "測試完成",
+      "passed_other": "{{count}} 個通過",
+      "rateLimited": "網站限制了測試速度，正在依網站逐個重試。設定仍為 {{configured}}。",
+      "ready_other": "{{count}} 個模型可以測試",
+      "running_other": "已完成 {{completed}} / {{count}} 個模型",
+      "skipped_other": "{{count}} 個略過",
+      "stopped_other": "測試已停止 · {{count}} 個未測完"
+    },
+    "idleHint": "只測試勾選項目。搜尋和狀態篩選只影響顯示範圍。",
     "messages": {
       "noApplicableProbes": "目前選擇的測試項目不適用於此模型。",
       "noCompatibleRuntimeKey": "未找到相容該模型的可用金鑰。",
       "notSelected": "未選擇此模型，本次批量測試已跳過。",
       "pending": "等待測試",
       "probeSummary_other": "已執行 {{count}} 項，通過 {{pass}}，失敗 {{fail}}，不支援 {{unsupported}}",
-      "stopped": "已停止，未啟動該模型測試。",
+      "stopped": "測試完成前已停止。",
       "unexpected": "測試失敗"
     },
     "modelSelection": {
@@ -87,7 +101,7 @@
       "label": "執行模型",
       "noneSelected": "請至少選擇一個要測試的模型。",
       "selectAll": "全選模型",
-      "selectedSummary_other": "已選 {{selected}} / {{total}}",
+      "selectedSummary_other": "已勾選 · {{selected}} / {{total}}",
       "toggle": "選擇模型 {{model}}"
     },
     "probes": {
@@ -102,10 +116,20 @@
       "running": "測試中",
       "skipped": "跳過"
     },
-    "subtitle_other": "目前篩選 {{count}} 個模型",
-    "summary_other": "已完成 {{completed}} / {{count}}，通過 {{pass}}，失敗 {{fail}}，跳過 {{skipped}}",
+    "subtitle_other": "本批數量 · {{count}}",
     "title": "批量測試模型",
-    "warning": "批量測試會按每個模型解析後的介面型別執行所選項目；不適用的項目會自動跳過。檢測結果僅供參考，請以工具實際呼叫情況為準。"
+    "warning": "批量測試會按每個模型解析後的介面型別執行所選項目；不適用的項目會自動跳過。檢測結果僅供參考，請以工具實際呼叫情況為準。",
+    "workbench": {
+      "deferred": "開始時檢查",
+      "inapplicable": "不適用",
+      "merged": "已合併重複項",
+      "missing": "缺少金鑰",
+      "origins": "{{origins}} 個來源 × {{limit}}",
+      "pending": "檢查中",
+      "ready": "就緒",
+      "unknown": "未確認",
+      "unreadable": "金鑰無法讀取"
+    }
   },
   "billingMode": "計費方式",
   "cacheRead": "快取讀取:",
@@ -122,12 +146,11 @@
   },
   "contextTokenRange": "上下文 {{min}}–{{max}} tokens",
   "controlPanelSections": {
-    "actions": "操作",
     "filters": "篩選"
   },
   "convertedPrice": "已換算",
   "convertedPriceTitle": "依目前匯率換算顯示，原幣別價格不變。",
-  "copyAllNames": "複製所有模型名稱",
+  "copyAllNames": "複製名稱",
   "currentUsableGroups": "當前帳號可用分組",
   "description": "瀏覽帳號與 API 憑據的模型，查看價格、能力和可用性。",
   "detailedPricing": "詳細定價",
@@ -1029,6 +1052,52 @@
     "unsupportedSourceTitle": "此站點類型尚未支援模型列表"
   },
   "title": "模型列表",
+  "tools": {
+    "account": "含帳號 / 報價名",
+    "checking": "正在檢查金鑰…",
+    "comma": "逗號分隔（去重）",
+    "concurrencyInvalid": "請輸入 1–16 的整數",
+    "concurrencyWarning": "超過 6 時可能受瀏覽器同源連線限制，仍可開始測試。",
+    "concurrent": "同源並行數",
+    "concurrentShort": "並發",
+    "decrease": "降低並行數",
+    "deferred": "開始後檢查金鑰",
+    "deselect": "取消目前選取",
+    "duplicate": "與其他報價使用同一金鑰傳送相同請求，僅執行一次",
+    "eligible": "可批次測試 · {{value}}",
+    "exit": "退出選取",
+    "format": "複製格式",
+    "hidden": "已勾選但未顯示 · {{value}}",
+    "increase": "提高並行數",
+    "invalidShort": "無效",
+    "json": "JSON 陣列（去重）",
+    "lastRunProbeCalls": "上一輪已發起 {{value}} 次探測",
+    "lines": "換行分隔（去重）",
+    "minimize": "最小化",
+    "outside": "篩選外已選 {{value}}",
+    "rate": "並行數降至 1 重試 429",
+    "raw": "逗號分隔（保留重複）",
+    "ready": "有相容金鑰",
+    "requests": "預計探測請求 {{value}} 次，重試可能增加請求",
+    "rerunRequestLimit_other": "完整重跑最多發起 {{count}} 次探測（不含重試）",
+    "resume": "查看批次測試",
+    "retry": "重測失敗項",
+    "scope": "{{models}} 個模型 · {{offers}} 個報價",
+    "select": "批次選取",
+    "selected": "已選 {{value}}",
+    "shortBatch": "測試",
+    "shortCopy": "複製",
+    "shortExit": "結束",
+    "shortSelect": "選擇",
+    "shortSelected": "測試所選",
+    "stopped": "已停止",
+    "switchSource": "不支援批次測試，請切換來源。",
+    "temporaryShort": "臨時",
+    "testSelected": "批次測試已選",
+    "unknown": "預檢失敗，開始時重試",
+    "unsupported": "此來源不支援批次測試，請逐一測試或切換來源。",
+    "visible": "全選目前項目"
+  },
   "totalModels_other": "總計 {{count}} 個模型",
   "unavailableModelsHint": "額外顯示已取得資料中，目前帳號明確沒有可用群組的模型。這些模型不受群組選擇限制，但仍受其他篩選條件限制；不會額外取得全站模型。僅目前頁面工作階段有效。",
   "unavailablePriceReasons": {
@@ -1054,6 +1123,5 @@
     "label": "測試結果",
     "none": "未選擇測試結果"
   },
-  "view": "檢視",
-  "viewActions": "檢視與操作"
+  "view": "檢視"
 }

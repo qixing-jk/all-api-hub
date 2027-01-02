@@ -59,7 +59,7 @@ export async function expectVerificationResultContract(
     const before = calls
     await detail.getByTestId("probe-intro-run-button").click()
     await expect(header).toContainText(
-      id === "identity" ? "Request failed" : "Fail",
+      id === "identity" ? "Needs retry" : "Fail",
     )
     await expect(detail).toContainText(message)
     // Both the shared owners and the rendered disclosure contract are mandatory.
@@ -76,26 +76,44 @@ export async function expectVerificationResultContract(
       await expect(outcome).toContainText("HTTP 401")
       await expect(outcome).toContainText(message)
     } else {
-      await expect(outcome).toContainText("Valid replies 0 / 3")
+      await expect(outcome).toContainText("Usable replies 0 / 3")
     }
     const first = detail
       .locator("[data-verification-message], [data-verification-request]")
       .first()
     await expect(first).toHaveRole("alert")
     for (const row of await requests.all()) {
-      const trigger = row.getByRole("button", { expanded: false })
-      await expect(trigger).toBeVisible()
       if (id === "identity") {
+        // Unusual replies open by default so the reason and retry are reachable;
+        // usable ones stay collapsed. Every row still exposes its own summary.
+        const trigger = row.locator("button[aria-expanded]").first()
+        await expect(trigger).toBeVisible()
         await expect(trigger).toContainText("HTTP 401")
         await expect(trigger).toContainText(message)
         await expect(trigger).toContainText(/\d+(?:\.\d+)?(?:ms|s)/)
-      } else await expect(trigger).toHaveText("Request details")
-      await expect(row.locator("pre")).toHaveCount(0)
+        await expect(trigger).toHaveAttribute("aria-expanded", "true")
+        await expect(row.locator("pre")).not.toHaveCount(0)
+      } else {
+        const trigger = row.getByRole("button", { expanded: false })
+        await expect(trigger).toBeVisible()
+        await expect(trigger).toHaveText("Request details")
+        await expect(row.locator("pre")).toHaveCount(0)
+      }
     }
     await capture("closed")
     const row = requests.first()
-    const toggle = row.locator("button[aria-expanded]")
-    await toggle.click()
+    const toggle = row.locator("button[aria-expanded]").first()
+    if (id === "identity") {
+      // The failed reply is already open; collapsing and reopening keeps it
+      // independently reversible without dispatching another request.
+      await toggle.click()
+      await expect(toggle).toHaveAttribute("aria-expanded", "false")
+      await expect(row.locator("pre")).toHaveCount(0)
+      await capture("collapsed")
+      await toggle.click()
+    } else {
+      await toggle.click()
+    }
     await expect(toggle).toHaveAttribute("aria-expanded", "true")
     const fields = row.locator("section[data-verification-field]")
     await expect(fields).toHaveCount(2)

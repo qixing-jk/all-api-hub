@@ -1,6 +1,5 @@
 import { MODEL_MANAGEMENT_SOURCE_KINDS } from "~/features/ModelList/catalog/modelManagementSources"
 import {
-  resolveBatchVerifyApiType,
   selectBatchVerifyRuntimeKeys,
   type BatchVerifyApiTypeMode,
   type BatchVerifyModelItem,
@@ -8,12 +7,15 @@ import {
 import {
   BATCH_VERIFY_ROW_STATUSES,
   BATCH_VERIFY_ROW_SUMMARIES,
+  claimBatchRequest,
   deriveBatchVerifyRowStatus,
   filterRedactions,
   getBatchVerifyFailureLogIds,
   getFirstApplicableProbeId,
   getRowLatency,
   isAccountBatchVerifyModelItem,
+  isBatchModelProbe,
+  planBatchProbes,
   type BatchVerifyRow,
   type BatchVerifyRowStatus,
 } from "~/features/ModelList/verification/batchVerificationState"
@@ -21,7 +23,6 @@ import type { AccountBatchVerifyModelItem } from "~/features/ModelList/verificat
 import { collectAccountRuntimeKeySecrets } from "~/services/accounts/keys/accountRuntimeKeys"
 import type { AccountRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
 import { AccountRuntimeKeySecretUnavailableError } from "~/services/accounts/utils/apiServiceRequest"
-import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { MODEL_LIST_SOURCE_IDENTITY_KINDS } from "~/services/modelCatalog/sourceIdentity"
 import { resolveProductAnalyticsErrorCategoryFromError } from "~/services/productAnalytics/actions"
 import { type ProductAnalyticsErrorCategory } from "~/services/productAnalytics/contracts"
@@ -29,8 +30,6 @@ import { resolveProductAnalyticsErrorCategoryFromProbeResult } from "~/services/
 import {
   API_VERIFICATION_PROBE_IDS,
   API_VERIFICATION_PROBE_STATUSES,
-  getProbesForModality,
-  resolveModelTestModality,
   type ApiVerificationMode,
   type ApiVerificationProbeId,
   type ApiVerificationProbeResult,
@@ -43,10 +42,17 @@ import {
 import { runApiVerificationProbe } from "~/services/verification/lazyRunners"
 import { createLogger } from "~/utils/core/logger"
 
+type Schedule = <T>(key: string, task: () => Promise<T>) => Promise<T>
+
+const runImmediately: Schedule = (_, task) => task()
+
 type ExecutionContext = {
+  prepare?: Schedule
+  scheduleProbes?: Schedule
   apiTypeMode: BatchVerifyApiTypeMode
   verificationMode: ApiVerificationMode
   selectedProbeIds: ApiVerificationProbeId[]
+  claimedRequests?: Set<string>
   abortSignal: AbortSignal
   shouldStop: () => boolean
   getAccountRuntimeKeys: (
@@ -62,6 +68,7 @@ type ExecutionContext = {
     apiType: ApiVerificationApiType,
     results: ApiVerificationProbeResult[],
   ) => Promise<void>
+  onProbeStart?: () => void
   recordFailureCategory: (
     category: ProductAnalyticsErrorCategory | undefined,
   ) => void
@@ -78,10 +85,14 @@ export async function executeBatchModelVerification(
     verificationMode,
     selectedProbeIds,
     abortSignal,
+    claimedRequests,
+    prepare = runImmediately,
+    scheduleProbes = runImmediately,
     shouldStop,
     getAccountRuntimeKeys,
     getResolvedRuntimeKey,
     persistResult,
+    onProbeStart,
     recordFailureCategory,
     publish,
   }: ExecutionContext,
@@ -90,41 +101,21 @@ export async function executeBatchModelVerification(
   if (isStopped()) return undefined
 
   const startedAt = Date.now()
-  publish({
-    status: BATCH_VERIFY_ROW_STATUSES.RUNNING,
-    latencyMs: 0,
-    summary: BATCH_VERIFY_ROW_SUMMARIES.Running,
-    results: [],
-    runtimeKeyName: undefined,
-    errorCategory: undefined,
-  })
-
   const accountRuntimeKeySecretsToRedact: string[] = []
   let credentials: {
     baseUrl: string
     apiKey: string
     requestHeaders?: Record<string, string>
+    runtimeKeyId?: string
     runtimeKeyName?: string
   } | null = null
-  const apiType = resolveBatchVerifyApiType(apiTypeMode, item.modelId, {
-    supportedEndpointTypes: item.supportedEndpointTypes,
-    apiType:
-      item.source.kind === MODEL_MANAGEMENT_SOURCE_KINDS.PROFILE
-        ? item.source.profile.apiType
-        : undefined,
-  })
-  const selectedProbeIdSet = new Set(selectedProbeIds)
-  const modality = resolveModelTestModality({
-    modelId: item.modelId,
-    supportedEndpointTypes: item.supportedEndpointTypes,
-  })
-  const separateInventory =
-    isAccountBatchVerifyModelItem(item) &&
-    getSiteTypeCapabilities(item.source.account.siteType).account
-      ?.verifyCatalogModelsIndividually
+  const {
+    apiType,
+    modality,
+    probesToRun: getProbes,
+  } = planBatchProbes(item, apiTypeMode, selectedProbeIds)
   const countsForModel = (id: ApiVerificationProbeId) =>
-    !separateInventory || id !== API_VERIFICATION_PROBE_IDS.Models
-
+    isBatchModelProbe(item, id)
   try {
     credentials =
       item.source.kind === MODEL_MANAGEMENT_SOURCE_KINDS.PROFILE
@@ -134,8 +125,8 @@ export async function executeBatchModelVerification(
             requestHeaders: item.source.profile.requestHeaders,
             runtimeKeyName: undefined,
           }
-        : await (async () => {
-            if (!isAccountBatchVerifyModelItem(item)) return null
+        : await prepare(item.source.account.id, async () => {
+            if (isStopped() || !isAccountBatchVerifyModelItem(item)) return null
             const account = item.source.account
             const runtimeKeys = await getAccountRuntimeKeys(item)
             if (isStopped()) return null
@@ -164,6 +155,7 @@ export async function executeBatchModelVerification(
                 return {
                   baseUrl: resolved.baseUrl || account.baseUrl,
                   apiKey: resolved.secret,
+                  runtimeKeyId: resolved.id,
                   runtimeKeyName: runtimeKey.label,
                 }
               } catch (error) {
@@ -185,19 +177,13 @@ export async function executeBatchModelVerification(
               results: [],
             })
             return null
-          })()
+          })
 
     if (!credentials || isStopped()) {
       return isStopped() ? undefined : BATCH_VERIFY_ROW_STATUSES.SKIPPED
     }
 
-    const applicableProbes = getProbesForModality(modality, apiType)
-    const probesToRun = applicableProbes.filter(
-      (probe) =>
-        selectedProbeIdSet.has(probe.id) &&
-        (!probe.requiresModelId || item.modelId.trim()),
-    )
-
+    const probesToRun = getProbes()
     if (probesToRun.length === 0) {
       publish({
         status: BATCH_VERIFY_ROW_STATUSES.SKIPPED,
@@ -209,130 +195,167 @@ export async function executeBatchModelVerification(
       return BATCH_VERIFY_ROW_STATUSES.SKIPPED
     }
 
-    const results: ApiVerificationProbeResult[] = []
-    let stoppedBeforeCompletingProbes = false
-    for (const probe of probesToRun) {
-      if (isStopped()) {
-        stoppedBeforeCompletingProbes = true
-        break
-      }
-
-      try {
-        const result = await runApiVerificationProbe({
-          baseUrl: credentials.baseUrl,
-          apiKey: credentials.apiKey,
-          requestHeaders:
-            item.source.kind === MODEL_MANAGEMENT_SOURCE_KINDS.PROFILE
-              ? item.source.profile.requestHeaders
-              : undefined,
-          apiType,
-          mode: verificationMode,
-          modelId: item.modelId,
-          probeId: probe.id,
-          abortSignal,
-        })
-        if (isStopped()) {
-          stoppedBeforeCompletingProbes = true
-          break
-        }
-        results.push(result)
-        publish({
-          results: [...results],
-          latencyMs: getRowLatency(results),
-        })
-
-        if (
-          countsForModel(result.id) &&
-          result.status === API_VERIFICATION_PROBE_STATUSES.Fail
-        ) {
-          const category =
-            resolveProductAnalyticsErrorCategoryFromProbeResult(result)
-          recordFailureCategory(category)
-        }
-      } catch (probeError) {
-        if (isStopped()) {
-          stoppedBeforeCompletingProbes = true
-          break
-        }
-
-        const redactions =
-          item.source.kind === MODEL_MANAGEMENT_SOURCE_KINDS.PROFILE
-            ? [
-                credentials.apiKey,
-                ...Object.values(item.source.profile.requestHeaders ?? {}),
-              ]
-            : filterRedactions([
-                item.source.account.token,
-                item.source.account.cookieAuthSessionCookie,
-                ...accountRuntimeKeySecretsToRedact,
-              ])
-        const message = toSanitizedErrorSummary(probeError, redactions)
-
-        logger.error("Batch model verification probe failed", {
-          ...getBatchVerifyFailureLogIds(item),
-          modelId: item.modelId,
-          probeId: probe.id,
-          message,
-        })
-
-        const diagnostics = buildSafeProbeFailureDiagnostics(
-          probeError,
-          message,
-        )
-        const failureResult: ApiVerificationProbeResult = {
-          id: probe.id,
-          mode:
-            probe.id === API_VERIFICATION_PROBE_IDS.Models
-              ? undefined
-              : verificationMode,
-          status: BATCH_VERIFY_ROW_STATUSES.FAIL,
-          latencyMs: 0,
-          summary: message || "Unexpected error",
-          ...diagnostics,
-          summaryKey:
-            diagnostics.summaryKey ??
-            (message ? undefined : "verifyDialog.errors.unexpected"),
-        }
-        results.push(failureResult)
-        publish({
-          results: [...results],
-          latencyMs: getRowLatency(results),
-        })
-
-        if (countsForModel(probe.id))
-          recordFailureCategory(
-            resolveProductAnalyticsErrorCategoryFromError(probeError),
-          )
-      }
-    }
-
-    if (stoppedBeforeCompletingProbes || isStopped()) {
-      return undefined
-    }
-
-    // Keep every probe visible, but use the same model evidence for totals and history.
-    const modelResults = results.filter((result) => countsForModel(result.id))
-    const status = deriveBatchVerifyRowStatus(modelResults)
-    const latencyMs = getRowLatency(results)
-
-    publish({
-      status,
-      latencyMs,
-      summary: modelResults.length
-        ? BATCH_VERIFY_ROW_SUMMARIES.Results
-        : BATCH_VERIFY_ROW_SUMMARIES.InventoryOnly,
-      results,
-      runtimeKeyName: credentials.runtimeKeyName,
-    })
-
-    await persistResult(item, apiType, modelResults).catch((error) => {
-      logger.error("Failed to persist batch verification result", {
-        modelId: item.modelId,
-        error,
+    // Preflight can be pending, deferred or choose a different key on fallback.
+    // Claim only after resolution, before the first asynchronous probe.
+    if (
+      claimedRequests &&
+      credentials.runtimeKeyId &&
+      isAccountBatchVerifyModelItem(item) &&
+      !claimBatchRequest(
+        claimedRequests,
+        item,
+        { id: credentials.runtimeKeyId, baseUrl: credentials.baseUrl },
+        apiType,
+        probesToRun,
+      )
+    ) {
+      publish({
+        status: BATCH_VERIFY_ROW_STATUSES.SKIPPED,
+        summary: BATCH_VERIFY_ROW_SUMMARIES.Duplicate,
       })
-    })
+      return BATCH_VERIFY_ROW_STATUSES.SKIPPED
+    }
 
-    return status
+    const resolved = credentials
+    return await scheduleProbes(resolved.baseUrl, async () => {
+      if (isStopped()) return undefined
+      publish({
+        status: BATCH_VERIFY_ROW_STATUSES.RUNNING,
+        latencyMs: 0,
+        summary: BATCH_VERIFY_ROW_SUMMARIES.Running,
+        results: [],
+        runtimeKeyName: undefined,
+        errorCategory: undefined,
+      })
+
+      const results: ApiVerificationProbeResult[] = []
+      let stoppedBeforeCompletingProbes = false
+      for (const probe of probesToRun) {
+        if (isStopped()) {
+          stoppedBeforeCompletingProbes = true
+          break
+        }
+
+        try {
+          onProbeStart?.()
+          const result = await runApiVerificationProbe({
+            baseUrl: resolved.baseUrl,
+            apiKey: resolved.apiKey,
+            requestHeaders:
+              item.source.kind === MODEL_MANAGEMENT_SOURCE_KINDS.PROFILE
+                ? item.source.profile.requestHeaders
+                : undefined,
+            apiType,
+            mode: verificationMode,
+            modelId: item.modelId,
+            probeId: probe.id,
+            abortSignal,
+          })
+          if (isStopped()) {
+            stoppedBeforeCompletingProbes = true
+            break
+          }
+          results.push(result)
+          publish({
+            results: [...results],
+            latencyMs: getRowLatency(results),
+          })
+
+          if (
+            countsForModel(result.id) &&
+            result.status === API_VERIFICATION_PROBE_STATUSES.Fail
+          ) {
+            const category =
+              resolveProductAnalyticsErrorCategoryFromProbeResult(result)
+            recordFailureCategory(category)
+          }
+        } catch (probeError) {
+          if (isStopped()) {
+            stoppedBeforeCompletingProbes = true
+            break
+          }
+
+          const redactions =
+            item.source.kind === MODEL_MANAGEMENT_SOURCE_KINDS.PROFILE
+              ? [
+                  resolved.apiKey,
+                  ...Object.values(item.source.profile.requestHeaders ?? {}),
+                ]
+              : filterRedactions([
+                  item.source.account.token,
+                  item.source.account.cookieAuthSessionCookie,
+                  ...accountRuntimeKeySecretsToRedact,
+                ])
+          const message = toSanitizedErrorSummary(probeError, redactions)
+
+          logger.error("Batch model verification probe failed", {
+            ...getBatchVerifyFailureLogIds(item),
+            modelId: item.modelId,
+            probeId: probe.id,
+            message,
+          })
+
+          const diagnostics = buildSafeProbeFailureDiagnostics(
+            probeError,
+            message,
+          )
+          const failureResult: ApiVerificationProbeResult = {
+            id: probe.id,
+            mode:
+              probe.id === API_VERIFICATION_PROBE_IDS.Models
+                ? undefined
+                : verificationMode,
+            status: API_VERIFICATION_PROBE_STATUSES.Fail,
+            latencyMs: 0,
+            summary: message || "Unexpected error",
+            ...diagnostics,
+            summaryKey:
+              diagnostics.summaryKey ??
+              (message ? undefined : "verifyDialog.errors.unexpected"),
+          }
+          results.push(failureResult)
+          publish({
+            results: [...results],
+            latencyMs: getRowLatency(results),
+          })
+
+          if (countsForModel(probe.id)) {
+            const category =
+              resolveProductAnalyticsErrorCategoryFromError(probeError)
+            recordFailureCategory(category)
+          }
+        }
+      }
+
+      if (stoppedBeforeCompletingProbes || isStopped()) {
+        return undefined
+      }
+
+      // Every probe stays visible, but the verdict, totals and stored history
+      // use the same model-level evidence.
+      const modelResults = results.filter((result) => countsForModel(result.id))
+      const status = deriveBatchVerifyRowStatus(modelResults)
+      const latencyMs = getRowLatency(results)
+
+      publish({
+        status,
+        latencyMs,
+        summary: modelResults.length
+          ? BATCH_VERIFY_ROW_SUMMARIES.Results
+          : BATCH_VERIFY_ROW_SUMMARIES.InventoryOnly,
+        results,
+        runtimeKeyName: resolved.runtimeKeyName,
+      })
+
+      await persistResult(item, apiType, modelResults).catch((error) => {
+        logger.error("Failed to persist batch verification result", {
+          modelId: item.modelId,
+          error,
+        })
+      })
+
+      return status
+    })
   } catch (error) {
     if (isStopped()) return undefined
 
@@ -369,7 +392,7 @@ export async function executeBatchModelVerification(
         probeId === API_VERIFICATION_PROBE_IDS.Models
           ? undefined
           : verificationMode,
-      status: BATCH_VERIFY_ROW_STATUSES.FAIL,
+      status: API_VERIFICATION_PROBE_STATUSES.Fail,
       latencyMs: Date.now() - startedAt,
       summary: message || "Unexpected error",
       ...diagnostics,
@@ -377,7 +400,6 @@ export async function executeBatchModelVerification(
         diagnostics.summaryKey ??
         (message ? undefined : "verifyDialog.errors.unexpected"),
     }
-    const errorCategory = resolveProductAnalyticsErrorCategoryFromError(error)
     if (!countsForModel(probeId)) {
       publish({
         status: BATCH_VERIFY_ROW_STATUSES.SKIPPED,
@@ -387,6 +409,7 @@ export async function executeBatchModelVerification(
       })
       return BATCH_VERIFY_ROW_STATUSES.SKIPPED
     }
+    const errorCategory = resolveProductAnalyticsErrorCategoryFromError(error)
     recordFailureCategory(errorCategory)
     await persistResult(item, apiType, [result]).catch((persistError) => {
       logger.error("Failed to persist batch verification failure", {

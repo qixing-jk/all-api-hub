@@ -1,9 +1,12 @@
 import { Copy } from "lucide-react"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
 import { Button, CollapsibleSection, Heading6 } from "~/components/ui"
-import { feedbackToneStyles } from "~/components/ui/feedbackTone"
+import {
+  feedbackToneStyles,
+  type FeedbackTone,
+} from "~/components/ui/feedbackTone"
 import { cn } from "~/lib/utils"
 
 import { formatLatency, safeJsonStringify } from "./utils"
@@ -17,12 +20,19 @@ type RequestPreview = {
   message: string
   status?: number
   latencyMs: number
+  /** Override the default failed/ok indicator when a response can still be unusable. */
+  tone?: FeedbackTone
+  /** Short status chip rendered next to the HTTP status. */
+  badge?: ReactNode
 }
 export type VerificationRequestDetailsProps = RequestFields & {
   label?: string
   preview?: RequestPreview
   open?: boolean
+  defaultOpen?: boolean
   onOpenChange?: (open: boolean) => void
+  /** Host-owned explanation or recovery, shown above the raw exchange. */
+  footer?: ReactNode
 }
 
 /** One disclosure per exchange. Hosts supply values, never a replacement renderer. */
@@ -32,7 +42,9 @@ export function VerificationRequestDetails({
   input,
   output,
   open,
+  defaultOpen,
   onOpenChange,
+  footer,
 }: VerificationRequestDetailsProps) {
   const { t } = useTranslation("aiApiVerification")
   const title = label ?? t("verifyDialog.generation.requestDetails")
@@ -44,6 +56,7 @@ export function VerificationRequestDetails({
     >
       <CollapsibleSection
         open={open}
+        defaultOpen={defaultOpen}
         onOpenChange={onOpenChange}
         className="-mx-2"
         buttonClassName="py-density-3 [&>span]:flex-1"
@@ -52,6 +65,7 @@ export function VerificationRequestDetails({
           preview ? <RequestSummary title={title} preview={preview} /> : title
         }
       >
+        {footer}
         <VerificationRequestFields input={input} output={output} />
       </CollapsibleSection>
     </section>
@@ -67,20 +81,22 @@ function RequestSummary({
   preview: RequestPreview
 }) {
   const { t } = useTranslation("aiApiVerification")
-  const { failed, status, message, latencyMs } = preview
-  const { Icon, indicator } = failed
-    ? feedbackToneStyles.warning
-    : feedbackToneStyles.success
+  const { failed, status, message, latencyMs, tone, badge } = preview
+  const { Icon, indicator } =
+    feedbackToneStyles[tone ?? (failed ? "warning" : "success")]
   return (
     <span className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-density-3 gap-y-density-1 @md/requests:grid-cols-[auto_auto_minmax(0,1fr)_auto]">
       <span className="flex min-w-0 items-center gap-density-2 text-sm font-medium [overflow-wrap:anywhere] whitespace-normal text-foreground tabular-nums">
         <Icon aria-hidden="true" className={cn("size-4 shrink-0", indicator)} />
         {title}
       </span>
-      <span className="truncate font-medium tabular-nums">
-        {status
-          ? "HTTP " + status
-          : t("verifyDialog.tools.identity.requestFailed")}
+      <span className="flex min-w-0 items-center gap-density-1 font-medium tabular-nums">
+        <span className="shrink-0">
+          {status
+            ? "HTTP " + status
+            : t("verifyDialog.tools.identity.requestFailed")}
+        </span>
+        {badge}
       </span>
       <span
         dir="auto"

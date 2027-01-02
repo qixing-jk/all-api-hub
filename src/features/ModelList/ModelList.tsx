@@ -58,6 +58,7 @@ import { revealNavigationTarget } from "~/utils/dom/navigationTarget"
 import { openKeysPage } from "~/utils/navigation"
 import { pushWithinOptionsPage } from "~/utils/navigation/optionsPage"
 
+import { ModelSelection } from "./filtering/ModelSelection"
 import { ModelToolbar } from "./filtering/ModelToolbar"
 import { ScenarioOfferSummary } from "./pricing/ScenarioOfferSummary"
 import { MODEL_LIST_TEST_IDS } from "./testIds"
@@ -259,6 +260,7 @@ export default function ModelList(props: {
     handleCloseModelKeyDialog,
     handleOpenBatchVerify,
     canBatchVerifyModels,
+    displayedBatchCount,
     handleCloseModelVerification,
     handleCloseCliVerification,
     handleCloseProfileVerification,
@@ -864,26 +866,6 @@ export default function ModelList(props: {
             />
           )}
 
-          {modelKeyContext && (
-            <ModelKeyDialog
-              isOpen={true}
-              onClose={handleCloseModelKeyDialog}
-              account={modelKeyContext.account}
-              modelId={modelKeyContext.modelId}
-              modelEnableGroups={modelKeyContext.creationGroups}
-              compatibleGroups={modelKeyContext.compatibleGroups}
-              groupDisplayNames={modelKeyContext.groupDisplayNames}
-            />
-          )}
-
-          {batchVerifyContext && (
-            <BatchVerifyModelsDialog
-              isOpen={true}
-              onClose={handleCloseBatchVerification}
-              items={batchVerifyContext.items}
-            />
-          )}
-
           {isFallbackCatalogActive && currentAccount && accountFallback && (
             <ActiveFallbackBar
               accountId={currentAccount.id}
@@ -947,7 +929,50 @@ export default function ModelList(props: {
   )
   return (
     <PricingScenarioNavigation onConfigure={handleConfigurePricing}>
-      {page}
+      <ModelSelection
+        scope={selectedSourceValue}
+        groupOverrides={modelGroupOverrides}
+        models={displayedModels}
+        displayedBatchCount={displayedBatchCount}
+        supported={sourceCapabilities.supportsBatchCredentialVerification}
+        openBatch={handleOpenBatchVerify}
+        batchOpen={!!batchVerifyContext}
+      >
+        {page}
+        {modelKeyContext && (
+          <ModelKeyDialog
+            isOpen={true}
+            onClose={handleCloseModelKeyDialog}
+            account={modelKeyContext.account}
+            modelId={modelKeyContext.modelId}
+            modelEnableGroups={modelKeyContext.creationGroups}
+            compatibleGroups={modelKeyContext.compatibleGroups}
+            groupDisplayNames={modelKeyContext.groupDisplayNames}
+          />
+        )}
+
+        {batchVerifyContext && (
+          <BatchVerifyModelsDialog
+            isOpen={true}
+            onClose={handleCloseBatchVerification}
+            onManageKey={(item) => {
+              if (
+                !item.keyRecovery ||
+                item.source.kind !== MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT
+              )
+                return
+              handleCloseBatchVerification()
+              handleOpenModelKeyDialog(
+                item.source.account,
+                item.modelId,
+                item.keyRecovery.groups,
+              )
+            }}
+            outside={batchVerifyContext.outside}
+            items={batchVerifyContext.items}
+          />
+        )}
+      </ModelSelection>
     </PricingScenarioNavigation>
   )
 }

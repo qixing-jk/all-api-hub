@@ -72,14 +72,28 @@
       "skipped": "跳过 {{value}}",
       "total": "总计 {{value}}"
     },
-    "idleHint": "将按所选测试项目批量验证当前筛选模型。",
+    "details": "测试详情",
+    "filters": "筛选模型列表",
+    "footer": {
+      "checking": "正在检查哪些模型可以测试",
+      "checkOnStart": "开始时将检查哪些模型可以测试",
+      "failed": "{{count}} 个失败",
+      "finished": "测试完成",
+      "passed": "{{count}} 个通过",
+      "rateLimited": "网站限制了测试速度，正在按网站逐个重试。设置仍为 {{configured}}。",
+      "ready": "{{count}} 个模型可以测试",
+      "running": "已完成 {{completed}} / {{count}} 个模型",
+      "skipped": "{{count}} 个跳过",
+      "stopped": "测试已停止 · {{count}} 个未测完"
+    },
+    "idleHint": "只测试勾选项。搜索和状态筛选仅影响显示范围。",
     "messages": {
       "noApplicableProbes": "当前选择的测试项目不适用于该模型。",
       "noCompatibleRuntimeKey": "未找到兼容该模型的可用密钥。",
       "notSelected": "未选择该模型，本次批量测试已跳过。",
       "pending": "等待测试",
       "probeSummary": "已运行 {{count}} 项，通过 {{pass}}，失败 {{fail}}，不支持 {{unsupported}}",
-      "stopped": "已停止，未启动该模型测试。",
+      "stopped": "测试完成前已停止。",
       "unexpected": "测试失败"
     },
     "modelSelection": {
@@ -87,7 +101,7 @@
       "label": "执行模型",
       "noneSelected": "请至少选择一个要测试的模型。",
       "selectAll": "全选模型",
-      "selectedSummary": "已选 {{selected}} / {{total}}",
+      "selectedSummary": "已勾选 · {{selected}} / {{total}}",
       "toggle": "选择模型 {{model}}"
     },
     "probes": {
@@ -102,10 +116,20 @@
       "running": "测试中",
       "skipped": "跳过"
     },
-    "subtitle": "当前筛选 {{count}} 个模型",
-    "summary": "已完成 {{completed}} / {{count}}，通过 {{pass}}，失败 {{fail}}，跳过 {{skipped}}",
+    "subtitle": "本批数量 · {{count}}",
     "title": "批量测试模型",
-    "warning": "批量测试会按每个模型解析后的接口类型执行所选项目；不适用的项目会自动跳过。检测结果仅供参考，请以工具实际调用情况为准。"
+    "warning": "批量测试会按每个模型解析后的接口类型执行所选项目；不适用的项目会自动跳过。检测结果仅供参考，请以工具实际调用情况为准。",
+    "workbench": {
+      "deferred": "开始时检查",
+      "inapplicable": "不适用",
+      "merged": "合并重复",
+      "missing": "缺密钥",
+      "origins": "{{origins}} 个来源 × {{limit}}",
+      "pending": "正在检查",
+      "ready": "就绪",
+      "unknown": "未确认",
+      "unreadable": "密钥不可读"
+    }
   },
   "billingMode": "计费方式",
   "cacheRead": "缓存读取:",
@@ -122,12 +146,11 @@
   },
   "contextTokenRange": "上下文 {{min}}–{{max}} tokens",
   "controlPanelSections": {
-    "actions": "操作",
     "filters": "筛选"
   },
   "convertedPrice": "已换算",
   "convertedPriceTitle": "按当前汇率换算显示，原币种价格不变。",
-  "copyAllNames": "复制所有模型名称",
+  "copyAllNames": "复制名称",
   "currentUsableGroups": "当前账号可用分组",
   "description": "浏览账号与 API 凭据的模型，查看价格、能力和可用性。",
   "detailedPricing": "详细定价",
@@ -1027,6 +1050,52 @@
     "unsupportedSourceTitle": "该站点类型暂未适配模型列表"
   },
   "title": "模型列表",
+  "tools": {
+    "account": "含账号 / 报价名",
+    "checking": "正在检查密钥…",
+    "comma": "逗号分隔（去重）",
+    "concurrencyInvalid": "请输入 1–16 的整数",
+    "concurrencyWarning": "超过 6 时可能受浏览器同源连接限制，仍可开始测试。",
+    "concurrent": "同源并发数",
+    "concurrentShort": "并发",
+    "decrease": "降低并发数",
+    "deferred": "开始后检查密钥",
+    "deselect": "取消当前",
+    "duplicate": "与其他报价使用同一密钥发送相同请求，仅执行一次",
+    "eligible": "可批测 · {{value}}",
+    "exit": "退出选择",
+    "format": "复制格式",
+    "hidden": "已勾选但未显示 · {{value}}",
+    "increase": "提高并发数",
+    "invalidShort": "无效",
+    "json": "JSON 数组（去重）",
+    "lastRunProbeCalls": "上轮已发起 {{value}} 次探测",
+    "lines": "换行分隔（去重）",
+    "minimize": "最小化",
+    "outside": "筛选外已选 {{value}}",
+    "rate": "并发降至 1 重试 429",
+    "raw": "逗号分隔（保留重复）",
+    "ready": "有兼容密钥",
+    "requests": "预计探针请求 {{value}} 次，重试可能增加请求",
+    "rerunRequestLimit": "全量重跑最多发起 {{count}} 次探测（不含重试）",
+    "resume": "查看批测",
+    "retry": "重测失败",
+    "scope": "{{models}} 个模型 · {{offers}} 个报价",
+    "select": "批量选择",
+    "selected": "已选 {{value}}",
+    "shortBatch": "测",
+    "shortCopy": "复制",
+    "shortExit": "退出",
+    "shortSelect": "选择",
+    "shortSelected": "测选中",
+    "stopped": "已停止",
+    "switchSource": "不支持批量测试，请切换来源。",
+    "temporaryShort": "临时",
+    "testSelected": "批量测试已选",
+    "unknown": "预检失败，开始时重试",
+    "unsupported": "此来源不支持批测，请逐个测试或切换来源。",
+    "visible": "全选当前"
+  },
   "totalModels": "总计 {{count}} 个模型",
   "unavailableModelsHint": "额外显示已获取数据中，当前账号明确没有可用分组的模型。这些模型不受分组选择限制，但仍受其他筛选条件限制；不会额外获取全站模型。仅当前页面会话有效。",
   "unavailablePriceReasons": {
@@ -1052,6 +1121,5 @@
     "label": "测试结果",
     "none": "未选择测试结果"
   },
-  "view": "视图",
-  "viewActions": "视图与操作"
+  "view": "视图"
 }

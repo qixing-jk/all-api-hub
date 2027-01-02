@@ -66,12 +66,15 @@ export interface ControlPanelProps {
   missingPriceCount?: number
   nativeOnlyPriceCount?: number
   filteredModels: Array<
-    Pick<CalculatedModelItem, "offerPricingPlans" | "isLowestPrice"> & {
-      model: Pick<
-        CalculatedModelItem["model"],
-        "model_name" | "quotaPricing" | "publishedOffers"
-      >
-    }
+    Partial<
+      Pick<CalculatedModelItem, "source" | "sourceIdentity" | "comparisonGroup">
+    > &
+      Pick<CalculatedModelItem, "offerPricingPlans" | "isLowestPrice"> & {
+        model: Pick<
+          CalculatedModelItem["model"],
+          "model_name" | "quotaPricing" | "publishedOffers"
+        >
+      }
   >
   getFilteredResultCount?: (filters: {
     searchTerm?: string

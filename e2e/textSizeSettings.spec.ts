@@ -491,6 +491,14 @@ for (const width of [1280, 390, 320]) {
       })
     }
 
+    // The toast pauses its dismissal while hovered. Move out of it before
+    // waiting for the settings trigger underneath to be reachable.
+    await page.mouse.move(0, 0)
+    await expect(
+      page
+        .locator("#_rht_toaster")
+        .getByText("Model data loaded successfully", { exact: true }),
+    ).toBeHidden()
     await page
       .getByRole("button", { name: "Open settings search", exact: true })
       .click()

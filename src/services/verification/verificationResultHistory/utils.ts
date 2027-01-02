@@ -317,6 +317,9 @@ export function createVerificationHistorySummary(params: {
     verifiedAt,
     apiType: params.apiType,
     resolvedModelId: extractResolvedModelId(results, params.preferredModelId),
-    probes: results.map(toPersistedProbeSummary),
+    probes: results.map((result) => ({
+      ...toPersistedProbeSummary(result),
+      verifiedAt,
+    })),
   }
 }

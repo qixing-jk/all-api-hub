@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
-import { createAccountSource } from "~/features/ModelList/catalog/modelManagementSources"
+import {
+  createAccountSource,
+  createProfileSource,
+} from "~/features/ModelList/catalog/modelManagementSources"
 import {
   MODEL_GROUP_ACCESS_STATES,
   type ActiveModelGroupContext,
@@ -10,10 +13,15 @@ import {
 import type { CalculatedModelItem } from "~/features/ModelList/presentation/modelListItems"
 import {
   createBatchVerifyModelItems,
+  getBatchVerifyOrigin,
   MODEL_LIST_BATCH_VERIFY_API_TYPE_MODES,
   resolveBatchVerifyApiType,
   selectBatchVerifyRuntimeKeys,
 } from "~/features/ModelList/verification/batchVerification"
+import {
+  BATCH_PREFLIGHT_STATUSES,
+  summarizeBatchPreflight,
+} from "~/features/ModelList/verification/batchVerificationState"
 import {
   buildAccountKeyResourceRuntimeKey,
   buildAccountRuntimeKeyAccount,
@@ -23,7 +31,10 @@ import type { NewApiToken } from "~/services/apiService/newApiFamily/tokenTypes"
 import { MODEL_LIST_SOURCE_IDENTITY_KINDS } from "~/services/modelCatalog/sourceIdentity"
 import type { ModelPricing } from "~/services/modelList/pricingModel"
 import { DEFAULT_MODEL_GROUP } from "~/services/models/constants"
-import { API_TYPES } from "~/services/verification/aiApiVerification"
+import {
+  API_TYPES,
+  API_VERIFICATION_PROBE_IDS,
+} from "~/services/verification/aiApiVerification"
 import { AuthTypeEnum, SiteHealthStatus, type DisplaySiteData } from "~/types"
 import {
   buildNewApiRuntimeKey,
@@ -31,7 +42,10 @@ import {
 } from "~~/tests/test-utils/accountKeyFixtures"
 import { buildCompleteTodayStatsAvailability } from "~~/tests/test-utils/accountTodayStats"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
-import { buildNewApiToken } from "~~/tests/test-utils/factories"
+import {
+  buildApiCredentialProfile,
+  buildNewApiToken,
+} from "~~/tests/test-utils/factories"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
 const createAccountFixture = (id = "account-1"): DisplaySiteData => ({
@@ -127,6 +141,117 @@ const pickBatchVerifyCompatibleRuntimeKey = (
 ) => selectBatchVerifyRuntimeKeys(...args).defaultRuntimeKey
 
 describe("model list batch verification helpers", () => {
+  it("counts one origin and deduplicates equivalent account URLs in the request estimate", () => {
+    const source = createAccountSource(createAccountFixture())
+    const profile = createProfileSource(
+      buildApiCredentialProfile({
+        baseUrl: source.account.baseUrl + "/v1",
+      }),
+    )
+    const shared = { modelId: "gpt-4o", enableGroups: [DEFAULT_MODEL_GROUP] }
+    const items = [
+      { ...shared, key: "default", source },
+      { ...shared, key: "explicit", source },
+      { ...shared, key: "profile", source: profile },
+    ]
+    const estimate = summarizeBatchPreflight(
+      items,
+      MODEL_LIST_BATCH_VERIFY_API_TYPE_MODES.AUTO,
+      [API_VERIFICATION_PROBE_IDS.TextGeneration],
+      new Map([
+        [
+          "default",
+          {
+            status: BATCH_PREFLIGHT_STATUSES.Ready,
+            key: { id: "key", baseUrl: "" },
+          },
+        ],
+        [
+          "explicit",
+          {
+            status: BATCH_PREFLIGHT_STATUSES.Ready,
+            key: { id: "key", baseUrl: source.account.baseUrl },
+          },
+        ],
+      ]),
+    )
+    expect(estimate).toMatchObject({
+      estimate: 2,
+      requestLimit: 3,
+      originCount: 1,
+      duplicates: new Set(["explicit"]),
+      counts: { ready: 2 },
+    })
+  })
+
+  it("keeps different accounts independent when URLs are missing", () => {
+    const source = (id: string) => ({
+      source: {
+        ...DEFAULT_ACCOUNT_SOURCE,
+        account: { ...createAccountFixture(), id, baseUrl: "" },
+      },
+    })
+    expect(getBatchVerifyOrigin(source("first"), "")).not.toBe(
+      getBatchVerifyOrigin(source("second"), ""),
+    )
+  })
+
+  it("normalizes origins for independent scheduling", () => {
+    const item = createBatchVerifyModelItems([
+      createCalculatedModelItem({
+        source: {
+          ...DEFAULT_ACCOUNT_SOURCE,
+          account: {
+            ...createAccountFixture(),
+            baseUrl: "HTTPS://API.Example.invalid/v1",
+          },
+        },
+      }),
+    ])[0]!
+    expect(getBatchVerifyOrigin(item, "HTTPS://API.Example.invalid/v1")).toBe(
+      "https://api.example.invalid",
+    )
+  })
+  it.each([
+    ["unknown", [], undefined],
+    ["compatible-priced-fallback", ["vip"], { supportedGroups: ["vip"] }],
+    ["known", [], []],
+    ["known", ["vip"], ["vip"]],
+    ["published", ["vip"], ["vip"]],
+  ] as const)(
+    "freezes key recovery evidence for %s %j",
+    (accessState, groups, expected) => {
+      const [row] = createBatchVerifyModelItems([
+        createCalculatedModelItem({
+          groupContext: {
+            accessState,
+            supportedGroups: [...groups],
+            usableGroups: [...groups],
+          },
+          comparisonGroup: "vip",
+        }),
+      ])
+      expect(row?.keyRecovery).toEqual({ groups: expected })
+      expect(row?.comparisonGroup).toBe("vip")
+    },
+  )
+
+  it("keeps verification without offering disabled key actions", () => {
+    const [row] = createBatchVerifyModelItems([
+      createCalculatedModelItem({
+        source: {
+          ...DEFAULT_ACCOUNT_SOURCE,
+          capabilities: {
+            ...DEFAULT_ACCOUNT_SOURCE.capabilities,
+            supportsTokenCompatibility: false,
+          },
+        },
+      }),
+    ])
+    expect(row).toBeDefined()
+    expect(row?.keyRecovery).toBeUndefined()
+  })
+
   it("uses the selected published group when matching a batch verification key", () => {
     const source = createAccountSource({
       ...createAccountFixture(),
