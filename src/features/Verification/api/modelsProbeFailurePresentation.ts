@@ -50,6 +50,7 @@ export function getModelsProbeFailurePresentation(
   protocol: string,
   openAICompatible: boolean,
   t: TFunction<"aiApiVerification">,
+  canSwitchClientSimulation = true,
 ) {
   const status =
     typeof output.inferredHttpStatus === "number"
@@ -67,7 +68,11 @@ export function getModelsProbeFailurePresentation(
   ) {
     return {
       title: t("modelsResult.clientSimulationRejected"),
-      recovery: t("modelsResult.switchClientSimulation"),
+      recovery: t(
+        canSwitchClientSimulation
+          ? "modelsResult.switchClientSimulation"
+          : "modelsResult.checkAuthentication",
+      ),
       diagnostic: undefined,
       allowManualInput: false,
     }

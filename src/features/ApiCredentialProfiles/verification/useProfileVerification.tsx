@@ -273,6 +273,9 @@ export function useProfileVerification({
   const {
     catalogIds,
     simulatedIds,
+    simulatedIncomplete,
+    simulatedFailed,
+    hasSimulatedResult,
     modelOptions,
     incompleteCatalog,
     acceptProbeModels,
@@ -434,13 +437,30 @@ export function useProfileVerification({
       acceptResult: async (nextProbes, probeResult) => {
         if (cliRetry) return
         const modelsOutput = extractModelsProbeOutput(probeResult)
+        const usesSimulatedClient =
+          requestProfile !== API_VERIFICATION_REQUEST_PROFILES.Default
+        if (
+          probeId === API_VERIFICATION_PROBE_IDS.Models &&
+          usesSimulatedClient
+        ) {
+          acceptProbeModels(
+            modelsOutput?.modelIds ?? [],
+            modelsOutput?.incomplete ?? false,
+            true,
+            probeResult.status !== API_VERIFICATION_PROBE_STATUSES.Pass,
+          )
+        }
         if (modelsOutput) {
           const discoveredModels = modelsOutput.modelIds
-          if (probeResult.status === API_VERIFICATION_PROBE_STATUSES.Pass) {
+          if (
+            probeResult.status === API_VERIFICATION_PROBE_STATUSES.Pass &&
+            !usesSimulatedClient
+          ) {
             acceptProbeModels(
               discoveredModels,
               modelsOutput.incomplete,
-              requestProfile !== API_VERIFICATION_REQUEST_PROFILES.Default,
+              false,
+              false,
             )
           }
           const suggested = modelsOutput.suggestedModelId ?? discoveredModels[0]
@@ -645,6 +665,9 @@ export function useProfileVerification({
     setVerificationMode,
     catalogIds,
     simulatedIds,
+    simulatedIncomplete,
+    simulatedFailed,
+    hasSimulatedResult,
     modelOptions,
     incompleteCatalog,
     resetModelDiscovery,

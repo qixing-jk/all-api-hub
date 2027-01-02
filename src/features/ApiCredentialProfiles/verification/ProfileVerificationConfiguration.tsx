@@ -46,6 +46,9 @@ export function ProfileVerificationConfiguration({
     | "setRequestProfileEnhanced"
     | "catalogIds"
     | "simulatedIds"
+    | "simulatedIncomplete"
+    | "simulatedFailed"
+    | "hasSimulatedResult"
     | "modelOptions"
     | "incompleteCatalog"
     | "resetModelDiscovery"
@@ -80,6 +83,9 @@ export function ProfileVerificationConfiguration({
     setRequestProfileEnhanced,
     catalogIds,
     simulatedIds,
+    simulatedIncomplete,
+    simulatedFailed,
+    hasSimulatedResult,
     modelOptions,
     incompleteCatalog,
     resetModelDiscovery,
@@ -103,13 +109,25 @@ export function ProfileVerificationConfiguration({
   const retryModels = () => void fetchModels(apiType)
   const usesOrdinaryClient =
     requestProfile === API_VERIFICATION_REQUEST_PROFILES.Default
-  const feedbackIds = usesOrdinaryClient ? catalogIds : simulatedIds
-  const feedbackIncomplete = usesOrdinaryClient && !!incompleteCatalog
-  const feedbackLoading = usesOrdinaryClient && isFetchingModels
-  const feedbackError = usesOrdinaryClient ? fetchModelsError : null
-  const feedbackCount = usesOrdinaryClient
+  // Keep the ordinary lookup guidance visible until a simulated profile has
+  // produced IDs. Once it has, the simulated result owns the feedback and the
+  // ordinary warning cannot remain stale beside the recovered list.
+  const useCatalogFeedback = usesOrdinaryClient || !hasSimulatedResult
+  const feedbackIds = useCatalogFeedback ? catalogIds : simulatedIds
+  const feedbackIncomplete = useCatalogFeedback
+    ? !!incompleteCatalog
+    : simulatedIncomplete
+  const feedbackLoading = useCatalogFeedback && isFetchingModels
+  const feedbackError = useCatalogFeedback
+    ? fetchModelsError
+    : simulatedFailed
+      ? t("apiCredentialProfiles:verify.modelsFetchFailed")
+      : null
+  const feedbackCount = useCatalogFeedback
     ? fetchedModelCount
-    : simulatedIds.length || null
+    : simulatedFailed
+      ? null
+      : simulatedIds.length
   // A confirmed ID needs no inline warning. Let users looking for other IDs retry in the menu.
   const retryInPicker =
     feedbackIncomplete &&

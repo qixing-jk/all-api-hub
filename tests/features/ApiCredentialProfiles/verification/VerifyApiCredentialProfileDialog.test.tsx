@@ -2383,21 +2383,13 @@ describe("VerifyApiCredentialProfileDialog", () => {
       ).toBeVisible()
       await user.keyboard("{Escape}")
       expect(
-        within(picker).queryAllByTitle(/searchableSelect.fetchEmptyLabel/),
-      ).toHaveLength(incomplete ? 0 : 1)
-      expect(
-        within(picker).queryByTitle(/searchableSelect.fetchSuccess/),
+        within(picker).queryByTitle(/searchableSelect.fetchEmptyLabel/),
       ).toBeNull()
-      expect(screen.getByText(notice)).toBeVisible()
-      if (incomplete)
-        expect(screen.getByText(notice)).toHaveTextContent(
-          /requestProfiles.default/,
-        )
-      expect(screen.queryByText(/modelCheck.missing/)).toBeNull()
-      await user.click(screen.getByRole("button", { name: /modelCheck.retry/ }))
       expect(
-        await within(picker).findByTitle(/searchableSelect.fetchSuccess/),
+        within(picker).getByTitle(/searchableSelect.fetchSuccess/),
       ).toBeVisible()
+      expect(screen.queryByText(notice)).toBeNull()
+      expect(screen.queryByText(/modelCheck.missing/)).toBeNull()
       expect(picker).toHaveTextContent("model")
       expect(screen.queryByText(notice)).toBeNull()
     },

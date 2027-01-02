@@ -18,6 +18,12 @@ import { createLogger } from "~/utils/core/logger"
 const logger = createLogger("VerifyApiCredentialProfileDialog")
 
 type ModelCatalog = { ids: string[]; incomplete: boolean }
+type SimulatedCatalog = {
+  ids: string[]
+  incomplete: boolean
+  failed: boolean
+  hasResult: boolean
+}
 type ModelDiscovery = {
   catalog: ModelCatalog | null
   diagnostic: string | null
@@ -44,7 +50,13 @@ export function useProfileModelDiscovery({
 }) {
   const { t } = useTranslation(["aiApiVerification", "apiCredentialProfiles"])
   const [discovery, setDiscovery] = useState(initialDiscovery)
-  const [simulatedIds, setSimulatedIds] = useState<string[]>([])
+  const [simulatedCatalog, setSimulatedCatalog] = useState<SimulatedCatalog>({
+    ids: [],
+    incomplete: false,
+    failed: false,
+    hasResult: false,
+  })
+  const simulatedIds = simulatedCatalog.ids
   // A CLI response can offer choices but cannot settle the ordinary lookup.
   const { catalog, diagnostic } = discovery
   const catalogIds = catalog?.ids ?? []
@@ -154,24 +166,44 @@ export function useProfileModelDiscovery({
   }, [])
   const resetModelDiscovery = useCallback(() => {
     updateDiscovery(initialDiscovery)
-    setSimulatedIds([])
+    setSimulatedCatalog({
+      ids: [],
+      incomplete: false,
+      failed: false,
+      hasResult: false,
+    })
   }, [updateDiscovery])
   return {
     catalogIds,
     simulatedIds,
+    simulatedIncomplete: simulatedCatalog.incomplete,
+    simulatedFailed: simulatedCatalog.failed,
+    hasSimulatedResult: simulatedCatalog.hasResult,
     modelOptions,
     incompleteCatalog: catalog?.incomplete,
-    clearSimulatedCatalog: () => setSimulatedIds([]),
+    clearSimulatedCatalog: () =>
+      setSimulatedCatalog({
+        ids: [],
+        incomplete: false,
+        failed: false,
+        hasResult: false,
+      }),
     acceptProbeModels: (
       ids: string[],
       incomplete: boolean,
       simulated: boolean,
+      failed: boolean,
     ) => {
-      if (!ids.length) return
       if (simulated) {
-        setSimulatedIds(ids)
+        setSimulatedCatalog((current) => ({
+          ids: ids.length ? ids : current.ids,
+          incomplete,
+          failed: failed || ids.length === 0,
+          hasResult: ids.length > 0 || (failed && current.ids.length > 0),
+        }))
         return
       }
+      if (!ids.length) return
       const current = discoveryRef.current
       // A partial probe may seed an empty picker, never replace existing choices.
       if (
@@ -198,7 +230,12 @@ export function useProfileModelDiscovery({
     fetchedModelCount:
       isFetchingModels || fetchModelsError || catalog?.incomplete
         ? null
-        : (catalog?.ids.length ?? null),
+        : (catalog?.ids.length ??
+          (simulatedCatalog.hasResult &&
+          !simulatedCatalog.failed &&
+          !simulatedCatalog.incomplete
+            ? simulatedIds.length
+            : null)),
     fetchModels,
     cancelModelDiscovery,
     resetModelDiscovery,

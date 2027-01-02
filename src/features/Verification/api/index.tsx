@@ -309,6 +309,7 @@ export function VerifyApiDialog(props: VerifyApiDialogProps) {
                   previousTargetError={probe.previousTargetError}
                   isRunning={probe.isRunning}
                   controller={tools}
+                  canSwitchClientSimulation={controller.supportsRequestProfile}
                   probeId={probe.definition.id}
                   result={result}
                   summary={resultSummary}
