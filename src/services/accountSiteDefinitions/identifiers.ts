@@ -262,6 +262,11 @@ export function isCanonicalNovitaUrl(value: string): boolean {
  * accepts the console session. Verified 2026-10-28 on https://gptgod.online.
  */
 export const GPTGOD_HOSTNAMES = ["gptgod.online"] as const
+/** GPT-GOD's current console alias is recognized for type detection only. */
+export const GPTGOD_DETECTION_HOSTNAMES = [
+  ...GPTGOD_HOSTNAMES,
+  "gptgod.chat",
+] as const
 export const GPTGOD_DISPLAY_NAME = "GPT-GOD"
 export const GPTGOD_WEB_ORIGIN = "https://gptgod.online"
 export const GPTGOD_INFERENCE_ORIGIN = "https://api.gptgod.online"

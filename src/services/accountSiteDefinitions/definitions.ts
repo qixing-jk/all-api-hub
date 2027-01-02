@@ -124,6 +124,7 @@ import {
   FREEMODEL_OPENAI_BASE_URL,
   FREEMODEL_WEB_ORIGIN,
   GPTGOD_API_BASE_URL,
+  GPTGOD_DETECTION_HOSTNAMES,
   GPTGOD_DISPLAY_NAME,
   GPTGOD_HOSTNAMES,
   GPTGOD_INFERENCE_ORIGIN,
@@ -2101,7 +2102,7 @@ const ACCOUNT_SITE_DEFINITIONS = [
     adapterFamily: ACCOUNT_SITE_ADAPTER_FAMILIES.GptGod,
     onboarding: {
       displayName: GPTGOD_DISPLAY_NAME,
-      detection: { hostnames: GPTGOD_HOSTNAMES },
+      detection: { hostnames: GPTGOD_DETECTION_HOSTNAMES },
       routes: {
         // The credits center hosts the check-in, redeem and model-price tabs;
         // top-ups, invite rebates and usage analytics live on the same page.
