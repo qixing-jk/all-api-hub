@@ -293,6 +293,51 @@ const captureManagedError = async (promise: Promise<unknown>) => {
 }
 
 describe("defineNativeResourceKind", () => {
+  it("exposes outcome-only creation only for an opted-in provider and supported input", async () => {
+    expect(
+      (await createHarness().registration.open()).createImportOutcome,
+    ).toBeUndefined()
+    const result = succeeded(
+      undefined,
+      MANAGED_SITE_MUTATION_EFFECT_KINDS.ResourceCreated,
+    )
+    const submit = vi.fn(async () => result)
+    const { registration, definition } = createHarness({
+      createImportOutcome: { supports: (seed) => !seed.credentials, submit },
+    })
+    const workspace = await registration.open()
+    expect(workspace.createImportOutcome!.supports(importSeed)).toBe(true)
+    expect(await workspace.createImportOutcome!.submit(importSeed)).toBe(result)
+    expect(submit).toHaveBeenCalledWith(
+      { scope: "scope-a" },
+      importSeed,
+      undefined,
+    )
+    await expect(
+      workspace.createImportOutcome!.submit({
+        ...importSeed,
+        credentials: ["first", "second"],
+      }),
+    ).rejects.toMatchObject({ failure: { code: "validation_failed" } })
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(definition.list).not.toHaveBeenCalled()
+    expect(definition.get).not.toHaveBeenCalled()
+  })
+
+  it("preserves the create capability gate for outcome-only submission", async () => {
+    const submit = vi.fn(async () =>
+      succeeded(undefined, MANAGED_SITE_MUTATION_EFFECT_KINDS.ResourceCreated),
+    )
+    const { registration } = createHarness({
+      capabilities: { canCreate: false },
+      createImportOutcome: { supports: () => true, submit },
+    })
+    await expect(
+      (await registration.open()).createImportOutcome!.submit(importSeed),
+    ).rejects.toMatchObject({ failure: { code: "validation_failed" } })
+    expect(submit).not.toHaveBeenCalled()
+  })
+
   it("rejects unsupported multi-key seeds during validation and editor opening", async () => {
     const { registration, definition } = createHarness({
       createSeedBindings: [
@@ -1706,11 +1751,9 @@ describe("defineNativeResourceKind", () => {
 
   it("preserves raw diagnostic identity for the private failure mapper", async () => {
     const rawCause = new Error("provider rejected the request")
-    const mapFailure = vi.fn(
-      (_error: unknown): ResourceFailure => ({
-        code: MANAGED_RESOURCE_FAILURE_CODES.PermissionDenied,
-      }),
-    )
+    const mapFailure = vi.fn((_error: unknown): ResourceFailure => ({
+      code: MANAGED_RESOURCE_FAILURE_CODES.PermissionDenied,
+    }))
     const create = vi.fn(
       async () =>
         ({

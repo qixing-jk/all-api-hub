@@ -202,6 +202,14 @@ export interface ResourceEditor {
 }
 
 export interface ManagedResourceWorkspace {
+  /** Provider-confirmed creation for import consumers that do not need resource identity. */
+  readonly createImportOutcome?: {
+    supports(seed: ManagedChannelImportCreateSeed): boolean
+    submit(
+      seed: ManagedChannelImportCreateSeed,
+      options?: ResourceOperationOptions,
+    ): Promise<ManagedSiteMutationResult<void>>
+  }
   /** Imported credentials may use the source's auth form instead of its stored value. */
   readonly cleanupKeyComparison?: "source"
   /** Opt in only when every native cleanup request bounds queue admission and transport. */

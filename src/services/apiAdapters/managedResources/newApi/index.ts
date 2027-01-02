@@ -4,6 +4,7 @@ import {
   MANAGED_RESOURCE_FAILURE_CODES,
   MANAGED_RESOURCE_FAILURE_RECOVERY_HINTS,
   ManagedResourceError,
+  type ManagedChannelImportCreateSeed,
   type ResourceFailure,
   type ResourceListQuery,
   type ResourceOperationOptions,
@@ -33,6 +34,7 @@ import {
   throwIfNewApiResourceOperationAborted,
 } from "~/services/apiAdapters/managedResources/newApi/resourceUtils"
 import { rethrowNewApiFamilyChannelReadError } from "~/services/apiAdapters/managedResources/newApiFamily/channelErrors"
+import { throwIfImportCancelled } from "~/services/apiAdapters/managedResources/shared/importCancellation"
 import { newApiManagedSiteCapabilities } from "~/services/apiAdapters/managedSites/newApi"
 import {
   API_ERROR_CODES,
@@ -42,7 +44,9 @@ import {
 import { resolveManagedSiteRuntimeConfigForType } from "~/services/managedSites/configuration/runtimeConfig"
 import { createManagedChannelResourceRef } from "~/services/managedSites/managedResourceIdentity"
 import { type ManagedSiteMutationResult } from "~/services/managedSites/mutations/contracts"
+import { buildChannelPayload } from "~/services/managedSites/providers/newApi"
 import { NewApiChannelKeyRequirementError } from "~/services/managedSites/providers/newApi/newApiSessionContracts"
+import { hasUsableManagedSiteChannelKey } from "~/services/managedSites/utils/channelKeys"
 import { userPreferences } from "~/services/preferences/userPreferences"
 import { withProtectionBypassUserCommand } from "~/services/protectionBypass/client"
 import {
@@ -55,6 +59,10 @@ import type { NewApiChannelCommand } from "~/types/newApiChannelEditor"
 import { normalizeList } from "~/utils/core/string"
 
 type NewApiNativeResourceOperations = {
+  createImportOutcome(
+    draft: NewApiChannelCommand,
+    options?: ResourceOperationOptions,
+  ): Promise<ManagedSiteMutationResult<void>>
   deleteKey(
     locator: number,
     keyIndex: number,
@@ -225,6 +233,8 @@ export async function openNewApiNativeResourceOperations(): Promise<NewApiNative
     loadSecret: (locator, options) =>
       loadNativeSecret(nativeConfig, locator, options),
     create: (draft, options) => createChannel(nativeConfig, draft, options),
+    createImportOutcome: (draft, options) =>
+      channels.create(nativeConfig.config, buildChannelPayload(draft), options),
     update: (detail, command, options) =>
       updateChannel(nativeConfig, detail, command, options),
     delete: (locator, options) =>
@@ -271,6 +281,39 @@ const newApiNativeDefinition = {
   createSeedBindings: [
     { ...newApiImportSeedBinding, supportsMultipleCredentials: () => true },
   ],
+  // AddChannel reports success after BatchInsertChannels commits. Keep the same
+  // mutation classifier as identity creation, including legacy success envelopes.
+  // https://github.com/QuantumNous/new-api/blob/a5fc85fc8e988be57fe62c651badc038fbb7a56c/controller/channel.go#L866-L897
+  // https://github.com/QuantumNous/new-api/blob/e8afc25c7176921b839cdd60d3c20d4a9169877a/controller/channel.go#L620-L630
+  createImportOutcome: {
+    supports: (seed: ManagedChannelImportCreateSeed) =>
+      !seed.credentials &&
+      hasUsableManagedSiteChannelKey(seed.credential) &&
+      !/[\r\n]/.test(seed.credential) &&
+      !seed.credential.trimStart().startsWith("["),
+    submit: async (
+      operations: NewApiNativeResourceOperations,
+      seed: ManagedChannelImportCreateSeed,
+      options?: ResourceOperationOptions,
+    ) => {
+      const editor = await createNewApiCreateEditor(operations, options)
+      throwIfImportCancelled(options)
+      const values = {
+        ...editor.initialValues,
+        ...newApiImportSeedBinding.project(seed),
+      }
+      const validation = editor.validate(values)
+      if (!validation.valid)
+        throw new ManagedResourceError({
+          code: MANAGED_RESOURCE_FAILURE_CODES.ValidationFailed,
+          fieldIssues: validation.issues,
+        })
+      return operations.createImportOutcome(
+        editor.buildCommand(values),
+        options,
+      )
+    },
+  },
   capabilities: {
     canSearch: true,
     canCreate: true,

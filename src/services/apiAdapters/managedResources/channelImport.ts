@@ -29,6 +29,10 @@ interface NativeManagedChannelImportEditor {
 }
 
 interface NativeManagedChannelImportSession {
+  submitOutcome?(
+    draft: ManagedSiteChannelDraft,
+    options?: ResourceOperationOptions,
+  ): Promise<ManagedSiteMutationResult<unknown>>
   append?(
     ref: ManagedResourceRef,
     draft: ManagedSiteChannelDraft,
@@ -177,10 +181,41 @@ export async function openNativeManagedChannelImportSession(
     }
   }
 
+  const submit: NativeManagedChannelImportSession["submit"] = async (
+    draft,
+    submitOptions,
+  ) => {
+    const prepared = await openEditor(draft, submitOptions).catch((error) => {
+      throwIfImportCancelled(submitOptions)
+      throw error
+    })
+    submitOptions?.signal?.throwIfAborted()
+    throwIfImportCancelled(submitOptions)
+    return await prepared.editor.submit(
+      prepared.editor.initialValues,
+      submitOptions,
+    )
+  }
+
   return {
     siteType,
     kind,
     openEditor,
+    ...(workspace.createImportOutcome
+      ? {
+          submitOutcome: async (
+            draft: ManagedSiteChannelDraft,
+            submitOptions?: ResourceOperationOptions,
+          ) => {
+            const seed = createManagedChannelImportSeed(draft)
+            if (!workspace.createImportOutcome!.supports(seed))
+              return submit(draft, submitOptions)
+            submitOptions?.signal?.throwIfAborted()
+            throwIfImportCancelled(submitOptions)
+            return workspace.createImportOutcome!.submit(seed, submitOptions)
+          },
+        }
+      : {}),
     ...(workspace.appendImportCredentials
       ? {
           append: (
@@ -200,17 +235,6 @@ export async function openNativeManagedChannelImportSession(
     reconcile: async (reconcileOptions) => {
       await workspace.list(undefined, reconcileOptions)
     },
-    submit: async (draft, submitOptions) => {
-      const prepared = await openEditor(draft, submitOptions).catch((error) => {
-        throwIfImportCancelled(submitOptions)
-        throw error
-      })
-      submitOptions?.signal?.throwIfAborted()
-      throwIfImportCancelled(submitOptions)
-      return await prepared.editor.submit(
-        prepared.editor.initialValues,
-        submitOptions,
-      )
-    },
+    submit,
   }
 }

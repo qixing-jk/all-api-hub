@@ -1,5 +1,5 @@
 import fs from "node:fs/promises"
-import type { BrowserContext, Locator, Page } from "@playwright/test"
+import type { BrowserContext, Locator, Page, Worker } from "@playwright/test"
 
 import { OPTIONS_PAGE_PATH, POPUP_PAGE_PATH } from "~/constants/extensionPages"
 import { ChannelType } from "~/constants/newApi"
@@ -182,7 +182,18 @@ async function installBatchGateway(
     }
     throw new Error("Unexpected gateway request " + path)
   })
-  return writes
+  // This is the fixture's persisted gateway manifest, also returned by its list endpoint.
+  return { writes, readChannels: () => [...channels] }
+}
+
+async function readStoredApiCredentialProfiles(worker: Worker) {
+  const raw = await getPlasmoStorageRawValue<string>(
+    worker,
+    STORAGE_KEYS.API_CREDENTIAL_PROFILES,
+  )
+  return JSON.parse(raw) as {
+    profiles: Array<{ id: string; apiKey: string }>
+  }
 }
 
 test("batch imports selected credentials across endpoints and retries only failed writes", async ({
@@ -228,7 +239,7 @@ test("batch imports selected credentials across endpoints and retries only faile
     })
   }
   const { promise: pending, resolve: resumeWrites } = createDeferred<void>()
-  const writes = await installBatchGateway(
+  const { writes } = await installBatchGateway(
     context,
     rejectFirstBackupWrite(pending),
   )
@@ -378,7 +389,10 @@ test("switches from a missing target to a configured gateway popup and recovers 
     baseUrl,
     modelId: "gpt-4o-mini",
   })
-  const writes = await installBatchGateway(context, rejectFirstBackupWrite())
+  const { writes } = await installBatchGateway(
+    context,
+    rejectFirstBackupWrite(),
+  )
   await openProfilesPopup(page, extensionId)
   await page.getByRole("checkbox", { name: /credentials selected/ }).check()
   const capture = async (id: string, ready: Locator) =>
@@ -494,7 +508,7 @@ test("invalidates credential batch confirmation when another context deletes and
     baseUrl,
     modelId: "gpt-4o-mini",
   })
-  const writes = await installBatchGateway(context)
+  const { writes } = await installBatchGateway(context)
   await openProfilesPage(page, extensionId)
   await page.getByRole("checkbox", { name: /credentials selected/ }).check()
   const open = page.getByRole("button", { name: /Batch import to New API/ })
@@ -546,7 +560,7 @@ test("drops a queued credential write when its key rotates during another create
 }) => {
   const worker = await getServiceWorker(context)
   const baseUrl = "https://team.example.invalid"
-  const profiles = ["First", "Second"].map((name) =>
+  const profiles = ["First", "Second", "Third", "Fourth", "Fifth"].map((name) =>
     createStoredApiCredentialProfile({
       id: name,
       name,
@@ -564,10 +578,13 @@ test("drops a queued credential write when its key rotates during another create
     modelId: "gpt-4o-mini",
   })
   const { promise: pending, resolve: release } = createDeferred<void>()
-  const writes = await installBatchGateway(context, async () => {
-    await pending
-    return false
-  })
+  const { writes, readChannels } = await installBatchGateway(
+    context,
+    async () => {
+      await pending
+      return false
+    },
+  )
   await openProfilesPage(page, extensionId)
   const dialog = batchImportDialog(page)
   const submit = async (count: number) => {
@@ -582,31 +599,154 @@ test("drops a queued credential write when its key rotates during another create
       .click()
   }
   await page.getByRole("checkbox", { name: /credentials selected/ }).check()
-  await submit(2)
+  await submit(5)
+  let queuedProfile = profiles[0]!
   try {
-    await expect.poll(() => writes.length).toBe(1)
-    const firstKey = writes[0]!.key
+    await expect.poll(() => writes.length).toBe(4)
+    queuedProfile = profiles.find(
+      (profile) => !writes.some(({ key }) => key === profile.apiKey),
+    )!
     await seedApiCredentialProfiles(
       worker,
       profiles.map((profile) =>
-        profile.apiKey === firstKey
-          ? profile
-          : { ...profile, apiKey: "sk-rotated" },
+        profile.id === queuedProfile.id
+          ? { ...profile, apiKey: "sk-rotated" }
+          : profile,
       ),
     )
-    await expect(dialog).toHaveCount(0)
+    expect(writes.map(({ key }) => key)).not.toContain(queuedProfile.apiKey)
   } finally {
     release()
   }
 
-  // A fresh import through the same attribution queue drains any older work.
+  await expect.poll(() => writes.length).toBe(4)
+  // A fresh import uses the rotated credential after the queued write is dropped.
   await page.getByRole("button", { name: "Clear selection" }).click()
-  const first = profiles.find((profile) => profile.apiKey === writes[0]!.key)!
-  const rotated = profiles.find((profile) => profile.id !== first.id)!
+  const rotated = queuedProfile
   await page.getByRole("checkbox", { name: "Select " + rotated.name }).check()
   await submit(1)
   await expect(dialog).toContainText("1 imported, 0 failed")
-  expect(writes.map(({ key }) => key)).toEqual([first.apiKey, "sk-rotated"])
+  expect(writes.map(({ key }) => key)).toHaveLength(5)
+  expect(writes.map(({ key }) => key)).toContain("sk-rotated")
+  expect(writes.map(({ key }) => key)).not.toContain(queuedProfile.apiKey)
+  expect(
+    readChannels()
+      .map(({ key }) => key)
+      .sort(),
+  ).toEqual(
+    [
+      "sk-rotated",
+      ...profiles
+        .filter((profile) => profile.id !== queuedProfile.id)
+        .map((profile) => profile.apiKey),
+    ].sort(),
+  )
+
+  const storedProfileConfig = await readStoredApiCredentialProfiles(worker)
+  expect(
+    storedProfileConfig.profiles.find(({ id }) => id === queuedProfile.id),
+  ).toMatchObject({ apiKey: "sk-rotated" })
+})
+
+test("keeps a dispatched create in the final list after rotation and uses the new key in a fresh batch", async ({
+  context,
+  extensionId,
+  page,
+}) => {
+  const worker = await getServiceWorker(context)
+  const baseUrl = "https://team.example.invalid"
+  const profiles = ["First", "Second", "Third", "Fourth", "Fifth"].map((name) =>
+    createStoredApiCredentialProfile({
+      id: name,
+      name,
+      baseUrl,
+      apiKey: "sk-" + name,
+    }),
+  )
+  await seedUserPreferences(worker, {
+    managedSiteType: SITE_TYPES.NEW_API,
+    newApi: BATCH_GATEWAY,
+  })
+  await seedApiCredentialProfiles(worker, profiles)
+  await installOpenAiCompatibleModelsRoute(context, {
+    baseUrl,
+    modelId: "gpt-4o-mini",
+  })
+
+  const gates = new Map(
+    profiles.map((profile) => [profile.apiKey, createDeferred<void>()]),
+  )
+  const { writes, readChannels } = await installBatchGateway(
+    context,
+    async (key) => {
+      await gates.get(key)?.promise
+      return false
+    },
+  )
+  await openProfilesPage(page, extensionId)
+  const dialog = batchImportDialog(page)
+  const submit = async (count: number) => {
+    await page.getByRole("button", { name: /Batch import to New API/ }).click()
+    await dialog.getByRole("checkbox", { name: /selected$/ }).check()
+    await expect(dialog).toContainText(`${count}/${count} selected`)
+    await dialog.getByRole("button", { name: "Start import" }).click()
+    await page
+      .getByRole("dialog", { name: "Import selected keys" })
+      .getByRole("button", { name: "Start import" })
+      .click()
+  }
+
+  await page.getByRole("checkbox", { name: /credentials selected/ }).check()
+  await submit(5)
+  await expect.poll(() => writes.length).toBe(4)
+  gates.get(writes[0]!.key)!.resolve()
+  await expect.poll(() => writes.length).toBe(5)
+  const dispatchedProfile = profiles.find(
+    (profile) => profile.apiKey === writes[4]!.key,
+  )!
+  await seedApiCredentialProfiles(
+    worker,
+    profiles.map((profile) =>
+      profile.id === dispatchedProfile.id
+        ? { ...profile, apiKey: "sk-rotated" }
+        : profile,
+    ),
+  )
+  for (const gate of gates.values()) gate.resolve()
+
+  // Rotation closes the stale batch dialog, so verify dispatched effects from the gateway list.
+  await expect.poll(() => readChannels().length).toBe(5)
+  expect(writes).toHaveLength(5)
+  expect(
+    writes.filter(({ key }) => key === dispatchedProfile.apiKey),
+  ).toHaveLength(1)
+  expect(
+    readChannels()
+      .map(({ key }) => key)
+      .sort(),
+  ).toEqual(profiles.map(({ apiKey }) => apiKey).sort())
+  const storedProfileConfig = await readStoredApiCredentialProfiles(worker)
+  expect(
+    storedProfileConfig.profiles.find(({ id }) => id === dispatchedProfile.id),
+  ).toMatchObject({ apiKey: "sk-rotated" })
+
+  await page.getByRole("button", { name: "Clear selection" }).click()
+  await page
+    .getByRole("checkbox", { name: "Select " + dispatchedProfile.name })
+    .check()
+  await submit(1)
+  await expect(dialog).toContainText("1 imported, 0 failed")
+  expect(writes).toHaveLength(6)
+  expect(writes.filter(({ key }) => key === "sk-rotated")).toHaveLength(1)
+  expect(
+    readChannels()
+      .map(({ key }) => key)
+      .sort(),
+  ).toEqual([...profiles.map(({ apiKey }) => apiKey), "sk-rotated"].sort())
+  const finalProfileConfig = await readStoredApiCredentialProfiles(worker)
+  expect(
+    finalProfileConfig.profiles.find(({ id }) => id === dispatchedProfile.id),
+  ).toMatchObject({ apiKey: "sk-rotated" })
 })
 
 test("creates an API credential profile from the options page and persists it", async ({

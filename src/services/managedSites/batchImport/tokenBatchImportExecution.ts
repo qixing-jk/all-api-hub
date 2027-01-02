@@ -215,10 +215,15 @@ export async function executeManagedSiteTokenBatchExport(params: {
           ...writeOptions,
         )
       } else {
-        mutation = await nativeImportSessionResult.session.submit(
-          item.draft,
-          ...writeOptions,
-        )
+        const session = nativeImportSessionResult.session
+        const submit =
+          (params.mode ?? IMPORT_MODES.INDEPENDENT) ===
+            IMPORT_MODES.INDEPENDENT &&
+          item.itemIds.length === 1 &&
+          session.submitOutcome
+            ? session.submitOutcome
+            : session.submit
+        mutation = await submit(item.draft, ...writeOptions)
       }
     } catch (error) {
       if (error instanceof ImportCancelledBeforeDispatch) return skipped()
