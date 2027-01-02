@@ -86,7 +86,6 @@ export function ProfileVerificationConfiguration({
     simulatedIncomplete,
     simulatedFailed,
     hasSimulatedResult,
-    modelOptions,
     incompleteCatalog,
     resetModelDiscovery,
     isFetchingModels,
