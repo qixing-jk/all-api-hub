@@ -80,9 +80,13 @@ function mockHistory(
     if (type === messages.RecordBaseUrlHistory) {
       const raw = (data as { baseUrl: string }).baseUrl
       const normalized = raw.replace(/\/v1(?:\/.*)?$/i, "")
-      // Recording another address must retain history, as recordUse does.
+      const existing = suggestions.find((item) => item.baseUrl === normalized)
       suggestions = [
-        { baseUrl: normalized, lastUsedAt: 2, useCount: 1 },
+        {
+          baseUrl: normalized,
+          lastUsedAt: Date.now(),
+          useCount: (existing?.useCount ?? 0) + 1,
+        },
         ...suggestions.filter((item) => item.baseUrl !== normalized),
       ]
     }
@@ -148,6 +152,7 @@ describe("web API check history preselection", () => {
         { timeout: 3000 },
       )
       await close(user)
+      vi.mocked(sendWebAiApiCheckMessage).mockClear()
       await reopenModal({
         ...opening,
         sourceText: [
@@ -172,7 +177,7 @@ describe("web API check history preselection", () => {
           getApiCheckMessageCalls(messages.RecordBaseUrlHistory).map(
             ([, data]) => (data as { baseUrl: string }).baseUrl,
           ),
-        ).toEqual([b, a])
+        ).toEqual([a])
       }
       const history = () => confirmHistory(user, b)
       const candidate = () => user.click(screen.getByTitle(b))
