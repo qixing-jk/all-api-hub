@@ -491,6 +491,7 @@ test("does not show a complete native inventory count when loading fails during 
   for (const label of ["全部", "已启用", "已停用", "已过期", "未知"]) {
     const chip = statusChips.getByRole("button", { name: label, exact: true })
     await expect(chip).toHaveAttribute("aria-label", label)
+    await expect(chip).toHaveText(label)
   }
 })
 
@@ -556,5 +557,6 @@ test("does not show complete status counts after a partial native workspace inve
     const chip = statusChips.getByRole("button", { name: label, exact: true })
     await expect(chip).toBeEnabled()
     await expect(chip).toHaveAttribute("aria-label", label)
+    await expect(chip).toHaveText(label)
   }
 })
