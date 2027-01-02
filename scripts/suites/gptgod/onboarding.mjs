@@ -10,7 +10,6 @@ import {
 } from "../../../src/features/AccountManagement/testIds.ts"
 import {
   GPTGOD_DISPLAY_NAME,
-  GPTGOD_WEB_ORIGIN as origin,
   SITE_TYPES,
 } from "../../../src/services/accountSiteDefinitions/identifiers.ts"
 import { getAccounts, withUiCreatedAccount } from "../../cdp/sandbox.mjs"
@@ -24,7 +23,11 @@ import {
   closeAccountDraft,
   openAccountAddDialog,
 } from "../../flows/auto-detect.mjs"
-import { assertGptGodIdentity, withGptGodPage } from "./resources.mjs"
+import {
+  assertGptGodIdentity,
+  getGptGodTestConsoleOrigin,
+  withGptGodPage,
+} from "./resources.mjs"
 
 /**
  * Live onboarding acceptance for GPT-GOD.
@@ -66,6 +69,7 @@ async function openOptions(options, route = "options.html#account") {
  * of the expectation it is checked against.
  */
 async function readNativeIdentity(options) {
+  const origin = getGptGodTestConsoleOrigin()
   const page = await options.context.newPage()
   return withGptGodPage(page, async () => {
     await page.goto(`${origin}/keys`, {
@@ -101,62 +105,92 @@ async function readNativeIdentity(options) {
 }
 
 /** Detection through the session Cookie, asserting the intended outcome. */
-async function detectDraft({ page, context, identity, capture }) {
-  // GPT-GOD's content-session extractor runs on a `gptgod.online` page, so the
+async function detectDraft({ page, context, identity, capture, evidenceDir }) {
+  const origin = getGptGodTestConsoleOrigin()
+  const events = []
+  const record = (event) => events.push({ event, at: new Date().toISOString() })
+  // GPT-GOD's content-session extractor runs on the selected console page, so the
   // ordinary flow needs the console open in this browser, like a real user.
   const consolePage = await context.newPage()
-  return withGptGodPage(consolePage, async () => {
-    await consolePage.goto(`${origin}/keys`, {
-      waitUntil: "domcontentloaded",
-      timeout: 60_000,
-    })
-    const dialog = await openAccountAddDialog({ page, targetUrl: origin })
-    // Cookie reads need the optional permission; grant it the way the banner does.
-    const grant = dialog.getByTestId(accounts.cookiePermissionGrantButton)
-    await grant
-      .waitFor({ state: "visible", timeout: 8_000 })
-      .then(() => grant.click())
-      .catch(() => {})
-    await expect(dialog.getByTestId(accounts.authTypeTrigger)).toHaveAttribute(
-      "data-auth-type",
-      "cookie",
-    )
-    // The grant applies asynchronously; retry detection once when the first
-    // attempt raced it and surfaced an error.
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      await dialog.getByTestId(accounts.autoDetectButton).click()
-      const error = dialog.getByTestId(accounts.autoDetectErrorMessage)
-      try {
-        await expect(error).toBeVisible({ timeout: 30_000 })
-        await expect(dialog.getByTestId(accounts.autoDetectButton)).toBeEnabled(
-          {
+  try {
+    return await withGptGodPage(consolePage, async () => {
+      await consolePage.goto(`${origin}/keys`, {
+        waitUntil: "domcontentloaded",
+        timeout: 60_000,
+      })
+      const dialog = await openAccountAddDialog({
+        page,
+        targetUrl: `${origin}/profile/profile`,
+      })
+      await capture("00-account-add", dialog)
+      record("draft-opened")
+      // Cookie reads need the optional permission; grant it the way the banner does.
+      const grant = dialog.getByTestId(accounts.cookiePermissionGrantButton)
+      await grant
+        .waitFor({ state: "visible", timeout: 8_000 })
+        .then(async () => {
+          await grant.click()
+          record("cookie-permission-grant-clicked")
+        })
+        .catch(() => {})
+      // The grant applies asynchronously; retry detection once when the first
+      // attempt raced it and surfaced an error.
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        await dialog.getByTestId(accounts.autoDetectButton).click()
+        record("auto-detect-clicked")
+        const error = dialog.getByTestId(accounts.autoDetectErrorMessage)
+        try {
+          await expect(error).toBeVisible({ timeout: 30_000 })
+          record("confirmation-error-visible")
+          await expect(
+            dialog.getByTestId(accounts.autoDetectButton),
+          ).toBeEnabled({
             timeout: 30_000,
-          },
-        )
-        continue
-      } catch {
-        // No visible error: detection proceeded.
+          })
+          continue
+        } catch {
+          // No visible error: detection proceeded.
+        }
+        break
       }
-      break
-    }
-    await assertAccountDetectionOutcome({
-      page,
-      expectedType: EXPECTED_SITE_TYPE,
-      // A Cookie-only site renders no access-token field; the session is the
-      // credential, so it must not be expected as an empty token input.
-      fields: {
-        siteUrlInput: origin,
-        siteNameInput: GPTGOD_DISPLAY_NAME,
-        userIdInput: identity.userId,
-      },
-      saveState: "enabled",
-      guidance: undefined,
-      timeoutMs: 90_000,
+      await capture("01-detection-outcome", dialog, {
+        mask: [
+          dialog.getByTestId(accounts.usernameInput),
+          dialog.getByTestId(accounts.userIdInput),
+        ],
+      })
+      if (await dialog.getByTestId(accounts.autoDetectErrorMessage).isVisible())
+        throw new Error(
+          await dialog.getByTestId(accounts.autoDetectErrorMessage).innerText(),
+        )
+      await expect(
+        dialog.getByTestId(accounts.authTypeTrigger),
+      ).toHaveAttribute("data-auth-type", "cookie")
+      await assertAccountDetectionOutcome({
+        page,
+        expectedType: EXPECTED_SITE_TYPE,
+        // A Cookie-only site renders no access-token field; the session is the
+        // credential, so it must not be expected as an empty token input.
+        fields: {
+          siteUrlInput: origin,
+          siteNameInput: GPTGOD_DISPLAY_NAME,
+          userIdInput: identity.userId,
+        },
+        saveState: "enabled",
+        guidance: undefined,
+        timeoutMs: 90_000,
+      })
+      await expect(dialog.getByTestId(accounts.accessTokenInput)).toHaveCount(0)
+      await capture("01-detected-draft", dialog)
+      record("signed-in-identity-confirmed")
+      return dialog
     })
-    await expect(dialog.getByTestId(accounts.accessTokenInput)).toHaveCount(0)
-    await capture("01-detected-draft", dialog)
-    return dialog
-  })
+  } finally {
+    await fs.writeFile(
+      path.join(evidenceDir, "detection-events.json"),
+      JSON.stringify({ origin, events }, null, 2),
+    )
+  }
 }
 
 /** Existing GPT-GOD account ids, so a run can prove what it did and did not save. */
@@ -169,18 +203,25 @@ async function savedGptGodAccounts(serviceWorker) {
 
 /** Detection and the resulting draft only; no account is saved. */
 export async function runGptGodDetection(options) {
+  const origin = getGptGodTestConsoleOrigin()
   const draftSaved = await savedGptGodAccounts(options.serviceWorker)
   const identity = await readNativeIdentity(options)
   if (!identity)
     return {
       skipped: true,
-      reason:
-        "missing_authenticated_console_session; sign in to gptgod.online in this profile or authorize a session transfer",
+      reason: `missing_authenticated_console_session; sign in to ${origin} in this profile or authorize a session transfer`,
     }
   const page = await openOptions(options)
   const capture = createUiCapture({
     page,
     directory: options.evidenceDir,
+    mask: [
+      page.getByText(identity.userId, { exact: true }),
+      page.getByText(identity.email, { exact: true }),
+      page.getByTestId(accounts.usernameInput),
+      page.getByTestId(accounts.userIdInput),
+      page.locator("#account-session-cookie"),
+    ],
     fallbackToPage: true,
   })
   return withGptGodPage(page, async () => {
@@ -189,6 +230,7 @@ export async function runGptGodDetection(options) {
       context: options.context,
       identity,
       capture,
+      evidenceDir: options.evidenceDir,
     })
     await expect(dialog.getByTestId(accounts.siteNameInput)).toHaveValue(
       GPTGOD_DISPLAY_NAME,
@@ -208,17 +250,24 @@ export async function runGptGodDetection(options) {
  * The Cookie credential class and identity are asserted at every boundary.
  */
 export async function runGptGodOnboarding(options) {
+  const origin = getGptGodTestConsoleOrigin()
   const identity = await readNativeIdentity(options)
   if (!identity)
     return {
       skipped: true,
-      reason:
-        "missing_authenticated_console_session; sign in to gptgod.online in this profile or authorize a session transfer",
+      reason: `missing_authenticated_console_session; sign in to ${origin} in this profile or authorize a session transfer`,
     }
   const page = await openOptions(options)
   const capture = createUiCapture({
     page,
     directory: options.evidenceDir,
+    mask: [
+      page.getByText(identity.userId, { exact: true }),
+      page.getByText(identity.email, { exact: true }),
+      page.getByTestId(accounts.usernameInput),
+      page.getByTestId(accounts.userIdInput),
+      page.locator("#account-session-cookie"),
+    ],
     fallbackToPage: true,
   })
   let accountName
@@ -233,6 +282,7 @@ export async function runGptGodOnboarding(options) {
           context: options.context,
           identity,
           capture,
+          evidenceDir: options.evidenceDir,
         })
         await withUiCreatedAccount(
           options.serviceWorker,
@@ -265,6 +315,7 @@ export async function runGptGodOnboarding(options) {
           async (saved) => {
             savedId = saved.id
             assert.equal(saved.site_type, EXPECTED_SITE_TYPE)
+            assert.equal(saved.site_url, origin)
             assert.equal(saved.authType, "cookie")
             assert.equal(saved.account_info.id, identity.userId)
             assert.equal(saved.account_info.username, identity.email)
@@ -339,6 +390,37 @@ export async function runGptGodOnboarding(options) {
             )
             await capture("04-refreshed-account", row)
 
+            const modelPage = await openOptions(
+              options,
+              `options.html#models?accountId=${encodeURIComponent(savedId)}`,
+            )
+            await withGptGodPage(modelPage, async () => {
+              const display = modelPage.getByTestId("model-list-display")
+              const card = display.locator('[data-slot="card"]').first()
+              await expect(card).toBeVisible({ timeout: 90_000 })
+              await expect(card).toContainText(/credits/i)
+              await expect(
+                card.getByTestId("model-list-model-key-dialog-button"),
+              ).toBeVisible()
+              await modelPage.screenshot({
+                path: path.join(options.evidenceDir, "06-model-pricing.png"),
+              })
+              await fs.writeFile(
+                path.join(options.evidenceDir, "model-pricing.json"),
+                JSON.stringify(
+                  {
+                    origin: getGptGodTestConsoleOrigin(),
+                    accountBoundActions: true,
+                    visibleCard: await card.innerText(),
+                    catalogOrigin: "https://gptgod.online",
+                    catalogAuthentication: "none",
+                  },
+                  null,
+                  2,
+                ),
+              )
+            })
+
             // Invite link is the account's own register URL, copied through the UI.
             await page.keyboard.press("Escape")
             await row.hover()
@@ -354,7 +436,7 @@ export async function runGptGodOnboarding(options) {
             await runScenarioWithCleanup({
               run: async () => {
                 await copyInvite.click()
-                const expected = `${origin}/register/${encodeURIComponent(identity.inviteCode)}`
+                const expected = `https://gptgod.online/register/${encodeURIComponent(identity.inviteCode)}`
                 await expect
                   .poll(
                     async () => {

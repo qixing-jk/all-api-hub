@@ -7,7 +7,6 @@ import { expect } from "@playwright/test"
 import { runScenarioWithCleanup } from "../../../e2e/utils/scenarioErrors.ts"
 import { KEY_MANAGEMENT_TEST_IDS as keys } from "../../../src/features/KeyManagement/testIds.ts"
 import { TOKEN_PROVISIONING_TEST_IDS as secretIds } from "../../../src/features/TokenProvisioning/testIds.ts"
-import { GPTGOD_WEB_ORIGIN as origin } from "../../../src/services/accountSiteDefinitions/identifiers.ts"
 import {
   createUiCapture,
   dismissModals,
@@ -23,9 +22,12 @@ import {
 import { ensureCookiePermission } from "./permissions.mjs"
 import {
   assertGptGodIdentity,
+  getGptGodTestConsoleOrigin,
   withGptGodOwnedKeys,
   withGptGodTestAccount,
 } from "./resources.mjs"
+
+const origin = () => getGptGodTestConsoleOrigin()
 
 /**
  * Live native-key acceptance for GPT-GOD.
@@ -52,7 +54,7 @@ const FORBIDDEN_IP = "not-an-ip"
 class IncompleteKeyInventoryError extends Error {}
 
 const keyApi = async (context, endpoint, body, method = "POST") => {
-  const response = await context.request.fetch(`${origin}${endpoint}`, {
+  const response = await context.request.fetch(`${origin()}${endpoint}`, {
     method,
     data: JSON.stringify(body),
     headers: { "content-type": "application/json" },
@@ -105,7 +107,7 @@ async function readConsoleIdentity(context) {
  * missing option would look like an editor defect rather than a stale fixture.
  */
 async function readConsoleModelIds(context) {
-  const response = await context.request.fetch(`${origin}/api/user/models`, {
+  const response = await context.request.fetch(`${origin()}/api/user/models`, {
     timeout: 30_000,
   })
   const body = await response.json()
@@ -142,7 +144,7 @@ const keyRow = (page, id) =>
 async function waitForInventorySettled(context) {
   let lastRequestAt = Date.now()
   const observe = (request) => {
-    if (request.url().startsWith(`${origin}/api/`)) lastRequestAt = Date.now()
+    if (request.url().startsWith(`${origin()}/api/`)) lastRequestAt = Date.now()
   }
   context.on("request", observe)
   try {
@@ -181,7 +183,7 @@ async function createKeyThroughUi({
   const [response] = await Promise.all([
     page.context().waitForEvent("response", {
       predicate: (r) =>
-        r.url() === `${origin}/api/user/api/create` &&
+        r.url() === `${origin()}/api/user/api/create` &&
         r.request().method() === "POST",
       timeout: 30_000,
     }),
@@ -289,7 +291,7 @@ async function assertSecondKeyRejected({
   const [response] = await Promise.all([
     page.context().waitForEvent("response", {
       predicate: (r) =>
-        r.url() === `${origin}/api/user/api/create` &&
+        r.url() === `${origin()}/api/user/api/create` &&
         r.request().method() === "POST",
       timeout: 30_000,
     }),
@@ -399,7 +401,7 @@ export async function runGptGodKeyLifecycle(options) {
   }
   const pendingRequests = new Map()
   const observeRequest = (request) => {
-    if (request.url().startsWith(`${origin}/api/`)) {
+    if (request.url().startsWith(`${origin()}/api/`)) {
       const entry = {
         method: request.method(),
         path: new URL(request.url()).pathname,
@@ -433,6 +435,7 @@ export async function runGptGodKeyLifecycle(options) {
           .screenshot({
             path: path.join(options.evidenceDir, "failure.png"),
             animations: "disabled",
+            mask: [page.getByTestId(secretIds.oneTimeKeyInput)],
           })
           .catch(() => {})
         throw error
@@ -461,7 +464,11 @@ export async function runGptGodKeyLifecycle(options) {
       .getByTestId("options-app")
       .waitFor({ state: "visible", timeout: 90_000 })
     await ensureCookiePermission(page)
-    const capture = createUiCapture({ page, directory: options.evidenceDir })
+    const capture = createUiCapture({
+      page,
+      directory: options.evidenceDir,
+      mask: [page.getByTestId(secretIds.oneTimeKeyInput)],
+    })
     result.startedWithKeyCount = startedWith.length
     await withGptGodTestAccount(
       options,
@@ -618,7 +625,7 @@ export async function runGptGodKeyLifecycle(options) {
       let updateRequests = 0
       const observeUpdate = (request) => {
         if (
-          request.url() === `${origin}/api/user/api/update` &&
+          request.url() === `${origin()}/api/user/api/update` &&
           request.method() === "POST"
         )
           updateRequests += 1

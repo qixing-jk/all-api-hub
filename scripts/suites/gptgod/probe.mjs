@@ -3,8 +3,10 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import { request } from "@playwright/test"
 
-import { GPTGOD_WEB_ORIGIN } from "../../../src/services/accountSiteDefinitions/identifiers.ts"
-import { assertGptGodIdentity } from "./resources.mjs"
+import {
+  assertGptGodIdentity,
+  getGptGodTestConsoleOrigin,
+} from "./resources.mjs"
 
 /**
  * Read-only protocol probe for the GPT-GOD console.
@@ -24,20 +26,18 @@ import { assertGptGodIdentity } from "./resources.mjs"
  */
 
 const REQUEST_TIMEOUT_MS = 20_000
+const origin = () => getGptGodTestConsoleOrigin()
 
 const readConsole = async (context, endpoint, init = {}) => {
-  const response = await context.request.fetch(
-    `${GPTGOD_WEB_ORIGIN}${endpoint}`,
-    {
-      ...init,
-      headers: {
-        origin: GPTGOD_WEB_ORIGIN,
-        ...(init.data ? { "content-type": "application/json" } : {}),
-        ...(init.headers ?? {}),
-      },
-      timeout: REQUEST_TIMEOUT_MS,
+  const response = await context.request.fetch(`${origin()}${endpoint}`, {
+    ...init,
+    headers: {
+      origin: origin(),
+      ...(init.data ? { "content-type": "application/json" } : {}),
+      ...(init.headers ?? {}),
     },
-  )
+    timeout: REQUEST_TIMEOUT_MS,
+  })
   const text = await response.text()
   let body
   try {
@@ -68,7 +68,7 @@ async function probeAnonymousSubset() {
   const anonymousContext = await request.newContext()
   try {
     const anonymous = await anonymousContext.fetch(
-      `${GPTGOD_WEB_ORIGIN}/api/user/info?lite=1`,
+      `${origin()}/api/user/info?lite=1`,
       { timeout: REQUEST_TIMEOUT_MS },
     )
     const text = await anonymous.text()
@@ -174,7 +174,7 @@ export async function runGptGodProbe({ context, evidenceDir, expectedUserId }) {
     JSON.stringify(
       {
         capturedAt: new Date().toISOString(),
-        origin: GPTGOD_WEB_ORIGIN,
+        origin: origin(),
         anonymous,
         identity: { uid: info.uid, email: info.email },
         credits: info.tokens,

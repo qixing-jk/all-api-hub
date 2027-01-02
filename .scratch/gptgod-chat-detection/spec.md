@@ -1,29 +1,44 @@
-# GPT-GOD chat hostname recognition
+# GPT-GOD `.chat` account-origin support
 
 ## Request and scope
 
-The reported URL `https://gptgod.chat/profile/profile` must resolve to the existing GPT-GOD site type. This change covers hostname classification. Authenticated `.chat` account confirmation, save/readback and account-service routing remain separate work.
+Item 468, comment `e26668`, records the request “那肯定要啊，那从chat的有啥用，反倒依赖到online去了，它能独立用就该独立用啊”。 A user signed in at `https://gptgod.chat` must be able to add and use a GPT-GOD account from that session alone. The ordinary extension path must identify the account, save it with its `.chat` console origin, reopen it and refresh it without a signed-in `.online` page.
 
-The shared report also named `https://token.stellaisle.com/keys`. That deployment is handled separately and is outside this change.
+In scope are existing GPT-GOD account operations reachable through the selected console origin, including balance, key management, model and pricing views, invite-link retrieval, redemption availability and check-in discovery, execution and same-day reconciliation. Inference continues to use the documented `api.gptgod.online` gateway. Purchases and paid inference are outside this repair. The authorized live check-in records its actual irreversible result. Other site integrations and `token.stellaisle.com` remain outside this item.
 
-## Investigation on 2027-01-02
+## Release and domain evidence
 
-At baseline `7ce4653794bc464ac249734948368fa3656ed9ce`, GPT-GOD detection recognized only `gptgod.online`. Version 4.17.0 used the same list. Chromium runs against both versions returned an unrecognized site type for the reported `.chat` URL.
+The GPT-GOD `.online` integration shipped in 4.17.0. `.chat` account-origin support is a change to that released integration. The original detection-only baseline is `3f13f22ca1a686a727092ac622976691898a82b4` after refreshing onto `origin/main` `942e42ce95fc731317468a42e63ec66654748fda`.
 
-Both console origins served the same Umi application shell. An authorized browser session was authenticated on `.chat` while `.online` redirected to login. Matching application assets therefore do not establish a shared browser session or account origin. No cross-origin account equivalence is asserted.
+The retained 2027-01-02 investigation found the same GPT-GOD UID and account facts through both consoles. A `.chat` Cookie does not automatically accompany navigation to `.online`, while the `.chat` `/keys/doc` page and its client specify `api.gptgod.online` for inference. A temporary authorized key was removed after read-only verification. These observations support shared account/API contracts while keeping browser Cookies scoped to the selected console origin. They do not establish that every future route or deployment behavior is interchangeable.
 
-## Implementation and preserved contracts
+## Alternatives and decision
 
-`GPTGOD_DETECTION_HOSTNAMES` extends the existing canonical hostname list with `gptgod.chat`. Only the detection declaration uses the new list. Account defaults, recognized account hosts, browser identity, content-session extraction, Cookie sessions, storage origin, duplicate matching and API/inference routes retain their existing `.online` owners. Existing accounts need no migration.
+1. Redirect or normalize `.chat` to `.online`. This is less code but cannot use the browser's origin-scoped `.chat` Cookie and would reintroduce the required `.online` login dependency.
+2. Add a second site type. That isolates origins but duplicates a verified shared account and adapter contract, adds another user choice, and risks duplicate account records.
+3. Keep one GPT-GOD type and preserve the selected supported console origin through identity, Cookie capture, saved URL and console API requests. Keep the public inference gateway canonical at `api.gptgod.online` and keep same-account duplicate detection canonical. This is chosen because it matches the observed origin and account boundaries with a small provider-owned change. Reassess if the aliases diverge in account identity, Cookie format or console routes.
 
-The focused regression tests cover the reported path, hostname case normalization, the existing `.online` hostname and five nonmatching hosts. The service classifier performs no page probe for the recognized hosts. Account confirmation remains a later operation with its existing origin requirements.
+The cookie-session registry is shared infrastructure, so its only change is a GPT-GOD-specific origin resolver for the two verified aliases. No generic transport policy or other site type changes.
 
-## Evidence and remaining decision
+## Implementation and regression coverage
 
-Implementation revision `37ecf387dab2dadc2557a8b8867aaa5958d716af` passed the focused detector tests, related regression tests, compile and Chrome production build. A real Chromium add-account dialog selected GPT-GOD for `.chat` and continued to display the account-confirmation warning. No `.chat` account was saved.
+A GPT-GOD account defaults to Cookie authentication on either supported console. The supplied console URL determines its saved origin. Both console hostnames are recognized. Account creation stores the origin supplied by the detected page, content-session confirmation and browser identity read from that same origin, and GPT-GOD console transport binds Cookie requests to the saved origin. Inference routes and the canonical credit-asset identifier remain unchanged. Existing `.online` accounts require no migration.
 
-The original issue is [GPT-GOD support #866](https://github.com/qixing-jk/all-api-hub/issues/866). Its [2027-01-02 comment](https://github.com/qixing-jk/all-api-hub/issues/866#issuecomment-8298224894) supplies the `.chat` address. Use a non-closing reference because the historical issue covers broader capabilities.
+Focused tests first reproduced the `.chat` failures in account-site profile recognition, browser identity/content-session extraction and authenticated console transport. The corresponding regressions then passed, including saved-origin normalization, shared duplicate identity and `.online` compatibility. The live GPT-GOD runner accepts only the two verified HTTPS console origins and uses the selected host for onboarding, probes, keys and check-in status.
 
-Any future `.chat` account support needs an explicit origin/storage decision and authenticated onboarding, saved readback and affected service verification. Avoid automatically redirecting `.chat` credentials to `.online` based only on matching branding or assets.
+## Acceptance checklist
 
-The maintained local [acceptance report](report.md), [acceptance summary](acceptance.md) and [PR proposal](proposal.md) are deliberately ignored review artifacts retained with this worktree.
+| Workflow | Evidence required | Status |
+| --- | --- | --- |
+| Normal Add Account from `.chat` | Detection, confirmed console identity, saved `.chat` origin and visible saved account | Passed, see [acceptance report](report.md) |
+| Reopen and refresh | Same UID and current balance after the native `.chat` tab is closed | Passed, see [acceptance report](report.md) |
+| Existing GPT-GOD capabilities | Live `.chat` read-only probe, extension UI and reversible disposable key lifecycle | Passed, see [acceptance report](report.md) |
+| Check-in | Native status, extension discovery, fresh claim and same-day reconciliation | Passed, see [acceptance report](report.md) |
+| Native page inventory and unsupported capabilities | Inspect relevant `.chat` pages and record observed absence or unverified status | Completed, see [acceptance report](report.md) |
+| Chromium comparison | Same `.chat` session and entry on baseline and final candidate, with captured outcomes | Passed, see [acceptance report](report.md) |
+
+The [acceptance report](report.md) is the current reviewer entry point. It includes exact source/build provenance, live and controlled evidence, capability boundaries and browser cleanup.
+
+## Related investigation
+
+The original report is [GPT-GOD support #866](https://github.com/qixing-jk/all-api-hub/issues/866). Its 2027-01-02 comment supplies the `.chat` address. `token.stellaisle.com` in that historical report is separate work and is excluded here.

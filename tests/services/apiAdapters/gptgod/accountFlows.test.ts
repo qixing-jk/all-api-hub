@@ -154,6 +154,43 @@ describe("GPT-GOD account workflows", () => {
     ])
   })
 
+  it("verifies a GPT-GOD account through its saved .chat console origin", async () => {
+    const chatOrigin = "https://gptgod.chat"
+    const origins: string[] = []
+    const [cookie] = await browser.cookies.getAll({})
+    vi.mocked(browser.cookies.getAll).mockImplementation(
+      async ({ url, domain }) => [
+        {
+          ...cookie!,
+          domain:
+            domain === "gptgod.chat" || url?.startsWith(chatOrigin)
+              ? "gptgod.chat"
+              : "gptgod.online",
+          value:
+            domain === "gptgod.chat" || url?.startsWith(chatOrigin)
+              ? "browser-chat"
+              : "browser-online",
+        },
+      ],
+    )
+    server.use(
+      http.get(`${chatOrigin}/api/user/info`, ({ request }) => {
+        origins.push(new URL(request.url).origin)
+        expect(request.headers.get("cookie")).toContain("EGG_SESS=browser-chat")
+        expect(request.headers.get("cookie")).not.toContain("browser-online")
+        return respond(userFacts)
+      }),
+    )
+
+    await expect(
+      gptGodCapabilities.account!.bootstrap!.fetchUserInfo({
+        ...request,
+        baseUrl: chatOrigin,
+      }),
+    ).resolves.toMatchObject({ id: userId })
+    expect(origins).toEqual([chatOrigin])
+  })
+
   it("keeps the console deployment and private profile on a Firefox challenge retry", async () => {
     vi.stubEnv("BROWSER", "firefox")
     const direct: string[] = []
@@ -290,77 +327,95 @@ describe("GPT-GOD account workflows", () => {
     ).resolves.toBe(true)
   })
 
-  it("refreshes native credits with a bound backup key after the console session expires", async () => {
-    const gateway = vi.fn(({ request }: { request: Request }) => {
-      expect(request.headers.get("authorization")).toBe(
-        "Bearer sk-backup-fixture",
-      )
-      expect(request.headers.has("cookie")).toBe(false)
-      expect(request.credentials).toBe("omit")
-      return respond({
-        uid: 66348,
-        email: userFacts.email,
-        tokens: 4200,
-        invite_code: "mine-code",
+  it.each(["https://gptgod.online", "https://gptgod.chat"])(
+    "refreshes native credits with a bound backup key after the %s console session expires",
+    async (origin) => {
+      const providerRequest = {
+        ...request,
+        baseUrl: origin,
+        accountId: "saved",
+        auth: {
+          ...request.auth,
+          cookie: "EGG_SESS=fixture; EGG_SESS.sig=fixture",
+        },
+      }
+      server.use(http.get(`${origin}/api/user/info`, () => respond(userFacts)))
+      const gateway = vi.fn(({ request }: { request: Request }) => {
+        expect(request.headers.get("authorization")).toBe(
+          "Bearer sk-backup-fixture",
+        )
+        expect(request.headers.has("cookie")).toBe(false)
+        expect(request.credentials).toBe("omit")
+        return respond({
+          uid: 66348,
+          email: userFacts.email,
+          tokens: 4200,
+          invite_code: "mine-code",
+        })
       })
-    })
-    vi.spyOn(accountQueries, "getAccountById").mockResolvedValue({
-      ...account(),
-      gptGodBackupKey: "sk-backup-fixture",
-    })
-    const refreshRequest = { ...providerRequest, checkIn: account().checkIn }
-    server.use(http.get("https://api.gptgod.online/v1/mine", gateway))
-    await expect(
-      gptGodCapabilities.account!.data!.fetchData(refreshRequest),
-    ).resolves.toMatchObject({
-      balance: { positions: [{ amount: { value: "10000" } }] },
-    })
-    const consoleResult =
-      await gptGodCapabilities.account!.refresh!.refreshAccount(refreshRequest)
-    expect(consoleResult).toMatchObject({
-      success: true,
-      healthStatus: { status: "healthy" },
-    })
-    expect(gateway).not.toHaveBeenCalled()
-    server.use(
-      http.get(`${origin}/api/user/info`, () =>
-        HttpResponse.json({ code: -4 }, { status: 401 }),
-      ),
-    )
-    const result =
-      await gptGodCapabilities.account!.refresh!.refreshAccount(refreshRequest)
-    expect(result).toMatchObject({
-      success: true,
-      data: { balance: { positions: [{ amount: { value: "4200" } }] } },
-      healthStatus: { status: "warning", code: "authentication_required" },
-    })
-    const balance = consoleResult.data?.balance
-    expect(balance).toBeDefined()
-    expect(
-      acceptBalanceRefresh(
-        balance,
-        result.data!.balanceRefreshParts!,
-        balance!.subject,
-        Date.now(),
-      ).positions,
-    ).toMatchObject([{ amount: { status: "known", value: "4200" } }])
-    await expect(
-      gptGodCapabilities.account!.inviteLink!.fetchInviteLink({
-        request: providerRequest,
-      }),
-    ).resolves.toBe(`${origin}/register/mine-code`)
-    expect(gateway).toHaveBeenCalledTimes(2)
+      vi.spyOn(accountQueries, "getAccountById").mockResolvedValue({
+        ...account(),
+        site_url: origin,
+        gptGodBackupKey: "sk-backup-fixture",
+      })
+      const refreshRequest = { ...providerRequest, checkIn: account().checkIn }
+      server.use(http.get("https://api.gptgod.online/v1/mine", gateway))
+      await expect(
+        gptGodCapabilities.account!.data!.fetchData(refreshRequest),
+      ).resolves.toMatchObject({
+        balance: { positions: [{ amount: { value: "10000" } }] },
+      })
+      const consoleResult =
+        await gptGodCapabilities.account!.refresh!.refreshAccount(
+          refreshRequest,
+        )
+      expect(consoleResult).toMatchObject({
+        success: true,
+        healthStatus: { status: "healthy" },
+      })
+      expect(gateway).not.toHaveBeenCalled()
+      server.use(
+        http.get(`${origin}/api/user/info`, () =>
+          HttpResponse.json({ code: -4 }, { status: 401 }),
+        ),
+      )
+      const result =
+        await gptGodCapabilities.account!.refresh!.refreshAccount(
+          refreshRequest,
+        )
+      expect(result).toMatchObject({
+        success: true,
+        data: { balance: { positions: [{ amount: { value: "4200" } }] } },
+        healthStatus: { status: "warning", code: "authentication_required" },
+      })
+      const balance = consoleResult.data?.balance
+      expect(balance).toBeDefined()
+      expect(
+        acceptBalanceRefresh(
+          balance,
+          result.data!.balanceRefreshParts!,
+          balance!.subject,
+          Date.now(),
+        ).positions,
+      ).toMatchObject([{ amount: { status: "known", value: "4200" } }])
+      await expect(
+        gptGodCapabilities.account!.inviteLink!.fetchInviteLink({
+          request: providerRequest,
+        }),
+      ).resolves.toBe(`https://gptgod.online/register/mine-code`)
+      expect(gateway).toHaveBeenCalledTimes(2)
 
-    gateway.mockImplementationOnce(() =>
-      HttpResponse.json({ code: -37 }, { status: 403 }),
-    )
-    await expect(
-      gptGodCapabilities.account!.refresh!.refreshAccount(refreshRequest),
-    ).resolves.toMatchObject({
-      success: false,
-      healthStatus: { status: "warning", code: "authentication_required" },
-    })
-  })
+      gateway.mockImplementationOnce(() =>
+        HttpResponse.json({ code: -37 }, { status: 403 }),
+      )
+      await expect(
+        gptGodCapabilities.account!.refresh!.refreshAccount(refreshRequest),
+      ).resolves.toMatchObject({
+        success: false,
+        healthStatus: { status: "warning", code: "authentication_required" },
+      })
+    },
+  )
 
   it("keeps the signed login on edit and sends it without borrowing the browser account", async () => {
     const stored = account()
@@ -402,58 +457,62 @@ describe("GPT-GOD account workflows", () => {
     expect(browser.cookies.getAll).not.toHaveBeenCalled()
   })
 
-  it("validates a replacement backup key before saving and lets users clear it", async () => {
-    const stored = account()
-    const accountId = await accountMutations.addAccount(stored)
-    const save = (gptGodBackupKey: string) =>
-      validateAndUpdateAccount({
-        accountId,
-        authType: AuthTypeEnum.Cookie,
-        checkInConfig: stored.checkIn,
-        siteType: SITE_TYPES.GPTGOD,
-        cookieAuthSessionCookie: "",
-        url: origin,
-        siteName: "GPT-GOD fixture",
-        username: userFacts.email,
-        userId,
-        accessToken: "",
-        exchangeRate: "7",
-        notes: "",
-        tagIds: [],
-        gptGodBackupKey,
-        options: { deferDataRefresh: true },
+  it.each(["https://gptgod.online", "https://gptgod.chat"])(
+    "validates, persists and clears a replacement backup key on %s",
+    async (origin) => {
+      const stored = { ...account(), site_url: origin }
+      server.use(http.get(`${origin}/api/user/info`, () => respond(userFacts)))
+      const accountId = await accountMutations.addAccount(stored)
+      const save = (gptGodBackupKey: string) =>
+        validateAndUpdateAccount({
+          accountId,
+          authType: AuthTypeEnum.Cookie,
+          checkInConfig: stored.checkIn,
+          siteType: SITE_TYPES.GPTGOD,
+          cookieAuthSessionCookie: "",
+          url: origin,
+          siteName: "GPT-GOD fixture",
+          username: userFacts.email,
+          userId,
+          accessToken: "",
+          exchangeRate: "7",
+          notes: "",
+          tagIds: [],
+          gptGodBackupKey,
+          options: { deferDataRefresh: true },
+        })
+      const gateway = vi.fn(({ request }: { request: Request }) => {
+        const header = request.headers.get("authorization")
+        if (header === "Bearer sk-other-fixture")
+          return respond({ ...userFacts, uid: 1 })
+        if (header === "Bearer sk-regular-fixture")
+          return HttpResponse.json({ code: -37 }, { status: 403 })
+        return respond(userFacts)
       })
-    const gateway = vi.fn(({ request }: { request: Request }) => {
-      const header = request.headers.get("authorization")
-      if (header === "Bearer sk-other-fixture")
-        return respond({ ...userFacts, uid: 1 })
-      if (header === "Bearer sk-regular-fixture")
-        return HttpResponse.json({ code: -37 }, { status: 403 })
-      return respond(userFacts)
-    })
-    server.use(http.get("https://api.gptgod.online/v1/mine", gateway))
+      server.use(http.get("https://api.gptgod.online/v1/mine", gateway))
 
-    await expect(save("sk-owner-fixture")).resolves.toMatchObject({
-      success: true,
-    })
-    expect(
-      (await accountQueries.getAccountById(accountId))?.gptGodBackupKey,
-    ).toBe("sk-owner-fixture")
-    await expect(save("sk-other-fixture")).resolves.toMatchObject({
-      success: false,
-    })
-    await expect(save("sk-regular-fixture")).resolves.toMatchObject({
-      success: false,
-    })
-    expect(
-      (await accountQueries.getAccountById(accountId))?.gptGodBackupKey,
-    ).toBe("sk-owner-fixture")
-    await expect(save("")).resolves.toMatchObject({ success: true })
-    expect(
-      (await accountQueries.getAccountById(accountId))?.gptGodBackupKey,
-    ).toBeUndefined()
-    expect(gateway).toHaveBeenCalledTimes(3)
-  })
+      await expect(save("sk-owner-fixture")).resolves.toMatchObject({
+        success: true,
+      })
+      expect(
+        (await accountQueries.getAccountById(accountId))?.gptGodBackupKey,
+      ).toBe("sk-owner-fixture")
+      await expect(save("sk-other-fixture")).resolves.toMatchObject({
+        success: false,
+      })
+      await expect(save("sk-regular-fixture")).resolves.toMatchObject({
+        success: false,
+      })
+      expect(
+        (await accountQueries.getAccountById(accountId))?.gptGodBackupKey,
+      ).toBe("sk-owner-fixture")
+      await expect(save("")).resolves.toMatchObject({ success: true })
+      expect(
+        (await accountQueries.getAccountById(accountId))?.gptGodBackupKey,
+      ).toBeUndefined()
+      expect(gateway).toHaveBeenCalledTimes(3)
+    },
+  )
 
   it("requires Firefox interception permission before reading the console", async () => {
     vi.stubEnv("BROWSER", "firefox")

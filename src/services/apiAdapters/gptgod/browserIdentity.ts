@@ -1,6 +1,6 @@
 import { readIdentityCookieState } from "~/services/accountBrowserSession/localIdentityState"
 import {
-  GPTGOD_WEB_ORIGIN,
+  getGptGodConsoleOrigin,
   SITE_TYPES,
 } from "~/services/accountSiteDefinitions/identifiers"
 import type { AccountBrowserIdentityCapability } from "~/services/apiAdapters/contracts/accountBrowserIdentity"
@@ -9,7 +9,7 @@ import { parseGptGodIdentity } from "~/services/apiService/gptgod/identity"
 
 export const gptGodBrowserIdentity: AccountBrowserIdentityCapability = {
   canObserve: ({ siteType, origin }) =>
-    siteType === SITE_TYPES.GPTGOD && origin === GPTGOD_WEB_ORIGIN,
+    siteType === SITE_TYPES.GPTGOD && getGptGodConsoleOrigin(origin) === origin,
   observe: ({ origin }) => ({
     sessionKey: readIdentityCookieState(),
     cacheResult: false,

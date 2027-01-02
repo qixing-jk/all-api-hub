@@ -4,7 +4,7 @@ import { defineCookieAccountRefresh } from "~/services/accountCredentialRecovery
 import type { ApiServiceAccountRequest } from "~/services/accounts/accountDataModel"
 import { determineHealthStatus } from "~/services/accounts/accountHealth"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
-import { GPTGOD_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
+import { getGptGodConsoleOrigin } from "~/services/accountSiteDefinitions/identifiers"
 import type { SiteTypeCapabilities } from "~/services/apiAdapters/contracts/siteTypeCapabilities"
 import {
   buildGptGodAccountData,
@@ -63,7 +63,7 @@ async function readAccountWithBackup(request: ApiServiceRequest) {
     const account = await accountQueries.getAccountById(request.accountId)
     if (
       account?.site_type !== SITE_TYPES.GPTGOD ||
-      account.site_url !== GPTGOD_WEB_ORIGIN ||
+      getGptGodConsoleOrigin(account.site_url) !== account.site_url ||
       account.authType !== AuthTypeEnum.Cookie ||
       String(account.account_info.id) !== String(request.auth.userId) ||
       !account.gptGodBackupKey
@@ -130,7 +130,7 @@ export const gptGodCapabilities: SiteTypeCapabilities = {
     persistence: {
       prepareIdentity: async ({ userId }) => userId.trim(),
       async validateBackupManagementKey({ baseUrl, userId, key }) {
-        if (new URL(baseUrl).origin !== GPTGOD_WEB_ORIGIN)
+        if (getGptGodConsoleOrigin(baseUrl) !== new URL(baseUrl).origin)
           throw new ApiError(
             t("accountDialog:form.credentials.gptgod.backupKeyInvalid"),
           )

@@ -1,5 +1,8 @@
 import { CONSOLE_COOKIE_SESSIONS } from "~/services/accountSiteDefinitions/cookieSessions"
-import { GPTGOD_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
+import {
+  getGptGodConsoleOrigin,
+  GPTGOD_WEB_ORIGIN,
+} from "~/services/accountSiteDefinitions/identifiers"
 import {
   createCookieOperationSession,
   UnchangedRejectedCookieError,
@@ -17,9 +20,11 @@ import { GPTGOD_ENDPOINTS, GPTGOD_RESPONSE_CODES } from "./constants"
  * client exposes no personal access token: `POST /api/user/app-auth-token`
  * mints a single-use app login ticket that cannot call console routes.
  */
-export const gptgodSession = createCookieOperationSession(
-  CONSOLE_COOKIE_SESSIONS.gptgod,
-)
+export const gptgodSession = createCookieOperationSession({
+  ...CONSOLE_COOKIE_SESSIONS.gptgod,
+  origin: (request) =>
+    getGptGodConsoleOrigin(request.baseUrl) ?? GPTGOD_WEB_ORIGIN,
+})
 
 const operationReads = new WeakMap<
   ApiServiceRequest,
@@ -64,7 +69,10 @@ async function fetchGptGodRaw(
   return withGptGodSession(request, async (request) => {
     const prepared = await gptgodSession.prepareRequest(
       request,
-      new URL(endpoint, GPTGOD_WEB_ORIGIN),
+      new URL(
+        endpoint,
+        getGptGodConsoleOrigin(request.baseUrl) ?? GPTGOD_WEB_ORIGIN,
+      ),
     )
     const method = (options.method ?? "GET").toUpperCase()
     const body = await fetchApi<unknown>(

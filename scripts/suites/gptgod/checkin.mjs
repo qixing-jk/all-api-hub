@@ -5,7 +5,6 @@ import path from "node:path"
 
 import { runScenarioWithCleanup } from "../../../e2e/utils/scenarioErrors.ts"
 import { ACCOUNT_MANAGEMENT_TEST_IDS as accounts } from "../../../src/features/AccountManagement/testIds.ts"
-import { GPTGOD_WEB_ORIGIN as origin } from "../../../src/services/accountSiteDefinitions/identifiers.ts"
 import { getAccounts } from "../../cdp/sandbox.mjs"
 import {
   createUiCapture,
@@ -16,9 +15,12 @@ import {
 import { ensureCookiePermission } from "./permissions.mjs"
 import {
   assertGptGodIdentity,
+  getGptGodTestConsoleOrigin,
   withGptGodPage,
   withGptGodTestAccount,
 } from "./resources.mjs"
+
+const origin = () => getGptGodTestConsoleOrigin()
 
 /**
  * Live check-in acceptance for GPT-GOD.
@@ -41,7 +43,7 @@ const DETECT_BUTTON =
 async function openConsoleIdentity(context) {
   const page = await context.newPage()
   return withGptGodPage(page, async () => {
-    await page.goto(`${origin}/keys`, {
+    await page.goto(`${origin()}/keys`, {
       waitUntil: "domcontentloaded",
       timeout: 60_000,
     })
@@ -72,7 +74,7 @@ async function openConsoleIdentity(context) {
 async function readConsoleStatus(context) {
   const page = await context.newPage()
   return withGptGodPage(page, async () => {
-    await page.goto(`${origin}/keys`, {
+    await page.goto(`${origin()}/keys`, {
       waitUntil: "domcontentloaded",
       timeout: 60_000,
     })
@@ -173,8 +175,7 @@ export async function runGptGodCheckIn(options) {
   if (!identity)
     return {
       skipped: true,
-      reason:
-        "missing_authenticated_console_session; sign in to gptgod.online in this profile",
+      reason: `missing_authenticated_console_session; sign in to ${origin()} in this profile`,
     }
   assertGptGodIdentity(identity.userId, options.expectedUserId)
   await fs.mkdir(options.evidenceDir, { recursive: true })
@@ -215,7 +216,15 @@ export async function runGptGodCheckIn(options) {
       .getByTestId("options-app")
       .waitFor({ state: "visible", timeout: 90_000 })
     await ensureCookiePermission(page)
-    const capture = createUiCapture({ page, directory: options.evidenceDir })
+    const capture = createUiCapture({
+      page,
+      directory: options.evidenceDir,
+      mask: [
+        page.locator("#account-session-cookie"),
+        page.getByTestId(accounts.usernameInput),
+        page.getByTestId(accounts.userIdInput),
+      ],
+    })
     await withGptGodTestAccount(options, identity, async (accountId, mode) => {
       result.accountMode = mode
       await discoverMethod({
@@ -309,9 +318,10 @@ export async function runGptGodCheckIn(options) {
           )
           result.grant = "executed"
         } else {
-          assert.equal(
-            outcome.status,
-            "already_checked",
+          assert.ok(
+            outcome.status === "already_checked" ||
+              (outcome.status === "skipped" &&
+                outcome.reasonCode === "already_checked_today"),
             "An already-taken grant must reconcile as already checked",
           )
           result.grant = "reconciled-already-checked"
@@ -325,11 +335,12 @@ export async function runGptGodCheckIn(options) {
         result.creditsAfter = after.credits
         result.outcome = {
           status: outcome.status,
+          reasonCode: outcome.reasonCode,
           amount: outcome.awards?.[0]?.amount?.value,
           asset: outcome.awards?.[0]?.asset?.id,
         }
         await checkInPage
-          .getByText("GPT-GOD", { exact: true })
+          .getByText(/^GPT-GOD acceptance \[.+\]$/)
           .first()
           .waitFor({ timeout: 30_000 })
         await capture("03-checkin-result", checkInPage)

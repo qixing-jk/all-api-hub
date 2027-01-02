@@ -72,6 +72,7 @@ const PUBLIC_SUBSET = {
 async function installGptGodRoutes(
   context: BrowserContext,
   { authenticated }: { authenticated: boolean },
+  origin = "https://gptgod.online",
 ) {
   let balance = USER.tokens
   const requests: string[] = []
@@ -155,6 +156,7 @@ async function openAccountForm(
   context: BrowserContext,
   page: Page,
   extensionId: string,
+  origin = "https://gptgod.online",
 ) {
   await stubLlmMetadataIndex(context)
   const worker = await getServiceWorker(context)
@@ -180,136 +182,151 @@ async function openAccountForm(
   return worker
 }
 
-test("an unauthenticated GPT-GOD console fails detection with recovery and saves nothing", async ({
-  context,
-  page,
-  extensionId,
-}) => {
-  const worker = await openAccountForm(context, page, extensionId)
-  await installGptGodRoutes(context, { authenticated: false })
+for (const origin of ["https://gptgod.online", "https://gptgod.chat"]) {
+  test.describe(origin, () => {
+    test("an unauthenticated GPT-GOD console fails detection with recovery and saves nothing", async ({
+      context,
+      page,
+      extensionId,
+    }) => {
+      const worker = await openAccountForm(context, page, extensionId, origin)
+      await installGptGodRoutes(context, { authenticated: false }, origin)
 
-  await page.getByTestId(accounts.addAccountButton).click()
-  const dialog = page.getByTestId(accounts.accountDialog)
-  await dialog.getByTestId(accounts.siteUrlInput).fill(origin)
-  await dialog.getByTestId(accounts.autoDetectButton).click()
-  const error = dialog.getByTestId(accounts.autoDetectErrorMessage)
-  await expect(error).toBeVisible({ timeout: 30_000 })
-  await expect(error).toContainText(/signed[ -]in|sign in|登录|登入/i)
-  await dialog.getByTestId(accounts.confirmAddButton).click()
-  await expect(dialog).toBeVisible()
-  await expect(dialog.getByTestId(accounts.userIdInput)).toHaveValue("")
-  await expect(dialog.getByTestId(accounts.siteUrlInput)).toHaveValue(origin)
-
-  const stored = await worker.evaluate(async () => {
-    const raw = (await chrome.storage.local.get("site_accounts")).site_accounts
-    const data = typeof raw === "string" ? JSON.parse(raw) : raw
-    return (data?.accounts ?? []).filter(
-      (account: { site_type: string }) => account.site_type === "gptgod",
-    )
-  })
-  expect(stored).toEqual([])
-})
-
-test("the authenticated session detects, saves the live identity and refreshes without a console tab", async ({
-  context,
-  page,
-  extensionId,
-  extensionDir,
-}) => {
-  const worker = await openAccountForm(context, page, extensionId)
-  const site = await installGptGodRoutes(context, { authenticated: true })
-
-  const fixture = await runAccountAutoDetectScenario({
-    extensionId,
-    extensionPage: page,
-    baseUrl: origin,
-    siteType: "gptgod",
-    expectedDetectedSiteType: "gptgod",
-    getServiceWorker: async () => worker,
-    openSitePage: async () => {
-      const tab = await context.newPage()
-      await tab.goto(`${origin}/keys`)
-      return tab
-    },
-    prepareDetectableSite: async () => undefined,
-    prepareDetectedDialog: async () => {
-      await expect(page.getByTestId(accounts.authTypeTrigger)).toHaveAttribute(
-        "data-auth-type",
-        "cookie",
+      await page.getByTestId(accounts.addAccountButton).click()
+      const dialog = page.getByTestId(accounts.accountDialog)
+      await dialog.getByTestId(accounts.siteUrlInput).fill(origin)
+      await dialog.getByTestId(accounts.autoDetectButton).click()
+      const error = dialog.getByTestId(accounts.autoDetectErrorMessage)
+      await expect(error).toBeVisible({ timeout: 30_000 })
+      await expect(error).toContainText(/signed[ -]in|sign in|登录|登入/i)
+      await dialog.getByTestId(accounts.confirmAddButton).click()
+      await expect(dialog).toBeVisible()
+      await expect(dialog.getByTestId(accounts.userIdInput)).toHaveValue("")
+      await expect(dialog.getByTestId(accounts.siteUrlInput)).toHaveValue(
+        origin,
       )
-      await expect(page.getByTestId(accounts.userIdInput)).toHaveValue(
-        String(USER.uid),
-      )
-      await expect(page.getByTestId(accounts.usernameInput)).toHaveValue(
-        USER.email,
-      )
-      await expect(page.getByTestId(accounts.accessTokenInput)).toHaveCount(0)
-      await expect(page.getByTestId(accounts.confirmAddButton)).toBeEnabled()
-    },
-  })
-  const saved = await waitForSavedAccount({
-    serviceWorker: worker,
-    siteType: "gptgod",
-    baseUrl: origin,
-    predicate: (account) =>
-      account.account_info.balance?.positions.some(
-        (position) =>
-          position.asset.kind === "quota" &&
-          position.asset.id === "https://gptgod.online/credits" &&
-          position.amount.status === "known" &&
-          position.amount.value === String(USER.tokens),
-      ) ?? false,
-  })
-  expect(saved.authType).toBe("cookie")
-  expect(saved.account_info.access_token).toBe("")
-  expect(saved.account_info.id).toBe(String(USER.uid))
-  expect(saved.account_info.balance?.positions).toMatchObject([
-    {
-      asset: { kind: "quota", id: "https://gptgod.online/credits" },
-      amount: { status: "known", value: String(USER.tokens) },
-    },
-  ])
-  // Credits must never be claimed as a monetary balance.
-  expect(
-    saved.account_info.balance?.positions.some(
-      (position) => position.asset.kind === "currency",
-    ),
-  ).toBe(false)
-  expect(context.pages().some((tab) => tab.url().startsWith(origin))).toBe(
-    false,
-  )
 
-  site.setBalance(25_000)
-  const [refreshed] = await refreshAccountRowsAndReadStorage({
-    page,
-    serviceWorker: worker,
-    accountIds: [saved.id],
-    expectedBalances: [
-      {
-        value: "25000",
-        asset: { kind: "quota", id: "https://gptgod.online/credits" },
-      },
-    ],
+      const stored = await worker.evaluate(async () => {
+        const raw = (await chrome.storage.local.get("site_accounts"))
+          .site_accounts
+        const data = typeof raw === "string" ? JSON.parse(raw) : raw
+        return (data?.accounts ?? []).filter(
+          (account: { site_type: string }) => account.site_type === "gptgod",
+        )
+      })
+      expect(stored).toEqual([])
+    })
+
+    test("the authenticated session detects, saves the live identity and refreshes without a console tab", async ({
+      context,
+      page,
+      extensionId,
+      extensionDir,
+    }) => {
+      const worker = await openAccountForm(context, page, extensionId, origin)
+      const site = await installGptGodRoutes(
+        context,
+        { authenticated: true },
+        origin,
+      )
+
+      const fixture = await runAccountAutoDetectScenario({
+        extensionId,
+        extensionPage: page,
+        baseUrl: origin,
+        siteType: "gptgod",
+        expectedDetectedSiteType: "gptgod",
+        getServiceWorker: async () => worker,
+        openSitePage: async () => {
+          const tab = await context.newPage()
+          await tab.goto(`${origin}/keys`)
+          return tab
+        },
+        prepareDetectableSite: async () => undefined,
+        prepareDetectedDialog: async () => {
+          await expect(
+            page.getByTestId(accounts.authTypeTrigger),
+          ).toHaveAttribute("data-auth-type", "cookie")
+          await expect(page.getByTestId(accounts.userIdInput)).toHaveValue(
+            String(USER.uid),
+          )
+          await expect(page.getByTestId(accounts.usernameInput)).toHaveValue(
+            USER.email,
+          )
+          await expect(page.getByTestId(accounts.accessTokenInput)).toHaveCount(
+            0,
+          )
+          await expect(
+            page.getByTestId(accounts.confirmAddButton),
+          ).toBeEnabled()
+        },
+      })
+      const saved = await waitForSavedAccount({
+        serviceWorker: worker,
+        siteType: "gptgod",
+        baseUrl: origin,
+        predicate: (account) =>
+          account.account_info.balance?.positions.some(
+            (position) =>
+              position.asset.kind === "quota" &&
+              position.asset.id === "https://gptgod.online/credits" &&
+              position.amount.status === "known" &&
+              position.amount.value === String(USER.tokens),
+          ) ?? false,
+      })
+      expect(saved.site_url).toBe(origin)
+      expect(saved.authType).toBe("cookie")
+      expect(saved.account_info.access_token).toBe("")
+      expect(saved.account_info.id).toBe(String(USER.uid))
+      expect(saved.account_info.balance?.positions).toMatchObject([
+        {
+          asset: { kind: "quota", id: "https://gptgod.online/credits" },
+          amount: { status: "known", value: String(USER.tokens) },
+        },
+      ])
+      // Credits must never be claimed as a monetary balance.
+      expect(
+        saved.account_info.balance?.positions.some(
+          (position) => position.asset.kind === "currency",
+        ),
+      ).toBe(false)
+      expect(context.pages().some((tab) => tab.url().startsWith(origin))).toBe(
+        false,
+      )
+
+      site.setBalance(25_000)
+      const [refreshed] = await refreshAccountRowsAndReadStorage({
+        page,
+        serviceWorker: worker,
+        accountIds: [saved.id],
+        expectedBalances: [
+          {
+            value: "25000",
+            asset: { kind: "quota", id: "https://gptgod.online/credits" },
+          },
+        ],
+      })
+      expect(refreshed?.account_info.balance?.positions).toMatchObject([
+        {
+          asset: { kind: "quota", id: "https://gptgod.online/credits" },
+          amount: { status: "known", value: "25000" },
+        },
+      ])
+      const row = page.getByTestId(getAccountManagementListItemTestId(saved.id))
+      await expect(row).toContainText("25K Credit")
+      await page.emulateMedia({ reducedMotion: "reduce" })
+      await captureVisualViews({
+        page,
+        extensionDir,
+        ready: row,
+        captureTarget: row,
+        id: "gptgod-refreshed-account",
+      })
+      expect(site.requests).toContain("/api/user/info")
+      await fixture.cleanup()
+    })
   })
-  expect(refreshed?.account_info.balance?.positions).toMatchObject([
-    {
-      asset: { kind: "quota", id: "https://gptgod.online/credits" },
-      amount: { status: "known", value: "25000" },
-    },
-  ])
-  const row = page.getByTestId(getAccountManagementListItemTestId(saved.id))
-  await expect(row).toContainText("25K Credit")
-  await page.emulateMedia({ reducedMotion: "reduce" })
-  await captureVisualViews({
-    page,
-    extensionDir,
-    ready: row,
-    captureTarget: row,
-    id: "gptgod-refreshed-account",
-  })
-  expect(site.requests).toContain("/api/user/info")
-  await fixture.cleanup()
-})
+}
 
 async function openSavedGptGod(
   context: BrowserContext,

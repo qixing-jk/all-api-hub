@@ -38,6 +38,7 @@ import {
   AIHUBMIX_WEB_ORIGIN,
   SITE_TYPES,
 } from "~/services/accountSiteDefinitions"
+import { getAccountCookieCredential } from "~/services/accountSiteDefinitions/cookieSessions"
 import { MODELFLARE_HOSTNAME } from "~/services/accountSiteDefinitions/identifiers"
 import { AuthTypeEnum } from "~/types"
 import {
@@ -67,6 +68,36 @@ describe("accountSiteProfile", () => {
     expect(resolveAccountSiteDefaultAuthType({ siteType, url })).toBe(
       AuthTypeEnum.AccessToken,
     )
+  })
+
+  it("keeps each GPT-GOD console alias as the saved browser origin", () => {
+    const chatUrl = "https://gptgod.chat/profile/profile?from=extension"
+    expect(isAccountSiteProfileUrl(SITE_TYPES.GPTGOD, chatUrl)).toBe(true)
+    expect(
+      resolveAccountSiteDefaultAuthType({
+        siteType: SITE_TYPES.GPTGOD,
+        url: "https://gptgod.chat",
+      }),
+    ).toBe(AuthTypeEnum.Cookie)
+    expect(
+      normalizeAccountSiteProfileUrlForStorage({
+        siteType: SITE_TYPES.GPTGOD,
+        url: chatUrl,
+      }),
+    ).toBe("https://gptgod.chat")
+    expect(
+      normalizeAccountSiteProfileUrlForDuplicateCheck({
+        siteType: SITE_TYPES.GPTGOD,
+        url: "https://gptgod.chat",
+      }),
+    ).toBe("https://gptgod.online")
+    expect(
+      getAccountCookieCredential(SITE_TYPES.GPTGOD, "https://gptgod.chat"),
+    ).toMatchObject({
+      origin: "https://gptgod.chat",
+      loginCookieName: "EGG_SESS",
+      companion: "EGG_SESS.sig",
+    })
   })
 
   it("keeps Daya console traffic separate from exported inference addresses", () => {

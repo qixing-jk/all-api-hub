@@ -124,9 +124,8 @@ import {
   FREEMODEL_OPENAI_BASE_URL,
   FREEMODEL_WEB_ORIGIN,
   GPTGOD_API_BASE_URL,
-  GPTGOD_DETECTION_HOSTNAMES,
+  GPTGOD_CONSOLE_HOSTNAMES,
   GPTGOD_DISPLAY_NAME,
-  GPTGOD_HOSTNAMES,
   GPTGOD_INFERENCE_ORIGIN,
   GPTGOD_WEB_ORIGIN,
   GRSAI_ACCOUNT_PATH,
@@ -2102,7 +2101,7 @@ const ACCOUNT_SITE_DEFINITIONS = [
     adapterFamily: ACCOUNT_SITE_ADAPTER_FAMILIES.GptGod,
     onboarding: {
       displayName: GPTGOD_DISPLAY_NAME,
-      detection: { hostnames: GPTGOD_DETECTION_HOSTNAMES },
+      detection: { hostnames: GPTGOD_CONSOLE_HOSTNAMES },
       routes: {
         // The credits center hosts the check-in, redeem and model-price tabs;
         // top-ups, invite rebates and usage analytics live on the same page.
@@ -2126,7 +2125,7 @@ const ACCOUNT_SITE_DEFINITIONS = [
         usesBrowserCookieSession: true,
         allowedAuthTypes: [ACCOUNT_SITE_AUTH_TYPES.Cookie],
         defaultAuthType: ACCOUNT_SITE_AUTH_TYPES.Cookie,
-        defaultAuthHostnames: GPTGOD_HOSTNAMES,
+        defaultAuthHostnames: GPTGOD_CONSOLE_HOSTNAMES,
       },
       identity: {
         usernameRequired: false,
@@ -2140,9 +2139,9 @@ const ACCOUNT_SITE_DEFINITIONS = [
           ACCOUNT_SITE_MODEL_LIST_GROUP_SEMANTICS.PUBLISHED_CATALOG,
       },
       urls: {
-        recognizedHostnames: GPTGOD_HOSTNAMES,
+        recognizedHostnames: GPTGOD_CONSOLE_HOSTNAMES,
         inferFromHostname: true,
-        storageOrigin: GPTGOD_WEB_ORIGIN,
+        storeOriginOnly: true,
         duplicateOrigin: GPTGOD_WEB_ORIGIN,
         managedChannelOrigin: GPTGOD_INFERENCE_ORIGIN,
         inferenceApiBaseUrls: {
