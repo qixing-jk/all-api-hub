@@ -94,6 +94,69 @@ it("honors a stop delivered before registration and forwards only the new run's 
   )
 })
 
+it("forwards a per-sample retry plan through the background probe", async () => {
+  const retry = {
+    samples: [2],
+    slots: [1, 2, 3].map((sample) => ({
+      sample,
+      challenge: {
+        prompt: `challenge-${sample}`,
+        expected_count: 300 + sample,
+      },
+      valid: sample !== 2,
+      received: true,
+      text: "",
+    })),
+    requests: [],
+  }
+  const result = {
+    verdict: "unknown",
+    valid: 2,
+    ids: [],
+    dubias: { status: "partial" },
+    modelTrace: { status: "partial" },
+  } as const
+  vi.mocked(runIdentityProbe).mockResolvedValueOnce({ ...result, ids: [] })
+  await expect(resolveIdentityProbe({ ...request, retry }, 7)).resolves.toEqual(
+    { success: true, result: { ...result, ids: [] } },
+  )
+  expect(runIdentityProbe).toHaveBeenCalledWith(
+    expect.objectContaining({ retry }),
+    expect.any(Function),
+  )
+})
+
+it("sends the retry plan with the background identity request", async () => {
+  const retry = {
+    samples: [2],
+    slots: [1, 2, 3].map((sample) => ({
+      sample,
+      challenge: {
+        prompt: `challenge-${sample}`,
+        expected_count: 300 + sample,
+      },
+      valid: sample !== 2,
+      received: true,
+      text: "",
+    })),
+    requests: [],
+  }
+  vi.mocked(sendWebAiApiCheckMessage).mockClear()
+  await expect(
+    runIdentityInBackground({
+      apiKey: "key",
+      apiType: request.apiType,
+      modelId: request.modelId,
+      baseUrl: request.baseUrl,
+      retry,
+    }),
+  ).rejects.toThrow("Identity probe failed")
+  expect(sendWebAiApiCheckMessage).toHaveBeenCalledWith(
+    WebAiApiCheckMessageTypes.RunIdentityProbe,
+    expect.objectContaining({ retry }),
+  )
+})
+
 it("does not replay a failed background run", async () => {
   vi.mocked(sendWebAiApiCheckMessage).mockClear()
   await expect(

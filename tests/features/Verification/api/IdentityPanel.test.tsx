@@ -41,6 +41,8 @@ const empty: IdentityReport = {
 
 async function show(report?: IdentityReport, mode?: IdentityTarget["mode"]) {
   const run = vi.fn()
+  const retry = vi.fn()
+  const retrySample = vi.fn()
   render(
     <IdentityPanel
       controller={{
@@ -48,6 +50,8 @@ async function show(report?: IdentityReport, mode?: IdentityTarget["mode"]) {
         report,
         mode,
         run,
+        retry,
+        retrySample,
         stop: vi.fn(),
         running: false,
         overall: report?.verdict ?? IDENTITY_PENDING,
@@ -57,11 +61,11 @@ async function show(report?: IdentityReport, mode?: IdentityTarget["mode"]) {
     />,
   )
   await screen.findByRole("region", { name: "Model authenticity" })
-  return run
+  return { run, retry, retrySample }
 }
 
 it("uses the shared introduction with the selected model and pricing before running", async () => {
-  const run = await show()
+  const { run } = await show()
   expect(screen.getByText("gpt-5.4")).toBeVisible()
   expect(screen.queryByText(/GitHub/)).toBeNull()
   expect(screen.getByText(/3 generation requests/)).toBeVisible()
@@ -77,7 +81,7 @@ it.each([
 ] as const)(
   "shows a failed request and no empty disclosure for %s",
   async (errorCategory) => {
-    const run = await show({ ...empty, errorCategory })
+    const { run } = await show({ ...empty, errorCategory })
     expect(screen.getByText("Request failed")).toBeVisible()
     expect(screen.getByRole("alert")).toBeVisible()
     expect(screen.queryByText("Inconclusive")).toBeNull()
@@ -103,7 +107,7 @@ it.each([
 )
 
 it("explains a missing fingerprint download only when it blocks generation", async () => {
-  const run = await show({
+  const { run } = await show({
     ...empty,
     reason: IDENTITY_REASONS.Unavailable,
     dubias: { status: FINGERPRINT.Unavailable },
@@ -122,7 +126,7 @@ it("explains a missing fingerprint download only when it blocks generation", asy
 it.each([MODE.Coverage, MODE.Explore] as const)(
   "keeps retries free after both libraries disappear during %s",
   async (mode) => {
-    const run = await show(
+    const { run } = await show(
       {
         ...empty,
         reason: IDENTITY_REASONS.Unavailable,
@@ -145,7 +149,7 @@ it.each([MODE.Coverage, MODE.Explore] as const)(
   },
 )
 it("offers the first standard check after a free recheck finds coverage", async () => {
-  const run = await show(
+  const { run } = await show(
     {
       ...empty,
       reason: IDENTITY_REASONS.Covered,
@@ -181,7 +185,7 @@ it("does not report a download failure after replies arrived", async () => {
   expect(screen.getByText("ModelTrace · Unavailable")).toBeVisible()
 })
 it("only offers a coverage retry if both scorers failed after the paid batch", async () => {
-  const run = await show(
+  const { run } = await show(
     {
       ...empty,
       valid: 3,
@@ -206,7 +210,7 @@ it("only offers a coverage retry if both scorers failed after the paid batch", a
 })
 
 it("shows the available library and separates a free coverage recheck from paid exploration", async () => {
-  const run = await show({
+  const { run } = await show({
     ...empty,
     reason: IDENTITY_REASONS.Unsupported,
     dubias: { status: FINGERPRINT.Unsupported, version: "2026-12-11" },
@@ -233,7 +237,7 @@ it("shows the available library and separates a free coverage recheck from paid 
 })
 
 it("keeps partial evidence behind a reversible disclosure with labeled reference dates", async () => {
-  const run = await show({
+  const { run } = await show({
     ...empty,
     valid: 1,
     ids: [{ count: 1, match: false }],
@@ -261,13 +265,14 @@ it("shows each request independently and copies its own exchange without repeati
     status: 500,
     body: { error: { message: "No upstream" }, trace: "trace-1" },
   }
-  const run = await show({
+  const { run } = await show({
     ...empty,
     errorCategory: IDENTITY_SERVER_ERROR,
     requests: [
       {
         sample: 1,
         failed: true,
+        valid: false,
         latencyMs: 182,
         input,
         output,
@@ -276,6 +281,7 @@ it("shows each request independently and copies its own exchange without repeati
       {
         sample: 2,
         failed: true,
+        valid: false,
         latencyMs: 204,
         input,
         output,
@@ -284,6 +290,7 @@ it("shows each request independently and copies its own exchange without repeati
       {
         sample: 3,
         failed: true,
+        valid: false,
         latencyMs: 95,
         input: { ...input, body: { model: "third" } },
         output: { error: "Failed to fetch" },
@@ -301,20 +308,20 @@ it("shows each request independently and copies its own exchange without repeati
   expect(first).toHaveTextContent("182ms")
   expect(third).toHaveTextContent("Failed to fetch")
   expect(third).not.toHaveTextContent("HTTP")
-  expect(screen.queryByText(/trace-1/)).toBeNull()
-  const toggle = within(first).getByRole("button", { expanded: false })
-  await user.click(toggle)
+  // Unusual replies open by default so their reason and retry are reachable.
+  expect(screen.getAllByText(/trace-1/).length).toBeGreaterThan(0)
   expect(within(first).getByText(/trace-1/)).toBeVisible()
+  expect(within(first).getByRole("button", { expanded: true })).toBeVisible()
   await user.click(within(first).getByRole("button", { name: "Copy input" }))
   expect(JSON.parse(await navigator.clipboard.readText())).toEqual(input)
   await user.click(within(first).getByRole("button", { name: "Copy output" }))
   expect(JSON.parse(await navigator.clipboard.readText())).toEqual(output)
-  await user.click(within(third).getByRole("button", { expanded: false }))
-  expect(within(third).getByText(/third/)).toBeVisible()
   await user.click(within(third).getByRole("button", { name: "Copy output" }))
   expect(JSON.parse(await navigator.clipboard.readText())).toEqual({
     error: "Failed to fetch",
   })
+  // Collapsing keeps the row independently reversible.
+  await user.click(within(second).getByRole("button", { expanded: true }))
   expect(within(second).getByRole("button", { expanded: false })).toBeVisible()
   expect(run).not.toHaveBeenCalled()
 })
@@ -326,12 +333,13 @@ it("keeps a single failure numbered alongside partial evidence and reports clipb
     .mockRejectedValueOnce(new Error("Denied"))
   const success = {
     failed: false,
+    valid: true,
     latencyMs: 175,
     message: "1,2,3",
     input: { method: "POST" as const, url: "https://example.test", body: {} },
     output: { status: 200, body: { text: "1,2,3" } },
   }
-  const run = await show({
+  const { run } = await show({
     ...empty,
     valid: 2,
     errorCategory: ERRORS.RateLimit,
@@ -340,6 +348,7 @@ it("keeps a single failure numbered alongside partial evidence and reports clipb
       {
         sample: 2,
         failed: true,
+        valid: false,
         latencyMs: 121,
         message: "Slow down",
         input: { method: "POST", url: "https://example.test", body: {} },
@@ -348,8 +357,8 @@ it("keeps a single failure numbered alongside partial evidence and reports clipb
       { ...success, sample: 3 },
     ],
   })
-  const outcome = screen.getByRole("alert")
-  expect(outcome).toHaveTextContent("Valid replies 2 / 3")
+  const outcome = screen.getByRole("status")
+  expect(outcome).toHaveTextContent("Usable replies 2 / 3")
   const evidence = screen.getByRole("button", { name: "View details" })
   expect(outcome).toAppearBefore(evidence)
   expect(evidence).toAppearBefore(
@@ -360,8 +369,9 @@ it("keeps a single failure numbered alongside partial evidence and reports clipb
     "HTTP 200",
   )
   expect(second).toHaveTextContent("Slow down")
-  await user.click(within(second).getByRole("button", { expanded: false }))
-  await user.click(screen.getByRole("button", { name: "Copy output" }))
+  // The failed reply opens by default, so its exchange and retry stay reachable.
+  expect(within(second).getByRole("button", { expanded: true })).toBeVisible()
+  await user.click(within(second).getByRole("button", { name: "Copy output" }))
   expect(await screen.findByText("Copy failed")).toBeVisible()
   write.mockRestore()
   expect(run).not.toHaveBeenCalled()
@@ -373,6 +383,508 @@ it("discloses missing IDs even when all replies are unusable", async () => {
   expect(screen.getByText("Not returned").parentElement).toHaveTextContent(
     "× 3",
   )
+})
+
+const exchangeInput = {
+  method: "POST" as const,
+  url: "https://example.test/v1/chat/completions",
+  body: { model: "gpt-5.4" },
+}
+
+/** HTTP 200 with a refusal still counts as a noncompliant reply, not an outage. */
+it("reports 2/3 usable replies as partially complete with a retry beside the count", async () => {
+  const { retry, retrySample } = await show({
+    ...empty,
+    valid: 2,
+    errorCategory: ERRORS.Unknown,
+    requests: [
+      {
+        sample: 1,
+        failed: false,
+        valid: true,
+        latencyMs: 120,
+        message: "101, 1, 1",
+        input: exchangeInput,
+        output: { status: 200, body: { text: "101, 1, 1" } },
+      },
+      {
+        sample: 2,
+        failed: false,
+        valid: false,
+        latencyMs: 130,
+        message: "I'm limited to verification tasks",
+        input: exchangeInput,
+        output: { status: 200, body: { text: "I'm limited" } },
+      },
+      {
+        sample: 3,
+        failed: false,
+        valid: true,
+        latencyMs: 140,
+        message: "101, 1, 1",
+        input: exchangeInput,
+        output: { status: 200, body: { text: "101, 1, 1" } },
+      },
+    ],
+  })
+  const summary = screen.getByRole("status")
+  expect(summary).toHaveAttribute("data-batch-state", "partial")
+  expect(summary).toHaveTextContent("Partially complete")
+  expect(summary).toHaveTextContent("Usable replies 2 / 3")
+  // Without a library ranking the batch tells the user what to do next and
+  // keeps the usable replies instead of repeating a generic "partial" line.
+  expect(summary).toHaveTextContent(
+    en.verifyDialog.tools.identity.batchPartialHint,
+  )
+  expect(summary).not.toHaveTextContent("Request failed")
+  // The noncompliant row is labeled and open by default; usable rows stay closed.
+  const second = screen.getByRole("region", { name: "Request 2" })
+  expect(second).toHaveTextContent("Reply not usable")
+  expect(
+    within(second).getByText(/did not meet the requirements/),
+  ).toBeVisible()
+  expect(within(second).getByRole("button", { expanded: true })).toBeVisible()
+  const first = screen.getByRole("region", { name: "Request 1" })
+  expect(within(first).getByRole("button", { expanded: false })).toBeVisible()
+  // Fingerprint and response IDs stay behind the existing disclosure.
+  expect(screen.getByRole("button", { name: "View details" })).toBeVisible()
+  // The batch retry is result-oriented ("fill in the missing replies"); the
+  // failed row keeps its own terse retry. Neither repeats a request count.
+  const batchRetry = within(summary).getByRole("button", {
+    name: "Complete the result",
+  })
+  const rowRetry = within(second).getByRole("button", { name: "Retry" })
+  expect(batchRetry).toBeVisible()
+  expect(rowRetry).toBeVisible()
+  expect(screen.queryByText(/Resends \d+ requests/)).toBeNull()
+  await userEvent.click(batchRetry)
+  expect(retry).toHaveBeenCalledTimes(1)
+  await userEvent.click(rowRetry)
+  // The row retry resends only that sample; the batch retry completes the rest.
+  expect(retrySample).toHaveBeenCalledWith(2)
+})
+
+it("shows the usable model result ahead of the batch count for a partial batch", async () => {
+  await show({
+    ...empty,
+    reason: IDENTITY_REASONS.Partial,
+    valid: 2,
+    errorCategory: ERRORS.Unknown,
+    dubias: {
+      status: FINGERPRINT.Partial,
+      ranking: ["gpt-5.4", "gpt-5.5"],
+    },
+    modelTrace: {
+      status: FINGERPRINT.Partial,
+      ranking: ["gpt-5.4", "gpt-5.5"],
+    },
+    requests: [1, 2, 3].map((sample) => ({
+      sample,
+      failed: sample === 2,
+      valid: sample !== 2,
+      latencyMs: 120,
+      message: sample === 2 ? "Slow down" : "101, 1, 1",
+      input: exchangeInput,
+      output:
+        sample === 2
+          ? { status: 429, body: "Slow down" }
+          : { status: 200, body: { text: "101, 1, 1" } },
+    })),
+  })
+  const summary = screen.getByRole("status")
+  expect(summary).toHaveAttribute("data-batch-state", "partial")
+  // The model result is the primary line; title and count are secondary.
+  expect(summary).toHaveTextContent("Both libraries point to gpt-5.4")
+  expect(summary).toHaveTextContent(
+    /Partially complete · Usable replies 2 \/ 3/,
+  )
+  // The first paragraph is the result, not the batch title.
+  expect(summary.querySelector("p")).toHaveTextContent(
+    "Both libraries point to gpt-5.4",
+  )
+})
+
+it("prefers the partial result's ranking over the count and retry control", async () => {
+  await show({
+    ...empty,
+    reason: IDENTITY_REASONS.Partial,
+    valid: 2,
+    dubias: {
+      status: FINGERPRINT.Partial,
+      ranking: ["gpt-5.4", "gpt-5.5"],
+    },
+    modelTrace: { status: FINGERPRINT.Unavailable },
+    requests: [
+      {
+        sample: 1,
+        failed: true,
+        valid: false,
+        latencyMs: 120,
+        message: "Slow down",
+        input: exchangeInput,
+        output: { status: 429, body: "Slow down" },
+      },
+      {
+        sample: 2,
+        failed: false,
+        valid: true,
+        latencyMs: 130,
+        message: "101, 1, 1",
+        input: exchangeInput,
+        output: { status: 200, body: { text: "101, 1, 1" } },
+      },
+      {
+        sample: 3,
+        failed: false,
+        valid: true,
+        latencyMs: 140,
+        message: "101, 1, 1",
+        input: exchangeInput,
+        output: { status: 200, body: { text: "101, 1, 1" } },
+      },
+    ],
+  })
+  const summary = screen.getByRole("status")
+  // Single-library ranking: closest reference, not both-library agreement.
+  expect(summary.querySelector("p")).toHaveTextContent(
+    "Closest reference: gpt-5.4",
+  )
+  expect(summary).toHaveTextContent(
+    en.verifyDialog.tools.identity.batchPartialResultHint
+      .replace("{{valid}}", "2")
+      .replace("{{total}}", "3"),
+  )
+})
+
+it("keeps the batch title primary when a partial batch has no ranking", async () => {
+  await show({
+    ...empty,
+    reason: IDENTITY_REASONS.Partial,
+    valid: 2,
+    dubias: { status: FINGERPRINT.Partial },
+    modelTrace: { status: FINGERPRINT.Partial },
+    requests: [1, 2, 3].map((sample) => ({
+      sample,
+      failed: sample === 2,
+      valid: sample !== 2,
+      latencyMs: 120,
+      message: sample === 2 ? "Slow down" : "101, 1, 1",
+      input: exchangeInput,
+      output:
+        sample === 2
+          ? { status: 429, body: "Slow down" }
+          : { status: 200, body: { text: "101, 1, 1" } },
+    })),
+  })
+  const summary = screen.getByRole("status")
+  expect(summary.querySelector("p")).toHaveTextContent("Partially complete")
+  expect(summary).toHaveTextContent("Usable replies 2 / 3")
+})
+
+it.each([
+  ["claude-opus-4.7", "claude-opus-4-7"],
+  ["gpt-6-astra / gpt-6.1-sol", "gpt-6-astra"],
+  ["gpt-6-astra / gpt-6.1-sol", "gpt-6.1-sol"],
+])(
+  "recognizes partial library agreement for %s and %s",
+  async (first, second) => {
+    await show({
+      ...empty,
+      valid: 2,
+      dubias: { status: FINGERPRINT.Partial, ranking: [first] },
+      modelTrace: { status: FINGERPRINT.Partial, ranking: [second] },
+      requests: partialRequests,
+    })
+    expect(screen.getByRole("status")).toHaveTextContent(
+      `Both libraries point to ${first}`,
+    )
+  },
+)
+
+it("reports a partial similarity exploration's closest ranking", async () => {
+  await show(
+    {
+      ...empty,
+      reason: IDENTITY_REASONS.Partial,
+      valid: 2,
+      dubias: {
+        status: FINGERPRINT.Partial,
+        ranking: ["gpt-5.4", "gpt-5.5"],
+      },
+      modelTrace: { status: FINGERPRINT.Partial },
+      requests: [
+        {
+          sample: 1,
+          failed: true,
+          valid: false,
+          latencyMs: 120,
+          message: "Slow down",
+          input: exchangeInput,
+          output: { status: 429, body: "Slow down" },
+        },
+        {
+          sample: 2,
+          failed: false,
+          valid: true,
+          latencyMs: 130,
+          message: "101, 1, 1",
+          input: exchangeInput,
+          output: { status: 200, body: { text: "101, 1, 1" } },
+        },
+        {
+          sample: 3,
+          failed: false,
+          valid: true,
+          latencyMs: 140,
+          message: "101, 1, 1",
+          input: exchangeInput,
+          output: { status: 200, body: { text: "101, 1, 1" } },
+        },
+      ],
+    },
+    MODE.Explore,
+  )
+  // The explore body shows the closest reference instead of only the count.
+  expect(screen.getByRole("status")).toHaveTextContent(
+    /Closest reference: gpt-5\.4/,
+  )
+})
+
+it.each([false, true])(
+  "keeps the available ranking primary when a partial exploration also has an error and agreement is %s",
+  async (agreed) => {
+    await show(
+      {
+        ...empty,
+        reason: IDENTITY_REASONS.Partial,
+        valid: 2,
+        errorCategory: ERRORS.RateLimit,
+        dubias: {
+          status: FINGERPRINT.Partial,
+          ranking: ["gpt-5.4", "gpt-5.5"],
+        },
+        modelTrace: {
+          status: FINGERPRINT.Partial,
+          ...(agreed ? { ranking: ["gpt-5.4", "gpt-5.5"] } : {}),
+        },
+      },
+      MODE.Explore,
+    )
+
+    expect(
+      screen.getByText(
+        agreed
+          ? /Both libraries point to gpt-5\.4/
+          : /Closest reference: gpt-5\.4/,
+      ),
+    ).toBeVisible()
+    expect(
+      screen.queryByText(en.verifyDialog.tools.identity.rateLimitHint),
+    ).toBeNull()
+  },
+)
+
+it("reports no usable reply as needing retry and keeps HTTP 200 replies apart from transfer failures", async () => {
+  const { retry } = await show({
+    ...empty,
+    valid: 0,
+    errorCategory: COMPLETION.Refused,
+    requests: [
+      {
+        sample: 1,
+        failed: true,
+        valid: false,
+        latencyMs: 130,
+        message: "refused",
+        input: exchangeInput,
+        output: {
+          status: 200,
+          error: "refused",
+          body: { finishReason: "stop", textLength: 0 },
+        },
+      },
+      {
+        sample: 2,
+        failed: true,
+        valid: false,
+        latencyMs: 140,
+        message: "cut short",
+        input: exchangeInput,
+        output: {
+          status: 200,
+          error: "incomplete",
+          body: { finishReason: "", textLength: 0 },
+        },
+      },
+      {
+        sample: 3,
+        failed: true,
+        valid: false,
+        latencyMs: 150,
+        message: "no response",
+        input: exchangeInput,
+        output: { error: "Failed to fetch" },
+      },
+    ],
+  })
+  const summary = screen.getByRole("alert")
+  expect(summary).toHaveAttribute("data-batch-state", "retry")
+  expect(summary).toHaveTextContent("Needs retry")
+  expect(summary).toHaveTextContent("Usable replies 0 / 3")
+  expect(summary).toHaveTextContent(en.verifyDialog.tools.identity.refusedHint)
+  expect(screen.getByRole("region", { name: "Request 1" })).toHaveTextContent(
+    "Reply not usable",
+  )
+  expect(screen.getByRole("region", { name: "Request 3" })).toHaveTextContent(
+    "Transfer failed",
+  )
+  await userEvent.click(within(summary).getByRole("button", { name: /Retry/ }))
+  expect(retry).toHaveBeenCalledTimes(1)
+})
+
+it("classifies an HTTP 200 stream or parse failure as a transfer failure", async () => {
+  await show({
+    ...empty,
+    valid: 2,
+    errorCategory: IDENTITY_SERVER_ERROR,
+    requests: [
+      {
+        sample: 1,
+        failed: false,
+        valid: true,
+        latencyMs: 120,
+        message: "101, 1, 1",
+        input: exchangeInput,
+        output: { status: 200, body: { text: "101, 1, 1" } },
+      },
+      {
+        sample: 2,
+        failed: true,
+        valid: false,
+        latencyMs: 130,
+        message: "stream ended early",
+        input: exchangeInput,
+        output: { status: 200, error: "stream ended early" },
+      },
+      {
+        sample: 3,
+        failed: false,
+        valid: true,
+        latencyMs: 140,
+        message: "101, 1, 1",
+        input: exchangeInput,
+        output: { status: 200, body: { text: "101, 1, 1" } },
+      },
+    ],
+  })
+  const summary = screen.getByRole("status")
+  expect(summary).toHaveAttribute("data-batch-state", "partial")
+  const second = screen.getByRole("region", { name: "Request 2" })
+  expect(second).toHaveTextContent("Transfer failed")
+  expect(second).toHaveTextContent(
+    en.verifyDialog.tools.identity.transportReason,
+  )
+  expect(second).not.toHaveTextContent("Reply not usable")
+})
+
+it("shows a centered passed state when every sample is usable", async () => {
+  await show({
+    verdict: IDENTITY_VERDICTS.Pass,
+    valid: 3,
+    ids: [],
+    dubias: { status: FINGERPRINT.Ranked, ranking: ["gpt-5.4"] },
+    modelTrace: { status: FINGERPRINT.Ranked, ranking: ["gpt-5.4"] },
+    reason: undefined,
+  })
+  const summary = screen.getByRole("status")
+  expect(summary).toHaveAttribute("data-batch-state", "complete")
+  expect(summary).toHaveAttribute("data-tone", "success")
+  expect(summary).toHaveTextContent("Passed")
+  expect(summary).toHaveTextContent("Usable replies 3 / 3")
+  // A clean batch has no batch retry; the header rerun remains.
+  expect(within(summary).queryByRole("button")).toBeNull()
+})
+
+it("aligns a complete batch's tone with a suspicious verdict instead of showing success", async () => {
+  await show({
+    verdict: IDENTITY_VERDICTS.Suspect,
+    valid: 3,
+    candidate: "gpt-5.4",
+    ids: [],
+    dubias: { status: FINGERPRINT.Ranked, ranking: ["gpt-5.4"] },
+    modelTrace: { status: FINGERPRINT.Ranked, ranking: ["gpt-5.4"] },
+    reason: undefined,
+  })
+  const summary = screen.getByRole("status")
+  expect(summary).toHaveAttribute("data-batch-state", "complete")
+  expect(summary).toHaveAttribute("data-tone", "warning")
+  // The batch still reports its usable count, without claiming a pass.
+  expect(summary).toHaveTextContent("Usable replies 3 / 3")
+  expect(summary).not.toHaveTextContent("Passed")
+})
+
+it("keeps an inconclusive complete batch neutral rather than a success check", async () => {
+  await show({
+    verdict: IDENTITY_VERDICTS.Unknown,
+    valid: 3,
+    ids: [],
+    dubias: { status: FINGERPRINT.Ranked, ranking: ["gpt-5.4"] },
+    modelTrace: { status: FINGERPRINT.Ranked, ranking: ["gpt-5.4"] },
+    reason: undefined,
+  })
+  const summary = screen.getByRole("status")
+  expect(summary).toHaveAttribute("data-batch-state", "complete")
+  expect(summary).toHaveAttribute("data-tone", "neutral")
+})
+
+it("describes an under-sampled reply neutrally instead of guessing refusal or truncation", async () => {
+  const replies = ["1,2,3", "1,2,3", "1,2,3"]
+  await show({
+    ...empty,
+    valid: 0,
+    reason: IDENTITY_REASONS.Partial,
+    requests: replies.map((text, index) => ({
+      sample: index + 1,
+      failed: false,
+      valid: false,
+      latencyMs: 120 + index * 10,
+      message: text,
+      input: exchangeInput,
+      output: { status: 200, body: { text } },
+    })),
+  })
+  const summary = screen.getByRole("alert")
+  expect(summary).toHaveTextContent("Needs retry")
+  expect(summary).not.toHaveTextContent(/refus|truncat|not numeric|cut short/i)
+  const first = screen.getByRole("region", { name: "Request 1" })
+  expect(first).toHaveTextContent("Reply not usable")
+  expect(within(first).getByText(/did not meet the requirements/)).toBeVisible()
+  expect(first).not.toHaveTextContent(/refus|truncat|not numeric|cut short/i)
+})
+
+it("retries one unusable sample of a similarity exploration from the evidence", async () => {
+  const { retry, retrySample } = await show(
+    {
+      ...empty,
+      valid: 1,
+      errorCategory: ERRORS.RateLimit,
+      requests: [
+        {
+          sample: 1,
+          failed: true,
+          valid: false,
+          latencyMs: 100,
+          message: "Slow down",
+          input: exchangeInput,
+          output: { status: 429, body: "Slow down" },
+        },
+      ],
+    },
+    MODE.Explore,
+  )
+  await userEvent.click(screen.getByRole("button", { name: "Retry" }))
+  expect(retrySample).toHaveBeenCalledWith(1)
+  expect(retry).not.toHaveBeenCalled()
 })
 
 it.each(["pass", "suspect"] as const)(
@@ -524,7 +1036,7 @@ it("does not imply a pass when a probe report omits both candidate and reason", 
 })
 
 it("keeps a failed similarity probe inconclusive and offers a free recheck", async () => {
-  const run = await show(
+  const { run } = await show(
     { ...empty, errorCategory: ERRORS.RateLimit },
     MODE.Explore,
   )
@@ -667,4 +1179,380 @@ it("does not replace a stopped state with a late transport error", async () => {
   })
   expect(result.current.stopped).toBe(true)
   expect(result.current.failed).toBeUndefined()
+})
+
+const partialSlots: NonNullable<IdentityReport["slots"]> = [1, 2, 3].map(
+  (sample) => ({
+    sample,
+    challenge: { prompt: `challenge-${sample}`, expected_count: 300 + sample },
+    valid: sample !== 2,
+    received: true,
+    text: sample === 2 ? "" : "101, 1, 1",
+    ...(sample === 2
+      ? { errorCategory: ERRORS.RateLimit }
+      : { identity: { model: "alias", match: false } }),
+  }),
+)
+const partialRequests: NonNullable<IdentityReport["requests"]> = [1, 2, 3].map(
+  (sample) => ({
+    sample,
+    failed: sample === 2,
+    valid: sample !== 2,
+    latencyMs: 120 + sample,
+    message: sample === 2 ? "Slow down" : "101, 1, 1",
+    input: exchangeInput,
+    output:
+      sample === 2
+        ? { status: 429, body: "Slow down" }
+        : { status: 200, body: { text: "101, 1, 1" } },
+  }),
+)
+const partialReport: IdentityReport = {
+  ...empty,
+  reason: IDENTITY_REASONS.Partial,
+  valid: 2,
+  errorCategory: ERRORS.RateLimit,
+  requests: partialRequests,
+  slots: partialSlots,
+  dubias: { status: FINGERPRINT.Partial, ranking: ["gpt-5.4", "gpt-5.5"] },
+  modelTrace: { status: FINGERPRINT.Partial, ranking: ["gpt-5.4", "gpt-5.5"] },
+}
+const completedReport: IdentityReport = {
+  ...empty,
+  verdict: IDENTITY_VERDICTS.Pass,
+  reason: undefined,
+  valid: 3,
+  ids: [{ model: "alias", count: 3, match: false }],
+  dubias: { status: FINGERPRINT.Ranked, ranking: ["gpt-5.4"] },
+  modelTrace: { status: FINGERPRINT.Ranked, ranking: ["gpt-5.4"] },
+}
+
+it("retries only the unusable samples and merges them with the kept report", async () => {
+  const pending = createDeferred<IdentityReport>()
+  const runner = vi
+    .fn<IdentityRunner>()
+    .mockResolvedValueOnce(partialReport)
+    .mockReturnValueOnce(pending.promise)
+  const { result } = renderHook(() =>
+    useIdentityCheck({
+      ...options,
+      resolveRequest: async () => request,
+      runner,
+    }),
+  )
+  await act(() => result.current.run())
+  expect(result.current.report).toEqual(partialReport)
+  await act(async () => {
+    void result.current.retry()
+  })
+  expect(runner).toHaveBeenCalledTimes(2)
+  expect(runner.mock.calls[1]?.[0]).toMatchObject({
+    mode: undefined,
+    retry: {
+      samples: [2],
+      slots: partialReport.slots,
+      requests: partialReport.requests,
+      referenceBanks: ["dubias", "modelTrace"],
+    },
+  })
+  // The previous result stays in view while the missing sample runs.
+  expect(result.current.running).toBe(true)
+  expect(result.current.report).toEqual(partialReport)
+  expect(result.current.total).toBe(1)
+  await act(async () => pending.resolve(completedReport))
+  expect(result.current.report).toEqual(completedReport)
+  expect(result.current.running).toBe(false)
+})
+
+it("retries just one unusable sample from its row and never resends a usable one", async () => {
+  const runner = vi.fn<IdentityRunner>().mockResolvedValue(partialReport)
+  const { result } = renderHook(() =>
+    useIdentityCheck({
+      ...options,
+      resolveRequest: async () => request,
+      runner,
+    }),
+  )
+  await act(() => result.current.run())
+  await act(() => result.current.retrySample(2))
+  expect(runner.mock.calls[1]?.[0]).toMatchObject({
+    retry: { samples: [2] },
+  })
+  await act(() => result.current.retrySample(1))
+  expect(runner).toHaveBeenCalledTimes(2)
+})
+
+it("keeps the similarity exploration mode when completing an unusable sample", async () => {
+  const runner = vi.fn<IdentityRunner>().mockResolvedValue(partialReport)
+  const { result } = renderHook(() =>
+    useIdentityCheck({
+      ...options,
+      resolveRequest: async () => request,
+      runner,
+    }),
+  )
+  await act(() => result.current.run(MODE.Explore))
+  await act(() => result.current.retrySample(2))
+  expect(runner.mock.calls[1]?.[0]).toMatchObject({
+    mode: MODE.Explore,
+    retry: { samples: [2] },
+  })
+})
+
+it("keeps the previous report when a retry is stopped and ignores a late completion", async () => {
+  const pending = createDeferred<IdentityReport>()
+  const runner = vi
+    .fn<IdentityRunner>()
+    .mockResolvedValueOnce(partialReport)
+    .mockReturnValueOnce(pending.promise)
+  const { result } = renderHook(() =>
+    useIdentityCheck({
+      ...options,
+      resolveRequest: async () => request,
+      runner,
+    }),
+  )
+  await act(() => result.current.run())
+  await act(async () => {
+    void result.current.retry()
+  })
+  act(() => result.current.stop())
+  expect(result.current.stopped).toBe(true)
+  expect(result.current.report).toEqual(partialReport)
+  // A late merged report must not replace the stopped state.
+  await act(async () => pending.resolve(completedReport))
+  expect(result.current.report).toEqual(partialReport)
+  expect(result.current.stopped).toBe(true)
+})
+
+it("restores the previous report when the retry request fails", async () => {
+  const runner = vi
+    .fn<IdentityRunner>()
+    .mockResolvedValueOnce(partialReport)
+    .mockRejectedValueOnce(new Error("closed"))
+  const { result } = renderHook(() =>
+    useIdentityCheck({
+      ...options,
+      resolveRequest: async () => request,
+      runner,
+    }),
+  )
+  await act(() => result.current.run())
+  await act(() => result.current.retry())
+  expect(result.current.running).toBe(false)
+  expect(result.current.failed).toBeUndefined()
+  expect(result.current.retryFailed).toBe(true)
+  expect(result.current.report).toEqual(partialReport)
+})
+
+it("marks a retry request that no longer resolves as failed and keeps its report", async () => {
+  const resolveRequest = vi
+    .fn()
+    .mockResolvedValueOnce(request)
+    .mockResolvedValueOnce(undefined)
+  const runner = vi.fn<IdentityRunner>().mockResolvedValue(partialReport)
+  const { result } = renderHook(() =>
+    useIdentityCheck({ ...options, resolveRequest, runner }),
+  )
+
+  await act(() => result.current.run())
+  await act(() => result.current.retry())
+
+  expect(runner).toHaveBeenCalledTimes(1)
+  expect(result.current.retryFailed).toBe(true)
+  expect(result.current.report).toEqual(partialReport)
+})
+
+it("falls back to a fresh check when a report has no retained slots", async () => {
+  const legacyReport: IdentityReport = {
+    ...empty,
+    valid: 2,
+    requests: partialRequests,
+  }
+  const runner = vi
+    .fn<IdentityRunner>()
+    .mockResolvedValueOnce(legacyReport)
+    .mockResolvedValueOnce(completedReport)
+  const { result } = renderHook(() =>
+    useIdentityCheck({
+      ...options,
+      resolveRequest: async () => request,
+      runner,
+    }),
+  )
+  await act(() => result.current.run())
+  await act(() => result.current.retry())
+  expect(runner).toHaveBeenCalledTimes(2)
+  expect(runner.mock.calls[1]?.[0]).not.toHaveProperty("retry")
+  expect(result.current.report).toEqual(completedReport)
+})
+
+it("starts a fresh exploration for a legacy similarity report without retry slots", async () => {
+  const { slots: _slots, ...legacyReport } = partialReport
+  const runner = vi.fn<IdentityRunner>().mockResolvedValue(legacyReport)
+  const { result } = renderHook(() =>
+    useIdentityCheck({
+      ...options,
+      resolveRequest: async () => request,
+      runner,
+    }),
+  )
+  await act(() => result.current.run(MODE.Explore))
+  await act(() => result.current.retrySample(2))
+  expect(runner).toHaveBeenCalledTimes(2)
+  expect(runner.mock.calls[1]?.[0].mode).toBe(MODE.Explore)
+  expect(runner.mock.calls[1]?.[0]).not.toHaveProperty("retry")
+})
+
+it("does not dispatch row retries without a report or during an active run", async () => {
+  const pending = createDeferred<IdentityReport>()
+  const runner = vi.fn<IdentityRunner>().mockReturnValue(pending.promise)
+  const { result } = renderHook(() =>
+    useIdentityCheck({
+      ...options,
+      resolveRequest: async () => request,
+      runner,
+    }),
+  )
+  await act(() => result.current.retrySample(2))
+  expect(runner).not.toHaveBeenCalled()
+  await act(async () => {
+    void result.current.run()
+  })
+  await act(() => result.current.retrySample(2))
+  expect(runner).toHaveBeenCalledTimes(1)
+  await act(async () => pending.resolve(partialReport))
+})
+
+it("uses retained slots even when the prior report has no request rows", async () => {
+  const runner = vi.fn<IdentityRunner>().mockResolvedValue({
+    ...partialReport,
+    requests: undefined,
+  })
+  const { result } = renderHook(() =>
+    useIdentityCheck({
+      ...options,
+      resolveRequest: async () => request,
+      runner,
+    }),
+  )
+  await act(() => result.current.run())
+  await act(() => result.current.retrySample(2))
+  expect(runner.mock.calls[1]?.[0].retry).toEqual({
+    samples: [2],
+    slots: partialSlots,
+    requests: [],
+    referenceBanks: ["dubias", "modelTrace"],
+  })
+})
+
+it("keeps the conclusion and reports that an in-place completion was stopped", async () => {
+  const pending = createDeferred<IdentityReport>()
+  const runner = vi
+    .fn<IdentityRunner>()
+    .mockResolvedValueOnce(partialReport)
+    .mockReturnValueOnce(pending.promise)
+  function Panel() {
+    const controller = useIdentityCheck({
+      ...options,
+      resolveRequest: async () => request,
+      runner,
+    })
+    return <IdentityPanel controller={controller} />
+  }
+  render(<Panel />)
+  await userEvent.click(await screen.findByRole("button", { name: "Run" }))
+  await userEvent.click(
+    screen.getByRole("button", { name: "Complete the result" }),
+  )
+  await userEvent.click(screen.getByRole("button", { name: /^Stop$/ }))
+  expect(screen.getByText(en.verifyDialog.tools.identity.stopped)).toBeVisible()
+  expect(screen.getByText("Both libraries point to gpt-5.4.")).toBeVisible()
+  await act(async () => pending.resolve(completedReport))
+  expect(
+    screen.getByText("Partially complete · Usable replies 2 / 3"),
+  ).toBeVisible()
+})
+
+it("keeps the partial result visible while completing only its unusable sample", async () => {
+  const pending = createDeferred<IdentityReport>()
+  const runner = vi
+    .fn<IdentityRunner>()
+    .mockResolvedValueOnce(partialReport)
+    .mockReturnValueOnce(pending.promise)
+  function Panel() {
+    const controller = useIdentityCheck({
+      ...options,
+      resolveRequest: async () => request,
+      runner,
+    })
+    return <IdentityPanel controller={controller} />
+  }
+  render(<Panel />)
+  await userEvent.click(await screen.findByRole("button", { name: "Run" }))
+  expect(
+    await screen.findByText("Both libraries point to gpt-5.4."),
+  ).toBeVisible()
+  expect(
+    screen.getByText("Partially complete · Usable replies 2 / 3"),
+  ).toBeVisible()
+  await userEvent.click(
+    screen.getByRole("button", { name: "Complete the result" }),
+  )
+  // While retrying, the usable result and its rows stay on screen and the
+  // progress only counts the missing sample.
+  expect(await screen.findByText("Completed 0/1")).toBeVisible()
+  expect(screen.getByText("Both libraries point to gpt-5.4.")).toBeVisible()
+  expect(
+    screen.getByText("Partially complete · Usable replies 2 / 3"),
+  ).toBeVisible()
+  expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuemax", "1")
+  for (const button of screen.getAllByRole("button", { name: "Retry" })) {
+    expect(button).toBeDisabled()
+  }
+  expect(runner.mock.calls[1]?.[0]).toMatchObject({
+    retry: { samples: [2] },
+  })
+  await act(async () => pending.resolve(completedReport))
+  expect(await screen.findByText("Passed")).toBeVisible()
+  expect(screen.getByText("Usable replies 3 / 3")).toBeVisible()
+})
+
+it("explains a failed completion attempt while retaining the partial result", async () => {
+  const runner = vi
+    .fn<IdentityRunner>()
+    .mockResolvedValueOnce(partialReport)
+    .mockRejectedValueOnce(new Error("background unavailable"))
+    .mockResolvedValueOnce(completedReport)
+  function Panel() {
+    const controller = useIdentityCheck({
+      ...options,
+      resolveRequest: async () => request,
+      runner,
+    })
+    return <IdentityPanel controller={controller} />
+  }
+
+  render(<Panel />)
+  await userEvent.click(await screen.findByRole("button", { name: "Run" }))
+  await userEvent.click(
+    screen.getByRole("button", { name: "Complete the result" }),
+  )
+
+  expect(
+    await screen.findByText(
+      "The retry failed. The previous result is still shown. You can try again.",
+    ),
+  ).toBeVisible()
+  expect(screen.getByText("Both libraries point to gpt-5.4.")).toBeVisible()
+  expect(
+    screen.getByText("Partially complete · Usable replies 2 / 3"),
+  ).toBeVisible()
+  await userEvent.click(
+    screen.getByRole("button", { name: "Complete the result" }),
+  )
+  expect(await screen.findByText("Usable replies 3 / 3")).toBeVisible()
+  expect(
+    screen.queryByText(en.verifyDialog.tools.identity.retryFailed),
+  ).not.toBeInTheDocument()
 })
