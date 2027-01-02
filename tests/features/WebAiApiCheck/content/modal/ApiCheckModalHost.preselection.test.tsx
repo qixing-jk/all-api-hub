@@ -12,6 +12,7 @@ import { BASE_URL_EDIT_SOURCES } from "~/features/WebAiApiCheck/content/modal/ap
 import { useApiCheckModalViewModel } from "~/features/WebAiApiCheck/content/modal/useApiCheckModalViewModel"
 import {
   API_TYPES,
+  API_VERIFICATION_PROBE_IDS,
   API_VERIFICATION_REQUEST_PROFILES,
 } from "~/services/verification/aiApiVerification/types"
 import {
@@ -189,6 +190,52 @@ describe("web API check protocol preselection", () => {
       API_VERIFICATION_REQUEST_PROFILES.Default,
     )
   })
+
+  it.each([false, true])(
+    "keeps the current address's routine result only if the effective profile stays OpenCode (manual: %s)",
+    async (manual) => {
+      const send = vi.mocked(sendWebAiApiCheckMessage)
+      const original = send.getMockImplementation()!
+      send.mockImplementation(async (type: any, message: any) =>
+        type === WebAiApiCheckMessageTypes.RunProbe
+          ? {
+              success: true,
+              result: {
+                id: message.probeId,
+                status: "pass",
+                latencyMs: 1,
+                summary: "OpenCode probe passed",
+              },
+            }
+          : original(type, message),
+      )
+      const { result } = renderHook(useApiCheckModalViewModel)
+      await openModal({
+        sourceText:
+          "base_url=https://opencode.ai/zen/v1\napi_key=sk-history-opencode-fixture",
+      })
+      const profile = API_VERIFICATION_REQUEST_PROFILES.OpenCode
+      if (manual) act(() => result.current.actions.setRequestProfile(profile))
+      act(() => result.current.actions.setModelId("fixture-model"))
+      const probeId = API_VERIFICATION_PROBE_IDS.TextGeneration
+      const getResult = () =>
+        result.current.view.probes.find((probe) => probe.id === probeId)?.result
+      await act(
+        async () => void (await result.current.actions.runProbe(probeId)),
+      )
+      expect(getResult()?.summary).toBe("OpenCode probe passed")
+      const address = result.current.view.baseUrl
+
+      act(() => result.current.actions.selectBaseUrlHistory(address))
+
+      expect(result.current.view.baseUrl).toBe(address)
+      expect(result.current.view.requestProfile).toBe(
+        manual ? profile : API_VERIFICATION_REQUEST_PROFILES.Default,
+      )
+      if (manual) expect(getResult()?.summary).toBe("OpenCode probe passed")
+      else expect(getResult()).toBeNull()
+    },
+  )
 
   it("updates the automatic profile when the source text is re-extracted", async () => {
     const { result } = renderHook(useApiCheckModalViewModel)

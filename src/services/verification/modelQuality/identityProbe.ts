@@ -2,7 +2,6 @@ import { createAnthropicSdkAuth } from "~/services/aiApi/anthropic/auth"
 import { createGoogleSdkAuth } from "~/services/aiApi/google/auth"
 import { toVersionedProtocolMount } from "~/services/aiApi/protocolAddress"
 import { composeAbortSignals } from "~/services/apiTransport/abortableTask"
-import { createHeaderOverrideFetch } from "~/services/apiTransport/headerOverrides"
 import { resolveProductAnalyticsErrorCategoryFromError } from "~/services/productAnalytics/actions"
 import { isRecord } from "~/utils/core/object"
 import {
@@ -18,6 +17,7 @@ import {
   createVerificationProfileHeaders,
   createVerificationScopedHeaderFetch,
   getRawCliTools,
+  omitOpenCodeConversationHeaders,
 } from "../aiApiVerification/requestProfiles"
 import { API_TYPES } from "../aiApiVerification/types"
 import { toSanitizedErrorSummary } from "../aiApiVerification/utils"
@@ -88,27 +88,29 @@ async function collect(
   )
   // Exploration authorizes one POST per challenge, including rejected attempts.
   const retryUnauthorized = target.mode !== MODE.Explore
+  const nonConversationHeaders = omitOpenCodeConversationHeaders(
+    target.requestProfile,
+    requestHeaders,
+  )
   const transport =
     apiType === API_TYPES.ANTHROPIC
       ? createAnthropicSdkAuth(
           baseUrl,
           apiKey,
-          requestHeaders,
+          nonConversationHeaders,
           retryUnauthorized,
         ).fetch
       : apiType === API_TYPES.GOOGLE
         ? createGoogleSdkAuth(
             baseUrl,
             apiKey,
-            requestHeaders,
+            nonConversationHeaders,
             retryUnauthorized,
           ).fetch
-        : apiType === API_TYPES.OPENAI_COMPATIBLE
-          ? createVerificationScopedHeaderFetch(
-              target.requestProfile,
-              requestHeaders,
-            )
-          : createHeaderOverrideFetch(requestHeaders)
+        : createVerificationScopedHeaderFetch(
+            target.requestProfile,
+            requestHeaders,
+          )
   const send = createVerificationProfileFetch(diagnostics.observe(transport), {
     ...target,
     requestHeaders,

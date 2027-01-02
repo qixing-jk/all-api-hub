@@ -5,7 +5,10 @@ import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { CONTENT_UI_HOST_TAG } from "~/entrypoints/content/shared/contentUi"
 import { API_CREDENTIAL_PROFILES_TEST_IDS } from "~/features/ApiCredentialProfiles/testIds"
-import { WEB_AI_API_CHECK_TEST_IDS } from "~/features/WebAiApiCheck/content/testIds"
+import {
+  getWebAiApiCheckProbeTestId,
+  WEB_AI_API_CHECK_TEST_IDS,
+} from "~/features/WebAiApiCheck/content/testIds"
 import { WEB_AI_API_CHECK_STORAGE_KEYS } from "~/services/core/storageKeys"
 import { API_TYPES } from "~/services/verification/aiApiVerification/types"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
@@ -253,6 +256,42 @@ for (const width of [DESKTOP_WIDTH, NARROW_WIDTH]) {
     },
   )
 }
+
+test("selecting the current address from history clears the previous OpenCode result", async ({
+  context,
+  page,
+}) => {
+  const baseUrl = "https://opencode.ai/zen"
+  await context.route(OPENCODE_ADDRESS + "/models", (route) =>
+    route.fulfill({ json: { data: [{ id: "opencode-fixture-model" }] } }),
+  )
+  const modal = await openWebCheck(page, OPENCODE_ADDRESS, baseUrl)
+  const profile = modal.getByRole("combobox", {
+    name: "Client simulation",
+    exact: true,
+  })
+  await expect(profile).toHaveText("OpenCode")
+  const probe = modal.getByTestId(getWebAiApiCheckProbeTestId("models"))
+  const summary = probe.locator("[data-verification-summary]")
+  await summary.getByRole("button", { name: "Run", exact: true }).click()
+  await expect(summary).toContainText("Pass")
+  await modal
+    .getByRole("button", { name: "Choose from Base URL history" })
+    .click()
+  await page
+    .getByRole("list", { name: "Recent Base URLs" })
+    .getByRole("button", { name: baseUrl, exact: true })
+    .click()
+
+  await expect(modal.getByLabel("Base URL", { exact: true })).toHaveValue(
+    baseUrl,
+  )
+  await expect(profile).toHaveText("Ordinary API")
+  await expect(
+    summary.getByRole("button", { name: "Run", exact: true }),
+  ).toBeVisible()
+  await expect(summary).not.toContainText("Pass")
+})
 
 test("webpage test preselects OpenAI for a complete Responses endpoint", async ({
   page,

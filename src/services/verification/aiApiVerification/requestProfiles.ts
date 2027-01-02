@@ -1,5 +1,6 @@
 import {
   createHeaderOverrideFetch,
+  fetchWithHeaderOverrides,
   normalizeHeaderOverrides,
 } from "~/services/apiTransport/headerOverrides"
 import { API_VERIFICATION_REQUEST_PROFILES } from "~/services/verification/aiApiVerification/types"
@@ -26,6 +27,7 @@ const CODEX_HEADERS = {
   Window: "x-codex-window-id",
   Turn: "x-codex-turn-metadata",
 } as const
+const OPENCODE_PRODUCT_USER_AGENT = "All-API-Hub/4.17.0 (OpenCode-compatible)"
 
 const VERIFICATION_REQUEST_PROFILE_API_TYPES = {
   [API_VERIFICATION_REQUEST_PROFILES.Codex]: API_TYPES.OPENAI,
@@ -183,7 +185,7 @@ export function prepareVerificationProfileHeaders(
   }
   if (profile === API_VERIFICATION_REQUEST_PROFILES.OpenCode) {
     return prepare(
-      { "user-agent": "All-API-Hub/4.17.0 (OpenCode-compatible)" },
+      { "user-agent": OPENCODE_PRODUCT_USER_AGENT },
       { "x-opencode-session": sessionId },
     )
   }
@@ -258,6 +260,22 @@ export function createVerificationProfileHeaders(
   return prepareVerificationProfileHeaders(...args).requestHeaders
 }
 
+/** Keep the user's other credential overrides outside OpenCode conversation routes. */
+export function omitOpenCodeConversationHeaders(
+  profile: ApiVerificationRequestProfile | undefined,
+  requestHeaders?: Record<string, string>,
+) {
+  if (profile !== API_VERIFICATION_REQUEST_PROFILES.OpenCode)
+    return requestHeaders
+  return Object.fromEntries(
+    Object.entries(requestHeaders ?? {}).filter(
+      ([name]) =>
+        name.toLowerCase() !== "x-opencode-session" &&
+        name.toLowerCase() !== "user-agent",
+    ),
+  )
+}
+
 /** Keep OpenCode's client fingerprint on its conversation requests only. */
 export function createVerificationScopedHeaderFetch(
   profile: ApiVerificationRequestProfile | undefined,
@@ -265,24 +283,21 @@ export function createVerificationScopedHeaderFetch(
 ) {
   if (profile !== API_VERIFICATION_REQUEST_PROFILES.OpenCode)
     return createHeaderOverrideFetch(requestHeaders)
-  const openCodeFetch = createHeaderOverrideFetch(requestHeaders)
-  const ordinaryHeaders = Object.fromEntries(
-    Object.entries(requestHeaders ?? {}).filter(
-      ([name]) =>
-        name.toLowerCase() !== "x-opencode-session" &&
-        name.toLowerCase() !== "user-agent",
-    ),
+  const omitUserAgentWhenUnavailable =
+    import.meta.env.BROWSER === "safari" &&
+    requestHeaders?.["user-agent"] === OPENCODE_PRODUCT_USER_AGENT
+  const ordinaryFetch = createHeaderOverrideFetch(
+    omitOpenCodeConversationHeaders(profile, requestHeaders),
   )
-  const ordinaryFetch = createHeaderOverrideFetch(ordinaryHeaders)
   return (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : String(input))
-    return (
-      url.hostname === "opencode.ai" &&
-        (url.pathname.endsWith("/chat/completions") ||
-          url.pathname.endsWith("/responses"))
-        ? openCodeFetch
-        : ordinaryFetch
-    )(input, init)
+    return url.hostname === "opencode.ai" &&
+      (url.pathname.endsWith("/chat/completions") ||
+        url.pathname.endsWith("/responses"))
+      ? fetchWithHeaderOverrides(input, init, requestHeaders, {
+          omitUserAgentWhenUnavailable,
+        })
+      : ordinaryFetch(input, init)
   }
 }
 
@@ -297,24 +312,13 @@ export function createVerificationProfileFetch(
 ): typeof globalThis.fetch {
   if (
     !params.requestProfile ||
-    params.requestProfile === API_VERIFICATION_REQUEST_PROFILES.Default
+    params.requestProfile === API_VERIFICATION_REQUEST_PROFILES.Default ||
+    params.requestProfile === API_VERIFICATION_REQUEST_PROFILES.OpenCode
   )
     return fetch
   return async (input, init) => {
     const request = new Request(input, init)
     const url = new URL(request.url)
-    const isOpenCode =
-      params.requestProfile === API_VERIFICATION_REQUEST_PROFILES.OpenCode &&
-      url.hostname === "opencode.ai" &&
-      request.method === "POST" &&
-      url.pathname.endsWith("/chat/completions")
-    if (isOpenCode) {
-      const headers = new Headers()
-      request.headers.forEach((value, name) => headers.set(name, value))
-      for (const [name, value] of Object.entries(params.requestHeaders ?? {}))
-        headers.set(name, value)
-      return fetch(new Request(request, { headers }))
-    }
     const isCodex =
       params.requestProfile === API_VERIFICATION_REQUEST_PROFILES.Codex &&
       url.pathname.endsWith("/responses")

@@ -69,7 +69,11 @@ function geminiReply(part: Record<string, unknown>, streaming = false) {
 
 describe("verification CLI request profiles", () => {
   it("scopes the OpenCode session and product agent to opencode.ai", async () => {
-    const seen: Array<{ session: string | null; agent: string | null }> = []
+    const seen: Array<{
+      session: string | null
+      agent: string | null
+      retained?: string | null
+    }> = []
     const openCodeBaseUrl = "https://opencode.ai/inference/go"
     const gatewayBaseUrl = "https://gateway.example.invalid"
     server.use(
@@ -91,6 +95,7 @@ describe("verification CLI request profiles", () => {
         seen.push({
           session: request.headers.get("x-opencode-session"),
           agent: request.headers.get("user-agent"),
+          retained: request.headers.get("x-retained-fixture"),
         })
         return HttpResponse.json({ data: [{ id: "test-model" }] })
       }),
@@ -111,6 +116,7 @@ describe("verification CLI request profiles", () => {
       apiType: API_TYPES.OPENAI_COMPATIBLE,
       probeId: PROBES.Models,
       requestProfile: PROFILES.OpenCode,
+      requestHeaders: { "x-retained-fixture": "preserve-me" },
     })
 
     expect(seen[0]?.session).toMatch(/^[0-9a-f-]{36}$/i)
@@ -119,6 +125,98 @@ describe("verification CLI request profiles", () => {
     expect(seen[1]?.agent).not.toContain("All-API-Hub")
     expect(seen[2]?.session).toBeNull()
     expect(seen[2]?.agent ?? "").not.toContain("All-API-Hub")
+    expect(seen[2]?.retained).toBe("preserve-me")
+  })
+
+  it.each([
+    { apiType: API_TYPES.OPENAI_COMPATIBLE, path: "/chat/completions" },
+    { apiType: API_TYPES.OPENAI, path: "/responses" },
+  ])(
+    "sends OpenCode $path on Safari without network-rule permission",
+    async ({ apiType, path }) => {
+      vi.stubEnv("BROWSER", "safari")
+      const contains = vi.fn().mockResolvedValue(false)
+      const updateSessionRules = vi.fn().mockResolvedValue(undefined)
+      vi.stubGlobal("chrome", {
+        runtime: { id: "safari-extension-fixture" },
+        permissions: { contains },
+        declarativeNetRequest: { updateSessionRules },
+      })
+      const baseUrl = "https://opencode.ai/inference/go"
+      const received: Headers[] = []
+      server.use(
+        http.post(baseUrl + "/v1" + path, ({ request }) => {
+          received.push(request.headers)
+          return HttpResponse.json(
+            apiType === API_TYPES.OPENAI
+              ? textResponse("OK")
+              : {
+                  choices: [
+                    {
+                      index: 0,
+                      message: { role: "assistant", content: "OK" },
+                      finish_reason: "stop",
+                    },
+                  ],
+                },
+          )
+        }),
+      )
+
+      const result = await runApiVerificationProbe({
+        apiType,
+        baseUrl,
+        apiKey: "synthetic-key",
+        probeId: PROBES.TextGeneration,
+        modelId: "gpt-test",
+        mode: MODES.NonStreaming,
+        requestProfile: PROFILES.OpenCode,
+      })
+
+      expect(result, result.summary).toMatchObject({
+        status: "pass",
+        requestProfile: PROFILES.OpenCode,
+      })
+      expect(received).toHaveLength(1)
+      expect(received[0]?.get("x-opencode-session")).toMatch(/^[0-9a-f-]{36}$/i)
+      expect(received[0]?.get("authorization")).toBe("Bearer synthetic-key")
+      expect(received[0]?.get("user-agent") ?? "").not.toContain(
+        "OpenCode-compatible",
+      )
+      expect(updateSessionRules).not.toHaveBeenCalled()
+    },
+  )
+
+  it("keeps OpenCode headers out of OpenAI embeddings", async () => {
+    const baseUrl = "https://opencode.ai/inference/go"
+    const received: Headers[] = []
+    server.use(
+      http.post(baseUrl + "/v1/embeddings", ({ request }) => {
+        received.push(request.headers)
+        return HttpResponse.json({
+          object: "list",
+          data: [{ object: "embedding", index: 0, embedding: [0.2, 0.4] }],
+          usage: { prompt_tokens: 1, total_tokens: 1 },
+        })
+      }),
+    )
+
+    const result = await runApiVerificationProbe({
+      apiType: API_TYPES.OPENAI,
+      baseUrl,
+      apiKey: "synthetic-key",
+      probeId: PROBES.Embedding,
+      modelId: "text-embedding-fixture",
+      requestProfile: PROFILES.OpenCode,
+    })
+
+    expect(result, result.summary).toMatchObject({ status: "pass" })
+    expect(received).toHaveLength(1)
+    expect(received[0]?.get("authorization")).toBe("Bearer synthetic-key")
+    expect(received[0]?.has("x-opencode-session")).toBe(false)
+    expect(received[0]?.get("user-agent") ?? "").not.toContain(
+      "OpenCode-compatible",
+    )
   })
 
   it("keeps an opaque Codex turn override private during model discovery", async () => {
@@ -365,7 +463,10 @@ describe("verification CLI request profiles", () => {
     // coverage separately verifies Chromium's DNR-backed User-Agent transport.
     vi.stubEnv("BROWSER", "firefox")
   })
-  afterEach(() => vi.unstubAllEnvs())
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+  })
 
   describe.each([
     { modelId: "gemini-2.5-flash-lite", clock: false },

@@ -11,6 +11,7 @@ import { createHeaderOverrideFetch } from "~/services/apiTransport/headerOverrid
 import {
   createVerificationProfileFetch,
   createVerificationScopedHeaderFetch,
+  omitOpenCodeConversationHeaders,
 } from "./requestProfiles"
 import type {
   ApiVerificationApiType,
@@ -32,14 +33,6 @@ const requireProtocolApiBaseUrl = (
   const mount = toVersionedProtocolMount(apiType, baseUrl)
   if (!mount) throw new Error("Invalid protocol API base URL")
   return mount
-}
-
-/** Scope the OpenCode fingerprint to its own inference host. */
-function createCompatibleRequestFetch(params: CreateModelParams) {
-  return createVerificationScopedHeaderFetch(
-    params.requestProfile,
-    params.requestHeaders,
-  )
 }
 
 /**
@@ -74,7 +67,10 @@ function observeResponse(
 function createCompatibleProvider(params: CreateModelParams) {
   const baseURL = requireProtocolApiBaseUrl(params.apiType, params.baseUrl)
   const apiOrigin = new URL(baseURL).origin
-  const apiFetch = createCompatibleRequestFetch(params)
+  const apiFetch = createVerificationScopedHeaderFetch(
+    params.requestProfile,
+    params.requestHeaders,
+  )
   const publicFetch = createHeaderOverrideFetch()
   return createOpenAICompatible({
     name: "all-api-hub",
@@ -119,7 +115,10 @@ export function createModel(params: CreateModelParams) {
     const auth = createAnthropicSdkAuth(
       params.baseUrl,
       params.apiKey,
-      params.requestHeaders,
+      omitOpenCodeConversationHeaders(
+        params.requestProfile,
+        params.requestHeaders,
+      ),
     )
     return createAnthropic({
       baseURL: requireProtocolApiBaseUrl(params.apiType, params.baseUrl),
@@ -169,7 +168,10 @@ export function createOpenAIProvider(params: {
     apiKey: params.apiKey,
     fetch: observeResponse(
       createVerificationProfileFetch(
-        createHeaderOverrideFetch(params.requestHeaders),
+        createVerificationScopedHeaderFetch(
+          params.requestProfile,
+          params.requestHeaders,
+        ),
         params,
       ),
       params.onResponse,
@@ -191,7 +193,10 @@ export function createGoogleProvider(params: {
   const auth = createGoogleSdkAuth(
     params.baseUrl,
     params.apiKey,
-    params.requestHeaders,
+    omitOpenCodeConversationHeaders(
+      params.requestProfile,
+      params.requestHeaders,
+    ),
   )
   return createGoogle({
     baseURL: requireProtocolApiBaseUrl(API_TYPES.GOOGLE, params.baseUrl),

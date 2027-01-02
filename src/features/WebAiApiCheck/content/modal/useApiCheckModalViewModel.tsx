@@ -173,6 +173,7 @@ export function useApiCheckModalViewModel() {
         ? t("aiApiVerification:verifyDialog.requiresModelId")
         : null
   const prevApiTypeRef = useRef(apiType)
+  const prevRequestProfileRef = useRef(requestProfile)
 
   const { popoverPortalContainer, refs: modalShellRefs } =
     useApiCheckModalShell(isOpen && !isMinimized, sessionId)
@@ -377,11 +378,16 @@ export function useApiCheckModalViewModel() {
     !!sourceUrl.trim()
 
   useEffect(() => {
-    if (prevApiTypeRef.current === apiType) return
+    if (
+      prevApiTypeRef.current === apiType &&
+      prevRequestProfileRef.current === requestProfile
+    )
+      return
     prevApiTypeRef.current = apiType
+    prevRequestProfileRef.current = requestProfile
     resetProbeState(apiType)
     setValidationError(null)
-  }, [apiType, resetProbeState])
+  }, [apiType, requestProfile, resetProbeState])
 
   const { stopPelican, setPelicanExecutionMode, pelicanExecutionMode } =
     verificationTools
@@ -408,9 +414,10 @@ export function useApiCheckModalViewModel() {
       setManualApiType(null)
       setResponsesTarget(null)
       setAutomaticApiType(nextApiType)
-      setAutomaticRequestProfile(
-        detail?.initialRequestProfile ?? API_CHECK_DEFAULTS.profile,
-      )
+      const nextProfile =
+        detail?.initialRequestProfile ?? API_CHECK_DEFAULTS.profile
+      prevRequestProfileRef.current = nextProfile
+      setAutomaticRequestProfile(nextProfile)
       setManualRequestProfile(null)
       setSessionId((id) => id + 1)
       setRestoredDraft(false)
@@ -848,6 +855,7 @@ export function useApiCheckModalViewModel() {
           getVerificationRequestProfileApiType(next) ?? selectedApiType
         recordSwitch(nextApiType, next)
         prevApiTypeRef.current = nextApiType
+        prevRequestProfileRef.current = next
         setApiType(nextApiType)
         setManualRequestProfile(next)
         resetProbeState(nextApiType)
