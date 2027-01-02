@@ -9,6 +9,7 @@ import {
 } from "~~/e2e/utils/commonUserFlows"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 const upstream = "https://upstream.example.invalid/v1"
 const gateway = "https://managed.example.invalid"
@@ -34,8 +35,9 @@ async function openImportPage(
 test("lets users review duplicate channel details before choosing", async ({
   context,
   extensionId,
+  extensionDir,
   page,
-}, testInfo) => {
+}) => {
   test.setTimeout(120_000)
   const writes: string[] = []
   let modelMapping = '{"model-a":"remote-model-a"}'
@@ -160,21 +162,19 @@ test("lets users review duplicate channel details before choosing", async ({
     "the desktop acceptance run uses the light theme",
   ).not.toHaveClass(/\bdark\b/u)
   await page.setViewportSize({ width: 1280, height: 800 })
-  await page.screenshot({
-    path: testInfo.outputPath("warning-wide.png"),
-    fullPage: true,
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: warning,
+    captureTarget: warning.locator("[data-slot=modal-panel]"),
+    id: "warning-wide",
+    useConfiguredViews: false,
   })
   await matchedRow.click()
   const drawer = page.getByRole("dialog").filter({
     has: page.getByText("管理站点中的只读渠道详情", { exact: true }),
   })
   await expect(drawer).toBeVisible()
-  await page.screenshot({
-    path: testInfo.outputPath("drawer-before-assertions.png"),
-    fullPage: true,
-    animations: "disabled",
-  })
   await expect(drawer.getByText("101", { exact: true })).toBeVisible()
   await expect(drawer.getByText("OpenAI", { exact: true })).toBeVisible()
   await expect(
@@ -224,14 +224,18 @@ test("lets users review duplicate channel details before choosing", async ({
   ])
   await expect(gatewayPage).toHaveURL(`${gateway}/channels`)
   await gatewayPage.close()
-  await page.screenshot({
-    path: testInfo.outputPath("drawer-wide.png"),
-    fullPage: true,
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: drawer,
+    captureTarget: drawer,
+    id: "drawer-wide",
+    useConfiguredViews: false,
   })
   await page.keyboard.press("Escape")
   await expect(drawer).toBeHidden()
-  await warning.getByRole("button", { name: "取消", exact: true }).click()
+  await expect(matchedRow).toBeFocused()
+  await page.keyboard.press("Escape")
   await expect(warning).toBeHidden()
   await expect(
     page.getByRole("heading", { name: "创建渠道", exact: true }),
@@ -256,6 +260,7 @@ test("lets users review duplicate channel details before choosing", async ({
   await drawer.getByRole("button", { name: "返回确认", exact: true }).click()
   await expect(drawer).toBeHidden()
   await expect(warning).toBeVisible()
+  await expect(matchedRow).toBeFocused()
   releaseDetailRead()
   await detailReadFinishedPromise
   await warning.getByRole("button", { name: "取消", exact: true }).click()
@@ -279,10 +284,13 @@ test("lets users review duplicate channel details before choosing", async ({
     .click()
   await expect(englishWarning).toBeVisible({ timeout: 30_000 })
   await page.setViewportSize({ width: 390, height: 800 })
-  await page.screenshot({
-    path: testInfo.outputPath("warning-narrow.png"),
-    fullPage: true,
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: englishWarning,
+    captureTarget: englishWarning.locator("[data-slot=modal-panel]"),
+    id: "warning-narrow",
+    useConfiguredViews: false,
   })
   await englishWarning
     .getByRole("button", { name: "View details", exact: true })
@@ -317,10 +325,13 @@ test("lets users review duplicate channel details before choosing", async ({
   await expect(
     englishDrawer.getByText("Available Models", { exact: true }),
   ).toBeVisible()
-  await page.screenshot({
-    path: testInfo.outputPath("drawer-narrow.png"),
-    fullPage: true,
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: englishDrawer,
+    captureTarget: englishDrawer,
+    id: "drawer-narrow",
+    useConfiguredViews: false,
   })
   await page.keyboard.press("Escape")
   await englishWarning
@@ -347,10 +358,13 @@ test("lets users review duplicate channel details before choosing", async ({
     englishDrawer.getByText("Model mapping", { exact: true }),
   ).toHaveCount(0)
   await expect(englishDrawer.getByText("remote-model-a")).toHaveCount(0)
-  await page.screenshot({
-    path: testInfo.outputPath("drawer-empty-narrow.png"),
-    fullPage: true,
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: englishDrawer,
+    captureTarget: englishDrawer,
+    id: "drawer-empty-narrow",
+    useConfiguredViews: false,
   })
   await page.keyboard.press("Escape")
   await englishWarning

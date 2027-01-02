@@ -77,7 +77,7 @@
       "modelMappingDirection": "El modelo de origen {{source}} se asigna al modelo de destino {{target}}",
       "modelMappingLabel": "Asignación de modelos",
       "modelsLabel_one": "{{count}} modelo existente",
-      "modelsLabel_many": "channelDialog:warnings.channelExists.modelsLabel",
+      "modelsLabel_many": "{{count}} modelos existentes",
       "modelsLabel_other": "{{count}} modelos existentes",
       "priorityLabel": "Prioridad",
       "secretHint": "Aquí no se muestran claves API ni otros secretos.",

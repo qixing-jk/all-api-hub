@@ -1,5 +1,5 @@
 import { ChevronRight, GitBranch, TriangleAlert } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { ActionGroup } from "~/components/ui/ActionGroup"
@@ -29,6 +29,7 @@ export function DuplicateChannelWarningDialog({
 }: DuplicateChannelWarningDialogProps) {
   const { t } = useTranslation(["channelDialog", "common", "settings"])
   const [isDetailsOpen, setIsDetailsOpen] = useState(false)
+  const detailsButtonRef = useRef<HTMLButtonElement>(null)
   const channelName = existingChannel?.name ?? existingChannelName ?? ""
   const title = t("channelDialog:warnings.channelExists.title")
   const viewDetails = t(
@@ -81,6 +82,7 @@ export function DuplicateChannelWarningDialog({
             </h3>
             {existingChannel ? (
               <button
+                ref={detailsButtonRef}
                 type="button"
                 aria-haspopup="dialog"
                 aria-label={viewDetails}
@@ -119,6 +121,12 @@ export function DuplicateChannelWarningDialog({
         <DuplicateChannelDetailsSheet
           open={showDetails}
           onOpenChange={setIsDetailsOpen}
+          onCloseAutoFocus={(event) => {
+            if (isOpen && detailsButtonRef.current?.isConnected) {
+              event.preventDefault()
+              detailsButtonRef.current.focus()
+            }
+          }}
           channel={existingChannel}
           consoleUrl={consoleUrl}
         />

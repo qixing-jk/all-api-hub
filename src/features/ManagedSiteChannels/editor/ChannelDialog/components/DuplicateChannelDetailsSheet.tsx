@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next"
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ComponentProps } from "react"
 import { useTranslation } from "react-i18next"
 
 import { WorkflowTransitionIcon } from "~/components/icons/WorkflowTransitionIcon"
@@ -245,18 +245,23 @@ function DuplicateChannelDetailFields({
 export function DuplicateChannelDetailsSheet({
   open,
   onOpenChange,
+  onCloseAutoFocus,
   channel,
   consoleUrl,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
+  onCloseAutoFocus?: ComponentProps<typeof SheetContent>["onCloseAutoFocus"]
   channel: DuplicateChannelWarningDetails
   consoleUrl?: string | null
 }) {
   const { t } = useTranslation("channelDialog")
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full gap-0 sm:max-w-md">
+      <SheetContent
+        className="w-full gap-0 sm:max-w-md"
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <SheetHeader className="border-b border-border">
           <SheetDescription className="text-xs font-medium">
             {t("channelDialog:warnings.channelExists.detailsDescription")}
@@ -294,7 +299,17 @@ export function DuplicateChannelDetailsSheet({
             </a>
           )}
         </SheetHeader>
-        {open && <DuplicateChannelDetailFields channel={channel} />}
+        {open && (
+          <DuplicateChannelDetailFields
+            key={JSON.stringify([
+              channel.ref.siteType,
+              channel.ref.kind,
+              channel.ref.scopeKey,
+              channel.ref.resourceId,
+            ])}
+            channel={channel}
+          />
+        )}
         <SheetFooter className="border-t border-border sm:items-start">
           <SheetClose asChild>
             <Button variant="secondary">

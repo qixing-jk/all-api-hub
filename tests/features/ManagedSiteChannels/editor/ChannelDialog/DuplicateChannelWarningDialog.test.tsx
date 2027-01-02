@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from "vitest"
 import { SITE_TYPES } from "~/constants/siteType"
 import { DuplicateChannelWarningDialog } from "~/features/ManagedSiteChannels/editor/ChannelDialog/components/DuplicateChannelWarningDialog"
 import { toDuplicateChannelWarningDetails } from "~/features/ManagedSiteChannels/editor/ChannelDialog/context/ChannelDialogContext"
+import type { ResourceDisplayFacts } from "~/services/apiAdapters/contracts/managedResourceNative"
+import * as managedResourceRegistry from "~/services/apiAdapters/managedResources/registry"
 import { toManagedResourceMatchCandidate } from "~/services/apiAdapters/managedResources/shared/matchingInputs"
 import { matchingResourceRef } from "~~/tests/test-utils/managedResourceMatching"
 
@@ -15,6 +17,99 @@ vi.mock("react-i18next", () => ({
 }))
 
 describe("DuplicateChannelWarningDialog", () => {
+  it("shows the replacement match while its native details are pending", async () => {
+    const first = toDuplicateChannelWarningDetails({
+      ref: matchingResourceRef(101),
+      name: "First route",
+      type: 1,
+      base_url: "https://first.example/v1",
+      models: "first-model",
+    })!
+    const second = {
+      ...first,
+      ref: matchingResourceRef(101, { scopeKey: "https://other.example" }),
+      name: "Replacement route",
+      baseUrl: "https://replacement.example/v1",
+      models: ["replacement-model"],
+    }
+    let resolveReplacement!: (facts: ResourceDisplayFacts) => void
+    const replacementRead = new Promise<ResourceDisplayFacts>((resolve) => {
+      resolveReplacement = resolve
+    })
+    const firstFacts: ResourceDisplayFacts = {
+      ref: first.ref,
+      displayName: first.name,
+      status: "enabled",
+      fields: [
+        {
+          fieldId: "newApi.baseUrl",
+          kind: "text",
+          value: "https://loaded-first.example/v1",
+        },
+      ],
+      actions: { canUpdate: false, canDelete: false },
+    }
+    const get = vi
+      .fn()
+      .mockResolvedValueOnce(firstFacts)
+      .mockReturnValueOnce(replacementRead)
+    const registration = managedResourceRegistry.getManagedResourceRegistration(
+      SITE_TYPES.NEW_API,
+      "channel",
+    )!
+    const open = vi.spyOn(registration, "open").mockResolvedValue({
+      get,
+      capabilities: {
+        canSearch: true,
+        canCreate: false,
+        canUpdate: false,
+        canDelete: false,
+      },
+      list: vi.fn(),
+      openCreateEditor: vi.fn(),
+      openEditEditor: vi.fn(),
+      delete: vi.fn(),
+    })
+    const props = { isOpen: true, onCancel: vi.fn(), onContinue: vi.fn() }
+    try {
+      const { rerender } = render(
+        <DuplicateChannelWarningDialog {...props} existingChannel={first} />,
+      )
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "channelDialog:warnings.channelExists.actions.viewDetails",
+        }),
+      )
+      expect(
+        await screen.findByText("https://loaded-first.example/v1"),
+      ).toBeInTheDocument()
+      rerender(
+        <DuplicateChannelWarningDialog {...props} existingChannel={second} />,
+      )
+      expect(
+        screen.getByText("https://replacement.example/v1"),
+      ).toBeInTheDocument()
+      expect(
+        screen.queryByText("https://loaded-first.example/v1"),
+      ).not.toBeInTheDocument()
+      resolveReplacement({
+        ...firstFacts,
+        ref: second.ref,
+        fields: [
+          {
+            fieldId: "newApi.baseUrl",
+            kind: "text",
+            value: "https://loaded-replacement.example/v1",
+          },
+        ],
+      })
+      expect(
+        await screen.findByText("https://loaded-replacement.example/v1"),
+      ).toBeInTheDocument()
+    } finally {
+      open.mockRestore()
+    }
+  })
   it("uses the owning site's type names and keeps unknown numeric types raw", () => {
     const doneHubChannel = toDuplicateChannelWarningDetails({
       ref: matchingResourceRef(5, { siteType: SITE_TYPES.DONE_HUB }),
@@ -227,6 +322,7 @@ describe("DuplicateChannelWarningDialog", () => {
     expect(detailsButton).toHaveAttribute("aria-haspopup", "dialog")
     expect(detailsButton).toHaveTextContent("Primary Route")
     expect(detailsButton).toHaveTextContent("#101")
+    detailsButton.focus()
     fireEvent.click(detailsButton)
 
     expect(
@@ -281,6 +377,7 @@ describe("DuplicateChannelWarningDialog", () => {
     )
     expect(onCancel).not.toHaveBeenCalled()
     expect(onContinue).not.toHaveBeenCalled()
+    await waitFor(() => expect(detailsButton).toHaveFocus())
     expect(
       screen.getByRole("button", {
         name: "channelDialog:warnings.channelExists.actions.continue",
