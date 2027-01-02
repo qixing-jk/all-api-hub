@@ -587,7 +587,7 @@ export function BatchVerifyModelsDialog({
               variant="link"
               size="sm"
               className="h-auto px-0 text-xs"
-              aria-label={`Retry row ${row.item.modelId}`}
+              aria-label={`${t("modelList:tools.retry")} ${row.item.modelId}`}
               disabled={
                 !selectedModelKeySet.has(row.item.key) ||
                 !canStart ||

@@ -1445,6 +1445,47 @@ describe("verificationResultHistoryStorage", () => {
     expect(stored[0]).toEqual(failing)
   })
 
+  it("moves a replaced target to its latest position in the batch", async () => {
+    const targetA = createProfileModelVerificationHistoryTarget(
+      "profile-1",
+      "model-a",
+    )!
+    const targetB = createProfileModelVerificationHistoryTarget(
+      "profile-1",
+      "model-b",
+    )!
+    const now = Date.now()
+    const result = (target: NonNullable<typeof targetA>, verifiedAt: number) =>
+      createVerificationHistorySummary({
+        target,
+        verifiedAt,
+        apiType: API_TYPES.OPENAI,
+        results: [
+          { id: "models", status: "pass", latencyMs: 1, summary: "Available" },
+        ],
+      })!
+    const batch = [
+      result(targetA, now),
+      result(targetB, now + 1),
+      result(targetA, now + 2),
+    ]
+
+    await verificationResultHistoryStorage.upsertLatestSummaries(batch)
+    const batched = await verificationResultHistoryStorage.listSummaries()
+
+    await verificationResultHistoryStorage.clearAllData()
+    for (const summary of batch) {
+      await verificationResultHistoryStorage.upsertLatestSummary(summary)
+    }
+    const sequential = await verificationResultHistoryStorage.listSummaries()
+
+    expect(batched).toEqual(sequential)
+    expect(batched.map((summary) => summary.targetKey)).toEqual([
+      batch[2]!.targetKey,
+      batch[1]!.targetKey,
+    ])
+  })
+
   it("lands a batch in the same order as sequential upserts", async () => {
     // One batch reused for both runs: rebuilding it would give the two runs
     // different `verifiedAt` values and compare unequal for the wrong reason.

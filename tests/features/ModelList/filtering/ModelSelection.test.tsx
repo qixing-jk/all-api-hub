@@ -179,7 +179,7 @@ it("clears checks without leaving narrow selection mode, and closes from the doc
   ).toHaveAttribute("aria-pressed", "false")
 })
 
-it("keeps a batch snapshot open when another action tries to replace it and ignores empty selections", () => {
+it("keeps a batch snapshot open when another nonempty action tries to replace it and ignores empty selections", () => {
   const models = offers()
   const { result, rerender } = renderHook(
     (supported: boolean) =>
@@ -203,6 +203,11 @@ it("keeps a batch snapshot open when another action tries to replace it and igno
   act(() => result.current.handleOpenBatchVerify(models))
   const active = result.current.batchVerifyContext
   expect(active?.items).toHaveLength(1)
+  const replacement = offers(undefined, false, [
+    buildModelListItemFixture("second", { a: 1, b: 2 }),
+  ])
+  act(() => result.current.handleOpenBatchVerify(replacement))
+  expect(result.current.batchVerifyContext).toBe(active)
   act(() => result.current.handleOpenBatchVerify([]))
   expect(result.current.batchVerifyContext).toBe(active)
 })

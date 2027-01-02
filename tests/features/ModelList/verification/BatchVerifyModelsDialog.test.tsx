@@ -61,7 +61,13 @@ import {
 } from "~~/tests/test-utils/factories"
 import { testI18n } from "~~/tests/test-utils/i18n"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
-import { fireEvent, render, screen, waitFor } from "~~/tests/test-utils/render"
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "~~/tests/test-utils/render"
 
 const {
   mockFetchDisplayAccountRuntimeKeys,
@@ -543,7 +549,9 @@ describe("BatchVerifyModelsDialog", () => {
         const retry = createDeferred<typeof pass>()
         mockRunApiVerificationProbe.mockReturnValueOnce(retry.promise)
         fireEvent.click(
-          screen.getByRole("button", { name: "Retry row needs-retry" }),
+          screen.getByRole("button", {
+            name: "modelList:tools.retry needs-retry",
+          }),
         )
         expect(await screen.findByText("Completed 0 / 1 model")).toBeVisible()
         await act(async () => retry.resolve(pass))
@@ -947,6 +955,7 @@ describe("BatchVerifyModelsDialog", () => {
     await waitFor(() =>
       expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(2),
     )
+    await user.click(screen.getByText("modelList:batchVerify.details"))
     for (const modelId of ["gpt-a", "gpt-b"]) {
       expect(mockRunApiVerificationProbe).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -955,12 +964,15 @@ describe("BatchVerifyModelsDialog", () => {
           requestHeaders: { "x-client": "batch-profile" },
         }),
       )
-      fireEvent.click(screen.getByText("modelList:batchVerify.details"))
+      const modelDetails = screen.getByText(modelId, {
+        selector: "p",
+      }).parentElement
+      expect(modelDetails).not.toBeNull()
       expect(
-        await screen.findByText(
-          "aiApiVerification:verifyDialog.modes.nonStreaming",
+        within(modelDetails!).getByText(
+          /aiApiVerification:verifyDialog\.probes\.text-generation/,
         ),
-      ).toBeVisible()
+      ).toHaveTextContent("aiApiVerification:verifyDialog.modes.nonStreaming")
     }
   })
 
@@ -1327,7 +1339,7 @@ describe("BatchVerifyModelsDialog", () => {
       }),
     )
     const retry = await screen.findByRole("button", {
-      name: "Retry row gpt-4o",
+      name: "modelList:tools.retry gpt-4o",
     })
     const search = screen.getByRole("searchbox")
     await user.type(search, "4o")
@@ -1501,7 +1513,9 @@ describe("BatchVerifyModelsDialog", () => {
     await screen.findByRole("button", {
       name: "modelList:batchVerify.actions.rerun",
     })
-    fireEvent.click(screen.getByRole("button", { name: "Retry row failed" }))
+    fireEvent.click(
+      screen.getByRole("button", { name: "modelList:tools.retry failed" }),
+    )
     await screen.findByRole("button", {
       name: "modelList:batchVerify.actions.stop",
     })
@@ -2510,7 +2524,7 @@ describe("BatchVerifyModelsDialog", () => {
         name: /modelList:tools.rate/,
       })
       const failed = screen.queryByRole("button", {
-        name: /modelList:tools.retry/,
+        name: "modelList:tools.retry deepseek-v4-flash",
       })
       if (retry) expect(rate).toBeEnabled()
       else expect(rate).not.toBeInTheDocument()
@@ -2522,7 +2536,9 @@ describe("BatchVerifyModelsDialog", () => {
       expect(failed).toBeEnabled()
       fireEvent.click(
         screen.getByRole("button", {
-          name: retry ? /modelList:tools.rate/ : /modelList:tools.retry/,
+          name: retry
+            ? /modelList:tools.rate/
+            : "modelList:tools.retry deepseek-v4-flash",
         }),
       )
       await waitFor(() =>

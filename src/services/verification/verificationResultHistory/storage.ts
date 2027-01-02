@@ -375,6 +375,7 @@ class VerificationResultHistoryStorageService {
     for (const summary of incoming) {
       const previous = batchByKey.get(summary.targetKey)
       if (!previous || summary.verifiedAt >= previous.verifiedAt) {
+        batchByKey.delete(summary.targetKey)
         batchByKey.set(summary.targetKey, summary)
       }
     }

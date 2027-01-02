@@ -309,15 +309,18 @@ vi.mock(
 
 vi.mock("~/features/ModelList/keySelection", () => ({
   default: ({
+    account,
     modelId,
     modelEnableGroups,
     onClose,
   }: {
+    account: { id: string }
     modelId: string
     modelEnableGroups: string[]
     onClose: () => void
   }) => (
     <div data-testid={MODEL_LIST_TEST_IDS.modelKeyDialog}>
+      <span data-testid="model-key-account">{account.id}</span>
       <span>{modelId}</span>
       <span>{modelEnableGroups.join(",")}</span>
       <button type="button" onClick={onClose}>
@@ -1260,6 +1263,9 @@ describe("ModelList", () => {
     expect(
       screen.getByTestId(MODEL_LIST_TEST_IDS.modelKeyDialog),
     ).toHaveTextContent("frozen-modelvip")
+    expect(screen.getByTestId("model-key-account")).toHaveTextContent(
+      "account-1",
+    )
     await user.click(screen.getByText("close-model-key"))
     mockUseModelListData.mockReturnValue(original)
     rerender(<ModelList />)
