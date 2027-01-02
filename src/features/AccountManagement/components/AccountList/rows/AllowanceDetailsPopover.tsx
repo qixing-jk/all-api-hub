@@ -38,6 +38,40 @@ export function AllowanceDetailsPopover({
     contentRef.current?.querySelector<HTMLButtonElement>(
       "button:not(:disabled)",
     )
+  const lastContentButton = () => {
+    const buttons = contentRef.current?.querySelectorAll<HTMLButtonElement>(
+      "button:not(:disabled)",
+    )
+    return buttons?.[buttons.length - 1]
+  }
+  const focusNextTabStop = () => {
+    const trigger = triggerRef.current
+    if (!trigger) return
+    const root = trigger.getRootNode()
+    const queryRoot =
+      root instanceof Document || root instanceof ShadowRoot ? root : document
+    const tabbable = Array.from(
+      queryRoot.querySelectorAll<HTMLElement>(
+        'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+      ),
+    ).filter((element) => {
+      if (
+        contentRef.current?.contains(element) ||
+        element.closest("[inert], [aria-hidden='true']")
+      )
+        return false
+      let ancestor: HTMLElement | null = element
+      while (ancestor) {
+        const style = window.getComputedStyle(ancestor)
+        if (style.visibility === "hidden" || style.display === "none")
+          return false
+        ancestor = ancestor.parentElement
+      }
+      return true
+    })
+    const next = tabbable[tabbable.indexOf(trigger) + 1]
+    if (next) requestAnimationFrame(() => next.focus())
+  }
   const clearCloseTimer = () => {
     if (closeTimerRef.current !== null) {
       clearTimeout(closeTimerRef.current)
@@ -152,7 +186,7 @@ export function AllowanceDetailsPopover({
         }}
         onFocusCapture={clearCloseTimer}
         onBlurCapture={scheduleClose}
-        onKeyDown={(event) => {
+        onKeyDownCapture={(event) => {
           if (
             focusContentOnTab &&
             event.key === "Tab" &&
@@ -161,6 +195,19 @@ export function AllowanceDetailsPopover({
           ) {
             event.preventDefault()
             triggerRef.current?.focus()
+          } else if (
+            focusContentOnTab &&
+            event.key === "Tab" &&
+            !event.shiftKey &&
+            document.activeElement === lastContentButton()
+          ) {
+            event.preventDefault()
+            event.stopPropagation()
+            focusNextTabStop()
+            clearCloseTimer()
+            pinnedRef.current = false
+            pointerInsideRef.current = false
+            setOpen(false)
           }
         }}
         onInteractOutside={(event) => {

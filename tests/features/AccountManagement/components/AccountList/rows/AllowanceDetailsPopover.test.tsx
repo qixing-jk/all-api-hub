@@ -37,11 +37,37 @@ describe("AllowanceDetailsPopover", () => {
     expect(
       screen.getByRole("button", { name: "Open check-in page" }),
     ).toHaveFocus()
-    await user.keyboard("{Escape}")
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
-    expect(trigger).toHaveFocus()
     await user.tab()
-    expect(nextAccount).toHaveFocus()
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+      expect(nextAccount).toHaveFocus()
+    })
+  })
+
+  it("lets forward Tab leave a details panel with no action button", async () => {
+    const user = userEvent.setup()
+    render(
+      <>
+        <AllowanceDetailsPopover label="Check-in details" focusContentOnTab>
+          <p>Unavailable account details</p>
+        </AllowanceDetailsPopover>
+        <button>Next account</button>
+      </>,
+    )
+    const trigger = await screen.findByRole("button", {
+      name: "Check-in details",
+    })
+    const nextAccount = screen.getByRole("button", { name: "Next account" })
+    trigger.focus()
+    await user.tab()
+    expect(
+      screen.getByRole("button", { name: "common:actions.close" }),
+    ).toHaveFocus()
+    await user.tab()
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+      expect(nextAccount).toHaveFocus()
+    })
   })
 
   it("returns focus to its trigger when Escape closes the panel from inside", async () => {

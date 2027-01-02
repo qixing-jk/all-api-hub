@@ -480,8 +480,9 @@ test("manual-only row keeps distinct, usable status and details actions", async 
   await page.keyboard.press("Tab")
   await page.keyboard.press("Tab")
   await expect(openCheckInPage).toBeFocused()
-  await page.keyboard.press("Escape")
+  await page.keyboard.press("Tab")
   await expect(disclosure).toBeHidden()
+  await expect(details).not.toBeFocused()
   await expect(statusAction).toBeEnabled()
 
   await page.setViewportSize({ width: 390, height: 900 })
