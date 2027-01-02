@@ -64,7 +64,7 @@ async function confirmHistory(user: User, name: string) {
   const list = await screen.findByRole("list", {
     name: "webAiApiCheck:modal.history.label",
   })
-  await user.click(await within(list).findByRole("button", { name }))
+  await user.click(within(list).getByRole("button", { name }))
 }
 
 function mockHistory(

@@ -88,7 +88,7 @@ describe("useCachedFavoriteModels", () => {
       buildDisplaySiteData({ id: "second", siteType: SITE_TYPES.OPENROUTER }),
     ]
     vi.spyOn(modelPricingCache, "getEntry").mockResolvedValue({
-      pricing: pricing(["other-model"]),
+      pricing: pricing(["favorite", "other-model"]),
       lastUpdated: 123,
     })
     renderHook(() =>
@@ -104,10 +104,15 @@ describe("useCachedFavoriteModels", () => {
     await waitFor(() =>
       expect(modelPricingCache.getEntry).toHaveBeenCalledTimes(2),
     )
-    await act(async () => {})
+    await waitFor(() =>
+      expect(
+        useFilteredModelsMock.mock.calls.at(-1)?.[0].pricingContexts,
+      ).toHaveLength(1),
+    )
     expect(
-      useFilteredModelsMock.mock.calls.at(-1)?.[0].pricingContexts,
-    ).toEqual([])
+      useFilteredModelsMock.mock.calls.at(-1)?.[0].pricingContexts[0].pricing
+        .data,
+    ).toEqual([{ model_name: "favorite" }])
   })
 
   it("reads admitted direct-pricing cache, filters it to favorites, and merges unique sources", async () => {
@@ -151,16 +156,13 @@ describe("useCachedFavoriteModels", () => {
     const ids = new Set(["gpt-4o"])
     const identity = (id: string) => id
     const live: CalculatedModelItem[] = []
-    let finishRead:
-      | ((entry: {
-          pricing: ModelCatalogSnapshot
-          lastUpdated: number
-        }) => void)
-      | undefined
+    const finishReads: Array<
+      (entry: { pricing: ModelCatalogSnapshot; lastUpdated: number }) => void
+    > = []
     vi.spyOn(modelPricingCache, "getEntry").mockImplementation(
       () =>
         new Promise((resolve) => {
-          finishRead = resolve
+          finishReads.push(resolve)
         }),
     )
     filteredModels.push(testItem("north", "gpt-4o"))
@@ -177,15 +179,26 @@ describe("useCachedFavoriteModels", () => {
       { initialProps: { enabled: true } },
     )
 
-    await waitFor(() => expect(finishRead).toBeDefined())
+    await waitFor(() => expect(finishReads).toHaveLength(1))
     rerender({ enabled: false })
+    filteredModels.length = 0
+    rerender({ enabled: true })
+    await waitFor(() => expect(finishReads).toHaveLength(2))
     await act(async () => {
-      finishRead?.({ pricing: pricing(["gpt-4o"]), lastUpdated: 123 })
+      finishReads[0]?.({ pricing: pricing(["gpt-4o"]), lastUpdated: 123 })
     })
     expect(result.current).toBe(live)
     expect(
       useFilteredModelsMock.mock.calls.at(-1)?.[0].pricingContexts,
     ).toEqual([])
+    await act(async () => {
+      finishReads[1]?.({ pricing: pricing(["gpt-4o"]), lastUpdated: 456 })
+    })
+    await waitFor(() =>
+      expect(
+        useFilteredModelsMock.mock.calls.at(-1)?.[0].pricingContexts,
+      ).toHaveLength(1),
+    )
   })
 
   it("uses the provider catalog identity and its shorter cache lifetime", async () => {

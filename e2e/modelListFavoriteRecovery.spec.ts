@@ -40,6 +40,11 @@ import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
+// Each scenario uses a fresh extension context and local route state. Run the
+// recovery matrix in parallel so one long file cannot consume the whole shard
+// deadline while preserving every scenario and assertion.
+test.describe.configure({ mode: "parallel" })
+
 const terra = "gpt-5.6-terra"
 const models = [{ ...atIndex(PRICING_MODELS, 0), model_name: terra }]
 const views = [

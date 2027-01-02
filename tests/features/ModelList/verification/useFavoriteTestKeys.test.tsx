@@ -78,19 +78,31 @@ describe("useFavoriteTestKeys", () => {
 
   it("deduplicates account reads, exposes choices, and resolves the selected source", async () => {
     const first = item("north", { chooseFrom: true })
-    const second = { ...item("north"), key: "favorite:north-second" }
+    const south = item("south")
+    const second = {
+      ...item("north"),
+      key: "favorite:north-second",
+      favorite: {
+        ...first.favorite!,
+        chooseFrom: [first.source, south.source],
+      },
+    }
     const ordinary = item("south", { favorite: false })
     const items = [first, second, ordinary]
-    fetchKeys.mockResolvedValue([runtimeKey("north", 7)])
+    const northKey = runtimeKey("north", 7)
+    const southKey = runtimeKey("south", 11)
+    fetchKeys.mockImplementation((account: { id: string }) =>
+      Promise.resolve(account.id === "north" ? [northKey] : [southKey]),
+    )
     const { result } = renderHook(() => useFavoriteTestKeys(items, true))
 
     await waitFor(() => {
       expect(result.current.selection(first).inventory?.options).toHaveLength(1)
       expect(result.current.selection(second).inventory?.options).toHaveLength(
-        1,
+        2,
       )
     })
-    expect(fetchKeys).toHaveBeenCalledTimes(1)
+    expect(fetchKeys).toHaveBeenCalledTimes(2)
     expect(result.current.selection(first).selected).toBeUndefined()
 
     const option = result.current.selection(first).inventory!.options[0]!
@@ -104,7 +116,20 @@ describe("useFavoriteTestKeys", () => {
         id: expect.stringContaining("north"),
       },
     })
-    expect(result.current.selection(second).selected?.label).toBe("Key 7")
+    const southOption = result.current
+      .selection(second)
+      .inventory!.options.find(
+        (option) => option.source.account.id === "south",
+      )!
+    act(() => result.current.choose(second.key, southOption.value))
+    expect(result.current.selection(second).selected).toEqual(southOption)
+    expect(result.current.resolve(second)).toMatchObject({
+      source: south.source,
+      sourceIdentity: {
+        kind: "account-runtime-key",
+        runtimeKeyId: southKey.id,
+      },
+    })
     expect(result.current.resolve(ordinary)).toBe(ordinary)
   })
 
