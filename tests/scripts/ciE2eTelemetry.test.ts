@@ -175,6 +175,112 @@ describe("CI E2E telemetry", () => {
     })
   })
 
+  it("retries a rejected terminal summary on the next flush after storage recovers", async () => {
+    const { createBoundedTelemetryWriter } =
+      await import("../../scripts/ci-e2e-telemetry")
+    let rejectNextSummary = true
+    const attempted: Record<string, unknown>[] = []
+    const persisted: Record<string, unknown>[] = []
+    const writer = createBoundedTelemetryWriter({
+      maxRecords: 4,
+      maxBytes: 8192,
+      append: (line) => {
+        const row = JSON.parse(line) as Record<string, unknown>
+        if (row.event === "telemetry_overflow_summary") {
+          attempted.push(row)
+          if (rejectNextSummary) {
+            rejectNextSummary = false
+            return Promise.reject(new Error("transient storage error"))
+          }
+        }
+        persisted.push(row)
+        return Promise.resolve()
+      },
+    })
+
+    writer.enqueue("runner_error", {
+      status: "failed",
+      message: "x".repeat(10_000),
+    })
+    writer.enqueue("worker_session_end", { reason: "timeout" })
+    const firstFlush = await writer.flush(1000)
+    expect(firstFlush).toMatchObject({
+      flushTimedOut: false,
+      summaryPending: true,
+      summaryRetryDeferred: true,
+      droppedRecords: 2,
+      failedWrites: 1,
+    })
+    expect(
+      persisted.some((row) => row.event === "telemetry_overflow_summary"),
+    ).toBe(false)
+
+    const recoveredFlush = await writer.flush(1000)
+    expect(recoveredFlush).toMatchObject({
+      flushTimedOut: false,
+      summaryPending: false,
+      summaryRetryDeferred: false,
+      droppedRecords: 2,
+      failedWrites: 1,
+    })
+    const summaries = persisted.filter(
+      (row) => row.event === "telemetry_overflow_summary",
+    )
+    expect(attempted).toHaveLength(2)
+    expect(summaries).toHaveLength(1)
+    expect(summaries[0]).toMatchObject({
+      overflow: true,
+      droppedRecords: 2,
+      lastFailureEvent: "runner_error",
+      lastTerminalEvent: "worker_session_end",
+      reason: "timeout",
+      failedWrites: 1,
+    })
+  })
+
+  it("keeps persistent summary rejection pending without retry loops or flush hangs", async () => {
+    const { createBoundedTelemetryWriter } =
+      await import("../../scripts/ci-e2e-telemetry")
+    let attempts = 0
+    const writer = createBoundedTelemetryWriter({
+      maxRecords: 3,
+      maxBytes: 8192,
+      append: (line) => {
+        if (
+          (JSON.parse(line) as Record<string, unknown>).event ===
+          "telemetry_overflow_summary"
+        ) {
+          attempts += 1
+          return Promise.reject(new Error("storage unavailable"))
+        }
+        return Promise.resolve()
+      },
+    })
+    writer.enqueue("runner_error", { message: "x".repeat(10_000) })
+    await new Promise((resolve) => setImmediate(resolve))
+    const afterInitialFailure = writer.stats()
+    expect(afterInitialFailure).toMatchObject({
+      summaryPending: true,
+      summaryRetryDeferred: true,
+      failedWrites: 1,
+    })
+    const retryStart = attempts
+
+    const firstFlush = await writer.flush(50)
+    expect(firstFlush.flushTimedOut).toBe(false)
+    expect(firstFlush.summaryPending).toBe(true)
+    expect(firstFlush.summaryRetryDeferred).toBe(true)
+    expect(attempts - retryStart).toBe(1)
+
+    const secondRetryStart = attempts
+    const secondFlush = await writer.flush(50)
+    expect(secondFlush.flushTimedOut).toBe(false)
+    expect(secondFlush.summaryPending).toBe(true)
+    expect(secondFlush.summaryRetryDeferred).toBe(true)
+    expect(attempts - secondRetryStart).toBe(1)
+    expect(secondFlush.failedWrites).toBe(3)
+  })
+
   it("keeps worker lifecycle phase and last-active state", async () => {
     vi.useFakeTimers()
     const { createWorkerTelemetrySession, stableTelemetryId } =

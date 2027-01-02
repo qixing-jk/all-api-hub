@@ -51,6 +51,8 @@ export type TelemetryWriterStats = {
   droppedBytes: number
   coalescedCritical: number
   failedWrites: number
+  summaryPending: boolean
+  summaryRetryDeferred: boolean
   pendingFlushWaiters: number
   flushTimedOut: boolean
 }
@@ -115,6 +117,7 @@ export const createBoundedTelemetryWriter = ({
   let failedWrites = 0
   let summaryPending = false
   let summaryWriting = false
+  let summaryRetryDeferred = false
   let summaryRequired = false
   let summaryVersion = 0
   let writtenSummaryVersion = 0
@@ -133,7 +136,10 @@ export const createBoundedTelemetryWriter = ({
       ...fields,
     })}\n`
   const isIdle = () =>
-    !inFlight && queue.length === 0 && !summaryPending && !summaryWriting
+    !inFlight &&
+    queue.length === 0 &&
+    (!summaryPending || summaryRetryDeferred) &&
+    !summaryWriting
   const resolveIdleWaiters = () => {
     if (isIdle()) {
       for (const resolve of idleWaiters) resolve()
@@ -222,6 +228,8 @@ export const createBoundedTelemetryWriter = ({
     droppedBytes,
     coalescedCritical,
     failedWrites,
+    summaryPending,
+    summaryRetryDeferred,
     pendingFlushWaiters: idleWaiters.size,
     flushTimedOut,
   })
@@ -244,7 +252,7 @@ export const createBoundedTelemetryWriter = ({
         })
       return
     }
-    if (summaryPending) {
+    if (summaryPending && !summaryRetryDeferred) {
       const summary = summaryEntry()
       summaryPending = false
       summaryWriting = true
@@ -253,15 +261,21 @@ export const createBoundedTelemetryWriter = ({
       inFlightSummaryVersion = summaryVersion
       void Promise.resolve()
         .then(() => append(summary.line))
+        .then(() => {
+          writtenSummaryVersion = inFlightSummaryVersion
+          summaryRetryDeferred = false
+        })
         .catch(() => {
           failedWrites += 1
+          summaryPending = true
+          summaryRetryDeferred = true
         })
         .finally(() => {
-          writtenSummaryVersion = inFlightSummaryVersion
           summaryWriting = false
           inFlight = false
           inFlightSummaryBytes = 0
-          if (summaryVersion > writtenSummaryVersion) summaryPending = true
+          if (!summaryRetryDeferred && summaryVersion > writtenSummaryVersion)
+            summaryPending = true
           pump()
         })
       return
@@ -293,7 +307,10 @@ export const createBoundedTelemetryWriter = ({
       summaryVersion > writtenSummaryVersion
     )
       summaryPending = true
-    if (summaryRequired && summaryPending) discardQueuedEventsForSummary()
+    if (summaryRequired && summaryPending) {
+      summaryRetryDeferred = false
+      discardQueuedEventsForSummary()
+    }
     pump()
     if (idleWaiters.size >= maxPendingFlushWaiters)
       return Promise.resolve(stats(true))
