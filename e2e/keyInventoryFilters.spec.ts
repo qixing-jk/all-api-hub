@@ -436,9 +436,7 @@ test("does not call an in-flight service credential inventory empty", async ({
     await openKeys(page, extensionId, accounts.service.id)
     await expect(page.locator("[data-options-page-pending]")).toBeVisible()
     await capture(page, extensionDir, "service-loading")
-    await expect(page.getByText("总计 0 个密钥", { exact: true })).toHaveCount(
-      0,
-    )
+    await expect(page.getByText("共 0 个密钥", { exact: false })).toHaveCount(0)
   } finally {
     finishRequest()
   }
@@ -462,7 +460,7 @@ test("keeps a failed service credential inventory count unknown", async ({
     page.getByRole("button", { name: "刷新密钥列表", exact: true }),
   ).toBeVisible()
   await capture(page, extensionDir, "service-failed")
-  await expect(page.getByText("总计 0 个密钥", { exact: true })).toHaveCount(0)
+  await expect(page.getByText("共 0 个密钥", { exact: false })).toHaveCount(0)
   await search(page).fill("Alpha")
   await expect(page.getByText("显示 0 个", { exact: true })).toBeVisible()
   await expect(
