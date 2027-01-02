@@ -595,6 +595,13 @@ test.describe("GitHub check-in composer", () => {
         body: `<!doctype html><meta charset="utf-8"><react-app class="loaded">
         <textarea id="feedback" rows="10" cols="60"></textarea></react-app>
         <script>
+          window.__lastFeedbackPaste = null
+          document.addEventListener("paste", (event) => {
+            if (event.target instanceof HTMLTextAreaElement) {
+              window.__lastFeedbackPaste =
+                event.clipboardData?.getData("text/plain") ?? null
+            }
+          }, true)
           document.addEventListener("input", ({target, inputType}) => {
             if (inputType) target.dataset.inputType = inputType
             if (!target.dataset.retry) target.defaultValue = target.value
@@ -645,16 +652,37 @@ test.describe("GitHub check-in composer", () => {
           await editor.press("Control+z")
           await expect(editor).toHaveAttribute("data-input-type", "historyUndo")
         } else if (action.startsWith("paste")) {
+          await editor.press("Control+a")
+          // Linux Chromium can replace the native clipboard from the selected
+          // text when Control+A runs, so write the requested text afterward.
           await tab.evaluate(
             (value) => navigator.clipboard.writeText(value),
             text,
           )
-          await editor.press("Control+a")
           await editor.press("Control+v")
           await expect(editor).toHaveAttribute(
             "data-input-type",
             "insertFromPaste",
           )
+          if (action === "paste-notes") {
+            await expect
+              .poll(() =>
+                tab.evaluate(
+                  () =>
+                    (
+                      window as Window & {
+                        __lastFeedbackPaste?: string | null
+                      }
+                    ).__lastFeedbackPaste ?? null,
+                ),
+              )
+              .toBe(text)
+            expect(text).toHaveLength(8639)
+            expect(text.slice(-6)).toBe(" notes")
+            const textareaReadback = await editor.inputValue()
+            expect(textareaReadback).toHaveLength(8639)
+            expect(textareaReadback.slice(-6)).toBe(" notes")
+          }
         }
         await expect(editor).toHaveValue(text)
         await editor.evaluate((el: HTMLTextAreaElement) =>
