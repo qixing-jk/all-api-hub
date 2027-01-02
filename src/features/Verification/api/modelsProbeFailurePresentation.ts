@@ -1,5 +1,6 @@
 import type { TFunction } from "i18next"
 
+import { UPSTREAM_ERROR_CODES } from "~/services/apiTransport/responseError"
 import {
   MODEL_LIST_FAILURE_KINDS,
   type ModelsProbeOutput,
@@ -49,6 +50,7 @@ export function getModelsProbeFailurePresentation(
   protocol: string,
   openAICompatible: boolean,
   t: TFunction<"aiApiVerification">,
+  canSwitchClientSimulation = true,
 ) {
   const status =
     typeof output.inferredHttpStatus === "number"
@@ -60,6 +62,21 @@ export function getModelsProbeFailurePresentation(
     summary && !/^请求失败\s*[:：]\s*\d{3}$/u.test(summary)
       ? sanitizeSensitiveErrorText(summary)
       : undefined
+  if (
+    status === 401 &&
+    output.upstreamCode === UPSTREAM_ERROR_CODES.UnauthorizedClient
+  ) {
+    return {
+      title: t("modelsResult.clientSimulationRejected"),
+      recovery: t(
+        canSwitchClientSimulation
+          ? "modelsResult.switchClientSimulation"
+          : "modelsResult.checkAuthentication",
+      ),
+      diagnostic: undefined,
+      allowManualInput: false,
+    }
+  }
   if (status === 401) {
     return {
       title: t("modelsResult.authenticationFailed"),

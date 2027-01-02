@@ -55,10 +55,12 @@ export function ModelsProbeResult({
   result,
   onRetry,
   onManageModelKey,
+  canSwitchClientSimulation = true,
 }: {
   result: ApiVerificationProbeResult
   onRetry?: MouseEventHandler<HTMLButtonElement>
   onManageModelKey?: () => void
+  canSwitchClientSimulation?: boolean
 }) {
   const { t } = useTranslation("aiApiVerification")
   const modelContext = useVerificationModel()
@@ -277,6 +279,7 @@ export function ModelsProbeResult({
       protocol,
       apiType === API_TYPES.OPENAI_COMPATIBLE || apiType === API_TYPES.OPENAI,
       t,
+      canSwitchClientSimulation,
     )
     return (
       <div className="space-y-2 text-sm">

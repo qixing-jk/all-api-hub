@@ -8,6 +8,13 @@ export interface ManagedResourceMatchCandidate {
   type: number | string
   base_url: string
   models: string
+  /** Safe native routing facts, when the provider returns them with the match. */
+  group?: string
+  /** New API's JSON-encoded model redirect mapping, when returned by the native search. */
+  model_mapping?: string
+  status?: number | string
+  priority?: number
+  weight?: number
   key?: string
   /** Complete native key-pool identities; absent means the inventory cannot prove membership. */
   keyIdentities?: readonly string[]

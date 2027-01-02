@@ -13,6 +13,68 @@ import { REQUEST_TIMEOUT_SUMMARY_KEY } from "~/services/verification/aiApiVerifi
 import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
 import { render as renderWithProviders } from "~~/tests/test-utils/render"
 
+it("guides unauthorized-client model-list failures to client simulation", async () => {
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  renderWithProviders(
+    <I18nextProvider i18n={i18n}>
+      <ModelsProbeResult
+        result={{
+          id: "models",
+          status: "fail",
+          latencyMs: 15,
+          summary: "UNAUTHENTICATED",
+          summaryKey: "verifyDialog.summaries.unauthorized",
+          input: { apiType: "openai-compatible" },
+          output: {
+            inferredHttpStatus: 401,
+            failureKind: "upstream",
+            upstreamCode: "unauthorized_client_error",
+          },
+        }}
+      />
+    </I18nextProvider>,
+  )
+
+  const alert = await screen.findByRole("alert")
+  expect(alert).toHaveTextContent(
+    "The site rejected the current client identity for model listing.",
+  )
+  expect(alert).toHaveTextContent(
+    "Change the Client simulation profile in the configuration panel (Codex CLI, Claude Code, or Gemini CLI), then retry.",
+  )
+  expect(alert).not.toHaveTextContent("Authentication failed (401)")
+  expect(alert).not.toHaveTextContent("Check the API key or API type")
+  expect(alert).not.toHaveTextContent("UNAUTHENTICATED")
+})
+
+it("offers authentication recovery when client simulation is unavailable", async () => {
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  renderWithProviders(
+    <I18nextProvider i18n={i18n}>
+      <ModelsProbeResult
+        canSwitchClientSimulation={false}
+        result={{
+          id: "models",
+          status: "fail",
+          latencyMs: 1,
+          summary: "UNAUTHENTICATED",
+          output: {
+            inferredHttpStatus: 401,
+            failureKind: "upstream",
+            upstreamCode: "unauthorized_client_error",
+          },
+        }}
+      />
+    </I18nextProvider>,
+  )
+  const alert = await screen.findByRole("alert")
+  expect(alert).toHaveTextContent(
+    "The site rejected the current client identity for model listing.",
+  )
+  expect(alert).toHaveTextContent("Check the API key or API type")
+  expect(alert).not.toHaveTextContent("Change the Client simulation profile")
+})
+
 it("renders the current model as a closed selected row and available models as outline actions", async () => {
   const user = userEvent.setup()
   const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })

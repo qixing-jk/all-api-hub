@@ -64,11 +64,28 @@
   "warnings": {
     "channelExists": {
       "actions": {
-        "continue": "Tiếp tục thêm"
+        "backToConfirmation": "Quay lại xác nhận",
+        "continue": "Tiếp tục thêm",
+        "openGateway": "Mở trong gateway",
+        "viewDetails": "Xem chi tiết"
       },
-      "description": "Kênh {{channelName}} đã tồn tại trong trang web được quản lý. Bạn vẫn có thể tiếp tục tạo kênh mới, nhưng có thể gây ra định tuyến trùng lặp. Bạn có muốn tiếp tục không?",
-      "title": "Kênh đã tồn tại",
-      "warningTitle": "Có thể có các kênh trùng lặp"
+      "detailsDescription": "Chi tiết kênh chỉ đọc từ trang web được quản lý",
+      "detailsFallback": "Không thể tải đầy đủ chi tiết. Đang hiển thị thông tin từ lần kiểm tra trùng lặp.",
+      "groupLabel": "Nhóm",
+      "idLabel": "ID kênh",
+      "matchedLabel": "Kênh trùng khớp",
+      "modelMappingDirection": "Mô hình nguồn {{source}} được ánh xạ tới mô hình đích {{target}}",
+      "modelMappingLabel": "Ánh xạ mô hình",
+      "modelsLabel_one": "{{count}} mô hình hiện có",
+      "modelsLabel_other": "{{count}} mô hình hiện có",
+      "priorityLabel": "Mức ưu tiên",
+      "secretHint": "Không hiển thị khóa API hoặc thông tin bí mật khác ở đây.",
+      "statusLabel": "Mã trạng thái",
+      "subtitle": "Trang quản lý đã có một kênh trùng khớp. Thêm kênh nữa có thể gây trùng định tuyến.",
+      "title": "Có thể có các kênh trùng lặp",
+      "typeLabel": "Loại kênh",
+      "upstreamLabel": "Địa chỉ upstream",
+      "weightLabel": "Trọng số"
     },
     "exactDuplicate": {
       "description": "Đã xác nhận có kênh ứng viên trùng lặp {{channelName}} trong trang web được quản lý. Để tránh trùng lặp, vui lòng điều chỉnh tên, mô hình hoặc khóa trước; nếu bạn vẫn muốn giữ kênh trùng lặp, bạn có thể tiếp tục tạo.",

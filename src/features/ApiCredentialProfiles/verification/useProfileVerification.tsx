@@ -95,6 +95,7 @@ function extractModelsProbeOutput(result: ApiVerificationProbeResult) {
     suggestedModelId: output.suggestedModelId?.trim() || undefined,
     modelIds: output.models.map(({ id }) => id.trim()).filter(Boolean),
     firstPreviewId: output.modelIdsPreview.map((id) => id.trim()).find(Boolean),
+    failureKind: output.failureKind,
   }
 }
 
@@ -272,6 +273,11 @@ export function useProfileVerification({
 
   const {
     catalogIds,
+    simulatedIds,
+    simulatedIncomplete,
+    simulatedFailed,
+    simulatedEmpty,
+    hasSimulatedResult,
     modelOptions,
     incompleteCatalog,
     acceptProbeModels,
@@ -433,13 +439,31 @@ export function useProfileVerification({
       acceptResult: async (nextProbes, probeResult) => {
         if (cliRetry) return
         const modelsOutput = extractModelsProbeOutput(probeResult)
+        const usesSimulatedClient =
+          requestProfile !== API_VERIFICATION_REQUEST_PROFILES.Default
+        if (
+          probeId === API_VERIFICATION_PROBE_IDS.Models &&
+          usesSimulatedClient
+        ) {
+          acceptProbeModels(
+            modelsOutput?.modelIds ?? [],
+            modelsOutput?.incomplete ?? false,
+            true,
+            probeResult.status !== API_VERIFICATION_PROBE_STATUSES.Pass,
+            modelsOutput?.failureKind,
+          )
+        }
         if (modelsOutput) {
           const discoveredModels = modelsOutput.modelIds
-          if (probeResult.status === API_VERIFICATION_PROBE_STATUSES.Pass) {
+          if (
+            probeResult.status === API_VERIFICATION_PROBE_STATUSES.Pass &&
+            !usesSimulatedClient
+          ) {
             acceptProbeModels(
               discoveredModels,
               modelsOutput.incomplete,
-              requestProfile !== API_VERIFICATION_REQUEST_PROFILES.Default,
+              false,
+              false,
             )
           }
           const suggested = modelsOutput.suggestedModelId ?? discoveredModels[0]
@@ -643,6 +667,11 @@ export function useProfileVerification({
     verificationMode,
     setVerificationMode,
     catalogIds,
+    simulatedIds,
+    simulatedIncomplete,
+    simulatedFailed,
+    simulatedEmpty,
+    hasSimulatedResult,
     modelOptions,
     incompleteCatalog,
     resetModelDiscovery,

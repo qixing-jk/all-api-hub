@@ -45,6 +45,11 @@ export function ProfileVerificationConfiguration({
     | "requestProfileEnhanced"
     | "setRequestProfileEnhanced"
     | "catalogIds"
+    | "simulatedIds"
+    | "simulatedIncomplete"
+    | "simulatedFailed"
+    | "simulatedEmpty"
+    | "hasSimulatedResult"
     | "modelOptions"
     | "incompleteCatalog"
     | "resetModelDiscovery"
@@ -58,6 +63,7 @@ export function ProfileVerificationConfiguration({
     | "hasApiTypeOverride"
     | "savedApiTypeLabel"
     | "fetchModels"
+    | "runSingleProbe"
     | "modelModality"
     | "tools"
   >
@@ -78,7 +84,11 @@ export function ProfileVerificationConfiguration({
     requestProfileEnhanced,
     setRequestProfileEnhanced,
     catalogIds,
-    modelOptions,
+    simulatedIds,
+    simulatedIncomplete,
+    simulatedFailed,
+    simulatedEmpty,
+    hasSimulatedResult,
     incompleteCatalog,
     resetModelDiscovery,
     isFetchingModels,
@@ -91,6 +101,7 @@ export function ProfileVerificationConfiguration({
     hasApiTypeOverride,
     savedApiTypeLabel,
     fetchModels,
+    runSingleProbe,
     modelModality,
     tools,
   } = controller
@@ -98,25 +109,52 @@ export function ProfileVerificationConfiguration({
     setModelId(value)
     setPersistedSummary(null)
   }
-  const retryModels = () => void fetchModels(apiType)
+  const retryModels = () =>
+    void (hasSimulatedResult ? runSingleProbe("models") : fetchModels(apiType))
+  const usesOrdinaryClient =
+    requestProfile === API_VERIFICATION_REQUEST_PROFILES.Default
+  // Keep the ordinary lookup guidance visible until a simulated profile has
+  // produced a result. Once it has, the simulated result owns the feedback and the
+  // ordinary warning cannot remain stale beside the recovered list.
+  const useCatalogFeedback = usesOrdinaryClient || !hasSimulatedResult
+  const feedbackIds = useCatalogFeedback
+    ? catalogIds
+    : simulatedEmpty
+      ? []
+      : simulatedIds
+  const feedbackChoices = useCatalogFeedback ? catalogIds : simulatedIds
+  const feedbackIncomplete = useCatalogFeedback
+    ? !!incompleteCatalog
+    : simulatedIncomplete
+  const feedbackLoading = useCatalogFeedback && isFetchingModels
+  const feedbackError = useCatalogFeedback
+    ? fetchModelsError
+    : simulatedFailed
+      ? t("apiCredentialProfiles:verify.modelsFetchFailed")
+      : null
+  const feedbackCount = useCatalogFeedback
+    ? fetchedModelCount
+    : simulatedFailed
+      ? null
+      : simulatedEmpty
+        ? 0
+        : simulatedIds.length
   // A confirmed ID needs no inline warning. Let users looking for other IDs retry in the menu.
   const retryInPicker =
-    incompleteCatalog &&
-    !isFetchingModels &&
-    !fetchModelsError &&
-    catalogIds.includes(modelId.trim())
+    feedbackIncomplete &&
+    !feedbackLoading &&
+    !feedbackError &&
+    feedbackIds.includes(modelId.trim())
   const { picker, feedback } = useVerificationModelPicker({
     apiType,
     modelId,
     modelSwitch,
-    ids: catalogIds,
-    choices: modelOptions,
-    incomplete: incompleteCatalog,
-    loading: isFetchingModels,
-    failed: !!fetchModelsError,
-    fetched: fetchedModelCount !== null,
-    labelOrdinaryLookup:
-      requestProfile !== API_VERIFICATION_REQUEST_PROFILES.Default,
+    ids: feedbackIds,
+    choices: feedbackChoices,
+    incomplete: feedbackIncomplete,
+    loading: feedbackLoading,
+    failed: !!feedbackError,
+    fetched: feedbackCount !== null,
     disabled: !canClose,
     onChange: onModelChange,
     onRetry: retryModels,
@@ -191,14 +229,14 @@ export function ProfileVerificationConfiguration({
               placeholder={t(
                 "apiCredentialProfiles:verify.modelPickerPlaceholder",
               )}
-              loading={isFetchingModels}
+              loading={feedbackLoading}
               onRetryFetch={retryModels}
               retryFetchDisabled={!canClose}
               footer={
                 retryInPicker && (
                   <div className="text-xs text-muted-foreground">
                     {t("aiApiVerification:modelsResult.truncated", {
-                      total: catalogIds.length,
+                      total: feedbackIds.length,
                     })}{" "}
                     <NoticeActionButton
                       disabled={!canClose}
@@ -209,10 +247,7 @@ export function ProfileVerificationConfiguration({
                   </div>
                 )
               }
-              fetchResult={getSelectFetchResult(
-                fetchModelsError,
-                fetchedModelCount,
-              )}
+              fetchResult={getSelectFetchResult(feedbackError, feedbackCount)}
               allowCustomValue
               disabled={!canClose}
             />

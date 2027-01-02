@@ -7,14 +7,21 @@ import React, {
   useState,
 } from "react"
 
+import { DoneHubChannelTypeNames } from "~/constants/doneHub"
+import { ChannelTypeNames } from "~/constants/newApi"
 import type { ManagedSiteType } from "~/constants/siteType"
+import { VeloeraChannelTypeNames } from "~/constants/veloera"
 import type { ChannelDialogOpeningState } from "~/features/ManagedSiteChannels/editor/ChannelDialog/components/ChannelDialogOpening"
 import { toSafeManagedResourceFailure } from "~/features/ManagedSiteChannels/utils/managedResource"
 import type { AccountKeyCreationResult } from "~/services/accounts/keys/accountKeyCreation"
 import type { ManagedResourceKind } from "~/services/accountSiteDefinitions/contracts"
-import type { ResourceEditor } from "~/services/apiAdapters/contracts/managedResourceNative"
+import type {
+  ManagedResourceRef,
+  ResourceEditor,
+} from "~/services/apiAdapters/contracts/managedResourceNative"
 import type { ManagedSiteChannelAssessmentSignals } from "~/services/managedSites/channelAssessmentSignals"
 import type { DisplaySiteData } from "~/types"
+import type { ManagedResourceMatchCandidate } from "~/types/managedResourceMatching"
 
 export interface ChannelDialogAdvisoryWarning {
   kind: string
@@ -31,8 +38,7 @@ export interface NativeChannelCreateDialogConfig {
   advisoryWarning: ChannelDialogAdvisoryWarning | null
 }
 
-export interface NativeChannelCreateDialogState
-  extends NativeChannelCreateDialogConfig {
+export interface NativeChannelCreateDialogState extends NativeChannelCreateDialogConfig {
   sessionId: number
 }
 
@@ -47,14 +53,88 @@ interface DuplicateChannelWarningState {
   existingChannelName: string | null
 }
 
+export interface DuplicateChannelWarningDetails {
+  ref: ManagedResourceRef
+  id: string
+  name: string
+  type: string
+  baseUrl: string
+  models: readonly string[]
+  modelMapping: readonly { source: string; target: string }[]
+  group: readonly string[]
+  status: string | null
+  priority: number | null
+  weight: number | null
+}
+
+const parseNewApiModelMapping = (
+  value: string | undefined,
+): readonly { source: string; target: string }[] => {
+  if (!value) return []
+
+  try {
+    const parsed: unknown = JSON.parse(value)
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return []
+    }
+    return Object.entries(parsed).flatMap(([source, target]) =>
+      source.trim() && typeof target === "string" && target.trim()
+        ? [{ source, target }]
+        : [],
+    )
+  } catch {
+    return []
+  }
+}
+
+export const toDuplicateChannelWarningDetails = (
+  channel: ManagedResourceMatchCandidate | null | undefined,
+): DuplicateChannelWarningDetails | null => {
+  if (!channel) return null
+  const numericType = Number(channel.type)
+  const typeNames =
+    channel.ref.siteType === "done-hub"
+      ? DoneHubChannelTypeNames
+      : channel.ref.siteType === "Veloera"
+        ? VeloeraChannelTypeNames
+        : channel.ref.siteType === "new-api"
+          ? ChannelTypeNames
+          : undefined
+  const type =
+    Number.isInteger(numericType) && typeNames && numericType in typeNames
+      ? typeNames[numericType as keyof typeof typeNames]
+      : String(channel.type)
+  return {
+    ref: channel.ref,
+    id: channel.ref.resourceId,
+    name: channel.name,
+    type,
+    baseUrl: channel.base_url,
+    models: channel.models
+      .split(",")
+      .map((model) => model.trim())
+      .filter(Boolean),
+    modelMapping:
+      channel.ref.siteType === "new-api"
+        ? parseNewApiModelMapping(channel.model_mapping)
+        : [],
+    group: (channel.group ?? "")
+      .split(",")
+      .map((group) => group.trim())
+      .filter(Boolean),
+    status: channel.status === undefined ? null : String(channel.status),
+    priority: channel.priority ?? null,
+    weight: channel.weight ?? null,
+  }
+}
+
 interface DefaultTokenQuickCreateDialogState {
   isOpen: boolean
   sessionId: number
   account: DisplaySiteData | null
   notice?: string
   onSuccessCallback?:
-    | ((createdToken: AccountKeyCreationResult) => void | Promise<void>)
-    | null
+    ((createdToken: AccountKeyCreationResult) => void | Promise<void>) | null
 }
 
 interface NativeChannelPreparation {
@@ -72,6 +152,10 @@ interface ChannelDialogContextValue {
 
   state: ChannelDialogState
   duplicateChannelWarning: DuplicateChannelWarningState
+  duplicateChannelWarningDetails: {
+    existingChannel: DuplicateChannelWarningDetails | null
+    consoleUrl: string | null
+  }
   defaultTokenQuickCreateDialog: DefaultTokenQuickCreateDialogState
   openNativeCreateDialog: (config: {
     nativeCreate: NativeChannelCreateDialogConfig
@@ -91,6 +175,8 @@ interface ChannelDialogContextValue {
   ) => Promise<void>
   requestDuplicateChannelWarning: (options: {
     existingChannelName: string
+    existingChannel?: ManagedResourceMatchCandidate | null
+    consoleUrl?: string | null
   }) => Promise<boolean>
   resolveDuplicateChannelWarning: (shouldContinue: boolean) => void
 }
@@ -116,6 +202,11 @@ export function ChannelDialogProvider({
       isOpen: false,
       existingChannelName: null,
     })
+  const [duplicateChannelWarningDetails, setDuplicateChannelWarningDetails] =
+    useState<{
+      existingChannel: DuplicateChannelWarningDetails | null
+      consoleUrl: string | null
+    }>({ existingChannel: null, consoleUrl: null })
   const [defaultTokenQuickCreateDialog, setDefaultTokenQuickCreateDialog] =
     useState<DefaultTokenQuickCreateDialogState>({
       isOpen: false,
@@ -332,7 +423,11 @@ export function ChannelDialogProvider({
   }, [])
 
   const requestDuplicateChannelWarning = useCallback(
-    async (options: { existingChannelName: string }) => {
+    async (options: {
+      existingChannelName: string
+      existingChannel?: ManagedResourceMatchCandidate | null
+      consoleUrl?: string | null
+    }) => {
       if (duplicateWarningResolverRef.current) {
         duplicateWarningResolverRef.current(false)
         duplicateWarningResolverRef.current = null
@@ -341,6 +436,12 @@ export function ChannelDialogProvider({
       setDuplicateChannelWarning({
         isOpen: true,
         existingChannelName: options.existingChannelName,
+      })
+      setDuplicateChannelWarningDetails({
+        existingChannel: toDuplicateChannelWarningDetails(
+          options.existingChannel,
+        ),
+        consoleUrl: options.consoleUrl ?? null,
       })
 
       return await new Promise<boolean>((resolve) => {
@@ -358,6 +459,10 @@ export function ChannelDialogProvider({
         isOpen: false,
         existingChannelName: null,
       })
+      setDuplicateChannelWarningDetails({
+        existingChannel: null,
+        consoleUrl: null,
+      })
     },
     [],
   )
@@ -370,6 +475,7 @@ export function ChannelDialogProvider({
         prepareNativeCreateDialog,
         retryNativePreparation,
         duplicateChannelWarning,
+        duplicateChannelWarningDetails,
         defaultTokenQuickCreateDialog,
         openNativeCreateDialog,
         closeDialog,

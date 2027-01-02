@@ -13,6 +13,10 @@ const MIN_ENCODED_PAYLOAD_LENGTH = 80
 const CREDENTIAL_ASSIGNMENT_PATTERN =
   /\b(?:authorization|proxy[\s_-]?authorization|(?:set[\s_-]?)?cookie|credential|session|token|access[\s_-]?token|refresh[\s_-]?token|admin[\s_-]?token|key|api[\s_-]?key|password|passwd|secret|client[\s_-]?secret|management[\s_-]?key)\s*[:=]\s*\S+/i
 
+export const UPSTREAM_ERROR_CODES = {
+  UnauthorizedClient: "unauthorized_client_error",
+} as const
+
 const readGenericMessageString = (value: unknown): string | undefined => {
   const message = readMessageString(value)
   if (!message || message.length > MAX_HEURISTIC_MESSAGE_LENGTH)

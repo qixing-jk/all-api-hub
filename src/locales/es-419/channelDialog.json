@@ -64,11 +64,29 @@
   "warnings": {
     "channelExists": {
       "actions": {
-        "continue": "Continuar"
+        "backToConfirmation": "Volver a la confirmación",
+        "continue": "Continuar",
+        "openGateway": "Abrir en el gateway",
+        "viewDetails": "Ver detalles"
       },
-      "description": "Ya existe un canal llamado {{channelName}} en tu sitio administrado. Aun así puedes crear otro canal, pero puede producirse enrutamiento duplicado. ¿Continuar de todos modos?",
-      "title": "El canal ya existe",
-      "warningTitle": "Posible duplicado"
+      "detailsDescription": "Detalles de solo lectura del sitio administrado",
+      "detailsFallback": "No se pudieron obtener todos los detalles. Se muestra la información de la comprobación de duplicados.",
+      "groupLabel": "Grupos",
+      "idLabel": "ID del canal",
+      "matchedLabel": "Canal coincidente",
+      "modelMappingDirection": "El modelo de origen {{source}} se asigna al modelo de destino {{target}}",
+      "modelMappingLabel": "Asignación de modelos",
+      "modelsLabel_one": "{{count}} modelo existente",
+      "modelsLabel_many": "{{count}} modelos existentes",
+      "modelsLabel_other": "{{count}} modelos existentes",
+      "priorityLabel": "Prioridad",
+      "secretHint": "Aquí no se muestran claves API ni otros secretos.",
+      "statusLabel": "Código de estado",
+      "subtitle": "Ya existe un canal coincidente en el sitio administrado. Agregar otro puede duplicar el enrutamiento.",
+      "title": "Posible duplicado",
+      "typeLabel": "Tipo de canal",
+      "upstreamLabel": "Dirección upstream",
+      "weightLabel": "Peso"
     },
     "exactDuplicate": {
       "description": "Ahora se confirmó un canal candidato duplicado {{channelName}} en el sitio administrado. Si quieres evitar duplicación, ajusta el nombre, los modelos o la clave antes de guardar; de lo contrario, aún puedes continuar creando el canal.",
