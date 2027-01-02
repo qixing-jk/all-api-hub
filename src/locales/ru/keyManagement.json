@@ -305,7 +305,10 @@
       "gateways": "Шлюзы и инструменты маршрутизации"
     }
   },
-  "filteredCountSummary": "Показано {{showing}} из {{total}} ключей",
+  "filteredCountSummary_one": "Показано {{showing}} из {{total}} ключей",
+  "filteredCountSummary_few": "Показано {{showing}} из {{total}} ключей",
+  "filteredCountSummary_many": "Показано {{showing}} из {{total}} ключей",
+  "filteredCountSummary_other": "Показано {{showing}} из {{total}} ключей",
   "financial": {
     "alertOnly": "Только оповещение",
     "allocation": "Выделенный баланс",

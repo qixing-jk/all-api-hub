@@ -880,6 +880,12 @@ describe("KeyManagement native page integration", () => {
       tokenListPropsSpy.mock.lastCall?.[0].onClearStatusFilter()
     })
     expect(currentStatus).toHaveTextContent(initialStatus!)
+    expect(currentStatus).toHaveAttribute("aria-pressed", "true")
+    expect(
+      screen.getByRole("button", {
+        name: /keyManagement:native.status.all \d+/,
+      }),
+    ).toHaveAttribute("aria-pressed", "false")
     act(() => {
       tokenListPropsSpy.mock.lastCall?.[0].onClearSearch()
     })
@@ -2601,6 +2607,13 @@ describe("KeyManagement native page integration", () => {
         screen.getByTestId("key-management-inventory-counts"),
       ).toHaveTextContent("keyManagement:totalKeys"),
     )
+    expect(countSummaryPropsSpy.mock.lastCall?.[0]).toMatchObject({
+      counts: {
+        total: 2,
+        enabled: 2,
+        showing: 2,
+      },
+    })
     expect(countSummary).toBeVisible()
     act(() => {
       accountSummaryBarPropsSpy.mock.lastCall?.[0].onAccountClick(

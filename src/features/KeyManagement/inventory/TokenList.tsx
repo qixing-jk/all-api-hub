@@ -210,6 +210,13 @@ export function TokenList(props: TokenListProps) {
       onCompleted={handleBatchExportCompleted}
     />
   )
+  const kiloExportDialog =
+    kiloSelections.length > 0 ? (
+      <KiloCodeBatchExportDialog
+        selections={kiloSelections}
+        onClose={closeKiloExport}
+      />
+    ) : null
   const outOfFilterCount = selectedEntries.length - selectedVisibleCount
   const batchExportToolbar =
     selectedEntries.length > 0 ? (
@@ -234,6 +241,7 @@ export function TokenList(props: TokenListProps) {
     return (
       <>
         {batchExportDialog}
+        {kiloExportDialog}
         {batchExportToolbar}
         <LoadingSkeleton />
       </>
@@ -389,6 +397,7 @@ export function TokenList(props: TokenListProps) {
       return (
         <>
           {batchExportDialog}
+          {kiloExportDialog}
           {batchExportToolbar}
           {recoveryGuidance}
         </>
@@ -398,6 +407,7 @@ export function TokenList(props: TokenListProps) {
     return (
       <>
         {batchExportDialog}
+        {kiloExportDialog}
         {batchExportToolbar}
         <TokenEmptyState
           selectedAccount={selectedAccount}
@@ -434,6 +444,7 @@ export function TokenList(props: TokenListProps) {
   return (
     <>
       {batchExportDialog}
+      {kiloExportDialog}
       {batchExportToolbar}
       {inventoryFailureNotice}
       {recoveryGuidance}
@@ -617,13 +628,6 @@ export function TokenList(props: TokenListProps) {
         <DeeplinkExportDialog
           request={currentDeeplinkExportRequest}
           onClose={handleCloseDeeplinkExport}
-        />
-      )}
-
-      {kiloSelections.length > 0 && (
-        <KiloCodeBatchExportDialog
-          selections={kiloSelections}
-          onClose={closeKiloExport}
         />
       )}
     </>

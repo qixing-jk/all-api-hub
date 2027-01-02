@@ -295,7 +295,9 @@
       "gateways": "Gateways y herramientas de enrutamiento"
     }
   },
-  "filteredCountSummary": "Se muestran {{showing}} de {{total}} claves",
+  "filteredCountSummary_one": "Se muestran {{showing}} de {{total}} claves",
+  "filteredCountSummary_many": "Se muestran {{showing}} de {{total}} claves",
+  "filteredCountSummary_other": "Se muestran {{showing}} de {{total}} claves",
   "financial": {
     "alertOnly": "Solo aviso",
     "allocation": "Saldo asignado",

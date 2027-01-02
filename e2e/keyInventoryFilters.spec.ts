@@ -1,4 +1,4 @@
-import type { Page, TestInfo } from "@playwright/test"
+import type { Page } from "@playwright/test"
 
 import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import { SITE_TYPES } from "~/constants/siteType"
@@ -20,6 +20,7 @@ import {
   expectPermissionOnboardingHidden,
   getServiceWorker,
 } from "~~/e2e/utils/extensionState"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 const accounts = {
   two: createStoredAccount({ id: "two", site_name: "New API" }),
@@ -120,14 +121,15 @@ async function openKeys(page: Page, extensionId: string, accountId: string) {
   await expectPermissionOnboardingHidden(page)
 }
 
-async function capture(page: Page, testInfo: TestInfo, id: string) {
-  await page.evaluate(async () => {
-    await document.fonts.ready
-    window.scrollTo(0, 0)
-  })
-  await page.screenshot({
-    path: testInfo.outputPath(id + ".png"),
-    animations: "disabled",
+async function capture(page: Page, extensionDir: string, id: string) {
+  await captureVisualViews({
+    page,
+    ready: page.locator("body"),
+    id,
+    extensionDir,
+    assertView: async () => {
+      await page.evaluate(() => window.scrollTo(0, 0))
+    },
   })
 }
 
@@ -163,12 +165,13 @@ async function chooseStatus(page: Page, label: string, count: number) {
 test("shows counts and an action above two keys at desktop and 390px", async ({
   page,
   extensionId,
-}, testInfo) => {
+  extensionDir,
+}) => {
   await openKeys(page, extensionId, accounts.two.id)
   await expect(nativeRows(page)).toHaveCount(2)
-  await capture(page, testInfo, "two-desktop")
+  await capture(page, extensionDir, "two-desktop")
   await page.setViewportSize({ width: 390, height: 900 })
-  await capture(page, testInfo, "two-narrow")
+  await capture(page, extensionDir, "two-narrow")
   if (baseline) return
   await expect(status(page, "全部", 2)).toHaveAttribute("aria-pressed", "true")
   await expect(status(page, "已启用", 2)).toBeVisible()
@@ -185,11 +188,12 @@ test("shows counts and an action above two keys at desktop and 390px", async ({
 test("selects only eligible keys and retains selection across status and search", async ({
   page,
   extensionId,
-}, testInfo) => {
+  extensionDir,
+}) => {
   await openKeys(page, extensionId, accounts.mixed.id)
   await expect(nativeRows(page)).toHaveCount(5)
   await expect(row(page, "Restricted").getByRole("checkbox")).toBeDisabled()
-  await capture(page, testInfo, "five-mixed")
+  await capture(page, extensionDir, "five-mixed")
   if (!baseline) {
     await expect(status(page, "全部", 5)).toHaveAttribute(
       "aria-pressed",
@@ -205,9 +209,9 @@ test("selects only eligible keys and retains selection across status and search"
     await selectAll(page, 4, true).click()
   }
   await row(page, "Alpha One").getByRole("checkbox").check()
-  await capture(page, testInfo, "current-results-selected-1440")
+  await capture(page, extensionDir, "current-results-selected-1440")
   await page.setViewportSize({ width: 390, height: 900 })
-  await capture(page, testInfo, "current-results-selected-390")
+  await capture(page, extensionDir, "current-results-selected-390")
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(
     page.getByText("当前结果已选 1 个", { exact: true }),
@@ -223,9 +227,9 @@ test("selects only eligible keys and retains selection across status and search"
   await chooseStatus(page, "已停用", 2)
   await expect(nativeRows(page)).toHaveCount(2)
   await expect(dock(page, 1)).toBeVisible()
-  await capture(page, testInfo, "cross-filter")
+  await capture(page, extensionDir, "cross-filter")
   await page.setViewportSize({ width: 390, height: 900 })
-  await capture(page, testInfo, "cross-filter-390")
+  await capture(page, extensionDir, "cross-filter-390")
   await page.setViewportSize({ width: 1440, height: 900 })
   if (!baseline) {
     await expect(dock(page, 1)).toContainText(
@@ -235,7 +239,7 @@ test("selects only eligible keys and retains selection across status and search"
   await search(page).fill("Alpha")
   await expect(nativeRows(page)).toHaveCount(1)
   await expect(row(page, "Alpha Paused")).toBeVisible()
-  await capture(page, testInfo, "cross-filter-search")
+  await capture(page, extensionDir, "cross-filter-search")
   if (!baseline) {
     await expect(status(page, "全部", 3)).toBeVisible()
     await expect(status(page, "已启用", 2)).toBeVisible()
@@ -249,7 +253,7 @@ test("selects only eligible keys and retains selection across status and search"
   await expect(
     page.getByText("没有找到匹配的密钥", { exact: true }),
   ).toBeVisible()
-  await capture(page, testInfo, "cross-filter-empty")
+  await capture(page, extensionDir, "cross-filter-empty")
   if (baseline) {
     await expect(dock(page, 1)).toBeHidden()
     return
@@ -267,7 +271,7 @@ test("selects only eligible keys and retains selection across status and search"
   await expect(
     page.getByText("当前结果已选 1 个", { exact: true }),
   ).toBeVisible()
-  await capture(page, testInfo, "cleared-filters-selection-restored")
+  await capture(page, extensionDir, "cleared-filters-selection-restored")
 
   // Reach the same state by entering the search before changing status.
   await search(page).fill("Alpha")
@@ -283,7 +287,7 @@ test("selects only eligible keys and retains selection across status and search"
   await expect(dock(page, 1)).toContainText(
     "其中 1 个已选密钥不在当前筛选内，仍会包含在批量操作中",
   )
-  await capture(page, testInfo, "search-then-filter")
+  await capture(page, extensionDir, "search-then-filter")
   await selectAll(page, 1).check()
   await expect(dock(page, 2)).toBeVisible()
   await selectAll(page, 1).uncheck()
@@ -295,10 +299,11 @@ test("selects only eligible keys and retains selection across status and search"
 test("falls back to search and a result count for a service credential", async ({
   page,
   extensionId,
-}, testInfo) => {
+  extensionDir,
+}) => {
   await openKeys(page, extensionId, accounts.service.id)
   await expect(page.getByTestId(ids.serviceCredentialCard)).toBeVisible()
-  await capture(page, testInfo, "service")
+  await capture(page, extensionDir, "service")
   if (baseline) return
   await expect(status(page, "全部", 1)).toHaveCount(0)
   await expect(
@@ -314,12 +319,13 @@ test("falls back to search and a result count for a service credential", async (
 test("localizes selected-result counts and keeps the cross-filter hint readable at 390px", async ({
   page,
   extensionId,
-}, testInfo) => {
+  extensionDir,
+}) => {
   await forceExtensionLanguage(page, "en")
   await openKeys(page, extensionId, accounts.mixed.id)
   await expect(nativeRows(page)).toHaveCount(5)
   await row(page, "Alpha One").getByRole("checkbox").check()
-  await capture(page, testInfo, "current-results-english-1440")
+  await capture(page, extensionDir, "current-results-english-1440")
   const selectionLabel = page
     .getByRole("checkbox", {
       name: "Select all current results eligible for batch actions (4)",
@@ -345,7 +351,7 @@ test("localizes selected-result counts and keeps the cross-filter hint readable 
   expect(wideExplanationBounds.x - labelTextRight).toBeLessThanOrEqual(20)
   expect(wideExplanationBounds.x).toBeLessThan(wideSelectedCountBounds.x)
   await page.setViewportSize({ width: 390, height: 900 })
-  await capture(page, testInfo, "current-results-english-390")
+  await capture(page, extensionDir, "current-results-english-390")
   const labelBounds = (await selectionLabel.boundingBox())!
   const narrowExplanationBounds = (await explanation.boundingBox())!
   expect(narrowExplanationBounds.y).toBeLessThanOrEqual(labelBounds.y + 4)
@@ -373,12 +379,12 @@ test("localizes selected-result counts and keeps the cross-filter hint readable 
   await chooseStatus(page, "Disabled", 1)
   await expect(nativeRows(page)).toHaveCount(1)
   const hint = page.locator('[data-slot="selection-dock-hint"]')
-  await capture(page, testInfo, "cross-filter-english-1440")
+  await capture(page, extensionDir, "cross-filter-english-1440")
   await expect(hint).toHaveClass(/bg-warning-soft/)
   await expect(hint).toHaveClass(/border-warning-border/)
   await page.setViewportSize({ width: 390, height: 900 })
   await expect(hint).toBeVisible()
-  await capture(page, testInfo, "cross-filter-english-390")
+  await capture(page, extensionDir, "cross-filter-english-390")
   await expect(hint).toHaveAttribute("role", "status")
   const hintLayout = await hint.evaluate((node) => {
     const bounds = node.getBoundingClientRect()
@@ -401,7 +407,8 @@ test("does not call an in-flight service credential inventory empty", async ({
   context,
   page,
   extensionId,
-}, testInfo) => {
+  extensionDir,
+}) => {
   let finishRequest!: () => void
   const requestGate = new Promise<void>((resolve) => {
     finishRequest = resolve
@@ -428,7 +435,7 @@ test("does not call an in-flight service credential inventory empty", async ({
   try {
     await openKeys(page, extensionId, accounts.service.id)
     await expect(page.locator("[data-options-page-pending]")).toBeVisible()
-    await capture(page, testInfo, "service-loading")
+    await capture(page, extensionDir, "service-loading")
     await expect(page.getByText("总计 0 个密钥", { exact: true })).toHaveCount(
       0,
     )
@@ -444,7 +451,8 @@ test("keeps a failed service credential inventory count unknown", async ({
   context,
   page,
   extensionId,
-}, testInfo) => {
+  extensionDir,
+}) => {
   await context.route(
     "https://new.sharedchat.cc/frontend-api/vibe-code/quota",
     (route) => route.fulfill({ json: { code: 0, msg: "fixture failure" } }),
@@ -453,21 +461,22 @@ test("keeps a failed service credential inventory count unknown", async ({
   await expect(
     page.getByRole("button", { name: "刷新密钥列表", exact: true }),
   ).toBeVisible()
-  await capture(page, testInfo, "service-failed")
+  await capture(page, extensionDir, "service-failed")
   await expect(page.getByText("总计 0 个密钥", { exact: true })).toHaveCount(0)
   await search(page).fill("Alpha")
   await expect(page.getByText("显示 0 个", { exact: true })).toBeVisible()
   await expect(
     page.getByText("显示 0 个 / 共 0 个密钥", { exact: true }),
   ).toHaveCount(0)
-  await capture(page, testInfo, "service-failed-search")
+  await capture(page, extensionDir, "service-failed-search")
 })
 
 test("does not show a complete native inventory count when loading fails during search", async ({
   context,
   page,
   extensionId,
-}, testInfo) => {
+  extensionDir,
+}) => {
   await context.route(MIDCODE_WEB_ORIGIN + "/api/user/apikeys", (route) =>
     route.fulfill({ json: { api_keys: "invalid fixture response" } }),
   )
@@ -476,9 +485,9 @@ test("does not show a complete native inventory count when loading fails during 
     page.getByText("暂时无法加载密钥", { exact: true }),
   ).toBeVisible()
   await search(page).fill("Alpha")
-  await capture(page, testInfo, "native-failed-search")
+  await capture(page, extensionDir, "native-failed-search")
   await page.setViewportSize({ width: 390, height: 900 })
-  await capture(page, testInfo, "native-failed-search-390")
+  await capture(page, extensionDir, "native-failed-search-390")
   await expect(page.getByText("共 0 个密钥", { exact: true })).toHaveCount(0)
   const statusChips = page.getByTestId("key-management-status-chips")
   for (const label of ["全部", "已启用", "已停用", "已过期", "未知"]) {
@@ -491,7 +500,8 @@ test("does not show complete status counts after a partial native workspace inve
   context,
   page,
   extensionId,
-}, testInfo) => {
+  extensionDir,
+}) => {
   const defaultWorkspace = {
     id: "workspace-default",
     default_guardrail_id: "guardrail-default",
@@ -539,7 +549,7 @@ test("does not show complete status counts after a partial native workspace inve
   ).toBeVisible()
   await search(page).fill("Alpha")
   await page.setViewportSize({ width: 390, height: 900 })
-  await capture(page, testInfo, "native-partial-search-390")
+  await capture(page, extensionDir, "native-partial-search-390")
   await expect(page.getByText("显示 0 个", { exact: true })).toHaveCount(0)
   await expect(page.getByText("共 0 个密钥", { exact: true })).toHaveCount(0)
 

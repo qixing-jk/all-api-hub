@@ -22,6 +22,7 @@ export function KeyInventoryInlineCountSummary({
         ? t("filteredCountSummary", {
             showing: counts.knownShowing,
             total: counts.total,
+            count: counts.total,
           })
         : t("copyKeyDialog.totalKeys", { count: counts.total }),
     )

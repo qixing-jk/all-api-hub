@@ -276,7 +276,9 @@
       "gateways": "ゲートウェイとルーティングツール"
     }
   },
-  "filteredCountSummary": "{{total}} 件中 {{showing}} 件を表示",
+  "filteredCountSummary_one": "{{total}} 件中 {{showing}} 件を表示",
+
+  "filteredCountSummary_other": "{{total}} 件中 {{showing}} 件を表示",
   "financial": {
     "alertOnly": "通知のみ",
     "allocation": "割当残高",

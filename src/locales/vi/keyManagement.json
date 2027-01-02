@@ -276,7 +276,9 @@
       "gateways": "Cổng kết nối và công cụ định tuyến"
     }
   },
-  "filteredCountSummary": "Đang hiển thị {{showing}}/{{total}} khóa",
+  "filteredCountSummary_one": "Đang hiển thị {{showing}}/{{total}} khóa",
+
+  "filteredCountSummary_other": "Đang hiển thị {{showing}}/{{total}} khóa",
   "financial": {
     "alertOnly": "Chỉ cảnh báo",
     "allocation": "Số dư phân bổ",

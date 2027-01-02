@@ -285,7 +285,9 @@
       "gateways": "Gateways and routing tools"
     }
   },
-  "filteredCountSummary": "Showing {{showing}} of {{total}} keys",
+  "filteredCountSummary_one": "Showing {{showing}} of {{total}} keys",
+
+  "filteredCountSummary_other": "Showing {{showing}} of {{total}} keys",
   "financial": {
     "alertOnly": "Alert only",
     "allocation": "Allocated balance",

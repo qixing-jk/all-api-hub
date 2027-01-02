@@ -276,7 +276,9 @@
       "gateways": "閘道與路由工具"
     }
   },
-  "filteredCountSummary": "顯示 {{showing}} / 共 {{total}} 個金鑰",
+  "filteredCountSummary_one": "顯示 {{showing}} / 共 {{total}} 個金鑰",
+
+  "filteredCountSummary_other": "顯示 {{showing}} / 共 {{total}} 個金鑰",
   "financial": {
     "alertOnly": "僅提醒",
     "allocation": "分配餘額",

@@ -285,7 +285,9 @@
       "gateways": "Gateways und Routing-Tools"
     }
   },
-  "filteredCountSummary": "{{showing}} von {{total}} Schlüsseln angezeigt",
+  "filteredCountSummary_one": "{{showing}} von {{total}} Schlüsseln angezeigt",
+
+  "filteredCountSummary_other": "{{showing}} von {{total}} Schlüsseln angezeigt",
   "financial": {
     "alertOnly": "Nur Hinweis",
     "allocation": "Zugewiesenes Guthaben",
