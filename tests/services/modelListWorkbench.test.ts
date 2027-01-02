@@ -870,8 +870,9 @@ describe("modelListWorkbench", () => {
           stale: false,
         },
         {
-          id: "south:",
+          id: "south:default",
           name: "South",
+          group: "default",
           price: { amount: 2, currency: "USD", unit: "request" },
           stale: false,
         },
@@ -888,7 +889,7 @@ describe("modelListWorkbench", () => {
         },
       ],
       failedSourceIds: [],
-      notFoundSourceIds: ["south"],
+      notFoundSourceIds: ["south:default"],
     })
 
     await modelListWorkbench.saveSnapshot({
@@ -896,8 +897,9 @@ describe("modelListWorkbench", () => {
       capturedAt: 300,
       sources: [
         {
-          id: "south:",
+          id: "south:default",
           name: "South",
+          group: "default",
           price: { amount: 0.2, currency: "USD", unit: "request" },
           stale: false,
           catalogUpdatedAt: 100,
@@ -923,8 +925,9 @@ describe("modelListWorkbench", () => {
       capturedAt: 201,
       sources: [
         {
-          id: "south:",
+          id: "south:default",
           name: "South",
+          group: "default",
           price: { amount: 0.2, currency: "USD", unit: "request" },
           stale: false,
           catalogUpdatedAt: 201,
@@ -940,7 +943,7 @@ describe("modelListWorkbench", () => {
           price: { amount: 0.8, currency: "USD", unit: "request" },
         },
         {
-          id: "south:",
+          id: "south:default",
           price: { amount: 0.2, currency: "USD", unit: "request" },
         },
       ],

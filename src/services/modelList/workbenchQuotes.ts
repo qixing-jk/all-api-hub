@@ -388,7 +388,10 @@ export function mergeRefreshedQuotes(
       : previous.lowestPrice
   const notFoundSourceTimestamps = { ...previous.notFoundSourceTimestamps }
   for (const id of notFound) {
-    const key = workbenchSourceKey({ id })
+    const source = previous.sources.find(
+      (row) => row.id === id || workbenchSourceKey(row) === id,
+    )
+    const key = source ? workbenchSourceKey(source) : workbenchSourceKey({ id })
     notFoundSourceTimestamps[key] = refresh.capturedAt
   }
   const retainQuote = (
