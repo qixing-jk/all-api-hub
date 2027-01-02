@@ -770,7 +770,7 @@ test("keeps partial similarity rankings when bank refresh fails and fills only t
     await page.clock.setFixedTime(new Date(Date.now() + 6 * 60_000))
     await retryRow.click()
     await expect
-      .poll(() => failedDownloads.toSorted())
+      .poll(() => [...failedDownloads].sort())
       .toEqual(["shared_detector.bin", "unified_bank.json"])
     await expect(detail.getByRole("progressbar")).toHaveCount(0)
     await expect(rankings).toHaveText(previousRankings)
