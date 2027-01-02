@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
-import { createAccountSource } from "~/features/ModelList/catalog/modelManagementSources"
+import {
+  createAccountSource,
+  createProfileSource,
+} from "~/features/ModelList/catalog/modelManagementSources"
 import {
   MODEL_GROUP_ACCESS_STATES,
   type ActiveModelGroupContext,
@@ -16,6 +19,10 @@ import {
   selectBatchVerifyRuntimeKeys,
 } from "~/features/ModelList/verification/batchVerification"
 import {
+  BATCH_PREFLIGHT_STATUSES,
+  summarizeBatchPreflight,
+} from "~/features/ModelList/verification/batchVerificationState"
+import {
   buildAccountKeyResourceRuntimeKey,
   buildAccountRuntimeKeyAccount,
   buildServiceCredentialRuntimeKey,
@@ -24,7 +31,10 @@ import type { NewApiToken } from "~/services/apiService/newApiFamily/tokenTypes"
 import { MODEL_LIST_SOURCE_IDENTITY_KINDS } from "~/services/modelCatalog/sourceIdentity"
 import type { ModelPricing } from "~/services/modelList/pricingModel"
 import { DEFAULT_MODEL_GROUP } from "~/services/models/constants"
-import { API_TYPES } from "~/services/verification/aiApiVerification"
+import {
+  API_TYPES,
+  API_VERIFICATION_PROBE_IDS,
+} from "~/services/verification/aiApiVerification"
 import { AuthTypeEnum, SiteHealthStatus, type DisplaySiteData } from "~/types"
 import {
   buildNewApiRuntimeKey,
@@ -32,7 +42,10 @@ import {
 } from "~~/tests/test-utils/accountKeyFixtures"
 import { buildCompleteTodayStatsAvailability } from "~~/tests/test-utils/accountTodayStats"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
-import { buildNewApiToken } from "~~/tests/test-utils/factories"
+import {
+  buildApiCredentialProfile,
+  buildNewApiToken,
+} from "~~/tests/test-utils/factories"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
 const createAccountFixture = (id = "account-1"): DisplaySiteData => ({
@@ -128,6 +141,49 @@ const pickBatchVerifyCompatibleRuntimeKey = (
 ) => selectBatchVerifyRuntimeKeys(...args).defaultRuntimeKey
 
 describe("model list batch verification helpers", () => {
+  it("counts one origin and deduplicates equivalent account URLs in the request estimate", () => {
+    const source = createAccountSource(createAccountFixture())
+    const profile = createProfileSource(
+      buildApiCredentialProfile({
+        baseUrl: source.account.baseUrl + "/v1",
+      }),
+    )
+    const shared = { modelId: "gpt-4o", enableGroups: [DEFAULT_MODEL_GROUP] }
+    const items = [
+      { ...shared, key: "default", source },
+      { ...shared, key: "explicit", source },
+      { ...shared, key: "profile", source: profile },
+    ]
+    const estimate = summarizeBatchPreflight(
+      items,
+      MODEL_LIST_BATCH_VERIFY_API_TYPE_MODES.AUTO,
+      [API_VERIFICATION_PROBE_IDS.TextGeneration],
+      new Map([
+        [
+          "default",
+          {
+            status: BATCH_PREFLIGHT_STATUSES.Ready,
+            key: { id: "key", baseUrl: "" },
+          },
+        ],
+        [
+          "explicit",
+          {
+            status: BATCH_PREFLIGHT_STATUSES.Ready,
+            key: { id: "key", baseUrl: source.account.baseUrl },
+          },
+        ],
+      ]),
+    )
+    expect(estimate).toMatchObject({
+      estimate: 2,
+      requestLimit: 3,
+      originCount: 1,
+      duplicates: new Set(["explicit"]),
+      counts: { ready: 2 },
+    })
+  })
+
   it("keeps different accounts independent when URLs are missing", () => {
     const source = (id: string) => ({
       source: {

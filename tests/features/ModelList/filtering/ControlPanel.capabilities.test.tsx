@@ -8,6 +8,7 @@ import {
   MODEL_MANAGEMENT_SOURCE_KINDS,
 } from "~/features/ModelList/catalog/modelManagementSources"
 import { ControlPanel } from "~/features/ModelList/filtering/ControlPanel"
+import { CopyModelNames } from "~/features/ModelList/filtering/CopyModelNames"
 import { ModelActions } from "~/features/ModelList/filtering/ModelActions"
 import { ModelSelection } from "~/features/ModelList/filtering/ModelSelection"
 import { MODEL_LIST_SORT_MODES } from "~/features/ModelList/filtering/sortModes"
@@ -15,11 +16,13 @@ import type { CalculatedModelItem } from "~/features/ModelList/presentation/mode
 import { MODEL_LIST_BILLING_MODES } from "~/features/ModelList/pricing/billingModes"
 import {
   DEFAULT_MODEL_PRICE_COMPARISON_PRESET_ID,
+  DEFAULT_MODEL_PRICE_COMPARISON_WEIGHTS,
   MODEL_PRICE_COMPARISON_PRESET_IDS,
   MODEL_PRICE_COMPARISON_PRESETS,
   type ModelPriceComparisonPresetId,
   type ModelPriceComparisonWeights,
 } from "~/features/ModelList/pricing/priceComparison"
+import { calculateModelListPrices } from "~/features/ModelList/pricing/priceEvaluation"
 import toast from "~/lib/notify"
 import { MODEL_LIST_SOURCE_IDENTITY_KINDS } from "~/services/modelCatalog/sourceIdentity"
 import {
@@ -35,6 +38,7 @@ import {
 import { API_TYPES } from "~/services/verification/aiApiVerification"
 import { buildDisplaySiteData } from "~~/tests/test-utils/factories"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
+import { buildModelListItemFixture } from "~~/tests/test-utils/modelListSource"
 import {
   fireEvent,
   render,
@@ -86,6 +90,59 @@ describe("ControlPanel profile capabilities", () => {
         writeText: vi.fn().mockResolvedValue(undefined),
       },
     })
+  })
+
+  it("copies checked names in each explicit format and reports clipboard rejection", async () => {
+    const rawItems = ["shared", "shared", "second"].map((name, index) => {
+      const item = buildModelListItemFixture(`account-${index}`, { default: 1 })
+      return { ...item, model: { ...item.model, model_name: name } }
+    })
+    const models = calculateModelListPrices({
+      rawItems,
+      expandGroups: false,
+      getGroupCandidates: () => undefined,
+      comparisonCurrency: "USD",
+      priceComparisonWeights: DEFAULT_MODEL_PRICE_COMPARISON_WEIGHTS,
+    })
+    render(<CopyModelNames models={models} compact />)
+    const clipboard = vi.mocked(navigator.clipboard.writeText)
+    const copy = await screen.findByRole("button", {
+      name: "modelList:copyAllNames",
+    })
+    fireEvent.click(copy)
+    await waitFor(() =>
+      expect(clipboard).toHaveBeenLastCalledWith("shared,second"),
+    )
+    fireEvent.click(
+      screen.getByRole("button", { name: "modelList:tools.format" }),
+    )
+    fireEvent.click(
+      await screen.findByRole("button", { name: "modelList:tools.account" }),
+    )
+    await waitFor(() =>
+      expect(clipboard.mock.lastCall?.[0].split("\n")).toHaveLength(3),
+    )
+    for (const [format, expected] of [
+      ["lines", "shared\nsecond"],
+      ["json", '["shared","second"]'],
+      ["raw", "shared,shared,second"],
+    ] as const) {
+      fireEvent.click(
+        screen.getByRole("button", { name: "modelList:tools.format" }),
+      )
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: `modelList:tools.${format}`,
+        }),
+      )
+      await waitFor(() => expect(clipboard).toHaveBeenLastCalledWith(expected))
+    }
+    clipboard.mockRejectedValueOnce(new Error("Clipboard permission denied"))
+    fireEvent.click(copy)
+    await waitFor(() =>
+      expect(toastErrorMock).toHaveBeenCalledWith("common:feedback.copyFailed"),
+    )
+    expect(toastSuccessMock).toHaveBeenCalledTimes(5)
   })
 
   it("applies a price workload preset and switches to custom after editing a weight", async () => {

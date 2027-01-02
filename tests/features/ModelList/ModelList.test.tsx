@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
   ALL_ACCOUNTS_SOURCE_VALUE,
+  createProfileSource,
   MODEL_MANAGEMENT_SOURCE_KINDS,
 } from "~/features/ModelList/catalog/modelManagementSources"
 import {
@@ -1262,6 +1263,29 @@ describe("ModelList", () => {
     await user.click(screen.getByText("close-model-key"))
     mockUseModelListData.mockReturnValue(original)
     rerender(<ModelList />)
+    expect(
+      screen.queryByTestId(MODEL_LIST_TEST_IDS.modelKeyDialog),
+    ).not.toBeInTheDocument()
+  })
+
+  it("keeps the batch open if a profile result requests account key recovery", async () => {
+    const user = userEvent.setup()
+    const source = createProfileSource(PROFILE)
+    mockUseModelListData.mockReturnValue({
+      ...createModelListData(),
+      selectedSource: source,
+      sourceCapabilities: source.capabilities,
+      filteredModels: [
+        withKnownGroupContexts({
+          source,
+          model: { model_name: "profile-model" },
+        }),
+      ],
+    })
+    render(<ModelList />)
+    await user.click(screen.getByText("open-batch"))
+    await user.click(screen.getByText("manage-batch-key"))
+    expect(screen.getByTestId("batch-verify-dialog")).toBeVisible()
     expect(
       screen.queryByTestId(MODEL_LIST_TEST_IDS.modelKeyDialog),
     ).not.toBeInTheDocument()

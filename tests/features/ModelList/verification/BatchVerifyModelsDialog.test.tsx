@@ -1,4 +1,4 @@
-import { act } from "@testing-library/react"
+import { act, renderHook } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type React from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -9,6 +9,8 @@ import {
   createProfileSource,
   MODEL_MANAGEMENT_SOURCE_KINDS,
 } from "~/features/ModelList/catalog/modelManagementSources"
+import { ModelActions } from "~/features/ModelList/filtering/ModelActions"
+import { ModelSelection } from "~/features/ModelList/filtering/ModelSelection"
 import {
   getBatchVerifyModelCheckboxTestId,
   getBatchVerifyRowTestId,
@@ -24,6 +26,7 @@ import {
   getDefaultSelectedProbeIds,
 } from "~/features/ModelList/verification/batchVerificationState"
 import { BatchVerifyModelsDialog } from "~/features/ModelList/verification/BatchVerifyModelsDialog"
+import { useBatchVerifyModels } from "~/features/ModelList/verification/useBatchVerifyModels"
 import enModelList from "~/locales/en/modelList.json"
 import zhCNModelList from "~/locales/zh-CN/modelList.json"
 import {
@@ -268,6 +271,154 @@ async function renderDialog(items: any[]) {
 }
 
 describe("BatchVerifyModelsDialog", () => {
+  it("ignores retry targets outside the run while preserving the selected profile", async () => {
+    const items = [
+      {
+        key: "selected",
+        modelId: "gpt-4o",
+        enableGroups: [],
+        source: createProfileSource(buildApiCredentialProfile()),
+      },
+    ]
+    const { result } = renderHook(() =>
+      useBatchVerifyModels({ isOpen: true, items }),
+    )
+    expect(result.current.canStart).toBe(true)
+    await act(async () => result.current.runBatch(new Set(["previous-run"])))
+    expect(result.current.isRunning).toBe(false)
+    expect(result.current.hasStarted).toBe(false)
+    expect(result.current.selectedModelKeys).toEqual(["selected"])
+    expect(mockRunApiVerificationProbe).not.toHaveBeenCalled()
+    expect(mockStartProductAnalyticsAction).not.toHaveBeenCalled()
+  })
+
+  it("preserves narrow settings, filters and progress through both resume entry points", async () => {
+    const previousMatchMedia = window.matchMedia
+    window.matchMedia = (query) => ({
+      matches: query === "(max-width: 639px)",
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => true,
+    })
+    const probe = createDeferred<{
+      id: string
+      status: string
+      latencyMs: number
+      summary: string
+    }>()
+    const profile = buildApiCredentialProfile({ apiType: API_TYPES.OPENAI })
+    const items = ["gpt-pass", "gpt-fail"].map((modelId) => ({
+      key: modelId,
+      modelId,
+      enableGroups: [],
+      source: createProfileSource(profile),
+    }))
+    mockRunApiVerificationProbe
+      .mockReturnValueOnce(probe.promise)
+      .mockResolvedValueOnce({
+        id: "text-generation",
+        status: "fail",
+        latencyMs: 1,
+        summary: "Failed in the fixture",
+      })
+    const list = (batchOpen: boolean) => (
+      <ModelSelection
+        models={[]}
+        displayedBatchCount={items.length}
+        supported
+        openBatch={() => {}}
+        batchOpen={batchOpen}
+      >
+        <ModelActions models={[]} mobile />
+        <BatchVerifyModelsDialog
+          isOpen={batchOpen}
+          items={items}
+          outside={1}
+          onClose={() => {}}
+        />
+      </ModelSelection>
+    )
+    const view = render(list(true))
+    try {
+      expect(await screen.findByText(/modelList:tools.outside/)).toBeVisible()
+      fireEvent.click(
+        screen.getByRole("button", { name: "common:labels.settings" }),
+      )
+      expect(screen.queryByRole("searchbox")).not.toBeInTheDocument()
+      const limit = "modelList:tools.concurrent"
+      fireEvent.click(screen.getByRole("button", { name: `${limit} 2` }))
+      const slider = screen.getByRole("slider", { name: limit })
+      const editor = screen.getByRole("textbox", { name: limit })
+      fireEvent.change(slider, { target: { value: "4" } })
+      expect(editor).toHaveValue("4")
+      fireEvent.click(
+        screen.getByRole("button", { name: "modelList:tools.increase" }),
+      )
+      expect(editor).toHaveValue("5")
+      fireEvent.click(screen.getByRole("button", { name: `${limit} 5` }))
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "modelList:batchVerify.modelSelection.label",
+        }),
+      )
+      expect(screen.getByRole("searchbox")).toBeVisible()
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "modelList:batchVerify.actions.start",
+        }),
+      )
+      await waitFor(() =>
+        expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(2),
+      )
+      const minimize = () =>
+        fireEvent.click(
+          screen.getByRole("button", { name: "modelList:tools.minimize" }),
+        )
+      minimize()
+      expect(screen.queryByRole("searchbox")).not.toBeInTheDocument()
+      fireEvent.click(
+        screen.getByRole("button", { name: /^modelList:tools.resume ·/ }),
+      )
+      expect(screen.getByRole("searchbox")).toBeVisible()
+      minimize()
+      fireEvent.click(
+        screen.getByRole("button", { name: "modelList:tools.resume" }),
+      )
+      expect(screen.getByRole("searchbox")).toBeVisible()
+      await act(async () =>
+        probe.resolve({
+          id: "text-generation",
+          status: "pass",
+          latencyMs: 1,
+          summary: "Passed in the fixture",
+        }),
+      )
+      const failures = screen.getByRole("button", {
+        name: /modelList:batchVerify.counts.fail/,
+      })
+      fireEvent.click(failures)
+      expect(failures).toHaveAttribute("aria-pressed", "true")
+      expect(
+        screen.queryByTestId(getBatchVerifyRowTestId("gpt-pass")),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.getByTestId(getBatchVerifyRowTestId("gpt-fail")),
+      ).toBeVisible()
+      expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(2)
+      view.rerender(list(false))
+      expect(
+        screen.queryByRole("button", { name: /modelList:tools.resume/ }),
+      ).not.toBeInTheDocument()
+    } finally {
+      view.unmount()
+      window.matchMedia = previousMatchMedia
+    }
+  })
+
   it("renders the real Simplified Chinese footer from readiness through completion", async () => {
     const probe = createDeferred<{
       id: string
@@ -598,6 +749,44 @@ describe("BatchVerifyModelsDialog", () => {
       screen.getAllByRole("slider", { name: "modelList:tools.concurrent" }),
     ).toHaveLength(1)
   })
+
+  it.each([
+    { barWidth: 640, right: "280px", top: "52px" },
+    { barWidth: 280, right: "0px", top: "100%" },
+  ])(
+    "keeps the concurrency panel inside a $barWidth px bar",
+    async ({ barWidth, right, top }) => {
+      await renderDialog([
+        {
+          key: "geometry-profile",
+          modelId: "gpt-4o",
+          enableGroups: [],
+          source: createProfileSource(buildApiCredentialProfile()),
+        },
+      ])
+      const limit = "modelList:tools.concurrent"
+      const trigger = screen.getByRole("button", { name: `${limit} 2` })
+      const anchor = trigger.parentElement!
+      const bar = anchor.parentElement!
+      Object.defineProperties(anchor, {
+        offsetLeft: { value: 120 },
+        offsetTop: { value: 20 },
+        offsetHeight: { value: 32 },
+      })
+      Object.defineProperty(bar, "clientWidth", { value: barWidth })
+      const width = vi
+        .spyOn(HTMLElement.prototype, "offsetWidth", "get")
+        .mockReturnValue(240)
+      try {
+        fireEvent.click(trigger)
+        const panel = screen.getByRole("dialog", { name: limit })
+        expect(panel.style.getPropertyValue("--concurrency-right")).toBe(right)
+        expect(panel.style.getPropertyValue("--concurrency-top")).toBe(top)
+      } finally {
+        width.mockRestore()
+      }
+    },
+  )
   it("dismisses concurrency outside without losing an invalid draft or stealing focus", async () => {
     const user = userEvent.setup()
     const onClose = vi.fn()

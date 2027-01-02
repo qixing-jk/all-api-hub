@@ -2,7 +2,10 @@ import { act, renderHook } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { expect, it } from "vitest"
 
-import { ModelActions } from "~/features/ModelList/filtering/ModelActions"
+import {
+  ModelActionHint,
+  ModelActions,
+} from "~/features/ModelList/filtering/ModelActions"
 import {
   ModelSelection,
   ModelSelectionCheckbox,
@@ -118,6 +121,90 @@ it("keeps the latest group for verification and key recovery after search hides 
   expect(await batch(1)).toMatchObject([
     { enableGroups: ["b"], keyRecovery: { groups: ["b"] } },
   ])
+})
+
+it("clears checks without leaving narrow selection mode, and closes from the dock", async () => {
+  const user = userEvent.setup()
+  const models = offers(undefined, false, [
+    account,
+    { ...account, model: { ...account.model, model_name: "second" } },
+  ])
+  render(
+    <ModelSelection
+      models={models}
+      displayedBatchCount={models.length}
+      supported
+      openBatch={() => {}}
+      batchOpen={false}
+    >
+      <ModelActions models={models} mobile />
+      <ModelActionHint models={models} />
+      {models.map((item) => (
+        <ModelSelectionCheckbox key={getModelItemKey(item)} item={item} />
+      ))}
+    </ModelSelection>,
+  )
+  await user.click(
+    await screen.findByRole("button", { name: "modelList:tools.select" }),
+  )
+  expect(
+    screen.getByRole("button", { name: "modelList:tools.exit" }),
+  ).toHaveTextContent("modelList:tools.shortExit")
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "modelList:batchVerify.modelSelection.noneSelected",
+  )
+  const checkboxes = screen.getAllByRole("checkbox")
+  for (const checkbox of checkboxes) {
+    await user.click(checkbox)
+    expect(checkbox).toBeChecked()
+  }
+  const dock = within(
+    screen.getByRole("group", { name: "modelList:tools.selected" }),
+  )
+  await user.click(
+    dock.getByRole("button", {
+      name: "modelList:batchVerify.modelSelection.clearAll",
+    }),
+  )
+  for (const checkbox of checkboxes) expect(checkbox).not.toBeChecked()
+  expect(
+    screen.getByRole("button", { name: "modelList:tools.testSelected 0" }),
+  ).toBeDisabled()
+  await user.click(dock.getByRole("button", { name: "common:actions.close" }))
+  expect(
+    screen.queryByRole("group", { name: "modelList:tools.selected" }),
+  ).not.toBeInTheDocument()
+  expect(
+    screen.getByRole("button", { name: "modelList:tools.select" }),
+  ).toHaveAttribute("aria-pressed", "false")
+})
+
+it("keeps a batch snapshot open when another action tries to replace it and ignores empty selections", () => {
+  const models = offers()
+  const { result, rerender } = renderHook(
+    (supported: boolean) =>
+      useModelListVerificationWorkflow({
+        selectedSource: account.source,
+        sourceCapabilities: {
+          ...account.source.capabilities,
+          supportsCurrencyPricing:
+            account.source.capabilities.supportsCurrencyPricing,
+          supportsBatchCredentialVerification: supported,
+        },
+        displayedModels: models,
+      }),
+    { initialProps: false },
+  )
+  act(() => result.current.handleOpenBatchVerify(models))
+  expect(result.current.batchVerifyContext).toBeNull()
+  rerender(true)
+  act(() => result.current.handleOpenBatchVerify([]))
+  expect(result.current.batchVerifyContext).toBeNull()
+  act(() => result.current.handleOpenBatchVerify(models))
+  const active = result.current.batchVerifyContext
+  expect(active?.items).toHaveLength(1)
+  act(() => result.current.handleOpenBatchVerify([]))
+  expect(result.current.batchVerifyContext).toBe(active)
 })
 
 it("keeps a checked offer selected exactly once across expansion, select visible and collapse", async () => {

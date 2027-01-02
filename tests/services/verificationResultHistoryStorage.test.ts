@@ -1743,6 +1743,11 @@ describe("verificationResultHistoryStorage", () => {
       API_VERIFICATION_HISTORY_STORAGE_KEYS.VERIFICATION_RESULT_HISTORY,
       {
         version: API_VERIFICATION_RESULT_HISTORY_CONFIG_VERSION - 1,
+        clearedAtByTarget: {
+          "profile:kept": 1700000010000,
+          "profile:invalid-type": "1700000010000",
+          "profile:invalid-value": -42,
+        },
         summaries: [
           {
             target: { kind: "profile", profileId: " p-legacy " },
@@ -1780,6 +1785,7 @@ describe("verificationResultHistoryStorage", () => {
     ).resolves.toEqual(
       expect.objectContaining({
         version: API_VERIFICATION_RESULT_HISTORY_CONFIG_VERSION,
+        clearedAtByTarget: { "profile:kept": 1700000010000 },
       }),
     )
   })
