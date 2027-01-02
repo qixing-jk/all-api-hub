@@ -604,7 +604,7 @@ test("disabled manual-only and unavailable-reward accounts remain filterable wit
   await expect(unavailableRow).toBeVisible()
   await expect(manualRow).toHaveCount(0)
   await expect(
-    unavailableRow.getByText("账号受限", { exact: true }),
+    unavailableRow.getByText("奖励受限", { exact: true }),
   ).toHaveCount(0)
   const rewardStatusAction = unavailableRow.getByRole("button", {
     name: /当前账号暂时无法领取/,
@@ -616,7 +616,7 @@ test("disabled manual-only and unavailable-reward accounts remain filterable wit
   await expect(rewardDetails).toBeEnabled()
   await rewardDetails.tap()
   const rewardDialog = page.getByRole("dialog", { name: "签到详情" })
-  await expect(rewardDialog).toContainText("账号受限")
+  await expect(rewardDialog).toContainText("奖励受限")
   await expect(rewardDialog).toContainText("当前账号暂时无法领取这项奖励")
   await expect(
     rewardDialog.getByRole("button", { name: "点击打开签到页" }),
