@@ -132,10 +132,16 @@ function mergeProbeRows(
   const compatible = (summary?: ApiVerificationHistorySummary | null) =>
     summary?.apiType === fresh.apiType && summary.targetKey === fresh.targetKey
   const byId = new Map(
-    (compatible(saved) && saved ? saved.probes : []).map((probe) => [
-      probe.id,
-      probe,
-    ]),
+    compatible(saved) && saved
+      ? saved.probes.map((probe) => [
+          probe.id,
+          // Keep a legacy probe's original fallback time when the merge
+          // advances the parent timestamp to the fresh probe's time.
+          probe.verifiedAt === undefined
+            ? { ...probe, verifiedAt: saved.verifiedAt }
+            : probe,
+        ])
+      : [],
   )
   // Keep unsaved siblings that the current stored summary did not replace.
   // When both contain a probe, the current stored row is newer than the failed

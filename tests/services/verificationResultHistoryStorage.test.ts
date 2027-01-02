@@ -2330,6 +2330,98 @@ describe("verificationResultHistoryStorage", () => {
     },
   )
 
+  it("keeps an unread probe after a trusted legacy sibling merge", async () => {
+    const target = createProfileModelVerificationHistoryTarget(
+      "legacy-unread-sibling",
+      "model",
+    )!
+    const now = Date.now()
+    const order = [
+      API_VERIFICATION_PROBE_IDS.Models,
+      API_VERIFICATION_PROBE_IDS.TextGeneration,
+      API_VERIFICATION_PROBE_IDS.ToolCalling,
+      API_VERIFICATION_PROBE_IDS.StructuredOutput,
+    ]
+    const summary = (
+      id: (typeof API_VERIFICATION_PROBE_IDS)[keyof typeof API_VERIFICATION_PROBE_IDS],
+      verifiedAt: number,
+      text: string,
+    ) =>
+      createVerificationHistorySummary({
+        target,
+        apiType: API_TYPES.OPENAI,
+        verifiedAt,
+        results: [{ id, status: "pass", latencyMs: 1, summary: text }],
+      })!
+    const original = summary(
+      API_VERIFICATION_PROBE_IDS.TextGeneration,
+      now,
+      "stored text",
+    )
+    const legacy = {
+      ...original,
+      probes: original.probes.map((probe) => {
+        const { verifiedAt: _verifiedAt, ...legacyProbe } = probe
+        return legacyProbe
+      }),
+    }
+    const storage = new Storage({ area: "local" })
+    await storage.set(
+      API_VERIFICATION_HISTORY_STORAGE_KEYS.VERIFICATION_RESULT_HISTORY,
+      {
+        version: API_VERIFICATION_RESULT_HISTORY_CONFIG_VERSION,
+        summaries: [legacy],
+        lastUpdated: now,
+      },
+    )
+
+    const draft = { replace: false }
+    const get = vi.spyOn(browser.storage.local, "get")
+    get
+      .mockRejectedValueOnce(new Error("history read unavailable"))
+      .mockRejectedValueOnce(new Error("history read unavailable"))
+    try {
+      await expect(
+        verificationResultHistoryStorage.recoverLatestSummary(
+          summary(
+            API_VERIFICATION_PROBE_IDS.TextGeneration,
+            now + 1,
+            "unsaved text",
+          ),
+          { draft, mergeInOrder: order },
+        ),
+      ).rejects.toThrow("history read unavailable")
+    } finally {
+      get.mockRestore()
+    }
+
+    await verificationResultHistoryStorage.recoverLatestSummary(
+      summary(API_VERIFICATION_PROBE_IDS.ToolCalling, now + 2, "tool"),
+      { mergeInOrder: order },
+    )
+    await verificationResultHistoryStorage.recoverLatestSummary(
+      summary(
+        API_VERIFICATION_PROBE_IDS.StructuredOutput,
+        now + 3,
+        "structured",
+      ),
+      { draft, mergeInOrder: order },
+    )
+
+    await expect(
+      verificationResultHistoryStorage.getLatestSummary(target),
+    ).resolves.toMatchObject({
+      probes: [
+        {
+          id: API_VERIFICATION_PROBE_IDS.TextGeneration,
+          summary: "unsaved text",
+        },
+        { id: API_VERIFICATION_PROBE_IDS.ToolCalling },
+        { id: API_VERIFICATION_PROBE_IDS.StructuredOutput },
+      ],
+    })
+  })
+
   it("keeps a draft sibling when an ordinary write omits that probe", async () => {
     const target = createProfileModelVerificationHistoryTarget(
       "ordinary-write-omits-text",
