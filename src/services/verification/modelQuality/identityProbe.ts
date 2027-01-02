@@ -588,20 +588,10 @@ export const runIdentityProbe: IdentityRunner = async (target, progress) => {
     !refs.available ||
     (!explore && !refs.covered)
   ) {
-    if (!retry) return finalize([])
-    // A gated retry sends no requests; keep the usable replies it already has.
-    return finalize(
-      retry.slots.map((slot) => ({
-        sample: slot.sample,
-        challenge: slot.challenge,
-        valid: slot.valid,
-        received: slot.received,
-        text: slot.text,
-        ...(slot.errorCategory ? { errorCategory: slot.errorCategory } : {}),
-        observation: retainedObservation(target, slot),
-        exchange: retry.exchanges.get(slot.sample),
-      })),
-    )
+    // The retry owner keeps the previous report, including its scored rankings.
+    if (retry)
+      throw new Error("Fingerprint references unavailable for identity retry")
+    return finalize([])
   }
   const plan = retry
     ? retry.slots.map((slot) => ({

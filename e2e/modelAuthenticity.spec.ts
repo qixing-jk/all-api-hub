@@ -1,6 +1,6 @@
 import http from "node:http"
 import type { AddressInfo } from "node:net"
-import type { Page } from "@playwright/test"
+import type { Page, Route } from "@playwright/test"
 
 import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
@@ -637,7 +637,7 @@ test("model authenticity is opt-in and ties findings to observed signals", async
   }
 })
 
-test("keeps partial similarity clues for a typed unlisted model and fills only the failed sample", async ({
+test("keeps partial similarity rankings when bank refresh fails and fills only the failed sample on recovery", async ({
   context,
   extensionId,
   extensionDir,
@@ -746,13 +746,46 @@ test("keeps partial similarity clues for a typed unlisted model and fills only t
     await expect(detail).toContainText("两库均指向 gpt-5.4")
     const requestRows = detail.getByRole("region", { name: /^请求 [123]$/ })
     const failed = requestRows.filter({ hasText: "HTTP 429" })
+    const retryRow = failed.getByRole("button", { name: "重试", exact: true })
     await expect(failed).toContainText("HTTP 429")
     await expect(failed).toContainText("传输失败")
     await capture("unlisted-explore-partial")
     await page.setViewportSize({ width: 390, height: 844 })
     await capture("unlisted-explore-partial-mobile")
     await page.setViewportSize(DESKTOP)
-    await failed.getByRole("button", { name: "重试", exact: true }).click()
+
+    const rankings = detail.locator("ol li")
+    await expect(rankings).toHaveCount(6)
+    const previousRankings = await rankings.allTextContents()
+    const previousRows = await requestRows.allTextContents()
+    const downloads = "https://raw.githubusercontent.com/**/HEAD/data/*"
+    const failedDownloads: string[] = []
+    const failDownload = (route: Route) => {
+      const path = new URL(route.request().url()).pathname
+      failedDownloads.push(path.slice(path.lastIndexOf("/") + 1))
+      return route.abort("failed")
+    }
+    await context.route(downloads, failDownload)
+    // Advance past the recheck interval for models absent from both banks.
+    await page.clock.setFixedTime(new Date(Date.now() + 6 * 60_000))
+    await retryRow.click()
+    await expect
+      .poll(() => failedDownloads.toSorted())
+      .toEqual(["shared_detector.bin", "unified_bank.json"])
+    await expect(detail.getByRole("progressbar")).toHaveCount(0)
+    await expect(rankings).toHaveText(previousRankings)
+    await expect(detail).toContainText("可用回复 2 / 3")
+    await expect(detail).toContainText("两库均指向 gpt-5.4")
+    await expect(requestRows).toHaveText(previousRows)
+    const retryFailed = detail.getByText(
+      "本次重试失败，仍显示上一次的结果。你可以再试一次。",
+    )
+    await expect(retryFailed).toBeVisible()
+    expect(generations).toBe(3)
+    await capture("unlisted-explore-refresh-failed")
+    await context.unroute(downloads, failDownload)
+
+    await retryRow.click()
     await expect.poll(() => generations).toBe(4)
     await expect(requestRows).toHaveCount(0)
     await expect(header).toContainText("探索线索")
@@ -760,6 +793,7 @@ test("keeps partial similarity clues for a typed unlisted model and fills only t
     await expect(detail).toContainText("Dubias · 候选排名")
     await expect(detail).toContainText("ModelTrace · 候选排名")
     await expect(detail.locator("ol li")).toHaveCount(6)
+    await expect(retryFailed).toHaveCount(0)
     await detail.getByRole("button", { name: "响应 ID 与说明" }).click()
     await expect(detail).toContainText("已隐藏 ID 1 × 3 · 不同")
     await expect(detail).not.toContainText("已隐藏 ID 2")

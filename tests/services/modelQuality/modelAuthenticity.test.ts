@@ -1799,7 +1799,7 @@ it("refuses a malformed retry state without dispatching a fresh batch", async ()
   expect(bodies).toHaveLength(0)
 })
 
-it("keeps the retained replies and sends nothing when references no longer cover a retry", async () => {
+it("rejects a retry without dispatching samples when no fingerprint references are available", async () => {
   serveFingerprintDownloads()
   let i = 0
   server.use(
@@ -1821,23 +1821,17 @@ it("keeps the retained replies and sends nothing when references no longer cover
     http.get("https://raw.githubusercontent.com/*", () => HttpResponse.error()),
   )
   const progress = vi.fn()
-  const retained = await run(
-    {
-      ...target,
-      retry: { samples: [2], slots: first.slots!, requests: first.requests! },
-    },
-    progress,
-  )
+  await expect(
+    run(
+      {
+        ...target,
+        retry: { samples: [2], slots: first.slots!, requests: first.requests! },
+      },
+      progress,
+    ),
+  ).rejects.toThrow("Fingerprint references unavailable for identity retry")
   expect(i).toBe(3)
   expect(progress).not.toHaveBeenCalled()
-  expect(retained).toMatchObject({
-    reason: "unavailable",
-    valid: 2,
-    errorCategory: "rate_limit",
-    ids: first.ids,
-    requests: first.requests,
-    slots: first.slots,
-  })
 })
 
 it("rejects retry snapshots with duplicate sample positions before sending requests", async () => {
