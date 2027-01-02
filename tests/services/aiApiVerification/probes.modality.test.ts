@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { runDecisionProbe } from "~/services/verification/aiApiVerification/probes/decisionProbe"
 import { runEmbeddingProbe } from "~/services/verification/aiApiVerification/probes/embeddingProbe"
@@ -9,6 +9,7 @@ import {
   API_TYPES,
   API_VERIFICATION_PROBE_IDS,
   API_VERIFICATION_PROBE_STATUSES,
+  API_VERIFICATION_REQUEST_PROFILES,
 } from "~/services/verification/aiApiVerification/types"
 
 const mockEmbed = vi.fn()
@@ -445,6 +446,60 @@ it("applies custom request headers when polling video status", async () => {
     fetchSpy.mock.calls[1]![1]!.headers as HeadersInit,
   )
   expect(pollHeaders.get("x-custom-poll")).toBe("yes")
+})
+
+describe("OpenCode video polling transport", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+  })
+
+  it("scopes queued video polling off OpenCode headers while keeping a custom User-Agent", async () => {
+    vi.stubEnv("BROWSER", "firefox")
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ id: "task_opencode", status: "submitted" }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            task_id: "task_opencode",
+            status: "completed",
+            url: "https://example.com/video.mp4",
+          }),
+          { status: 200 },
+        ),
+      )
+
+    const result = await runVideoGenerationProbe({
+      baseUrl: "https://opencode.ai/inference/go",
+      apiKey: "synthetic-key",
+      apiType: API_TYPES.OPENAI_COMPATIBLE,
+      modelId: "video-model",
+      requestProfile: API_VERIFICATION_REQUEST_PROFILES.OpenCode,
+      requestHeaders: {
+        "x-opencode-session": "synthetic-session",
+        "user-agent": "Custom-Gateway-UA/1.0",
+        "x-custom-poll": "preserve-me",
+      },
+    })
+
+    expect(result.status).toBe(API_VERIFICATION_PROBE_STATUSES.Pass)
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+    for (const [, init] of fetchSpy.mock.calls) {
+      const headers = new Headers(init?.headers)
+      expect(headers.get("x-opencode-session")).toBeNull()
+      expect(headers.get("user-agent")).toBe("Custom-Gateway-UA/1.0")
+      expect(headers.get("x-custom-poll")).toBe("preserve-me")
+    }
+  })
 })
 
 it("handles HTTP error during task status polling", async () => {

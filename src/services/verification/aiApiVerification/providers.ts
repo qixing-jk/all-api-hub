@@ -8,7 +8,11 @@ import { createGoogleSdkAuth } from "~/services/aiApi/google/auth"
 import { toVersionedProtocolMount } from "~/services/aiApi/protocolAddress"
 import { createHeaderOverrideFetch } from "~/services/apiTransport/headerOverrides"
 
-import { createVerificationProfileFetch } from "./requestProfiles"
+import {
+  createVerificationProfileFetch,
+  createVerificationScopedHeaderFetch,
+  omitOpenCodeConversationHeaders,
+} from "./requestProfiles"
 import type {
   ApiVerificationApiType,
   ApiVerificationRequestProfile,
@@ -63,7 +67,10 @@ function observeResponse(
 function createCompatibleProvider(params: CreateModelParams) {
   const baseURL = requireProtocolApiBaseUrl(params.apiType, params.baseUrl)
   const apiOrigin = new URL(baseURL).origin
-  const apiFetch = createHeaderOverrideFetch(params.requestHeaders)
+  const apiFetch = createVerificationScopedHeaderFetch(
+    params.requestProfile,
+    params.requestHeaders,
+  )
   const publicFetch = createHeaderOverrideFetch()
   return createOpenAICompatible({
     name: "all-api-hub",
@@ -108,7 +115,10 @@ export function createModel(params: CreateModelParams) {
     const auth = createAnthropicSdkAuth(
       params.baseUrl,
       params.apiKey,
-      params.requestHeaders,
+      omitOpenCodeConversationHeaders(
+        params.requestProfile,
+        params.requestHeaders,
+      ),
     )
     return createAnthropic({
       baseURL: requireProtocolApiBaseUrl(params.apiType, params.baseUrl),
@@ -158,7 +168,10 @@ export function createOpenAIProvider(params: {
     apiKey: params.apiKey,
     fetch: observeResponse(
       createVerificationProfileFetch(
-        createHeaderOverrideFetch(params.requestHeaders),
+        createVerificationScopedHeaderFetch(
+          params.requestProfile,
+          params.requestHeaders,
+        ),
         params,
       ),
       params.onResponse,
@@ -180,7 +193,10 @@ export function createGoogleProvider(params: {
   const auth = createGoogleSdkAuth(
     params.baseUrl,
     params.apiKey,
-    params.requestHeaders,
+    omitOpenCodeConversationHeaders(
+      params.requestProfile,
+      params.requestHeaders,
+    ),
   )
   return createGoogle({
     baseURL: requireProtocolApiBaseUrl(API_TYPES.GOOGLE, params.baseUrl),

@@ -51,6 +51,7 @@ import { createVoApiV2KeyEditor } from "~/services/apiAdapters/voapiV2/keyResour
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { AuthTypeEnum } from "~/types"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
+import { buildNewApiToken } from "~~/tests/test-utils/newApiToken"
 import { fireEvent, render, screen, waitFor } from "~~/tests/test-utils/render"
 
 const field = OPENROUTER_KEY_FIELD_IDS
@@ -698,6 +699,22 @@ const nativeRequest = {
     userId: 1,
   },
 }
+
+it("projects never and finite New API expiry values into editor fields", () => {
+  const variant = resolveNewApiKeyVariant(SITE_TYPES.NEW_API)
+  const neverExpires = createNewApiKeyEditor(variant, nativeRequest)
+  const expiresAt = 2_000_000_000
+  const expiring = createNewApiKeyEditor(
+    variant,
+    nativeRequest,
+    buildNewApiToken({ expired_time: expiresAt }),
+  )
+
+  expect(neverExpires.initialValues.expires_at).toBe("")
+  expect(expiring.initialValues.expires_at).toBe(
+    new Date(expiresAt * 1000).toISOString(),
+  )
+})
 
 it("submits an existing unrestricted FoxCode key without selecting a channel", async () => {
   const user = userEvent.setup()

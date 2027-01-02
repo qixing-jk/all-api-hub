@@ -27,6 +27,7 @@ export const API_VERIFICATION_REQUEST_PROFILES = {
   Codex: "codex",
   Claude: "claude",
   Gemini: "gemini",
+  OpenCode: "opencode",
 } as const
 
 export type ApiVerificationRequestProfile =

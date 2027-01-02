@@ -1,7 +1,7 @@
 import { toVersionedProtocolMount } from "~/services/aiApi/protocolAddress"
-import { createHeaderOverrideFetch } from "~/services/apiTransport/headerOverrides"
 
 import type { VerificationProgressCallback } from "../generationProgress"
+import { createVerificationScopedHeaderFetch } from "../requestProfiles"
 import type {
   ApiVerificationApiType,
   ApiVerificationMode,
@@ -14,6 +14,7 @@ export type ModelProbeParams = ProbeCredentials & {
   baseUrl: string
   apiType: ApiVerificationApiType
   modelId: string
+  requestProfile?: ApiVerificationRequestProfile
   probePromptOverrides?: ApiVerificationProbePromptOverrides
   abortSignal?: AbortSignal
 }
@@ -57,7 +58,10 @@ export async function postProbeJson(
   path: string,
   body: Record<string, unknown>,
 ): Promise<unknown> {
-  const customFetch = createHeaderOverrideFetch(params.requestHeaders) ?? fetch
+  const customFetch = createVerificationScopedHeaderFetch(
+    params.requestProfile,
+    params.requestHeaders,
+  )
   const response = await customFetch(getProbeUrl(params, path), {
     method: "POST",
     headers: {

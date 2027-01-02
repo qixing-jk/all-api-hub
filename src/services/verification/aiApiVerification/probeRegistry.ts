@@ -55,6 +55,7 @@ export const apiVerificationProbeRegistry: Record<
           ...(params.requestHeaders
             ? { requestHeaders: params.requestHeaders }
             : {}),
+          requestProfile: params.requestProfile,
           apiType: params.apiType,
           abortSignal: params.abortSignal,
         })
