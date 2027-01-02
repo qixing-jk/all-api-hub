@@ -45,6 +45,7 @@ export function AddFavoriteDialog({
   const [selected, setSelected] = useState<string[]>([])
   const [query, setQuery] = useState("")
   const sessionActive = useRef(false)
+  const sessionToken = useRef(0)
   const { identity, favoriteIds } = workbench
   useEffect(() => {
     sessionActive.current = true
@@ -52,6 +53,10 @@ export function AddFavoriteDialog({
       sessionActive.current = false
     }
   }, [])
+  const handleClose = () => {
+    sessionToken.current += 1
+    onClose()
+  }
   const catalog = useMemo(() => {
     const map = new Map<string, ReturnType<typeof favoriteFromModel>>()
     for (const item of models) {
@@ -94,20 +99,21 @@ export function AddFavoriteDialog({
   /** Keep edits available for retry when local storage is unavailable. */
   async function submit() {
     if (!first || saving) return
+    const token = sessionToken.current
     setSaving(true)
     const ok = await workbench.addFavorites(entries)
-    if (!sessionActive.current) return
+    if (!sessionActive.current || sessionToken.current !== token) return
     setSaving(false)
     setFailed(!ok)
     if (ok) {
       onSelect(first.id)
-      onClose()
+      handleClose()
     }
   }
   return (
     <Modal
       isOpen
-      onClose={onClose}
+      onClose={handleClose}
       title={t("favorites.manual")}
       header={
         <h3 className="pe-8 text-base font-semibold">

@@ -174,6 +174,37 @@ describe("modelListWorkbench", () => {
     ])
   })
 
+  it("writes a changed comparison scenario when source rows are unchanged", async () => {
+    const row = (id: string, scenario: string, catalogUpdatedAt: number) => ({
+      id,
+      name: id,
+      price: { amount: 1, currency: "USD", unit: "request" },
+      scenario: { key: scenario },
+      catalogUpdatedAt,
+      stale: false,
+    })
+
+    await modelListWorkbench.saveSnapshot({
+      modelId: "model",
+      capturedAt: 100,
+      sources: [row("A", "X", 100)],
+    })
+    await modelListWorkbench.saveSnapshot({
+      modelId: "model",
+      capturedAt: 200,
+      sources: [row("B", "Y", 200)],
+    })
+    await modelListWorkbench.saveSnapshot({
+      modelId: "model",
+      capturedAt: 300,
+      sources: [row("A", "X", 100)],
+    })
+
+    expect((await modelListWorkbench.read()).snapshots[0]).toMatchObject({
+      scenario: { key: "X" },
+    })
+  })
+
   it("persists test-only results without creating a price snapshot timestamp", async () => {
     await modelListWorkbench.saveFavorite({ id: "gpt-4o", name: "GPT-4o" })
 

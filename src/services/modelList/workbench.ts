@@ -422,6 +422,7 @@ export const modelListWorkbench = {
         JSON.stringify(previous.sources) === JSON.stringify(next.sources) &&
         JSON.stringify(previous.lowestPrice) ===
           JSON.stringify(next.lowestPrice) &&
+        JSON.stringify(previous.scenario) === JSON.stringify(next.scenario) &&
         previous.capturedAt === next.capturedAt &&
         previous.refreshFailedAt === next.refreshFailedAt
       )

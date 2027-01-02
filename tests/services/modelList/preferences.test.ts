@@ -18,11 +18,11 @@ describe("model list preference writes", () => {
   it("uses the request id as the default identity", async () => {
     const storage = new Storage({ area: "local" })
     await storage.set(MODEL_LIST_PREFERENCES_STORAGE_KEY, {
-      favoriteModelIds: [],
+      favoriteModelIds: ["same", "different"],
     })
-    await setFavoriteModelId("  default-identity  ", true)
+    await setFavoriteModelId("  same  ", true)
     expect(await storage.get(MODEL_LIST_PREFERENCES_STORAGE_KEY)).toEqual({
-      favoriteModelIds: ["default-identity"],
+      favoriteModelIds: ["different", "same"],
     })
   })
 })
