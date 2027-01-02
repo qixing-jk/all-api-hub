@@ -21,6 +21,7 @@ import {
   launchExtensionContextWithStartupRetry,
 } from "~~/e2e/utils/extensionLaunch"
 import { removeTemporaryExtensionProfile } from "~~/e2e/utils/extensionProfile"
+import { startFeedbackDiagnostics } from "~~/e2e/utils/feedbackDiagnostics"
 import { createWorkerTelemetrySession } from "~~/scripts/ci-e2e-telemetry"
 
 type ExtensionFixtures = {
@@ -91,6 +92,7 @@ export const test = base.extend<ExtensionFixtures>({
     let context:
       Awaited<ReturnType<typeof chromium.launchPersistentContext>> | undefined
     let contextLaunchAttempt: number | undefined
+    let finishFeedbackDiagnostics: (() => Promise<void>) | undefined
 
     try {
       const startupStartedAt = Date.now()
@@ -183,9 +185,14 @@ export const test = base.extend<ExtensionFixtures>({
       context.on("close", () =>
         telemetrySession.event("browser_context_closed"),
       )
+      finishFeedbackDiagnostics = await startFeedbackDiagnostics(
+        context,
+        testInfo,
+      )
       await run(context)
     } finally {
       telemetrySession.setPhase("fixture_teardown")
+      await finishFeedbackDiagnostics?.()
       try {
         await closeContextWithTelemetry(
           context,
