@@ -85,6 +85,15 @@ export type NativeResourceKindDefinition<
   /** Config-backed providers may derive identity from editable connection values. */
   updateChangesIdentity?: boolean
   createSeedBindings?: readonly NativeResourceCreateSeedBinding[]
+  /** Opt in only when the provider can confirm an ordinary import without inventory attribution. */
+  createImportOutcome?: {
+    supports(seed: ManagedChannelImportCreateSeed): boolean
+    submit(
+      config: TConfig,
+      seed: ManagedChannelImportCreateSeed,
+      options?: ResourceOperationOptions,
+    ): Promise<ManagedSiteMutationResult<void>>
+  }
   appendImportCredentials?(
     config: TConfig,
     locator: TLocator,
@@ -414,6 +423,34 @@ export function defineNativeResourceKind<
         }
         const rejectUnsupported = () => Promise.reject(invalidPublicInput())
         const workspace: ManagedResourceWorkspace = {
+          ...(definition.createImportOutcome
+            ? {
+                createImportOutcome: {
+                  supports: definition.createImportOutcome.supports,
+                  submit: (
+                    seed: ManagedChannelImportCreateSeed,
+                    importOptions?: ResourceOperationOptions,
+                  ) =>
+                    mapOperationFailure(async () => {
+                      if (
+                        !capabilities.canCreate ||
+                        !definition.createImportOutcome!.supports(seed)
+                      )
+                        throw invalidPublicInput()
+                      const result =
+                        await definition.createImportOutcome!.submit(
+                          config,
+                          seed,
+                          importOptions,
+                        )
+                      assertManagedSiteMutationResult(result, {
+                        idempotent: false,
+                      })
+                      return result
+                    }, mapFailure),
+                },
+              }
+            : {}),
           cleanupSuccessRequiresReadback:
             definition.cleanupSuccessRequiresReadback,
           ...(definition.appendImportCredentials
