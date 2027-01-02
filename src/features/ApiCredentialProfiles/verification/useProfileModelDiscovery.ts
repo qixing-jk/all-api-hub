@@ -199,7 +199,7 @@ export function useProfileModelDiscovery({
           ids: ids.length ? ids : current.ids,
           incomplete,
           failed: failed || ids.length === 0,
-          hasResult: ids.length > 0 || (failed && current.ids.length > 0),
+          hasResult: true,
         }))
         return
       }
@@ -230,12 +230,7 @@ export function useProfileModelDiscovery({
     fetchedModelCount:
       isFetchingModels || fetchModelsError || catalog?.incomplete
         ? null
-        : (catalog?.ids.length ??
-          (simulatedCatalog.hasResult &&
-          !simulatedCatalog.failed &&
-          !simulatedCatalog.incomplete
-            ? simulatedIds.length
-            : null)),
+        : (catalog?.ids.length ?? null),
     fetchModels,
     cancelModelDiscovery,
     resetModelDiscovery,

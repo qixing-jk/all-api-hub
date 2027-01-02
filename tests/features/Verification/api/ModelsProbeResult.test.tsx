@@ -47,6 +47,34 @@ it("guides unauthorized-client model-list failures to client simulation", async 
   expect(alert).not.toHaveTextContent("UNAUTHENTICATED")
 })
 
+it("offers authentication recovery when client simulation is unavailable", async () => {
+  const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })
+  renderWithProviders(
+    <I18nextProvider i18n={i18n}>
+      <ModelsProbeResult
+        canSwitchClientSimulation={false}
+        result={{
+          id: "models",
+          status: "fail",
+          latencyMs: 1,
+          summary: "UNAUTHENTICATED",
+          output: {
+            inferredHttpStatus: 401,
+            failureKind: "upstream",
+            upstreamCode: "unauthorized_client_error",
+          },
+        }}
+      />
+    </I18nextProvider>,
+  )
+  const alert = await screen.findByRole("alert")
+  expect(alert).toHaveTextContent(
+    "The site rejected the current client identity for model listing.",
+  )
+  expect(alert).toHaveTextContent("Check the API key or API type")
+  expect(alert).not.toHaveTextContent("Change the Client simulation profile")
+})
+
 it("renders the current model as a closed selected row and available models as outline actions", async () => {
   const user = userEvent.setup()
   const i18n = await createResourceTestI18n({ en: { aiApiVerification: en } })

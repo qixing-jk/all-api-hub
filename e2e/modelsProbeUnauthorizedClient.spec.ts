@@ -196,7 +196,6 @@ test("recovers from the exact unauthorized-client model-list response by switchi
     ).toBe(true)
 
     await selectSimulation(page, "Codex CLI")
-    await expect(sidebarModelAlert).toHaveCount(0)
     const beforeFirstAgentRequest = fixture.paths.length
     const beforeFirstAgentResponse = fixture.responses.length
     await run.click()
@@ -231,7 +230,8 @@ test("recovers from the exact unauthorized-client model-list response by switchi
     await selectSimulation(page, "普通 API")
     await expect(sidebarModelAlert).toBeVisible()
     await selectSimulation(page, "Codex CLI")
-    await expect(sidebarModelAlert).toHaveCount(0)
+    // Switching clears that profile's prior result. Its successful retry must
+    // replace ordinary lookup feedback, which remains valid until then.
     const beforeFinalRequest = fixture.paths.length
     const beforeFinalResponse = fixture.responses.length
     await run.click()

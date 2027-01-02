@@ -112,7 +112,7 @@ export function ProfileVerificationConfiguration({
   const usesOrdinaryClient =
     requestProfile === API_VERIFICATION_REQUEST_PROFILES.Default
   // Keep the ordinary lookup guidance visible until a simulated profile has
-  // produced IDs. Once it has, the simulated result owns the feedback and the
+  // produced a result. Once it has, the simulated result owns the feedback and the
   // ordinary warning cannot remain stale beside the recovered list.
   const useCatalogFeedback = usesOrdinaryClient || !hasSimulatedResult
   const feedbackIds = useCatalogFeedback ? catalogIds : simulatedIds
