@@ -82,6 +82,46 @@ describe("小白Code status probe", () => {
     },
   )
 
+  it("surfaces verification.required when the status envelope requests manual verification", async () => {
+    vi.mocked(fetchApiResponse).mockResolvedValueOnce(
+      textResponse(
+        JSON.stringify({
+          ok: true,
+          data: {
+            config: { enabled: true, dailyReward: "0.25" },
+            signedToday: false,
+            verification: { required: true },
+          },
+        }),
+      ),
+    )
+    await expect(probeXiaobaiCodeCheckInStatus(request)).resolves.toEqual({
+      outcome: XIAOBAI_CODE_STATUS_OUTCOMES.Matched,
+      status: {
+        enabled: true,
+        checkedInToday: false,
+        requiresManualVerification: true,
+      },
+    })
+
+    vi.mocked(fetchApiResponse).mockResolvedValueOnce(
+      textResponse(
+        JSON.stringify({
+          ok: true,
+          data: {
+            config: { enabled: true, dailyReward: "0.25" },
+            signedToday: false,
+            verification: { required: false },
+          },
+        }),
+      ),
+    )
+    await expect(probeXiaobaiCodeCheckInStatus(request)).resolves.toEqual({
+      outcome: XIAOBAI_CODE_STATUS_OUTCOMES.Matched,
+      status: { enabled: true, checkedInToday: false },
+    })
+  })
+
   it("treats an origin without the app as a different site, not a broken app", async () => {
     // Hosts that do not serve the app answer any unknown path from the SPA.
     vi.mocked(fetchApiResponse).mockResolvedValue(

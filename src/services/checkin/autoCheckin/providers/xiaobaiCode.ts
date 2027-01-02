@@ -63,6 +63,18 @@ const unknownDetection = (
     attemptedAt,
   }) as const
 
+const toXiaobaiStatus = (
+  status: Parameters<typeof toSub2ApiCheckInStatus>[0] & {
+    requiresManualVerification?: true
+  },
+  observedAt: number,
+) => ({
+  ...toSub2ApiCheckInStatus(status, observedAt),
+  ...(status.requiresManualVerification
+    ? { requiresManualVerification: true }
+    : {}),
+})
+
 const readStatus = async (
   context: AutoCheckinProviderReadContext,
   auth?: Sub2ApiCheckInStatusAuth,
@@ -80,7 +92,7 @@ const readStatus = async (
         context.observedAt,
       )
     }
-    return toSub2ApiCheckInStatus(probe.status, context.observedAt)
+    return toXiaobaiStatus(probe.status, context.observedAt)
   } catch (error) {
     return unknownStatus(
       getCheckInMethodUnknownReason(error),
@@ -110,7 +122,7 @@ export const xiaobaiCodeProvider = withSub2ApiCheckInExecution(
                 observedAt: context.observedAt,
               },
             },
-            status: toSub2ApiCheckInStatus(probe.status, context.observedAt),
+            status: toXiaobaiStatus(probe.status, context.observedAt),
           }
         }
         return probe.outcome === XIAOBAI_CODE_STATUS_OUTCOMES.Unknown
@@ -133,6 +145,12 @@ export const xiaobaiCodeProvider = withSub2ApiCheckInExecution(
         status.today !== CHECK_IN_METHOD_TODAY_STATUSES.NotChecked
       ) {
         return failedSub2ApiCheckIn(AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE)
+      }
+
+      if (status.requiresManualVerification) {
+        return failedSub2ApiCheckIn(
+          AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+        )
       }
 
       try {
@@ -177,6 +195,10 @@ export const xiaobaiCodeProvider = withSub2ApiCheckInExecution(
               messageKey:
                 AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.alreadyCheckedToday,
             }
+          case XIAOBAI_CODE_DAILY_CHECK_IN_RESULT_KINDS.ManualVerificationRequired:
+            return failedSub2ApiCheckIn(
+              AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+            )
         }
       } catch (error) {
         return mapSub2ApiCheckInMutationError(
