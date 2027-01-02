@@ -47,7 +47,10 @@ import {
   type BatchPreflight,
   type BatchVerifyRow,
 } from "~/features/ModelList/verification/batchVerificationState"
-import { useBatchVerifyModels } from "~/features/ModelList/verification/useBatchVerifyModels"
+import {
+  useBatchVerifyModels,
+  type BatchVerifyRunOutcome,
+} from "~/features/ModelList/verification/useBatchVerifyModels"
 import { formatLatency } from "~/features/Verification/api/utils"
 import { VerificationMediaPreview } from "~/features/Verification/api/VerificationMediaPreview"
 import { useIsSmallScreen } from "~/hooks/useMediaQuery"
@@ -226,6 +229,7 @@ type BatchVerifyModelsDialogProps = {
   outside?: number
   onManageKey?: (item: BatchVerifyModelItem) => void
   items: BatchVerifyModelItem[]
+  onComplete?: (outcomes: BatchVerifyRunOutcome[]) => void
 }
 /**
  * Dialog for running a New API-style batch model availability test over the
@@ -237,10 +241,13 @@ export function BatchVerifyModelsDialog({
   onManageKey,
   outside = 0,
   items,
+  onComplete,
 }: BatchVerifyModelsDialogProps) {
-  const { t } = useTranslation(["modelList", "aiApiVerification"])
+  const { t, i18n } = useTranslation(["modelList", "aiApiVerification"])
   const {
     rows,
+    favoriteKeys,
+    chooseFavoriteKey,
     concurrency,
     temporaryConcurrency,
     setConcurrency,
@@ -266,6 +273,10 @@ export function BatchVerifyModelsDialog({
     runBatch,
     stopBatch,
   } = useBatchVerifyModels({ isOpen, items })
+  const runAndReport = async (...args: Parameters<typeof runBatch>) => {
+    const outcomes = await runBatch(...args)
+    if (outcomes) onComplete?.(outcomes)
+  }
   const windowState = useModelBatchWindow()
   const [filter, setFilter] = useState<(typeof ROW_FILTERS)[number]>(ALL_ROWS)
   const [query, setQuery] = useState("")
@@ -341,8 +352,14 @@ export function BatchVerifyModelsDialog({
   const concurrencyValue = Number(concurrencyInput)
   const concurrencyValid = VALID_CONCURRENCY.test(concurrencyInput)
   const selectedItems = useMemo(
-    () => items.filter((item) => selectedModelKeySet.has(item.key)),
-    [items, selectedModelKeySet],
+    () =>
+      items.flatMap((item) => {
+        const resolved = selectedModelKeySet.has(item.key)
+          ? favoriteKeys.resolve(item)
+          : undefined
+        return resolved ? [resolved] : []
+      }),
+    [items, selectedModelKeySet, favoriteKeys],
   )
   const { estimate, requestLimit, duplicates, counts, originCount } = useMemo(
     () =>
@@ -373,7 +390,7 @@ export function BatchVerifyModelsDialog({
     setQuery("")
     const targetKeys = new Set(targets.map((row) => row.item.key))
     setActiveRunKeys(targetKeys)
-    void runBatch(targetKeys, retryLimit)
+    void runAndReport(targetKeys, retryLimit)
   }
 
   const grouped = useMemo(() => {
@@ -469,10 +486,12 @@ export function BatchVerifyModelsDialog({
             account: accountName,
           }),
       },
-      row.item.sourceIdentity,
+      row.item.favorite ? undefined : row.item.sourceIdentity,
     )
 
   const renderRow = (row: BatchVerifyRow, index: number) => {
+    const favorite = row.item.favorite
+    const { inventory, selected } = favoriteKeys.selection(row.item)
     const check = isAccountBatchVerifyModelItem(row.item)
       ? preflight.get(row.item.key)?.status
       : BATCH_PREFLIGHT_STATUSES.Ready
@@ -517,14 +536,14 @@ export function BatchVerifyModelsDialog({
       >
         {(!index || sourceId(grouped[index - 1]!) !== sourceId(row)) && (
           <h4 className="-mx-3 -mt-density-3 mb-density-2 border-b border-border-subtle bg-muted/30 px-3 py-density-2 text-xs font-semibold text-muted-foreground dark:border-border">
-            {sourceLabel.label}
+            {favorite?.providerName ?? sourceLabel.label}
           </h4>
         )}
         <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-2 gap-y-density-1 sm:gap-x-3">
           <Checkbox
             checked={selectedModelKeySet.has(row.item.key)}
             onCheckedChange={() => toggleModel(row.item.key)}
-            disabled={isRunning}
+            disabled={isRunning || (!!favorite && !selected)}
             aria-label={t("modelList:batchVerify.modelSelection.toggle", {
               model: row.item.modelId,
             })}
@@ -550,7 +569,49 @@ export function BatchVerifyModelsDialog({
                 </Badge>
               )}
             </div>
-            {rowSummary && (
+            {favorite && (
+              <div className="mt-density-1 text-xs text-muted-foreground dark:text-secondary-foreground">
+                {favorite.group && <span>{favorite.group} · </span>}
+                {favorite.quotedAt && (
+                  <span>
+                    {new Date(favorite.quotedAt).toLocaleString(
+                      i18n.resolvedLanguage || i18n.language,
+                      {
+                        month: "2-digit",
+                        day: "2-digit",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                        hourCycle: "h23",
+                      },
+                    )}{" "}
+                    ·{" "}
+                  </span>
+                )}
+                {!inventory ? (
+                  t("modelList:keyDialog.loading")
+                ) : inventory.options.length === 0 ? (
+                  inventory.failed ? (
+                    t("modelList:status.fallback.loadKeysFailedFallback")
+                  ) : (
+                    t("modelList:batchVerify.messages.noCompatibleRuntimeKey")
+                  )
+                ) : favorite.chooseFrom ? (
+                  <SearchableSelect
+                    aria-label={t("modelList:favorites.chooseAccountKey")}
+                    placeholder={t("modelList:favorites.chooseAccountKey")}
+                    options={inventory.options}
+                    value={selected?.value ?? ""}
+                    onChange={(value) => chooseFavoriteKey(row.item.key, value)}
+                    disabled={isRunning}
+                  />
+                ) : !row.runtimeKeyName && selected ? (
+                  t("modelList:batchVerify.runtimeKeyUsed", {
+                    name: selected.label,
+                  })
+                ) : null}
+              </div>
+            )}
+            {rowSummary && (!favorite || hasStarted) && (
               <div className="mt-density-1 text-xs wrap-anywhere text-muted-foreground dark:text-secondary-foreground">
                 {rowSummary}
               </div>
@@ -623,17 +684,21 @@ export function BatchVerifyModelsDialog({
   const header = (
     <div className="min-w-0">
       <Heading5 className="truncate">
-        {t("modelList:batchVerify.title")}
+        {items[0]?.favorite
+          ? t("modelList:favorites.testModel")
+          : t("modelList:batchVerify.title")}
       </Heading5>
       <div className="mt-density-1 text-xs text-muted-foreground">
-        {multi
-          ? t("modelList:tools.scope", {
-              models: new Set(selectedItems.map((item) => item.modelId)).size,
-              offers: selectedModelKeys.length,
-            })
-          : t("modelList:batchVerify.subtitle", {
-              count: selectedModelKeys.length,
-            })}
+        {items[0]?.favorite
+          ? items[0].modelId
+          : multi
+            ? t("modelList:tools.scope", {
+                models: new Set(selectedItems.map((item) => item.modelId)).size,
+                offers: selectedModelKeys.length,
+              })
+            : t("modelList:batchVerify.subtitle", {
+                count: selectedModelKeys.length,
+              })}
         {outside > 0 && (
           <> · {t("modelList:tools.outside", { value: outside })}</>
         )}
@@ -896,7 +961,7 @@ export function BatchVerifyModelsDialog({
                 setQuery("")
                 setWorkbenchTab(WORKBENCH_TABS.Results)
                 setActiveRunKeys(new Set(selectedModelKeys))
-                void runBatch()
+                void runAndReport()
               }}
               disabled={!canStart || !concurrencyValid}
             >

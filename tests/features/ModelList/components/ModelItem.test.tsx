@@ -430,9 +430,15 @@ describe("ModelItem", () => {
       })
       await user.click(button)
       expect(copy).toHaveBeenCalledWith(id)
-      expect(toast.error).toHaveBeenCalledWith("common:feedback.copyFailed")
+      expect(toast.error).toHaveBeenCalledWith(
+        "common:feedback.copyFailed",
+        undefined,
+      )
       await user.click(button)
-      expect(toast.success).toHaveBeenCalledWith("common:secret.copied")
+      expect(toast.success).toHaveBeenCalledWith(
+        "common:secret.copied",
+        undefined,
+      )
       expect(change).not.toHaveBeenCalled()
       expect(screen.queryByRole("searchbox")).toBeNull()
     } finally {

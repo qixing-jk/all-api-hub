@@ -20,6 +20,15 @@ import { createLogger } from "~/utils/core/logger"
  */
 const logger = createLogger("AccountDataHook")
 
+const INITIAL_ACCOUNT_READ = {
+  Pending: "pending",
+  Failed: "failed",
+  Ready: "ready",
+} as const
+
+type InitialAccountRead =
+  (typeof INITIAL_ACCOUNT_READ)[keyof typeof INITIAL_ACCOUNT_READ]
+
 /**
  * Snapshot of account-derived state and handlers returned by {@link useAccountData}.
  * Separates data buckets so the consuming UI can selectively render sections.
@@ -45,13 +54,14 @@ interface UseAccountDataResult {
 
   // 加载状态
   isInitialLoad: boolean
+  initialLoadFailed: boolean
   isRefreshing: boolean
 
   // 动画相关状态
   prevTotalConsumption: CurrencyAmount
 
   // 操作函数
-  loadAccountData: () => Promise<void>
+  loadAccountData: (signal?: AbortSignal) => Promise<boolean>
   handleRefresh: () => Promise<{ success: number; failed: number }>
 }
 
@@ -67,7 +77,10 @@ export const useAccountData = (): UseAccountDataResult => {
   const [lastUpdateTime, setLastUpdateTime] = useState<Date>(new Date())
 
   // 加载状态
-  const [isInitialLoad, setIsInitialLoad] = useState(true)
+  const [initialRead, setInitialRead] = useState<InitialAccountRead>(
+    INITIAL_ACCOUNT_READ.Pending,
+  )
+  const readGeneration = useRef(0)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const refreshCommandRef = useRef<ReturnType<
     typeof accountRefresh.refreshAllAccounts
@@ -94,7 +107,10 @@ export const useAccountData = (): UseAccountDataResult => {
    * Load the persisted account payloads and recompute UI-ready aggregates.
    * Keep the callback stable so completing the initial load does not reload it.
    */
-  const loadAccountData = useCallback(async () => {
+  const loadAccountData = useCallback(async (signal?: AbortSignal) => {
+    const generation = ++readGeneration.current
+    const obsolete = () =>
+      signal?.aborted || generation !== readGeneration.current
     try {
       const {
         accounts: allAccounts,
@@ -102,11 +118,13 @@ export const useAccountData = (): UseAccountDataResult => {
         displayAccounts: displaySiteData,
       } = await accountReadModels.getAccountOverviewSnapshot()
 
+      if (obsolete()) return false
       setPrevTotalConsumption(animationSnapshotRef.current)
       animationSnapshotRef.current =
         calculateTotalConsumption(displaySiteData).amount
 
       // 更新状态
+      setInitialRead(INITIAL_ACCOUNT_READ.Ready)
       setAccounts(allAccounts)
       setStats(accountStats)
       setDisplayData(displaySiteData)
@@ -125,11 +143,17 @@ export const useAccountData = (): UseAccountDataResult => {
         accountCount: allAccounts.length,
         stats: accountStats,
       })
+      return true
     } catch (error) {
+      if (obsolete()) return false
       logger.error("加载账号数据失败", error)
-    } finally {
-      // 结束首次加载，无论读取成功或失败都让页面退出 pending 状态。
-      setIsInitialLoad(false)
+      // A later failed reread retains the previously loaded overview.
+      setInitialRead((state) =>
+        state === INITIAL_ACCOUNT_READ.Ready
+          ? state
+          : INITIAL_ACCOUNT_READ.Failed,
+      )
+      return false
     }
   }, [])
 
@@ -193,7 +217,8 @@ export const useAccountData = (): UseAccountDataResult => {
     lastUpdateTime,
 
     // 加载状态
-    isInitialLoad,
+    isInitialLoad: initialRead === INITIAL_ACCOUNT_READ.Pending,
+    initialLoadFailed: initialRead === INITIAL_ACCOUNT_READ.Failed,
     isRefreshing,
 
     // 动画相关状态

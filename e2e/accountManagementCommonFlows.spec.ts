@@ -12,13 +12,10 @@ import {
   accountBalanceScope,
   accountBalanceSnapshot,
 } from "~/services/accounts/balanceSnapshot"
-import {
-  createDefaultAccountStorageConfig,
-  normalizeAccountStorageConfigForWrite,
-} from "~/services/accounts/editing/accountDefaults"
+import { createDefaultAccountStorageConfig } from "~/services/accounts/editing/accountDefaults"
 import { balancePosition } from "~/services/amounts/balance"
 import { createCompatibilityCheckInConfig } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
-import { STORAGE_KEYS } from "~/services/core/storageKeys"
+import { STORAGE_KEYS, STORAGE_LOCKS } from "~/services/core/storageKeys"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import { AutoCheckinMessageTypes } from "~/services/runtimeMessaging/messageTypes"
 import type { AccountStorageConfig, SiteAccount } from "~/types"
@@ -27,6 +24,7 @@ import {
   createStoredAccount,
   forceExtensionLanguage,
   installExtensionPageGuards,
+  seedStoredAccountConfig,
   seedStoredAccounts,
   seedUserPreferences,
   stubLlmMetadataIndex,
@@ -35,7 +33,6 @@ import {
   expectPermissionOnboardingHidden,
   getPlasmoStorageRawValue,
   getServiceWorker,
-  setPlasmoStorageValue,
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
@@ -144,24 +141,6 @@ async function readStoredAccounts(
   return Array.isArray(config.accounts) ? config.accounts : []
 }
 
-async function seedStoredAccountConfig(
-  serviceWorker: Awaited<ReturnType<typeof getServiceWorker>>,
-  config: Partial<AccountStorageConfig>,
-) {
-  const now = Date.now()
-  await setPlasmoStorageValue(
-    serviceWorker,
-    STORAGE_KEYS.ACCOUNTS,
-    normalizeAccountStorageConfigForWrite(
-      {
-        ...createDefaultAccountStorageConfig(now),
-        ...config,
-      },
-      now,
-    ),
-  )
-}
-
 function getAccountRow(page: Page, accountName: string) {
   return page
     .getByTestId(new RegExp(`^${getAccountManagementListItemTestId("")}`))
@@ -229,6 +208,65 @@ test.beforeEach(async ({ context, page }) => {
   )
   installExtensionPageGuards(page)
   await forceExtensionLanguage(page, "en")
+})
+
+test("seeding accounts waits for an earlier account transaction to finish", async ({
+  context,
+}) => {
+  const worker = await getServiceWorker(context)
+  const lock = STORAGE_LOCKS.ACCOUNT_STORAGE
+  const pending = await worker.evaluateHandle(
+    async ({ lock, key }) => {
+      let acquired!: () => void
+      let release!: () => void
+      const ready = new Promise<void>((resolve) => {
+        acquired = resolve
+      })
+      const gate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const finished = navigator.locks.request(lock, async () => {
+        const previous = await chrome.storage.local.get(key)
+        acquired()
+        await gate
+        if (key in previous) await chrome.storage.local.set(previous)
+        else await chrome.storage.local.remove(key)
+      })
+      await ready
+      return { release, finished }
+    },
+    { lock, key: STORAGE_KEYS.ACCOUNTS },
+  )
+  const account = createStoredAccount()
+  let completed = false
+  const seed = seedStoredAccounts(worker, [account]).then(() => {
+    completed = true
+  })
+  try {
+    // Release only after observing a queued writer or an unsafe completed seed.
+    await expect
+      .poll(
+        async () =>
+          completed ||
+          (await worker.evaluate(
+            async (name) =>
+              (await navigator.locks.query()).pending?.some(
+                (item) => item.name === name,
+              ),
+            lock,
+          )),
+      )
+      .toBe(true)
+  } finally {
+    await pending.evaluate(async ({ release, finished }) => {
+      release()
+      await finished
+    })
+    await seed
+  }
+  expect((await readStoredAccounts(worker)).map(({ id }) => id)).toEqual([
+    account.id,
+  ])
 })
 
 test("keeps account management controls reachable across constrained widths", async ({

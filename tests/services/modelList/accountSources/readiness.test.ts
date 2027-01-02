@@ -8,7 +8,7 @@ import {
 import { INVENTORY_SECRET_AVAILABILITIES } from "~/services/apiAdapters/contracts/inventorySecret"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import {
-  canLoadModelListAccountFallbackRuntimeKeys,
+  getModelListAccountSourceAvailability,
   MODEL_LIST_ACCOUNT_SOURCE_ROUTES,
   MODEL_LIST_ACCOUNT_SOURCE_UNSUPPORTED_REASONS,
   resolveModelListAccountSourceReadiness,
@@ -184,7 +184,8 @@ describe("resolveModelListAccountSourceReadiness", () => {
     } as any)
 
     expect(
-      canLoadModelListAccountFallbackRuntimeKeys(runtimeKeyFallbackAccount),
+      getModelListAccountSourceAvailability(runtimeKeyFallbackAccount)
+        .canLoadFallbackKeys,
     ).toBe(true)
 
     vi.mocked(getSiteTypeCapabilities).mockReturnValue({
@@ -195,7 +196,8 @@ describe("resolveModelListAccountSourceReadiness", () => {
     } as any)
 
     expect(
-      canLoadModelListAccountFallbackRuntimeKeys(runtimeKeyFallbackAccount),
+      getModelListAccountSourceAvailability(runtimeKeyFallbackAccount)
+        .canLoadFallbackKeys,
     ).toBe(false)
   })
 

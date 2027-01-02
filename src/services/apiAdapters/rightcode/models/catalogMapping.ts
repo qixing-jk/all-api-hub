@@ -22,6 +22,16 @@ import {
 import type { PricingPlan } from "~/services/modelPricing/pricingPlan"
 import { createModelDisplayLabel } from "~/services/models/modelDisplayFacts"
 
+export const catalogActionPolicy = {
+  // The native channel identity also scopes key compatibility.
+  supportsGroupFiltering: true,
+  supportsAccountSummary: true,
+  supportsTokenCompatibility: false,
+  supportsCredentialVerification: true,
+  supportsBatchCredentialVerification: false,
+  supportsCliVerification: false,
+} as const
+
 /** Right Code's own billing modes for a model entry. */
 const RIGHTCODE_BILLING_MODES = {
   Token: "token",
@@ -294,15 +304,7 @@ export function buildRightCodePricingResponse(
       provider: SITE_TYPES.RIGHT_CODE,
       offerScopeKind: "route",
       supportsPricing: true,
-      actionPolicy: {
-        // The native channel identity also scopes key compatibility.
-        supportsGroupFiltering: true,
-        supportsAccountSummary: true,
-        supportsTokenCompatibility: false,
-        supportsCredentialVerification: true,
-        supportsBatchCredentialVerification: false,
-        supportsCliVerification: false,
-      },
+      actionPolicy: catalogActionPolicy,
     },
   }
 }

@@ -8,6 +8,7 @@ import {
   getModelDataDisplayErrorReason,
   getPersonalizedCatalogFallbackMessage,
   getPricingModelCount,
+  isAccountCatalogLoginExpired,
   trackModelDataLoadCompletion,
 } from "~/features/ModelList/catalog/modelDataDiagnostics"
 import {
@@ -47,6 +48,10 @@ import {
 } from "~/services/productAnalytics/contracts"
 import type { DisplaySiteData } from "~/types"
 
+import { isProviderCatalogFallback } from "./catalogFallback"
+import { pricingContextSourceId } from "./favoritePricingContexts"
+import { useFavoriteRefreshes } from "./useFavoriteRefreshes"
+
 /**
  * Fetches pricing data for all accounts concurrently and aggregates results.
  * @param accounts List of accounts to query.
@@ -65,6 +70,10 @@ export function useAllAccountsModelData(
   const loadTargets = useMemo(
     () => createAllAccountsModelLoadTargets(safeDisplayData),
     [safeDisplayData],
+  )
+  const loadableTargets = useMemo(
+    () => loadTargets.filter((target) => target.availability.canLoadCatalog),
+    [loadTargets],
   )
   const targetIndexByAccountId = useMemo(() => {
     const indexes = new Map<string, number>()
@@ -211,7 +220,8 @@ export function useAllAccountsModelData(
   const snapshots = useStableSequence(
     queries.map((query) => query.data?.contexts),
   )
-  const pricingContexts: AccountPricingContext[] = useMemo(() => {
+  const { pricingContexts, sourceIndexes } = useMemo(() => {
+    const sourceIndexes = new Map<string, number>()
     const contexts: AccountPricingContext[] = []
     const representedProviderCatalogs = new Set<string>()
 
@@ -227,12 +237,28 @@ export function useAllAccountsModelData(
             continue
           representedProviderCatalogs.add(context.sourceIdentity.id)
         }
+        sourceIndexes.set(pricingContextSourceId(context), index)
         contexts.push({ ...context, account })
       }
     }
 
-    return contexts
+    return { pricingContexts: contexts, sourceIndexes }
   }, [loadTargets, snapshots])
+
+  // Identical prices can be observed again. A persisted cache hit has no
+  // known observation time and must not clear a favorite refresh failure.
+  const observedTimes = useStableSequence(
+    queries.map((query) => (query.data?.cacheHit ? 0 : query.dataUpdatedAt)),
+  )
+  const catalogTimes = useMemo(() => {
+    const times = new Map<string, number>()
+    for (const [sourceId, index] of sourceIndexes) {
+      times.set(sourceId, observedTimes[index] ?? 0)
+    }
+    return times
+  }, [sourceIndexes, observedTimes])
+  const { refreshModelPricingData, refreshPricingContexts } =
+    useFavoriteRefreshes(loadTargets, queries)
 
   const isLoading = queries.some((query) => query.isFetching)
 
@@ -291,14 +317,34 @@ export function useAllAccountsModelData(
     [queryClient],
   )
   const loadPricingData = useCallback(
-    () => refreshTargets(loadTargets, { fullRefresh: true }),
-    [refreshTargets, loadTargets],
+    () => refreshTargets(loadableTargets, { fullRefresh: true }),
+    [refreshTargets, loadableTargets],
   )
+  // Login recovery may also retry public fallbacks. The directory's ordinary
+  // retry must only advertise the targets it will actually refresh.
+  const getRetryTargets = (includeProviderFallbacks = false) =>
+    loadTargets.filter((target, index) => {
+      const query = queries[index]
+      return (
+        target.availability.canLoadCatalog &&
+        query &&
+        !query.isFetching &&
+        (query.isError ||
+          (query.data?.partialFailureCount ?? 0) > 0 ||
+          query.data?.contexts.some(
+            ({ pricing }) =>
+              pricing.model_list_source?.catalogFallback ||
+              (includeProviderFallbacks && isProviderCatalogFallback(pricing)),
+          ))
+      )
+    })
+  const retryTargets = getRetryTargets()
 
   const accountQueryStates: AccountQueryState[] = useMemo(
     () =>
       safeDisplayData.map((account, index) => {
-        const query = queries[targetIndexByAccountId.get(account.id) ?? index]
+        const targetIndex = targetIndexByAccountId.get(account.id) ?? index
+        const query = queries[targetIndex]
         const error = query?.error as { code?: string } | null | undefined
         const partialFailureCount = query?.data?.partialFailureCount ?? 0
         const partialFailureErrors = query?.data?.partialFailureErrors ?? []
@@ -346,15 +392,37 @@ export function useAllAccountsModelData(
           isLoading,
           hasData,
           hasError,
+          personalizedFailure: catalogFallback?.failureCategory,
+          // A runtime key's 401 does not establish an expired site login.
+          authenticationExpired:
+            query?.isError &&
+            loadTargets[targetIndex]?.readiness.route ===
+              MODEL_LIST_ACCOUNT_SOURCE_ROUTES.DirectPricing &&
+            isAccountCatalogLoginExpired(query.error, account),
           errorType,
           errorMessage,
         }
       }),
-    [queries, safeDisplayData, t, targetIndexByAccountId],
+    [loadTargets, queries, safeDisplayData, t, targetIndexByAccountId],
   )
 
+  const failedAccounts = accountQueryStates.filter((state) => state.hasError)
+  const onlyUnsupportedAccountFailures =
+    failedAccounts.length > 0 &&
+    failedAccounts.every(({ account }) => {
+      const index = targetIndexByAccountId.get(account.id)
+      return (
+        index !== undefined &&
+        loadTargets[index]?.availability.canLoadCatalog === false
+      )
+    })
+
   const loadErrorMessage = useMemo(() => {
-    const failedQuery = queries.find((query) => query.isError)
+    // Show the reason for a source the page-level retry can actually reload.
+    const failedQuery = queries.find(
+      (query, index) =>
+        query.isError && loadTargets[index]?.availability.canLoadCatalog,
+    )
     if (!failedQuery?.error) {
       return null
     }
@@ -362,7 +430,7 @@ export function useAllAccountsModelData(
     return t("status.loadFailedWithReason", {
       reason: getModelDataDisplayErrorReason(failedQuery.error, t),
     })
-  }, [queries, t])
+  }, [loadTargets, queries, t])
 
   const personalizedFallbackQueryIndexes = useMemo(
     () =>
@@ -415,30 +483,36 @@ export function useAllAccountsModelData(
 
   return {
     dataUpdatedAt,
+    catalogTimes,
     pricingData: null,
     pricingContexts,
+    refreshPricingContexts,
     isLoading,
     hasAuthoritativePricingData: false,
     dataFormatError,
-    unsupportedSource: false,
+    unsupportedSource: loadTargets.length > 0 && loadableTargets.length === 0,
     accountQueryStates,
     loadPricingData,
-    retryFailedAccounts: () =>
+    canRetryFailedAccounts: retryTargets.length > 0,
+    retryFailedAccounts: (options) =>
       refreshTargets(
-        loadTargets.filter((_, index) => {
-          const query = queries[index]
-          return (
-            query &&
-            !query.isFetching &&
-            (query.isError ||
-              (query.data?.partialFailureCount ?? 0) > 0 ||
-              query.data?.contexts.some(
-                ({ pricing }) => pricing.model_list_source?.catalogFallback,
-              ))
-          )
-        }),
+        options?.includeProviderFallbacks
+          ? getRetryTargets(true)
+          : retryTargets,
         { fullRefresh: false },
       ),
+    refreshModelPricingData,
+    onlyUnsupportedAccountFailures,
+    refreshAccountCount: loadableTargets.reduce(
+      (count, target) => count + target.accounts.length,
+      0,
+    ),
+    canLoadAllAccounts: loadableTargets.length > 0,
+    hasAdditionalVerificationCatalog: loadableTargets.some(
+      (target) =>
+        target !== selected &&
+        target.availability.canOfferAggregateVerification,
+    ),
     loadErrorMessage,
     accountFallback: null,
     personalizedCatalogFallback,

@@ -17,3 +17,20 @@ export const MODEL_LIST_ACCOUNT_ERROR_TYPES = {
 
 export type ModelListAccountErrorType =
   (typeof MODEL_LIST_ACCOUNT_ERROR_TYPES)[keyof typeof MODEL_LIST_ACCOUNT_ERROR_TYPES]
+
+/** Directory and favorites must identify the same settled failures on retry. */
+export function getIncompleteCatalogSummary(
+  items: readonly {
+    name: string
+    isLoading?: boolean
+    errorType?: ModelListAccountErrorType
+  }[],
+  title: string,
+) {
+  const failed = items.filter((item) => !item.isLoading && item.errorType)
+  if (!failed.length) return undefined
+  return {
+    count: failed.length,
+    message: `${title} · ${failed.map((item) => item.name).join(", ")}`,
+  }
+}

@@ -1,9 +1,10 @@
-import { Copy, KeyRound, Terminal, Wrench } from "lucide-react"
+import { Copy, KeyRound, Star, Terminal, Wrench } from "lucide-react"
 import React from "react"
 import { useTranslation } from "react-i18next"
 
 import { IconButton } from "~/components/ui"
 import { ProductAnalyticsScope } from "~/contexts/ProductAnalyticsScopeContext"
+import { modelDisplayName } from "~/features/ModelList/presentation/modelListItems"
 import { ModelVendorMark } from "~/features/ModelList/presentation/ModelVendorMark"
 import { MODEL_LIST_TEST_IDS } from "~/features/ModelList/testIds"
 import { VerificationHistorySummary } from "~/features/Verification/api/VerificationHistorySummary"
@@ -37,6 +38,8 @@ interface ModelItemHeaderProps {
   onVerifyCliSupport?: () => void
   trailingContent?: React.ReactNode
   isComparisonOffer?: boolean
+  isFavorite?: boolean
+  onToggleFavorite?: () => void
 }
 
 const optionsEntrypoint = PRODUCT_ANALYTICS_ENTRYPOINTS.Options
@@ -57,10 +60,15 @@ export const ModelItemHeader: React.FC<ModelItemHeaderProps> = ({
   onVerifyCliSupport,
   trailingContent,
   isComparisonOffer = false,
+  isFavorite,
+  onToggleFavorite,
 }) => {
   const { t } = useTranslation(["modelList", "aiApiVerification"])
   const localActions = React.useContext(LocalModelActions)
-  const displayName = model.display_name?.trim() || model.model_name
+  const displayName = modelDisplayName(model)
+  const favoriteLabel = t(
+    isFavorite ? "favorites.removeFromWorkbench" : "favorites.addToWorkbench",
+  )
   const showRequestModelId = displayName !== model.model_name
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-y-density-1-5">
@@ -80,6 +88,22 @@ export const ModelItemHeader: React.FC<ModelItemHeaderProps> = ({
               >
                 {displayName}
               </h3>
+              {onToggleFavorite && (
+                <IconButton
+                  variant="ghost"
+                  size="sm"
+                  onClick={onToggleFavorite}
+                  title={favoriteLabel}
+                  aria-label={favoriteLabel}
+                  aria-pressed={isFavorite}
+                  className="size-6 shrink-0 text-muted-foreground hover:text-warning-text"
+                >
+                  <Star
+                    className={`h-3 w-3 sm:h-3.5 sm:w-3.5 ${isFavorite ? "fill-current text-warning-indicator" : ""}`}
+                  />
+                </IconButton>
+              )}
+
               {capabilityControl}
             </div>
             {showRequestModelId ? (

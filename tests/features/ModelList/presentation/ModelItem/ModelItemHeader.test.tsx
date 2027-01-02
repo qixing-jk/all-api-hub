@@ -1,4 +1,5 @@
 import { screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import React from "react"
 import { describe, expect, it, vi } from "vitest"
 
@@ -81,6 +82,32 @@ vi.mock("~/components/ui", async (importOriginal) => {
 })
 
 describe("ModelItemHeader", () => {
+  it.each([true, false])(
+    "exposes and invokes the favorite toggle when saved=%s",
+    async (isFavorite) => {
+      const user = userEvent.setup()
+      const onToggleFavorite = vi.fn()
+      render(
+        <ModelItemHeader
+          model={{ model_name: "request-id" } as any}
+          resolvedVendor={{ state: "unknown" }}
+          isAvailableForUser
+          handleCopyModelName={vi.fn()}
+          isFavorite={isFavorite}
+          onToggleFavorite={onToggleFavorite}
+        />,
+      )
+      const toggle = screen.getByRole("button", {
+        name: isFavorite
+          ? "favorites.removeFromWorkbench"
+          : "favorites.addToWorkbench",
+      })
+      expect(toggle).toHaveAttribute("aria-pressed", String(isFavorite))
+      await user.click(toggle)
+      expect(onToggleFavorite).toHaveBeenCalledOnce()
+    },
+  )
+
   it.each([
     {
       usageMode: "metered",

@@ -1,3 +1,6 @@
+import type { BrowserContext, Page } from "@playwright/test"
+
+import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import { SITE_TYPES } from "~/constants/siteType"
 import { KEY_MANAGEMENT_TEST_IDS as keys } from "~/features/KeyManagement/testIds"
 import { TOKEN_PROVISIONING_TEST_IDS as provisioning } from "~/features/TokenProvisioning/testIds"
@@ -7,6 +10,7 @@ import {
 } from "~/services/accountSiteDefinitions/identifiers"
 import { AuthTypeEnum } from "~/types"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
+import { seedFavorites } from "~~/e2e/fixtures/modelListFavorites"
 import {
   getAccountKeyResourceRow,
   openKeyManagementForAccount,
@@ -33,12 +37,11 @@ test.use({
   contextOptions: { proxy: { server: "http://127.0.0.1:1" } },
 })
 
-test("APIONE keeps a newly saved one-time key linked through a masked inventory refresh", async ({
-  context,
-  page,
-  extensionDir,
-  extensionId,
-}) => {
+async function savePersonalKey(
+  context: BrowserContext,
+  page: Page,
+  extensionId: string,
+) {
   await holdExtensionTabNavigation(
     context,
     APIONE_ORIGIN + APIONE_BILLING_PATH + "?tab=topup",
@@ -107,6 +110,16 @@ test("APIONE keeps a newly saved one-time key linked through a masked inventory 
   await save.click()
   await expect(save).toBeDisabled()
   await page.getByTestId(provisioning.oneTimeKeyCloseButton).click()
+  return { account, key }
+}
+
+test("APIONE keeps a newly saved one-time key linked through a masked inventory refresh", async ({
+  context,
+  page,
+  extensionDir,
+  extensionId,
+}) => {
+  const { key } = await savePersonalKey(context, page, extensionId)
   const row = getAccountKeyResourceRow(page, key.name)
   const link = row.getByTestId(keys.apiCredentialAssociationButton)
   const copy = row.getByRole("button", { name: "Copy Key", exact: true })
@@ -150,4 +163,57 @@ test("APIONE keeps a newly saved one-time key linked through a masked inventory 
   await expect(
     page.getByRole("heading", { name: "APIONE - Personal key" }),
   ).toBeVisible()
+})
+
+test("favorite shared quote requires a personal account and key before testing", async ({
+  context,
+  page,
+  extensionId,
+}, info) => {
+  const { account, key } = await savePersonalKey(context, page, extensionId)
+  const modelId = "gpt-5.6-terra"
+  await seedFavorites(await getServiceWorker(context), {
+    favorites: [{ id: modelId, name: "Terra" }],
+    snapshots: [
+      {
+        modelId,
+        capturedAt: Date.now(),
+        sources: [
+          {
+            id: account.id + ":",
+            accountId: account.id,
+            name: account.site_name,
+          },
+        ],
+      },
+    ],
+  })
+  await page.goto(
+    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#models`,
+  )
+  await page.getByRole("button", { name: /Favorite models/i }).click()
+  const wb = page.getByRole("region", { name: "Favorite models" })
+  await wb.getByRole("button", { name: "Test model" }).click()
+  const dialog = page.getByRole("dialog")
+  const start = dialog.getByRole("button", { name: /Start batch/i })
+  const choice = dialog.getByRole("combobox", {
+    name: "Choose an account and key to test",
+  })
+  await expect(start).toBeDisabled()
+  await choice.click()
+  const option = page.getByRole("option", { name: new RegExp(key.name) })
+  await expect(option).toContainText("APIONE")
+  if (process.env.AAH_VISUAL_CAPTURE_DIR)
+    await page.screenshot({
+      path: info.outputPath("choose.png"),
+      animations: "disabled",
+    })
+  await option.click()
+  await expect(choice).toContainText(key.name)
+  await expect(start).toBeEnabled()
+  if (process.env.AAH_VISUAL_CAPTURE_DIR)
+    await page.screenshot({
+      path: info.outputPath("chosen.png"),
+      animations: "disabled",
+    })
 })

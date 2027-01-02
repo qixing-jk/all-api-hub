@@ -11,6 +11,7 @@ import { useTranslation } from "react-i18next"
 
 import { Alert, Badge, Button, Input } from "~/components/ui"
 import {
+  getIncompleteCatalogSummary,
   MODEL_LIST_ACCOUNT_ERROR_TYPES,
   type ModelListAccountErrorType,
 } from "~/features/ModelList/catalog/modelDataStates"
@@ -333,7 +334,10 @@ export function AccountSummaryBar({
     return null
   }
 
-  const failedItems = items.filter((item) => !item.isLoading && item.errorType)
+  const incomplete = getIncompleteCatalogSummary(
+    items,
+    t("accountSummary.incomplete"),
+  )
 
   const allUnavailable = items.every(isUnavailable)
   const foldedItems = items.filter(
@@ -349,16 +353,15 @@ export function AccountSummaryBar({
   const foldedIds = new Set(foldedItems.map((item) => item.accountId))
   const visibleItems = items.filter((item) => !foldedIds.has(item.accountId))
 
-  const canRetry = onRetry && failedItems.length > 0
+  const canRetry = onRetry && incomplete
   const togglePanel = (next: SourcePanel) =>
     setPanel(panel === next ? undefined : next)
 
   return (
     <>
-      {canRetry && (
+      {incomplete && (onRetry || !allUnavailable) && (
         <span role="alert" className="sr-only">
-          {t("accountSummary.incomplete")} ·{" "}
-          {failedItems.map((item) => item.name).join(", ")}
+          {incomplete.message}
         </span>
       )}
       <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1 text-xs">

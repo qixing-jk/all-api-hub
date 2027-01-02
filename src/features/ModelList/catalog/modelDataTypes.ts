@@ -16,6 +16,8 @@ export interface AccountQueryState {
   isLoading: boolean
   hasData: boolean
   hasError: boolean
+  authenticationExpired?: boolean
+  personalizedFailure?: ModelCatalogFailureCategory
   errorType?: ModelListAccountErrorType
   errorMessage?: string
 }
@@ -60,15 +62,40 @@ export interface PersonalizedCatalogFallbackControls {
 export interface UseModelDataReturn {
   /** Oldest successful load time represented in the displayed model data. */
   dataUpdatedAt?: number
+  /** Per-source observation times, excluding the time spent reading persisted catalogs. */
+  catalogTimes?: ReadonlyMap<string, number>
   pricingData: ModelCatalogSnapshot | null
   pricingContexts: AccountPricingContext[]
+  refreshPricingContexts: (AccountPricingContext & { refreshedAt: number })[]
   isLoading: boolean
   hasAuthoritativePricingData: boolean
   dataFormatError: boolean
   unsupportedSource: boolean
   accountQueryStates: AccountQueryState[]
-  retryFailedAccounts?: () => Promise<void>
+  /** A settled aggregate failure can be retried without reloading healthy accounts. */
+  canRetryFailedAccounts?: boolean
+  retryFailedAccounts?: (options?: {
+    includeProviderFallbacks: boolean
+  }) => Promise<void>
   loadPricingData: () => Promise<void>
+  refreshAllAccountsPricingData?: () => Promise<void>
+  /** At least one account has a loadable catalog route. */
+  canLoadAllAccounts?: boolean
+  /** All failed accounts lack a catalog route, even if other accounts succeeded. */
+  onlyUnsupportedAccountFailures?: boolean
+  /** Another aggregate catalog could supply batch verification targets. */
+  hasAdditionalVerificationCatalog?: boolean
+  refreshAccountCount?: number
+  refreshModelPricingData?: (
+    modelId: string,
+    identity: (modelId: string) => string,
+  ) => Promise<{
+    refreshedAt: number
+    successfulSourceIds: string[]
+    failedSourceIds: string[]
+    notFoundSourceIds?: string[]
+    successfulContexts: AccountPricingContext[]
+  }>
   loadErrorMessage: string | null
   authenticationExpired?: boolean
   isBrowserProofError?: boolean

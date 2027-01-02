@@ -1,5 +1,6 @@
 import {
   MODEL_MANAGEMENT_SOURCE_KINDS,
+  type ModelManagementAccountSource,
   type ModelManagementItemSource,
 } from "~/features/ModelList/catalog/modelManagementSources"
 import {
@@ -83,6 +84,14 @@ export type BatchVerifyModelItem = {
   source: ModelManagementItemSource
   sourceIdentity?: ModelListSourceIdentity
   supportedEndpointTypes?: string[]
+  /** A favorite can be verified before a catalog has been selected. */
+  favorite?: {
+    offerId: string
+    group?: string
+    quotedAt?: number
+    chooseFrom?: ModelManagementAccountSource[]
+    providerName?: string
+  }
 }
 
 /**

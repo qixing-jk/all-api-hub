@@ -104,7 +104,9 @@ describe("accountReadModels", () => {
       source: usd.amount.source,
     })
     account.account_info.balance!.positions.push(xno)
-    vi.spyOn(accountQueries, "getAllAccounts").mockResolvedValue([account])
+    vi.spyOn(accountQueries, "getAllAccountsOrThrow").mockResolvedValue([
+      account,
+    ])
     const snapshot = await accountReadModels.getAccountOverviewSnapshot()
     expect(snapshot.stats.total_quota).toBe(500000)
     expect(snapshot.displayAccounts[0]).toMatchObject({
@@ -136,7 +138,7 @@ describe("accountReadModels", () => {
       else if (reason === BALANCE_EXCLUSION_REASONS.ScopeUnknown)
         position.scope.models = { kind: "unknown" }
       else position.nature = BALANCE_NATURES.Subscription
-      vi.spyOn(accountQueries, "getAllAccounts").mockResolvedValue([
+      vi.spyOn(accountQueries, "getAllAccountsOrThrow").mockResolvedValue([
         ordinary,
         scoped,
       ])
@@ -186,12 +188,26 @@ describe("accountReadModels", () => {
     )
   })
 
+  it("distinguishes an unavailable overview from a saved empty account list", async () => {
+    vi.spyOn(accountConfigStore, "readAccounts")
+      .mockRejectedValueOnce(new Error("read failed"))
+      .mockResolvedValueOnce([])
+    await expect(
+      accountReadModels.getAccountOverviewSnapshot(),
+    ).rejects.toThrow("read failed")
+    await expect(
+      accountReadModels.getAccountOverviewSnapshot(),
+    ).resolves.toMatchObject({ accounts: [], displayAccounts: [] })
+  })
+
   it("projects overview display data and statistics from one account snapshot", async () => {
     const accounts = [
       buildNamedAccount("account-a", "alpha", 1_000),
       buildNamedAccount("account-b", "beta", 2_000),
     ]
-    vi.spyOn(accountQueries, "getAllAccounts").mockResolvedValue(accounts)
+    vi.spyOn(accountQueries, "getAllAccountsOrThrow").mockResolvedValue(
+      accounts,
+    )
 
     const snapshot: AccountOverviewSnapshot =
       await accountReadModels.getAccountOverviewSnapshot()

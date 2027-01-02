@@ -129,6 +129,8 @@ export type AccountSiteTokenFormProfile = {
 export const MODEL_LIST_ROUTE_DETAILS = { SELECTED: "selected" } as const
 
 export type AccountSiteModelListProfile = {
+  /** Name of a site-wide reference catalog served by the direct account pricing route. */
+  sharedReferenceCatalog?: string
   statusScope: AccountSiteModelListStatusScope
   displayCapabilitiesSource: AccountSiteModelListDisplayCapabilitySource
   groupSemantics: AccountSiteModelListGroupSemantics

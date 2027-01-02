@@ -340,6 +340,26 @@ export function getStoredAccountUsdObservation(
   )?.amount
 }
 
+/** All fixtures replacing the shared account and bookmark payload join the account lock. */
+export async function seedStoredAccountConfig(
+  serviceWorker: Worker,
+  config: Partial<AccountStorageConfig>,
+) {
+  const now = Date.now()
+  await setPlasmoStorageValue(
+    serviceWorker,
+    STORAGE_KEYS.ACCOUNTS,
+    normalizeAccountStorageConfigForWrite(
+      {
+        ...createDefaultAccountStorageConfig(now),
+        ...config,
+      },
+      now,
+    ),
+    { lock: STORAGE_LOCKS.ACCOUNT_STORAGE },
+  )
+}
+
 /**
  * Persist a canonical account-storage payload through the service worker so
  * popup, options, and background all observe the same seeded accounts.
@@ -348,16 +368,7 @@ export async function seedStoredAccounts(
   serviceWorker: Worker,
   accounts: SiteAccount[],
 ) {
-  const now = Date.now()
-  const config: AccountStorageConfig = normalizeAccountStorageConfigForWrite(
-    {
-      ...createDefaultAccountStorageConfig(now),
-      accounts,
-    },
-    now,
-  )
-
-  await setPlasmoStorageValue(serviceWorker, STORAGE_KEYS.ACCOUNTS, config)
+  await seedStoredAccountConfig(serviceWorker, { accounts })
 }
 
 /**
@@ -388,16 +399,7 @@ export async function seedStoredBookmarks(
   serviceWorker: Worker,
   bookmarks: SiteBookmark[],
 ) {
-  const now = Date.now()
-  const config: AccountStorageConfig = normalizeAccountStorageConfigForWrite(
-    {
-      ...createDefaultAccountStorageConfig(now),
-      bookmarks,
-    },
-    now,
-  )
-
-  await setPlasmoStorageValue(serviceWorker, STORAGE_KEYS.ACCOUNTS, config)
+  await seedStoredAccountConfig(serviceWorker, { bookmarks })
 }
 
 /**

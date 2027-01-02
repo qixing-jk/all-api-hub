@@ -190,6 +190,11 @@ export function useModelListVerificationWorkflow({
     sourceCapabilities.supportsBatchCredentialVerification &&
     batchVerifyItems.length > 0
 
+  const handleOpenFavoriteBatchVerify = (items: BatchVerifyModelItem[]) => {
+    if (items.length === 0 || batchVerifyContext) return
+    setBatchVerifyContext({ items })
+  }
+
   const handleCloseModelVerification = () => setVerifyContext(null)
   const handleCloseCliVerification = () => setVerifyCliContext(null)
   const handleCloseProfileVerification = () => setVerifyProfileContext(null)
@@ -224,6 +229,7 @@ export function useModelListVerificationWorkflow({
     handleManageVerifyModelKey,
     handleCloseModelKeyDialog,
     handleOpenBatchVerify,
+    handleOpenFavoriteBatchVerify,
     canBatchVerifyModels,
     displayedBatchCount: sourceCapabilities.supportsBatchCredentialVerification
       ? batchVerifyItems.length

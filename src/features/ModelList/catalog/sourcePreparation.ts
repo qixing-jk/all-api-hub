@@ -25,6 +25,8 @@ import type { DisplaySiteData } from "~/types"
 
 export interface PreparedModelListItem {
   model: ModelCatalogSnapshot["data"][number]
+  /** Only the models returned by a single-model refresh share its timestamp. */
+  refreshedAt?: number
   isProviderCatalogFallback?: boolean
   source: ModelManagementItemSource
   sourceIdentity?: ModelListSourceIdentity
@@ -44,6 +46,7 @@ export interface PreparedModelListSource {
 
 interface SourcePricingInput {
   source: ModelManagementItemSource
+  refreshedAt?: number
   pricing: ModelCatalogSnapshot | null
   sourceIdentity?: ModelListSourceIdentity
 }
@@ -118,6 +121,7 @@ export function prepareModelListSource(
   const providerCatalogFallback = isProviderCatalogFallback(pricing)
   const items = pricing.data.map((model): PreparedModelListItem => ({
     model,
+    refreshedAt: input.refreshedAt,
     source:
       isAccount && model.verification
         ? {
@@ -164,6 +168,7 @@ export function prepareModelListSource(
 export function prepareModelListSources(params: {
   pricingContexts: readonly {
     account: DisplaySiteData
+    refreshedAt?: number
     pricing: ModelCatalogSnapshot | null
     sourceIdentity?: ModelListSourceIdentity
   }[]
@@ -172,7 +177,7 @@ export function prepareModelListSources(params: {
 }): PreparedModelListSource[] {
   if (params.pricingContexts?.length) {
     return params.pricingContexts.map(
-      ({ account, pricing, sourceIdentity }) => {
+      ({ account, pricing, sourceIdentity, refreshedAt }) => {
         const accountSource = createAccountSource(account)
         return prepareModelListSource({
           source: {
@@ -183,6 +188,7 @@ export function prepareModelListSources(params: {
             },
           },
           pricing,
+          refreshedAt,
           sourceIdentity,
         })
       },

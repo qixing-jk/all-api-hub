@@ -277,6 +277,156 @@ async function renderDialog(items: any[]) {
 }
 
 describe("BatchVerifyModelsDialog", () => {
+  it("reports favorite outcomes after the first run and a targeted retry", async () => {
+    const user = userEvent.setup()
+    const onComplete = vi.fn()
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([
+      buildNewApiRuntimeKey(
+        account,
+        buildNewApiToken({
+          id: 7,
+          name: "Favorite key",
+          key: "favorite-secret",
+        }),
+      ),
+    ])
+    mockResolveDisplayAccountRuntimeKeySecret.mockImplementation(
+      async (_target, key) => key,
+    )
+    mockRunApiVerificationProbe
+      .mockResolvedValueOnce({
+        id: "text-generation",
+        status: "fail",
+        latencyMs: 1,
+        summary: "Failed",
+      })
+      .mockResolvedValue({
+        id: "text-generation",
+        status: "pass",
+        latencyMs: 1,
+        summary: "Passed",
+      })
+    const items: BatchVerifyModelItem[] = [
+      {
+        key: "favorite",
+        modelId: "gpt-favorite",
+        enableGroups: null,
+        source: createAccountSource(account),
+        favorite: { offerId: "saved-offer" },
+      },
+    ]
+    render(
+      <BatchVerifyModelsDialog
+        isOpen={true}
+        onClose={() => {}}
+        items={items}
+        onComplete={onComplete}
+      />,
+    )
+    const start = await screen.findByRole("button", {
+      name: "modelList:batchVerify.actions.start",
+    })
+    await waitFor(() => expect(start).toBeEnabled())
+    await user.click(start)
+    await waitFor(() =>
+      expect(onComplete).toHaveBeenNthCalledWith(1, [
+        { modelId: "gpt-favorite", status: "fail" },
+      ]),
+    )
+    await user.click(
+      screen.getByRole("button", {
+        name: "modelList:tools.retry gpt-favorite",
+      }),
+    )
+    await waitFor(() =>
+      expect(onComplete).toHaveBeenNthCalledWith(2, [
+        { modelId: "gpt-favorite", status: "pass" },
+      ]),
+    )
+    expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(2)
+  })
+
+  it("keeps the chosen favorite account and exact key when retrying one failed row", async () => {
+    const south = {
+      ...account,
+      id: "south",
+      name: "South",
+      baseUrl: "https://south.example.com",
+    }
+    const northSource = createAccountSource(account)
+    const southSource = createAccountSource(south)
+    mockFetchDisplayAccountRuntimeKeys.mockImplementation(async (target) => [
+      buildNewApiRuntimeKey(
+        target,
+        buildNewApiToken({ id: 7, name: "First", key: "first-secret" }),
+      ),
+      buildNewApiRuntimeKey(
+        target,
+        buildNewApiToken({ id: 8, name: "Chosen", key: "chosen-secret" }),
+      ),
+    ])
+    mockRunApiVerificationProbe.mockResolvedValue({
+      id: "text-generation",
+      status: "pass",
+      latencyMs: 1,
+      summary: "Passed",
+    })
+    mockResolveDisplayAccountRuntimeKeySecret.mockImplementation(
+      async (_target, key) => key,
+    )
+    const items: BatchVerifyModelItem[] = [
+      {
+        key: "favorite",
+        modelId: "gpt-favorite",
+        enableGroups: null,
+        source: northSource,
+        favorite: { offerId: "shared", chooseFrom: [northSource, southSource] },
+      },
+      {
+        key: "other",
+        modelId: "gpt-other",
+        enableGroups: null,
+        source: createProfileSource(buildApiCredentialProfile()),
+      },
+    ]
+    const { result } = renderHook(() =>
+      useBatchVerifyModels({ isOpen: true, items }),
+    )
+    await waitFor(() =>
+      expect(
+        result.current.favoriteKeys.selection(items[0]!).inventory?.options,
+      ).toHaveLength(4),
+    )
+    const choice = result.current.favoriteKeys
+      .selection(items[0]!)
+      .inventory!.options.find(
+        (option) =>
+          option.source.account.id === "south" &&
+          option.label.includes("Chosen"),
+      )!
+    act(() => result.current.chooseFavoriteKey("favorite", choice.value))
+    expect(result.current.preflight.get("favorite")).toEqual({
+      status: "ready",
+      key: { id: choice.keyId, baseUrl: "https://south.example.com" },
+    })
+    let outcomes: unknown
+    await act(async () => {
+      outcomes = await result.current.runBatch(new Set(["favorite"]), 1)
+    })
+    expect(mockRunApiVerificationProbe).toHaveBeenCalledTimes(1)
+    expect(mockRunApiVerificationProbe).toHaveBeenCalledWith(
+      expect.objectContaining({
+        modelId: "gpt-favorite",
+        baseUrl: "https://south.example.com",
+        apiKey: "chosen-secret",
+      }),
+    )
+    expect(outcomes).toEqual([{ modelId: "gpt-favorite", status: "pass" }])
+    expect(
+      result.current.rows.find((row) => row.item.key === "other")?.status,
+    ).toBe("pending")
+  })
+
   it("ignores retry targets outside the run while preserving the selected profile", async () => {
     const items = [
       {
@@ -1599,6 +1749,113 @@ describe("BatchVerifyModelsDialog", () => {
     expect(
       row.querySelector('[title="https://api.example.com"]'),
     ).toHaveTextContent("Account One · api.example.com")
+  })
+
+  it("shows the saved quote group and reports when no compatible key exists", async () => {
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([
+      buildNewApiRuntimeKey(
+        account,
+        buildNewApiToken({ id: 7, name: "Key Seven", key: "secret-7" }),
+      ),
+    ])
+    const source = { kind: "account", account } as const
+    renderDialog([
+      {
+        key: "favorite:gpt-4o",
+        modelId: "gpt-4o",
+        enableGroups: [],
+        source,
+        favorite: {
+          offerId: "account:acc-1:",
+          group: "vip",
+          quotedAt: 1_700_000_000_000,
+          chooseFrom: [source],
+        },
+      },
+    ])
+
+    const row = await screen.findByTestId(
+      getBatchVerifyRowTestId("favorite:gpt-4o"),
+    )
+    expect(row).toHaveTextContent("vip")
+    await screen.findByText(
+      "modelList:batchVerify.messages.noCompatibleRuntimeKey",
+    )
+  })
+
+  it.each([true, false])(
+    "previews a compatible favorite key with account selection=%s",
+    async (chooseFrom) => {
+      const user = userEvent.setup()
+      mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([
+        buildNewApiRuntimeKey(
+          account,
+          buildNewApiToken({ id: 7, name: "Key Seven", key: "secret-7" }),
+        ),
+        buildNewApiRuntimeKey(
+          account,
+          buildNewApiToken({ id: 8, name: "Key Eight", key: "secret-8" }),
+        ),
+      ])
+      const source = { kind: "account", account } as const
+      const key = "favorite:compatible"
+      renderDialog([
+        {
+          key,
+          modelId: "gpt-4o",
+          enableGroups: null,
+          source,
+          favorite: {
+            offerId: "account:acc-1:",
+            ...(chooseFrom ? { chooseFrom: [source] } : {}),
+          },
+        },
+      ])
+      if (chooseFrom) {
+        const picker = await screen.findByRole("combobox", {
+          name: "modelList:favorites.chooseAccountKey",
+        })
+        expect(
+          screen.getByTestId(getBatchVerifyModelCheckboxTestId(key)),
+        ).not.toBeChecked()
+        await user.click(picker)
+        await user.click(
+          screen.getByRole("option", { name: "Account One · Key Seven" }),
+        )
+        expect(
+          screen.getByTestId(getBatchVerifyModelCheckboxTestId(key)),
+        ).toBeChecked()
+        await user.click(picker)
+        await user.click(
+          screen.getByRole("option", { name: "Account One · Key Eight" }),
+        )
+        expect(picker).toHaveTextContent("Key Eight")
+      } else {
+        expect(
+          await screen.findByText("modelList:batchVerify.runtimeKeyUsed"),
+        ).toBeVisible()
+        expect(
+          screen.getByTestId(getBatchVerifyModelCheckboxTestId(key)),
+        ).toBeChecked()
+      }
+      expect(mockRunApiVerificationProbe).not.toHaveBeenCalled()
+    },
+  )
+
+  it("reports an unavailable favorite key inventory", async () => {
+    mockFetchDisplayAccountRuntimeKeys.mockRejectedValue(new Error("offline"))
+    const source = { kind: "account", account } as const
+    renderDialog([
+      {
+        key: "favorite:offline",
+        modelId: "offline",
+        enableGroups: [],
+        source,
+        favorite: { offerId: "account:acc-1:", chooseFrom: [source] },
+      },
+    ])
+
+    await screen.findByText("modelList:status.fallback.loadKeysFailedFallback")
   })
 
   it("shrinks the virtual row container to the measured content height", async () => {

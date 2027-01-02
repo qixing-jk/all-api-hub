@@ -42,6 +42,13 @@ import {
   type ApiVerificationProbeId,
 } from "~/services/verification/aiApiVerification"
 
+import { useFavoriteTestKeys } from "./useFavoriteTestKeys"
+
+export type BatchVerifyRunOutcome = {
+  modelId: string
+  status: BatchVerifyRowStatus
+}
+
 /** Accounts whose keys are read at once while the dialog preflight runs. */
 const BATCH_PREFLIGHT_CONCURRENCY = 2
 
@@ -141,7 +148,7 @@ export function useBatchVerifyModels({
     const deferred = new Map<string, BatchPreflight>()
     const accounts = new Map<string, AccountBatchVerifyModelItem[]>()
     for (const item of items) {
-      if (!isAccountBatchVerifyModelItem(item)) continue
+      if (item.favorite || !isAccountBatchVerifyModelItem(item)) continue
       if (
         getSiteTypeCapabilities(item.source.account.siteType).account
           ?.serviceCredential
@@ -221,14 +228,49 @@ export function useBatchVerifyModels({
     )
   }, [rows])
 
+  const favoriteKeys = useFavoriteTestKeys(items, isOpen)
+  const resolvedPreflight = new Map(preflight)
+  for (const item of items) {
+    if (!item.favorite) continue
+    const { inventory, selected } = favoriteKeys.selection(item)
+    if (selected) {
+      resolvedPreflight.set(item.key, {
+        status: BATCH_PREFLIGHT_STATUSES.Ready,
+        key: { id: selected.keyId, baseUrl: selected.baseUrl },
+      })
+    } else if (inventory) {
+      resolvedPreflight.set(item.key, {
+        status: inventory.failed
+          ? BATCH_PREFLIGHT_STATUSES.Unknown
+          : BATCH_PREFLIGHT_STATUSES.NoKey,
+      })
+    }
+  }
+  const selectableKeys = items.some((item) => item.favorite)
+    ? new Set(
+        items
+          .filter(
+            (item) => !item.favorite || favoriteKeys.selection(item).selected,
+          )
+          .map((item) => item.key),
+      )
+    : undefined
+  const readyKeys = selectableKeys
+    ? selectedModelKeys.filter((key) => selectableKeys.has(key))
+    : selectedModelKeys
   const canClose = !isRunning
-  const selectedModelKeySet = useMemo(
-    () => new Set(selectedModelKeys),
-    [selectedModelKeys],
-  )
-  const canStart = selectedModelKeys.length > 0 && selectedProbeIds.length > 0
+  const selectedModelKeySet = useMemo(() => new Set(readyKeys), [readyKeys])
+  const canStart = readyKeys.length > 0 && selectedProbeIds.length > 0
   const areAllModelsSelected =
-    items.length > 0 && selectedModelKeys.length === items.length
+    readyKeys.length > 0 &&
+    readyKeys.length === (selectableKeys?.size ?? items.length)
+
+  const chooseFavoriteKey = (key: string, value: string) => {
+    favoriteKeys.choose(key, value)
+    setSelectedModelKeys((current) =>
+      current.includes(key) ? current : [...current, key],
+    )
+  }
 
   const updateRow = useCallback(
     (key: string, patch: Partial<Omit<BatchVerifyRow, "item">>) => {
@@ -286,10 +328,13 @@ export function useBatchVerifyModels({
   const runBatch = async (retry?: Set<string>, retryLimit?: number) => {
     if (isRunning || !canStart) return
 
-    const selectedItems = items.filter(
-      (item) =>
-        selectedModelKeySet.has(item.key) && (!retry || retry.has(item.key)),
-    )
+    const selectedItems = items.flatMap((item) => {
+      const resolved =
+        selectedModelKeySet.has(item.key) && (!retry || retry.has(item.key))
+          ? favoriteKeys.resolve(item)
+          : undefined
+      return resolved ? [resolved] : []
+    })
     shouldStopRef.current = false
     if (!selectedItems.length) return
     if (hasStarted) clearCachedRuntimeKeyPromises()
@@ -356,13 +401,15 @@ export function useBatchVerifyModels({
         },
         publish: (patch) => updateRow(item.key, patch),
       })
-    const selectedOutcomes: BatchVerifyRowStatus[] = []
+    const selectedOutcomes: BatchVerifyRunOutcome[] = []
 
     try {
       await Promise.all(
         selectedItems.map(async (item) => {
           const outcome = await runOne(item, abortController.signal)
-          if (outcome) selectedOutcomes.push(outcome)
+          if (outcome) {
+            selectedOutcomes.push({ modelId: item.modelId, status: outcome })
+          }
         }),
       )
     } finally {
@@ -385,17 +432,17 @@ export function useBatchVerifyModels({
       const completionInsights = {
         itemCount: selectedItems.length,
         successCount: selectedOutcomes.filter(
-          (outcome) => outcome === BATCH_VERIFY_ROW_STATUSES.PASS,
+          (outcome) => outcome.status === BATCH_VERIFY_ROW_STATUSES.PASS,
         ).length,
         failureCount: selectedOutcomes.filter(
-          (outcome) => outcome === BATCH_VERIFY_ROW_STATUSES.FAIL,
+          (outcome) => outcome.status === BATCH_VERIFY_ROW_STATUSES.FAIL,
         ).length,
       }
       if (cancelled) {
         tracker.complete(PRODUCT_ANALYTICS_RESULTS.Cancelled)
       } else if (
         selectedOutcomes.some(
-          (outcome) => outcome === BATCH_VERIFY_ROW_STATUSES.FAIL,
+          (outcome) => outcome.status === BATCH_VERIFY_ROW_STATUSES.FAIL,
         )
       ) {
         tracker.complete(PRODUCT_ANALYTICS_RESULTS.Failure, {
@@ -406,7 +453,7 @@ export function useBatchVerifyModels({
         })
       } else if (
         selectedOutcomes.every(
-          (outcome) => outcome === BATCH_VERIFY_ROW_STATUSES.SKIPPED,
+          (outcome) => outcome.status === BATCH_VERIFY_ROW_STATUSES.SKIPPED,
         )
       ) {
         tracker.complete(PRODUCT_ANALYTICS_RESULTS.Skipped)
@@ -416,6 +463,7 @@ export function useBatchVerifyModels({
         })
       }
     }
+    return selectedOutcomes
   }
 
   const stopBatch = () => {
@@ -425,11 +473,13 @@ export function useBatchVerifyModels({
 
   return {
     rows,
-    preflight,
+    favoriteKeys,
+    chooseFavoriteKey,
+    preflight: resolvedPreflight,
     concurrency,
     temporaryConcurrency,
     setConcurrency,
-    selectedModelKeys,
+    selectedModelKeys: readyKeys,
     verificationMode,
     setVerificationMode,
     apiTypeMode,

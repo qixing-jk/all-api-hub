@@ -1,9 +1,23 @@
 import {
+  PRICING_CONDITION_KINDS,
   PRICING_MEASUREMENT_AXES,
   PRICING_METERS,
   PRICING_RANGE_AXES,
   PRICING_SELECTION_AXES,
 } from "~/services/modelPricing/pricingConstants"
+import type { PricingPlan } from "~/services/modelPricing/pricingPlan"
+
+/** These rules depend on the selected clock even when the base rate currently wins. */
+export function isPricingTimeCondition(
+  condition: PricingPlan["rules"][number]["conditions"][number],
+) {
+  return [
+    PRICING_CONDITION_KINDS.CALENDAR,
+    PRICING_CONDITION_KINDS.DATE_WINDOW,
+    PRICING_CONDITION_KINDS.TIME_WINDOW,
+    PRICING_CONDITION_KINDS.UTC_WINDOW,
+  ].some((kind) => kind === condition.kind)
+}
 
 /** Display order shared by editable selectors and the comparison summary. */
 export const PRICING_SCENARIO_SELECTION_AXES = [

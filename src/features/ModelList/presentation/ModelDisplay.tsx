@@ -89,6 +89,8 @@ interface ModelDisplayProps {
     groups?: ModelActionGroups,
   ) => void
   onModelClick?: (model: CalculatedModelItem) => void
+  favoriteModelIds?: ReadonlySet<string>
+  onToggleFavorite?: (model: CalculatedModelItem) => void
   count?: number
   priceDisplay?: PriceDisplay
   showEndpointTypes: boolean
@@ -260,6 +262,8 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
     onVerifyCliSupport,
     onOpenModelKeyDialog,
     priceDisplay,
+    favoriteModelIds,
+    onToggleFavorite,
     showEndpointTypes,
     showPriceComparisonGroups = false,
     isPriceComparisonActive,
@@ -487,6 +491,10 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
             onVerifyModel={onVerifyModel}
             onVerifyCliSupport={onVerifyCliSupport}
             onOpenModelKeyDialog={onOpenModelKeyDialog}
+            isFavorite={favoriteModelIds?.has(item.comparableModelIdentity.key)}
+            onToggleFavorite={
+              onToggleFavorite ? () => onToggleFavorite(item) : undefined
+            }
             isExpanded={expandedModelKeySet.has(itemKey)}
             onToggleExpand={() => {
               toggleModelExpand(itemKey)
@@ -618,6 +626,8 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
     onVerifyCliSupport,
     onOpenModelKeyDialog,
     priceDisplay,
+    favoriteModelIds,
+    onToggleFavorite,
     showEndpointTypes,
     handleGroupClick,
     groupSelectionScope,

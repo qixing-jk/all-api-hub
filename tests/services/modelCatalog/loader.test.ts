@@ -4,9 +4,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { SITE_TYPES } from "~/constants/siteType"
 import { createModelPricingQueryKey } from "~/features/ModelList/catalog/modelDataQueryPolicy"
 import { MODEL_LIST_QUERY_KEYS } from "~/features/ModelList/catalog/modelDataStates"
+import * as apiAdapterRegistry from "~/services/apiAdapters/registry"
+import { MODEL_LIST_DATA_ERROR_CODES } from "~/services/modelCatalog/errors"
 import {
   createModelPricingCacheKey,
+  loadAccountCatalogModelSource,
   loadAccountModelCatalog,
+  loadAccountModelCatalogForModel,
 } from "~/services/modelCatalog/loader"
 import {
   MODEL_GROUP_ACCESS_EVIDENCE_KINDS,
@@ -21,6 +25,118 @@ vi.mock("~/services/models/modelPricingCache", () => ({
 }))
 
 describe("account catalog loader", () => {
+  it("rejects account catalog loading when no supported source route exists", async () => {
+    const account = buildDisplaySiteData({ siteType: SITE_TYPES.VO_API_V2 })
+    await expect(
+      loadAccountCatalogModelSource({ account, modelId: "gpt-4o" }),
+    ).rejects.toMatchObject({
+      code: MODEL_LIST_DATA_ERROR_CODES.UNSUPPORTED_SOURCE,
+    })
+  })
+
+  it("loads only a requested model through the model-scoped pricing capability", async () => {
+    const account = buildDisplaySiteData({ siteType: SITE_TYPES.NEW_API })
+    const scopedPricing = {
+      data: [{ model_name: "gpt-4o", model_ratio: 1 }],
+      success: true,
+      groupRatios: {},
+      groupAccess: { kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.NOT_APPLICABLE },
+    } as ModelCatalogSnapshot
+    const fetchPricing = vi.fn()
+    const fetchPricingForModel = vi.fn().mockResolvedValue(scopedPricing)
+
+    const result = await loadAccountModelCatalogForModel({
+      account,
+      modelId: "gpt-4o",
+      capability: { fetchPricing, fetchPricingForModel },
+    })
+
+    expect(fetchPricingForModel).toHaveBeenCalledWith(
+      expect.objectContaining({ accountId: account.id }),
+      "gpt-4o",
+    )
+    expect(fetchPricing).not.toHaveBeenCalled()
+    expect(result).toEqual(scopedPricing)
+    expect(modelPricingCache.set).not.toHaveBeenCalled()
+  })
+
+  it("uses the whole-catalog adapter and returns only the requested model when needed", async () => {
+    const account = buildDisplaySiteData({ siteType: SITE_TYPES.NEW_API })
+    const catalog = {
+      data: [
+        { model_name: "gpt-4o", model_ratio: 1 },
+        { model_name: "unrelated-model", model_ratio: 2 },
+      ],
+      success: true,
+      groupRatios: {},
+      groupAccess: { kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.NOT_APPLICABLE },
+    } as ModelCatalogSnapshot
+    const fetchPricing = vi.fn().mockResolvedValue(catalog)
+
+    const result = await loadAccountModelCatalogForModel({
+      account,
+      modelId: "gpt-4o",
+      capability: { fetchPricing },
+    })
+
+    expect(fetchPricing).toHaveBeenCalledOnce()
+    expect(result).toBeDefined()
+    expect(result!.data).toEqual([{ model_name: "gpt-4o", model_ratio: 1 }])
+    expect(modelPricingCache.set).not.toHaveBeenCalled()
+  })
+
+  it("keeps all aliases of the refreshed model in response order", async () => {
+    const token = { model_name: "gpt-4o-mini", model_ratio: 0.5 }
+    const call = {
+      model_name: "openai/gpt-4o-mini",
+      quota_type: 1,
+      model_price: 1,
+    }
+    const fetchPricing = vi.fn().mockResolvedValue({
+      ...emptyPricing,
+      data: [token, { model_name: "other" }, call],
+    })
+    const result = await loadAccountModelCatalogForModel({
+      account: buildDisplaySiteData({ siteType: SITE_TYPES.NEW_API }),
+      modelId: "gpt-4o-mini",
+      identity: (name) => name.replace(/^openai\//, ""),
+      capability: { fetchPricing },
+    })
+    expect(result).toBeDefined()
+    expect(result!.data).toEqual([token, call])
+    expect(fetchPricing).toHaveBeenCalledOnce()
+    expect(modelPricingCache.set).not.toHaveBeenCalled()
+  })
+
+  it("classifies a successful catalog that omits the requested model as not found", async () => {
+    const account = buildDisplaySiteData({ siteType: SITE_TYPES.NEW_API })
+    const fetchPricing = vi.fn().mockResolvedValue({
+      ...emptyPricing,
+      data: [{ model_name: "other-model", model_ratio: 1 }],
+    })
+    const capabilities = apiAdapterRegistry.getSiteTypeCapabilities(
+      account.siteType,
+    )
+    vi.spyOn(apiAdapterRegistry, "getSiteTypeCapabilities").mockReturnValue({
+      ...capabilities,
+      account: {
+        ...capabilities.account,
+        modelPricing: { fetchPricing },
+      },
+    })
+
+    const result = await loadAccountCatalogModelSource({
+      account,
+      modelId: "gpt-4o",
+    })
+
+    expect(result.contexts).toEqual([])
+    expect(result.notFoundSourceIds).toEqual([account.id])
+    expect(result.failedSourceIds).toBeUndefined()
+    expect(fetchPricing).toHaveBeenCalledOnce()
+    vi.restoreAllMocks()
+  })
+
   it.each([
     [SITE_TYPES.CUBENCE, undefined],
     [SITE_TYPES.RIGHT_CODE, undefined],

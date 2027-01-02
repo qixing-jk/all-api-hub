@@ -29,6 +29,9 @@ export const INTERNAL_TAB_BROWSER_SESSION_STORAGE_KEY =
   "internalBrowsingBrowserSession_v1"
 /** Ownership markers retained until temporary-page reclamation completes. */
 export const INTERNAL_TAB_STORAGE_KEY_PREFIX = "internalBrowsingTab:"
+export const MODEL_LIST_PREFERENCES_STORAGE_KEY = "modelListPreferences"
+/** Versioned favorite-model index and last-known workbench snapshots. */
+export const MODEL_LIST_WORKBENCH_STORAGE_KEY = "modelListWorkbench_v1"
 
 export const sub2ApiRefreshLockName = (id: string) =>
   `all-api-hub:sub2api-refresh:${id}`
@@ -106,6 +109,9 @@ export const STORAGE_LOCKS = {
    * preferences storage.
    */
   USER_PREFERENCES: "all-api-hub:user-preferences",
+  /** Serializes favorite-model index and local workbench snapshot updates. */
+  MODEL_LIST_WORKBENCH: "all-api-hub:model-list-workbench",
+  MODEL_LIST_PREFERENCES: "all-api-hub:model-list-preferences",
   /** Exclusive lock for versioned product-guidance experience state. */
   FEATURE_GUIDANCE: "all-api-hub:feature-guidance",
   /**

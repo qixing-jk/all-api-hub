@@ -135,6 +135,7 @@ export function useProfileModelData(
     dataUpdatedAt: query.dataUpdatedAt,
     pricingData: query.data ?? null,
     pricingContexts: [],
+    refreshPricingContexts: [],
     isLoading: query.isFetching,
     hasAuthoritativePricingData:
       query.isSuccess && !query.isFetching && Boolean(query.data),

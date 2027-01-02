@@ -1,8 +1,12 @@
 import type { TFunction } from "i18next"
 
 import { isSub2ApiPanelProofRejection } from "~/constants/sub2api"
+import { isAccountVisiblePlazaModelList } from "~/services/accounts/accountSiteProfile/modelList"
 import { API_ERROR_CODES } from "~/services/apiTransport/errors"
-import { MODEL_LIST_DATA_ERROR_CODES } from "~/services/modelCatalog/errors"
+import {
+  getModelDataErrorCode,
+  MODEL_LIST_DATA_ERROR_CODES,
+} from "~/services/modelCatalog/errors"
 import type { ModelCatalogSnapshot } from "~/services/modelCatalog/snapshot"
 import {
   MODEL_CATALOG_FAILURE_CATEGORIES,
@@ -31,11 +35,16 @@ import { buildModelListDiagnostics } from "~/services/productAnalytics/diagnosti
 import type { DisplaySiteData } from "~/types"
 import { getErrorMessage } from "~/utils/core/error"
 
-/** Read structured codes without inferring classifications from error messages. */
-function getModelDataErrorCode(error: unknown) {
-  return error && typeof error === "object"
-    ? (error as { code?: unknown }).code
-    : undefined
+/** Visible-plaza requests have their own proof and key recovery paths. */
+export function isAccountCatalogLoginExpired(
+  error: unknown,
+  account: DisplaySiteData | undefined,
+) {
+  return (
+    getModelDataErrorCode(error) === API_ERROR_CODES.HTTP_401 &&
+    !!account &&
+    !isAccountVisiblePlazaModelList(account.siteType)
+  )
 }
 
 /** Counts only valid model rows so analytics never includes raw model ids. */
@@ -129,6 +138,13 @@ export function getModelDataDisplayErrorReason(
 
   if (code === MODEL_LIST_DATA_ERROR_CODES.INVALID_FORMAT) {
     return t("accountSummary.failureReasons.invalidFormat")
+  }
+
+  if (code === MODEL_LIST_DATA_ERROR_CODES.NO_AVAILABLE_KEYS) {
+    return t("status.fallback.noKeysTitle")
+  }
+  if (code === MODEL_LIST_DATA_ERROR_CODES.UNSUPPORTED_SOURCE) {
+    return t("accountSummary.failureReasons.unsupportedSource")
   }
 
   return getErrorMessage(error) || t("accountSummary.failureReasons.unknown")

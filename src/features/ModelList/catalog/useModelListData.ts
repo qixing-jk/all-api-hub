@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import { useAccountData } from "~/features/AccountManagement/data/useAccountData"
 import { useApiCredentialProfiles } from "~/features/ApiCredentialProfiles/workspace/useApiCredentialProfiles"
@@ -35,6 +35,8 @@ import { modelMetadataService } from "~/services/models/modelMetadata"
 import type { ModelMetadata } from "~/services/models/modelMetadata/types"
 
 import { countCatalogModels, hasOnlyUnpricedModels } from "./catalogModelCounts"
+import { FAVORITE_MODEL_FILTERS } from "./favoritePricingContexts"
+import { useFavoritePricingContexts } from "./useFavoritePricingContexts"
 
 const ROUTE_SOURCE_PENDING = Symbol("route-source-pending")
 
@@ -66,8 +68,12 @@ function resolveRouteAccountSourceValue(
 export function useModelListData(routeParams?: Record<string, string>) {
   const isRouteControlled = routeParams !== undefined
   // Single source of account data
-  const { enabledDisplayData, isInitialLoad: accountsLoading } =
-    useAccountData()
+  const {
+    enabledDisplayData,
+    isInitialLoad: accountsLoading,
+    initialLoadFailed,
+    loadAccountData,
+  } = useAccountData()
   const accounts = useMemo(
     () =>
       (enabledDisplayData ?? []).filter(
@@ -75,7 +81,12 @@ export function useModelListData(routeParams?: Record<string, string>) {
       ),
     [enabledDisplayData],
   )
-  const { profiles, isLoading: profilesLoading } = useApiCredentialProfiles()
+  const {
+    profiles,
+    isLoading: profilesLoading,
+    loadFailed: profileReadFailed,
+    reload: reloadProfiles,
+  } = useApiCredentialProfiles()
 
   // UI state
   const state = useModelListState()
@@ -213,6 +224,69 @@ export function useModelListData(routeParams?: Record<string, string>) {
     selectedSource,
     accounts,
   })
+
+  const isProviderCatalogFallbackActive =
+    isProviderCatalogFallback(modelData.pricingData) ||
+    (selectedSource?.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ALL_ACCOUNTS &&
+      modelData.pricingContexts.some(({ pricing }) =>
+        isProviderCatalogFallback(pricing),
+      ))
+
+  // The editor runs in another tab. Wait for the new account snapshot to
+  // reach the query observers before retrying with its saved credentials.
+  const pendingRead = useRef<AbortController | null>(null)
+  const [loginRetry, setLoginRetry] = useState<{
+    source: string
+    signal: AbortSignal
+    failed: boolean
+  }>()
+  // Leaving A invalidates its snapshot even if the user returns to A.
+  useLayoutEffect(() => {
+    return () => pendingRead.current?.abort()
+  }, [selectedSourceValue])
+
+  const retryAfterLogin = async () => {
+    pendingRead.current?.abort()
+    const controller = new AbortController()
+    pendingRead.current = controller
+    const { signal } = controller
+    const loaded = await loadAccountData(signal)
+    if (!signal.aborted)
+      setLoginRetry({ source: selectedSourceValue, signal, failed: !loaded })
+  }
+  const { retryFailedAccounts, loadPricingData, authenticationExpired } =
+    modelData
+  useEffect(() => {
+    if (!loginRetry || loginRetry.failed) return
+    setLoginRetry(undefined)
+    if (
+      loginRetry.signal.aborted ||
+      selectedSource?.value !== loginRetry.source
+    )
+      return
+    // Changing the authentication method can already start a new query.
+    if (retryFailedAccounts)
+      void retryFailedAccounts({
+        includeProviderFallbacks: isProviderCatalogFallbackActive,
+      })
+    else if (
+      (authenticationExpired ||
+        modelData.personalizedCatalogFallback ||
+        isProviderCatalogFallbackActive) &&
+      !modelData.isLoading
+    )
+      void loadPricingData()
+  }, [
+    loginRetry,
+    selectedSource?.value,
+    retryFailedAccounts,
+    authenticationExpired,
+    isProviderCatalogFallbackActive,
+    modelData.personalizedCatalogFallback,
+    modelData.isLoading,
+    loadPricingData,
+  ])
+
   const [modelMetadata, setModelMetadata] = useState<ModelMetadata[]>([])
 
   useEffect(() => {
@@ -239,13 +313,6 @@ export function useModelListData(routeParams?: Record<string, string>) {
   }, [])
 
   const isFallbackCatalogActive = modelData.accountFallback?.isActive === true
-  const isProviderCatalogFallbackActive =
-    isProviderCatalogFallback(modelData.pricingData) ||
-    (selectedSource?.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ALL_ACCOUNTS &&
-      modelData.pricingContexts.some(({ pricing }) =>
-        isProviderCatalogFallback(pricing),
-      ))
-
   const resolvedSourceCapabilities = (() => {
     const baseCapabilities =
       selectedSource?.capabilities ?? EMPTY_MODEL_MANAGEMENT_CAPABILITIES
@@ -374,6 +441,39 @@ export function useModelListData(routeParams?: Record<string, string>) {
       : state.selectedBillingMode,
     showFreeModelsOnly: !hasNoPriceData && state.showFreeModelsOnly,
   }
+  const allAccountsSource = resolveModelManagementSource({
+    value: ALL_ACCOUNTS_SOURCE_VALUE,
+    accounts,
+    profiles,
+  })
+  const favoriteRefreshContexts = useFavoritePricingContexts(
+    modelData,
+    modelMetadata,
+  )
+  const favoritePricing = {
+    pricingScenario,
+    modelMetadata,
+    priceComparisonWeights,
+    comparisonCurrency,
+  }
+  const favoriteRefreshModels = useFilteredModels({
+    ...FAVORITE_MODEL_FILTERS,
+    ...favoritePricing,
+    pricingContexts: favoriteRefreshContexts,
+    pricingData: null,
+    selectedSource: allAccountsSource,
+  })
+  // A model refresh always targets accounts. A selected API profile must
+  // still own its unfiltered picker and verification targets.
+  const profileFavorites = useFilteredModels({
+    ...FAVORITE_MODEL_FILTERS,
+    ...favoritePricing,
+    pricingContexts: [],
+    pricingData: currentProfile ? pricingData : null,
+    selectedSource: currentProfile ? selectedSource : null,
+    modelMetadata: currentProfile ? modelMetadata : [],
+  })
+
   const filteredData = useFilteredModels({
     modelGroupOverrides: state.modelGroupOverrides,
     expandGroups: state.expandGroups,
@@ -459,6 +559,10 @@ export function useModelListData(routeParams?: Record<string, string>) {
     accounts,
     profiles,
     isSourceLoading: accountsLoading || profilesLoading,
+    retryProfileRead: profileReadFailed ? reloadProfiles : undefined,
+    retryInitialAccountRead: initialLoadFailed
+      ? () => loadAccountData()
+      : undefined,
     selectedSource,
     currentAccount,
     currentProfile,
@@ -470,10 +574,23 @@ export function useModelListData(routeParams?: Record<string, string>) {
 
     ...state,
     ...priceFilters,
+    modelMetadata,
     ...modelData,
+    retryAfterLogin,
+    accountReadFailed:
+      !!loginRetry?.failed &&
+      !loginRetry.signal.aborted &&
+      loginRetry.source === selectedSourceValue,
     totalModels,
     missingPriceCount,
     nativeOnlyPriceCount,
     ...filteredData,
+    favoritePricing,
+    favoriteRefreshModels: favoriteRefreshModels.filteredModels,
+    favoriteModels: currentProfile
+      ? profileFavorites.filteredModels
+      : favoriteRefreshModels.filteredModels,
+    refreshAllAccountsPricingData:
+      modelData.refreshAllAccountsPricingData ?? modelData.loadPricingData,
   }
 }

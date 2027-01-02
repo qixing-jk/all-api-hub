@@ -191,6 +191,14 @@ describe("ModelList empty-state actions", () => {
     expect(label).toBeVisible()
     await user.tab()
     expect(
+      header.getByRole("button", { name: "modelList:favorites.catalog" }),
+    ).toHaveFocus()
+    await user.tab()
+    expect(
+      header.getByRole("button", { name: "modelList:favorites.title 0" }),
+    ).toHaveFocus()
+    await user.tab()
+    expect(
       header.getByRole("button", { name: "modelList:comparison.cta" }),
     ).toHaveFocus()
     await user.tab()
@@ -218,6 +226,14 @@ describe("ModelList empty-state actions", () => {
     })
 
     expect(screen.getByText("modelList:selectSource")).toBeVisible()
-    expect(screen.queryByRole("button")).toBeNull()
+    expect(
+      screen.getByRole("button", { name: "modelList:favorites.catalog" }),
+    ).toHaveAttribute("aria-pressed", "true")
+    expect(
+      screen.getByRole("button", { name: "modelList:favorites.title 0" }),
+    ).toBeVisible()
+    expect(
+      screen.queryByRole("button", { name: "modelList:comparison.cta" }),
+    ).toBeNull()
   })
 })

@@ -188,6 +188,18 @@ export function StatusIndicator({
 
   if (
     unsupportedSource &&
+    selectedSource.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ALL_ACCOUNTS
+  ) {
+    return (
+      <EmptyState
+        icon={<Cpu className="h-12 w-12" />}
+        title={t("status.unsupportedSourceTitle")}
+      />
+    )
+  }
+
+  if (
+    unsupportedSource &&
     selectedSource.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT &&
     currentAccount
   ) {

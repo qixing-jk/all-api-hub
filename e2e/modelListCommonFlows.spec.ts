@@ -18,11 +18,20 @@ import {
 } from "~/features/DevPanel/modelCardResponses"
 import { MODEL_LIST_TEST_IDS } from "~/features/ModelList/testIds"
 import { OPENROUTER_API_BASE_URL } from "~/services/accountSiteDefinitions/identifiers"
-import type { NewApiToken } from "~/services/apiService/newApiFamily/tokenTypes"
-import { STORAGE_KEYS } from "~/services/core/storageKeys"
+import {
+  MODEL_LIST_PREFERENCES_STORAGE_KEY,
+  STORAGE_KEYS,
+  STORAGE_LOCKS,
+} from "~/services/core/storageKeys"
 import type { ModelPricing } from "~/services/modelList/pricingModel"
 import { AuthTypeEnum } from "~/types"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
+import {
+  MODEL_LIST_BASE_URL,
+  PRICING_MODELS,
+  seedModelListAccount,
+  waitForModelToast,
+} from "~~/e2e/fixtures/modelListAccount"
 import { verifyAccountModelCatalogUsage } from "~~/e2e/scenarios/accountUsage"
 import {
   createStoredAccount,
@@ -30,6 +39,7 @@ import {
   forceExtensionLanguage,
   installExtensionPageGuards,
   seedStoredAccounts,
+  seedUserPreferences,
   stubLlmMetadataIndex,
   stubNewApiSiteRoutes,
 } from "~~/e2e/utils/commonUserFlows"
@@ -37,6 +47,7 @@ import {
   expectPermissionOnboardingHidden,
   getPlasmoStorageRawValue,
   getServiceWorker,
+  setPlasmoStorageValue,
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
 import { assertModelSummaryRates } from "~~/e2e/utils/modelCardLayout"
@@ -57,7 +68,6 @@ import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
 parallelizeShardableSpec()
 
-const MODEL_LIST_BASE_URL = "https://models.example.com"
 const PRICE_COMPARISON_BASE_URL_A = "https://comparison-a.example.com"
 const PRICE_COMPARISON_BASE_URL_B = "https://comparison-b.example.com"
 const PRICE_COMPARISON_ACCOUNT_A_ID = "price-comparison-account-a"
@@ -77,46 +87,14 @@ const OPENROUTER_PERSONALIZED_MODEL_A_NAME = "Personalized Model A"
 const OPENROUTER_PERSONALIZED_MODEL_B_ID = "example/personalized-model-b"
 const OPENROUTER_PERSONALIZED_MODEL_B_NAME = "Personalized Model B"
 
-const PRICING_MODELS: ModelPricing[] = [
-  {
-    model_name: "gpt-4o-mini",
-    model_description: "Fast everyday chat model",
-    quota_type: 0,
-    model_ratio: 1,
-    model_price: 0,
-    owner_by: "openai",
-    completion_ratio: 1,
-    enable_groups: ["default", "vip"],
-    supported_endpoint_types: ["chat_completions"],
-  },
-  {
-    model_name: "claude-3-5-sonnet",
-    model_description: "Reasoning and writing model",
-    quota_type: 0,
-    model_ratio: 2,
-    model_price: 0,
-    owner_by: "anthropic",
-    completion_ratio: 1,
-    enable_groups: ["default"],
-    supported_endpoint_types: ["chat_completions"],
-  },
-  {
-    model_name: "gemini-1.5-flash",
-    model_description: "Lightweight multimodal model",
-    quota_type: 0,
-    model_ratio: 0.5,
-    model_price: 0,
-    owner_by: "google",
-    completion_ratio: 1,
-    enable_groups: ["vip"],
-    supported_endpoint_types: ["chat_completions"],
-  },
-]
-
-const waitForModelToast = (page: Page) =>
-  page
-    .getByText("Model data loaded successfully", { exact: true })
-    .waitFor({ state: "hidden" })
+/** Record the exact copied value without changing the system clipboard. */
+function recordClipboardWrites() {
+  Object.defineProperty(navigator.clipboard, "writeText", {
+    value: async (value: string) => {
+      document.body.dataset.copied = value
+    },
+  })
+}
 
 async function expectSiteActionsInSelectorRow(
   page: Page,
@@ -200,40 +178,6 @@ test("renders Chinese per-call prices with a distinct call unit", async ({
     id: "per-call-price-copy",
   })
 })
-
-async function seedModelListAccount(
-  context: BrowserContext,
-  pricingModels: ModelPricing[] = PRICING_MODELS,
-  siteName = "Model Catalog Account",
-  groups: Record<string, { desc: string; ratio: number }> = {
-    default: { desc: "Default", ratio: 1 },
-    vip: { desc: "VIP", ratio: 1.5 },
-  },
-  initialTokens: NewApiToken[] = [],
-) {
-  const serviceWorker = await getServiceWorker(context)
-
-  await seedStoredAccounts(serviceWorker, [
-    createStoredAccount({
-      id: "model-list-account",
-      site_name: siteName,
-      site_url: MODEL_LIST_BASE_URL,
-      account_info: {
-        id: "51",
-        username: "model-user",
-        access_token: "model-token",
-      },
-    }),
-  ])
-
-  await stubNewApiSiteRoutes(context, {
-    baseUrl: MODEL_LIST_BASE_URL,
-    models: pricingModels.map((model) => model.model_name),
-    pricingModels,
-    groups,
-    initialTokens,
-  })
-}
 
 test("filters the catalog to free model offers and restores the full list", async ({
   context,
@@ -661,8 +605,111 @@ function verticalCenter(control: Locator) {
   })
 }
 
+test("keeps the Chinese favorite entry and return action inline at 390px", async ({
+  context,
+  extensionDir,
+  extensionId,
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await seedModelListAccount(context)
+  await forceExtensionLanguage(page, "zh-CN")
+  await page.goto(
+    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}?accountId=model-list-account#${MENU_ITEM_IDS.MODELS}`,
+  )
+  const title = page.getByTestId(MODEL_LIST_TEST_IDS.titleActions)
+  const compare = page.getByTestId(
+    MODEL_LIST_TEST_IDS.headerPriceComparisonButton,
+  )
+  await expect(compare).toBeEnabled()
+  const entry = title.getByRole("button", { name: "我的收藏 0" })
+  await expect(entry).toBeVisible()
+  const checkFocusInset = async (control: Locator) => {
+    const inset = await control.evaluate((node) => {
+      const style = getComputedStyle(node)
+      return Math.min(
+        parseFloat(style.paddingLeft),
+        parseFloat(style.paddingRight),
+      )
+    })
+    expect(inset).toBeGreaterThanOrEqual(4)
+  }
+  await checkFocusInset(entry)
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: entry,
+    id: "favorite-navigation-390",
+  })
+  expect(await verticalCenter(entry)).toBeCloseTo(
+    await verticalCenter(compare),
+    0,
+  )
+  const before = await verticalCenter(entry)
+  await entry.click()
+  const back = title.getByRole("button", { name: "目录" })
+  await checkFocusInset(back)
+  await expect(page.getByText("还没有收藏模型")).toBeVisible()
+  await expect(compare).toBeHidden()
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: back,
+    id: "favorite-return-390",
+  })
+  expect(await verticalCenter(back)).toBeCloseTo(before, 0)
+  await back.click()
+  await expect(page.getByTestId(MODEL_LIST_TEST_IDS.modelDisplay)).toBeVisible()
+})
+
+test("keeps segmented navigation readable with large text and a long favorite count", async ({
+  context,
+  extensionId,
+  page,
+}) => {
+  const worker = await getServiceWorker(context)
+  await seedUserPreferences(worker, { appearance: { textSize: "extra-large" } })
+  await setPlasmoStorageValue(
+    worker,
+    MODEL_LIST_PREFERENCES_STORAGE_KEY,
+    {
+      favoriteModelIds: Array.from(
+        { length: 123 },
+        (_, index) => "saved-" + index,
+      ),
+    },
+    { lock: STORAGE_LOCKS.MODEL_LIST_PREFERENCES },
+  )
+  await page.setViewportSize({ width: 390, height: 844 })
+  await forceExtensionLanguage(page, "es-419")
+  await page.goto(
+    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#${MENU_ITEM_IDS.MODELS}`,
+  )
+  const title = page.getByTestId(MODEL_LIST_TEST_IDS.titleActions)
+  await title
+    .getByRole("button", { name: "Modelos favoritos 123" })
+    .press("Enter")
+  const back = title.getByRole("button", { name: "Catálogo" })
+  const entry = title.getByRole("button", { name: "Modelos favoritos 123" })
+  await expect(entry).toBeFocused()
+  const count = entry.getByText("123", { exact: true })
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true)
+  expect(
+    await count.evaluate(
+      (el) => el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight),
+    ),
+  ).toBe(true)
+  await back.press("Space")
+  await expect(back).toBeFocused()
+})
+
 test("keeps comparison reachable above the full-width initial source picker", async ({
   context,
+  extensionDir,
   extensionId,
   page,
 }) => {
@@ -694,6 +741,12 @@ test("keeps comparison reachable above the full-width initial source picker", as
     await expect(compare).toBeFocused()
     const hint = page.getByRole("tooltip")
     await expect(hint).toBeVisible()
+    await captureVisualViews({
+      page,
+      extensionDir,
+      ready: hint,
+      id: `comparison-hint-${width}`,
+    })
     await expect(async () => {
       const box = await hint.boundingBox()
       if (!box) throw new Error("Missing price comparison tooltip")
@@ -2690,7 +2743,7 @@ test("loads personalized OpenRouter catalogs with visible provider fallback and 
       })
       await expect(
         providerFallback
-          .locator("span")
+          .locator('[data-slot="badge"]')
           .getByText("OpenRouter · Provider Model Catalog", { exact: true }),
       ).toBeVisible({ timeout: 1_000 })
     }).toPass({ timeout: 10_000 })
@@ -3635,13 +3688,7 @@ test("copies the request ID from a specifications-only public catalog and skips 
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" })
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator.clipboard, "writeText", {
-      value: async (value: string) => {
-        document.body.dataset.copied = value
-      },
-    })
-  })
+  await page.addInitScript(recordClipboardWrites)
   await stubLlmMetadataIndex(context)
   await seedStoredAccounts(await getServiceWorker(context), [
     createStoredAccount({
@@ -4268,4 +4315,234 @@ test("previews weekday and context rates together without changing the selected 
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(320)
+})
+
+test("opens My Favorites without catalog controls and adds an unlisted model by ID", async ({
+  context,
+  extensionId,
+  page,
+  extensionDir,
+}) => {
+  if (process.env.AAH_VISUAL_CAPTURE_DIR) test.setTimeout(150_000)
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.addInitScript(recordClipboardWrites)
+  await seedModelListAccount(context)
+  await forceExtensionLanguage(page, "zh-CN")
+  await page.goto(
+    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}?accountId=model-list-account#${MENU_ITEM_IDS.MODELS}`,
+  )
+  const title = page.getByTestId(MODEL_LIST_TEST_IDS.titleActions)
+  const compare = page.getByTestId(
+    MODEL_LIST_TEST_IDS.headerPriceComparisonButton,
+  )
+  await expect(compare).toBeEnabled()
+  await title.getByRole("button", { name: "我的收藏 0" }).click()
+  const workbench = page.getByRole("region", { name: "我的收藏" })
+  await expect(workbench.getByText("还没有收藏模型")).toBeVisible()
+  await expect(title.getByRole("heading")).toHaveAccessibleName("模型列表")
+  await expect(compare).toBeHidden()
+  await expect(
+    page.getByTestId(MODEL_LIST_TEST_IDS.sourceSelector),
+  ).toBeHidden()
+  const add = page.getByRole("button", { name: "手动添加模型" })
+  await expect(add).toBeVisible()
+  await add.click()
+  const dialog = page.getByRole("dialog")
+  await dialog
+    .getByRole("textbox", { name: "模型 ID", exact: true })
+    .fill("custom/model-v2")
+  await dialog.getByLabel("显示名", { exact: true }).fill("主力模型")
+  await dialog.getByLabel("厂商", { exact: true }).fill("Example")
+  const capture = async (id: string, ready: Locator) =>
+    captureVisualViews({
+      page,
+      ready,
+      captureTarget: ready,
+      extensionDir,
+      id,
+      beforeCapture: () =>
+        page
+          .getByText("模型数据加载成功", { exact: true })
+          .waitFor({ state: "hidden" }),
+      views: [
+        { id: "1366", width: 1366, height: 900, theme: "light" },
+        { id: "390", width: 390, height: 844, theme: "light" },
+      ],
+      assertView: async () => {
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        ).toBe(true)
+      },
+    })
+  await capture("favorite-manual", dialog)
+  for (const name of ["显示名", "厂商"]) {
+    const gap = await dialog
+      .getByLabel(name, { exact: true })
+      .evaluate((input) => {
+        const label = input.closest("label")!
+        const range = document.createRange()
+        range.selectNodeContents(label.firstChild!)
+        return (
+          input.getBoundingClientRect().top -
+          range.getBoundingClientRect().bottom
+        )
+      })
+    expect(gap).toBeGreaterThanOrEqual(4)
+  }
+  await dialog.getByRole("button", { name: "加入收藏" }).click()
+  const selected = workbench.getByRole("heading", { name: "主力模型" })
+  await expect(selected).toBeVisible()
+  await expect(workbench).toContainText("custom/model-v2")
+  await expect(workbench).toContainText("Example")
+  await workbench.getByRole("button", { name: "重新比价" }).click()
+  await capture("favorite-confirm", workbench)
+  await page.getByRole("button", { name: "开始比价" }).click()
+  await expect(
+    workbench.getByRole("button", { name: "重新比价" }),
+  ).toBeEnabled()
+  await capture("favorite-first-absence", workbench)
+  await expect(workbench).toContainText(
+    "此模型在 Model Catalog Account 中没有找到 custom/model-v2 的报价。",
+  )
+  await expect(workbench).not.toContainText("上次刷新未能更新报价")
+  await page.reload()
+  await title.getByRole("button", { name: "我的收藏 1" }).click()
+  await expect(selected).toBeVisible()
+  await expect(workbench).not.toContainText("上次刷新未能更新报价")
+  const view = workbench.getByRole("button", { name: "在模型列表中查看" })
+  await view.click()
+  const search = page.getByRole("textbox", { name: "搜索模型", exact: true })
+  await expect(search).toHaveValue("custom/model-v2")
+  const miss = page.getByText("当前结果中未找到 custom/model-v2。")
+  await expect(miss).toBeVisible()
+  await capture("favorite-miss", miss.locator(".."))
+  await page.getByRole("button", { name: "所有账号", exact: true }).click()
+  await expect(
+    page.getByTestId(MODEL_LIST_TEST_IDS.sourceSelector),
+  ).toContainText("所有账号")
+  await page.getByRole("button", { name: "返回我的收藏" }).click()
+  await expect(selected).toBeVisible()
+  const more = workbench.getByRole("button", { name: "更多", exact: true })
+  await more.click()
+  await expect(page.getByRole("menuitem", { name: "编辑显示名" })).toHaveCount(
+    0,
+  )
+  await expect(page.getByRole("menuitem", { name: "取消收藏" })).toBeVisible()
+  await expect(
+    page.getByRole("menuitem", { name: "按指定来源查看" }),
+  ).toBeVisible()
+  await expect(page.getByRole("menuitem")).toHaveCount(3)
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: page.getByRole("menu"),
+    id: "favorite-actions-menu",
+  })
+  await page.keyboard.press("Escape")
+  const rename = workbench.getByRole("button", { name: "编辑显示名" })
+  await rename.focus()
+  await expect(page.getByRole("tooltip")).toHaveText("编辑显示名")
+  await rename.press("Enter")
+  const edit = workbench.getByLabel("显示名")
+  await edit.press("Escape")
+  await expect(rename).toBeFocused()
+  await rename.click()
+  await edit.fill("改名后")
+  await capture("favorite-edit", workbench)
+  await edit.press("Enter")
+  const renamed = workbench.getByRole("heading", { name: "改名后" })
+  await expect(renamed).toBeVisible()
+  await expect(rename).toBeFocused()
+  await page.setViewportSize({ width: 390, height: 844 })
+  const copy = workbench.getByRole("button", {
+    name: "复制模型 ID（custom/model-v2）",
+  })
+  await copy.hover()
+  const hint = page.getByRole("tooltip").filter({ hasText: "custom/model-v2" })
+  await expect(hint).toBeVisible()
+  expect((await hint.boundingBox())!.y).toBeGreaterThan(
+    (await copy.boundingBox())!.y,
+  )
+  await copy.click()
+  await expect(hint).toBeHidden()
+  await expect(
+    page.getByText("已复制。", { exact: true }).first(),
+  ).toHaveAttribute("aria-live", "polite")
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-copied",
+    "custom/model-v2",
+  )
+  await more.click()
+  await page.getByRole("menuitem", { name: "取消收藏" }).click()
+  await expect(workbench.getByText("还没有收藏模型")).toBeVisible()
+  const undo = page.getByRole("button", { name: "撤销" })
+  await captureVisualViews({
+    page,
+    ready: undo,
+    id: "favorite-undo",
+    extensionDir,
+  })
+  await undo.click()
+  await expect(renamed).toBeVisible()
+  await expect(workbench).toContainText("custom/model-v2")
+  await add.click()
+  const input = dialog.getByRole("textbox", { name: "模型 ID", exact: true })
+  await input.fill("custom/model-v2")
+  await expect(dialog.getByRole("button", { name: "加入收藏" })).toBeDisabled()
+  await input.fill("custom/model-v2,extra-a\nextra-b，extra-a")
+  await expect(dialog.getByRole("status")).toContainText(
+    "可新增 2 项 · 跳过 2 项重复",
+  )
+  const copied = page.getByText("已复制。", { exact: true })
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: dialog,
+    id: "favorite-copy-narrow",
+  })
+  const notice = await copied
+    .first()
+    .evaluateAll((nodes) => nodes[0]?.getBoundingClientRect().bottom)
+  const submit = await dialog
+    .getByRole("button", { name: "加入收藏 (2)" })
+    .boundingBox()
+  if (notice && submit) expect(notice).toBeLessThanOrEqual(submit.y)
+  await page.setViewportSize({ width: 1366, height: 900 })
+  await capture("favorite-paste", dialog)
+  await dialog.getByRole("button", { name: "加入收藏 (2)" }).click()
+  await expect(title.getByRole("button", { name: "我的收藏 3" })).toBeVisible()
+  await add.click()
+  await input.fill("gpt-4")
+  await dialog.getByRole("button", { name: /gpt-4o-mini/ }).click()
+  await expect(input).toHaveValue("gpt-4o-mini")
+  await dialog.getByRole("tab", { name: "从模型列表挑选" }).click()
+  await dialog.getByRole("checkbox", { name: /gpt-4o-mini/ }).click()
+  await dialog.getByRole("checkbox", { name: /claude-3-5-sonnet/ }).click()
+  await capture("favorite-picker", dialog)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await dialog.getByRole("button", { name: "加入收藏 (2)" }).click()
+  await expect(title.getByRole("button", { name: "我的收藏 5" })).toBeVisible()
+  await expect(
+    workbench
+      .getByRole("navigation")
+      .getByRole("button", { name: /gpt-4o[- ]mini/i }),
+  ).toBeInViewport({ ratio: 1 })
+  await captureVisualViews({
+    page,
+    ready: view,
+    id: "favorite-selected-narrow",
+    extensionDir,
+  })
+  await page.setViewportSize({ width: 1366, height: 900 })
+  await view.click()
+  await expect(search).toHaveValue("gpt-4o-mini")
+  await expect(page.getByText("已定位到 gpt-4o-mini")).toBeVisible()
+  await page.getByRole("button", { name: "清空搜索" }).click()
+  await expect(search).toHaveValue("")
+  await title.getByRole("button", { name: "我的收藏 5" }).click()
+  await more.click()
+  await page.getByRole("menuitem", { name: "在所有账号中比价" }).click()
+  await expect(search).toHaveValue("gpt-4o-mini")
 })

@@ -22,6 +22,7 @@ import {
   BATCH_PREFLIGHT_STATUSES,
   summarizeBatchPreflight,
 } from "~/features/ModelList/verification/batchVerificationState"
+import { createFavoriteTestItems } from "~/features/ModelList/workbench/favoriteTestItems"
 import {
   buildAccountKeyResourceRuntimeKey,
   buildAccountRuntimeKeyAccount,
@@ -1129,5 +1130,228 @@ describe("model list batch verification helpers", () => {
         },
       }),
     ).toBeNull()
+  })
+})
+
+describe("favorites before catalog selection", () => {
+  it("requires an explicit account and key for a current shared provider quote", () => {
+    const account = { ...createAccountFixture(), siteType: SITE_TYPES.APIONE }
+    const row = createCalculatedModelItem({
+      source: createAccountSource(account),
+    })
+    expect(
+      createFavoriteTestItems("gpt-4o", [row], undefined, [account]),
+    ).toEqual([])
+  })
+
+  it.each([true, false])(
+    "preserves account identity and discards a stale test quotation time (stale=%s)",
+    (stale) => {
+      const account = createAccountFixture("acct")
+      const row = createCalculatedModelItem({
+        source: createAccountSource(account),
+      })
+      const [current] = createFavoriteTestItems(
+        "gpt-4o",
+        [row],
+        {
+          modelId: "gpt-4o",
+          capturedAt: 123,
+          sources: [
+            { id: "account:acct:", name: "Saved", accountId: "acct", stale },
+          ],
+        },
+        [account],
+      )
+      expect(current?.favorite?.quotedAt).toBe(stale ? undefined : 123)
+      const [saved] = createFavoriteTestItems(
+        "gpt-4o",
+        [],
+        {
+          modelId: "gpt-4o",
+          capturedAt: 123,
+          sources: [
+            { id: "account:acct:", name: "Saved", accountId: "acct", stale },
+          ],
+        },
+        [account],
+      )
+      expect(saved?.favorite?.quotedAt).toBe(stale ? undefined : 123)
+      expect(saved?.sourceIdentity).toMatchObject({
+        kind: MODEL_LIST_SOURCE_IDENTITY_KINDS.ACCOUNT,
+      })
+      expect(saved?.favorite?.chooseFrom).toBeUndefined()
+    },
+  )
+
+  it("does not reinterpret an unknown saved source as an account source", () => {
+    const account = createAccountFixture("acct")
+    expect(
+      createFavoriteTestItems(
+        "gpt-4o",
+        [],
+        {
+          modelId: "gpt-4o",
+          sources: [
+            { id: "unknown:", accountId: "acct", name: "Saved", stale: false },
+          ],
+        },
+        [account],
+      ),
+    ).toEqual([])
+  })
+
+  it("ignores a manual row if its account has since been removed", () => {
+    expect(
+      createFavoriteTestItems(
+        "gpt-4o",
+        [createCalculatedModelItem()],
+        undefined,
+        [],
+      ),
+    ).toEqual([])
+  })
+  it("respects a shared row that explicitly disallows verification", () => {
+    const account = { ...createAccountFixture(), siteType: SITE_TYPES.APIONE }
+    const source = createAccountSource(account)
+    source.capabilities = {
+      ...source.capabilities,
+      supportsBatchCredentialVerification: false,
+    }
+    const row = createCalculatedModelItem({ source })
+    expect(
+      createFavoriteTestItems(
+        "gpt-4o",
+        [row],
+        {
+          modelId: "gpt-4o",
+          sources: [
+            {
+              id: "provider-catalog:" + SITE_TYPES.APIONE + ":",
+              name: "APIONE",
+              stale: false,
+            },
+          ],
+        },
+        [account],
+      ),
+    ).toEqual([])
+  })
+  it("deduplicates duplicate current rows from the same account", () => {
+    const account = createAccountFixture("acct")
+    const row = createCalculatedModelItem({
+      source: createAccountSource(account),
+    })
+
+    expect(
+      createFavoriteTestItems("gpt-4o", [row, row], undefined, [account]),
+    ).toHaveLength(1)
+  })
+  it("keeps a saved key scoped to the same account, even when the key disappears", () => {
+    const account = {
+      ...createAccountFixture("acct"),
+      siteType: SITE_TYPES.SUB2API,
+    }
+    const first = runtimeKeyFromToken({ id: 1 }, account)
+    const chosen = runtimeKeyFromToken({ id: 2 }, account)
+    const targets = createFavoriteTestItems(
+      "terra",
+      [],
+      {
+        modelId: "terra",
+        capturedAt: 123,
+        sources: [
+          {
+            id: "acct:default",
+            accountId: "acct",
+            name: "Plaza",
+            stale: false,
+            group: "default",
+          },
+          {
+            id: `acct:runtime-key:${chosen.id}:default`,
+            accountId: "acct",
+            name: "Old name",
+            stale: false,
+            group: "default",
+          },
+        ],
+      },
+      [account],
+    )
+    expect(targets).toHaveLength(1)
+    const target = atIndex(targets, 0)
+    expect(
+      selectBatchVerifyRuntimeKeys([first, chosen], target).defaultRuntimeKey,
+    ).toBe(chosen)
+    expect(
+      selectBatchVerifyRuntimeKeys([first], target).defaultRuntimeKey,
+    ).toBeNull()
+    expect(target.favorite).toMatchObject({ group: "default", quotedAt: 123 })
+  })
+  it.each([
+    {
+      label: "a legacy token identity",
+      account: createAccountFixture("acct"),
+      id: "acct:token:53",
+      identity: {
+        kind: MODEL_LIST_SOURCE_IDENTITY_KINDS.ACCOUNT_TOKEN,
+        id: "acct:token:53",
+        tokenId: 53,
+      },
+    },
+    {
+      label: "a personalized catalog identity",
+      account: {
+        ...createAccountFixture("acct"),
+        siteType: SITE_TYPES.APIONE,
+      },
+      id: "personalized-catalog:acct",
+      identity: {
+        kind: MODEL_LIST_SOURCE_IDENTITY_KINDS.PERSONALIZED_CATALOG,
+        id: "personalized-catalog:acct",
+        accountId: "acct",
+      },
+    },
+  ])("restores $label from a saved quote", ({ account, id, identity }) => {
+    const [target] = createFavoriteTestItems(
+      "terra",
+      [],
+      {
+        modelId: "terra",
+        capturedAt: 123,
+        sources: [
+          { id, accountId: account.id, name: "Saved source", stale: false },
+        ],
+      },
+      [account],
+    )
+
+    expect(target).toMatchObject({
+      sourceIdentity: identity,
+      favorite: { quotedAt: 123 },
+    })
+  })
+  it("does not use names, deleted accounts, or a catalog-only route as identity", () => {
+    const account = {
+      ...createAccountFixture(),
+      siteType: SITE_TYPES.RIGHT_CODE,
+    }
+    expect(
+      createFavoriteTestItems(
+        "terra",
+        [],
+        {
+          modelId: "terra",
+          sources: [undefined, "deleted", account.id].map((accountId) => ({
+            id: (accountId ?? "legacy") + ":",
+            name: account.name,
+            accountId,
+            stale: false,
+          })),
+        },
+        [account],
+      ),
+    ).toEqual([])
   })
 })

@@ -20,6 +20,15 @@ import { isRecord } from "~/utils/core/object"
 
 import { getCubenceGroupDisplayName } from "./groupPresentation"
 
+const catalogActionPolicy = {
+  supportsGroupFiltering: true,
+  supportsAccountSummary: true,
+  supportsTokenCompatibility: true,
+  supportsCredentialVerification: true,
+  supportsBatchCredentialVerification: false,
+  supportsCliVerification: true,
+} as const
+
 const rate = (value: unknown): number | undefined =>
   typeof value === "number" && Number.isFinite(value) && value >= 0
     ? value
@@ -150,14 +159,7 @@ export function buildCubenceCatalog(
       kind: "user-scoped",
       provider: SITE_TYPES.CUBENCE,
       supportsPricing: true,
-      actionPolicy: {
-        supportsGroupFiltering: true,
-        supportsAccountSummary: true,
-        supportsTokenCompatibility: true,
-        supportsCredentialVerification: true,
-        supportsBatchCredentialVerification: false,
-        supportsCliVerification: true,
-      },
+      actionPolicy: catalogActionPolicy,
     },
   }
 }
@@ -174,6 +176,7 @@ async function loadCatalog(request: ApiServiceRequest) {
 }
 
 export const cubenceModelPricing: ModelPricingCapability = {
+  actionPolicy: catalogActionPolicy,
   cacheVersion: "group-multiplier-plan-v1",
   runtimeKeyFallback: "account-pricing",
   fetchPricing: loadCatalog,

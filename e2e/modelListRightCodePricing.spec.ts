@@ -1,13 +1,14 @@
 import { SITE_TYPES } from "~/constants/siteType"
 import { MODEL_LIST_TEST_IDS } from "~/features/ModelList/testIds"
+import { MODEL_METADATA_URL } from "~/services/models/modelMetadata/constants"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
+import { openFavoriteSources } from "~~/e2e/fixtures/modelListFavorites"
 import { verifyAccountModelCatalogUsage } from "~~/e2e/scenarios/accountUsage"
 import {
   createStoredAccount,
   forceExtensionLanguage,
   installExtensionPageGuards,
   seedStoredAccounts,
-  stubLlmMetadataIndex,
 } from "~~/e2e/utils/commonUserFlows"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
 import {
@@ -25,12 +26,14 @@ test("preserves RightCode channel offers and distinguishes missing from zero req
   extensionDir,
 }) => {
   installExtensionPageGuards(page)
-  await stubLlmMetadataIndex(context)
+  const model = "channel-choice"
+  await context.route(MODEL_METADATA_URL, (route) =>
+    route.fulfill({ json: { models: [{ id: model }] } }),
+  )
   await forceExtensionLanguage(page, "en")
   await page.setViewportSize({ width: 1280, height: 1000 })
   await page.emulateMedia({ reducedMotion: "reduce" })
   const baseUrl = "https://rightcode.example.com"
-  const model = "channel-choice"
   const cachedModel = (id: number, input: number, output: number) => ({
     model_id: id,
     name: "cache-choice",
@@ -414,4 +417,29 @@ test("preserves RightCode channel offers and distinguishes missing from zero req
     ready: panel,
     id: "rightcode-free-request",
   })
+  const freeCard = page.locator('[data-slot="card"]').filter({
+    has: page.getByRole("heading", { name: "free-call", exact: true }),
+  })
+  await freeCard.getByRole("button", { name: "Add to favorites" }).click()
+  await page.getByRole("button", { name: /Favorite models/ }).click()
+  const workbench = page.getByRole("region", { name: "Favorite models" })
+  await expect(
+    workbench.getByRole("button", { name: "Test model" }),
+  ).toBeDisabled()
+  await expect(
+    workbench.getByText("None of the loaded sources can test this model."),
+  ).toBeVisible()
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: workbench.getByRole("region", { name: "Offers" }),
+    captureTarget: workbench,
+    id: "favorite-test-unavailable",
+  })
+  await openFavoriteSources(workbench)
+  await workbench.getByRole("combobox", { name: "Select Source" }).click()
+  await expect(workbench).toBeVisible()
+  await expect(
+    page.getByTestId(MODEL_LIST_TEST_IDS.sourceSelector),
+  ).toHaveAttribute("aria-expanded", "true")
 })

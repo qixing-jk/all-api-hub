@@ -1,0 +1,20 @@
+/* Keep the normal centered dialog as a fallback on browsers without :has(). */
+@media (max-width: 39.999rem) {
+  [data-slot="modal-content"]:has(.add-favorite-dialog) {
+    top: auto;
+    bottom: 0;
+    max-width: none;
+    translate: -50% 0;
+  }
+
+  [data-slot="modal-positioner"]:has(> .add-favorite-dialog) {
+    padding: 0;
+  }
+
+  [data-slot="modal-panel"].add-favorite-dialog {
+    max-width: none;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}

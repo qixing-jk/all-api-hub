@@ -5,6 +5,7 @@ import { SITE_TYPES } from "~/constants/siteType"
 import { openAccountLoginSettings } from "~/features/AccountManagement/credentialRecovery/accountLoginSettings"
 import {
   createAccountSource,
+  createAllAccountsSource,
   createProfileSource,
 } from "~/features/ModelList/catalog/modelManagementSources"
 import { StatusIndicator } from "~/features/ModelList/presentation/StatusIndicator"
@@ -45,6 +46,27 @@ const ACCOUNT = {
 } as const
 
 describe("StatusIndicator", () => {
+  it("explains when the all-account selection has no supported catalog", async () => {
+    render(
+      <StatusIndicator
+        selectedSource={createAllAccountsSource()}
+        isLoading={false}
+        dataFormatError={false}
+        loadErrorMessage={null}
+        loadPricingData={vi.fn()}
+        currentAccount={undefined}
+        accountFallback={null}
+        unsupportedSource
+      />,
+    )
+    expect(
+      await screen.findByText("modelList:status.unsupportedSourceTitle"),
+    ).toBeVisible()
+    expect(
+      screen.queryByRole("button", { name: "modelList:status.retryLoad" }),
+    ).not.toBeInTheDocument()
+  })
+
   it("explains an expired login and links to the account site's login page", async () => {
     render(
       <StatusIndicator

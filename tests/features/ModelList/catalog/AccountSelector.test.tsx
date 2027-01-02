@@ -38,13 +38,7 @@ describe("AccountSelector", () => {
           {
             id: "profile-1",
             name: "Reusable Key",
-            apiType: "openai-compatible",
             baseUrl: "https://profile.example.com/v1",
-            apiKey: "sk-secret",
-            tagIds: [],
-            notes: "",
-            createdAt: 1,
-            updatedAt: 1,
           },
         ]}
       />,
@@ -70,13 +64,7 @@ describe("AccountSelector", () => {
           {
             id: "profile-bad-url",
             name: "Broken Endpoint",
-            apiType: "openai-compatible",
             baseUrl: "not-a-valid-url",
-            apiKey: "sk-secret",
-            tagIds: [],
-            notes: "",
-            createdAt: 1,
-            updatedAt: 1,
           },
         ]}
       />,
@@ -104,13 +92,7 @@ describe("AccountSelector", () => {
           {
             id: "profile-1",
             name: "Reusable Key",
-            apiType: "openai-compatible",
             baseUrl: "https://profile.example.com/v1",
-            apiKey: "sk-secret",
-            tagIds: [],
-            notes: "",
-            createdAt: 1,
-            updatedAt: 1,
           },
         ]}
       />,
@@ -254,13 +236,7 @@ describe("AccountSelector", () => {
           {
             id: "profile-1",
             name: "Private Profile",
-            apiType: "openai-compatible",
             baseUrl: "https://profile.example.com/v1",
-            apiKey: "sk-secret",
-            tagIds: [],
-            notes: "",
-            createdAt: 1,
-            updatedAt: 1,
           },
         ]}
       />,

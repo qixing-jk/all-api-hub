@@ -43,7 +43,20 @@ export function useModelData(params: UseModelDataProps): UseModelDataReturn {
   )
   useCancelUnobservedModelQueries()
 
-  if (isAllAccounts) return allAccountsResult
-  if (isProfileSource) return profileResult
-  return singleAccountResult
+  const result = isAllAccounts
+    ? allAccountsResult
+    : isProfileSource
+      ? profileResult
+      : singleAccountResult
+
+  return {
+    ...result,
+    refreshAllAccountsPricingData: allAccountsResult.loadPricingData,
+    canLoadAllAccounts: allAccountsResult.canLoadAllAccounts,
+    hasAdditionalVerificationCatalog:
+      allAccountsResult.hasAdditionalVerificationCatalog,
+    refreshAccountCount: allAccountsResult.refreshAccountCount,
+    refreshModelPricingData: allAccountsResult.refreshModelPricingData,
+    refreshPricingContexts: allAccountsResult.refreshPricingContexts,
+  }
 }

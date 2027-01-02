@@ -23,6 +23,15 @@ import { createModelListCatalogModel } from "~/services/modelList/pricingRespons
 
 import { applySub2ApiStationPrice } from "./stationPricing"
 
+const catalogActionPolicy = {
+  supportsGroupFiltering: true,
+  supportsAccountSummary: true,
+  supportsTokenCompatibility: true,
+  supportsCredentialVerification: true,
+  supportsBatchCredentialVerification: false,
+  supportsCliVerification: true,
+} as const
+
 const rate = z.number().nonnegative().nullish()
 const plazaSchema = z.object({
   groups: z.array(
@@ -38,6 +47,7 @@ const plazaSchema = z.object({
 
 /** Plaza membership describes visible groups, independently of key ownership. */
 export const sub2ApiPlazaPricing: ModelPricingCapability = {
+  actionPolicy: catalogActionPolicy,
   cacheVersion: "plaza-1",
   runtimeKeyFallback: MODEL_PRICING_RUNTIME_KEY_FALLBACKS.MODEL_CATALOG,
   async fetchPricing(request) {
@@ -116,14 +126,7 @@ export function createSub2ApiPlazaCatalog(
       kind: MODEL_LIST_SOURCE_KINDS.USER_SCOPED,
       provider: SITE_TYPES.SUB2API,
       supportsPricing: true,
-      actionPolicy: {
-        supportsGroupFiltering: true,
-        supportsAccountSummary: true,
-        supportsTokenCompatibility: true,
-        supportsCredentialVerification: true,
-        supportsBatchCredentialVerification: false,
-        supportsCliVerification: true,
-      },
+      actionPolicy: catalogActionPolicy,
     },
   }
 }

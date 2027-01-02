@@ -19,9 +19,16 @@ export type PersonalizedProviderModelCatalogCapability = {
   fetchPricing(
     request: PersonalizedProviderModelCatalogRequest,
   ): Promise<ProviderModelCatalogPricingResponse>
+  /** Fetches one exact personalized model without loading unrelated catalog rows. */
+  fetchPricingForModel?(
+    request: PersonalizedProviderModelCatalogRequest,
+    modelId: string,
+  ): Promise<ProviderModelCatalogPricingResponse>
 }
 
 export type ProviderModelCatalogCapability = {
+  /** Fixed catalog policy known before loading. Dynamic policies stay on the response. */
+  actionPolicy?: ModelListSourceActionPolicy
   source: {
     id: string
     provider: AccountSiteType
@@ -31,6 +38,11 @@ export type ProviderModelCatalogCapability = {
   }
   fetchPricing(
     request: ProviderModelCatalogRequest,
+  ): Promise<ProviderModelCatalogPricingResponse>
+  /** Fetches one exact provider model without loading unrelated catalog rows. */
+  fetchPricingForModel?(
+    request: ProviderModelCatalogRequest,
+    modelId: string,
   ): Promise<ProviderModelCatalogPricingResponse>
   personalized?: PersonalizedProviderModelCatalogCapability
   /** Applied to account-bound views after reading the shared catalog snapshot. */

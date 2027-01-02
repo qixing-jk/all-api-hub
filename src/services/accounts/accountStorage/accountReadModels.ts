@@ -41,7 +41,8 @@ class AccountReadModels {
   }
 
   async getAccountOverviewSnapshot(): Promise<AccountOverviewSnapshot> {
-    const accounts = await accountQueries.getAllAccounts()
+    // A failed reread must not replace an existing overview with an empty one.
+    const accounts = await accountQueries.getAllAccountsOrThrow()
     return projectOverview({ accounts })
   }
 

@@ -28,6 +28,13 @@ import {
 import { MODEL_VENDOR_EVIDENCE_KINDS } from "~/services/models/modelDescriptor"
 import { isRecord } from "~/utils/core/object"
 
+const catalogActionPolicy = {
+  ...createAccountBoundCatalogActionPolicy({
+    hasAccountContext: false,
+  }),
+  supportsGroupFiltering: true,
+} as const
+
 const priceUrl = `${GPTGOD_WEB_ORIGIN}/token/price`
 const asset = { kind: "quota", ...GPTGOD_CREDIT_ASSET } as const
 type Catalog = Awaited<ReturnType<typeof fetchGptGodPublicCatalog>>
@@ -182,6 +189,7 @@ function modelOffers(groups: ReturnType<typeof indexGroups>, id: string) {
 
 /** Public group prices are reference schedules and do not establish account or key access. */
 export const gptGodProviderModelCatalog: ProviderModelCatalogCapability = {
+  actionPolicy: catalogActionPolicy,
   source: {
     id: "gptgod-public-models-v8",
     provider: SITE_TYPES.GPTGOD,
@@ -263,12 +271,7 @@ export function createGptGodCatalog({
       pricingKind: MODEL_LIST_PRICING_KINDS.Quota,
       supportsPricing: true,
       supportsRuntimeModelList: false,
-      actionPolicy: {
-        ...createAccountBoundCatalogActionPolicy({
-          hasAccountContext: false,
-        }),
-        supportsGroupFiltering: true,
-      },
+      actionPolicy: catalogActionPolicy,
     },
   }
 }

@@ -5,6 +5,7 @@ import {
   ACCOUNT_SITE_MODEL_LIST_DISPLAY_CAPABILITY_SOURCES,
   ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES,
 } from "~/services/accounts/accountSiteProfile/contracts"
+import { buildDisplaySiteData } from "~~/tests/test-utils/factories"
 
 const { getAccountSiteModelListProfileMock, getSiteTypeCapabilitiesMock } =
   vi.hoisted(() => ({
@@ -64,6 +65,26 @@ describe("resolveModelListAccountSourceReadiness route fallbacks", () => {
       statusScope: ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Account,
       displayCapabilitiesSource:
         ACCOUNT_SITE_MODEL_LIST_DISPLAY_CAPABILITY_SOURCES.Response,
+    })
+  })
+
+  it("rejects aggregate verification for an unsupported route", async () => {
+    const {
+      MODEL_LIST_ACCOUNT_SOURCE_ROUTES,
+      getModelListAccountSourceAvailability,
+      resolveModelListAccountSourceReadiness,
+    } = await import("~/services/modelList/accountSources/readiness")
+    const account = buildDisplaySiteData({ siteType: SITE_TYPES.NEW_API })
+    const readiness = resolveModelListAccountSourceReadiness({
+      ...account,
+    })
+
+    expect(readiness.route).toBe(MODEL_LIST_ACCOUNT_SOURCE_ROUTES.Unsupported)
+    expect(
+      getModelListAccountSourceAvailability(account, readiness),
+    ).toMatchObject({
+      canLoadCatalog: false,
+      canOfferAggregateVerification: false,
     })
   })
 

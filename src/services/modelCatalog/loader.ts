@@ -15,6 +15,8 @@ import { API_ERROR_CODES } from "~/services/apiTransport/errors"
 import type { ApiTransportRequest } from "~/services/apiTransport/type"
 import { MODEL_GROUP_ACCESS_EVIDENCE_KINDS } from "~/services/modelCatalog/snapshot"
 import {
+  getModelListAccountSourceAvailability,
+  hasPersonalizedModelCatalogCredential,
   loadAccountRuntimeKeyFallbackPricingResponse,
   MODEL_LIST_ACCOUNT_SOURCE_ROUTES,
   resolveModelListAccountSourceReadiness,
@@ -35,7 +37,11 @@ import {
   modelListReadExecution,
 } from "./accountRequest"
 import { hasValidCatalogFacts } from "./admission"
-import { createInvalidFormatError, MODEL_LIST_DATA_ERROR_CODES } from "./errors"
+import {
+  createInvalidFormatError,
+  getModelDataErrorCode,
+  MODEL_LIST_DATA_ERROR_CODES,
+} from "./errors"
 import type { ModelCatalogSnapshot } from "./snapshot"
 import {
   createAccountModelListSourceIdentity,
@@ -81,6 +87,194 @@ export async function loadAccountModelCatalog(params: {
   return { pricing, cacheHit: false }
 }
 
+type CatalogModelSelection = {
+  modelId: string
+  identity?: (modelId: string) => string
+}
+
+/** Aliases of one model can carry distinct prices or billing units. */
+function selectCatalogModel(
+  pricing: ModelCatalogSnapshot,
+  params: CatalogModelSelection,
+): ModelCatalogSnapshot | undefined {
+  const identify = params.identity ?? ((modelId: string) => modelId)
+  const identity = identify(params.modelId)
+  const data = pricing.data.filter(
+    (candidate) => identify(candidate.model_name) === identity,
+  )
+  if (!data.length) return undefined
+  return { ...pricing, data }
+}
+
+/** Loads one model identity without reading or writing a whole-catalog snapshot. */
+export async function loadAccountModelCatalogForModel(
+  params: CatalogModelSelection & {
+    account: DisplaySiteData
+    capability: ModelPricingCapability
+    abortSignal?: AbortSignal
+  },
+): Promise<ModelCatalogSnapshot | undefined> {
+  throwIfCatalogLoadAborted(params.abortSignal)
+  const request = createAccountModelPricingRequest(
+    params.account,
+    params.abortSignal,
+  )
+  const pricing = params.capability.fetchPricingForModel
+    ? await params.capability.fetchPricingForModel(request, params.modelId)
+    : await params.capability.fetchPricing(request)
+  throwIfCatalogLoadAborted(params.abortSignal)
+  if (!hasValidCatalogFacts(pricing)) throw createInvalidFormatError()
+  return selectCatalogModel(pricing, params)
+}
+
+/** Loads one model from an account's native pricing or provider catalog route. */
+export async function loadAccountCatalogModelSource(
+  params: CatalogModelSelection & {
+    account: DisplaySiteData
+    abortSignal?: AbortSignal
+  },
+): Promise<AccountPricingQueryResult> {
+  throwIfCatalogLoadAborted(params.abortSignal)
+  const readiness = resolveModelListAccountSourceReadiness(params.account)
+
+  if (readiness.route === MODEL_LIST_ACCOUNT_SOURCE_ROUTES.DirectPricing) {
+    const pricing = await loadAccountModelCatalogForModel({
+      account: params.account,
+      capability: readiness.modelPricing,
+      modelId: params.modelId,
+      identity: params.identity,
+      abortSignal: params.abortSignal,
+    })
+    if (!pricing) {
+      return {
+        contexts: [],
+        notFoundSourceIds: [params.account.id],
+      }
+    }
+    return {
+      contexts: [
+        {
+          account: params.account,
+          pricing,
+          sourceIdentity: createAccountModelListSourceIdentity(
+            params.account.id,
+          ),
+        },
+      ],
+    }
+  }
+
+  if (
+    readiness.route ===
+    MODEL_LIST_ACCOUNT_SOURCE_ROUTES.TokenScopedRuntimeCatalog
+  ) {
+    const { contexts, failures, notFoundSourceIds } =
+      await collectRuntimeKeyCatalogs(
+        params.account,
+        params.abortSignal,
+        params,
+      )
+    return modelSourceResult(contexts, failures, notFoundSourceIds)
+  }
+
+  if (readiness.route !== MODEL_LIST_ACCOUNT_SOURCE_ROUTES.ProviderCatalog) {
+    throw createUnsupportedModelPricingError()
+  }
+
+  return loadProviderCatalogModel(params, readiness.providerModelCatalog)
+}
+
+type ModelSourceFailure = { sourceId: string; error: unknown }
+
+/** Preserve the attempted identities even when no quote survived selection. */
+function modelSourceResult(
+  contexts: AccountPricingContext[],
+  failures: ModelSourceFailure[],
+  notFoundSourceIds: string[] = [],
+): AccountPricingQueryResult {
+  if (!failures.length && !notFoundSourceIds.length) return { contexts }
+  return {
+    contexts,
+    ...(failures.length
+      ? {
+          partialFailureCount: failures.length,
+          partialFailureErrors: failures.map(({ error }) => error),
+          failedSourceIds: failures.map(({ sourceId }) => sourceId),
+        }
+      : {}),
+    ...(notFoundSourceIds.length ? { notFoundSourceIds } : {}),
+  }
+}
+
+/** Only a rejected personalized request triggers a public fallback. */
+async function loadProviderCatalogModel(
+  params: CatalogModelSelection & {
+    account: DisplaySiteData
+    abortSignal?: AbortSignal
+  },
+  capability: ProviderModelCatalogCapability,
+): Promise<AccountPricingQueryResult> {
+  const { personalized, source } = capability
+  const failures: ModelSourceFailure[] = []
+  const publicIdentity = createProviderCatalogModelListSourceIdentity({
+    sourceId: source.id,
+    provider: source.provider,
+    providerName: source.displayName,
+  })
+  const loadProvider = async () => {
+    if (personalized && params.account.token.trim()) {
+      const sourceIdentity = createPersonalizedCatalogModelListSourceIdentity(
+        params.account.id,
+      )
+      sourceId = sourceIdentity.id
+      const request = {
+        accountId: params.account.id,
+        userId: params.account.userId,
+        credential: params.account.token,
+        abortSignal: params.abortSignal,
+      }
+      try {
+        const pricing = personalized.fetchPricingForModel
+          ? await personalized.fetchPricingForModel(request, params.modelId)
+          : await personalized.fetchPricing(request)
+        return { pricing, sourceIdentity }
+      } catch (error) {
+        if (isAbortError(error, params.abortSignal)) throw error
+        failures.push({ sourceId: sourceIdentity.id, error })
+      }
+    }
+
+    sourceId = publicIdentity.id
+    const request = { abortSignal: params.abortSignal }
+    const pricing = capability.fetchPricingForModel
+      ? await capability.fetchPricingForModel(request, params.modelId)
+      : await capability.fetchPricing(request)
+    return { pricing, sourceIdentity: publicIdentity }
+  }
+
+  // A public request can reject before returning a response. Once a request
+  // resolves, validation and model selection belong to that response alone.
+  let sourceId = publicIdentity.id
+  try {
+    const { pricing, sourceIdentity } = await loadProvider()
+    sourceId = sourceIdentity.id
+    throwIfCatalogLoadAborted(params.abortSignal)
+    if (!isValidProviderModelCatalogPricing(pricing, source.provider)) {
+      throw createInvalidFormatError()
+    }
+    const selected = selectCatalogModel(pricing, params)
+    if (!selected) return modelSourceResult([], failures, [sourceIdentity.id])
+    return modelSourceResult(
+      [{ account: params.account, pricing: selected, sourceIdentity }],
+      failures,
+    )
+  } catch (error) {
+    if (isAbortError(error, params.abortSignal)) throw error
+    failures.push({ sourceId, error })
+    return modelSourceResult([], failures)
+  }
+}
+
 export interface AccountPricingContext {
   account: DisplaySiteData
   pricing: ModelCatalogSnapshot
@@ -91,11 +285,8 @@ interface AccountPricingQueryResult {
   contexts: AccountPricingContext[]
   partialFailureCount?: number
   partialFailureErrors?: unknown[]
-}
-
-interface SettledContextResult {
-  context?: AccountPricingContext
-  error?: unknown
+  failedSourceIds?: string[]
+  notFoundSourceIds?: string[]
 }
 
 const MODEL_PRICING_UNSUPPORTED_ERROR = "model_pricing_unsupported"
@@ -286,7 +477,7 @@ async function loadPersonalizedProviderModelCatalogPricing(params: {
   account: DisplaySiteData
   abortSignal?: AbortSignal
 }): Promise<PersonalizedProviderModelCatalogLoadResult> {
-  if (!params.account.token.trim()) {
+  if (!hasPersonalizedModelCatalogCredential(params.account)) {
     return loadSharedProviderModelCatalogFallback({
       loadScope: params.loadScope,
       capability: params.capability,
@@ -403,6 +594,18 @@ async function mapWithConcurrency<T, R>(
   return results
 }
 
+/** Use the same source ID for a key's quotes and its failed requests. */
+function runtimeKeySourceIdentity(
+  account: DisplaySiteData,
+  runtimeKey: AccountRuntimeKey,
+) {
+  return createAccountRuntimeKeyModelListSourceIdentity({
+    accountId: account.id,
+    runtimeKeyId: runtimeKey.id,
+    runtimeKeyName: runtimeKey.label,
+  })
+}
+
 /** Load a selected runtime key and bind its identity before returning any rows. */
 export async function loadRuntimeKeyCatalogSource(params: {
   account: DisplaySiteData
@@ -414,23 +617,63 @@ export async function loadRuntimeKeyCatalogSource(params: {
   return {
     account: params.account,
     pricing,
-    sourceIdentity: createAccountRuntimeKeyModelListSourceIdentity({
-      accountId: params.account.id,
-      runtimeKeyId: params.runtimeKey.id,
-      runtimeKeyName: params.runtimeKey.label,
-    }),
+    sourceIdentity: runtimeKeySourceIdentity(params.account, params.runtimeKey),
   }
 }
 
-/** Collect independent key failures while preserving account cancellation. */
-async function loadRuntimeKeyScopedCatalogPricingContext(
-  params: Parameters<typeof loadRuntimeKeyCatalogSource>[0],
-): Promise<SettledContextResult> {
-  try {
-    return { context: await loadRuntimeKeyCatalogSource(params) }
-  } catch (error) {
-    if (isAbortError(error, params.abortSignal)) throw error
-    return { error }
+/** Preserve key order and cancellation. Each caller owns its all-failed policy. */
+async function collectRuntimeKeyCatalogs(
+  account: DisplaySiteData,
+  abortSignal?: AbortSignal,
+  selection?: CatalogModelSelection,
+) {
+  const runtimeKeys = await loadAccountCatalogRuntimeKeys(account, abortSignal)
+  throwIfCatalogLoadAborted(abortSignal)
+  const results = await mapWithConcurrency(
+    runtimeKeys,
+    RUNTIME_KEY_SCOPED_CATALOG_CONCURRENCY,
+    async (runtimeKey) => {
+      try {
+        const context = await loadRuntimeKeyCatalogSource({
+          account,
+          runtimeKey,
+          abortSignal,
+        })
+        const pricing = selection
+          ? selectCatalogModel(context.pricing, selection)
+          : context.pricing
+        if (selection && !pricing) {
+          return {
+            notFoundSourceId:
+              context.sourceIdentity?.id ??
+              runtimeKeySourceIdentity(account, runtimeKey).id,
+          }
+        }
+        return {
+          context: selection ? { ...context, pricing: pricing! } : context,
+        }
+      } catch (error) {
+        if (isAbortError(error, abortSignal)) throw error
+        return {
+          failure: {
+            error,
+            sourceId: runtimeKeySourceIdentity(account, runtimeKey).id,
+          },
+        }
+      }
+    },
+    abortSignal,
+  )
+  return {
+    contexts: results.flatMap((result) =>
+      result.context ? [result.context] : [],
+    ),
+    failures: results.flatMap(({ failure }) =>
+      failure?.error ? [failure] : [],
+    ),
+    notFoundSourceIds: results.flatMap(({ notFoundSourceId }) =>
+      notFoundSourceId ? [notFoundSourceId] : [],
+    ),
   }
 }
 
@@ -440,48 +683,25 @@ async function fetchRuntimeKeyScopedCatalogPricingContexts(
   abortSignal?: AbortSignal,
 ): Promise<AccountPricingQueryResult> {
   throwIfCatalogLoadAborted(abortSignal)
-
-  const runtimeKeys = await loadAccountCatalogRuntimeKeys(account, abortSignal)
-  throwIfCatalogLoadAborted(abortSignal)
-  if (runtimeKeys.length === 0) {
-    throw createUnsupportedModelPricingError()
-  }
-
-  const settledResults = await mapWithConcurrency(
-    runtimeKeys,
-    RUNTIME_KEY_SCOPED_CATALOG_CONCURRENCY,
-    (runtimeKey) =>
-      loadRuntimeKeyScopedCatalogPricingContext({
-        account,
-        runtimeKey,
-        abortSignal,
-      }),
+  const { contexts, failures } = await collectRuntimeKeyCatalogs(
+    account,
     abortSignal,
   )
-  const contexts = settledResults.flatMap((result) =>
-    result.context ? [result.context] : [],
-  )
-  const errors = settledResults.flatMap((result) =>
-    result.error ? [result.error] : [],
-  )
+  const errors = failures.map((failure) => failure.error)
 
   if (contexts.length === 0) {
-    const invalidFormatErrors = errors.filter((error) => {
-      const typedError = error as { code?: string } | null | undefined
-      return typedError?.code === MODEL_LIST_DATA_ERROR_CODES.INVALID_FORMAT
-    })
-    if (
-      invalidFormatErrors.length > 0 &&
-      invalidFormatErrors.length === errors.length
-    ) {
-      throw invalidFormatErrors[0]
+    if (errors.length === 0) {
+      const code = MODEL_LIST_DATA_ERROR_CODES.NO_AVAILABLE_KEYS
+      throw Object.assign(new Error(code), { code })
     }
-
-    const nonInvalidFormatError = errors.find((error) => {
-      const typedError = error as { code?: string } | null | undefined
-      return typedError?.code !== MODEL_LIST_DATA_ERROR_CODES.INVALID_FORMAT
-    })
-    throw nonInvalidFormatError ?? createUnsupportedModelPricingError()
+    // Prefer a request failure, preserving the first parse error otherwise.
+    throw (
+      errors.find(
+        (error) =>
+          getModelDataErrorCode(error) !==
+          MODEL_LIST_DATA_ERROR_CODES.INVALID_FORMAT,
+      ) ?? errors[0]
+    )
   }
 
   return {
@@ -601,6 +821,7 @@ export interface AllAccountsModelLoadTarget {
   accounts: DisplaySiteData[]
   account: DisplaySiteData
   readiness: ModelListAccountSourceReadiness
+  availability: ReturnType<typeof getModelListAccountSourceAvailability>
 }
 
 /** Collapses provider-wide catalogs while retaining each affected account. */
@@ -628,6 +849,7 @@ export function createAllAccountsModelLoadTargets(
       accounts: [account],
       account,
       readiness,
+      availability: getModelListAccountSourceAvailability(account, readiness),
     })
   }
 
