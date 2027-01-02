@@ -196,6 +196,19 @@ function normalizeSnapshot(value: unknown): FavoriteModelSnapshot | undefined {
     Number.isFinite(snapshot.notFoundAt)
       ? { notFoundAt: snapshot.notFoundAt }
       : {}),
+    ...(snapshot.notFoundSourceTimestamps &&
+    typeof snapshot.notFoundSourceTimestamps === "object"
+      ? {
+          notFoundSourceTimestamps: Object.fromEntries(
+            Object.entries(snapshot.notFoundSourceTimestamps).filter(
+              ([key, time]) =>
+                key.length > 0 &&
+                typeof time === "number" &&
+                Number.isFinite(time),
+            ),
+          ),
+        }
+      : {}),
     ...(typeof snapshot.refreshFailedAt === "number"
       ? { refreshFailedAt: snapshot.refreshFailedAt }
       : {}),
@@ -429,7 +442,9 @@ export const modelListWorkbench = {
         JSON.stringify(previous.scenario) === JSON.stringify(next.scenario) &&
         previous.capturedAt === next.capturedAt &&
         previous.refreshFailedAt === next.refreshFailedAt &&
-        previous.notFoundAt === next.notFoundAt
+        previous.notFoundAt === next.notFoundAt &&
+        JSON.stringify(previous.notFoundSourceTimestamps) ===
+          JSON.stringify(next.notFoundSourceTimestamps)
       )
         return current
       return {

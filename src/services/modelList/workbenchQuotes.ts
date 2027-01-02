@@ -49,6 +49,8 @@ export interface FavoriteModelSnapshot {
   missingSourceIds?: string[]
   /** Time of the last complete refresh that confirmed the model is absent. */
   notFoundAt?: number
+  /** Per-source absence times, preventing older catalog observations from restoring quotes. */
+  notFoundSourceTimestamps?: Record<string, number>
 }
 
 export interface WorkbenchRefreshResult {
@@ -264,6 +266,11 @@ export function mergeCatalogQuotes(
     )
     const previous = bySource.get(key)
     if (saved?.notFoundAt !== undefined && time <= saved.notFoundAt) continue
+    if (
+      saved?.notFoundSourceTimestamps?.[key] !== undefined &&
+      time <= saved.notFoundSourceTimestamps[key]
+    )
+      continue
     // A partial failure also timestamps the successful sources. Only these
     // sources may reprice that same observation without a newer catalog.
     if (saved?.refreshFailedAt !== undefined) {
@@ -296,6 +303,8 @@ export function mergeCatalogQuotes(
   const missingSourceIds = saved?.missingSourceIds?.filter(
     (id) => !accepted.has(id),
   )
+  const notFoundSourceTimestamps = { ...saved?.notFoundSourceTimestamps }
+  for (const key of accepted) delete notFoundSourceTimestamps[key]
   const scenario = current[0]?.scenario
   const { sources, preferred } = selectGroupQuotes(
     Array.from(bySource.values()).flat(),
@@ -309,6 +318,9 @@ export function mergeCatalogQuotes(
     lowestPrice: getLowestComparablePrice(sources, scenario, preferred),
     missingSourceIds: missingSourceIds?.length ? missingSourceIds : undefined,
     notFoundAt: undefined,
+    notFoundSourceTimestamps: Object.keys(notFoundSourceTimestamps).length
+      ? notFoundSourceTimestamps
+      : undefined,
     refreshFailedAt:
       missingSourceIds?.length || sources.some(isFailedQuote)
         ? saved?.refreshFailedAt
@@ -360,10 +372,25 @@ export function mergeRefreshedQuotes(
     return !notFound.has(source.id) && !notFound.has(key)
   })
   const previousMinimum = findRetainedMinimum(previous.sources, previous)
-  const retainedLowestPrice =
-    previousMinimum && !remainingPreviousSources.includes(previousMinimum)
+  const lowestStillRepresented = previous.lowestPrice
+    ? remainingPreviousSources.some(
+        (row) =>
+          row.price &&
+          row.price.amount === previous.lowestPrice?.amount &&
+          samePriceDomain(row.price, previous.lowestPrice) &&
+          matchesScenario(row, previous.scenario),
+      )
+    : false
+  const retainedLowestPrice = !lowestStillRepresented
+    ? undefined
+    : previousMinimum && !remainingPreviousSources.includes(previousMinimum)
       ? findRetainedMinimum(remainingPreviousSources, previous)?.price
       : previous.lowestPrice
+  const notFoundSourceTimestamps = { ...previous.notFoundSourceTimestamps }
+  for (const id of notFound) {
+    const key = workbenchSourceKey({ id })
+    notFoundSourceTimestamps[key] = refresh.capturedAt
+  }
   const retainQuote = (
     source: WorkbenchSourceSnapshot,
   ): WorkbenchSourceSnapshot => ({
@@ -382,12 +409,16 @@ export function mergeRefreshedQuotes(
       ...(notFound.size ? { lowestPrice: retainedLowestPrice } : {}),
       sources: remainingPreviousSources.map(retainQuote),
       missingSourceIds,
+      notFoundSourceTimestamps: Object.keys(notFoundSourceTimestamps).length
+        ? notFoundSourceTimestamps
+        : undefined,
       ...(confirmedNotFound ? { notFoundAt: refresh.capturedAt } : {}),
       refreshFailedAt: confirmedNotFound ? undefined : refresh.capturedAt,
     }
   }
 
   const updated = new Set(refreshedSources.map(workbenchSourceKey))
+  for (const key of updated) delete notFoundSourceTimestamps[key]
   // Only this refresh's successful sources have current quotes. Disabled
   // or removed sources retain their history without implying a request failed.
   const sources = [
@@ -413,6 +444,9 @@ export function mergeRefreshedQuotes(
     capturedAt: refresh.capturedAt,
     missingSourceIds,
     notFoundAt: undefined,
+    notFoundSourceTimestamps: Object.keys(notFoundSourceTimestamps).length
+      ? notFoundSourceTimestamps
+      : undefined,
     scenario,
     sources,
     lowestPrice,

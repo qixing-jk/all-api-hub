@@ -777,6 +777,7 @@ describe("modelListWorkbench", () => {
       capturedAt: 200,
       sources: [],
       notFoundAt: 200,
+      notFoundSourceTimestamps: { "account:one": 200 },
     })
   })
 
@@ -825,6 +826,128 @@ describe("modelListWorkbench", () => {
         unit: "per-million",
       },
     )
+  })
+
+  it("clears a tied saved minimum when all of its sources are confirmed absent", async () => {
+    const price = { amount: 1, currency: "USD", unit: "request" }
+    await modelListWorkbench.saveSnapshot({
+      modelId: "model",
+      capturedAt: 100,
+      lowestPrice: price,
+      sources: [
+        { id: "north:", name: "North", price, stale: false },
+        { id: "south:", name: "South", price, stale: false },
+      ],
+    })
+
+    await modelListWorkbench.applyRefresh("model", {
+      capturedAt: 200,
+      successfulSources: [],
+      failedSourceIds: [],
+      notFoundSourceIds: ["north", "south"],
+    })
+
+    expect((await modelListWorkbench.read()).snapshots[0]).toMatchObject({
+      capturedAt: 200,
+      sources: [],
+      notFoundAt: 200,
+    })
+    expect(
+      (await modelListWorkbench.read()).snapshots[0]?.lowestPrice,
+    ).toBeUndefined()
+  })
+
+  it("keeps per-source absence ordering across a mixed refresh", async () => {
+    await modelListWorkbench.saveSnapshot({
+      modelId: "model",
+      capturedAt: 100,
+      lowestPrice: { amount: 1, currency: "USD", unit: "request" },
+      sources: [
+        {
+          id: "north:",
+          name: "North",
+          price: { amount: 1, currency: "USD", unit: "request" },
+          stale: false,
+        },
+        {
+          id: "south:",
+          name: "South",
+          price: { amount: 2, currency: "USD", unit: "request" },
+          stale: false,
+        },
+      ],
+    })
+
+    await modelListWorkbench.applyRefresh("model", {
+      capturedAt: 200,
+      successfulSources: [
+        {
+          id: "north:",
+          name: "North",
+          price: { amount: 0.8, currency: "USD", unit: "request" },
+        },
+      ],
+      failedSourceIds: [],
+      notFoundSourceIds: ["south"],
+    })
+
+    await modelListWorkbench.saveSnapshot({
+      modelId: "model",
+      capturedAt: 300,
+      sources: [
+        {
+          id: "south:",
+          name: "South",
+          price: { amount: 0.2, currency: "USD", unit: "request" },
+          stale: false,
+          catalogUpdatedAt: 100,
+        },
+      ],
+    })
+
+    expect((await modelListWorkbench.read()).snapshots[0]).toMatchObject({
+      capturedAt: 200,
+      lowestPrice: { amount: 0.8, currency: "USD", unit: "request" },
+      sources: [
+        {
+          id: "north:",
+          price: { amount: 0.8, currency: "USD", unit: "request" },
+          stale: false,
+        },
+      ],
+      notFoundSourceTimestamps: { south: 200 },
+    })
+
+    await modelListWorkbench.saveSnapshot({
+      modelId: "model",
+      capturedAt: 201,
+      sources: [
+        {
+          id: "south:",
+          name: "South",
+          price: { amount: 0.2, currency: "USD", unit: "request" },
+          stale: false,
+          catalogUpdatedAt: 201,
+        },
+      ],
+    })
+
+    expect((await modelListWorkbench.read()).snapshots[0]).toMatchObject({
+      capturedAt: 201,
+      sources: [
+        {
+          id: "north:",
+          price: { amount: 0.8, currency: "USD", unit: "request" },
+        },
+        {
+          id: "south:",
+          price: { amount: 0.2, currency: "USD", unit: "request" },
+        },
+      ],
+    })
+    expect(
+      (await modelListWorkbench.read()).snapshots[0]?.notFoundSourceTimestamps,
+    ).toBeUndefined()
   })
 
   it.each([true, false])(

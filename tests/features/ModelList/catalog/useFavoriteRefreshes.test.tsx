@@ -5,11 +5,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
 import { useFavoriteRefreshes } from "~/features/ModelList/catalog/useFavoriteRefreshes"
+import * as apiAdapterRegistry from "~/services/apiAdapters/registry"
 import {
   createAllAccountsModelLoadTargets,
   type AccountPricingContext,
   type loadAccountCatalogSource,
 } from "~/services/modelCatalog/loader"
+import { MODEL_LIST_ACCOUNT_SOURCE_ROUTES } from "~/services/modelList/accountSources"
 import { buildDisplaySiteData } from "~~/tests/test-utils/factories"
 
 const { loadModelSource } = vi.hoisted(() => ({ loadModelSource: vi.fn() }))
@@ -143,6 +145,48 @@ describe("useFavoriteRefreshes", () => {
 
     expect(outcome?.notFoundSourceIds).toEqual(["north"])
     expect(outcome?.successfulSourceIds).toEqual([])
+    expect(outcome?.failedSourceIds).toEqual([])
+  })
+
+  it("does not turn a confirmed-missing prior runtime key into a failure", async () => {
+    const account = buildDisplaySiteData({
+      id: "north",
+      siteType: SITE_TYPES.SUB2API,
+    })
+    const previous = context(account, "north:runtime-key:7")
+    vi.spyOn(apiAdapterRegistry, "getSiteTypeCapabilities").mockReturnValueOnce(
+      {
+        siteType: SITE_TYPES.SUB2API,
+        account: { modelCatalog: { fetchModels: vi.fn() } },
+      } as any,
+    )
+    loadModelSource.mockResolvedValue({
+      contexts: [],
+      notFoundSourceIds: ["north:runtime-key:7"],
+    })
+    const { result, loadTargets } = renderRefreshHook(
+      [account],
+      [{ data: { contexts: [previous] } }],
+    )
+    expect(loadTargets[0]?.readiness.route).toBe(
+      MODEL_LIST_ACCOUNT_SOURCE_ROUTES.TokenScopedRuntimeCatalog,
+    )
+    expect(loadTargets[0]?.availability.canLoadCatalog).toBe(true)
+
+    let outcome:
+      | Awaited<
+          ReturnType<NonNullable<typeof result.current.refreshModelPricingData>>
+        >
+      | undefined
+    await act(async () => {
+      outcome = await result.current.refreshModelPricingData!(
+        "gpt-4o",
+        (id) => id,
+      )
+    })
+
+    expect(loadModelSource).toHaveBeenCalledOnce()
+    expect(outcome?.notFoundSourceIds).toEqual(["north:runtime-key:7"])
     expect(outcome?.failedSourceIds).toEqual([])
   })
 

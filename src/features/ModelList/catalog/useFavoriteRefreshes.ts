@@ -129,8 +129,10 @@ export function useFavoriteRefreshes(
       for (const id of bySource.keys()) failedSourceIds.delete(id)
       for (const id of bySource.keys()) notFoundSourceIds.delete(id)
       for (const outcome of outcomes) {
+        const confirmedMissing = new Set(outcome.notFoundSourceIds)
         for (const sourceId of outcome.previousKeyIds) {
-          if (!bySource.has(sourceId)) failedSourceIds.add(sourceId)
+          if (!bySource.has(sourceId) && !confirmedMissing.has(sourceId))
+            failedSourceIds.add(sourceId)
         }
       }
 
